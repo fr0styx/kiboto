@@ -369,11 +369,23 @@ async def test_upload_file_share_path_traversal_autofile_expiring_fts5(isolated:
     assert (share_root / filed["display_path"]).is_file()
     assert filed["days_until_expiry"] == 20
 
-    # Duplicate filename collision gets numbered cleanly
+    # Identical bytes rejected with 409 unless allow_duplicate=True
+    with pytest.raises(ApiError) as exc_dup:
+        await api.upload_paper(
+            request=_multipart_request(
+                "receipt_scan.png", _make_png_bytes(), content_type="image/png", title="Second Scan"
+            ),
+            principal=alice,
+        )
+    assert exc_dup.value.status_code == 409
+    assert exc_dup.value.body_extra and len(exc_dup.value.body_extra["duplicates"]) == 1
+
+    # Duplicate filename collision gets numbered cleanly when explicitly allowed
     dup_res = await api.upload_paper(
         request=_multipart_request(
             "receipt_scan.png", _make_png_bytes(), content_type="image/png", title="Second Scan"
         ),
+        allow_duplicate=True,
         principal=alice,
     )
     dup_filed = await api.file_paper(
@@ -865,3 +877,753 @@ async def test_security_acls_symlinks_corrupt_pdf_and_household_ownership(
         await api.split_paper(b_id, api.PaperSplitRequest(pages="1"), principal=admin)
     assert exc_q.value.status_code == 507
     assert set(Path(store.INBOX_DIR).iterdir()) == before_files
+
+
+async def test_schema_migration_and_file_permissions(isolated: Path):
+    import os
+    import sqlite3
+    import stat
+
+    conn = sqlite3.connect(store.DB_PATH)
+    conn.executescript(
+        """
+        CREATE TABLE papers (
+            id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, scope TEXT NOT NULL, status TEXT NOT NULL,
+            title TEXT NOT NULL, original_filename TEXT NOT NULL, stored_path TEXT NOT NULL,
+            display_path TEXT NOT NULL, mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+            page_count INTEGER NOT NULL DEFAULT 0, sender TEXT NOT NULL DEFAULT '',
+            doc_date TEXT NOT NULL DEFAULT '', amount REAL, currency TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'General', expiry_date TEXT NOT NULL DEFAULT '',
+            tags TEXT NOT NULL DEFAULT '[]', ocr_text TEXT NOT NULL DEFAULT '',
+            confidence REAL NOT NULL DEFAULT 0.0, suggested_path TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL, filed_at REAL
+        );
+        CREATE VIRTUAL TABLE papers_fts USING fts5(paper_id UNINDEXED, title, sender, category, tags, notes, ocr_text);
+        CREATE TABLE papers_settings (
+            user_id TEXT PRIMARY KEY, auto_file_enabled INTEGER NOT NULL DEFAULT 0,
+            auto_file_threshold REAL NOT NULL DEFAULT 0.85, default_scope TEXT NOT NULL DEFAULT 'personal',
+            share_root TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL
+        );
+        INSERT INTO papers (
+            id, owner_id, scope, status, title, original_filename, stored_path, display_path,
+            mime_type, size_bytes, created_at, updated_at
+        ) VALUES (
+            'legacy-1', 'u-alice', 'personal', 'inbox', 'Legacy Doc', 'legacy.txt', '/tmp/legacy.txt',
+            'Inbox/legacy.txt', 'text/plain', 10, 1.0, 1.0
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    alice = _person("u-alice")
+    listed = await api.list_papers(principal=alice)
+    assert len(listed["items"]) == 1
+    assert listed["items"][0]["sha256"] == ""
+    assert listed["items"][0]["asn"] is None
+    assert listed["items"][0]["custom_fields"] == {}
+
+    up = await api.upload_paper(
+        request=_raw_request(b"Secret tax doc", "text/plain"),
+        filename="tax.txt",
+        principal=alice,
+    )
+    pid = up["paper"]["id"]
+    with store._db(write=False) as c:
+        stored_path = str(c.execute("SELECT stored_path FROM papers WHERE id = ?", (pid,)).fetchone()[0])
+    mode = stat.S_IMODE(os.stat(stored_path).st_mode)
+    assert mode == 0o600
+
+
+async def test_duplicate_detection_conflict_and_rotate_hash(isolated: Path):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    pdf_bytes = _make_pdf_bytes(2)
+
+    r1 = await api.upload_paper(
+        request=_raw_request(pdf_bytes, "application/pdf"),
+        filename="invoice.pdf",
+        scope="personal",
+        principal=alice,
+    )
+    p1 = r1["paper"]
+    assert len(p1["sha256"]) == 64
+
+    inbox_before = set(Path(store.INBOX_DIR).iterdir())
+    with pytest.raises(ApiError) as exc_dup:
+        await api.upload_paper(
+            request=_raw_request(pdf_bytes, "application/pdf"),
+            filename="invoice_copy.pdf",
+            scope="personal",
+            principal=alice,
+        )
+    assert exc_dup.value.status_code == 409
+    assert exc_dup.value.body_extra is not None
+    assert exc_dup.value.body_extra["duplicates"][0]["id"] == p1["id"]
+    assert set(Path(store.INBOX_DIR).iterdir()) == inbox_before
+
+    bob_up = await api.upload_paper(
+        request=_raw_request(pdf_bytes, "application/pdf"),
+        filename="bob_invoice.pdf",
+        scope="personal",
+        principal=bob,
+    )
+    assert bob_up["paper"]["sha256"] == p1["sha256"]
+
+    boundary = "----KibotoDupBoundary"
+    mp_body = (
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="allow_duplicate"\r\n\r\n1\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="scope"\r\n\r\npersonal\r\n'
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="invoice_dup.pdf"\r\n'
+            f"Content-Type: application/pdf\r\n\r\n"
+        ).encode()
+        + pdf_bytes
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        sent = True
+        return {"type": "http.request", "body": mp_body, "more_body": False}
+
+    req = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/papers/upload",
+            "headers": [(b"content-type", f"multipart/form-data; boundary={boundary}".encode("latin-1"))],
+        },
+        receive,
+    )
+    r2 = await api.upload_paper(request=req, principal=alice)
+    p2 = r2["paper"]
+    assert p2["id"] != p1["id"]
+    assert any(d["id"] == p1["id"] for d in p2["duplicates"])
+
+    listed = await api.list_papers(duplicates_only=True, principal=alice)
+    assert listed["counts"]["duplicates"] == 2
+    assert len(listed["items"]) == 2
+
+    rot = await api.rotate_paper(p2["id"], api.PaperRotateRequest(angle=90), principal=alice)
+    assert rot["paper"]["sha256"] != p1["sha256"]
+    assert rot["paper"]["duplicates"] == []
+    listed_after = await api.list_papers(duplicates_only=True, principal=alice)
+    assert listed_after["counts"]["duplicates"] == 0
+    assert listed_after["items"] == []
+
+
+async def test_auto_matching_rules_crud_upload_and_apply(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"], is_kid=True)
+
+    with pytest.raises(HTTPException) as exc_kid_rule:
+        await api.create_paper_rule(
+            api.PaperRuleCreate(
+                name="Kid household rule",
+                match_field="any",
+                match_mode="contains",
+                match_text="electric",
+                set_scope="household",
+            ),
+            principal=kid,
+        )
+    assert exc_kid_rule.value.status_code == 403
+
+    r_meta = await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Utility bill tagger",
+            priority=10,
+            match_field="any",
+            match_mode="all_words",
+            match_text="riverbend electric",
+            set_sender="Riverbend Power",
+            set_category="Utilities",
+            add_tags=["autopay", "monthly"],
+            set_scope="household",
+            auto_file=False,
+        ),
+        principal=alice,
+    )
+    rule_id = r_meta["rule"]["id"]
+    assert r_meta["rule"]["add_tags"] == ["autopay", "monthly"]
+
+    rules_list = await api.list_paper_rules(principal=alice)
+    assert len(rules_list["rules"]) == 1
+    upd = await api.update_paper_rule(
+        rule_id,
+        api.PaperRuleUpdate(priority=5, match_mode="any_word", match_text="riverbend hydro"),
+        principal=alice,
+    )
+    assert upd["rule"]["priority"] == 5
+
+    with pytest.raises(HTTPException) as exc_other:
+        await api.delete_paper_rule(rule_id, principal=bob)
+    assert exc_other.value.status_code == 404
+
+    up1 = await api.upload_paper(
+        request=_raw_request(b"Monthly statement from Riverbend Co\nTotal: $80.00", "text/plain"),
+        filename="bill_mar.txt",
+        scope="personal",
+        principal=alice,
+    )
+    assert up1["auto_filed"] is False
+    assert up1["paper"]["sender"] == "Riverbend Power"
+    assert up1["paper"]["category"] == "Utilities"
+    assert up1["paper"]["scope"] == "household"
+    assert "autopay" in up1["paper"]["tags"]
+
+    up2 = await api.upload_paper(
+        request=_raw_request(b"Dental checkup summary\nClinic: Bright Smile", "text/plain"),
+        filename="dental_2026.txt",
+        scope="personal",
+        principal=alice,
+    )
+    p2_id = up2["paper"]["id"]
+
+    r_exact = await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Dental exact filename",
+            priority=20,
+            match_field="filename",
+            match_mode="exact",
+            match_text="dental-2026.txt",
+            set_category="Medical",
+            add_tags=["dental"],
+            auto_file=False,
+        ),
+        principal=alice,
+    )
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("Should not touch storage roots on metadata-only rule apply")
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "_resolve_filing_root", _boom)
+        applied = await api.apply_paper_rules(principal=alice)
+    assert applied["matched"] >= 1
+    assert applied["updated"] >= 1
+    assert applied["filed"] == 0
+    got_p2 = (await api.get_paper(p2_id, principal=alice))["paper"]
+    assert got_p2["category"] == "Medical"
+    assert "dental" in got_p2["tags"]
+    assert got_p2["status"] == "inbox"
+    await api.update_paper_rule(r_exact["rule"]["id"], api.PaperRuleUpdate(auto_file=True), principal=alice)
+    applied2 = await api.apply_paper_rules(principal=alice)
+    assert applied2["filed"] == 1
+    got_p2_filed = (await api.get_paper(p2_id, principal=alice))["paper"]
+    assert got_p2_filed["status"] == "filed"
+
+    monkeypatch.setattr(store, "MAX_RULES_PER_USER", 2)
+    with pytest.raises(HTTPException) as exc_cap:
+        await api.create_paper_rule(
+            api.PaperRuleCreate(name="Over cap", match_text="abc"),
+            principal=alice,
+        )
+    assert exc_cap.value.status_code == 400
+
+    await api.delete_paper_rule(rule_id, principal=alice)
+    assert len((await api.list_paper_rules(principal=alice))["rules"]) == 1
+
+
+async def test_facets_sorting_saved_views_and_summary(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+
+    docs = [
+        ("ins_2026.txt", "Home Policy", "Harbor Mutual", "Insurance", "2026-03-14", 1200.0, "USD", ["home", "annual"]),
+        ("util_2026.txt", "Water Bill", "City Water", "Utilities", "2026-04-05", 75.5, "USD", ["monthly", "home"]),
+        ("travel_2025.txt", "Berlin Hotel", "Grand Hotel", "Travel", "2025-11-12", 420.0, "EUR", ["trip"]),
+        ("note_2026.txt", "Warranty Card", "Tool Depot", "Warranty", "2026-01-10", None, "", ["tools"]),
+    ]
+    for i, (fn, title, sender, cat, ddate, amt, cur, tags) in enumerate(docs, start=1):
+        up = await api.upload_paper(
+            request=_raw_request(f"{title} body {i}".encode(), "text/plain"),
+            filename=fn,
+            scope="personal",
+            title=title,
+            principal=alice,
+        )
+        await api.update_paper(
+            up["paper"]["id"],
+            api.PaperMetadataUpdate(
+                sender=sender, category=cat, doc_date=ddate, amount=amt, currency=cur, tags=tags, asn=i * 10
+            ),
+            principal=alice,
+        )
+
+    bob_up = await api.upload_paper(
+        request=_raw_request(b"Bob secret doc", "text/plain"),
+        filename="bob.txt",
+        scope="personal",
+        principal=bob,
+    )
+    await api.update_paper(
+        bob_up["paper"]["id"],
+        api.PaperMetadataUpdate(
+            sender="Secret Bank", doc_date="2024-02-02", amount=9999.0, currency="GBP", tags=["secret"]
+        ),
+        principal=bob,
+    )
+
+    res_all = await api.list_papers(principal=alice)
+    assert "2026" in res_all["facets"]["years"] and "2025" in res_all["facets"]["years"]
+    assert "2024" not in res_all["facets"]["years"]
+    assert "Secret Bank" not in res_all["facets"]["senders"]
+    assert "secret" not in res_all["facets"]["tags"]
+
+    res_tag = await api.list_papers(tag="home", year="2026", sort="amount", order="asc", principal=alice)
+    assert [p["title"] for p in res_tag["items"]] == ["Water Bill", "Home Policy"]
+
+    res_sender = await api.list_papers(sender="Grand Hotel", principal=alice)
+    assert len(res_sender["items"]) == 1 and res_sender["items"][0]["currency"] == "EUR"
+
+    res_unpriced = await api.list_papers(has_amount=False, principal=alice)
+    assert len(res_unpriced["items"]) == 1 and res_unpriced["items"][0]["title"] == "Warranty Card"
+
+    res_asn = await api.list_papers(sort="asn", order="desc", principal=alice)
+    assert [p["asn"] for p in res_asn["items"]] == [40, 30, 20, 10]
+
+    res_title = await api.list_papers(sort="title", order="asc", principal=alice)
+    assert res_title["items"][0]["title"] == "Berlin Hotel"
+
+    v1 = await api.create_paper_view(
+        api.PaperViewCreate(
+            name="2026 Home", filters={"year": "2026", "tag": "home", "sort": "amount", "order": "desc"}
+        ),
+        principal=alice,
+    )
+    vid = v1["view"]["id"]
+    assert len((await api.list_paper_views(principal=alice))["views"]) == 1
+    assert (await api.list_papers(principal=alice))["saved_views"][0]["id"] == vid
+
+    with pytest.raises(HTTPException) as exc_vdel:
+        await api.delete_paper_view(vid, principal=bob)
+    assert exc_vdel.value.status_code == 404
+
+    monkeypatch.setattr(store, "MAX_VIEWS_PER_USER", 1)
+    with pytest.raises(HTTPException) as exc_vcap:
+        await api.create_paper_view(api.PaperViewCreate(name="Extra", filters={}), principal=alice)
+    assert exc_vcap.value.status_code == 400
+    await api.delete_paper_view(vid, principal=alice)
+
+    summary = await api.get_papers_summary(principal=alice)
+    assert summary["total_docs"] == 4
+    assert summary["priced_docs"] == 3
+    assert summary["unpriced_docs"] == 1
+    assert summary["years"] == ["2026", "2025"]
+    by_cur = {c["currency"]: c for c in summary["by_currency"]}
+    assert set(by_cur.keys()) == {"USD", "EUR"}
+    assert by_cur["USD"]["total"] == 1275.5
+    assert by_cur["EUR"]["total"] == 420.0
+    assert len(summary["by_category"]) == 3
+    assert len(summary["by_month"]) == 3
+    assert summary["top_senders"][0]["sender"] == "Harbor Mutual"
+
+    summary_2026 = await api.get_papers_summary(year="2026", principal=alice)
+    assert summary_2026["total_docs"] == 3
+    assert [c["currency"] for c in summary_2026["by_currency"]] == ["USD"]
+
+
+async def test_bulk_actions_csv_injection_and_zip_export(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    import csv
+    import os
+    import stat
+    import zipfile
+
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"], is_kid=True)
+
+    k1 = (
+        await api.upload_paper(
+            request=_raw_request(b"Kid paper 1", "text/plain"),
+            filename="report.txt",
+            scope="personal",
+            title="=CMD|'/C calc'!A0",
+            principal=kid,
+        )
+    )["paper"]["id"]
+    await api.update_paper(
+        k1,
+        api.PaperMetadataUpdate(sender="+EvilCorp", notes="@formula", doc_date="2026-02-01", category="Tax"),
+        principal=kid,
+    )
+    k2 = (
+        await api.upload_paper(
+            request=_raw_request(b"Kid paper 2", "text/plain"),
+            filename="report.txt",
+            scope="personal",
+            title="-MinusTitle",
+            principal=kid,
+        )
+    )["paper"]["id"]
+    await api.update_paper(
+        k2,
+        api.PaperMetadataUpdate(sender="\tTabSender", doc_date="2026-02-02", category="Tax"),
+        principal=kid,
+    )
+    hh = (
+        await api.upload_paper(
+            request=_raw_request(b"Household lease", "text/plain"),
+            filename="lease.txt",
+            scope="household",
+            principal=alice,
+        )
+    )["paper"]["id"]
+
+    res_tag = await api.bulk_papers(
+        api.PaperBulkRequest(paper_ids=[k1, k2, hh, "nonexistent"], action="tag_add", tags=["tax2026", "reviewed"]),
+        principal=kid,
+    )
+    assert res_tag["processed"] == 2
+    assert res_tag["skipped"] == 2
+    assert "tax2026" in (await api.get_paper(k1, principal=kid))["paper"]["tags"]
+
+    res_rm = await api.bulk_papers(
+        api.PaperBulkRequest(paper_ids=[k1], action="tag_remove", tags=["reviewed"]),
+        principal=kid,
+    )
+    assert res_rm["processed"] == 1
+    assert (await api.get_paper(k1, principal=kid))["paper"]["tags"] == ["tax2026"]
+
+    res_upd = await api.bulk_papers(
+        api.PaperBulkRequest(paper_ids=[k1, hh], action="update", category="Education"),
+        principal=kid,
+    )
+    assert res_upd["processed"] == 1 and res_upd["skipped"] == 1
+
+    csv_resp = await api.export_papers_csv(principal=kid)
+    assert csv_resp.headers["x-content-type-options"] == "nosniff"
+    assert csv_resp.headers["cache-control"] == "private, no-store"
+    rows = list(csv.DictReader(io.StringIO(csv_resp.body.decode("utf-8"))))
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[k1]["title"].startswith("'=")
+    assert by_id[k1]["sender"].startswith("'+")
+    assert by_id[k1]["notes"].startswith("'@")
+    assert by_id[k2]["title"].startswith("'-")
+
+    zip_resp = await api.export_papers_zip(api.PaperExportZipRequest(paper_ids=[k1, k2, hh]), principal=kid)
+    zip_path = Path(str(zip_resp.path))
+    assert stat.S_IMODE(os.stat(zip_path).st_mode) == 0o600
+    assert zip_resp.headers["x-content-type-options"] == "nosniff"
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = set(zf.namelist())
+        assert "index.csv" in names
+        assert "2026/Education/report.txt" in names
+        assert "2026/Tax/report.txt" in names
+
+    async def _send_noop(_msg):
+        return None
+
+    async def _recv_noop():
+        import asyncio
+
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    await zip_resp(
+        {"type": "http", "method": "POST", "path": "/api/papers/export.zip", "headers": []}, _recv_noop, _send_noop
+    )
+    assert not zip_path.exists()
+
+    with pytest.raises(HTTPException) as exc_bob_zip:
+        await api.export_papers_zip(api.PaperExportZipRequest(paper_ids=[k1]), principal=bob)
+    assert exc_bob_zip.value.status_code == 404
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "MAX_EXPORT_ZIP_BYTES", 5)
+        with pytest.raises(HTTPException) as exc_413:
+            await api.export_papers_zip(api.PaperExportZipRequest(paper_ids=[k1]), principal=kid)
+        assert exc_413.value.status_code == 413
+
+    res_file = await api.bulk_papers(api.PaperBulkRequest(paper_ids=[k1, hh], action="file"), principal=kid)
+    assert res_file["processed"] == 1 and res_file["skipped"] == 1
+    assert (await api.get_paper(k1, principal=kid))["paper"]["status"] == "filed"
+
+    res_del = await api.bulk_papers(api.PaperBulkRequest(paper_ids=[k1, k2, hh], action="delete"), principal=kid)
+    assert res_del["processed"] == 2 and res_del["skipped"] == 1
+
+
+async def test_asn_custom_fields_editable_ocr_and_reprocess(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+
+    p1 = (
+        await api.upload_paper(
+            request=_raw_request(b"Initial sparse scan", "text/plain"),
+            filename="scan1.txt",
+            scope="personal",
+            principal=alice,
+        )
+    )["paper"]["id"]
+    p2 = (
+        await api.upload_paper(
+            request=_raw_request(b"Second sparse scan", "text/plain"),
+            filename="scan2.txt",
+            scope="personal",
+            principal=alice,
+        )
+    )["paper"]["id"]
+    p_bob = (
+        await api.upload_paper(
+            request=_raw_request(b"Bob scan", "text/plain"),
+            filename="bob_scan.txt",
+            scope="personal",
+            principal=bob,
+        )
+    )["paper"]["id"]
+
+    a1 = (await api.assign_paper_asn(p1, principal=alice))["paper"]
+    assert a1["asn"] == 1
+    assert (await api.assign_paper_asn(p1, principal=alice))["paper"]["asn"] == 1
+    a2 = (await api.assign_paper_asn(p2, principal=alice))["paper"]
+    assert a2["asn"] == 2
+    abob = (await api.assign_paper_asn(p_bob, principal=bob))["paper"]
+    assert abob["asn"] == 1
+
+    with pytest.raises(HTTPException) as exc_asn_dup:
+        await api.update_paper(p2, api.PaperMetadataUpdate(asn=1), principal=alice)
+    assert exc_asn_dup.value.status_code == 409
+
+    upd = (
+        await api.update_paper(
+            p1,
+            api.PaperMetadataUpdate(
+                custom_fields={"Policy #": "HM-88412", "Broker": "Northstar"},
+                ocr_text="From: Harbor Mutual\nInvoice Total: $350.00\nDate: 2026-07-15\nInsurance policy renewal.",
+            ),
+            principal=alice,
+        )
+    )["paper"]
+    assert upd["custom_fields"] == {"Policy #": "HM-88412", "Broker": "Northstar"}
+    assert "Harbor Mutual" in upd["ocr_text"]
+
+    assert len((await api.list_papers(q="HM-88412", principal=alice))["items"]) == 1
+    assert len((await api.list_papers(q="ASN-1", principal=alice))["items"]) == 1
+    assert len((await api.list_papers(q="Harbor", principal=alice))["items"]) == 1
+
+    too_many = {f"Field {i}": f"Val {i}" for i in range(13)}
+    with pytest.raises(HTTPException) as exc_cf:
+        await api.update_paper(p1, api.PaperMetadataUpdate(custom_fields=too_many), principal=alice)
+    assert exc_cf.value.status_code == 400
+
+    await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Harbor rule",
+            match_field="ocr_text",
+            match_mode="contains",
+            match_text="Harbor Mutual",
+            add_tags=["harbor-auto"],
+        ),
+        principal=alice,
+    )
+
+    def _no_disk(*args, **kwargs):
+        raise AssertionError("reread_file=False must not read file from disk")
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "_verified_stored_path", _no_disk)
+        reproc = (await api.reprocess_paper(p1, api.PaperReprocessRequest(reread_file=False), principal=alice))["paper"]
+    assert reproc["category"] == "Insurance"
+    assert reproc["amount"] == 350.0
+    assert reproc["currency"] == "USD"
+    assert reproc["doc_date"] == "2026-07-15"
+    assert "harbor-auto" in reproc["tags"]
+    reproc2 = (await api.reprocess_paper(p1, api.PaperReprocessRequest(reread_file=True), principal=alice))["paper"]
+    assert "Initial sparse scan" in reproc2["ocr_text"]
+
+
+def test_csv_safe_leading_whitespace_variants():
+    for raw in (" =1+1", " \t=1+1", " \r=1+1", "\n=1+1", "\tfoo", "\u00a0=1+1", "=SUM(A1)", "+cmd", "-1", "@at"):
+        out = store._csv_safe(raw)
+        assert out == f"'{raw}", f"failed to neutralize {raw!r}: got {out!r}"
+    assert store._csv_safe("Harbor Mutual") == "Harbor Mutual"
+    assert store._csv_safe("") == ""
+
+
+async def test_r2_security_acl_temp_zip_and_edge_regressions(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    import zipfile
+
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"], is_kid=True)
+
+    # 1. Household ASN assignment + collision (409) + kid 403 on assign-asn & reprocess
+    hh1 = (
+        await api.upload_paper(
+            request=_raw_request(b"Household doc one", "text/plain"),
+            filename="same.txt",
+            scope="household",
+            principal=alice,
+        )
+    )["paper"]["id"]
+    hh2 = (
+        await api.upload_paper(
+            request=_raw_request(b"Household doc two", "text/plain"),
+            filename="same.txt",
+            scope="household",
+            principal=bob,
+        )
+    )["paper"]["id"]
+    await api.update_paper(hh1, api.PaperMetadataUpdate(doc_date="2026-03-01", category="Tax"), principal=alice)
+    await api.update_paper(hh2, api.PaperMetadataUpdate(doc_date="2026-03-02", category="Tax"), principal=bob)
+
+    a_hh1 = (await api.assign_paper_asn(hh1, principal=alice))["paper"]
+    assert a_hh1["asn"] == 1
+    a_hh2 = (await api.assign_paper_asn(hh2, principal=bob))["paper"]
+    assert a_hh2["asn"] == 2
+    with pytest.raises(HTTPException) as exc_hh_dup:
+        await api.update_paper(hh2, api.PaperMetadataUpdate(asn=1), principal=bob)
+    assert exc_hh_dup.value.status_code == 409
+
+    with pytest.raises(HTTPException) as exc_kid_asn:
+        await api.assign_paper_asn(hh1, principal=kid)
+    assert exc_kid_asn.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_kid_reproc:
+        await api.reprocess_paper(hh1, api.PaperReprocessRequest(reread_file=False), principal=kid)
+    assert exc_kid_reproc.value.status_code == 403
+
+    # 2. Kid rules/apply skips household docs and bulk_papers skips scope='household'
+    kid_p = (
+        await api.upload_paper(
+            request=_raw_request(b"Kid homework alpha beta", "text/plain"),
+            filename="hw.txt",
+            scope="personal",
+            principal=kid,
+        )
+    )["paper"]["id"]
+    await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Kid all_words",
+            match_field="any",
+            match_mode="all_words",
+            match_text="alpha beta",
+            add_tags=["matched-all"],
+        ),
+        principal=kid,
+    )
+    kid_applied = await api.apply_paper_rules(principal=kid)
+    assert kid_applied["matched"] == 1
+    assert kid_applied["updated"] == 1
+    assert "matched-all" in (await api.get_paper(kid_p, principal=kid))["paper"]["tags"]
+
+    bulk_kid_hh = await api.bulk_papers(
+        api.PaperBulkRequest(paper_ids=[kid_p], action="update", scope="household"),
+        principal=kid,
+    )
+    assert bulk_kid_hh["processed"] == 0 and bulk_kid_hh["skipped"] == 1
+
+    # 3. apply_rules_to_inbox with ASN collision reverting sole scope change must NOT count as updated
+    p_asn1 = (
+        await api.upload_paper(
+            request=_raw_request(b"Personal scope clash", "text/plain"),
+            filename="clash.txt",
+            scope="personal",
+            principal=alice,
+        )
+    )["paper"]["id"]
+    await api.update_paper(p_asn1, api.PaperMetadataUpdate(asn=1), principal=alice)
+    await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Promote clash to household",
+            match_field="filename",
+            match_mode="exact",
+            match_text="clash.txt",
+            set_scope="household",
+        ),
+        principal=alice,
+    )
+    clash_res = await api.apply_paper_rules(principal=alice)
+    assert clash_res["matched"] == 1
+    assert clash_res["updated"] == 0
+    assert (await api.get_paper(p_asn1, principal=alice))["paper"]["scope"] == "personal"
+
+    # 4. ZIP duplicate-arcname numbering + _TempFileResponse cleanup even when send() raises
+    zip_resp = await api.export_papers_zip(api.PaperExportZipRequest(paper_ids=[hh1, hh2]), principal=alice)
+    zip_path = Path(str(zip_resp.path))
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = set(zf.namelist())
+        assert "2026/Tax/same.txt" in names
+        assert "2026/Tax/same-1.txt" in names
+
+    async def _send_boom(_msg):
+        raise RuntimeError("client disconnected")
+
+    async def _recv_noop():
+        import asyncio
+
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    with pytest.raises(RuntimeError, match="client disconnected"):
+        await zip_resp(
+            {"type": "http", "method": "POST", "path": "/api/papers/export.zip", "headers": []}, _recv_noop, _send_boom
+        )
+    assert not zip_path.exists()
+
+    # 5. Custom field key/value length & empty-key validation
+    with pytest.raises(HTTPException) as exc_cf_empty:
+        await api.update_paper(hh1, api.PaperMetadataUpdate(custom_fields={"   ": "v"}), principal=alice)
+    assert exc_cf_empty.value.status_code == 400
+    with pytest.raises(HTTPException) as exc_cf_klen:
+        await api.update_paper(hh1, api.PaperMetadataUpdate(custom_fields={"k" * 41: "v"}), principal=alice)
+    assert exc_cf_klen.value.status_code == 400
+    with pytest.raises(HTTPException) as exc_cf_vlen:
+        await api.update_paper(hh1, api.PaperMetadataUpdate(custom_fields={"Policy": "v" * 201}), principal=alice)
+    assert exc_cf_vlen.value.status_code == 400
+
+    # 6. reprocess_paper TOCTOU: if paper deleted mid-reprocess, returns 404 and leaves zero orphan FTS5 row
+    orig_extract = proc.extract_text_and_pages
+
+    def _extract_and_delete(path, ext):
+        res = orig_extract(path, ext)
+        with store._WRITE_LOCK, store._db(write=True) as c:
+            c.execute("DELETE FROM papers WHERE id = ?", (hh2,))
+            c.execute("DELETE FROM papers_fts WHERE paper_id = ?", (hh2,))
+        return res
+
+    with monkeypatch.context() as m:
+        m.setattr(proc, "extract_text_and_pages", _extract_and_delete)
+        with pytest.raises(HTTPException) as exc_gone:
+            await api.reprocess_paper(hh2, api.PaperReprocessRequest(reread_file=True), principal=bob)
+        assert exc_gone.value.status_code == 404
+    with store._db(write=False) as c:
+        orphan = c.execute("SELECT COUNT(*) FROM papers_fts WHERE paper_id = ?", (hh2,)).fetchone()[0]
+    assert int(orphan) == 0
+
+    # 7. Concurrent duplicate upload locked re-check cleans up staged file
+    dup_bytes = b"Concurrent duplicate body"
+    first_up = await api.upload_paper(
+        request=_raw_request(dup_bytes, "text/plain"),
+        filename="race1.txt",
+        scope="personal",
+        principal=alice,
+    )
+    assert first_up["paper"]["id"]
+    orig_find = store._find_duplicates
+    calls = {"n": 0}
+
+    def _race_find(conn, who, sha, *, exclude_id=""):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return []  # Simulate pre-lock check racing before first commit
+        return orig_find(conn, who, sha, exclude_id=exclude_id)
+
+    inbox_before = set(Path(store.INBOX_DIR).iterdir())
+    with monkeypatch.context() as m:
+        m.setattr(store, "_find_duplicates", _race_find)
+        with pytest.raises(ApiError) as exc_race:
+            await api.upload_paper(
+                request=_raw_request(dup_bytes, "text/plain"),
+                filename="race2.txt",
+                scope="personal",
+                principal=alice,
+            )
+        assert exc_race.value.status_code == 409
+    assert set(Path(store.INBOX_DIR).iterdir()) == inbox_before

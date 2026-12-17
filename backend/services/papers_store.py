@@ -1,11 +1,12 @@
 """System-disk SQLite store + Files share archiving for the Wave 2 Papers app.
 
 Architecture invariants:
-- All metadata, OCR text, tags, expiry dates, and FTS5 search live in `DATA_DIR/papers.db`
-  (WAL mode, system disk) so browsing, filtering, expiry alerts, and searching NEVER wake
-  sleeping HDDs.
-- Uploaded binaries stage in `DATA_DIR/papers_inbox` and move/copy atomically on filing into
-  `Papers/<YYYY>/<Category>/<safe_filename>` inside a user-authorized Files share
+- All metadata, OCR text, tags, custom fields, ASN, SHA-256 hashes, rules, saved views,
+  expiry dates, and FTS5 search live in `DATA_DIR/papers.db` (WAL mode, system disk) so
+  browsing, filtering, summary analytics, duplicate checks, metadata-only rule/reprocess runs,
+  CSV export, expiry alerts, and searching NEVER wake sleeping HDDs.
+- Uploaded binaries stage in `DATA_DIR/papers_inbox` (0o600) and move/copy atomically on
+  filing into `Papers/<YYYY>/<Category>/<safe_filename>` inside a user-authorized Files share
   (resolved strictly via `backend.fsutil.resolve_within` + `no_link_below`, checked with
   `path_access.check_user_path_access` / `refuse_system_folder` / `refuse_encrypted_mount`,
   and chowned via `backend.owned`), falling back gracefully to `DATA_DIR/papers_filed` when
@@ -13,12 +14,16 @@ Architecture invariants:
 - Access & privacy: guests excluded (403); personal scope strictly isolated per `user_id`
   (even admins cannot see another person's personal papers); household scope readable by
   all signed-in family members, kids read-only (403 on writes).
+- Never log document titles, senders, amounts, OCR text, rule match strings, or custom field values.
 """
 
 from __future__ import annotations
 
 import contextlib
+import csv
 import datetime
+import hashlib
+import io
 import json
 import os
 import re
@@ -28,6 +33,7 @@ import tempfile
 import threading
 import time
 import uuid
+import zipfile
 from collections.abc import Iterator
 from typing import Any
 
@@ -45,6 +51,40 @@ FILED_FALLBACK_DIR = os.path.join(DATA_DIR, "papers_filed")
 DEFAULT_AUTO_FILE_THRESHOLD = 0.85
 MAX_PAPERS_PER_USER = 25_000
 MAX_MERGE_DOCS = 20
+MAX_BULK_DOCS = 100
+MAX_RULES_PER_USER = 100
+MAX_VIEWS_PER_USER = 30
+MAX_ASN = 9_999_999
+MAX_CUSTOM_FIELDS = 12
+MAX_CUSTOM_KEY_LEN = 40
+MAX_CUSTOM_VAL_LEN = 200
+MAX_FACETS = 50
+MAX_EXPORT_ZIP_BYTES = 200 * 1024 * 1024  # 200 MB
+
+RULE_MATCH_FIELDS: tuple[str, ...] = ("any", "title", "sender", "filename", "ocr_text")
+RULE_MATCH_MODES: tuple[str, ...] = ("contains", "all_words", "any_word", "exact")
+SORT_FIELDS: tuple[str, ...] = ("updated", "doc_date", "amount", "expiry_date", "title", "asn")
+BULK_ACTIONS: tuple[str, ...] = ("file", "update", "tag_add", "tag_remove", "delete")
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_CSV_COLUMNS: tuple[str, ...] = (
+    "id",
+    "asn",
+    "title",
+    "sender",
+    "category",
+    "doc_date",
+    "amount",
+    "currency",
+    "expiry_date",
+    "status",
+    "scope",
+    "tags",
+    "custom_fields",
+    "display_path",
+    "original_filename",
+    "notes",
+)
 
 _WRITE_LOCK = threading.RLock()
 
@@ -72,6 +112,9 @@ SCHEMA: tuple[str, ...] = (
         confidence REAL NOT NULL DEFAULT 0.0,
         suggested_path TEXT NOT NULL DEFAULT '',
         notes TEXT NOT NULL DEFAULT '',
+        sha256 TEXT NOT NULL DEFAULT '',
+        asn INTEGER,
+        custom_fields TEXT NOT NULL DEFAULT '{}',
         created_at REAL NOT NULL,
         updated_at REAL NOT NULL,
         filed_at REAL
@@ -98,14 +141,55 @@ SCHEMA: tuple[str, ...] = (
     )""",
 )
 
+_MIGRATION_TABLES: tuple[str, ...] = (
+    "CREATE INDEX IF NOT EXISTS papers_sha256 ON papers (sha256)",
+    "CREATE INDEX IF NOT EXISTS papers_asn ON papers (asn)",
+    """CREATE TABLE IF NOT EXISTS papers_rules (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        priority INTEGER NOT NULL DEFAULT 100,
+        match_field TEXT NOT NULL DEFAULT 'any',
+        match_mode TEXT NOT NULL DEFAULT 'contains',
+        match_text TEXT NOT NULL,
+        set_sender TEXT NOT NULL DEFAULT '',
+        set_category TEXT NOT NULL DEFAULT '',
+        add_tags TEXT NOT NULL DEFAULT '[]',
+        set_scope TEXT NOT NULL DEFAULT '',
+        auto_file INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS papers_rules_owner ON papers_rules (owner_id, priority, created_at)",
+    """CREATE TABLE IF NOT EXISTS papers_views (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        filters TEXT NOT NULL DEFAULT '{}',
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS papers_views_owner ON papers_views (owner_id, created_at DESC)",
+)
+
 
 class PapersError(Exception):
-    """Domain error with an HTTP status code and user-safe message."""
+    """Domain error with an HTTP status code, user-safe message, and optional extra body fields."""
 
-    def __init__(self, status: int, detail: str):
+    def __init__(
+        self,
+        status: int,
+        detail: str,
+        *,
+        error: str | None = None,
+        extra: dict[str, Any] | None = None,
+    ):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        self.error = error
+        self.extra = extra
 
 
 def can_read_paper(who: Who, owner_id: str, scope: str) -> bool:
@@ -130,17 +214,42 @@ def can_write_paper(who: Who, owner_id: str, scope: str) -> bool:
     return can_write_scope(who, scope)
 
 
+def _ensure_migrations(conn: sqlite3.Connection) -> None:
+    """Idempotently upgrades legacy papers.db schemas to include sha256, asn, custom_fields, rules, and views."""
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(papers)").fetchall()}
+    if "sha256" not in cols:
+        conn.execute("ALTER TABLE papers ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''")
+    if "asn" not in cols:
+        conn.execute("ALTER TABLE papers ADD COLUMN asn INTEGER")
+    if "custom_fields" not in cols:
+        conn.execute("ALTER TABLE papers ADD COLUMN custom_fields TEXT NOT NULL DEFAULT '{}'")
+    for stmt in _MIGRATION_TABLES:
+        conn.execute(stmt)
+
+
+def _needs_migration(conn: sqlite3.Connection) -> bool:
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(papers)").fetchall()}
+    if not {"sha256", "asn", "custom_fields"}.issubset(cols):
+        return True
+    tables = {
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('papers_rules', 'papers_views')"
+        ).fetchall()
+    }
+    return len(tables) < 2
+
+
 def _ensure_schema() -> None:
-    """Initializes a brand-new database under `_WRITE_LOCK` so concurrent opens never race."""
+    """Initializes or migrates the database under `_WRITE_LOCK` so concurrent opens never race."""
     from backend.sqlite_conn import connect
 
     with _WRITE_LOCK:
-        if os.path.exists(DB_PATH):
-            return
         conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=False)
         try:
             for stmt in SCHEMA:
                 conn.execute(stmt)
+            _ensure_migrations(conn)
             conn.commit()
         finally:
             conn.close()
@@ -151,10 +260,27 @@ def _open(write: bool) -> sqlite3.Connection:
 
     if not os.path.exists(DB_PATH):
         _ensure_schema()
-    conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=not write)
     if write:
-        for stmt in SCHEMA:
-            conn.execute(stmt)
+        with _WRITE_LOCK:
+            conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=False)
+            try:
+                for stmt in SCHEMA:
+                    conn.execute(stmt)
+                _ensure_migrations(conn)
+            except Exception:
+                conn.close()
+                raise
+            return conn
+    conn = connect("papers", DB_PATH, readonly=True)
+    try:
+        needs_mig = _needs_migration(conn)
+    except Exception:
+        conn.close()
+        raise
+    if needs_mig:
+        conn.close()
+        _ensure_schema()
+        conn = connect("papers", DB_PATH, readonly=True)
     return conn
 
 
@@ -173,6 +299,21 @@ def _db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
         if write and not committed:
             conn.rollback()
         conn.close()
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(65_536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _parse_tags(raw_tags: Any) -> list[str]:
@@ -196,6 +337,86 @@ def _parse_tags(raw_tags: Any) -> list[str]:
     return out
 
 
+def _parse_custom_fields(raw_cf: Any, *, strict: bool = False) -> dict[str, str]:
+    if raw_cf is None or raw_cf == "":
+        return {}
+    if isinstance(raw_cf, str):
+        try:
+            parsed = json.loads(raw_cf)
+        except ValueError as exc:
+            if strict:
+                raise PapersError(400, "Custom fields must be a JSON object.") from exc
+            return {}
+    elif isinstance(raw_cf, dict):
+        parsed = raw_cf
+    else:
+        if strict:
+            raise PapersError(400, "Custom fields must be a key-value mapping.")
+        return {}
+    if not isinstance(parsed, dict):
+        if strict:
+            raise PapersError(400, "Custom fields must be a key-value mapping.")
+        return {}
+    out: dict[str, str] = {}
+    for k, v in parsed.items():
+        clean_k = re.sub(r"\s+", " ", str(k or "").strip())
+        if not clean_k:
+            if strict:
+                raise PapersError(400, "Custom field name cannot be empty.")
+            continue
+        if strict and len(clean_k) > MAX_CUSTOM_KEY_LEN:
+            raise PapersError(400, f"Custom field names must be {MAX_CUSTOM_KEY_LEN} characters or fewer.")
+        clean_k = clean_k[:MAX_CUSTOM_KEY_LEN]
+        clean_v = str(v if v is not None else "").strip()
+        if strict and len(clean_v) > MAX_CUSTOM_VAL_LEN:
+            raise PapersError(400, f"Custom field values must be {MAX_CUSTOM_VAL_LEN} characters or fewer.")
+        clean_v = clean_v[:MAX_CUSTOM_VAL_LEN]
+        if clean_k not in out and len(out) >= MAX_CUSTOM_FIELDS:
+            if strict:
+                raise PapersError(400, f"At most {MAX_CUSTOM_FIELDS} custom fields are allowed per paper.")
+            break
+        out[clean_k] = clean_v
+    return out
+
+
+def _validate_asn(raw_asn: Any) -> int | None:
+    if raw_asn is None or raw_asn == "":
+        return None
+    if isinstance(raw_asn, bool):
+        raise PapersError(400, "Archive serial number must be a whole number.")
+    try:
+        val = int(raw_asn)
+    except (TypeError, ValueError) as exc:
+        raise PapersError(400, "Archive serial number must be a whole number.") from exc
+    if val < 1 or val > MAX_ASN:
+        raise PapersError(400, f"Archive serial number must be between 1 and {MAX_ASN}.")
+    return val
+
+
+def _check_asn_unique(
+    conn: sqlite3.Connection,
+    *,
+    owner_id: str,
+    scope: str,
+    asn: int | None,
+    exclude_id: str = "",
+) -> None:
+    if asn is None:
+        return
+    if scope == "household":
+        row = conn.execute(
+            "SELECT id FROM papers WHERE scope = 'household' AND asn = ? AND id != ? LIMIT 1",
+            (asn, exclude_id),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT id FROM papers WHERE owner_id = ? AND scope = 'personal' AND asn = ? AND id != ? LIMIT 1",
+            (owner_id, asn, exclude_id),
+        ).fetchone()
+    if row is not None:
+        raise PapersError(409, f"Archive serial number ASN-{asn} is already in use.")
+
+
 def _validate_iso_date(val: str | None) -> str:
     s = str(val or "").strip()
     if not s:
@@ -209,6 +430,15 @@ def _validate_iso_date(val: str | None) -> str:
     return s
 
 
+def _validate_year(val: str | None) -> str:
+    s = str(val or "").strip()
+    if not s:
+        return ""
+    if not re.fullmatch(r"\d{4}", s):
+        raise PapersError(400, "Year must be a 4-digit year.")
+    return s
+
+
 def _days_until(expiry_date: str) -> int | None:
     if not expiry_date:
         return None
@@ -219,10 +449,21 @@ def _days_until(expiry_date: str) -> int | None:
     return (target - datetime.date.today()).days
 
 
-def _row_to_dict(row: sqlite3.Row, who: Who, *, include_ocr: bool = False) -> dict[str, Any]:
+def _row_to_dict(
+    row: sqlite3.Row,
+    who: Who,
+    *,
+    include_ocr: bool = False,
+    duplicates: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     tags = _parse_tags(row["tags"])
     expiry = str(row["expiry_date"] or "")
     ocr = str(row["ocr_text"] or "")
+    keys = row.keys()
+    sha = str(row["sha256"] or "") if "sha256" in keys else ""
+    raw_asn = row["asn"] if "asn" in keys else None
+    asn = int(raw_asn) if raw_asn is not None else None
+    custom_fields = _parse_custom_fields(row["custom_fields"] if "custom_fields" in keys else "{}")
     out: dict[str, Any] = {
         "id": str(row["id"]),
         "owner_id": str(row["owner_id"]),
@@ -245,6 +486,9 @@ def _row_to_dict(row: sqlite3.Row, who: Who, *, include_ocr: bool = False) -> di
         "confidence": float(row["confidence"] or 0.0),
         "suggested_path": str(row["suggested_path"] or ""),
         "notes": str(row["notes"] or ""),
+        "sha256": sha,
+        "asn": asn,
+        "custom_fields": custom_fields,
         "ocr_preview": ocr[:240],
         "is_pdf": str(row["mime_type"]) == "application/pdf",
         "can_edit": can_write_paper(who, str(row["owner_id"]), str(row["scope"])),
@@ -254,12 +498,19 @@ def _row_to_dict(row: sqlite3.Row, who: Who, *, include_ocr: bool = False) -> di
     }
     if include_ocr:
         out["ocr_text"] = ocr
+    if duplicates is not None:
+        out["duplicates"] = duplicates
     return out
 
 
 def _sync_fts(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
     conn.execute("DELETE FROM papers_fts WHERE paper_id = ?", (row["id"],))
     tags_str = " ".join(_parse_tags(row.get("tags")))
+    cf = _parse_custom_fields(row.get("custom_fields"))
+    cf_str = " ".join(f"{k} {v}" for k, v in cf.items() if k or v)
+    asn_val = row.get("asn")
+    asn_str = f"ASN-{asn_val} {asn_val}" if asn_val is not None else ""
+    notes_indexed = " ".join(part for part in (str(row.get("notes", "") or ""), cf_str, asn_str) if part)
     conn.execute(
         "INSERT INTO papers_fts (paper_id, title, sender, category, tags, notes, ocr_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (
@@ -268,7 +519,7 @@ def _sync_fts(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
             row.get("sender", ""),
             row.get("category", ""),
             tags_str,
-            row.get("notes", ""),
+            notes_indexed,
             row.get("ocr_text", ""),
         ),
     )
@@ -279,6 +530,42 @@ def _fts_query(raw_q: str) -> str:
     if not tokens:
         return ""
     return " ".join(f'"{tok}"*' for tok in tokens[:12])
+
+
+def _find_duplicates(
+    conn: sqlite3.Connection,
+    who: Who,
+    sha256: str,
+    *,
+    exclude_id: str = "",
+) -> list[dict[str, Any]]:
+    if not sha256:
+        return []
+    vis_sql, vis_params = _visibility_clause(who, "all")
+    params: list[Any] = [*vis_params, sha256]
+    extra_sql = ""
+    if exclude_id:
+        extra_sql = " AND p.id != ?"
+        params.append(exclude_id)
+    rows = conn.execute(
+        f"""SELECT p.id, p.title, p.status, p.scope, p.display_path, p.doc_date, p.created_at
+            FROM papers p
+            WHERE {vis_sql} AND p.sha256 = ?{extra_sql}
+            ORDER BY p.created_at DESC LIMIT 20""",
+        params,
+    ).fetchall()
+    return [
+        {
+            "id": str(r["id"]),
+            "title": str(r["title"]),
+            "status": str(r["status"]),
+            "scope": str(r["scope"]),
+            "display_path": str(r["display_path"]),
+            "doc_date": str(r["doc_date"] or ""),
+            "created_at": float(r["created_at"] or 0.0),
+        }
+        for r in rows
+    ]
 
 
 # --- Settings -------------------------------------------------------------------------------------
@@ -357,6 +644,481 @@ def update_settings(
             (who.uid, int(new_auto), round(new_thresh, 2), new_scope, new_root, time.time()),
         )
     return get_settings(who)
+
+
+# --- Auto-Matching Rules (pure deterministic matching, zero regex) --------------------------------
+
+
+def _rule_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": str(row["id"]),
+        "owner_id": str(row["owner_id"]),
+        "name": str(row["name"]),
+        "enabled": bool(row["enabled"]),
+        "priority": int(row["priority"]),
+        "match_field": str(row["match_field"]),
+        "match_mode": str(row["match_mode"]),
+        "match_text": str(row["match_text"]),
+        "set_sender": str(row["set_sender"] or ""),
+        "set_category": str(row["set_category"] or ""),
+        "add_tags": _parse_tags(row["add_tags"]),
+        "set_scope": str(row["set_scope"] or ""),
+        "auto_file": bool(row["auto_file"]),
+        "created_at": float(row["created_at"] or 0.0),
+        "updated_at": float(row["updated_at"] or 0.0),
+    }
+
+
+def _validate_rule_payload(who: Who, data: dict[str, Any], *, existing: dict[str, Any] | None = None) -> dict[str, Any]:
+    base = existing or {
+        "name": "",
+        "enabled": True,
+        "priority": 100,
+        "match_field": "any",
+        "match_mode": "contains",
+        "match_text": "",
+        "set_sender": "",
+        "set_category": "",
+        "add_tags": [],
+        "set_scope": "",
+        "auto_file": False,
+    }
+    name = str(data["name"] if "name" in data and data["name"] is not None else base["name"]).strip()[:100]
+    if not name:
+        raise PapersError(400, "Rule name cannot be empty.")
+    enabled = bool(data["enabled"]) if "enabled" in data and data["enabled"] is not None else bool(base["enabled"])
+    raw_prio = data["priority"] if "priority" in data and data["priority"] is not None else base["priority"]
+    try:
+        priority = int(raw_prio)
+    except (TypeError, ValueError) as exc:
+        raise PapersError(400, "Rule priority must be an integer.") from exc
+    if priority < 0 or priority > 10_000:
+        raise PapersError(400, "Rule priority must be between 0 and 10000.")
+    match_field = str(
+        data["match_field"] if "match_field" in data and data["match_field"] is not None else base["match_field"]
+    ).strip()
+    if match_field not in RULE_MATCH_FIELDS:
+        raise PapersError(400, "Invalid rule match field.")
+    match_mode = str(
+        data["match_mode"] if "match_mode" in data and data["match_mode"] is not None else base["match_mode"]
+    ).strip()
+    if match_mode not in RULE_MATCH_MODES:
+        raise PapersError(400, "Invalid rule match mode.")
+    match_text = str(
+        data["match_text"] if "match_text" in data and data["match_text"] is not None else base["match_text"]
+    ).strip()[:200]
+    if not match_text:
+        raise PapersError(400, "Rule match text cannot be empty.")
+    set_sender = str(
+        data["set_sender"] if "set_sender" in data and data["set_sender"] is not None else base["set_sender"]
+    ).strip()[:120]
+    raw_cat = str(
+        data["set_category"] if "set_category" in data and data["set_category"] is not None else base["set_category"]
+    ).strip()
+    set_category = proc.sanitize_segment(raw_cat, "General") if raw_cat else ""
+    add_tags = (
+        _parse_tags(data["add_tags"]) if "add_tags" in data and data["add_tags"] is not None else list(base["add_tags"])
+    )
+    set_scope = str(
+        data["set_scope"] if "set_scope" in data and data["set_scope"] is not None else base["set_scope"]
+    ).strip()
+    if set_scope not in ("", "personal", "household"):
+        raise PapersError(400, "Invalid rule target scope.")
+    if set_scope == "household" and not can_write_scope(who, "household"):
+        raise PapersError(403, "Kids cannot create rules targeting Household scope.")
+    auto_file = (
+        bool(data["auto_file"]) if "auto_file" in data and data["auto_file"] is not None else bool(base["auto_file"])
+    )
+    return {
+        "name": name,
+        "enabled": enabled,
+        "priority": priority,
+        "match_field": match_field,
+        "match_mode": match_mode,
+        "match_text": match_text,
+        "set_sender": set_sender,
+        "set_category": set_category,
+        "add_tags": add_tags,
+        "set_scope": set_scope,
+        "auto_file": auto_file,
+    }
+
+
+def _norm_match_str(val: str) -> str:
+    return " ".join(str(val or "").lower().split())
+
+
+def _rule_matches(rule: dict[str, Any], doc: dict[str, Any]) -> bool:
+    needle = _norm_match_str(rule.get("match_text", ""))
+    if not needle:
+        return False
+    field = str(rule.get("match_field", "any"))
+    mode = str(rule.get("match_mode", "contains"))
+    if field == "title":
+        candidates = [_norm_match_str(str(doc.get("title", "")))]
+    elif field == "sender":
+        candidates = [_norm_match_str(str(doc.get("sender", "")))]
+    elif field == "filename":
+        candidates = [_norm_match_str(str(doc.get("original_filename", "")))]
+    elif field == "ocr_text":
+        candidates = [_norm_match_str(str(doc.get("ocr_text", "")))]
+    else:
+        candidates = [
+            _norm_match_str(str(doc.get("title", ""))),
+            _norm_match_str(str(doc.get("sender", ""))),
+            _norm_match_str(str(doc.get("original_filename", ""))),
+            _norm_match_str(str(doc.get("ocr_text", ""))),
+        ]
+    joined = " ".join(c for c in candidates if c)
+    if not joined:
+        return False
+    if mode == "exact":
+        return any(c == needle for c in candidates if c)
+    if mode == "contains":
+        return any(needle in c for c in candidates if c)
+    words = [w for w in needle.split(" ") if w]
+    if not words:
+        return False
+    if mode == "all_words":
+        return all(w in joined for w in words)
+    if mode == "any_word":
+        return any(w in joined for w in words)
+    return False
+
+
+def _load_enabled_rules(conn: sqlite3.Connection, owner_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """SELECT * FROM papers_rules
+           WHERE owner_id = ? AND enabled = 1
+           ORDER BY priority ASC, created_at ASC""",
+        (owner_id,),
+    ).fetchall()
+    return [_rule_row_to_dict(r) for r in rows]
+
+
+def _apply_rules_to_record(
+    rules: list[dict[str, Any]],
+    record: dict[str, Any],
+    who: Who,
+) -> tuple[bool, bool, bool]:
+    """Applies enabled rules in priority order to `record` in place. Returns (matched, changed, auto_file)."""
+    matched = False
+    changed = False
+    want_auto_file = False
+    for rule in rules:
+        if not _rule_matches(rule, record):
+            continue
+        matched = True
+        if rule["set_sender"] and record.get("sender") != rule["set_sender"]:
+            record["sender"] = rule["set_sender"]
+            changed = True
+        if rule["set_category"] and record.get("category") != rule["set_category"]:
+            record["category"] = rule["set_category"]
+            changed = True
+        if rule["add_tags"]:
+            cur_tags = _parse_tags(record.get("tags"))
+            merged = list(cur_tags)
+            for tag in rule["add_tags"]:
+                if tag not in merged and len(merged) < 20:
+                    merged.append(tag)
+            if merged != cur_tags:
+                record["tags"] = merged
+                changed = True
+        target_scope = str(rule.get("set_scope") or "")
+        if target_scope and target_scope != record.get("scope") and can_write_scope(who, target_scope):
+            if not (
+                record.get("scope") == "household" and target_scope == "personal" and record.get("owner_id") != who.uid
+            ):
+                record["scope"] = target_scope
+                changed = True
+        if rule["auto_file"]:
+            want_auto_file = True
+    if changed:
+        record["suggested_path"] = proc.suggest_filing_path(
+            str(record.get("category") or "General"),
+            str(record.get("doc_date") or ""),
+            str(record.get("original_filename") or "document.pdf"),
+        )
+    return matched, changed, want_auto_file
+
+
+def list_rules(who: Who) -> list[dict[str, Any]]:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    with _db(write=False) as conn:
+        rows = conn.execute(
+            "SELECT * FROM papers_rules WHERE owner_id = ? ORDER BY priority ASC, created_at ASC",
+            (who.uid,),
+        ).fetchall()
+    return [_rule_row_to_dict(r) for r in rows]
+
+
+def create_rule(who: Who, data: dict[str, Any]) -> dict[str, Any]:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    clean = _validate_rule_payload(who, data)
+    rule_id = uuid.uuid4().hex[:16]
+    now = time.time()
+    with _WRITE_LOCK, _db(write=True) as conn:
+        cnt = int(conn.execute("SELECT COUNT(*) FROM papers_rules WHERE owner_id = ?", (who.uid,)).fetchone()[0])
+        if cnt >= MAX_RULES_PER_USER:
+            raise PapersError(400, f"At most {MAX_RULES_PER_USER} rules are allowed per user.")
+        conn.execute(
+            """INSERT INTO papers_rules (
+                   id, owner_id, name, enabled, priority, match_field, match_mode, match_text,
+                   set_sender, set_category, add_tags, set_scope, auto_file, created_at, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                rule_id,
+                who.uid,
+                clean["name"],
+                int(clean["enabled"]),
+                clean["priority"],
+                clean["match_field"],
+                clean["match_mode"],
+                clean["match_text"],
+                clean["set_sender"],
+                clean["set_category"],
+                json.dumps(clean["add_tags"]),
+                clean["set_scope"],
+                int(clean["auto_file"]),
+                now,
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM papers_rules WHERE id = ?", (rule_id,)).fetchone()
+    if row is None:
+        raise PapersError(404, "Rule not found.")
+    return _rule_row_to_dict(row)
+
+
+def update_rule(who: Who, rule_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    with _WRITE_LOCK, _db(write=True) as conn:
+        row = conn.execute("SELECT * FROM papers_rules WHERE id = ? AND owner_id = ?", (rule_id, who.uid)).fetchone()
+        if row is None:
+            raise PapersError(404, "Rule not found.")
+        clean = _validate_rule_payload(who, data, existing=_rule_row_to_dict(row))
+        now = time.time()
+        conn.execute(
+            """UPDATE papers_rules SET
+                   name = ?, enabled = ?, priority = ?, match_field = ?, match_mode = ?, match_text = ?,
+                   set_sender = ?, set_category = ?, add_tags = ?, set_scope = ?, auto_file = ?, updated_at = ?
+               WHERE id = ? AND owner_id = ?""",
+            (
+                clean["name"],
+                int(clean["enabled"]),
+                clean["priority"],
+                clean["match_field"],
+                clean["match_mode"],
+                clean["match_text"],
+                clean["set_sender"],
+                clean["set_category"],
+                json.dumps(clean["add_tags"]),
+                clean["set_scope"],
+                int(clean["auto_file"]),
+                now,
+                rule_id,
+                who.uid,
+            ),
+        )
+        updated = conn.execute("SELECT * FROM papers_rules WHERE id = ?", (rule_id,)).fetchone()
+    if updated is None:
+        raise PapersError(404, "Rule not found.")
+    return _rule_row_to_dict(updated)
+
+
+def delete_rule(who: Who, rule_id: str) -> None:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    with _WRITE_LOCK, _db(write=True) as conn:
+        cur = conn.execute("DELETE FROM papers_rules WHERE id = ? AND owner_id = ?", (rule_id, who.uid))
+        if cur.rowcount == 0:
+            raise PapersError(404, "Rule not found.")
+
+
+def apply_rules_to_inbox(who: Who, *, principal: Any = None) -> dict[str, int]:
+    """Runs enabled rules against writable inbox papers. Metadata-only updates never wake storage pools."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    vis_sql, vis_params = _visibility_clause(who, "all")
+    to_file: list[str] = []
+    matched_count = 0
+    updated_count = 0
+
+    with _WRITE_LOCK, _db(write=True) as conn:
+        rules = _load_enabled_rules(conn, who.uid)
+        if not rules:
+            return {"matched": 0, "updated": 0, "filed": 0}
+        rows = conn.execute(
+            f"SELECT * FROM papers p WHERE {vis_sql} AND p.status = 'inbox' ORDER BY p.created_at ASC",
+            vis_params,
+        ).fetchall()
+        now = time.time()
+        for row in rows:
+            owner_id = str(row["owner_id"])
+            scope = str(row["scope"])
+            if not can_write_paper(who, owner_id, scope):
+                continue
+            rec: dict[str, Any] = {
+                "id": str(row["id"]),
+                "owner_id": owner_id,
+                "scope": scope,
+                "title": str(row["title"]),
+                "original_filename": str(row["original_filename"]),
+                "sender": str(row["sender"] or ""),
+                "doc_date": str(row["doc_date"] or ""),
+                "category": str(row["category"] or "General"),
+                "tags": _parse_tags(row["tags"]),
+                "notes": str(row["notes"] or ""),
+                "ocr_text": str(row["ocr_text"] or ""),
+                "suggested_path": str(row["suggested_path"] or ""),
+                "asn": int(row["asn"]) if row["asn"] is not None else None,
+                "custom_fields": _parse_custom_fields(row["custom_fields"]),
+            }
+            matched, changed, want_file = _apply_rules_to_record(rules, rec, who)
+            if not matched:
+                continue
+            matched_count += 1
+            if changed:
+                if rec["scope"] != scope and rec["asn"] is not None:
+                    try:
+                        _check_asn_unique(
+                            conn,
+                            owner_id=owner_id,
+                            scope=rec["scope"],
+                            asn=rec["asn"],
+                            exclude_id=rec["id"],
+                        )
+                    except PapersError:
+                        rec["scope"] = scope
+                actual_changed = (
+                    rec["scope"] != scope
+                    or rec["sender"] != str(row["sender"] or "")
+                    or rec["category"] != str(row["category"] or "General")
+                    or rec["tags"] != _parse_tags(row["tags"])
+                )
+                if actual_changed:
+                    conn.execute(
+                        """UPDATE papers SET
+                               scope = ?, sender = ?, category = ?, tags = ?, suggested_path = ?, updated_at = ?
+                           WHERE id = ?""",
+                        (
+                            rec["scope"],
+                            rec["sender"],
+                            rec["category"],
+                            json.dumps(rec["tags"]),
+                            rec["suggested_path"],
+                            now,
+                            rec["id"],
+                        ),
+                    )
+                    _sync_fts(conn, rec)
+                    updated_count += 1
+            if want_file:
+                to_file.append(rec["id"])
+
+    filed_count = 0
+    for pid in to_file:
+        try:
+            file_paper(who, pid, updates=None, principal=principal)
+            filed_count += 1
+        except PapersError:
+            ignored("papers_store.apply_rules.auto_file")
+    return {"matched": matched_count, "updated": updated_count, "filed": filed_count}
+
+
+# --- Saved Smart Views (papers_views) -------------------------------------------------------------
+
+_ALLOWED_VIEW_FILTER_KEYS = frozenset(
+    {"view", "scope", "category", "year", "tag", "sender", "has_amount", "duplicates_only", "q", "sort", "order"}
+)
+
+
+def _sanitize_view_filters(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise PapersError(400, "Saved view filters must be an object.")
+    out: dict[str, Any] = {}
+    for k, v in raw.items():
+        if k not in _ALLOWED_VIEW_FILTER_KEYS or v is None or v == "":
+            continue
+        if (
+            k == "view"
+            and v in ("inbox", "filed", "expiring", "all")
+            or k == "scope"
+            and v in ("personal", "household", "all")
+        ):
+            out[k] = str(v)
+        elif k == "year":
+            out[k] = _validate_year(str(v))
+        elif k == "sort" and v in SORT_FIELDS or k == "order" and v in ("asc", "desc"):
+            out[k] = str(v)
+        elif k in ("has_amount", "duplicates_only"):
+            out[k] = bool(v)
+        elif k in ("category", "tag", "sender", "q"):
+            out[k] = str(v).strip()[:120]
+    return out
+
+
+def _view_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    try:
+        filters = json.loads(str(row["filters"] or "{}"))
+        if not isinstance(filters, dict):
+            filters = {}
+    except ValueError:
+        filters = {}
+    return {
+        "id": str(row["id"]),
+        "owner_id": str(row["owner_id"]),
+        "name": str(row["name"]),
+        "filters": filters,
+        "created_at": float(row["created_at"] or 0.0),
+        "updated_at": float(row["updated_at"] or 0.0),
+    }
+
+
+def list_views(who: Who) -> list[dict[str, Any]]:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    with _db(write=False) as conn:
+        rows = conn.execute(
+            "SELECT * FROM papers_views WHERE owner_id = ? ORDER BY created_at DESC",
+            (who.uid,),
+        ).fetchall()
+    return [_view_row_to_dict(r) for r in rows]
+
+
+def create_view(who: Who, name: str, filters: dict[str, Any]) -> dict[str, Any]:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    clean_name = str(name or "").strip()[:80]
+    if not clean_name:
+        raise PapersError(400, "Saved view name cannot be empty.")
+    clean_filters = _sanitize_view_filters(filters)
+    view_id = uuid.uuid4().hex[:16]
+    now = time.time()
+    with _WRITE_LOCK, _db(write=True) as conn:
+        cnt = int(conn.execute("SELECT COUNT(*) FROM papers_views WHERE owner_id = ?", (who.uid,)).fetchone()[0])
+        if cnt >= MAX_VIEWS_PER_USER:
+            raise PapersError(400, f"At most {MAX_VIEWS_PER_USER} saved views are allowed per user.")
+        conn.execute(
+            "INSERT INTO papers_views (id, owner_id, name, filters, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (view_id, who.uid, clean_name, json.dumps(clean_filters), now, now),
+        )
+        row = conn.execute("SELECT * FROM papers_views WHERE id = ?", (view_id,)).fetchone()
+    if row is None:
+        raise PapersError(404, "Saved view not found.")
+    return _view_row_to_dict(row)
+
+
+def delete_view(who: Who, view_id: str) -> None:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    with _WRITE_LOCK, _db(write=True) as conn:
+        cur = conn.execute("DELETE FROM papers_views WHERE id = ? AND owner_id = ?", (view_id, who.uid))
+        if cur.rowcount == 0:
+            raise PapersError(404, "Saved view not found.")
 
 
 # --- Share root, symlink & ACL containment (ONLY invoked on write/file/download/delete) -----------
@@ -520,6 +1282,7 @@ def _move_file_atomically(src_path: str, base_root: str, dest_path: str) -> None
             shutil.copyfileobj(src_fh, dst_fh)
             dst_fh.flush()
             os.fsync(dst_fh.fileno())
+        os.chmod(tmp_path, 0o600)
         os.replace(tmp_path, dest_path)
         replaced = True
         owned.below(base_root, dest_path)
@@ -540,25 +1303,186 @@ def _move_file_atomically(src_path: str, base_root: str, dest_path: str) -> None
 # --- Queries (100% SQLite on system disk, zero HDD wakes) -----------------------------------------
 
 
+def _visibility_clause(who: Who, scope: str, alias: str = "p") -> tuple[str, list[Any]]:
+    if scope == "personal":
+        return f"({alias}.scope = 'personal' AND {alias}.owner_id = ?)", [who.uid]
+    if scope == "household":
+        return f"({alias}.scope = 'household')", []
+    return f"(({alias}.scope = 'personal' AND {alias}.owner_id = ?) OR {alias}.scope = 'household')", [who.uid]
+
+
+def _build_order_sql(view: str, sort: str, order: str, *, has_fts: bool) -> str:
+    direction = "ASC" if order == "asc" else "DESC"
+    if not sort:
+        if has_fts:
+            return "bm25(papers_fts), p.updated_at DESC"
+        if view == "expiring":
+            return "p.expiry_date ASC, p.updated_at DESC"
+        return "p.updated_at DESC"
+    if sort == "updated":
+        return f"p.updated_at {direction}"
+    if sort == "doc_date":
+        return f"(p.doc_date = '') ASC, p.doc_date {direction}, p.updated_at DESC"
+    if sort == "amount":
+        return f"(p.amount IS NULL) ASC, p.amount {direction}, p.updated_at DESC"
+    if sort == "expiry_date":
+        return f"(p.expiry_date = '') ASC, p.expiry_date {direction}, p.updated_at DESC"
+    if sort == "title":
+        return f"p.title COLLATE NOCASE {direction}, p.updated_at DESC"
+    if sort == "asn":
+        return f"(p.asn IS NULL) ASC, p.asn {direction}, p.updated_at DESC"
+    return "p.updated_at DESC"
+
+
+def _build_filter_query(
+    who: Who,
+    *,
+    view: str = "all",
+    scope: str = "all",
+    category: str = "",
+    year: str = "",
+    tag: str = "",
+    sender: str = "",
+    has_amount: bool | None = None,
+    duplicates_only: bool = False,
+    q: str = "",
+    expiring_days: int = 90,
+    sort: str = "",
+    order: str = "desc",
+    limit: int | None = 200,
+) -> tuple[str, list[Any], str]:
+    if view not in ("inbox", "filed", "expiring", "all"):
+        raise PapersError(400, "Invalid view filter.")
+    if scope not in ("personal", "household", "all"):
+        raise PapersError(400, "Invalid scope filter.")
+    if sort and sort not in SORT_FIELDS:
+        raise PapersError(400, "Invalid sort field.")
+    if order not in ("asc", "desc"):
+        raise PapersError(400, "Invalid sort order.")
+
+    clean_year = _validate_year(year)
+    cutoff_iso = (datetime.date.today() + datetime.timedelta(days=max(1, int(expiring_days)))).isoformat()
+    scope_sql, scope_params = _visibility_clause(who, scope, "p")
+
+    where_parts = [scope_sql]
+    params: list[Any] = list(scope_params)
+
+    if view == "inbox":
+        where_parts.append("p.status = 'inbox'")
+    elif view == "filed":
+        where_parts.append("p.status = 'filed'")
+    elif view == "expiring":
+        where_parts.append("p.expiry_date != '' AND p.expiry_date <= ?")
+        params.append(cutoff_iso)
+
+    if category and category.strip():
+        where_parts.append("p.category = ?")
+        params.append(category.strip())
+    if clean_year:
+        where_parts.append("substr(p.doc_date, 1, 4) = ?")
+        params.append(clean_year)
+    if tag and tag.strip():
+        where_parts.append("EXISTS (SELECT 1 FROM json_each(p.tags) WHERE lower(value) = ?)")
+        params.append(tag.strip().lower())
+    if sender and sender.strip():
+        where_parts.append("p.sender = ?")
+        params.append(sender.strip())
+    if has_amount is True:
+        where_parts.append("p.amount IS NOT NULL")
+    elif has_amount is False:
+        where_parts.append("p.amount IS NULL")
+    if duplicates_only:
+        sub_sql, sub_params = _visibility_clause(who, scope, "p2")
+        where_parts.append(
+            f"p.sha256 != '' AND p.sha256 IN ("
+            f"SELECT p2.sha256 FROM papers p2 WHERE {sub_sql} AND p2.sha256 != '' "
+            "GROUP BY p2.sha256 HAVING COUNT(*) > 1)"
+        )
+        params.extend(sub_params)
+
+    fts_expr = _fts_query(q)
+    order_sql = _build_order_sql(view, sort, order, has_fts=bool(fts_expr))
+    limit_sql = f" LIMIT {int(limit)}" if limit is not None else ""
+
+    if fts_expr:
+        sql = (
+            "SELECT p.* FROM papers p "
+            "JOIN papers_fts f ON f.paper_id = p.id "
+            f"WHERE {' AND '.join(where_parts)} AND papers_fts MATCH ? "
+            f"ORDER BY {order_sql}{limit_sql}"
+        )
+        params.append(fts_expr)
+    else:
+        sql = f"SELECT p.* FROM papers p WHERE {' AND '.join(where_parts)} ORDER BY {order_sql}{limit_sql}"
+    return sql, params, cutoff_iso
+
+
+def _facets_for_scope(conn: sqlite3.Connection, who: Who, scope: str) -> dict[str, list[str]]:
+    scope_sql, scope_params = _visibility_clause(who, scope, "p")
+    year_rows = conn.execute(
+        f"""SELECT DISTINCT substr(p.doc_date, 1, 4) AS y
+            FROM papers p
+            WHERE {scope_sql} AND length(p.doc_date) >= 4 AND substr(p.doc_date, 1, 4) GLOB '[0-9][0-9][0-9][0-9]'
+            ORDER BY y DESC LIMIT {MAX_FACETS}""",
+        scope_params,
+    ).fetchall()
+    tag_rows = conn.execute(
+        f"""SELECT DISTINCT lower(j.value) AS tag
+            FROM papers p, json_each(p.tags) j
+            WHERE {scope_sql} AND j.value != ''
+            ORDER BY tag ASC LIMIT {MAX_FACETS}""",
+        scope_params,
+    ).fetchall()
+    sender_rows = conn.execute(
+        f"""SELECT DISTINCT p.sender
+            FROM papers p
+            WHERE {scope_sql} AND p.sender != ''
+            ORDER BY p.sender COLLATE NOCASE ASC LIMIT {MAX_FACETS}""",
+        scope_params,
+    ).fetchall()
+    return {
+        "years": [str(r["y"]) for r in year_rows if r["y"]],
+        "tags": [str(r["tag"]) for r in tag_rows if r["tag"]],
+        "senders": [str(r["sender"]) for r in sender_rows if r["sender"]],
+    }
+
+
 def list_papers(
     who: Who,
     *,
     view: str = "all",
     scope: str = "all",
     category: str = "",
+    year: str = "",
+    tag: str = "",
+    sender: str = "",
+    has_amount: bool | None = None,
+    duplicates_only: bool = False,
     q: str = "",
     expiring_days: int = 90,
+    sort: str = "",
+    order: str = "desc",
 ) -> dict[str, Any]:
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
-    if view not in ("inbox", "filed", "expiring", "all"):
-        raise PapersError(400, "Invalid view filter.")
-    if scope not in ("personal", "household", "all"):
-        raise PapersError(400, "Invalid scope filter.")
 
-    cutoff_iso = (datetime.date.today() + datetime.timedelta(days=max(1, int(expiring_days)))).isoformat()
-
-    scope_sql, scope_params = _visibility_clause(who, scope)
+    sql, params, cutoff_iso = _build_filter_query(
+        who,
+        view=view,
+        scope=scope,
+        category=category,
+        year=year,
+        tag=tag,
+        sender=sender,
+        has_amount=has_amount,
+        duplicates_only=duplicates_only,
+        q=q,
+        expiring_days=expiring_days,
+        sort=sort,
+        order=order,
+        limit=200,
+    )
+    scope_sql, scope_params = _visibility_clause(who, scope, "p")
 
     with _db(write=False) as conn:
         counts = _view_counts(conn, who, scope, cutoff_iso)
@@ -567,36 +1491,12 @@ def list_papers(
             scope_params,
         ).fetchall()
         used_categories = [str(r["category"]) for r in cats_rows if r["category"]]
-
-        where_parts = [scope_sql]
-        params: list[Any] = list(scope_params)
-
-        if view == "inbox":
-            where_parts.append("p.status = 'inbox'")
-        elif view == "filed":
-            where_parts.append("p.status = 'filed'")
-        elif view == "expiring":
-            where_parts.append("p.expiry_date != '' AND p.expiry_date <= ?")
-            params.append(cutoff_iso)
-
-        if category and category.strip():
-            where_parts.append("p.category = ?")
-            params.append(category.strip())
-
-        fts_expr = _fts_query(q)
-        if fts_expr:
-            sql = (
-                "SELECT p.* FROM papers p "
-                "JOIN papers_fts f ON f.paper_id = p.id "
-                f"WHERE {' AND '.join(where_parts)} AND papers_fts MATCH ? "
-                "ORDER BY bm25(papers_fts), p.updated_at DESC LIMIT 200"
-            )
-            params.append(fts_expr)
-        elif view == "expiring":
-            sql = f"SELECT p.* FROM papers p WHERE {' AND '.join(where_parts)} ORDER BY p.expiry_date ASC, p.updated_at DESC LIMIT 200"
-        else:
-            sql = f"SELECT p.* FROM papers p WHERE {' AND '.join(where_parts)} ORDER BY p.updated_at DESC LIMIT 200"
-
+        facets = _facets_for_scope(conn, who, scope)
+        view_rows = conn.execute(
+            "SELECT * FROM papers_views WHERE owner_id = ? ORDER BY created_at DESC",
+            (who.uid,),
+        ).fetchall()
+        saved_views = [_view_row_to_dict(r) for r in view_rows]
         rows = conn.execute(sql, params).fetchall()
 
     items = [_row_to_dict(r, who, include_ocr=False) for r in rows]
@@ -605,34 +1505,34 @@ def list_papers(
         "counts": counts,
         "categories": used_categories,
         "all_categories": list(proc.CATEGORIES),
+        "facets": facets,
+        "saved_views": saved_views,
         "settings": get_settings(who),
     }
 
 
-def _visibility_clause(who: Who, scope: str) -> tuple[str, list[Any]]:
-    if scope == "personal":
-        return "(p.scope = 'personal' AND p.owner_id = ?)", [who.uid]
-    if scope == "household":
-        return "(p.scope = 'household')", []
-    return "((p.scope = 'personal' AND p.owner_id = ?) OR p.scope = 'household')", [who.uid]
-
-
 def _view_counts(conn: sqlite3.Connection, who: Who, scope: str, cutoff_iso: str) -> dict[str, int]:
-    scope_sql, params = _visibility_clause(who, scope)
+    scope_sql, params = _visibility_clause(who, scope, "p")
+    sub_sql, sub_params = _visibility_clause(who, scope, "p2")
     row = conn.execute(
         f"""SELECT
                 COUNT(*) AS total,
                 SUM(CASE WHEN p.status = 'inbox' THEN 1 ELSE 0 END) AS inbox,
                 SUM(CASE WHEN p.status = 'filed' THEN 1 ELSE 0 END) AS filed,
-                SUM(CASE WHEN p.expiry_date != '' AND p.expiry_date <= ? THEN 1 ELSE 0 END) AS expiring
+                SUM(CASE WHEN p.expiry_date != '' AND p.expiry_date <= ? THEN 1 ELSE 0 END) AS expiring,
+                SUM(CASE WHEN p.sha256 != '' AND p.sha256 IN (
+                    SELECT p2.sha256 FROM papers p2 WHERE {sub_sql} AND p2.sha256 != ''
+                    GROUP BY p2.sha256 HAVING COUNT(*) > 1
+                ) THEN 1 ELSE 0 END) AS duplicates
             FROM papers p WHERE {scope_sql}""",
-        [cutoff_iso, *params],
+        [cutoff_iso, *sub_params, *params],
     ).fetchone()
     return {
         "all": int(row["total"] or 0),
         "inbox": int(row["inbox"] or 0),
         "filed": int(row["filed"] or 0),
         "expiring": int(row["expiring"] or 0),
+        "duplicates": int(row["duplicates"] or 0),
     }
 
 
@@ -641,9 +1541,10 @@ def get_paper(who: Who, paper_id: str) -> dict[str, Any]:
         raise PapersError(403, "Guests do not have access to Papers.")
     with _db(write=False) as conn:
         row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
-    if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
-        raise PapersError(404, "Paper not found.")
-    return _row_to_dict(row, who, include_ocr=True)
+        if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        dups = _find_duplicates(conn, who, str(row["sha256"] or ""), exclude_id=paper_id)
+    return _row_to_dict(row, who, include_ocr=True, duplicates=dups)
 
 
 def get_download_info(who: Who, paper_id: str, *, principal: Any = None) -> tuple[str, str, str]:
@@ -659,6 +1560,272 @@ def get_download_info(who: Who, paper_id: str, *, principal: Any = None) -> tupl
     return path, str(row["mime_type"]), safe_name
 
 
+# --- Spending & Tax Summary (100% SQLite, zero HDD wakes, strict per-currency grouping) -----------
+
+
+def get_summary(who: Who, *, year: str = "", scope: str = "all") -> dict[str, Any]:
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    if scope not in ("personal", "household", "all"):
+        raise PapersError(400, "Invalid scope filter.")
+    clean_year = _validate_year(year)
+    scope_sql, scope_params = _visibility_clause(who, scope, "p")
+
+    where_parts = [scope_sql]
+    params: list[Any] = list(scope_params)
+    if clean_year:
+        where_parts.append("substr(p.doc_date, 1, 4) = ?")
+        params.append(clean_year)
+    where_sql = " AND ".join(where_parts)
+
+    with _db(write=False) as conn:
+        year_rows = conn.execute(
+            f"""SELECT DISTINCT substr(p.doc_date, 1, 4) AS y
+                FROM papers p
+                WHERE {scope_sql} AND length(p.doc_date) >= 4 AND substr(p.doc_date, 1, 4) GLOB '[0-9][0-9][0-9][0-9]'
+                ORDER BY y DESC LIMIT {MAX_FACETS}""",
+            scope_params,
+        ).fetchall()
+        years = [str(r["y"]) for r in year_rows if r["y"]]
+
+        totals_row = conn.execute(
+            f"""SELECT
+                    COUNT(*) AS total_docs,
+                    SUM(CASE WHEN p.amount IS NOT NULL THEN 1 ELSE 0 END) AS priced_docs,
+                    SUM(CASE WHEN p.amount IS NULL THEN 1 ELSE 0 END) AS unpriced_docs
+                FROM papers p WHERE {where_sql}""",
+            params,
+        ).fetchone()
+
+        cur_rows = conn.execute(
+            f"""SELECT upper(trim(p.currency)) AS cur, ROUND(SUM(p.amount), 2) AS total, COUNT(*) AS cnt
+                FROM papers p
+                WHERE {where_sql} AND p.amount IS NOT NULL
+                GROUP BY cur
+                ORDER BY total DESC, cur ASC""",
+            params,
+        ).fetchall()
+
+        cat_rows = conn.execute(
+            f"""SELECT p.category AS category, upper(trim(p.currency)) AS cur,
+                       ROUND(SUM(p.amount), 2) AS total, COUNT(*) AS cnt
+                FROM papers p
+                WHERE {where_sql} AND p.amount IS NOT NULL
+                GROUP BY p.category, cur
+                ORDER BY total DESC, p.category ASC""",
+            params,
+        ).fetchall()
+
+        month_rows = conn.execute(
+            f"""SELECT substr(p.doc_date, 1, 7) AS ym, upper(trim(p.currency)) AS cur,
+                       ROUND(SUM(p.amount), 2) AS total, COUNT(*) AS cnt
+                FROM papers p
+                WHERE {where_sql} AND p.amount IS NOT NULL AND length(p.doc_date) >= 7
+                GROUP BY ym, cur
+                ORDER BY ym DESC, cur ASC""",
+            params,
+        ).fetchall()
+
+        sender_rows = conn.execute(
+            f"""SELECT p.sender AS sender, upper(trim(p.currency)) AS cur,
+                       ROUND(SUM(p.amount), 2) AS total, COUNT(*) AS cnt
+                FROM papers p
+                WHERE {where_sql} AND p.amount IS NOT NULL AND p.sender != ''
+                GROUP BY p.sender, cur
+                ORDER BY total DESC, p.sender COLLATE NOCASE ASC LIMIT 25""",
+            params,
+        ).fetchall()
+
+    return {
+        "year": clean_year,
+        "years": years,
+        "total_docs": int(totals_row["total_docs"] or 0),
+        "priced_docs": int(totals_row["priced_docs"] or 0),
+        "unpriced_docs": int(totals_row["unpriced_docs"] or 0),
+        "by_currency": [
+            {"currency": str(r["cur"] or ""), "total": round(float(r["total"] or 0.0), 2), "count": int(r["cnt"] or 0)}
+            for r in cur_rows
+        ],
+        "by_category": [
+            {
+                "category": str(r["category"] or "General"),
+                "currency": str(r["cur"] or ""),
+                "total": round(float(r["total"] or 0.0), 2),
+                "count": int(r["cnt"] or 0),
+            }
+            for r in cat_rows
+        ],
+        "by_month": [
+            {
+                "month": str(r["ym"]),
+                "currency": str(r["cur"] or ""),
+                "total": round(float(r["total"] or 0.0), 2),
+                "count": int(r["cnt"] or 0),
+            }
+            for r in month_rows
+        ],
+        "top_senders": [
+            {
+                "sender": str(r["sender"]),
+                "currency": str(r["cur"] or ""),
+                "total": round(float(r["total"] or 0.0), 2),
+                "count": int(r["cnt"] or 0),
+            }
+            for r in sender_rows
+        ],
+    }
+
+
+# --- CSV & ZIP Exports ----------------------------------------------------------------------------
+
+
+def _csv_safe(val: Any) -> str:
+    s = str(val if val is not None else "")
+    if not s:
+        return ""
+    stripped = s.lstrip()
+    if (
+        s[0] in _CSV_FORMULA_PREFIXES
+        or s.lstrip(" ")[0:1] in _CSV_FORMULA_PREFIXES
+        or (stripped and stripped[0] in _CSV_FORMULA_PREFIXES)
+    ):
+        return f"'{s}"
+    return s
+
+
+def _rows_to_csv(rows: list[sqlite3.Row]) -> str:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(_CSV_COLUMNS)
+    for r in rows:
+        tags = "; ".join(_parse_tags(r["tags"]))
+        cf = _parse_custom_fields(r["custom_fields"])
+        cf_str = "; ".join(f"{k}={v}" for k, v in cf.items())
+        amt_str = f"{float(r['amount']):.2f}" if r["amount"] is not None else ""
+        asn_str = str(int(r["asn"])) if r["asn"] is not None else ""
+        writer.writerow(
+            [
+                _csv_safe(r["id"]),
+                asn_str,
+                _csv_safe(r["title"]),
+                _csv_safe(r["sender"]),
+                _csv_safe(r["category"]),
+                _csv_safe(r["doc_date"]),
+                amt_str,
+                _csv_safe(r["currency"]),
+                _csv_safe(r["expiry_date"]),
+                _csv_safe(r["status"]),
+                _csv_safe(r["scope"]),
+                _csv_safe(tags),
+                _csv_safe(cf_str),
+                _csv_safe(r["display_path"]),
+                _csv_safe(r["original_filename"]),
+                _csv_safe(r["notes"]),
+            ]
+        )
+    return buf.getvalue()
+
+
+def export_papers_csv(
+    who: Who,
+    *,
+    view: str = "all",
+    scope: str = "all",
+    category: str = "",
+    year: str = "",
+    tag: str = "",
+    sender: str = "",
+    has_amount: bool | None = None,
+    duplicates_only: bool = False,
+    q: str = "",
+    expiring_days: int = 90,
+    sort: str = "",
+    order: str = "desc",
+) -> str:
+    """Exports matching papers metadata to CSV directly from SQLite (zero HDD wakes)."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    sql, params, _ = _build_filter_query(
+        who,
+        view=view,
+        scope=scope,
+        category=category,
+        year=year,
+        tag=tag,
+        sender=sender,
+        has_amount=has_amount,
+        duplicates_only=duplicates_only,
+        q=q,
+        expiring_days=expiring_days,
+        sort=sort,
+        order=order,
+        limit=5000,
+    )
+    with _db(write=False) as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return _rows_to_csv(rows)
+
+
+def export_papers_zip(who: Who, paper_ids: list[str], *, principal: Any = None) -> str:
+    """Builds a 0o600 temporary ZIP archive with index.csv + <YYYY>/<Category>/<safe_filename>."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    clean_ids: list[str] = []
+    for pid in paper_ids:
+        s = str(pid or "").strip()
+        if s and s not in clean_ids:
+            clean_ids.append(s)
+    if not clean_ids or len(clean_ids) > MAX_BULK_DOCS:
+        raise PapersError(400, f"Select between 1 and {MAX_BULK_DOCS} documents to export.")
+
+    entries: list[tuple[sqlite3.Row, str]] = []
+    total_bytes = 0
+    with _db(write=False) as conn:
+        for pid in clean_ids:
+            row = conn.execute("SELECT * FROM papers WHERE id = ?", (pid,)).fetchone()
+            if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+                raise PapersError(404, "One or more selected papers were not found.")
+            verified = _verified_stored_path(str(row["stored_path"]), principal=principal, write=False)
+            try:
+                total_bytes += os.path.getsize(verified)
+            except OSError as exc:
+                raise PapersError(404, "Document file could not be found.") from exc
+            if total_bytes > MAX_EXPORT_ZIP_BYTES:
+                raise PapersError(413, "Selected documents exceed the 200 MB ZIP export limit.")
+            entries.append((row, verified))
+
+    fd, tmp_path = tempfile.mkstemp(prefix="papers-export-", suffix=".zip")
+    os.close(fd)
+    os.chmod(tmp_path, 0o600)
+    ok = False
+    try:
+        used_arcnames: set[str] = {"index.csv"}
+        with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("index.csv", _rows_to_csv([r for r, _ in entries]).encode("utf-8"))
+            for row, verified_path in entries:
+                doc_date = str(row["doc_date"] or "")
+                yr = doc_date[:4] if len(doc_date) >= 4 and doc_date[:4].isdigit() else "Undated"
+                cat = proc.sanitize_segment(str(row["category"] or "General"), "General")
+                safe_name = proc.sanitize_filename(str(row["original_filename"]))
+                stem, ext = os.path.splitext(safe_name)
+                arcname = f"{yr}/{cat}/{safe_name}"
+                idx = 1
+                while arcname in used_arcnames:
+                    arcname = f"{yr}/{cat}/{stem}-{idx}{ext}"
+                    idx += 1
+                used_arcnames.add(arcname)
+                zf.write(verified_path, arcname=arcname)
+        ok = True
+        return tmp_path
+    finally:
+        if not ok:
+            try:
+                if os.path.lexists(tmp_path):
+                    os.unlink(tmp_path)
+            except OSError:
+                ignored("papers_store.export_zip.cleanup")
+
+
 # --- Mutations ------------------------------------------------------------------------------------
 
 
@@ -670,15 +1837,24 @@ def upload_paper(
     content_type: str = "",
     scope: str = "personal",
     title_override: str = "",
+    allow_duplicate: bool = False,
     principal: Any = None,
 ) -> tuple[dict[str, Any], bool]:
-    """Validates and saves a document to inbox, extracts text/metadata, and optionally auto-files."""
+    """Validates and saves a document to inbox, detects duplicates, applies rules, and optionally auto-files."""
     if not can_write_scope(who, scope):
         raise PapersError(403, "You do not have permission to add papers in this scope.")
     try:
         ext, mime = proc.validate_upload(filename, content, content_type)
     except ValueError as exc:
         raise PapersError(400, str(exc)) from exc
+
+    sha256 = _sha256_bytes(content)
+    if not allow_duplicate:
+        with _db(write=False) as conn:
+            dups = _find_duplicates(conn, who, sha256)
+        if dups:
+            msg = "A paper with identical file contents already exists."
+            raise PapersError(409, msg, error="duplicate_paper", extra={"message": msg, "duplicates": dups})
 
     paper_id = uuid.uuid4().hex[:16]
     safe_name = proc.sanitize_filename(filename, ext)
@@ -695,6 +1871,7 @@ def upload_paper(
             fh.write(content)
             fh.flush()
             os.fsync(fh.fileno())
+        os.chmod(tmp_path, 0o600)
         os.replace(tmp_path, inbox_path)
         replaced = True
     finally:
@@ -706,6 +1883,7 @@ def upload_paper(
                 ignored("papers_store.upload.cleanup_tmp")
 
     saved_db = False
+    rule_auto_file = False
     try:
         ocr_text, page_count = proc.extract_text_and_pages(inbox_path, ext)
         meta = proc.extract_metadata(ocr_text, safe_name, ext)
@@ -734,22 +1912,38 @@ def upload_paper(
             "confidence": float(meta["confidence"]),
             "suggested_path": str(meta["suggested_path"]),
             "notes": "",
+            "sha256": sha256,
+            "asn": None,
+            "custom_fields": {},
             "created_at": now,
             "updated_at": now,
             "filed_at": None,
         }
 
         with _WRITE_LOCK, _db(write=True) as conn:
+            if not allow_duplicate:
+                dups_locked = _find_duplicates(conn, who, sha256)
+                if dups_locked:
+                    msg = "A paper with identical file contents already exists."
+                    raise PapersError(
+                        409,
+                        msg,
+                        error="duplicate_paper",
+                        extra={"message": msg, "duplicates": dups_locked},
+                    )
             cnt = conn.execute("SELECT COUNT(*) FROM papers WHERE owner_id = ?", (who.uid,)).fetchone()[0]
             if int(cnt) >= MAX_PAPERS_PER_USER:
                 raise PapersError(507, "Paper storage limit reached. Delete old papers first.")
+            rules = _load_enabled_rules(conn, who.uid)
+            if rules:
+                _, _, rule_auto_file = _apply_rules_to_record(rules, record, who)
             conn.execute(
                 """INSERT INTO papers (
                        id, owner_id, scope, status, title, original_filename, stored_path, display_path,
                        mime_type, size_bytes, page_count, sender, doc_date, amount, currency, category,
                        expiry_date, tags, ocr_text, confidence, suggested_path, notes,
-                       created_at, updated_at, filed_at
-                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       sha256, asn, custom_fields, created_at, updated_at, filed_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     record["id"],
                     record["owner_id"],
@@ -773,6 +1967,9 @@ def upload_paper(
                     record["confidence"],
                     record["suggested_path"],
                     record["notes"],
+                    record["sha256"],
+                    record["asn"],
+                    json.dumps(record["custom_fields"]),
                     record["created_at"],
                     record["updated_at"],
                     record["filed_at"],
@@ -789,7 +1986,9 @@ def upload_paper(
                 ignored("papers_store.upload.cleanup_inbox")
 
     settings = get_settings(who)
-    if settings["auto_file_enabled"] and float(record["confidence"]) >= float(settings["auto_file_threshold"]):
+    if rule_auto_file or (
+        settings["auto_file_enabled"] and float(record["confidence"]) >= float(settings["auto_file_threshold"])
+    ):
         filed = file_paper(who, paper_id, updates={}, principal=principal)
         return filed, True
 
@@ -797,7 +1996,7 @@ def upload_paper(
 
 
 def update_paper(who: Who, paper_id: str, updates: dict[str, Any]) -> dict[str, Any]:
-    """Updates metadata fields on an inbox or filed paper."""
+    """Updates metadata, ASN, custom fields, or OCR text on an inbox or filed paper."""
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
     with _WRITE_LOCK, _db(write=True) as conn:
@@ -873,12 +2072,29 @@ def update_paper(who: Who, paper_id: str, updates: dict[str, Any]) -> dict[str, 
         else:
             amount = float(row["amount"]) if row["amount"] is not None else None
 
+        if "asn" in updates:
+            asn = _validate_asn(updates["asn"])
+        else:
+            asn = int(row["asn"]) if row["asn"] is not None else None
+        _check_asn_unique(conn, owner_id=str(row["owner_id"]), scope=new_scope, asn=asn, exclude_id=paper_id)
+
+        if "custom_fields" in updates and updates["custom_fields"] is not None:
+            custom_fields = _parse_custom_fields(updates["custom_fields"], strict=True)
+        else:
+            custom_fields = _parse_custom_fields(row["custom_fields"])
+
+        if "ocr_text" in updates and updates["ocr_text"] is not None:
+            ocr_text = str(updates["ocr_text"])[: proc.MAX_OCR_STORE_CHARS]
+        else:
+            ocr_text = str(row["ocr_text"] or "")
+
         suggested = proc.suggest_filing_path(category, doc_date, str(row["original_filename"]))
         now = time.time()
         conn.execute(
             """UPDATE papers SET
                    scope = ?, title = ?, sender = ?, doc_date = ?, amount = ?, currency = ?,
-                   category = ?, expiry_date = ?, tags = ?, notes = ?, suggested_path = ?, updated_at = ?
+                   category = ?, expiry_date = ?, tags = ?, notes = ?, ocr_text = ?,
+                   asn = ?, custom_fields = ?, suggested_path = ?, updated_at = ?
                WHERE id = ?""",
             (
                 new_scope,
@@ -891,6 +2107,9 @@ def update_paper(who: Who, paper_id: str, updates: dict[str, Any]) -> dict[str, 
                 expiry_date,
                 json.dumps(tags),
                 notes,
+                ocr_text,
+                asn,
+                json.dumps(custom_fields),
                 suggested,
                 now,
                 paper_id,
@@ -905,13 +2124,258 @@ def update_paper(who: Who, paper_id: str, updates: dict[str, Any]) -> dict[str, 
                 "category": category,
                 "tags": tags,
                 "notes": notes,
-                "ocr_text": str(row["ocr_text"] or ""),
+                "ocr_text": ocr_text,
+                "asn": asn,
+                "custom_fields": custom_fields,
             },
         )
         updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        dups = _find_duplicates(conn, who, str(updated["sha256"] or ""), exclude_id=paper_id) if updated else []
     if updated is None:
         raise PapersError(404, "Paper not found.")
-    return _row_to_dict(updated, who, include_ocr=True)
+    return _row_to_dict(updated, who, include_ocr=True, duplicates=dups)
+
+
+def assign_next_asn(who: Who, paper_id: str) -> dict[str, Any]:
+    """Atomically assigns MAX(asn)+1 within the paper's visibility scope if not already assigned."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    with _WRITE_LOCK, _db(write=True) as conn:
+        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        if not can_write_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(403, "You have read-only access to this paper.")
+        if row["asn"] is not None:
+            dups = _find_duplicates(conn, who, str(row["sha256"] or ""), exclude_id=paper_id)
+            return _row_to_dict(row, who, include_ocr=True, duplicates=dups)
+        scope = str(row["scope"])
+        owner_id = str(row["owner_id"])
+        if scope == "household":
+            max_row = conn.execute("SELECT MAX(asn) FROM papers WHERE scope = 'household'").fetchone()
+        else:
+            max_row = conn.execute(
+                "SELECT MAX(asn) FROM papers WHERE owner_id = ? AND scope = 'personal'",
+                (owner_id,),
+            ).fetchone()
+        next_asn = int(max_row[0] or 0) + 1
+        if next_asn > MAX_ASN:
+            raise PapersError(400, f"Archive serial number limit ({MAX_ASN}) reached.")
+        now = time.time()
+        conn.execute("UPDATE papers SET asn = ?, updated_at = ? WHERE id = ?", (next_asn, now, paper_id))
+        updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if updated is not None:
+            _sync_fts(
+                conn,
+                {
+                    "id": paper_id,
+                    "title": str(updated["title"]),
+                    "sender": str(updated["sender"] or ""),
+                    "category": str(updated["category"] or "General"),
+                    "tags": _parse_tags(updated["tags"]),
+                    "notes": str(updated["notes"] or ""),
+                    "ocr_text": str(updated["ocr_text"] or ""),
+                    "asn": next_asn,
+                    "custom_fields": _parse_custom_fields(updated["custom_fields"]),
+                },
+            )
+            dups = _find_duplicates(conn, who, str(updated["sha256"] or ""), exclude_id=paper_id)
+            return _row_to_dict(updated, who, include_ocr=True, duplicates=dups)
+    raise PapersError(404, "Paper not found.")
+
+
+def reprocess_paper(
+    who: Who,
+    paper_id: str,
+    *,
+    reread_file: bool = False,
+    principal: Any = None,
+) -> dict[str, Any]:
+    """Re-runs metadata extraction and enabled rules on a paper. Default reread_file=False never wakes HDDs."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+
+    reread_ocr: str | None = None
+    reread_pages: int | None = None
+    if reread_file:
+        with _db(write=False) as conn:
+            pre_row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if pre_row is None or not can_read_paper(who, str(pre_row["owner_id"]), str(pre_row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        if not can_write_paper(who, str(pre_row["owner_id"]), str(pre_row["scope"])):
+            raise PapersError(403, "You have read-only access to this paper.")
+        pre_name = str(pre_row["original_filename"])
+        pre_ext = os.path.splitext(pre_name)[1].lower() or ".pdf"
+        path = _verified_stored_path(str(pre_row["stored_path"]), principal=principal, write=False)
+        reread_ocr, reread_pages = proc.extract_text_and_pages(path, pre_ext)
+
+    with _WRITE_LOCK, _db(write=True) as conn:
+        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        if not can_write_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(403, "You have read-only access to this paper.")
+
+        orig_name = str(row["original_filename"])
+        ext = os.path.splitext(orig_name)[1].lower() or ".pdf"
+        ocr_text = reread_ocr if reread_ocr is not None else str(row["ocr_text"] or "")
+        page_count = reread_pages if reread_pages is not None else int(row["page_count"] or 0)
+
+        meta = proc.extract_metadata(ocr_text, orig_name, ext)
+        existing_tags = _parse_tags(row["tags"])
+        merged_tags = list(existing_tags)
+        for tag in _parse_tags(meta["tags"]):
+            if tag not in merged_tags and len(merged_tags) < 20:
+                merged_tags.append(tag)
+
+        record: dict[str, Any] = {
+            "id": paper_id,
+            "owner_id": str(row["owner_id"]),
+            "scope": str(row["scope"]),
+            "title": str(row["title"]) or str(meta["title"]),
+            "original_filename": orig_name,
+            "sender": str(meta["sender"] or row["sender"] or ""),
+            "doc_date": str(meta["doc_date"] or row["doc_date"] or ""),
+            "amount": meta["amount"]
+            if meta["amount"] is not None
+            else (float(row["amount"]) if row["amount"] is not None else None),
+            "currency": str(meta["currency"] or row["currency"] or ""),
+            "category": str(meta["category"] if meta["category"] != "General" else (row["category"] or "General")),
+            "expiry_date": str(meta["expiry_date"] or row["expiry_date"] or ""),
+            "tags": merged_tags,
+            "notes": str(row["notes"] or ""),
+            "ocr_text": ocr_text,
+            "confidence": float(meta["confidence"]),
+            "asn": int(row["asn"]) if row["asn"] is not None else None,
+            "custom_fields": _parse_custom_fields(row["custom_fields"]),
+        }
+
+        rules = _load_enabled_rules(conn, who.uid)
+        if rules:
+            _apply_rules_to_record(rules, record, who)
+        if record["scope"] != str(row["scope"]) and record["asn"] is not None:
+            try:
+                _check_asn_unique(
+                    conn,
+                    owner_id=record["owner_id"],
+                    scope=record["scope"],
+                    asn=record["asn"],
+                    exclude_id=paper_id,
+                )
+            except PapersError:
+                record["scope"] = str(row["scope"])
+        suggested = proc.suggest_filing_path(record["category"], record["doc_date"], orig_name, ext)
+        now = time.time()
+        conn.execute(
+            """UPDATE papers SET
+                   scope = ?, sender = ?, doc_date = ?, amount = ?, currency = ?, category = ?,
+                   expiry_date = ?, tags = ?, ocr_text = ?, page_count = ?, confidence = ?,
+                   suggested_path = ?, updated_at = ?
+               WHERE id = ?""",
+            (
+                record["scope"],
+                record["sender"],
+                record["doc_date"],
+                record["amount"],
+                record["currency"],
+                record["category"],
+                record["expiry_date"],
+                json.dumps(record["tags"]),
+                ocr_text,
+                page_count,
+                record["confidence"],
+                suggested,
+                now,
+                paper_id,
+            ),
+        )
+        _sync_fts(conn, record)
+        updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        dups = _find_duplicates(conn, who, str(updated["sha256"] or ""), exclude_id=paper_id) if updated else []
+    if updated is None:
+        raise PapersError(404, "Paper not found.")
+    return _row_to_dict(updated, who, include_ocr=True, duplicates=dups)
+
+
+def bulk_papers(
+    who: Who,
+    paper_ids: list[str],
+    action: str,
+    *,
+    category: str | None = None,
+    sender: str | None = None,
+    scope: str | None = None,
+    tags: list[str] | None = None,
+    principal: Any = None,
+) -> dict[str, Any]:
+    """Executes a bulk action over 1..100 papers with per-paper write ACL checks."""
+    if not who.uid or who.kind == "guest":
+        raise PapersError(403, "Guests do not have access to Papers.")
+    if action not in BULK_ACTIONS:
+        raise PapersError(400, "Invalid bulk action.")
+    clean_ids: list[str] = []
+    for pid in paper_ids:
+        s = str(pid or "").strip()
+        if s and s not in clean_ids:
+            clean_ids.append(s)
+    if not clean_ids or len(clean_ids) > MAX_BULK_DOCS:
+        raise PapersError(400, f"Select between 1 and {MAX_BULK_DOCS} papers.")
+
+    clean_tags = _parse_tags(tags) if tags is not None else []
+    processed = 0
+    skipped = 0
+    processed_ids: list[str] = []
+
+    for pid in clean_ids:
+        with _db(write=False) as conn:
+            row = conn.execute("SELECT * FROM papers WHERE id = ?", (pid,)).fetchone()
+        if row is None or not can_write_paper(who, str(row["owner_id"]), str(row["scope"])):
+            skipped += 1
+            continue
+        try:
+            if action == "delete":
+                delete_paper(who, pid, principal=principal)
+            elif action == "file":
+                updates: dict[str, Any] = {}
+                if category is not None:
+                    updates["category"] = category
+                if sender is not None:
+                    updates["sender"] = sender
+                if scope is not None:
+                    updates["scope"] = scope
+                if str(row["status"]) == "filed":
+                    if updates:
+                        update_paper(who, pid, updates)
+                else:
+                    file_paper(who, pid, updates=updates or None, principal=principal)
+            elif action == "update":
+                updates = {}
+                if category is not None:
+                    updates["category"] = category
+                if sender is not None:
+                    updates["sender"] = sender
+                if scope is not None:
+                    updates["scope"] = scope
+                if updates:
+                    update_paper(who, pid, updates)
+            elif action == "tag_add":
+                cur_tags = _parse_tags(row["tags"])
+                merged = list(cur_tags)
+                for tg in clean_tags:
+                    if tg not in merged and len(merged) < 20:
+                        merged.append(tg)
+                update_paper(who, pid, {"tags": merged})
+            elif action == "tag_remove":
+                cur_tags = _parse_tags(row["tags"])
+                remove_set = set(clean_tags)
+                kept = [tg for tg in cur_tags if tg not in remove_set]
+                update_paper(who, pid, {"tags": kept})
+            processed += 1
+            processed_ids.append(pid)
+        except PapersError:
+            skipped += 1
+
+    return {"processed": processed, "skipped": skipped, "paper_ids": processed_ids}
 
 
 def file_paper(
@@ -962,9 +2426,10 @@ def file_paper(
             (dest_path, rel_display, rel_display, now, now, paper_id),
         )
         updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        dups = _find_duplicates(conn, who, str(updated["sha256"] or ""), exclude_id=paper_id) if updated else []
     if updated is None:
         raise PapersError(404, "Paper not found.")
-    return _row_to_dict(updated, who, include_ocr=True)
+    return _row_to_dict(updated, who, include_ocr=True, duplicates=dups)
 
 
 def delete_paper(who: Who, paper_id: str, *, principal: Any = None) -> None:
@@ -1017,15 +2482,17 @@ def rotate_paper(who: Who, paper_id: str, angle: int, *, principal: Any = None) 
     except ValueError as exc:
         raise PapersError(400, str(exc)) from exc
 
+    new_sha = _sha256_file(path)
     with _WRITE_LOCK, _db(write=True) as conn:
         conn.execute(
-            "UPDATE papers SET page_count = ?, size_bytes = ?, updated_at = ? WHERE id = ?",
-            (pages, size, time.time(), paper_id),
+            "UPDATE papers SET page_count = ?, size_bytes = ?, sha256 = ?, updated_at = ? WHERE id = ?",
+            (pages, size, new_sha, time.time(), paper_id),
         )
         updated = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        dups = _find_duplicates(conn, who, new_sha, exclude_id=paper_id) if updated else []
     if updated is None:
         raise PapersError(404, "Paper not found.")
-    return _row_to_dict(updated, who, include_ocr=True)
+    return _row_to_dict(updated, who, include_ocr=True, duplicates=dups)
 
 
 def merge_papers(
@@ -1146,6 +2613,8 @@ def _insert_derived_pdf(
 ) -> dict[str, Any]:
     saved_db = False
     try:
+        os.chmod(stored_path, 0o600)
+        sha256 = _sha256_file(stored_path)
         ocr_text, _ = proc.extract_text_and_pages(stored_path, ".pdf")
         meta = proc.extract_metadata(ocr_text, safe_name, ".pdf")
         sender = str(meta["sender"] or (defaults or {}).get("sender", ""))
@@ -1178,6 +2647,9 @@ def _insert_derived_pdf(
             "confidence": float(meta["confidence"]),
             "suggested_path": suggested,
             "notes": "",
+            "sha256": sha256,
+            "asn": None,
+            "custom_fields": {},
             "created_at": now,
             "updated_at": now,
             "filed_at": None,
@@ -1191,8 +2663,8 @@ def _insert_derived_pdf(
                        id, owner_id, scope, status, title, original_filename, stored_path, display_path,
                        mime_type, size_bytes, page_count, sender, doc_date, amount, currency, category,
                        expiry_date, tags, ocr_text, confidence, suggested_path, notes,
-                       created_at, updated_at, filed_at
-                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       sha256, asn, custom_fields, created_at, updated_at, filed_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     record["id"],
                     record["owner_id"],
@@ -1216,6 +2688,9 @@ def _insert_derived_pdf(
                     record["confidence"],
                     record["suggested_path"],
                     record["notes"],
+                    record["sha256"],
+                    record["asn"],
+                    json.dumps(record["custom_fields"]),
                     record["created_at"],
                     record["updated_at"],
                     record["filed_at"],
