@@ -178,19 +178,32 @@ async function checkSecurityBadge() {
   const pill = document.getElementById('topbar-security-pill');
   if (!pill) return;
   const u = currentUser();
-  if (state.isLcdDirect || state.isVmConsoleDirect || !auth.hasToken() || !u || !canOpen('security-hub', u)) {
+  if (state.isLcdDirect || state.isVmConsoleDirect || !auth.hasToken()) {
     pill.classList.add('hidden');
+    return;
+  }
+  if (!u) return;
+  if (!canOpen('security-hub', u)) {
+    pill.classList.add('hidden');
+    pill.classList.remove('is-attention');
+    KibotoEventBus.emit('boot:shown', { name: 'sec', shown: false });
+    KibotoEventBus.emit('boot:shown', { name: 'sec-att', shown: false });
     return;
   }
   try {
     const data = await api.get('/api/security-hub/badge');
     const count = Number(data?.attention_count || 0);
+    const shown = count > 0;
+    const attn = shown && data?.status === 'attention';
     const countEl = document.getElementById('topbar-security-count');
     if (countEl) countEl.textContent = String(count);
-    pill.classList.toggle('is-attention', data?.status === 'attention');
-    pill.classList.toggle('hidden', count <= 0);
+    pill.classList.toggle('is-attention', attn);
+    pill.classList.toggle('hidden', !shown);
+    KibotoEventBus.emit('boot:shown', { name: 'sec', shown });
+    KibotoEventBus.emit('boot:shown', { name: 'sec-att', shown: attn });
   } catch {
     pill.classList.add('hidden');
+    pill.classList.remove('is-attention');
   }
 }
 
