@@ -10,6 +10,7 @@
 @import './styles/09-drawer-cards.css';
 @import './styles/10-lcd-preview.css';
 @import './styles/11-fans-smart.css';
+@import './styles/12-cloud-remote.css';
 @import './styles/15-studio-mobile.css';
 @import './styles/16-dock.css';
 @import './styles/17-dock-preview.css';
@@ -27,7 +28,6 @@
 @import './styles/35-glass-context-menu.css';
 @import './styles/36-wallpaper-drop.css';
 @import './styles/39-workspaces.css';
-@import './styles/44-file-explorer.css';
 @import './styles/50-components.css';
 @import './styles/52-jobs-centre.css';
 @import './styles/53-getting-started.css';
