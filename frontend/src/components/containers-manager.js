@@ -368,16 +368,7 @@ export function initContainersManager() {
         e.preventDefault();
         e.stopPropagation();
       }
-      stopCwAutoRefresh();
-      // an app's page goes with the window: its log stream and terminal close (unsaved edits too)
-      if (containersWindow?.querySelector('#aps-inspect:not([hidden])')) pageModule().then((m) => m.closeAppPage(true));
-      if (containersWindow) {
-        containersWindow.classList.add('window-minimized');
-        containersWindow.classList.remove('open');
-        containersWindow.style.setProperty('display', 'none', 'important');
-      }
-      if (window.DockManager) window.DockManager.closeWindow('containers');
-      clearWindowRouteHash('containers');
+      closeContainersManager();
     };
   }
 
@@ -700,6 +691,19 @@ function cwOnScreen() {
   );
 }
 
+function closeContainersManager() {
+  stopCwAutoRefresh();
+  // an app's page goes with the window: its log stream and terminal close (unsaved edits too)
+  if (containersWindow?.querySelector('#aps-inspect:not([hidden])')) pageModule().then((m) => m.closeAppPage(true));
+  if (containersWindow) {
+    containersWindow.classList.add('window-minimized');
+    containersWindow.classList.remove('open');
+    containersWindow.style.setProperty('display', 'none', 'important');
+  }
+  if (window.DockManager) window.DockManager.unregister('containers');
+  clearWindowRouteHash('containers');
+}
+
 export function openContainersManager(opts = {}) {
   if (!managesApps(/** @type {any} */ (globalThis).kibotoUser)) {
     import('./my-apps.js').then((m) => m.openMyApps()).catch(() => {}); // only their own apps (ADR 0010)
@@ -714,11 +718,16 @@ export function openContainersManager(opts = {}) {
   // a step inside the open window (a tab, an app's page, Back): only that view changes
   const light = cwOnScreen() && VIEW_TABS[opts.view] && opts.view !== 'family' && !opts.search;
   showView(opts);
+  if (typeof window !== 'undefined' && window.location.hash.startsWith('#/apps'))
+    mirrorRouteHash('containers', window.location.hash);
   if (light) return;
 
   if (window.DockManager) {
     if (!window.DockManager.windows['containers']) {
       window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'Apps'));
+    }
+    if (window.DockManager.windows['containers']) {
+      window.DockManager.windows['containers'].onClose = closeContainersManager;
     }
     window.DockManager.restore('containers');
   }
@@ -727,8 +736,6 @@ export function openContainersManager(opts = {}) {
   containersWindow.style.removeProperty('display');
   containersWindow.style.display = 'flex';
   bringToFront(containersWindow);
-  if (typeof window !== 'undefined' && window.location.hash.startsWith('#/apps'))
-    mirrorRouteHash('containers', window.location.hash);
   KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
   if (
     _cwContainersList.length === 0 &&

@@ -284,7 +284,9 @@ export function followAccountDesktop(user, store = browserStore()) {
   _known = account;
   for (const k of quarantinedFmKeys) {
     try {
-      if (store.getItem(k) === null) delete _known[k];
+      const cur = store.getItem(k);
+      if (cur === null) delete _known[k];
+      else _known[k] = cur;
     } catch {
       delete _known[k];
     }

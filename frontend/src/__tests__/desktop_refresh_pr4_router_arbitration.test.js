@@ -454,6 +454,48 @@ describe('PR 4: Wired Settings & Apps close/minimize hash clearing', () => {
     cm.openContainersManager({ view: 'installed' });
     expect(getMirroredHashes().containers).toBe('#/apps/installed');
   });
+
+  it('clears #/apps/... when closing App Center via DockManager.closeWindow (Dock X / Close-All / logout)', () => {
+    document.body.innerHTML = '<div id="os-dock-container"><div id="os-dock"></div></div>';
+    /** @type {any} */ (window)._containersManagerInitialized = false;
+    /** @type {any} */ (window).DockManager = DockManager;
+    DockManager.windows = {};
+    cm._resetCwAutoRefreshForTesting();
+    appsStore._resetStoreForTesting();
+    vi.spyOn(api, 'get').mockResolvedValue([]);
+
+    cm.initContainersManager();
+    cm.openContainersManager();
+    /** @type {HTMLElement} */ (document.querySelector('.aps-side .aps-nav[data-aps-tab="updates"]')).click();
+    expect(window.location.hash).toBe('#/apps/updates');
+    expect(getMirroredHashes().containers).toBe('#/apps/updates');
+    expect(typeof DockManager.windows.containers?.onClose).toBe('function');
+
+    DockManager.closeWindow('containers');
+    expect(window.location.hash).toBe('');
+    expect(getMirroredHashes().containers).toBeUndefined();
+    expect(DockManager.windows.containers).toBeUndefined();
+  });
+
+  it('mirrors #/apps/... on light view switch when deep-linking into an already-open App Center', () => {
+    document.body.innerHTML = '<div id="os-dock-container"><div id="os-dock"></div></div>';
+    /** @type {any} */ (window)._containersManagerInitialized = false;
+    /** @type {any} */ (window).DockManager = DockManager;
+    DockManager.windows = {};
+    cm._resetCwAutoRefreshForTesting();
+    appsStore._resetStoreForTesting();
+    vi.spyOn(api, 'get').mockResolvedValue([]);
+
+    cm.initContainersManager();
+    cm.openContainersManager();
+    /** @type {HTMLElement} */ (document.querySelector('.aps-side .aps-nav[data-aps-tab="discover"]')).click();
+    expect(getMirroredHashes().containers).toBe('#/apps/catalog');
+
+    // Simulate live hashchange / notification deep-link while App Center is already open on screen
+    window.history.replaceState(null, '', '#/apps/updates');
+    cm.openContainersManager({ view: 'updates' });
+    expect(getMirroredHashes().containers).toBe('#/apps/updates');
+  });
 });
 
 describe('PR 4: Server-Pref Quarantine (account-desktop-prefs.js)', () => {
@@ -580,6 +622,33 @@ describe('PR 4: Server-Pref Quarantine (account-desktop-prefs.js)', () => {
       store
     );
     expect(store.getItem('kiboto_fm_last_path')).toBeNull();
+    expect(await flushDesktopPrefs()).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not clobber server FM prefs with retained local values on subsequent sync ticks', async () => {
+    vi.useFakeTimers();
+    store.setItem(OWNER_KEY, ANNA);
+    store.setItem('kiboto_fm_last_path', '/mnt/user/live-local');
+    store.setItem('kiboto_fm_tabs', '{"fm":{"active":0,"tabs":[{"paths":["/mnt/user/live-local"]}]}}');
+    /** @type {any} */ (window).DockManager = {
+      windows: { fm: { closed: false, minimized: false } },
+    };
+
+    followAccountDesktop(
+      {
+        id: ANNA,
+        preferences: {
+          desktop: {
+            kiboto_fm_last_path: '/mnt/user/other-browser',
+            kiboto_fm_tabs: '{"fm":{"active":0,"tabs":[{"paths":["/mnt/user/other-browser"]}]}}',
+          },
+        },
+      },
+      store
+    );
+    expect(store.getItem('kiboto_fm_last_path')).toBe('/mnt/user/live-local');
+    await vi.advanceTimersByTimeAsync(10000);
     expect(await flushDesktopPrefs()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
