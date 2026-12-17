@@ -979,3 +979,90 @@ def test_forget_first_time_password_invalidates_default_password_cache(tmp_path,
     # Idempotent when file is already absent
     users_db._forget_first_time_password()
     assert config.is_using_default_password() is False
+
+
+def test_superadmin_redundancy_action_url_and_home_vs_strict_attention_count(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """Home baseline info redundancy check must not inflate attention_count and must route to #action:open-people."""
+    import backend.config as cfg
+    from backend.services import (
+        app_scan,
+        mfa_policy,
+        ransomware_guard,
+        safe_defaults_advisor,
+        security_advisor,
+    )
+
+    real_eval = security_advisor.evaluate_security_posture
+    _stub_all_green(monkeypatch)
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(security_hub.security_advisor, "evaluate_security_posture", real_eval)
+    monkeypatch.setattr("backend.auth.request_is_https", lambda _req: True)
+    monkeypatch.setattr(security_advisor, "is_using_default_password", lambda: False)
+    monkeypatch.setattr(security_advisor, "reachable_from_outside", lambda now=None: False)
+    monkeypatch.setattr(security_advisor, "exposed_ai_runtimes", lambda: [])
+    monkeypatch.setattr(security_advisor, "_check_guest_shares", lambda checks, issues: None)
+    monkeypatch.setattr(security_advisor, "_check_stale_tokens", lambda checks, issues, now, *, strict=False: None)
+    monkeypatch.setattr(security_advisor, "_check_app_weaknesses", lambda checks, issues: None)
+    monkeypatch.setattr(app_scan, "config", lambda: {"on": False})
+    monkeypatch.setattr(safe_defaults_advisor, "findings", lambda: [])
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _fake_db_session():
+        class _Cur:
+            def fetchall(self):
+                return [{"id": "u1", "username": "alice", "mfa_enabled": 0}]
+
+        class _Conn:
+            def execute(self, *_a, **_kw):
+                return _Cur()
+
+        yield _Conn()
+
+    monkeypatch.setattr(security_advisor, "users_db_session", _fake_db_session)
+    monkeypatch.setattr("backend.services.passkeys.users_with_passkeys", lambda: set())
+    monkeypatch.setattr(
+        "backend.users_db.list_users",
+        lambda: [{"id": "u1", "username": "alice", "role_id": "superadmin", "status": "active", "mfa_enabled": False}],
+    )
+    monkeypatch.setattr(
+        ransomware_guard, "get_guard", lambda: SimpleNamespace(status=lambda: {"enabled": True, "frozen": False})
+    )
+    monkeypatch.setattr(mfa_policy, "required_roles", lambda: ["superadmin"])
+    monkeypatch.setattr(security_hub.users_db, "log_security_event", lambda *_a, **_kw: None)
+
+    client = _make_client(_principal("system:config"))
+
+    # Home baseline (over HTTPS): only admin_mfa is actionable; sec_superadmin_redundancy is info / penalty 0
+    home_res = client.get("/api/security-hub/summary", headers={"x-forwarded-proto": "https"})
+    assert home_res.status_code == 200
+    home_body = home_res.json()
+    assert home_body["overview"]["advisor"]["baseline"] == "home"
+    assert home_body["posture"]["attention_count"] == 1
+    home_checks = {c["id"]: c for c in home_body["overview"]["advisor"]["checks"]}
+    assert home_checks["admin_mfa"]["passed"] is False
+    assert home_checks["admin_mfa"]["action_url"] == "#action:open-users-mfa"
+    assert home_checks["sec_superadmin_redundancy"]["passed"] is False
+    assert home_checks["sec_superadmin_redundancy"]["severity"] == "info"
+    assert home_checks["sec_superadmin_redundancy"]["penalty"] == 0
+    assert home_checks["sec_superadmin_redundancy"]["action_url"] == "#action:open-people"
+    assert [i["id"] for i in home_body["overview"]["advisor"]["issues"]] == ["sec-issue-admin-mfa"]
+
+    # Strict baseline: sec_superadmin_redundancy becomes low / penalty 5 and enters issues with #action:open-people
+    pol = client.put("/api/security-hub/policy", json={"baseline": "strict"})
+    assert pol.status_code == 200
+    strict_res = client.get("/api/security-hub/summary", headers={"x-forwarded-proto": "https"})
+    assert strict_res.status_code == 200
+    strict_body = strict_res.json()
+    assert strict_body["overview"]["advisor"]["baseline"] == "strict"
+    assert strict_body["posture"]["attention_count"] == 2
+    strict_checks = {c["id"]: c for c in strict_body["overview"]["advisor"]["checks"]}
+    assert strict_checks["sec_superadmin_redundancy"]["severity"] == "low"
+    assert strict_checks["sec_superadmin_redundancy"]["penalty"] == 5
+    assert strict_checks["sec_superadmin_redundancy"]["action_url"] == "#action:open-people"
+    strict_issues = {i["id"]: i for i in strict_body["overview"]["advisor"]["issues"]}
+    assert set(strict_issues) == {"sec-issue-admin-mfa", "sec-issue-superadmin-redundancy"}
+    assert strict_issues["sec-issue-admin-mfa"]["action_url"] == "#action:open-users-mfa"
+    assert strict_issues["sec-issue-superadmin-redundancy"]["action_url"] == "#action:open-people"

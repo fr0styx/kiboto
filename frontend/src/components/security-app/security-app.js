@@ -176,6 +176,8 @@ function actionUrlLabel(url) {
   switch (url) {
     case '#action:open-users-mfa':
       return t('sechub.open_mfa', '2FA settings');
+    case '#action:open-people':
+      return t('sechub.open_people', 'People settings');
     case '#action:open-storage-shares':
       return t('sechub.open_shares', 'Shared folders');
     case '#action:open-api-tokens':
@@ -210,6 +212,9 @@ function openActionUrl(url) {
   switch (url) {
     case '#action:open-users-mfa':
       openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-account');
+      return;
+    case '#action:open-people':
+      openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-users');
       return;
     case '#action:open-storage-shares':
       openMgmtPane('mgmt-sec-shares', 'mgmt-pane-storage-shares');
@@ -286,17 +291,25 @@ export function closeSecurityApp() {
   win.remove();
 }
 
+function isActionableCheck(c) {
+  if (!c || c.passed !== false || c.suppressed) return false;
+  if (String(c.severity || '').toLowerCase() === 'info') return false;
+  if (c.penalty !== undefined && c.penalty !== null && Number(c.penalty) <= 0) return false;
+  return true;
+}
+
 function tabCounts() {
   const d = _data;
   if (!d) return { overview: 0, ransomware: 0, malware: 0, network: 0, hardware: 0 };
-  const issues = (d.overview?.advisor?.issues || []).length;
+  const att = Number(d.posture?.attention_count || 0);
+  const overviewCount = Math.max(att, buildNeedsList().length);
   const rgAlert = d.ransomware?.guard?.frozen ? 1 : 0;
   const qCount = (d.malware?.scanner?.quarantine || []).length;
   const blocks = (d.network?.ip_blocks || []).length;
   const seriousApps = (d.hardware?.app_scan?.apps || []).filter((a) => a.serious).length;
   const sbWait = d.hardware?.secure_boot_status === 'waiting' ? 1 : 0;
   return {
-    overview: issues,
+    overview: overviewCount,
     ransomware: rgAlert,
     malware: qCount,
     network: blocks,
@@ -417,12 +430,10 @@ function buildNeedsList() {
     });
   }
 
-  const failedChecks = checks
-    .filter((c) => c && c.passed === false && !c.suppressed)
-    .sort((a, b) => {
-      const rank = (s) => (s === 'critical' ? 0 : s === 'high' ? 1 : s === 'medium' ? 2 : 3);
-      return rank(String(a.severity || '').toLowerCase()) - rank(String(b.severity || '').toLowerCase());
-    });
+  const failedChecks = checks.filter(isActionableCheck).sort((a, b) => {
+    const rank = (s) => (s === 'critical' ? 0 : s === 'high' ? 1 : s === 'medium' ? 2 : 3);
+    return rank(String(a.severity || '').toLowerCase()) - rank(String(b.severity || '').toLowerCase());
+  });
 
   for (const c of failedChecks) {
     const badge = advisorCheckBadge(c);
@@ -475,7 +486,12 @@ function buildNeedsList() {
     });
   }
 
-  if (serious.length > 0) {
+  const hasAdvisorAppIssue =
+    failedChecks.some((c) => c.id === 'app_scan' || c.id === 'app_weaknesses') ||
+    (d.overview?.advisor?.issues || []).some(
+      (i) => i?.id === 'sec-issue-app-scan' || i?.id === 'sec-issue-app-weaknesses'
+    );
+  if (serious.length > 0 && !hasAdvisorAppIssue) {
     const hasKev = serious.some((a) => a.kev);
     items.push({
       severity: hasKev ? 'crit' : 'warn',

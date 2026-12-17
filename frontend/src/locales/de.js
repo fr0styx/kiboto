@@ -18414,6 +18414,7 @@ export default {
   "sechub.open_guide": "Anleitung",
   "sechub.passed_fold": "Bestanden ({count})",
   "sechub.open_mfa": "2FA-Einstellungen",
+  "sechub.open_people": "Personen-Einstellungen",
   "sechub.open_shares": "Freigaben",
   "sechub.open_tokens": "API-Tokens",
   "sechub.open_wizard": "Passwort",

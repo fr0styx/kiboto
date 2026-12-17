@@ -527,7 +527,7 @@ def _check_admin_accounts(
             "details": f"{len(owners)} administrator account(s) can manage this NAS",
             "params": {"count": len(owners)},
             **(
-                {"remediation": redundancy_remediation, "action_url": "#action:open-users-mfa"}
+                {"remediation": redundancy_remediation, "action_url": "#action:open-people"}
                 if not redundancy_ok
                 else {}
             ),
@@ -542,7 +542,7 @@ def _check_admin_accounts(
                 "severity": "low",
                 "description": "Adding a second administrator prevents accidental lockout under the Work / Strict baseline.",
                 "remediation": redundancy_remediation,
-                "action_url": "#action:open-users-mfa",
+                "action_url": "#action:open-people",
             }
         )
 
