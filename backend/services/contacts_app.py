@@ -12,11 +12,15 @@
 from __future__ import annotations
 
 import base64
+import binascii
+import csv
 import datetime as dt
 import hashlib
+import io
 import re
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from backend.services import contacts_store as ct
@@ -25,7 +29,7 @@ from backend.services.calendar_store import Who
 
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_IMPORT_CARDS = 500
-MAX_PHOTO_PREVIEW_B64 = 350_000
+MAX_PHOTO_PREVIEW_B64 = vcard.MAX_PHOTO
 
 _MANAGED_PROPS = frozenset(
     {"FN", "N", "NICKNAME", "ORG", "TITLE", "EMAIL", "TEL", "ADR", "BDAY", "URL", "NOTE", "CATEGORIES"}
@@ -38,6 +42,8 @@ _SAFE_PHOTO_MIMES = {
     "GIF": "image/gif",
 }
 _B64_CHARS_RE = re.compile(r"^[A-Za-z0-9+/=]+$")
+_PHOTO_DATA_URL_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,(.+)$", re.IGNORECASE | re.DOTALL)
+_SAFE_PHONE_START_RE = re.compile(r"^\+\d[\d ().\-]*$")
 _DIGITS_RE = re.compile(r"\D+")
 
 
@@ -99,6 +105,10 @@ def _normalize_bday(raw: str) -> str:
     elif re.match(r"^--\d{4}$", s):
         m_str, d_str = s[2:4], s[4:6]
         return f"--{m_str}-{d_str}" if _valid_month_day(2000, int(m_str), int(d_str)) else ""
+    elif re.match(r"^\d{4}/\d{1,2}/\d{1,2}$", s):
+        y_str, m_str, d_str = s.split("/")
+    elif re.match(r"^\d{1,2}/\d{1,2}/\d{4}$", s):
+        m_str, d_str, y_str = s.split("/")
     else:
         return ""
     year, month, day = int(y_str), int(m_str), int(d_str)
@@ -201,7 +211,7 @@ def _split_comma_list(val: str) -> list[str]:
     return parts
 
 
-def parse_contact_card(row: dict[str, Any], book: str) -> dict[str, Any]:
+def parse_contact_card(row: dict[str, Any], book: str, *, favorite: bool = False) -> dict[str, Any]:
     """Converts a stored SQLite card row (`name`, `etag`, `text`) into a structured Contact dict."""
     text = str(row.get("text") or "")
     card = vcard.parse(text)
@@ -293,6 +303,7 @@ def parse_contact_card(row: dict[str, Any], book: str) -> dict[str, Any]:
         "groups": groups,
         "has_photo": bool(photo_url),
         "photo_data_url": photo_url,
+        "favorite": bool(favorite),
     }
 
 
@@ -337,6 +348,45 @@ def _merge_extra_lines(primary_lines: list[str], secondary_lines: list[str]) -> 
     return merged
 
 
+def _is_photo_line(line: str) -> bool:
+    head = line.split(":", 1)[0].split(";", 1)[0].strip().upper()
+    return head == "PHOTO" or head.endswith(".PHOTO")
+
+
+def _photo_magic_matches(subtype: str, raw: bytes) -> bool:
+    if subtype == "jpeg":
+        return raw.startswith(b"\xff\xd8\xff")
+    if subtype == "png":
+        return raw.startswith(b"\x89PNG\r\n\x1a\n")
+    if subtype == "gif":
+        return raw.startswith((b"GIF87a", b"GIF89a"))
+    if subtype == "webp":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    return False
+
+
+def _validate_photo_data_url(data_url: str) -> tuple[str, str]:
+    """Validates a photo data URL: strict raster MIME, strict base64, magic bytes, and <= MAX_PHOTO."""
+    match = _PHOTO_DATA_URL_RE.match((data_url or "").strip())
+    if not match:
+        raise vcard.VCardError("Unsupported photo format. Use JPEG, PNG, WebP, or GIF.")
+    subtype = match.group(1).lower()
+    b64_clean = re.sub(r"\s+", "", match.group(2))
+    if not b64_clean:
+        raise vcard.VCardError("Photo data is empty.")
+    if len(b64_clean) > vcard.MAX_PHOTO:
+        raise vcard.VCardError("A contact photo may be at most 512 KB.", size=True)
+    try:
+        raw = base64.b64decode(b64_clean, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise vcard.VCardError("Photo data is not valid base64.") from exc
+    if not raw or len(raw) > vcard.MAX_PHOTO:
+        raise vcard.VCardError("A contact photo may be at most 512 KB.", size=True)
+    if not _photo_magic_matches(subtype, raw):
+        raise vcard.VCardError("Photo content does not match declared image format.")
+    return subtype, b64_clean
+
+
 def build_vcard_text(
     payload: dict[str, Any],
     *,
@@ -348,6 +398,22 @@ def build_vcard_text(
     if secondary_text:
         _sv, _suid, sec_extra = _preserved_lines(secondary_text)
         extra_lines = _merge_extra_lines(extra_lines, sec_extra)
+
+    photo_action = str(payload.get("photo_action") or "keep").strip().lower()
+    if photo_action not in ("keep", "set", "remove"):
+        raise vcard.VCardError("Invalid photo_action.")
+    if photo_action == "remove":
+        extra_lines = [ln for ln in extra_lines if not _is_photo_line(ln)]
+    elif photo_action == "set":
+        extra_lines = [ln for ln in extra_lines if not _is_photo_line(ln)]
+        subtype, b64_clean = _validate_photo_data_url(str(payload.get("photo_data_url") or ""))
+        if version == "4.0":
+            val_4 = f"data:image/{subtype};base64,{b64_clean}"
+            if len(val_4) > vcard.MAX_PHOTO:
+                raise vcard.VCardError("A contact photo may be at most 512 KB.", size=True)
+            extra_lines.append(f"PHOTO:{val_4}")
+        else:
+            extra_lines.append(f"PHOTO;ENCODING=b;TYPE={subtype.upper()}:{b64_clean}")
 
     first = _single_line(payload.get("first_name"), 128)
     last = _single_line(payload.get("last_name"), 128)
@@ -481,6 +547,7 @@ def filter_contacts(
 
 def list_contacts(who: Who, book: str | None = None, query: str = "", group: str = "") -> list[dict[str, Any]]:
     books = [book] if book in ct.BOOKS else list(ct.BOOKS)
+    favs = ct.favorites_of(who)
     out: list[dict[str, Any]] = []
     for b in books:
         key = ct.key_of(who, b)
@@ -488,7 +555,7 @@ def list_contacts(who: Who, book: str | None = None, query: str = "", group: str
             continue
         for row in ct.cards(key):
             try:
-                out.append(parse_contact_card(row, b))
+                out.append(parse_contact_card(row, b, favorite=(b, str(row.get("name") or "")) in favs))
             except vcard.VCardError:
                 continue
     out.sort(key=lambda c: (c["fn"].lower(), c["last_name"].lower(), c["name"]))
@@ -685,7 +752,9 @@ def merge_contacts(who: Who, book: str, primary_name: str, secondary_name: str) 
         s_name,
         str(s_row["etag"]),
     )
-    return parse_contact_card({"name": p_name, "etag": saved.etag, "text": vcf_text}, book)
+    return parse_contact_card(
+        {"name": p_name, "etag": saved.etag, "text": vcf_text}, book, favorite=ct.is_favorite(who, book, p_name)
+    )
 
 
 def _split_vcards(raw_text: str) -> tuple[list[str], bool]:
@@ -794,3 +863,686 @@ def export_vcf(who: Who, book: str) -> str:
     rows = ct.cards(key)
     chunks = [str(r["text"]).rstrip("\r\n") + "\r\n" for r in rows if r.get("text")]
     return "".join(chunks)
+
+
+# --- Lossless vCard rewriters (groups, UID) -------------------------------------------------------
+
+
+def _rewrite_vcard_uid(raw_text: str, new_uid: str) -> str:
+    """Replaces only UID in a vCard, preserving VERSION, PHOTO, and unknown properties losslessly."""
+    card = vcard.parse(raw_text)
+    unfolded = ical.unfold(card.text)
+    out = [unfolded[0]]
+    replaced = False
+    for line in unfolded[1:-1]:
+        try:
+            prop = vcard.parse_line(line)
+        except vcard.VCardError:
+            out.append(line)
+            continue
+        if prop.name == "UID":
+            if not replaced:
+                out.append(f"UID:{new_uid}")
+                replaced = True
+            continue
+        out.append(line)
+    if not replaced:
+        out.append(f"UID:{new_uid}")
+    out.append(unfolded[-1])
+    rebuilt = "\r\n".join(ical.fold(ln) for ln in out) + "\r\n"
+    vcard.parse(rebuilt)
+    return rebuilt
+
+
+def _rewrite_vcard_categories(raw_text: str, transform: Callable[[list[str]], list[str]]) -> tuple[str, bool]:
+    """Losslessly updates CATEGORIES on a raw vCard; returns `(new_text, changed)`."""
+    card = vcard.parse(raw_text)
+    unfolded = ical.unfold(card.text)
+    existing: list[str] = []
+    seen_e: set[str] = set()
+    kept_inner: list[str] = []
+    for line in unfolded[1:-1]:
+        try:
+            prop = vcard.parse_line(line)
+        except vcard.VCardError:
+            kept_inner.append(line)
+            continue
+        if prop.name == "CATEGORIES":
+            for g in _split_comma_list(prop.value):
+                gl = g.lower()
+                if gl not in seen_e:
+                    seen_e.add(gl)
+                    existing.append(g)
+            continue
+        kept_inner.append(line)
+
+    updated_raw = transform(list(existing))
+    updated: list[str] = []
+    seen_u: set[str] = set()
+    for g in updated_raw[:30]:
+        gs = _single_line(g, 64)
+        if gs and gs.lower() not in seen_u:
+            seen_u.add(gs.lower())
+            updated.append(gs)
+
+    if updated == existing:
+        return raw_text, False
+
+    out = [unfolded[0], *kept_inner]
+    if updated:
+        out.append(_prop_line("CATEGORIES", ",".join(ical.escape(g) for g in updated)))
+    out.append(unfolded[-1])
+    rebuilt = "\r\n".join(ical.fold(ln) for ln in out) + "\r\n"
+    vcard.parse(rebuilt)
+    return rebuilt, True
+
+
+# --- Bulk actions & export selected ---------------------------------------------------------------
+
+
+def bulk_action(
+    who: Who,
+    action: str,
+    items: list[dict[str, str]],
+    *,
+    group: str = "",
+    target_book: str | None = None,
+) -> dict[str, Any]:
+    """Executes a bulk action (delete, add_group, remove_group, copy_to_book, move_to_book) with strict upfront RBAC."""
+    if not items or len(items) > 200:
+        raise ct.Refused(400, "invalid-bulk-size")
+
+    deduped: list[tuple[str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for it in items:
+        bk = str(it.get("book") or "")
+        nm = safe_card_name(str(it.get("name") or ""))
+        if ct.key_of(who, bk) is None:
+            raise ct.Refused(404)
+        pair = (bk, nm)
+        if pair not in seen_pairs:
+            seen_pairs.add(pair)
+            deduped.append(pair)
+
+    grp = _single_line(group, 64)
+    if action in ("add_group", "remove_group"):
+        if not grp:
+            raise ct.Refused(400, "invalid-group")
+        for bk, _nm in deduped:
+            if not ct.can_change(who, bk):
+                raise ct.Refused(403, "need-privileges")
+    elif action == "delete":
+        for bk, _nm in deduped:
+            if not ct.can_change(who, bk):
+                raise ct.Refused(403, "need-privileges")
+    elif action == "copy_to_book":
+        if target_book not in ct.BOOKS:
+            raise ct.Refused(400, "invalid-target-book")
+        if not ct.can_change(who, target_book):
+            raise ct.Refused(403, "need-privileges")
+    elif action == "move_to_book":
+        if target_book not in ct.BOOKS:
+            raise ct.Refused(400, "invalid-target-book")
+        if not ct.can_change(who, target_book):
+            raise ct.Refused(403, "need-privileges")
+        for bk, _nm in deduped:
+            if not ct.can_change(who, bk):
+                raise ct.Refused(403, "need-privileges")
+    else:
+        raise ct.Refused(400, "invalid-action")
+
+    succeeded = 0
+    skipped = 0
+    errors = 0
+    created: list[dict[str, str]] = []
+
+    for bk, nm in deduped:
+        key = ct.key_of(who, bk)
+        if key is None:
+            errors += 1
+            continue
+        if action == "delete":
+            try:
+                ct.delete(who, bk, nm)
+                succeeded += 1
+            except ct.Refused as exc:
+                if exc.status == 404:
+                    skipped += 1
+                else:
+                    raise
+        elif action in ("add_group", "remove_group"):
+            row = ct.card(key, nm)
+            if not row:
+                skipped += 1
+                continue
+            try:
+                if action == "add_group":
+                    new_text, changed = _rewrite_vcard_categories(str(row["text"]), lambda gs: [*gs, grp])
+                else:
+                    gl = grp.lower()
+                    new_text, changed = _rewrite_vcard_categories(
+                        str(row["text"]), lambda gs, target=gl: [g for g in gs if g.lower() != target]
+                    )
+                if not changed:
+                    skipped += 1
+                    continue
+                ct.put(who, bk, nm, new_text.encode("utf-8"), if_match=str(row["etag"]))
+                succeeded += 1
+            except (vcard.VCardError, ct.Refused) as exc:
+                if isinstance(exc, ct.Refused) and exc.status == 507:
+                    raise
+                errors += 1
+        elif action in ("copy_to_book", "move_to_book"):
+            if target_book is None:
+                raise ct.Refused(400, "invalid-target-book")
+            if action == "move_to_book" and bk == target_book:
+                skipped += 1
+                continue
+            row = ct.card(key, nm)
+            if not row:
+                skipped += 1
+                continue
+            try:
+                was_fav = action == "move_to_book" and ct.is_favorite(who, bk, nm)
+                new_uid = uuid.uuid4().hex
+                new_name = f"{new_uid}.vcf"
+                new_text = _rewrite_vcard_uid(str(row["text"]), new_uid)
+                ct.put(who, target_book, new_name, new_text.encode("utf-8"), if_none_match="*")
+                if was_fav:
+                    ct.set_favorite(who, target_book, new_name, True)
+                if action == "move_to_book":
+                    ct.delete(who, bk, nm, if_match=str(row["etag"]))
+                created.append({"book": target_book, "name": new_name})
+                succeeded += 1
+            except (vcard.VCardError, ct.Refused) as exc:
+                if isinstance(exc, ct.Refused) and exc.status == 507:
+                    raise
+                errors += 1
+
+    return {
+        "status": "ok",
+        "action": action,
+        "succeeded": succeeded,
+        "skipped": skipped,
+        "errors": errors,
+        "created": created,
+    }
+
+
+def export_selected_vcf(who: Who, items: list[dict[str, str]]) -> dict[str, Any]:
+    """Exports selected contacts as raw vCards, strictly scoped to caller-authorized books."""
+    if not items or len(items) > 200:
+        raise ct.Refused(400, "invalid-bulk-size")
+    chunks: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for it in items:
+        bk = str(it.get("book") or "")
+        nm = safe_card_name(str(it.get("name") or ""))
+        key = ct.key_of(who, bk)
+        if key is None:
+            raise ct.Refused(404)
+        pair = (bk, nm)
+        if pair in seen:
+            continue
+        seen.add(pair)
+        row = ct.card(key, nm)
+        if row and row.get("text"):
+            chunks.append(str(row["text"]).rstrip("\r\n") + "\r\n")
+    return {"vcf": "".join(chunks), "filename": "selected-contacts.vcf", "count": len(chunks)}
+
+
+# --- First-class group management -----------------------------------------------------------------
+
+
+def _editable_books(who: Who, book: str | None) -> list[str]:
+    if book is not None:
+        if ct.key_of(who, book) is None:
+            raise ct.Refused(404)
+        if not ct.can_change(who, book):
+            raise ct.Refused(403, "need-privileges")
+        return [book]
+    return [b for b in ct.BOOKS if ct.can_change(who, b)]
+
+
+def rename_group(who: Who, old_name: str, new_name: str, book: str | None = None) -> dict[str, Any]:
+    """Renames a group across editable books, losslessly updating CATEGORIES & bumping CardDAV journal."""
+    old_clean = _single_line(old_name, 64)
+    new_clean = _single_line(new_name, 64)
+    if not old_clean or not new_clean:
+        raise ct.Refused(400, "invalid-group")
+    old_low = old_clean.lower()
+    books = _editable_books(who, book)
+    updated = 0
+    for b in books:
+        key = ct.key_of(who, b)
+        if key is None:
+            continue
+        for row in ct.cards(key):
+            try:
+                new_text, changed = _rewrite_vcard_categories(
+                    str(row["text"]),
+                    lambda gs: [new_clean if g.lower() == old_low else g for g in gs],
+                )
+            except vcard.VCardError:
+                continue
+            if changed:
+                ct.put(who, b, str(row["name"]), new_text.encode("utf-8"), if_match=str(row["etag"]))
+                updated += 1
+    return {"status": "ok", "old_name": old_clean, "new_name": new_clean, "updated": updated}
+
+
+def delete_group(who: Who, group_name: str, book: str | None = None) -> dict[str, Any]:
+    """Removes a group from CATEGORIES on all contacts in editable books & bumps CardDAV journal."""
+    clean = _single_line(group_name, 64)
+    if not clean:
+        raise ct.Refused(400, "invalid-group")
+    low = clean.lower()
+    books = _editable_books(who, book)
+    updated = 0
+    for b in books:
+        key = ct.key_of(who, b)
+        if key is None:
+            continue
+        for row in ct.cards(key):
+            try:
+                new_text, changed = _rewrite_vcard_categories(
+                    str(row["text"]),
+                    lambda gs: [g for g in gs if g.lower() != low],
+                )
+            except vcard.VCardError:
+                continue
+            if changed:
+                ct.put(who, b, str(row["name"]), new_text.encode("utf-8"), if_match=str(row["etag"]))
+                updated += 1
+    return {"status": "ok", "name": clean, "updated": updated}
+
+
+# --- CSV export & import (Google Contacts, Outlook, Generic) --------------------------------------
+
+
+def _safe_csv_cell(value: Any, *, is_phone: bool = False) -> str:
+    """Defends exported CSV cells against spreadsheet formula injection."""
+    s = str(value or "").replace("\x00", "")
+    if not s:
+        return ""
+    first = s[0]
+    stripped = s.lstrip(" \t\r\n")
+    lead = stripped[0] if stripped else ""
+    if first in ("=", "@", "\t", "\r", "\n") or lead in ("=", "@"):
+        return "'" + s
+    if first in ("+", "-") or lead in ("+", "-"):
+        if is_phone and first == "+" and _SAFE_PHONE_START_RE.match(s.strip(" ")):
+            return s
+        return "'" + s
+    return s
+
+
+def export_csv(who: Who, book: str) -> str:
+    """Exports all contacts in `book` as UTF-8 CSV with spreadsheet formula-injection defense."""
+    key = ct.key_of(who, book)
+    if key is None:
+        raise ct.Refused(404)
+    contacts = list_contacts(who, book=book)
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(
+        [
+            "Name",
+            "First Name",
+            "Last Name",
+            "Nickname",
+            "Organization",
+            "Title",
+            "E-mail 1 - Type",
+            "E-mail 1 - Value",
+            "E-mail 2 - Type",
+            "E-mail 2 - Value",
+            "Phone 1 - Type",
+            "Phone 1 - Value",
+            "Phone 2 - Type",
+            "Phone 2 - Value",
+            "Address 1 - Type",
+            "Address 1 - Street",
+            "Address 1 - City",
+            "Address 1 - Region",
+            "Address 1 - Postal Code",
+            "Address 1 - Country",
+            "Website",
+            "Birthday",
+            "Labels",
+            "Notes",
+        ]
+    )
+    for c in contacts:
+        em1 = c["emails"][0] if len(c["emails"]) > 0 else {"type": "", "value": ""}
+        em2 = c["emails"][1] if len(c["emails"]) > 1 else {"type": "", "value": ""}
+        ph1 = c["phones"][0] if len(c["phones"]) > 0 else {"type": "", "value": ""}
+        ph2 = c["phones"][1] if len(c["phones"]) > 1 else {"type": "", "value": ""}
+        ad1 = (
+            c["addresses"][0]
+            if len(c["addresses"]) > 0
+            else {"type": "", "street": "", "city": "", "region": "", "postal": "", "country": ""}
+        )
+        web = c["urls"][0]["value"] if c["urls"] else ""
+        labels = " ::: ".join(c["groups"])
+        writer.writerow(
+            [
+                _safe_csv_cell(c["fn"]),
+                _safe_csv_cell(c["first_name"]),
+                _safe_csv_cell(c["last_name"]),
+                _safe_csv_cell(c["nickname"]),
+                _safe_csv_cell(c["org"]),
+                _safe_csv_cell(c["title"]),
+                _safe_csv_cell(em1["type"]),
+                _safe_csv_cell(em1["value"]),
+                _safe_csv_cell(em2["type"]),
+                _safe_csv_cell(em2["value"]),
+                _safe_csv_cell(ph1["type"]),
+                _safe_csv_cell(ph1["value"], is_phone=True),
+                _safe_csv_cell(ph2["type"]),
+                _safe_csv_cell(ph2["value"], is_phone=True),
+                _safe_csv_cell(ad1["type"]),
+                _safe_csv_cell(ad1["street"]),
+                _safe_csv_cell(ad1["city"]),
+                _safe_csv_cell(ad1["region"]),
+                _safe_csv_cell(ad1["postal"]),
+                _safe_csv_cell(ad1["country"]),
+                _safe_csv_cell(web),
+                _safe_csv_cell(c["birthday"]),
+                _safe_csv_cell(labels),
+                _safe_csv_cell(c["notes"]),
+            ]
+        )
+    return buf.getvalue()
+
+
+def _detect_csv_format(headers: set[str]) -> str:
+    if any(
+        h in headers
+        for h in (
+            "given name",
+            "family name",
+            "e-mail 1 - value",
+            "phone 1 - value",
+            "group membership",
+            "organization 1 - name",
+            "organization name",
+        )
+    ):
+        return "google"
+    if any(
+        h in headers for h in ("e-mail address", "mobile phone", "business phone", "home street", "business street")
+    ):
+        return "outlook"
+    return "generic"
+
+
+def _csv_type(raw: str, allowed: tuple[str, ...], default: str) -> str:
+    s = (raw or "").strip().lower().lstrip("* ")
+    if "work" in s or "business" in s:
+        return "work" if "work" in allowed else default
+    if "mobile" in s or "cell" in s or "iphone" in s:
+        return "cell" if "cell" in allowed else default
+    if "home" in s:
+        return "home" if "home" in allowed else default
+    if "other" in s:
+        return "other" if "other" in allowed else default
+    return default
+
+
+def _parse_csv_labels(raw: str) -> list[str]:
+    if not raw:
+        return []
+    parts = re.split(r"\s*:::\s*|;|,", raw) if ":::" in raw else re.split(r"[;,]", raw)
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        cleaned = part.strip()
+        if not cleaned:
+            continue
+        low = cleaned.lower()
+        if low.startswith("*") or low in ("mycontacts", "my contacts", "starred", "othercontacts"):
+            continue
+        if low not in seen:
+            seen.add(low)
+            out.append(cleaned[:64])
+    return out
+
+
+def _collect_generic_csv_details(
+    get,
+    emails: list[dict[str, str]],
+    phones: list[dict[str, str]],
+    addresses: list[dict[str, str]],
+    urls: list[dict[str, str]],
+) -> None:
+    for key, tp in (("email", "home"), ("e-mail", "home"), ("email 1", "home"), ("email 2", "work"), ("mail", "home")):
+        ev = get(key)
+        if ev and not any(e["value"].lower() == ev.lower() for e in emails):
+            emails.append({"type": tp, "value": ev})
+    for key, tp in (
+        ("phone", "cell"),
+        ("mobile", "cell"),
+        ("cell", "cell"),
+        ("tel", "cell"),
+        ("phone 1", "cell"),
+        ("phone 2", "home"),
+        ("work phone", "work"),
+    ):
+        pv = get(key)
+        if pv and not any(p["value"] == pv for p in phones):
+            phones.append({"type": tp, "value": pv})
+    st, ci, rg, pc, co = (
+        get("street", "address", "street address"),
+        get("city"),
+        get("state", "region", "province"),
+        get("postal", "postal code", "zip", "zip code"),
+        get("country"),
+    )
+    if any((st, ci, rg, pc, co)):
+        addresses.append({"type": "home", "street": st, "city": ci, "region": rg, "postal": pc, "country": co})
+    web = get("website", "url", "web")
+    if web:
+        urls.append({"type": "other", "value": web})
+
+
+def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
+    norm = {str(k).strip().lower(): str(v or "").strip() for k, v in row.items() if k is not None}
+
+    def get(*keys: str) -> str:
+        for k in keys:
+            val = norm.get(k, "")
+            if val:
+                return val
+        return ""
+
+    emails: list[dict[str, str]] = []
+    phones: list[dict[str, str]] = []
+    addresses: list[dict[str, str]] = []
+    urls: list[dict[str, str]] = []
+
+    if fmt == "google":
+        first = get("first name", "given name")
+        last = get("last name", "family name")
+        fn = get("name") or f"{first} {last}".strip()
+        nickname = get("nickname")
+        org = get("organization name", "organization 1 - name", "organization", "company")
+        title = get("organization title", "organization 1 - title", "title", "job title")
+        bday = _normalize_bday(get("birthday"))
+        notes = get("notes", "note")
+        groups = _parse_csv_labels(get("labels", "group membership"))
+        for idx in range(1, 10):
+            ev = get(f"e-mail {idx} - value")
+            if ev:
+                et = _csv_type(get(f"e-mail {idx} - type"), ("home", "work", "other"), "home")
+                emails.append({"type": et, "value": ev})
+            pv = get(f"phone {idx} - value")
+            if pv:
+                pt = _csv_type(get(f"phone {idx} - type"), ("cell", "home", "work", "other"), "cell")
+                phones.append({"type": pt, "value": pv})
+            uv = get(f"website {idx} - value")
+            if uv:
+                ut = _csv_type(get(f"website {idx} - type"), ("home", "work", "other"), "other")
+                urls.append({"type": ut, "value": uv})
+        if not urls and get("website"):
+            urls.append({"type": "other", "value": get("website")})
+        for idx in range(1, 5):
+            st = get(f"address {idx} - street")
+            ci = get(f"address {idx} - city")
+            rg = get(f"address {idx} - region")
+            pc = get(f"address {idx} - postal code")
+            co = get(f"address {idx} - country")
+            if any((st, ci, rg, pc, co)):
+                at = _csv_type(get(f"address {idx} - type"), ("home", "work", "other"), "home")
+                addresses.append({"type": at, "street": st, "city": ci, "region": rg, "postal": pc, "country": co})
+    elif fmt == "outlook":
+        first = get("first name")
+        last = get("last name")
+        fn = get("display name", "name") or f"{first} {last}".strip()
+        nickname = get("nickname")
+        org = get("company", "organization")
+        title = get("job title", "title")
+        bday = _normalize_bday(get("birthday"))
+        notes = get("notes", "note")
+        groups = _parse_csv_labels(get("categories", "labels", "groups"))
+        for key, tp in (
+            ("e-mail address", "home"),
+            ("e-mail 2 address", "work"),
+            ("e-mail 3 address", "other"),
+        ):
+            ev = get(key)
+            if ev:
+                emails.append({"type": tp, "value": ev})
+        for key, tp in (
+            ("mobile phone", "cell"),
+            ("home phone", "home"),
+            ("home phone 2", "home"),
+            ("business phone", "work"),
+            ("business phone 2", "work"),
+            ("primary phone", "cell"),
+            ("other phone", "other"),
+        ):
+            pv = get(key)
+            if pv:
+                phones.append({"type": tp, "value": pv})
+        for prefix, tp in (("home", "home"), ("business", "work"), ("other", "other")):
+            st = get(f"{prefix} street")
+            ci = get(f"{prefix} city")
+            rg = get(f"{prefix} state", f"{prefix} region")
+            pc = get(f"{prefix} postal code")
+            co = get(f"{prefix} country", f"{prefix} country/region")
+            if any((st, ci, rg, pc, co)):
+                addresses.append({"type": tp, "street": st, "city": ci, "region": rg, "postal": pc, "country": co})
+        web = get("web page", "website", "url")
+        if web:
+            urls.append({"type": "other", "value": web})
+    else:
+        first = get("first name", "first", "given name")
+        last = get("last name", "last", "surname", "family name")
+        fn = get("name", "full name", "display name", "fn") or f"{first} {last}".strip()
+        nickname = get("nickname")
+        org = get("organization", "company", "org")
+        title = get("title", "job title", "role")
+        bday = _normalize_bday(get("birthday", "bday", "birth date"))
+        notes = get("notes", "note")
+        groups = _parse_csv_labels(get("groups", "labels", "tags", "categories"))
+        _collect_generic_csv_details(get, emails, phones, addresses, urls)
+
+    if not any((fn, first, last, org, emails, phones)):
+        return None
+    if not fn:
+        fn = org or (emails[0]["value"] if emails else phones[0]["value"])
+    return {
+        "fn": fn,
+        "first_name": first,
+        "last_name": last,
+        "nickname": nickname,
+        "org": org,
+        "title": title,
+        "emails": emails,
+        "phones": phones,
+        "addresses": addresses,
+        "urls": urls,
+        "birthday": bday,
+        "groups": groups,
+        "notes": notes,
+    }
+
+
+def _dedup_sigs(contact: dict[str, Any]) -> set[str]:
+    sigs: set[str] = set()
+    fn = " ".join(str(contact.get("fn") or "").lower().split())
+    emails = [str(e.get("value") or "").strip().lower() for e in (contact.get("emails") or []) if e.get("value")]
+    phones = [_DIGITS_RE.sub("", str(p.get("value") or "")) for p in (contact.get("phones") or [])]
+    phones = [d[-10:] for d in phones if len(d) >= 7]
+    for em in emails:
+        sigs.add(f"em:{fn}|{em}")
+    for ph in phones:
+        sigs.add(f"ph:{fn}|{ph}")
+    if fn and not emails and not phones:
+        sigs.add(f"fn:{fn}")
+    return sigs
+
+
+def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
+    """Imports contacts from Google Contacts, Outlook, or Generic CSV into `book` with deduplication."""
+    key = ct.key_of(who, book)
+    if key is None:
+        raise ct.Refused(404)
+    if not ct.can_change(who, book):
+        raise ct.Refused(403, "need-privileges")
+    raw_bytes = (raw_text or "").encode("utf-8")
+    if len(raw_bytes) > MAX_IMPORT_BYTES:
+        raise ct.Refused(413, "import-too-large")
+
+    clean_text = (raw_text or "").lstrip("\ufeff")
+    try:
+        reader = csv.DictReader(io.StringIO(clean_text, newline=""))
+        fieldnames = reader.fieldnames
+        if not fieldnames:
+            return {"imported": 0, "skipped": 0, "errors": 0, "format": "generic"}
+        rows = []
+        for row in reader:
+            if not any(str(v or "").strip() for k, v in row.items() if k is not None):
+                continue
+            rows.append(row)
+            if len(rows) >= MAX_IMPORT_CARDS:
+                break
+    except csv.Error as exc:
+        raise ct.Refused(400, "invalid-csv", ("", "Could not parse CSV file.")) from exc
+
+    headers = {str(h).strip().lower() for h in fieldnames if h}
+    fmt = _detect_csv_format(headers)
+
+    existing_sigs: set[str] = set()
+    for c in list_contacts(who, book=book):
+        existing_sigs.update(_dedup_sigs(c))
+
+    imported = 0
+    skipped = 0
+    errors = 0
+    for row in rows:
+        payload = _csv_row_to_payload(row, fmt)
+        if payload is None:
+            errors += 1
+            continue
+        sigs = _dedup_sigs(payload)
+        if sigs and (sigs & existing_sigs):
+            skipped += 1
+            continue
+        try:
+            uid, vcf_text = build_vcard_text(payload)
+            ct.put(who, book, f"{uid}.vcf", vcf_text.encode("utf-8"), if_none_match="*")
+            existing_sigs.update(sigs)
+            imported += 1
+        except ct.Refused as exc:
+            if exc.status == 507:
+                raise
+            if exc.status in (403, 412) and exc.name in ("", "no-uid-conflict"):
+                skipped += 1
+            else:
+                errors += 1
+        except vcard.VCardError:
+            errors += 1
+
+    return {"imported": imported, "skipped": skipped, "errors": errors, "format": fmt}

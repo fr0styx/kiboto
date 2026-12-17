@@ -1,8 +1,10 @@
 /**
  * Built-in native System Monitor app.
- * Calm, appliance-grade live telemetry (CPU, Memory, Network, Responsiveness/PSI, Thermals &
- * sleeping drives, System vitals), 1h-30d History charts, Processes & Apps, zero-wake Storage &
- * ZFS ARC I/O, and active SMB/NFS Connections (admin disconnect on Kiboto OS).
+ * Calm, appliance-grade live telemetry (CPU breakdown & per-core bars, Memory composition bar,
+ * Network, Responsiveness/PSI, Thermals & sleeping drives, Cooling & Hardware accelerators/UPS,
+ * System vitals), 1h-30d interactive History charts with scrubbing & CSV/JSON export, live-delta
+ * Processes & Apps correlation, zero-wake Storage & ZFS ARC I/O, and Network Interfaces / TCP-UDP
+ * Socket Health / active SMB & NFS Connections.
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
@@ -25,28 +27,38 @@ export const DOCK_ID = 'monitor';
 export const ICON = '#i-monitor';
 
 const VALID_TABS = new Set(['overview', 'history', 'processes', 'storage', 'connections']);
-const VALID_RANGES = new Set(['1h', '24h', '7d', '30d']);
+const VALID_RANGES = new Set(['1h', '6h', '24h', '7d', '30d']);
+const VALID_APP_SORTS = new Set(['cpu', 'memory', 'network', 'name']);
 const MAX_SPARK_POINTS = 30;
+const PROC_POLL_MS = 5000;
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('mon.title', 'Monitor');
 
 /** @type {'overview' | 'history' | 'processes' | 'storage' | 'connections'} */
 let _tab = 'overview';
-/** @type {'1h' | '24h' | '7d' | '30d'} */
+/** @type {'1h' | '6h' | '24h' | '7d' | '30d'} */
 let _range = '24h';
 /** @type {'memory' | 'cpu'} */
 let _procSort = 'memory';
 let _procFilter = '';
+/** @type {'cpu' | 'memory' | 'network' | 'name'} */
+let _appSort = 'cpu';
+let _appsRunningOnly = false;
+let _paused = false;
 
 /** @type {any} */
 let _summary = null;
 /** @type {any} */
 let _liveStats = null;
+/** @type {any} */
+let _pendingStats = null;
 /** @type {any[]} */
 let _history = [];
 /** @type {any} */
 let _processes = null;
+/** @type {any} */
+let _network = null;
 /** @type {any} */
 let _smb = null;
 /** @type {any} */
@@ -61,6 +73,10 @@ let _netRing = [];
 
 let _lastUpdated = 0;
 let _expertsOpen = false;
+let _coresOpen = false;
+/** @type {Set<string>} */
+let _openProcPids = new Set();
+
 let _loadingSummary = false;
 let _loadingHistory = false;
 let _loadingProcs = false;
@@ -81,6 +97,13 @@ let _unsubStats = null;
 let _unwatchTabs = null;
 /** @type {(() => void) | null} */
 let _unwatchScroll = null;
+/** @type {ReturnType<typeof setInterval> | null} */
+let _procTimer = null;
+
+/** @type {Map<string, { series: any[], unit: string, nullLabel: string, padL: number, plotW: number, maxLen: number }>} */
+let _chartRegistry = new Map();
+/** @type {Map<string, number>} */
+let _chartScrubIdx = new Map();
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
@@ -113,6 +136,20 @@ function fmtRate(bytesPerSec) {
   return `${Math.round(b)} B/s`;
 }
 
+function fmtLinkSpeed(mbps) {
+  const m = num(mbps, 0);
+  if (m >= 1000) return `${formatFixed(m / 1000, m % 1000 ? 1 : 0)}G`;
+  if (m > 0) return `${Math.round(m)}M`;
+  return '';
+}
+
+function fmtChartValue(v, unit, nullLabel = '—') {
+  if (v === null || !Number.isFinite(v)) return nullLabel;
+  if (unit === 'rate') return fmtRate(v);
+  if (unit === ' RPM') return `${formatNumber(Math.round(v))} RPM`;
+  return `${formatFixed(v, 1)}${unit}`;
+}
+
 function pushSample(stats) {
   if (!stats || typeof stats !== 'object') return;
   _lastUpdated = Date.now();
@@ -129,6 +166,23 @@ function pushSample(stats) {
   }
   _netRing.push(Math.max(0, netVal));
   if (_netRing.length > MAX_SPARK_POINTS) _netRing.shift();
+}
+
+function stopProcTimer() {
+  if (_procTimer != null) {
+    clearInterval(_procTimer);
+    _procTimer = null;
+  }
+}
+
+function syncProcTimer() {
+  stopProcTimer();
+  if (isOpen() && _tab === 'processes' && !_paused) {
+    _procTimer = setInterval(() => {
+      if (!isOpen() || _tab !== 'processes' || _paused || _loadingProcs) return;
+      void loadProcesses({ silent: true });
+    }, PROC_POLL_MS);
+  }
 }
 
 function statusPill(level, label) {
@@ -154,26 +208,27 @@ function thresholdBarSvg(value, max, warnAt, tone) {
   </svg>`;
 }
 
-function sparklineSvg(values, maxVal, toneClass, label) {
+function sparklineSvg(values, maxVal, toneClass, label, compact = false) {
   const pts = values.length >= 2 ? values : values.length === 1 ? [values[0], values[0]] : [0, 0];
   const hi = Math.max(maxVal || 0, ...pts, 1);
-  const w = 180;
-  const h = 46;
+  const w = compact ? 72 : 180;
+  const h = compact ? 22 : 46;
+  const pad = compact ? 2 : 4;
   const step = w / Math.max(1, pts.length - 1);
   const coords = pts.map((v, i) => {
     const x = Math.round(i * step * 10) / 10;
-    const y = Math.round((h - 4 - (Math.max(0, v) / hi) * (h - 8)) * 10) / 10;
+    const y = Math.round((h - pad - (Math.max(0, v) / hi) * (h - pad * 2)) * 10) / 10;
     return `${x},${y}`;
   });
   const area = `0,${h} ${coords.join(' ')} ${w},${h}`;
   return html`<svg
-    class="mon-spark ${toneClass}"
+    class="mon-spark ${compact ? 'is-mini ' : ''}${toneClass}"
     viewBox="0 0 ${w} ${h}"
     preserveAspectRatio="none"
     role="img"
     aria-label="${label}"
   >
-    <line class="mon-spark-grid" x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}"></line>
+    ${compact ? '' : html`<line class="mon-spark-grid" x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}"></line>`}
     <polygon class="mon-spark-fill" points="${area}"></polygon>
     <polyline class="mon-spark-line" points="${coords.join(' ')}"></polyline>
   </svg>`;
@@ -186,7 +241,7 @@ function swatchClass(tone) {
   return 'mon-swatch-brand';
 }
 
-function chartSvg(seriesList, { unit = '%', fixedMax = null, ariaLabel = '' }) {
+function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaLabel = '', nullLabel = '—' }) {
   const valid = seriesList.filter((s) => s.points.some((p) => p.y !== null && Number.isFinite(p.y)));
   if (!valid.length) {
     return html`<div class="mon-chart-empty">
@@ -217,8 +272,11 @@ function chartSvg(seriesList, { unit = '%', fixedMax = null, ariaLabel = '' }) {
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
   const denom = Math.max(1, maxLen - 1);
-  const fmtAxis = (v) => (unit === 'rate' ? fmtRate(v) : `${formatFixed(v, 0)}${unit}`);
-  const fmtVal = (v) => (unit === 'rate' ? fmtRate(v) : `${formatFixed(v, 1)}${unit}`);
+  const fmtAxis = (v) =>
+    unit === 'rate' ? fmtRate(v) : unit === ' RPM' ? `${Math.round(v)}` : `${formatFixed(v, 0)}${unit}`;
+  const fmtVal = (v) => fmtChartValue(v, unit, nullLabel);
+
+  _chartRegistry.set(id, { series: seriesList, unit, nullLabel, padL, plotW, maxLen });
 
   const lines = valid.map((s, seriesIdx) => {
     const segments = [];
@@ -255,7 +313,13 @@ function chartSvg(seriesList, { unit = '%', fixedMax = null, ariaLabel = '' }) {
   const startLabel = firstTs != null ? formatTime(firstTs) : '';
   const endLabel = lastTs != null ? formatTime(lastTs) : '';
 
-  return html`<div class="mon-chart-wrap">
+  return html`<div
+    class="mon-chart-wrap"
+    data-mon-chart="${id}"
+    tabindex="0"
+    role="group"
+    aria-label="${ariaLabel}"
+  >
     <div class="mon-chart-legend">
       ${valid.map(
         (s) => html`<span class="mon-legend-item">
@@ -264,7 +328,7 @@ function chartSvg(seriesList, { unit = '%', fixedMax = null, ariaLabel = '' }) {
         </span>`
       )}
     </div>
-    <svg class="mon-chart-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${ariaLabel}">
+    <svg class="mon-chart-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false">
       <line class="mon-chart-grid" x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}"></line>
       <line class="mon-chart-grid" x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}"></line>
       <line class="mon-chart-grid" x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}"></line>
@@ -274,7 +338,11 @@ function chartSvg(seriesList, { unit = '%', fixedMax = null, ariaLabel = '' }) {
       ${startLabel ? html`<text class="mon-chart-axis" x="${padL}" y="${h - 6}" text-anchor="start">${startLabel}</text>` : ''}
       ${endLabel ? html`<text class="mon-chart-axis" x="${w - padR}" y="${h - 6}" text-anchor="end">${endLabel}</text>` : ''}
       ${lines}
+      <line class="mon-chart-cursor" x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" hidden></line>
     </svg>
+    <div class="mon-chart-readout" data-mon-readout="${id}" aria-live="polite">
+      <span class="mon-hint">${t('mon.scrub_hint', 'Hover or use Left/Right arrows to inspect samples')}</span>
+    </div>
     <div class="mon-chart-stats">
       <span>${t('mon.stat_now', 'Now')}: <strong>${fmtVal(nowV)}</strong></span>
       <span>${t('mon.stat_min', 'Min')}: <strong>${fmtVal(minV)}</strong></span>
@@ -282,6 +350,50 @@ function chartSvg(seriesList, { unit = '%', fixedMax = null, ariaLabel = '' }) {
       <span>${t('mon.stat_max', 'Max')}: <strong>${fmtVal(maxV)}</strong></span>
     </div>
   </div>`;
+}
+
+function updateChartScrub(wrap, idx) {
+  const id = wrap?.getAttribute('data-mon-chart');
+  if (!id) return;
+  const meta = _chartRegistry.get(id);
+  if (!meta || meta.maxLen < 1) return;
+  const cursor = wrap.querySelector('.mon-chart-cursor');
+  const readout = wrap.querySelector(`[data-mon-readout="${cssEscape(id)}"]`);
+  if (idx == null) {
+    _chartScrubIdx.delete(id);
+    if (cursor) cursor.setAttribute('hidden', '');
+    if (readout) {
+      readout.innerHTML = html`<span class="mon-hint">
+        ${t('mon.scrub_hint', 'Hover or use Left/Right arrows to inspect samples')}
+      </span>`;
+    }
+    return;
+  }
+  const clamped = Math.max(0, Math.min(meta.maxLen - 1, idx));
+  _chartScrubIdx.set(id, clamped);
+  const denom = Math.max(1, meta.maxLen - 1);
+  const x = Math.round((meta.padL + (clamped / denom) * meta.plotW) * 10) / 10;
+  if (cursor) {
+    cursor.setAttribute('x1', String(x));
+    cursor.setAttribute('x2', String(x));
+    cursor.removeAttribute('hidden');
+  }
+  if (readout) {
+    let ts = null;
+    const parts = [];
+    for (const s of meta.series) {
+      const pt = s.points[clamped];
+      if (pt && ts == null && pt.x != null) ts = pt.x;
+      const val = pt ? fmtChartValue(pt.y, meta.unit, meta.nullLabel) : meta.nullLabel;
+      parts.push(html`<span class="mon-readout-item">
+        <span class="mon-legend-swatch ${swatchClass(s.tone)}" aria-hidden="true"></span>
+        <span>${s.name}:</span>
+        <strong>${val}</strong>
+      </span>`);
+    }
+    const timeStr = ts != null ? formatTime(ts) : '';
+    readout.innerHTML = html`${timeStr ? html`<span class="mon-readout-time mon-mono">${timeStr}</span>` : ''}${parts}`;
+  }
 }
 
 function getStats() {
@@ -474,8 +586,9 @@ function formatMetaLine() {
   const s = getStats();
   const disks = Array.isArray(s.disks) ? s.disks : [];
   const asleepCount = disks.filter((d) => Boolean(d.standby)).length;
-  const fresh =
-    !_lastUpdated || Date.now() - _lastUpdated < 15000
+  const fresh = _paused
+    ? t('mon.paused_badge', 'Paused')
+    : !_lastUpdated || Date.now() - _lastUpdated < 15000
       ? t('mon.updated_just_now', 'Updated just now')
       : t('mon.updated_at', 'Updated {time}', { time: formatTime(_lastUpdated) });
   if (!disks.length) return fresh;
@@ -497,11 +610,424 @@ function renderMetaLine() {
   if (el) el.textContent = formatMetaLine();
 }
 
+function renderTopActions() {
+  const host = document.getElementById('mon-top-actions');
+  if (!host) return;
+  const active = document.activeElement;
+  const activeAction =
+    active instanceof HTMLElement && host.contains(active) ? active.getAttribute('data-mon-action') : null;
+  const exportDisabled = _tab === 'history' && _history.length === 0;
+  const exportTitle =
+    _tab === 'history'
+      ? exportDisabled
+        ? t('mon.export_empty_title', 'No history samples to export yet')
+        : t('mon.export_csv_title', 'Download history window as CSV')
+      : t('mon.export_json_title', 'Download current telemetry snapshot as JSON');
+
+  host.innerHTML = html`
+    ${raw(
+      uiButton({
+        label: _paused ? t('mon.resume', 'Resume') : t('mon.pause', 'Pause'),
+        extra: {
+          'data-mon-action': 'toggle-pause',
+          'aria-pressed': _paused ? 'true' : 'false',
+          title: _paused
+            ? t('mon.resume_title', 'Resume live telemetry updates')
+            : t('mon.pause_title', 'Pause live telemetry updates'),
+        },
+      })
+    )}
+    ${raw(
+      uiButton({
+        label: t('mon.export', 'Export'),
+        extra: {
+          'data-mon-action': 'export-snapshot',
+          disabled: exportDisabled,
+          title: exportTitle,
+        },
+      })
+    )}
+    ${raw(
+      uiButton({
+        label: t('mon.refresh', 'Refresh'),
+        extra: {
+          'data-mon-action': 'refresh-all',
+          title: t('mon.refresh', 'Refresh'),
+        },
+      })
+    )}
+  `;
+  if (activeAction) {
+    const nextFocus = host.querySelector(`[data-mon-action="${cssEscape(activeAction)}"]`);
+    if (nextFocus instanceof HTMLButtonElement && !nextFocus.disabled) {
+      nextFocus.focus({ preventScroll: true });
+    }
+  }
+}
+
+function csvEscape(val) {
+  if (val == null) return '';
+  if (typeof val === 'number') return Number.isFinite(val) ? String(val) : '';
+  let str = String(val);
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  return str;
+}
+
+function triggerDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => {
+    if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+function exportSnapshot() {
+  if (_tab === 'history') {
+    if (!_history.length) return;
+    const driveNames = new Set();
+    let maxFans = 0;
+    for (const p of _history) {
+      for (const d of p.disks || []) {
+        if (d?.name) driveNames.add(d.name);
+      }
+      if (Array.isArray(p.fans)) maxFans = Math.max(maxFans, p.fans.length);
+    }
+    const driveCols = [...driveNames];
+    const headers = [
+      'timestamp_iso',
+      'ts',
+      'cpu_util_pct',
+      'cpu_temp_c',
+      'mem_pct',
+      'net_rx_bps',
+      'net_tx_bps',
+      'disk_read_bps',
+      'disk_write_bps',
+      ...driveCols.map((d) => `drive_temp_${d}_c`),
+      ...Array.from({ length: maxFans }, (_, i) => `fan_${i + 1}_rpm`),
+    ];
+    const rows = [headers.map(csvEscape).join(',')];
+    for (const p of _history) {
+      const tsNum = p.ts != null ? num(p.ts, NaN) : NaN;
+      let iso = '';
+      if (Number.isFinite(tsNum) && tsNum > 0) {
+        const dt = new Date(tsNum * 1000);
+        if (!Number.isNaN(dt.getTime())) iso = dt.toISOString();
+      }
+      const dMap = new Map((p.disks || []).map((d) => [d.name, d]));
+      const vals = [
+        iso,
+        p.ts ?? '',
+        p.cpu_util ?? '',
+        p.cpu_temp ?? '',
+        p.mem_pct ?? '',
+        p.net_rx ?? '',
+        p.net_tx ?? '',
+        p.disk_read ?? '',
+        p.disk_write ?? '',
+        ...driveCols.map((name) => {
+          const d = dMap.get(name);
+          return d && !d.standby && d.temp != null ? d.temp : '';
+        }),
+        ...Array.from({ length: maxFans }, (_, i) => (Array.isArray(p.fans) && p.fans[i] != null ? p.fans[i] : '')),
+      ];
+      rows.push(vals.map(csvEscape).join(','));
+    }
+    triggerDownload(`kiboto-monitor-history-${_range}.csv`, `${rows.join('\r\n')}\r\n`, 'text/csv;charset=utf-8');
+    showToast(t('mon.export_csv_done', 'History CSV downloaded.'), 'success');
+    return;
+  }
+
+  const caps = getCaps();
+  const rawStats = { ...getStats() };
+  if (!caps.can_view_apps) {
+    delete rawStats.docker;
+  }
+  if (!caps.can_view_connections) {
+    delete rawStats.smb;
+    delete rawStats.nfs;
+  }
+  /** @type {Record<string, any>} */
+  const payload = {
+    exported_at: new Date().toISOString(),
+    tab: _tab,
+    edition: _summary?.edition || 'companion',
+    is_observer_mode: Boolean(_summary?.is_observer_mode),
+    stats: rawStats,
+    cpu_breakdown: _summary?.cpu_breakdown || null,
+    pressure: _summary?.pressure || null,
+    disks_io: _summary?.disks_io || null,
+    zfs_arc: _summary?.zfs_arc || null,
+  };
+  if (_processes) {
+    payload.processes = caps.can_view_apps
+      ? _processes
+      : {
+          ..._processes,
+          processes: Array.isArray(_processes.processes)
+            ? _processes.processes.map(({ container_id: _cid, ...rest }) => rest)
+            : [],
+        };
+  }
+  if (_network) payload.network = _network;
+  if (caps.can_view_connections && (_smb || _nfs)) {
+    payload.connections = { smb: _smb, nfs: _nfs };
+  }
+  triggerDownload(
+    `kiboto-monitor-${_tab}.json`,
+    `${JSON.stringify(payload, null, 2)}\n`,
+    'application/json;charset=utf-8'
+  );
+  showToast(t('mon.export_json_done', 'Telemetry snapshot downloaded.'), 'success');
+}
+
+function renderMemoryComposition(s, memInfo, arc) {
+  const totalBytes = num(memInfo.total_bytes, 0) || num(s.mem?.total_gb, 0) * 1024 ** 3;
+  const hasPct = s.mem?.pct != null || s.mem?.percent != null;
+  if (totalBytes <= 0 && !hasPct) {
+    return html`<div class="mon-mem-comp">
+      <span class="mon-hint">
+        ${t('mon.mem_calm_hint', 'Linux uses spare RAM as disk cache and frees it instantly when apps need it.')}
+      </span>
+    </div>`;
+  }
+  const arcBytesRaw = arc?.available ? Math.max(0, num(arc.size_bytes, 0)) : 0;
+  const cacheBufRaw = Math.max(0, num(memInfo.cached_bytes, 0) + num(memInfo.buffers_bytes, 0));
+  const usedRaw =
+    s.mem?.used_gb != null && totalBytes > 0
+      ? Math.max(0, num(s.mem.used_gb, 0) * 1024 ** 3)
+      : Math.max(0, num(memInfo.used_bytes, 0) - arcBytesRaw);
+
+  let activePct;
+  let arcPct = 0;
+  let cachePct = 0;
+  let freePct;
+  let activeBytes = usedRaw;
+  let arcBytes = arcBytesRaw;
+  let cacheBytes = cacheBufRaw;
+  let freeBytes = 0;
+
+  if (totalBytes > 0) {
+    activeBytes = Math.min(totalBytes, usedRaw);
+    arcBytes = Math.min(arcBytesRaw, Math.max(0, totalBytes - activeBytes));
+    cacheBytes = Math.min(cacheBufRaw, Math.max(0, totalBytes - activeBytes - arcBytes));
+    freeBytes = Math.max(0, totalBytes - activeBytes - arcBytes - cacheBytes);
+    activePct = clampPct(activeBytes, totalBytes);
+    arcPct = clampPct(arcBytes, totalBytes);
+    cachePct = clampPct(cacheBytes, totalBytes);
+    freePct = Math.max(0, Math.round((100 - activePct - arcPct - cachePct) * 10) / 10);
+  } else {
+    activePct = Math.max(0, Math.min(100, num(s.mem?.pct ?? s.mem?.percent, 0)));
+    freePct = Math.max(0, Math.round((100 - activePct) * 10) / 10);
+  }
+
+  const xArc = activePct;
+  const xCache = Math.min(100, activePct + arcPct);
+  const swapTotal = num(memInfo.swap_total_bytes, 0);
+  const swapUsed = num(memInfo.swap_used_bytes, 0);
+  const swapPct = swapTotal > 0 ? clampPct(swapUsed, swapTotal) : 0;
+  const swapTone = swapPct >= 80 ? 'crit' : swapPct >= 50 ? 'warn' : 'ok';
+
+  return html`<div class="mon-mem-comp">
+    <svg
+      class="mon-stackbar"
+      viewBox="0 0 100 10"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="${t('mon.mem_bar_label', 'Memory composition')}"
+    >
+      <rect class="mon-stack-free" x="0" y="0" width="100" height="10" rx="5"></rect>
+      ${activePct > 0 ? html`<rect class="mon-stack-active" x="0" y="0" width="${activePct}" height="10"></rect>` : ''}
+      ${arcPct > 0 ? html`<rect class="mon-stack-arc" x="${xArc}" y="0" width="${arcPct}" height="10"></rect>` : ''}
+      ${cachePct > 0 ? html`<rect class="mon-stack-cache" x="${xCache}" y="0" width="${cachePct}" height="10"></rect>` : ''}
+    </svg>
+    <div class="mon-mem-legend">
+      <span class="mon-legend-item">
+        <span class="mon-legend-swatch mon-swatch-ok" aria-hidden="true"></span>
+        <span>${t('mon.mem_seg_active', 'Active Apps')}</span>
+        <strong class="mon-mono">${totalBytes > 0 ? fmtBytes(activeBytes) : `${formatFixed(activePct, 0)}%`}</strong>
+      </span>
+      ${
+        arc?.available && arcBytes > 0
+          ? html`<span class="mon-legend-item">
+              <span class="mon-legend-swatch mon-swatch-brand" aria-hidden="true"></span>
+              <span>${t('mon.mem_seg_arc', 'ZFS ARC')}</span>
+              <strong class="mon-mono">${fmtBytes(arcBytes)}</strong>
+            </span>`
+          : ''
+      }
+      ${
+        cacheBytes > 0
+          ? html`<span class="mon-legend-item">
+              <span class="mon-legend-swatch mon-swatch-warn" aria-hidden="true"></span>
+              <span>${t('mon.mem_seg_cache', 'Cache & Buffers')}</span>
+              <strong class="mon-mono">${fmtBytes(cacheBytes)}</strong>
+            </span>`
+          : ''
+      }
+      <span class="mon-legend-item">
+        <span class="mon-legend-swatch mon-swatch-free" aria-hidden="true"></span>
+        <span>${t('mon.mem_seg_free', 'Free')}</span>
+        <strong class="mon-mono">${totalBytes > 0 ? fmtBytes(freeBytes) : `${formatFixed(freePct, 0)}%`}</strong>
+      </span>
+    </div>
+    <span class="mon-hint">
+      ${t('mon.mem_calm_hint', 'Linux uses spare RAM as disk cache and frees it instantly when apps need it.')}
+    </span>
+    ${
+      swapTotal > 0
+        ? html`<div class="mon-swap-row">
+            <span class="mon-hint">${t('mon.mem_swap', 'Swap')}</span>
+            ${thresholdBarSvg(swapUsed, swapTotal, swapTotal * 0.75, swapTone)}
+            <span class="mon-mono mon-hint">${fmtBytes(swapUsed)} / ${fmtBytes(swapTotal)}</span>
+          </div>`
+        : ''
+    }
+  </div>`;
+}
+
+function renderCoolingHardwareCard(s) {
+  const gpu = s.gpu && s.gpu.present ? s.gpu : null;
+  const npu = s.npu && s.npu.present ? s.npu : null;
+  const fans = Array.isArray(s.fans) ? s.fans.filter((f) => f != null && Number.isFinite(num(f, NaN))) : [];
+  const fc = s.fan_control && typeof s.fan_control === 'object' ? s.fan_control : null;
+  const hasFans = fans.length > 0 || Boolean(fc && fc.driver_mode && fc.driver_mode !== 'none');
+  const ups = s.ups && s.ups.available ? s.ups : null;
+
+  if (!gpu && !npu && !hasFans && !ups) return '';
+
+  const zeroRpm =
+    Boolean(fc?.zone1_zero_rpm || fc?.zone2_zero_rpm) ||
+    (fans.length > 0 && fans.every((f) => Math.round(num(f, 0)) === 0));
+
+  return html`<section class="mon-panel mon-hw-panel">
+    <div class="mon-panel-head">
+      <h2>${t('mon.hw_heading', 'Cooling & Hardware')}</h2>
+    </div>
+    <div class="mon-hw-list">
+      ${
+        gpu
+          ? html`<div class="mon-hw-row">
+              <div class="mon-hw-main">
+                <span class="mon-hw-label">${t('mon.hw_gpu', 'GPU')}</span>
+                <span class="mon-hw-name">${gpu.model || gpu.short_name || gpu.vendor || 'GPU'}</span>
+              </div>
+              <div class="mon-hw-badges">
+                ${gpu.inference_active ? statusPill('ok', t('mon.ai_active', 'AI active')) : ''}
+                ${
+                  gpu.util_pct != null && Number.isFinite(num(gpu.util_pct, NaN))
+                    ? html`<span class="mon-pill mon-mono">${formatFixed(num(gpu.util_pct, 0), 0)}%</span>`
+                    : ''
+                }
+                ${
+                  num(gpu.cur_freq_mhz, 0) > 0
+                    ? html`<span class="mon-pill mon-mono">${Math.round(num(gpu.cur_freq_mhz, 0))} MHz</span>`
+                    : ''
+                }
+              </div>
+            </div>`
+          : ''
+      }
+      ${
+        npu
+          ? html`<div class="mon-hw-row">
+              <div class="mon-hw-main">
+                <span class="mon-hw-label">${t('mon.hw_npu', 'NPU')}</span>
+                <span class="mon-hw-name">${npu.model || npu.vendor || 'NPU'}</span>
+              </div>
+              <div class="mon-hw-badges">
+                ${npu.inference_active ? statusPill('ok', t('mon.ai_active', 'AI active')) : ''}
+                ${
+                  npu.util_pct != null && Number.isFinite(num(npu.util_pct, NaN))
+                    ? html`<span class="mon-pill mon-mono">${formatFixed(num(npu.util_pct, 0), 0)}%</span>`
+                    : html`<span class="mon-pill">${t('mon.hw_ready', 'Ready')}</span>`
+                }
+                ${
+                  num(npu.cur_freq_mhz, 0) > 0
+                    ? html`<span class="mon-pill mon-mono">${Math.round(num(npu.cur_freq_mhz, 0))} MHz</span>`
+                    : ''
+                }
+              </div>
+            </div>`
+          : ''
+      }
+      ${
+        hasFans
+          ? html`<div class="mon-hw-row">
+              <div class="mon-hw-main">
+                <span class="mon-hw-label">${t('mon.hw_fans', 'Fans')}</span>
+                <span class="mon-hw-name mon-mono">
+                  ${
+                    fans.length
+                      ? fans.map((rpm, i) => `F${i + 1}: ${formatNumber(Math.round(num(rpm, 0)))} RPM`).join(' · ')
+                      : fc?.profile || '—'
+                  }
+                </span>
+              </div>
+              <div class="mon-hw-badges">
+                ${zeroRpm ? statusPill('asleep', t('mon.zero_rpm', 'Zero RPM')) : ''}
+                ${fc?.profile ? html`<span class="mon-pill">${fc.profile}</span>` : ''}
+                <button type="button" class="mon-link" data-mon-open="fans">
+                  ${t('mon.open_fans', 'Fan control')} →
+                </button>
+              </div>
+            </div>`
+          : ''
+      }
+      ${
+        ups
+          ? html`<div class="mon-hw-row">
+              <div class="mon-hw-main">
+                <span class="mon-hw-label">${t('mon.hw_ups', 'UPS')}</span>
+                <span class="mon-hw-name">${ups.model || 'UPS'}</span>
+              </div>
+              <div class="mon-hw-badges">
+                ${
+                  ups.on_battery
+                    ? statusPill('crit', t('mon.ups_on_battery', 'On battery'))
+                    : statusPill('ok', t('mon.ups_online', 'Online'))
+                }
+                ${
+                  ups.power_watts != null && Number.isFinite(num(ups.power_watts, NaN))
+                    ? html`<span class="mon-pill mon-mono">${formatFixed(num(ups.power_watts, 0), 0)} W</span>`
+                    : ''
+                }
+                ${
+                  ups.battery_charge_pct != null && Number.isFinite(num(ups.battery_charge_pct, NaN))
+                    ? html`<span class="mon-pill mon-mono">
+                        ${t('mon.ups_battery', 'Battery')} ${formatFixed(num(ups.battery_charge_pct, 0), 0)}%
+                      </span>`
+                    : ''
+                }
+                ${
+                  ups.time_left_min != null && Number.isFinite(num(ups.time_left_min, NaN))
+                    ? html`<span class="mon-hint mon-mono">
+                        ${t('mon.ups_runtime', '{min} min left', { min: Math.round(num(ups.time_left_min, 0)) })}
+                      </span>`
+                    : ''
+                }
+              </div>
+            </div>`
+          : ''
+      }
+    </div>
+  </section>`;
+}
+
 function renderOverview() {
   const s = getStats();
   const caps = getCaps();
   const cpuPct = num(s.cpu?.util ?? s.cpu?.load, 0);
   const cpuTemp = s.cpu?.temp;
+  const cpuBd = _summary?.cpu_breakdown;
   const memPct = num(s.mem?.pct ?? s.mem?.percent, 0);
   const memDetail =
     s.mem?.used_gb != null && s.mem?.total_gb != null
@@ -513,9 +1039,7 @@ function renderOverview() {
   const txRate = num(s.net?.tx_rate, 0);
   const rxLabel = s.net?.rx || fmtRate(rxRate);
   const txLabel = s.net?.tx || fmtRate(txRate);
-  const linkMbps = num(s.net?.link_speed_mbps, 0);
-  const linkText =
-    linkMbps >= 1000 ? `${formatFixed(linkMbps / 1000, linkMbps % 1000 ? 1 : 0)}G` : linkMbps > 0 ? `${linkMbps}M` : '';
+  const linkText = fmtLinkSpeed(s.net?.link_speed_mbps);
   const storagePct = num(s.storage?.pct, 0);
   const storageDetail =
     s.storage?.used && s.storage?.total ? `${s.storage.used} / ${s.storage.total}` : `${formatFixed(storagePct, 0)}%`;
@@ -549,8 +1073,9 @@ function renderOverview() {
   </section>`;
 
   const cpuTone = cpuPct >= 85 ? 'crit' : cpuPct >= 65 ? 'warn' : 'brand';
-  const memTone = memPct >= 90 ? 'crit' : memPct >= 78 ? 'warn' : 'ok';
   const storageTone = storagePct >= 92 ? 'crit' : storagePct >= 85 ? 'warn' : 'brand';
+  const iowaitHigh = cpuBd?.available && num(cpuBd.iowait_pct, 0) >= 10;
+  const perCores = cpuBd?.available && Array.isArray(cpuBd.per_core) ? cpuBd.per_core : [];
 
   const liveStrips = html`<div class="mon-strips">
     <section class="mon-strip-card">
@@ -571,6 +1096,41 @@ function renderOverview() {
         ${thresholdBarSvg(cpuPct, 100, 70, cpuTone)}
         <span class="mon-hint">${t('mon.cpu_meter_label', 'CPU load')} · ${t('mon.tick_hint', 'tick = warning limit')}</span>
       </div>
+      ${
+        cpuBd?.available
+          ? html`<div class="mon-cpu-bd mon-mono">
+              <span>${t('mon.cpu_bd_user', 'User')} ${formatFixed(num(cpuBd.user_pct, 0), 1)}%</span>
+              <span aria-hidden="true">·</span>
+              <span>${t('mon.cpu_bd_system', 'System')} ${formatFixed(num(cpuBd.system_pct, 0), 1)}%</span>
+              <span aria-hidden="true">·</span>
+              <span class="${iowaitHigh ? 'mon-bd-warn' : ''}">
+                ${t('mon.cpu_bd_iowait', 'I/O wait')} ${formatFixed(num(cpuBd.iowait_pct, 0), 1)}%
+              </span>
+            </div>`
+          : ''
+      }
+      ${
+        perCores.length
+          ? html`<details class="mon-cores-details"${_coresOpen ? raw(' open') : raw('')}>
+              <summary>
+                ${t('mon.cores_summary', '{n, plural, one {Per-core load (# core)} other {Per-core load (# cores)}}', {
+                  n: perCores.length,
+                })}
+              </summary>
+              <div class="mon-cores-grid">
+                ${perCores.map((c) => {
+                  const u = num(c.util_pct, 0);
+                  const tone = u >= 85 ? 'crit' : u >= 65 ? 'warn' : 'brand';
+                  return html`<div class="mon-core-cell">
+                    <span class="mon-core-id mon-mono">C${c.core}</span>
+                    ${thresholdBarSvg(u, 100, null, tone)}
+                    <span class="mon-core-pct mon-mono">${Math.round(u)}%</span>
+                  </div>`;
+                })}
+              </div>
+            </details>`
+          : ''
+      }
     </section>
 
     <section class="mon-strip-card">
@@ -588,18 +1148,15 @@ function renderOverview() {
                     cache: fmtBytes(memInfo.cached_bytes),
                     swap: fmtBytes(memInfo.swap_used_bytes || 0),
                   })
-                : t('mon.host_ram', 'System memory')
+                : t('mon.mem_active', 'System memory in use')
             }
           </div>
         </div>
         <div class="mon-spark-box">
-          ${sparklineSvg(_memRing, 100, `mon-tone-${memTone}`, t('mon.spark_mem', 'Live memory usage'))}
+          ${sparklineSvg(_memRing, 100, 'mon-tone-ok', t('mon.spark_mem', 'Live memory utilization'))}
         </div>
       </div>
-      <div class="mon-meter-row">
-        ${thresholdBarSvg(memPct, 100, 80, memTone)}
-        <span class="mon-hint">${t('mon.mem_meter_label', 'Memory used')} · ${t('mon.tick_hint', 'tick = warning limit')}</span>
-      </div>
+      ${renderMemoryComposition(s, memInfo, arc)}
     </section>
 
     <section class="mon-strip-card">
@@ -768,6 +1325,8 @@ function renderOverview() {
     </div>
   </section>`;
 
+  const coolingHwCard = renderCoolingHardwareCard(s);
+
   const editionLabel =
     _summary?.edition === 'os' ? t('mon.edition_os', 'Kiboto OS') : t('mon.edition_companion', 'Companion');
 
@@ -844,28 +1403,36 @@ function renderOverview() {
     ${verdictBanner}
     <div class="mon-ov-grid">
       <div class="mon-ov-main">${liveStrips}${psiSection}</div>
-      <aside class="mon-ov-rail">${thermalsCard}${vitalsCard}</aside>
+      <aside class="mon-ov-rail">${thermalsCard}${coolingHwCard}${vitalsCard}</aside>
     </div>
   </div>`;
 }
 
 function renderHistory() {
-  const ranges = ['1h', '24h', '7d', '30d'];
+  _chartRegistry.clear();
+  const ranges = ['1h', '6h', '24h', '7d', '30d'];
   const cpuPts = _history.map((p) => ({ x: p.ts, y: num(p.cpu_util, 0) }));
   const memPts = _history.map((p) => ({ x: p.ts, y: num(p.mem_pct, 0) }));
+  const cpuTempPts = _history.map((p) => ({
+    x: p.ts,
+    y: p.cpu_temp != null && num(p.cpu_temp, 0) > 0 ? num(p.cpu_temp, NaN) : null,
+  }));
   const rxPts = _history.map((p) => ({ x: p.ts, y: num(p.net_rx, 0) }));
   const txPts = _history.map((p) => ({ x: p.ts, y: num(p.net_tx, 0) }));
   const drPts = _history.map((p) => ({ x: p.ts, y: num(p.disk_read, 0) }));
   const dwPts = _history.map((p) => ({ x: p.ts, y: num(p.disk_write, 0) }));
 
+  const tones = ['mon-tone-brand', 'mon-tone-ok', 'mon-tone-warn', 'mon-tone-crit'];
+
   // Collect per-drive temperature series (sleeping samples remain null so charts never invent flat lines)
   const driveNames = new Set();
+  let maxFans = 0;
   for (const p of _history) {
     for (const d of p.disks || []) {
       if (d?.name) driveNames.add(d.name);
     }
+    if (Array.isArray(p.fans)) maxFans = Math.max(maxFans, p.fans.length);
   }
-  const tones = ['mon-tone-brand', 'mon-tone-ok', 'mon-tone-warn', 'mon-tone-crit'];
   const driveSeries = [...driveNames].slice(0, 8).map((name, idx) => ({
     name,
     tone: tones[idx % tones.length],
@@ -874,6 +1441,16 @@ function renderHistory() {
       return { x: p.ts, y: hit && !hit.standby && hit.temp != null ? num(hit.temp, NaN) : null };
     }),
   }));
+
+  const fanSeries = Array.from({ length: Math.min(maxFans, 6) }, (_, idx) => ({
+    name: t('mon.series_fan_n', 'Fan {n}', { n: idx + 1 }),
+    tone: tones[idx % tones.length],
+    points: _history.map((p) => ({
+      x: p.ts,
+      y: Array.isArray(p.fans) && p.fans[idx] != null ? num(p.fans[idx], NaN) : null,
+    })),
+  }));
+  const hasFanHistory = fanSeries.some((s) => s.points.some((pt) => pt.y !== null && Number.isFinite(pt.y)));
 
   return html`<div class="mon-stack">
     <div class="mon-toolbar">
@@ -906,8 +1483,17 @@ function renderHistory() {
             { name: t('mon.series_cpu', 'CPU'), tone: 'mon-tone-brand', points: cpuPts },
             { name: t('mon.series_mem', 'Memory'), tone: 'mon-tone-ok', points: memPts },
           ],
-          { unit: '%', fixedMax: 100, ariaLabel: t('mon.chart_cpu_mem', 'CPU & Memory (%)') }
+          { id: 'cpu-mem', unit: '%', fixedMax: 100, ariaLabel: t('mon.chart_cpu_mem', 'CPU & Memory (%)') }
         )}
+      </section>
+
+      <section class="mon-panel">
+        <div class="mon-panel-head"><h2>${t('mon.chart_cpu_temp', 'CPU Temperature (°C)')}</h2></div>
+        ${chartSvg([{ name: t('mon.series_cpu_temp', 'CPU Temp'), tone: 'mon-tone-warn', points: cpuTempPts }], {
+          id: 'cpu-temp',
+          unit: '°C',
+          ariaLabel: t('mon.chart_cpu_temp', 'CPU Temperature (°C)'),
+        })}
       </section>
 
       <section class="mon-panel">
@@ -917,7 +1503,7 @@ function renderHistory() {
             { name: t('mon.series_rx', 'Download'), tone: 'mon-tone-brand', points: rxPts },
             { name: t('mon.series_tx', 'Upload'), tone: 'mon-tone-warn', points: txPts },
           ],
-          { unit: 'rate', ariaLabel: t('mon.chart_network', 'Network Throughput') }
+          { id: 'network', unit: 'rate', ariaLabel: t('mon.chart_network', 'Network Throughput') }
         )}
       </section>
 
@@ -928,30 +1514,78 @@ function renderHistory() {
             { name: t('mon.series_read', 'Read'), tone: 'mon-tone-ok', points: drPts },
             { name: t('mon.series_write', 'Write'), tone: 'mon-tone-crit', points: dwPts },
           ],
-          { unit: 'rate', ariaLabel: t('mon.chart_disk_io', 'Disk Throughput') }
+          { id: 'disk-io', unit: 'rate', ariaLabel: t('mon.chart_disk_io', 'Disk Throughput') }
         )}
       </section>
 
       <section class="mon-panel">
         <div class="mon-panel-head"><h2>${t('mon.chart_drive_temps', 'Drive Temperatures (°C)')}</h2></div>
-        ${chartSvg(driveSeries, { unit: '°C', ariaLabel: t('mon.chart_drive_temps', 'Drive Temperatures (°C)') })}
+        ${chartSvg(driveSeries, {
+          id: 'drive-temps',
+          unit: '°C',
+          ariaLabel: t('mon.chart_drive_temps', 'Drive Temperatures (°C)'),
+          nullLabel: t('mon.sleep_badge', 'Asleep'),
+        })}
       </section>
+
+      ${
+        hasFanHistory
+          ? html`<section class="mon-panel">
+              <div class="mon-panel-head"><h2>${t('mon.chart_fans', 'Fan Speeds (RPM)')}</h2></div>
+              ${chartSvg(fanSeries, {
+                id: 'fans',
+                unit: ' RPM',
+                ariaLabel: t('mon.chart_fans', 'Fan Speeds (RPM)'),
+              })}
+            </section>`
+          : ''
+      }
     </div>
   </div>`;
 }
 
 function procStateBadge(rawState) {
-  const code = String(rawState || '')
+  const low = String(rawState || '')
     .trim()
-    .toUpperCase()
-    .slice(0, 1);
-  if (code === 'R') return statusPill('ok', t('mon.proc_state_r', 'Running'));
-  if (code === 'D') return statusPill('warn', t('mon.proc_state_d', 'Disk wait'));
-  if (code === 'Z') return statusPill('crit', t('mon.proc_state_z', 'Zombie'));
-  if (code === 'T') return statusPill('warn', t('mon.proc_state_t', 'Stopped'));
-  if (code === 'I') return statusPill('asleep', t('mon.proc_state_i', 'Idle'));
-  if (code === 'S') return statusPill('asleep', t('mon.proc_state_s', 'Sleeping'));
+    .toLowerCase();
+  if (low === 'running' || low === 'r') return statusPill('ok', t('mon.proc_state_r', 'Running'));
+  if (low === 'disk_sleep' || low === 'd') return statusPill('warn', t('mon.proc_state_d', 'Disk wait'));
+  if (low === 'zombie' || low === 'z') return statusPill('crit', t('mon.proc_state_z', 'Zombie'));
+  if (low === 'stopped' || low === 't') return statusPill('warn', t('mon.proc_state_t', 'Stopped'));
+  if (low === 'idle' || low === 'i') return statusPill('asleep', t('mon.proc_state_i', 'Idle'));
+  if (low === 'sleeping' || low === 's') return statusPill('asleep', t('mon.proc_state_s', 'Sleeping'));
   return html`<span class="mon-pill">${rawState || '—'}</span>`;
+}
+
+function isContainerRunning(c) {
+  const cond = String(c.condition || '').toLowerCase();
+  if (cond === 'running' || cond === 'unhealthy' || cond === 'starting') return true;
+  if (cond === 'stopped' || cond === 'crashed' || cond === 'dead') return false;
+  const rawStatus = String(c.state || c.status || '').toLowerCase();
+  return (
+    rawStatus.includes('run') ||
+    String(c.status || '')
+      .toLowerCase()
+      .startsWith('up')
+  );
+}
+
+function containerStatusBadge(c) {
+  const cond = String(c.condition || '').toLowerCase();
+  if (cond === 'crashed' || cond === 'dead') {
+    return statusPill('crit', t('mon.app_crashed', 'Crashed'));
+  }
+  if (cond === 'unhealthy') {
+    return statusPill('warn', t('mon.app_unhealthy', 'Unhealthy'));
+  }
+  if (cond === 'restarting') {
+    return statusPill('warn', t('mon.app_restarting', 'Restarting'));
+  }
+  const running = isContainerRunning(c);
+  return statusPill(
+    running ? 'ok' : 'asleep',
+    running ? t('mon.app_running', 'Running') : t('mon.app_stopped', 'Stopped')
+  );
 }
 
 function renderProcesses() {
@@ -960,10 +1594,52 @@ function renderProcesses() {
   const list = Array.isArray(_processes?.processes) ? _processes.processes : [];
   const q = _procFilter.trim().toLowerCase();
   const filtered = q
-    ? list.filter((p) => `${p.name || ''} ${p.command || ''} ${p.pid || ''}`.toLowerCase().includes(q))
+    ? list.filter((p) =>
+        `${p.name || ''} ${p.command || ''} ${p.pid || ''} ${caps.can_view_apps ? p.container_id || '' : ''}`
+          .toLowerCase()
+          .includes(q)
+      )
     : list;
   const maxRss = Math.max(...filtered.map((p) => num(p.rss_bytes, 0)), 1);
-  const containers = caps.can_view_apps && Array.isArray(stats.docker) ? stats.docker : [];
+
+  const allContainers = caps.can_view_apps && Array.isArray(stats.docker) ? stats.docker : [];
+  const containerByCid = new Map();
+  for (const c of allContainers) {
+    const shortId = String(c.id || '')
+      .slice(0, 12)
+      .toLowerCase();
+    if (shortId) containerByCid.set(shortId, c);
+    const fullId = String(c.full_id || '')
+      .slice(0, 12)
+      .toLowerCase();
+    if (fullId) containerByCid.set(fullId, c);
+  }
+
+  let containers = allContainers;
+  if (_appsRunningOnly) {
+    containers = containers.filter((c) => isContainerRunning(c));
+  }
+  if (q) {
+    containers = containers.filter((c) =>
+      `${c.name || ''} ${c.image || ''} ${c.stack || ''} ${c.service || ''} ${c.id || ''}`.toLowerCase().includes(q)
+    );
+  }
+  containers = [...containers].sort((a, b) => {
+    if (_appSort === 'memory')
+      return num(b.mem_used, 0) - num(a.mem_used, 0) || String(a.name || '').localeCompare(String(b.name || ''));
+    if (_appSort === 'network') {
+      const na = num(a.net_rx, 0) + num(a.net_tx, 0);
+      const nb = num(b.net_rx, 0) + num(b.net_tx, 0);
+      return nb - na || String(a.name || '').localeCompare(String(b.name || ''));
+    }
+    if (_appSort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+    return (
+      num(b.cpu_pct, 0) - num(a.cpu_pct, 0) ||
+      num(b.mem_used, 0) - num(a.mem_used, 0) ||
+      String(a.name || '').localeCompare(String(b.name || ''))
+    );
+  });
+  const maxAppMem = Math.max(...containers.map((c) => num(c.mem_used, 0)), 1);
 
   return html`<div class="mon-stack">
     <div class="mon-toolbar">
@@ -994,7 +1670,7 @@ function renderProcesses() {
             data-mon-sort="cpu"
             aria-pressed="${_procSort === 'cpu' ? 'true' : 'false'}"
           >
-            ${t('mon.sort_cpu', 'CPU time')}
+            ${t('mon.sort_cpu_pct', 'CPU %')}
           </button>
         </div>
         ${raw(
@@ -1037,28 +1713,82 @@ function renderProcesses() {
                     <th>${t('mon.col_pid', 'PID')}</th>
                     <th>${t('mon.col_name', 'Process')}</th>
                     <th>${t('mon.col_state', 'State')}</th>
+                    <th class="is-end">${t('mon.col_cpu_pct', 'CPU %')}</th>
                     <th class="is-end">${t('mon.col_rss', 'Memory')}</th>
-                    <th class="is-end">${t('mon.col_cpu_s', 'CPU (s)')}</th>
                     <th class="is-end">${t('mon.col_threads', 'Threads')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${filtered.map((p) => {
+                    const pidStr = String(p.pid);
                     const rss = num(p.rss_bytes, 0);
+                    const hasCpuPct = p.cpu_percent != null && Number.isFinite(num(p.cpu_percent, NaN));
+                    const cpuPctVal = hasCpuPct ? num(p.cpu_percent, 0) : 0;
+                    const matchedApp =
+                      caps.can_view_apps && p.container_id
+                        ? containerByCid.get(String(p.container_id).toLowerCase())
+                        : null;
+                    const appLabel = caps.can_view_apps
+                      ? matchedApp?.name || (p.container_id ? String(p.container_id).slice(0, 12) : '')
+                      : '';
+                    const isExpanded = _openProcPids.has(pidStr);
                     return html`<tr>
                       <td class="is-mono">${p.pid}</td>
                       <td>
-                        <div class="mon-proc-name">${p.name}</div>
-                        ${p.command && p.command !== p.name ? html`<div class="mon-proc-cmd">${p.command}</div>` : ''}
+                        <details class="mon-proc-details" data-pid="${pidStr}"${isExpanded ? raw(' open') : raw('')}>
+                          <summary class="mon-proc-summary">
+                            <span class="mon-proc-name">${p.name}</span>
+                            ${appLabel ? html`<span class="mon-pill mon-app-chip">${appLabel}</span>` : ''}
+                          </summary>
+                          <dl class="mon-proc-inspector">
+                            <div>
+                              <dt>${t('mon.proc_inspector_cmd', 'Command')}</dt>
+                              <dd class="mon-mono mon-proc-cmd-full">${p.command || p.name || '—'}</dd>
+                            </div>
+                            <div>
+                              <dt>${t('mon.proc_inspector_ppid', 'Parent PID')}</dt>
+                              <dd class="mon-mono">${num(p.ppid, 0)}</dd>
+                            </div>
+                            <div>
+                              <dt>${t('mon.col_threads', 'Threads')}</dt>
+                              <dd class="mon-mono">${num(p.threads, 1)}</dd>
+                            </div>
+                            <div>
+                              <dt>${t('mon.proc_inspector_swap', 'Swap')}</dt>
+                              <dd class="mon-mono">${fmtBytes(p.vm_swap_bytes || 0)}</dd>
+                            </div>
+                            <div>
+                              <dt>${t('mon.proc_inspector_cpu_time', 'CPU time')}</dt>
+                              <dd class="mon-mono">${formatFixed(num(p.cpu_seconds, 0), 1)}s</dd>
+                            </div>
+                            ${
+                              appLabel
+                                ? html`<div>
+                                    <dt>${t('mon.proc_inspector_app', 'App')}</dt>
+                                    <dd><span class="mon-pill mon-app-chip">${appLabel}</span></dd>
+                                  </div>`
+                                : ''
+                            }
+                          </dl>
+                        </details>
                       </td>
                       <td>${procStateBadge(p.state)}</td>
+                      <td class="is-end is-mono">
+                        ${
+                          hasCpuPct
+                            ? `${formatFixed(cpuPctVal, 1)}%`
+                            : html`<span
+                                class="mon-muted"
+                                title="${t('mon.proc_cpu_cold_title', 'Live CPU % appears on the next refresh sample')}"
+                              >—</span>`
+                        }
+                      </td>
                       <td class="is-end is-mono">
                         <span class="mon-cell-bar">
                           ${thresholdBarSvg(rss, maxRss, null, 'brand')}
                           <span>${fmtBytes(rss)}</span>
                         </span>
                       </td>
-                      <td class="is-end is-mono">${formatFixed(num(p.cpu_seconds, 0), 1)}</td>
                       <td class="is-end is-mono">${num(p.threads, 1)}</td>
                     </tr>`;
                   })}
@@ -1075,6 +1805,32 @@ function renderProcesses() {
             <div class="mon-panel-head">
               <h2>${t('mon.apps_heading', 'Running Apps')}</h2>
               <div class="mon-inline-actions">
+                <div class="mon-seg" role="group" aria-label="${t('mon.app_sort_label', 'Sort apps')}">
+                  ${[
+                    ['cpu', t('mon.app_sort_cpu', 'CPU %')],
+                    ['memory', t('mon.app_sort_mem', 'Memory')],
+                    ['network', t('mon.app_sort_net', 'Network')],
+                    ['name', t('mon.app_sort_name', 'Name')],
+                  ].map(
+                    ([key, label]) => html`<button
+                      type="button"
+                      class="mon-seg-btn ${_appSort === key ? 'active' : ''}"
+                      data-mon-app-sort="${key}"
+                      aria-pressed="${_appSort === key ? 'true' : 'false'}"
+                    >
+                      ${label}
+                    </button>`
+                  )}
+                </div>
+                <button
+                  type="button"
+                  class="mon-chip-btn ${_appsRunningOnly ? 'active' : ''}"
+                  data-mon-action="toggle-apps-running"
+                  aria-pressed="${_appsRunningOnly ? 'true' : 'false'}"
+                  title="${t('mon.apps_running_only_title', 'Show only running apps')}"
+                >
+                  ${t('mon.apps_running_only', 'Running only')}
+                </button>
                 ${raw(
                   uiButton({
                     label: t('mon.open_apps', 'Open Apps'),
@@ -1108,26 +1864,65 @@ function renderProcesses() {
                         <tr>
                           <th>${t('mon.col_app', 'App')}</th>
                           <th>${t('mon.col_status', 'Status')}</th>
-                          <th>${t('mon.col_image', 'Image')}</th>
+                          <th class="is-end">${t('mon.col_cpu', 'CPU %')}</th>
+                          <th class="is-end">${t('mon.col_mem', 'Memory')}</th>
+                          <th class="is-end">${t('mon.col_net_io', 'Net RX / TX')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         ${containers.map((c) => {
-                          const rawStatus = String(c.state || c.status || '');
-                          const running =
-                            rawStatus.toLowerCase().includes('run') ||
-                            String(c.status || '')
-                              .toLowerCase()
-                              .startsWith('up');
+                          const cpuVal = num(c.cpu_pct, 0);
+                          const cpuTone = cpuVal >= 85 ? 'crit' : cpuVal >= 50 ? 'warn' : 'brand';
+                          const cpuHist = Array.isArray(c.cpu_hist)
+                            ? c.cpu_hist
+                            : Array.isArray(c.cpu_history)
+                              ? c.cpu_history
+                              : [];
+                          const memUsed = num(c.mem_used, 0);
+                          const memLimit = num(c.mem_limit, 0);
+                          const memMax = memLimit > 0 ? memLimit : maxAppMem;
+                          const memTone = memLimit > 0 && memUsed / memLimit >= 0.85 ? 'warn' : 'ok';
+                          const memText =
+                            memLimit > 0 ? `${fmtBytes(memUsed)} / ${fmtBytes(memLimit)}` : fmtBytes(memUsed);
+                          const rx = num(c.net_rx, 0);
+                          const tx = num(c.net_tx, 0);
+                          const running = isContainerRunning(c);
+                          const metaSub = [c.stack, c.image].filter(Boolean).join(' · ');
+                          const badges = Array.isArray(c.hardware_badges) ? c.hardware_badges.slice(0, 3) : [];
                           return html`<tr>
-                            <td class="is-strong">${c.name || c.id || '—'}</td>
                             <td>
-                              ${statusPill(
-                                running ? 'ok' : 'warn',
-                                running ? t('mon.app_running', 'Running') : t('mon.app_stopped', 'Stopped')
-                              )}
+                              <div class="mon-app-cell">
+                                <span class="is-strong">${c.name || c.id || '—'}</span>
+                                ${badges.map((b) => html`<span class="mon-pill mon-hw-badge">${String(b)}</span>`)}
+                              </div>
+                              ${metaSub ? html`<div class="mon-proc-cmd">${metaSub}</div>` : ''}
                             </td>
-                            <td class="is-mono is-muted">${c.image || '—'}</td>
+                            <td>${containerStatusBadge(c)}</td>
+                            <td class="is-end is-mono">
+                              <span class="mon-cell-bar">
+                                ${
+                                  cpuHist.length >= 2
+                                    ? sparklineSvg(
+                                        cpuHist.map((v) => num(v, 0)),
+                                        100,
+                                        `mon-tone-${cpuTone}`,
+                                        t('mon.app_spark_cpu', 'Recent CPU usage'),
+                                        true
+                                      )
+                                    : thresholdBarSvg(Math.min(100, cpuVal), 100, 80, cpuTone)
+                                }
+                                <span>${formatFixed(cpuVal, 1)}%</span>
+                              </span>
+                            </td>
+                            <td class="is-end is-mono">
+                              <span class="mon-cell-bar">
+                                ${thresholdBarSvg(memUsed, memMax, null, memTone)}
+                                <span>${memText}</span>
+                              </span>
+                            </td>
+                            <td class="is-end is-mono is-muted">
+                              ${running || rx > 0 || tx > 0 ? `↓ ${fmtBytes(rx)} · ↑ ${fmtBytes(tx)}` : '—'}
+                            </td>
                           </tr>`;
                         })}
                       </tbody>
@@ -1265,11 +2060,270 @@ function renderStorage() {
   </div>`;
 }
 
+function collectInterfacesList() {
+  const s = getStats();
+  const byName = new Map();
+  const netList = Array.isArray(_network?.interfaces) ? _network.interfaces : [];
+  for (const item of netList) {
+    if (item && item.name) byName.set(item.name, { ...item });
+  }
+  const liveMap = s.net?.interfaces && typeof s.net.interfaces === 'object' ? s.net.interfaces : {};
+  for (const [name, info] of Object.entries(liveMap)) {
+    if (info && typeof info === 'object') {
+      byName.set(name, { ...(byName.get(name) || {}), ...info, name });
+    }
+  }
+  return [...byName.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+function renderNetworkPanels() {
+  const ifaces = collectInterfacesList();
+  const sockets = _network?.sockets || null;
+  const states = sockets?.states || {};
+  const closeWait = num(states.close_wait, 0);
+  const timeWait = num(states.time_wait, 0);
+  const sockAttention = sockets?.status === 'attention' || closeWait >= 100 || timeWait >= 2000;
+
+  return html`
+    <section class="mon-panel">
+      <div class="mon-panel-head">
+        <h2>${t('mon.net_ifaces_heading', 'Network Interfaces')}</h2>
+      </div>
+      ${
+        ifaces.length
+          ? html`<div
+              class="kb-datatable-wrap"
+              role="region"
+              tabindex="0"
+              aria-label="${t('mon.table_ifaces_label', 'Network interfaces')}"
+            >
+              <table class="kb-datatable">
+                <thead>
+                  <tr>
+                    <th>${t('mon.col_iface', 'Interface')}</th>
+                    <th>${t('mon.col_link', 'Link')}</th>
+                    <th class="is-end">${t('mon.col_rx_rate', 'Download')}</th>
+                    <th class="is-end">${t('mon.col_tx_rate', 'Upload')}</th>
+                    <th class="is-end">${t('mon.col_total_io', 'Total RX / TX')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${ifaces.map((ifc) => {
+                    const oper = String(ifc.operstate || '').toLowerCase();
+                    const isUp = oper === 'up' || (!oper && (num(ifc.rx_bytes, 0) > 0 || num(ifc.tx_bytes, 0) > 0));
+                    const speed = fmtLinkSpeed(ifc.link_speed_mbps);
+                    const kindLabel = ifc.is_bond
+                      ? t('mon.iface_bond', 'Bond')
+                      : ifc.is_bridge
+                        ? t('mon.iface_bridge', 'Bridge')
+                        : ifc.is_physical
+                          ? t('mon.iface_physical', 'NIC')
+                          : '';
+                    return html`<tr>
+                      <td>
+                        <div class="mon-app-cell">
+                          <span class="is-mono is-strong">${ifc.name}</span>
+                          ${kindLabel ? html`<span class="mon-pill">${kindLabel}</span>` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="mon-app-cell">
+                          ${statusPill(isUp ? 'ok' : 'asleep', isUp ? t('mon.link_up', 'Up') : t('mon.link_down', 'Down'))}
+                          ${speed ? html`<span class="mon-pill mon-mono">${speed}</span>` : ''}
+                        </div>
+                      </td>
+                      <td class="is-end is-mono">${ifc.rx || fmtRate(ifc.rx_rate)}</td>
+                      <td class="is-end is-mono">${ifc.tx || fmtRate(ifc.tx_rate)}</td>
+                      <td class="is-end is-mono is-muted">
+                        ↓ ${fmtBytes(ifc.rx_bytes || 0)} · ↑ ${fmtBytes(ifc.tx_bytes || 0)}
+                      </td>
+                    </tr>`;
+                  })}
+                </tbody>
+              </table>
+            </div>`
+          : html`<p class="mon-muted">${t('mon.no_ifaces', 'No active network interfaces reported yet.')}</p>`
+      }
+    </section>
+
+    <section class="mon-panel">
+      <div class="mon-panel-head">
+        <h2>${t('mon.sockets_heading', 'TCP / UDP Socket Health')}</h2>
+        ${
+          sockets?.available
+            ? statusPill(
+                sockAttention ? 'warn' : 'ok',
+                sockAttention ? t('mon.sockets_attention', 'High wait') : t('mon.sockets_healthy', 'Healthy')
+              )
+            : ''
+        }
+      </div>
+      ${
+        sockets?.available
+          ? html`<div>
+              <div class="mon-arc-grid">
+                <div class="mon-mini-stat">
+                  <span class="mon-hint">${t('mon.sock_established', 'Established')}</span>
+                  <strong>${formatNumber(num(states.established, 0))}</strong>
+                </div>
+                <div class="mon-mini-stat">
+                  <span class="mon-hint">${t('mon.sock_listen', 'Listening')}</span>
+                  <strong>${formatNumber(num(states.listen, 0))}</strong>
+                </div>
+                <div class="mon-mini-stat ${timeWait >= 2000 ? 'is-warn' : ''}">
+                  <span class="mon-hint">${t('mon.sock_time_wait', 'TIME_WAIT')}</span>
+                  <strong>${formatNumber(timeWait)}</strong>
+                </div>
+                <div class="mon-mini-stat ${closeWait >= 100 ? 'is-warn' : ''}">
+                  <span class="mon-hint">${t('mon.sock_close_wait', 'CLOSE_WAIT')}</span>
+                  <strong>${formatNumber(closeWait)}</strong>
+                </div>
+                <div class="mon-mini-stat">
+                  <span class="mon-hint">${t('mon.sock_udp', 'UDP Active')}</span>
+                  <strong>${formatNumber(num(sockets.udp_total, 0))}</strong>
+                </div>
+                <div class="mon-mini-stat">
+                  <span class="mon-hint">${t('mon.sock_total', 'Total Sockets')}</span>
+                  <strong>${formatNumber(num(sockets.sockets_used, 0))}</strong>
+                </div>
+              </div>
+              ${sockets.hint ? html`<p class="mon-hint mon-sock-hint">${sockets.hint}</p>` : ''}
+            </div>`
+          : html`<p class="mon-muted">${t('mon.no_sockets', 'Kernel socket statistics are unavailable on this host.')}</p>`
+      }
+    </section>
+  `;
+}
+
 function renderConnections() {
   const caps = getCaps();
-  if (!caps.can_view_connections) {
-    return html`<div class="mon-stack">
-      <section class="mon-panel">
+  const smbSessions = Array.isArray(_smb?.sessions) ? _smb.sessions : [];
+  const nfsClients = Array.isArray(_nfs?.clients) ? _nfs.clients : [];
+  const nfsV3 = Array.isArray(_nfs?.v3_mounts) ? _nfs.v3_mounts : [];
+
+  const sharePanels = caps.can_view_connections
+    ? html`
+        <section class="mon-panel">
+          <div class="mon-panel-head">
+            <h2>${t('mon.smb_heading', 'SMB File Sharing Sessions')}</h2>
+            ${
+              _smb && !_smb.supported
+                ? html`<span class="mon-pill">${t('mon.host_managed', 'Managed by host OS')}</span>`
+                : ''
+            }
+          </div>
+          ${
+            _smb && !_smb.supported
+              ? html`<p class="mon-muted">
+                  ${t('mon.smb_observer_note', 'In Companion mode, SMB sessions are managed by the host NAS OS.')}
+                </p>`
+              : smbSessions.length
+                ? html`<div
+                    class="kb-datatable-wrap"
+                    role="region"
+                    tabindex="0"
+                    aria-label="${t('mon.table_smb_label', 'SMB sessions')}"
+                  >
+                    <table class="kb-datatable">
+                      <thead>
+                        <tr>
+                          <th>${t('mon.col_user', 'User')}</th>
+                          <th>${t('mon.col_client', 'Client')}</th>
+                          <th>${t('mon.col_protocol', 'Protocol')}</th>
+                          <th>${t('mon.col_shares', 'Shares')}</th>
+                          ${caps.can_disconnect_smb ? html`<th class="is-end">${t('mon.col_action', 'Action')}</th>` : ''}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${smbSessions.map(
+                          (sess) => html`<tr>
+                            <td class="is-strong">${sess.username || sess.user || '—'}</td>
+                            <td class="is-mono">
+                              ${sess.client_ip || sess.remote_machine || sess.hostname || sess.ip || '—'}
+                            </td>
+                            <td><span class="mon-pill mon-mono">${sess.protocol_version || sess.protocol || 'SMB'}</span></td>
+                            <td>${Array.isArray(sess.shares) ? sess.shares.join(', ') : sess.share || '—'}</td>
+                            ${
+                              caps.can_disconnect_smb
+                                ? html`<td class="is-end">
+                                    ${raw(
+                                      uiButton({
+                                        label: t('mon.disconnect', 'Disconnect'),
+                                        variant: 'danger',
+                                        small: true,
+                                        extra: {
+                                          'data-mon-disconnect': sess.pid,
+                                          disabled: _busy,
+                                          title: t('mon.disconnect_title', 'Disconnect this SMB client session'),
+                                        },
+                                      })
+                                    )}
+                                  </td>`
+                                : ''
+                            }
+                          </tr>`
+                        )}
+                      </tbody>
+                    </table>
+                  </div>`
+                : html`<p class="mon-muted">${t('mon.no_smb', 'No active SMB clients right now.')}</p>`
+          }
+        </section>
+
+        <section class="mon-panel">
+          <div class="mon-panel-head">
+            <h2>${t('mon.nfs_heading', 'NFS Clients & Mounts')}</h2>
+            ${
+              _nfs && !_nfs.supported
+                ? html`<span class="mon-pill">${t('mon.host_managed', 'Managed by host OS')}</span>`
+                : ''
+            }
+          </div>
+          ${
+            _nfs && !_nfs.supported
+              ? html`<p class="mon-muted">
+                  ${t('mon.nfs_observer_note', 'NFS exports and mounts are managed by the host OS.')}
+                </p>`
+              : nfsClients.length || nfsV3.length
+                ? html`<div
+                    class="kb-datatable-wrap"
+                    role="region"
+                    tabindex="0"
+                    aria-label="${t('mon.table_nfs_label', 'NFS clients')}"
+                  >
+                    <table class="kb-datatable">
+                      <thead>
+                        <tr>
+                          <th>${t('mon.col_client', 'Client')}</th>
+                          <th>${t('mon.col_protocol', 'Version')}</th>
+                          <th>${t('mon.col_path', 'Export / State')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${nfsClients.map(
+                          (c) => html`<tr>
+                            <td class="is-mono is-strong">${c.address || c.client || c.id || '—'}</td>
+                            <td><span class="mon-pill mon-mono">${c.protocol || t('mon.nfsv4', 'NFSv4')}</span></td>
+                            <td>
+                              ${statusPill('ok', c.status || c.name || t('mon.nfs_active', 'Active'))}
+                            </td>
+                          </tr>`
+                        )}
+                        ${nfsV3.map(
+                          (m) => html`<tr>
+                            <td class="is-mono is-strong">${m.host || m.client || '—'}</td>
+                            <td><span class="mon-pill mon-mono">${t('mon.nfsv3', 'NFSv3')}</span></td>
+                            <td class="is-mono">${m.path || m.export || '—'}</td>
+                          </tr>`
+                        )}
+                      </tbody>
+                    </table>
+                  </div>`
+                : html`<p class="mon-muted">${t('mon.no_nfs', 'No active NFS clients right now.')}</p>`
+          }
+        </section>
+      `
+    : html`<section class="mon-panel">
         <div class="mon-panel-head">
           <h2>${t('mon.conns_restricted_title', 'Active Client Connections')}</h2>
         </div>
@@ -1279,13 +2333,7 @@ function renderConnections() {
             'Active SMB and NFS client sessions are visible to administrators and storage managers.'
           )}
         </p>
-      </section>
-    </div>`;
-  }
-
-  const smbSessions = Array.isArray(_smb?.sessions) ? _smb.sessions : [];
-  const nfsClients = Array.isArray(_nfs?.clients) ? _nfs.clients : [];
-  const nfsV3 = Array.isArray(_nfs?.v3_mounts) ? _nfs.v3_mounts : [];
+      </section>`;
 
   return html`<div class="mon-stack">
     <div class="mon-toolbar">
@@ -1293,14 +2341,16 @@ function renderConnections() {
         ${
           _loadingConns
             ? t('mon.loading', 'Loading…')
-            : t(
-                'mon.conns_summary',
-                '{smb, plural, one {# SMB session} other {# SMB sessions}} · {nfs, plural, one {# NFS client} other {# NFS clients}}',
-                {
-                  smb: smbSessions.length,
-                  nfs: nfsClients.length + nfsV3.length,
-                }
-              )
+            : caps.can_view_connections
+              ? t(
+                  'mon.conns_summary',
+                  '{smb, plural, one {# SMB session} other {# SMB sessions}} · {nfs, plural, one {# NFS client} other {# NFS clients}}',
+                  {
+                    smb: smbSessions.length,
+                    nfs: nfsClients.length + nfsV3.length,
+                  }
+                )
+              : t('mon.net_ifaces_heading', 'Network Interfaces')
         }
       </span>
       ${raw(
@@ -1315,125 +2365,8 @@ function renderConnections() {
       )}
     </div>
 
-    <section class="mon-panel">
-      <div class="mon-panel-head">
-        <h2>${t('mon.smb_heading', 'SMB File Sharing Sessions')}</h2>
-        ${
-          _smb && !_smb.supported
-            ? html`<span class="mon-pill">${t('mon.host_managed', 'Managed by host OS')}</span>`
-            : ''
-        }
-      </div>
-      ${
-        _smb && !_smb.supported
-          ? html`<p class="mon-muted">
-              ${t('mon.smb_observer_note', 'In Companion mode, SMB sessions are managed by the host NAS OS.')}
-            </p>`
-          : smbSessions.length
-            ? html`<div
-                class="kb-datatable-wrap"
-                role="region"
-                tabindex="0"
-                aria-label="${t('mon.table_smb_label', 'SMB sessions')}"
-              >
-                <table class="kb-datatable">
-                  <thead>
-                    <tr>
-                      <th>${t('mon.col_user', 'User')}</th>
-                      <th>${t('mon.col_client', 'Client')}</th>
-                      <th>${t('mon.col_protocol', 'Protocol')}</th>
-                      <th>${t('mon.col_shares', 'Shares')}</th>
-                      ${caps.can_disconnect_smb ? html`<th class="is-end">${t('mon.col_action', 'Action')}</th>` : ''}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${smbSessions.map(
-                      (sess) => html`<tr>
-                        <td class="is-strong">${sess.username || sess.user || '—'}</td>
-                        <td class="is-mono">
-                          ${sess.client_ip || sess.remote_machine || sess.hostname || sess.ip || '—'}
-                        </td>
-                        <td><span class="mon-pill mon-mono">${sess.protocol_version || sess.protocol || 'SMB'}</span></td>
-                        <td>${Array.isArray(sess.shares) ? sess.shares.join(', ') : sess.share || '—'}</td>
-                        ${
-                          caps.can_disconnect_smb
-                            ? html`<td class="is-end">
-                                ${raw(
-                                  uiButton({
-                                    label: t('mon.disconnect', 'Disconnect'),
-                                    variant: 'danger',
-                                    small: true,
-                                    extra: {
-                                      'data-mon-disconnect': sess.pid,
-                                      disabled: _busy,
-                                      title: t('mon.disconnect_title', 'Disconnect this SMB client session'),
-                                    },
-                                  })
-                                )}
-                              </td>`
-                            : ''
-                        }
-                      </tr>`
-                    )}
-                  </tbody>
-                </table>
-              </div>`
-            : html`<p class="mon-muted">${t('mon.no_smb', 'No active SMB clients right now.')}</p>`
-      }
-    </section>
-
-    <section class="mon-panel">
-      <div class="mon-panel-head">
-        <h2>${t('mon.nfs_heading', 'NFS Clients & Mounts')}</h2>
-        ${
-          _nfs && !_nfs.supported
-            ? html`<span class="mon-pill">${t('mon.host_managed', 'Managed by host OS')}</span>`
-            : ''
-        }
-      </div>
-      ${
-        _nfs && !_nfs.supported
-          ? html`<p class="mon-muted">
-              ${t('mon.nfs_observer_note', 'NFS exports and mounts are managed by the host OS.')}
-            </p>`
-          : nfsClients.length || nfsV3.length
-            ? html`<div
-                class="kb-datatable-wrap"
-                role="region"
-                tabindex="0"
-                aria-label="${t('mon.table_nfs_label', 'NFS clients')}"
-              >
-                <table class="kb-datatable">
-                  <thead>
-                    <tr>
-                      <th>${t('mon.col_client', 'Client')}</th>
-                      <th>${t('mon.col_protocol', 'Version')}</th>
-                      <th>${t('mon.col_path', 'Export / State')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${nfsClients.map(
-                      (c) => html`<tr>
-                        <td class="is-mono is-strong">${c.address || c.client || c.id || '—'}</td>
-                        <td><span class="mon-pill mon-mono">${c.protocol || t('mon.nfsv4', 'NFSv4')}</span></td>
-                        <td>
-                          ${statusPill('ok', c.status || c.name || t('mon.nfs_active', 'Active'))}
-                        </td>
-                      </tr>`
-                    )}
-                    ${nfsV3.map(
-                      (m) => html`<tr>
-                        <td class="is-mono is-strong">${m.host || m.client || '—'}</td>
-                        <td><span class="mon-pill mon-mono">${t('mon.nfsv3', 'NFSv3')}</span></td>
-                        <td class="is-mono">${m.path || m.export || '—'}</td>
-                      </tr>`
-                    )}
-                  </tbody>
-                </table>
-              </div>`
-            : html`<p class="mon-muted">${t('mon.no_nfs', 'No active NFS clients right now.')}</p>`
-      }
-    </section>
+    ${renderNetworkPanels()}
+    ${sharePanels}
   </div>`;
 }
 
@@ -1478,13 +2411,22 @@ function capturePanelFocus(panel) {
   if (active.matches('details.mon-experts > summary')) {
     return { selector: 'details.mon-experts > summary', sel: null };
   }
+  if (active.matches('details.mon-cores-details > summary')) {
+    return { selector: 'details.mon-cores-details > summary', sel: null };
+  }
+  if (active.matches('details.mon-proc-details > summary')) {
+    const pid = active.parentElement?.getAttribute('data-pid');
+    if (pid) return { selector: `details.mon-proc-details[data-pid="${cssEscape(pid)}"] > summary`, sel: null };
+  }
   for (const attr of [
     'data-mon-action',
     'data-mon-open',
     'data-mon-tab',
     'data-mon-range',
     'data-mon-sort',
+    'data-mon-app-sort',
     'data-mon-disconnect',
+    'data-mon-chart',
   ]) {
     const val = active.getAttribute(attr);
     if (val != null) return { selector: `[${attr}="${cssEscape(val)}"]`, sel: null };
@@ -1514,6 +2456,22 @@ function renderPanel() {
   const existingDetails = panel.querySelector('details.mon-experts');
   if (existingDetails instanceof HTMLDetailsElement) {
     _expertsOpen = existingDetails.open;
+  }
+  const existingCores = panel.querySelector('details.mon-cores-details');
+  if (existingCores instanceof HTMLDetailsElement) {
+    _coresOpen = existingCores.open;
+  }
+  const existingProcs = panel.querySelectorAll('details.mon-proc-details[data-pid]');
+  if (existingProcs.length) {
+    for (const det of existingProcs) {
+      if (det instanceof HTMLDetailsElement) {
+        const pid = det.getAttribute('data-pid');
+        if (pid) {
+          if (det.open) _openProcPids.add(pid);
+          else _openProcPids.delete(pid);
+        }
+      }
+    }
   }
   const focusSnap = capturePanelFocus(panel);
   panel.setAttribute('aria-labelledby', `mon-tab-${_tab}`);
@@ -1545,6 +2503,7 @@ function renderPanel() {
 
 function renderBody() {
   renderMetaLine();
+  renderTopActions();
   renderTabs();
   renderPanel();
 }
@@ -1591,21 +2550,21 @@ async function loadHistory(range = _range) {
   }
 }
 
-async function loadProcesses() {
+async function loadProcesses({ silent = false } = {}) {
   const seq = ++_procSeq;
   _loadingProcs = true;
-  if (isOpen()) renderBody();
+  if (!silent && isOpen()) renderBody();
   try {
     const data = await api.get(`/api/system/machine/processes?sort_by=${encodeURIComponent(_procSort)}&limit=40`);
     if (!isOpen() || seq !== _procSeq) return;
     _processes = data;
   } catch (err) {
     if (!isOpen() || seq !== _procSeq) return;
-    showToast(err?.message || t('mon.err_procs', 'Could not load processes.'), 'error');
+    if (!silent) showToast(err?.message || t('mon.err_procs', 'Could not load processes.'), 'error');
   } finally {
     if (seq === _procSeq) {
       _loadingProcs = false;
-      if (isOpen()) renderBody();
+      if (isOpen()) renderPanel();
     }
   }
 }
@@ -1634,21 +2593,27 @@ async function loadStorageIo() {
 }
 
 async function loadConnections() {
-  if (!getCaps().can_view_connections) {
-    if (isOpen()) renderBody();
-    return;
-  }
   const seq = ++_connSeq;
   _loadingConns = true;
   if (isOpen()) renderBody();
   try {
-    const [smbRes, nfsRes] = await Promise.allSettled([
-      api.get('/api/samba/sessions'),
-      api.get('/api/storage/nfs/sessions'),
-    ]);
+    const canShare = getCaps().can_view_connections;
+    const reqs = [api.get('/api/monitor/network')];
+    if (canShare) {
+      reqs.push(api.get('/api/samba/sessions'), api.get('/api/storage/nfs/sessions'));
+    }
+    const results = await Promise.allSettled(reqs);
     if (!isOpen() || seq !== _connSeq) return;
-    _smb = smbRes.status === 'fulfilled' ? smbRes.value : { supported: false, sessions: [] };
-    _nfs = nfsRes.status === 'fulfilled' ? nfsRes.value : { supported: false, clients: [], v3_mounts: [] };
+    const netRes = results[0];
+    if (netRes?.status === 'fulfilled' && netRes.value && typeof netRes.value === 'object') {
+      _network = netRes.value;
+    }
+    if (canShare) {
+      const smbRes = results[1];
+      const nfsRes = results[2];
+      _smb = smbRes?.status === 'fulfilled' ? smbRes.value : { supported: false, sessions: [] };
+      _nfs = nfsRes?.status === 'fulfilled' ? nfsRes.value : { supported: false, clients: [], v3_mounts: [] };
+    }
   } finally {
     if (seq === _connSeq) {
       _loadingConns = false;
@@ -1667,11 +2632,23 @@ async function refreshActiveTab() {
 async function switchTab(nextTab) {
   if (!VALID_TABS.has(nextTab)) return;
   _tab = /** @type {any} */ (nextTab);
+  syncProcTimer();
   renderBody();
   if (_tab === 'history') await loadHistory(_range);
   else if (_tab === 'processes') await loadProcesses();
   else if (_tab === 'storage') await loadStorageIo();
   else if (_tab === 'connections') await loadConnections();
+}
+
+function togglePause() {
+  _paused = !_paused;
+  syncProcTimer();
+  if (!_paused && _pendingStats) {
+    _liveStats = { ...(_liveStats || {}), ..._pendingStats };
+    _pendingStats = null;
+    pushSample(_liveStats);
+  }
+  renderBody();
 }
 
 function disconnectSmb(pid) {
@@ -1734,10 +2711,26 @@ function bindEvents(win) {
       }
       return;
     }
+    const appSortBtn = target.closest('[data-mon-app-sort]');
+    if (appSortBtn) {
+      const s = appSortBtn.getAttribute('data-mon-app-sort') || 'cpu';
+      if (VALID_APP_SORTS.has(s)) {
+        _appSort = /** @type {any} */ (s);
+        renderPanel();
+      }
+      return;
+    }
     const openBtn = target.closest('[data-mon-open]');
     if (openBtn) {
       const appId = openBtn.getAttribute('data-mon-open');
-      if (appId) KibotoEventBus.emit('app:open', { id: appId });
+      if (appId === 'fans') {
+        const w = /** @type {any} */ (window);
+        if (typeof w.openDrawer === 'function') w.openDrawer('tab-fans');
+        else if (typeof w.openManagementSection === 'function') w.openManagementSection('mgmt-pane-hardware-fans');
+        else KibotoEventBus.emit('app:open', { id: 'fans' });
+      } else if (appId) {
+        KibotoEventBus.emit('app:open', { id: appId });
+      }
       return;
     }
     const discBtn = target.closest('[data-mon-disconnect]');
@@ -1754,6 +2747,12 @@ function bindEvents(win) {
       else if (action === 'refresh-procs') void loadProcesses();
       else if (action === 'refresh-io') void loadStorageIo();
       else if (action === 'refresh-conns') void loadConnections();
+      else if (action === 'toggle-pause') togglePause();
+      else if (action === 'export-snapshot') exportSnapshot();
+      else if (action === 'toggle-apps-running') {
+        _appsRunningOnly = !_appsRunningOnly;
+        renderPanel();
+      }
     }
   });
 
@@ -1762,11 +2761,6 @@ function bindEvents(win) {
     if (target.id === 'mon-proc-search') {
       _procFilter = target.value;
       renderPanel();
-      const restored = /** @type {HTMLInputElement | null} */ (document.getElementById('mon-proc-search'));
-      if (restored) {
-        restored.focus();
-        restored.setSelectionRange(_procFilter.length, _procFilter.length);
-      }
     }
   });
 
@@ -1774,8 +2768,44 @@ function bindEvents(win) {
     'toggle',
     (e) => {
       const target = e.target;
-      if (target instanceof HTMLDetailsElement && target.classList.contains('mon-experts')) {
+      if (!(target instanceof HTMLDetailsElement)) return;
+      if (target.classList.contains('mon-experts')) {
         _expertsOpen = target.open;
+      } else if (target.classList.contains('mon-cores-details')) {
+        _coresOpen = target.open;
+      } else if (target.classList.contains('mon-proc-details')) {
+        const pid = target.getAttribute('data-pid');
+        if (pid) {
+          if (target.open) _openProcPids.add(pid);
+          else _openProcPids.delete(pid);
+        }
+      }
+    },
+    true
+  );
+
+  win.addEventListener('pointermove', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target : null);
+    const wrap = target?.closest('.mon-chart-wrap[data-mon-chart]');
+    if (!wrap) return;
+    const id = wrap.getAttribute('data-mon-chart');
+    const meta = id ? _chartRegistry.get(id) : null;
+    const svg = wrap.querySelector('.mon-chart-svg');
+    if (!meta || !svg) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * 560;
+    const ratio = Math.max(0, Math.min(1, (svgX - meta.padL) / Math.max(1, meta.plotW)));
+    const idx = Math.round(ratio * Math.max(0, meta.maxLen - 1));
+    updateChartScrub(wrap, idx);
+  });
+
+  win.addEventListener(
+    'pointerleave',
+    (e) => {
+      const target = e.target;
+      if (target instanceof HTMLElement && target.matches('.mon-chart-wrap[data-mon-chart]')) {
+        updateChartScrub(target, null);
       }
     },
     true
@@ -1783,6 +2813,29 @@ function bindEvents(win) {
 
   win.addEventListener('keydown', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
+    if (target.matches('.mon-chart-wrap[data-mon-chart]')) {
+      const id = target.getAttribute('data-mon-chart');
+      const meta = id ? _chartRegistry.get(id) : null;
+      if (!meta || !id) return;
+      const cur = _chartScrubIdx.has(id) ? /** @type {number} */ (_chartScrubIdx.get(id)) : meta.maxLen - 1;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        updateChartScrub(target, Math.max(0, cur - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        updateChartScrub(target, Math.min(meta.maxLen - 1, cur + 1));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        updateChartScrub(target, 0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        updateChartScrub(target, meta.maxLen - 1);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        updateChartScrub(target, null);
+      }
+      return;
+    }
     if (!target.matches('[data-mon-tab]')) return;
     const order = ['overview', 'history', 'processes', 'storage', 'connections'];
     const idx = order.indexOf(target.getAttribute('data-mon-tab') || 'overview');
@@ -1848,14 +2901,7 @@ function buildWindow() {
               <h1 class="mon-h1" data-i18n="mon.title">${appTitle()}</h1>
               <span id="mon-meta-line" class="mon-meta-line"></span>
             </div>
-            <div class="mon-top-actions">
-              ${raw(
-                uiButton({
-                  label: t('mon.refresh', 'Refresh'),
-                  extra: { 'data-mon-action': 'refresh-all' },
-                })
-              )}
-            </div>
+            <div id="mon-top-actions" class="mon-top-actions"></div>
           </div>
           <div
             id="mon-tabs-bar"
@@ -1893,6 +2939,7 @@ function buildWindow() {
 }
 
 export function closeMonitorApp() {
+  stopProcTimer();
   if (_unsubStats) {
     _unsubStats();
     _unsubStats = null;
@@ -1907,8 +2954,10 @@ export function closeMonitorApp() {
   }
   _summary = null;
   _liveStats = null;
+  _pendingStats = null;
   _history = [];
   _processes = null;
+  _network = null;
   _smb = null;
   _nfs = null;
   _cpuRing = [];
@@ -1916,6 +2965,15 @@ export function closeMonitorApp() {
   _netRing = [];
   _lastUpdated = 0;
   _expertsOpen = false;
+  _coresOpen = false;
+  _openProcPids = new Set();
+  _paused = false;
+  _appSort = 'cpu';
+  _appsRunningOnly = false;
+  _procFilter = '';
+  _procSort = 'memory';
+  _chartRegistry.clear();
+  _chartScrubIdx.clear();
   _errorMsg = '';
   const win = document.getElementById(WIN_ID);
   if (win) win.remove();
@@ -1956,10 +3014,14 @@ export async function openMonitorApp(opts = null) {
   if (!_unsubStats) {
     const onStats = (stats) => {
       if (!isOpen() || !stats || typeof stats !== 'object') return;
+      if (_paused) {
+        _pendingStats = { ...(_pendingStats || {}), ...stats };
+        return;
+      }
       _liveStats = { ...(_liveStats || {}), ...stats };
       pushSample(_liveStats);
       renderMetaLine();
-      if (_tab === 'overview') renderPanel();
+      if (_tab === 'overview' || _tab === 'processes' || _tab === 'connections') renderPanel();
     };
     const off = KibotoEventBus.on('stats:updated', onStats);
     _unsubStats = typeof off === 'function' ? off : () => KibotoEventBus.off('stats:updated', onStats);
@@ -1970,6 +3032,7 @@ export async function openMonitorApp(opts = null) {
     pushSample(state.latestStats);
   }
 
+  syncProcTimer();
   renderBody();
 
   const loadedSummary = !alreadyOpen || !_summary;

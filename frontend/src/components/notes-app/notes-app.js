@@ -50,6 +50,13 @@ const ICON_PATHS = {
   link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   sort: 'M3 6h18M7 12h10M11 18h2',
   note: 'M5 3h10l4 4v14H5zM9 9h6M9 13h6M9 17h3',
+  copy: 'M9 9h10v10H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+  upload: 'M12 21V9M7 14l5-5 5 5M5 3h14',
+  table: 'M3 5h18v14H3zM3 10h18M9 5v14M15 5v14',
+  outline: 'M4 6h16M4 12h10M4 18h14',
+  focus: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  template: 'M4 4h16v16H4zM4 9h16M9 9v11',
+  diff: 'M9 6h6M12 3v6M9 18h6M4 12h16',
 };
 
 /**
@@ -82,7 +89,7 @@ let _listSort = 'updated';
 let _selectedId = '';
 /** @type {'edit' | 'split' | 'preview'} */
 let _viewMode = 'split';
-/** @type {'none' | 'history' | 'mirror'} */
+/** @type {'none' | 'history' | 'mirror' | 'links'} */
 let _drawer = 'none';
 /** @type {'nav' | 'list' | 'detail'} */
 let _phoneStep = 'nav';
@@ -102,6 +109,24 @@ let _deleted = [];
 let _nbForm = null;
 /** @type {{ notebookId: string, enabled: boolean, folderPath: string } | null} */
 let _mirrorForm = null;
+/** @type {{ noteId: string, outgoing: any[], backlinks: any[] }} */
+let _noteLinks = { noteId: '', outgoing: [], backlinks: [] };
+/** @type {any[]} */
+let _templates = [];
+let _tplOpen = false;
+let _tplLoaded = false;
+/** @type {{ name: string, scope: 'personal' | 'household' } | null} */
+let _saveTplForm = null;
+/** @type {number | null} */
+let _revDiffId = null;
+/** @type {any} */
+let _revDiff = null;
+let _revDiffLoading = false;
+/** @type {{ start: number, end: number, query: string, items: { id: string, title: string, scope: string }[], activeIndex: number } | null} */
+let _wikiAc = null;
+let _outlineOpen = false;
+let _focusMode = false;
+let _importTargetNbId = '';
 let _overviewSeq = 0;
 let _panelSeq = 0;
 /** @type {ReturnType<typeof setTimeout> | null} */
@@ -160,7 +185,100 @@ function formatNoteDate(value) {
   return formatDate(d);
 }
 
-function renderInlineMarkdown(text) {
+function normWikiTitle(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function unescBasic(value) {
+  return String(value || '')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
+
+function linkTargetsList() {
+  if (Array.isArray(_overview?.link_targets)) return _overview.link_targets;
+  return notesList()
+    .filter((n) => String(n.title || '').trim())
+    .map((n) => ({ id: n.id, title: n.title, scope: n.scope }));
+}
+
+/**
+ * Escapes raw search snippet text first, then turns non-HTML \x02/\x03 sentinels into <mark class="nt-hl">.
+ * @param {string} snippet
+ */
+export function renderHighlightedSnippet(snippet) {
+  const escaped = escText(snippet || '');
+  return escaped.replace(/\u0002([\s\S]*?)\u0003/g, '<mark class="nt-hl">$1</mark>').replace(/[\u0002\u0003]/g, '');
+}
+
+/**
+ * Computes CJK-aware word/char/reading-time stats, checklist totals, and heading outline outside code fences.
+ * @param {string} body
+ */
+export function computeWritingStats(body) {
+  const text = String(body || '').replace(/\r\n?/g, '\n');
+  const chars = text.length;
+  const cjkMatches = text.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g);
+  const cjkCount = cjkMatches ? cjkMatches.length : 0;
+  const nonCjk = text.replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, ' ').trim();
+  const latinCount = nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0;
+  const words = cjkCount + latinCount;
+  const mins = words > 0 ? Math.max(1, Math.ceil(words / 200)) : 0;
+
+  let done = 0;
+  let total = 0;
+  /** @type {{ idx: number, level: number, text: string }[]} */
+  const headings = [];
+  let inFence = false;
+  const lines = text.split('\n');
+  lines.forEach((line, idx) => {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      return;
+    }
+    if (inFence) return;
+    const cl = CHECKLIST_LINE_RE.exec(line);
+    if (cl) {
+      total += 1;
+      if (cl[2].toLowerCase() === 'x') done += 1;
+      return;
+    }
+    const h = /^(#{1,4})\s+(.+)$/.exec(line);
+    if (h) {
+      headings.push({ idx, level: h[1].length, text: h[2].trim() });
+    }
+  });
+  return { words, chars, mins, done, total, headings };
+}
+
+function resolveWikiTarget(rawTarget, targets, preferScope) {
+  const norm = normWikiTitle(rawTarget);
+  if (!norm) return null;
+  let found = null;
+  for (const item of targets) {
+    if (normWikiTitle(item.title) === norm) {
+      if (!found || (preferScope && item.scope === preferScope && found.scope !== preferScope)) {
+        found = item;
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * @param {string} text
+ * @param {{ editable?: boolean, targets?: { id: string, title: string, scope?: string }[], preferScope?: string }} [opts]
+ */
+function renderInlineMarkdown(text, opts = {}) {
+  const editable = Boolean(opts.editable);
+  const targets = Array.isArray(opts.targets) ? opts.targets : [];
+  const preferScope = opts.preferScope || '';
   /** @type {string[]} */
   const slots = [];
   const stash = (markup) => {
@@ -169,23 +287,79 @@ function renderInlineMarkdown(text) {
   };
   let out = escText(text);
   out = out.replace(/`([^`]+)`/g, (_m, code) => stash(`<code>${code}</code>`));
+  out = out.replace(/\[\[([^[\]|\n]{1,240})(?:\|([^[\]\n]{0,240}))?\]\]/g, (_m, targetEsc, aliasEsc) => {
+    const rawTarget = unescBasic(targetEsc).trim();
+    if (!rawTarget) return _m;
+    const labelEsc = aliasEsc && aliasEsc.trim() ? aliasEsc.trim() : targetEsc.trim();
+    const hit = resolveWikiTarget(rawTarget, targets, preferScope);
+    if (hit) {
+      const tip = escText(t('nt.wiki_open', 'Open {title}', { title: hit.title }));
+      return stash(
+        `<button type="button" class="nt-wikilink is-resolved" data-nt-wiki-id="${escText(hit.id)}" title="${tip}">${labelEsc}</button>`
+      );
+    }
+    if (editable) {
+      const tip = escText(t('nt.wiki_create', 'Create note “{title}”', { title: rawTarget }));
+      return stash(
+        `<button type="button" class="nt-wikilink is-missing" data-nt-wiki-create="${escText(rawTarget)}" title="${tip}">${labelEsc}</button>`
+      );
+    }
+    const roTip = escText(t('nt.wiki_readonly', 'Note does not exist (read-only)'));
+    return stash(`<button type="button" class="nt-wikilink is-missing" disabled title="${roTip}">${labelEsc}</button>`);
+  });
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, url) => {
     const rawUrl = String(url || '').replace(/&amp;/g, '&');
     if (!SAFE_LINK_RE.test(rawUrl)) return label;
     return stash(`<a href="${escText(rawUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   });
+  out = out.replace(/(^|[\s(])#([A-Za-z0-9][A-Za-z0-9_-]{0,39})(?![A-Za-z0-9_/-])/g, (_m, lead, tg) => {
+    const lower = String(tg).toLowerCase();
+    const tip = escText(t('nt.filter_by_tag', 'Filter by #{tag}', { tag: lower }));
+    return `${lead}${stash(`<button type="button" class="nt-inline-tag" data-nt-tag="${escText(lower)}" title="${tip}">#${tg}</button>`)}`;
+  });
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  return out.replace(/\u0000NTMK(\d+)\u0000/g, (_m, i) => slots[Number(i)] || '');
+  for (let pass = 0; pass < 4 && /\u0000NTMK\d+\u0000/.test(out); pass += 1) {
+    out = out.replace(/\u0000NTMK(\d+)\u0000/g, (_m, i) => slots[Number(i)] || '');
+  }
+  return out;
+}
+
+const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+function splitTableRow(line) {
+  let trimmed = String(line || '').trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+  return trimmed.split('|').map((c) => c.trim());
+}
+
+function parseTableAlignments(sepLine) {
+  return splitTableRow(sepLine).map((cell) => {
+    const c = cell.trim();
+    if (c.startsWith(':') && c.endsWith(':')) return 'is-center';
+    if (c.endsWith(':')) return 'is-right';
+    return 'is-left';
+  });
+}
+
+function indentClassFor(line) {
+  const m = /^(\s*)/.exec(line);
+  const spaces = (m ? m[1] : '').replace(/\t/g, '  ').length;
+  const lvl = Math.min(3, Math.floor(spaces / 2));
+  return lvl > 0 ? ` nt-indent-${lvl}` : '';
 }
 
 /**
- * Renders Markdown safely with interactive checklist checkboxes bound to their exact line index.
+ * Renders Markdown safely with GFM tables, nested lists, callouts, wikilinks, tags, and interactive checklists.
  * @param {string} source
  * @param {boolean} editable
+ * @param {{ id: string, title: string, scope?: string }[] | null} [linkTargets]
  */
-export function renderNotePreviewHtml(source, editable) {
+export function renderNotePreviewHtml(source, editable, linkTargets = null) {
+  const targets = Array.isArray(linkTargets) ? linkTargets : linkTargetsList();
+  const inlineOpts = { editable, targets, preferScope: _draft?.scope || '' };
   const lines = String(source || '')
     .replace(/\r\n?/g, '\n')
     .split('\n');
@@ -199,7 +373,7 @@ export function renderNotePreviewHtml(source, editable) {
   let code = null;
 
   const flushPara = () => {
-    if (para.length) parts.push(`<p>${renderInlineMarkdown(para.join(' '))}</p>`);
+    if (para.length) parts.push(`<p>${renderInlineMarkdown(para.join(' '), inlineOpts)}</p>`);
     para = [];
   };
   const flushList = () => {
@@ -208,7 +382,8 @@ export function renderNotePreviewHtml(source, editable) {
     listKind = null;
   };
 
-  lines.forEach((line, idx) => {
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
     if (code !== null) {
       if (/^\s*```/.test(line)) {
         parts.push(`<pre><code>${escText(code.join('\n'))}</code></pre>`);
@@ -216,13 +391,81 @@ export function renderNotePreviewHtml(source, editable) {
       } else {
         code.push(line);
       }
-      return;
+      continue;
     }
     if (/^\s*```/.test(line)) {
       flushPara();
       flushList();
       code = [];
-      return;
+      continue;
+    }
+
+    // GFM pipe table: header line containing '|' followed by separator row
+    if (
+      line.includes('|') &&
+      idx + 1 < lines.length &&
+      lines[idx + 1].includes('|') &&
+      TABLE_SEP_RE.test(lines[idx + 1])
+    ) {
+      flushPara();
+      flushList();
+      const headers = splitTableRow(line);
+      const aligns = parseTableAlignments(lines[idx + 1]);
+      idx += 2;
+      /** @type {string[][]} */
+      const bodyRows = [];
+      while (idx < lines.length && lines[idx].trim() && lines[idx].includes('|')) {
+        bodyRows.push(splitTableRow(lines[idx]));
+        idx += 1;
+      }
+      idx -= 1;
+      const thHtml = headers
+        .map((cell, ci) => `<th class="${aligns[ci] || 'is-left'}">${renderInlineMarkdown(cell, inlineOpts)}</th>`)
+        .join('');
+      const tbHtml = bodyRows
+        .map(
+          (row) =>
+            `<tr>${headers
+              .map(
+                (_h, ci) =>
+                  `<td class="${aligns[ci] || 'is-left'}">${renderInlineMarkdown(row[ci] ?? '', inlineOpts)}</td>`
+              )
+              .join('')}</tr>`
+        )
+        .join('');
+      parts.push(
+        `<div class="nt-table-wrap"><table class="nt-table"><thead><tr>${thHtml}</tr></thead><tbody>${tbHtml}</tbody></table></div>`
+      );
+      continue;
+    }
+
+    // Callout blocks: > [!NOTE], > [!TIP], > [!WARNING]
+    const callout = /^\s*>\s*\[!(NOTE|TIP|WARNING)\]\s*(.*)$/i.exec(line);
+    if (callout) {
+      flushPara();
+      flushList();
+      const kind = callout[1].toLowerCase();
+      const titleMap = {
+        note: t('nt.callout_note', 'Note'),
+        tip: t('nt.callout_tip', 'Tip'),
+        warning: t('nt.callout_warning', 'Warning'),
+      };
+      /** @type {string[]} */
+      const bodyLines = [];
+      if (callout[2].trim()) bodyLines.push(callout[2].trim());
+      while (
+        idx + 1 < lines.length &&
+        /^\s*>/.test(lines[idx + 1]) &&
+        !/^\s*>\s*\[!(NOTE|TIP|WARNING)\]/i.test(lines[idx + 1])
+      ) {
+        idx += 1;
+        bodyLines.push(lines[idx].replace(/^\s*>\s?/, ''));
+      }
+      const innerHtml = bodyLines.map((bl) => `<p>${renderInlineMarkdown(bl, inlineOpts)}</p>`).join('');
+      parts.push(
+        `<div class="nt-callout is-${kind}"><div class="nt-callout-title">${escText(titleMap[kind] || callout[1])}</div><div class="nt-callout-body">${innerHtml}</div></div>`
+      );
+      continue;
     }
 
     const cl = CHECKLIST_LINE_RE.exec(line);
@@ -234,15 +477,16 @@ export function renderNotePreviewHtml(source, editable) {
         listKind = 'check';
       }
       const checked = cl[2].toLowerCase() === 'x';
-      const labelHtml = renderInlineMarkdown(cl[4] || '');
+      const labelHtml = renderInlineMarkdown(cl[4] || '', inlineOpts);
       const plainLabel = escText(cl[4] || t('nt.checklist_item', 'Checklist item'));
       const disAttr = editable ? '' : ' disabled';
       const chkAttr = checked ? ' checked' : '';
       const doneCls = checked ? ' class="nt-check-done"' : '';
+      const indCls = indentClassFor(line);
       parts.push(
-        `<li class="nt-check-row"><label class="nt-check-label"><input type="checkbox" class="nt-check-box" data-nt-check-line="${idx}" aria-label="${plainLabel}"${chkAttr}${disAttr} /><span${doneCls}>${labelHtml}</span></label></li>`
+        `<li class="nt-check-row${indCls}"><label class="nt-check-label"><input type="checkbox" class="nt-check-box" data-nt-check-line="${idx}" aria-label="${plainLabel}"${chkAttr}${disAttr} /><span${doneCls}>${labelHtml}</span></label></li>`
       );
-      return;
+      continue;
     }
 
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
@@ -252,7 +496,7 @@ export function renderNotePreviewHtml(source, editable) {
       flushPara();
       flushList();
       const lvl = heading[1].length;
-      parts.push(`<h${lvl}>${renderInlineMarkdown(heading[2])}</h${lvl}>`);
+      parts.push(`<h${lvl} data-nt-heading-idx="${idx}">${renderInlineMarkdown(heading[2], inlineOpts)}</h${lvl}>`);
     } else if (ul || ol) {
       flushPara();
       const kind = ul ? 'ul' : 'ol';
@@ -261,11 +505,24 @@ export function renderNotePreviewHtml(source, editable) {
         parts.push(`<${kind}>`);
         listKind = kind;
       }
-      parts.push(`<li>${renderInlineMarkdown((ul || ol)[1])}</li>`);
+      const indCls = indentClassFor(line);
+      parts.push(
+        `<li${indCls ? ` class="${indCls.trim()}"` : ''}>${renderInlineMarkdown((ul || ol)[1], inlineOpts)}</li>`
+      );
     } else if (/^\s*>\s?/.test(line)) {
       flushPara();
       flushList();
-      parts.push(`<blockquote>${renderInlineMarkdown(line.replace(/^\s*>\s?/, ''))}</blockquote>`);
+      /** @type {string[]} */
+      const qLines = [line.replace(/^\s*>\s?/, '')];
+      while (
+        idx + 1 < lines.length &&
+        /^\s*>\s?/.test(lines[idx + 1]) &&
+        !/^\s*>\s*\[!(NOTE|TIP|WARNING)\]/i.test(lines[idx + 1])
+      ) {
+        idx += 1;
+        qLines.push(lines[idx].replace(/^\s*>\s?/, ''));
+      }
+      parts.push(`<blockquote>${qLines.map((ql) => renderInlineMarkdown(ql, inlineOpts)).join('<br />')}</blockquote>`);
     } else if (/^\s*(---|\*\*\*)\s*$/.test(line)) {
       flushPara();
       flushList();
@@ -277,7 +534,7 @@ export function renderNotePreviewHtml(source, editable) {
       flushList();
       para.push(line.trim());
     }
-  });
+  }
 
   if (code !== null) parts.push(`<pre><code>${escText(code.join('\n'))}</code></pre>`);
   flushPara();
@@ -342,6 +599,7 @@ function currentSectionLabel() {
 }
 
 function syncDraftFromNote(note) {
+  _wikiAc = null;
   if (!note) {
     _draft = null;
     _dirty = false;
@@ -360,6 +618,7 @@ function syncDraftFromNote(note) {
     etag: note.etag || '',
     can_edit: Boolean(note.can_edit),
     updated_at: note.updated_at,
+    backlink_count: Number(note.backlink_count || 0),
   };
   _dirty = false;
   _justSaved = false;
@@ -397,6 +656,7 @@ async function loadOverview({ preserveDraft = false, skipDetailRender = false } 
       selectionChanged = _selectedId !== prevId;
       syncDraftFromNote(list[0]);
       if (_drawer === 'history') void loadRevisions(_selectedId);
+      if (_drawer === 'links') void loadNoteLinks(_selectedId);
     } else {
       _selectedId = '';
       selectionChanged = prevId !== '';
@@ -453,6 +713,429 @@ async function loadRevisions(noteId, { drawerOnly = false } = {}) {
   if (!isOpen()) return;
   if (drawerOnly && !failed) renderDrawerOnly();
   else renderDetail();
+}
+
+async function loadNoteLinks(noteId, { drawerOnly = false } = {}) {
+  if (!noteId) {
+    _noteLinks = { noteId: '', outgoing: [], backlinks: [] };
+    if (drawerOnly) renderDrawerOnly();
+    else renderDetail();
+    return;
+  }
+  const seq = ++_panelSeq;
+  if (drawerOnly) renderDrawerOnly();
+  let failed = false;
+  try {
+    const res = await api.get(`/api/notes/${encodeURIComponent(noteId)}/links`);
+    if (seq !== _panelSeq || !isOpen()) return;
+    _noteLinks = {
+      noteId,
+      outgoing: Array.isArray(res?.outgoing) ? res.outgoing : [],
+      backlinks: Array.isArray(res?.backlinks) ? res.backlinks : [],
+    };
+    if (_draft && _draft.id === noteId) {
+      _draft.backlink_count = _noteLinks.backlinks.length;
+    }
+  } catch (err) {
+    if (seq !== _panelSeq || !isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.links_failed', 'Could not load note links.');
+    failed = true;
+  }
+  if (!isOpen()) return;
+  if (drawerOnly && !failed) renderDrawerOnly();
+  else renderDetail();
+}
+
+async function loadRevisionDiff(noteId, revId) {
+  if (!noteId || !revId) return;
+  if (_revDiffId === revId && !_revDiffLoading) {
+    _revDiffId = null;
+    _revDiff = null;
+    renderDrawerOnly();
+    return;
+  }
+  const seq = ++_panelSeq;
+  _revDiffId = revId;
+  _revDiff = null;
+  _revDiffLoading = true;
+  renderDrawerOnly();
+  try {
+    const res = await api.get(
+      `/api/notes/${encodeURIComponent(noteId)}/revisions/${encodeURIComponent(String(revId))}/diff`
+    );
+    if (seq !== _panelSeq || !isOpen()) return;
+    _revDiff = res || null;
+  } catch (err) {
+    if (seq !== _panelSeq || !isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.diff_failed', 'Could not load diff.');
+    _revDiffId = null;
+    _revDiff = null;
+    renderDetail();
+    return;
+  } finally {
+    _revDiffLoading = false;
+  }
+  if (isOpen()) renderDrawerOnly();
+}
+
+function localIsoDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function builtinTemplates() {
+  const date = localIsoDate();
+  return [
+    {
+      id: 'builtin-meeting',
+      builtin: true,
+      name: t('nt.tpl_meeting_name', 'Meeting notes'),
+      title: t('nt.tpl_meeting_title', 'Meeting – {date}', { date }),
+      body: t('nt.tpl_meeting_body', '## Agenda\n- \n\n## Decisions\n- \n\n## Action items\n- [ ] ', { date }),
+      tags: ['meeting'],
+    },
+    {
+      id: 'builtin-weekly',
+      builtin: true,
+      name: t('nt.tpl_weekly_name', 'Weekly plan'),
+      title: t('nt.tpl_weekly_title', 'Week of {date}', { date }),
+      body: t('nt.tpl_weekly_body', '## Priorities\n- [ ] \n- [ ] \n\n## Notes\n', { date }),
+      tags: ['weekly'],
+    },
+    {
+      id: 'builtin-checklist',
+      builtin: true,
+      name: t('nt.tpl_checklist_name', 'Checklist'),
+      title: t('nt.tpl_checklist_title', 'Checklist – {date}', { date }),
+      body: t('nt.tpl_checklist_body', '- [ ] \n- [ ] \n- [ ] ', { date }),
+      tags: [],
+    },
+    {
+      id: 'builtin-recipe',
+      builtin: true,
+      name: t('nt.tpl_recipe_name', 'Recipe'),
+      title: t('nt.tpl_recipe_title', 'New recipe'),
+      body: t('nt.tpl_recipe_body', '## Ingredients\n- \n\n## Steps\n1. '),
+      tags: ['recipe'],
+    },
+    {
+      id: 'builtin-home',
+      builtin: true,
+      name: t('nt.tpl_home_name', 'Home log'),
+      title: t('nt.tpl_home_title', 'Home log – {date}', { date }),
+      body: t('nt.tpl_home_body', '| Item | Date | Notes |\n| --- | --- | --- |\n| Filter | {date} | ', { date }),
+      tags: ['home'],
+    },
+  ];
+}
+
+function substituteTemplateVars(str) {
+  const date = localIsoDate();
+  return String(str || '').replace(/\{\{\s*date\s*\}\}/gi, date);
+}
+
+async function loadTemplates() {
+  try {
+    const res = await api.get('/api/notes/templates');
+    if (!isOpen()) return;
+    _templates = Array.isArray(res?.templates) ? res.templates : [];
+    _tplLoaded = true;
+    renderSidebar();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.tpl_failed', 'Could not update templates.');
+    renderDetail();
+  }
+}
+
+async function createNoteWithContent({ title = '', body = '', tags = [] }) {
+  if (_busy) return;
+  if (_dirty) await saveDraftNow({ silent: true });
+  const nb = targetCreateNotebook();
+  if (!nb) return;
+  _busy = true;
+  let createdOk = false;
+  try {
+    const mergedTags = _navMode === 'tag' && _activeTag ? [...new Set([...tags, _activeTag])] : tags;
+    const res = await api.post('/api/notes', {
+      notebook_id: nb.id,
+      scope: nb.scope,
+      title,
+      body,
+      tags: mergedTags,
+      pinned: _navMode === 'pinned',
+    });
+    if (!isOpen()) return;
+    const created = res?.note;
+    if (_navMode === 'deleted') _navMode = 'all';
+    _listFilter = 'all';
+    _tplOpen = false;
+    if (created) {
+      _selectedId = created.id;
+      syncDraftFromNote(created);
+    }
+    createdOk = true;
+    setPhoneStep('detail');
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
+    renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) {
+      renderAll();
+      if (createdOk) {
+        const focusEl = /** @type {HTMLElement | null} */ (
+          title ? document.getElementById('nt-body-input') : document.getElementById('nt-title-input')
+        );
+        focusEl?.focus();
+      }
+    }
+  }
+}
+
+async function submitSaveTemplate() {
+  if (!_draft || !_saveTplForm || _busy) return;
+  const name = _saveTplForm.name.trim();
+  if (!name) return;
+  _busy = true;
+  try {
+    await api.post('/api/notes/templates', {
+      scope: _saveTplForm.scope,
+      name,
+      title_template: _draft.title || '',
+      body: _draft.body || '',
+      tags: Array.isArray(_draft.tags) ? _draft.tags : [],
+    });
+    if (!isOpen()) return;
+    _saveTplForm = null;
+    _tplLoaded = false;
+    showToast(t('nt.tpl_saved', 'Template saved'), 'success');
+    if (_tplOpen) await loadTemplates();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.tpl_failed', 'Could not update templates.');
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function deleteCustomTemplate(tplId) {
+  if (!tplId || _busy) return;
+  _busy = true;
+  try {
+    await api.delete(`/api/notes/templates/${encodeURIComponent(tplId)}`);
+    if (!isOpen()) return;
+    _templates = _templates.filter((x) => x.id !== tplId);
+    showToast(t('nt.tpl_deleted', 'Template deleted'), 'success');
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.tpl_failed', 'Could not update templates.');
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function duplicateCurrentNote() {
+  if (!_draft || _busy) return;
+  if (_dirty && _draft.can_edit) await saveDraftNow({ silent: true });
+  _busy = true;
+  try {
+    const res = await api.post(`/api/notes/${encodeURIComponent(_draft.id)}/duplicate`, {});
+    if (!isOpen()) return;
+    const dup = res?.note;
+    if (dup) {
+      _selectedId = dup.id;
+      if (_navMode === 'notebook' && dup.notebook_id && _activeNotebookId !== dup.notebook_id) {
+        _activeNotebookId = dup.notebook_id;
+      } else if (_navMode === 'pinned') {
+        _navMode = 'all';
+      }
+      syncDraftFromNote(dup);
+    }
+    showToast(t('nt.duplicated_toast', 'Note duplicated'), 'success');
+    setPhoneStep('detail');
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function performMoveNote(targetNbId) {
+  if (!_draft || !_draft.can_edit || !targetNbId || targetNbId === _draft.notebook_id || _busy) return;
+  if (_saveTimer) {
+    clearTimeout(_saveTimer);
+    _saveTimer = null;
+  }
+  _busy = true;
+  try {
+    const payload = _dirty
+      ? {
+          notebook_id: targetNbId,
+          title: _draft.title,
+          body: _draft.body,
+          tags: Array.isArray(_draft.tags) ? [..._draft.tags] : [],
+          pinned: Boolean(_draft.pinned),
+          if_match: _draft.etag || '',
+        }
+      : {
+          notebook_id: targetNbId,
+          if_match: _draft.etag || '',
+        };
+    const res = await api.put(`/api/notes/${encodeURIComponent(_draft.id)}`, payload);
+    if (!isOpen()) return;
+    const saved = res?.note;
+    if (saved) {
+      syncDraftFromNote(saved);
+      showToast(t('nt.moved_toast', 'Moved to {notebook}', { notebook: saved.notebook_name || '' }), 'success');
+    }
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+function handleMoveNotebookChange(selectEl) {
+  if (!_draft || !_draft.can_edit) return;
+  const targetId = selectEl.value;
+  if (!targetId || targetId === _draft.notebook_id) return;
+  const targetNb = notebooksList().find((nb) => nb.id === targetId);
+  if (!targetNb || !targetNb.can_edit) {
+    selectEl.value = _draft.notebook_id;
+    return;
+  }
+  if (_draft.scope === 'personal' && targetNb.scope === 'household') {
+    showDangerConfirm(
+      t('nt.move_shared_title', 'Move note to Household?'),
+      t('nt.move_shared_msg', 'Everyone in your household will be able to read this note.'),
+      () => {
+        void performMoveNote(targetId);
+      },
+      () => {
+        if (isOpen() && _draft) selectEl.value = _draft.notebook_id;
+      },
+      { okText: t('nt.move_confirm', 'Move') }
+    );
+    return;
+  }
+  void performMoveNote(targetId);
+}
+
+async function handleBulkChecklist(action) {
+  if (!_draft || !_draft.can_edit || _busy) return;
+  if (_dirty) await saveDraftNow({ silent: true });
+  _busy = true;
+  renderDetail();
+  try {
+    const res = await api.post(`/api/notes/${encodeURIComponent(_draft.id)}/checklist/bulk`, { action });
+    if (!isOpen()) return;
+    if (res?.note) syncDraftFromNote(res.note);
+    await loadOverview();
+    if (_drawer === 'history' && _selectedId) void loadRevisions(_selectedId, { drawerOnly: true });
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function handleImportFiles(fileList) {
+  if (!fileList || !fileList.length || _busy) return;
+  if (_dirty && _draft?.can_edit) await saveDraftNow({ silent: true });
+  if (!isOpen()) return;
+  const nb =
+    (_importTargetNbId && notebooksList().find((x) => x.id === _importTargetNbId && x.can_edit)) ||
+    targetCreateNotebook();
+  if (!nb) return;
+  const fd = new FormData();
+  fd.append('notebook_id', nb.id);
+  fd.append('scope', nb.scope);
+  for (const file of Array.from(fileList)) {
+    fd.append('files', file, file.name);
+  }
+  _busy = true;
+  try {
+    const res = await api.post('/api/notes/import', fd);
+    if (!isOpen()) return;
+    const imported = Array.isArray(res?.imported) ? res.imported : [];
+    const skipped = Array.isArray(res?.skipped) ? res.skipped : [];
+    if (skipped.length) {
+      showToast(
+        t('nt.import_partial', 'Imported {ok}, skipped {skip}', {
+          ok: formatNumber(imported.length),
+          skip: formatNumber(skipped.length),
+        }),
+        imported.length ? 'success' : 'error'
+      );
+    } else {
+      showToast(
+        t('nt.import_done', 'Imported {n, plural, one {# note} other {# notes}}', { n: imported.length }),
+        'success'
+      );
+    }
+    if (imported.length && imported[0].id) {
+      _selectedId = imported[0].id;
+      if (_navMode === 'deleted') _navMode = 'all';
+    }
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('nt.import_failed', 'Could not import files.');
+  } finally {
+    _busy = false;
+    _importTargetNbId = '';
+    if (isOpen()) renderAll();
+  }
+}
+
+async function openWikiNoteById(noteId) {
+  if (!noteId) return;
+  if (_dirty) await saveDraftNow({ silent: true });
+  if (!isOpen()) return;
+  _selectedId = noteId;
+  _revDiffId = null;
+  _revDiff = null;
+  _wikiAc = null;
+  const inList = selectedNote();
+  if (inList) {
+    syncDraftFromNote(inList);
+    setPhoneStep('detail');
+    if (_drawer === 'links') void loadNoteLinks(noteId, { drawerOnly: true });
+    if (_drawer === 'history') void loadRevisions(noteId, { drawerOnly: true });
+    renderAll();
+    return;
+  }
+  _navMode = 'all';
+  _activeNotebookId = '';
+  _activeTag = '';
+  _listFilter = 'all';
+  if (_search) {
+    _search = '';
+    const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-search-input'));
+    if (searchEl) searchEl.value = '';
+    const clearBtn = document.getElementById('nt-search-clear');
+    if (clearBtn) clearBtn.hidden = true;
+  }
+  setPhoneStep('detail');
+  await loadOverview();
+  if (_drawer === 'links') void loadNoteLinks(_selectedId, { drawerOnly: true });
+  if (_drawer === 'history') void loadRevisions(_selectedId, { drawerOnly: true });
 }
 
 function draftMatchesSnapshot(draft, snap) {
@@ -513,6 +1196,7 @@ async function saveDraftNow({ silent = false } = {}) {
     if (!silent) showToast(t('nt.saved', 'Note saved'), 'success');
     await loadOverview({ preserveDraft: true, skipDetailRender: true });
     if (_drawer === 'history' && _selectedId === snap.id) void loadRevisions(snap.id, { drawerOnly: true });
+    if (_drawer === 'links' && _selectedId === snap.id) void loadNoteLinks(snap.id, { drawerOnly: true });
   } catch (err) {
     if (!isOpen()) return;
     _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
@@ -593,6 +1277,7 @@ async function handleToggleChecklist(lineIndex, checked) {
   const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
   if (ta && ta.value !== _draft.body) ta.value = _draft.body;
   renderPreviewOnly();
+  renderFooterOnly();
 
   if (_saving) {
     _dirty = true;
@@ -648,12 +1333,12 @@ async function handleToggleChecklist(lineIndex, checked) {
 
 /**
  * Inserts or wraps Markdown formatting cleanly at the cursor without replacing `#nt-body-input`.
- * @param {'heading' | 'bold' | 'italic' | 'code' | 'link' | 'checklist'} kind
+ * @param {'heading' | 'bold' | 'italic' | 'code' | 'link' | 'checklist' | 'table'} kind
  */
 function applyMarkdownFormat(kind) {
   if (!_draft || !_draft.can_edit) return;
   const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
-  const src = String(_draft.body || '');
+  const src = ta ? ta.value : String(_draft.body || '');
 
   if (kind === 'checklist') {
     const prefix = src && !src.endsWith('\n') ? '\n' : '';
@@ -666,6 +1351,7 @@ function applyMarkdownFormat(kind) {
       ta.focus();
       ta.selectionStart = ta.selectionEnd = next.length;
       renderPreviewOnly();
+      renderFooterOnly();
       renderStatusText();
     } else {
       renderDetail();
@@ -723,6 +1409,11 @@ function applyMarkdownFormat(kind) {
     inserted = `[${inner}](https://)`;
     selStart = start + inner.length + 3;
     selEnd = selStart + 8;
+  } else if (kind === 'table') {
+    const lead = before && !before.endsWith('\n') ? '\n\n' : '';
+    inserted = `${lead}| Column 1 | Column 2 |\n| --- | --- |\n| Value | Value |\n`;
+    selStart = start + lead.length + 2;
+    selEnd = selStart + 8;
   }
 
   const next = `${before}${inserted}${after}`;
@@ -734,6 +1425,7 @@ function applyMarkdownFormat(kind) {
   ta.selectionStart = selStart;
   ta.selectionEnd = selEnd;
   renderPreviewOnly();
+  renderFooterOnly();
   renderStatusText();
   scheduleAutosave();
 }
@@ -935,6 +1627,370 @@ function renderDrawerOnly() {
   slot.innerHTML = renderDrawer();
 }
 
+function updateDrawerToggleStates() {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  const histBtn = win.querySelector('[data-nt-act="toggle-history"]');
+  if (histBtn) {
+    histBtn.classList.toggle('is-active', _drawer === 'history');
+    histBtn.setAttribute('aria-pressed', _drawer === 'history' ? 'true' : 'false');
+  }
+  const linksBtn = win.querySelector('[data-nt-act="toggle-links"]');
+  if (linksBtn) {
+    linksBtn.classList.toggle('is-active', _drawer === 'links');
+    linksBtn.setAttribute('aria-pressed', _drawer === 'links' ? 'true' : 'false');
+  }
+}
+
+function renderFooterMarkup() {
+  if (!_draft) return '';
+  const canEdit = Boolean(_draft.can_edit);
+  const st = computeWritingStats(_draft.body || '');
+  const noDoneTitle = !canEdit
+    ? t('nt.read_only', 'Read-only')
+    : st.done === 0
+      ? t('nt.no_done_items', 'No completed items')
+      : '';
+  return html`
+    <div class="nt-footer-left">
+      <span class="nt-stats-text">${t('nt.words_count', '{words} w · {chars} c · {mins} min', {
+        words: formatNumber(st.words),
+        chars: formatNumber(st.chars),
+        mins: formatNumber(st.mins),
+      })}</span>
+      ${
+        st.total > 0
+          ? html`<div class="nt-check-summary">
+              <progress
+                class="nt-prog"
+                value="${st.done}"
+                max="${st.total}"
+                aria-label="${t('nt.check_progress', '{done}/{total} done', {
+                  done: formatNumber(st.done),
+                  total: formatNumber(st.total),
+                })}"
+              ></progress>
+              <span class="nt-prog-text">${formatNumber(st.done)}/${formatNumber(st.total)}</span>
+              <button
+                type="button"
+                class="nt-foot-act"
+                data-nt-bulk-check="uncheck_all"
+                ${!canEdit || st.done === 0 || _busy ? raw('disabled') : raw('')}
+                title="${noDoneTitle || t('nt.uncheck_all', 'Uncheck all')}"
+              >${t('nt.uncheck_all', 'Uncheck all')}</button>
+              <button
+                type="button"
+                class="nt-foot-act"
+                data-nt-bulk-check="clear_completed"
+                ${!canEdit || st.done === 0 || _busy ? raw('disabled') : raw('')}
+                title="${noDoneTitle || t('nt.clear_done', 'Clear done')}"
+              >${t('nt.clear_done', 'Clear done')}</button>
+            </div>`
+          : ''
+      }
+    </div>
+    <div class="nt-footer-right">
+      ${
+        st.headings.length >= 2
+          ? html`<button
+              type="button"
+              class="nt-foot-act ${_outlineOpen ? 'is-active' : ''}"
+              data-nt-act="toggle-outline"
+              aria-pressed="${_outlineOpen ? 'true' : 'false'}"
+              title="${t('nt.outline', 'Outline')}"
+            >
+              ${ntIcon('outline', 'nt-svg-xs')}
+              <span>${t('nt.outline', 'Outline')}</span>
+            </button>`
+          : ''
+      }
+      <button
+        type="button"
+        class="nt-foot-act nt-focus-btn ${_focusMode ? 'is-active' : ''}"
+        data-nt-act="toggle-focus"
+        aria-pressed="${_focusMode ? 'true' : 'false'}"
+        title="${_focusMode ? t('nt.focus_exit', 'Exit focus (Esc)') : t('nt.focus_mode', 'Focus')}"
+      >
+        ${ntIcon('focus', 'nt-svg-xs')}
+        <span>${t('nt.focus_mode', 'Focus')}</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderOutlineMarkup() {
+  if (!_draft || !_outlineOpen) return '';
+  const st = computeWritingStats(_draft.body || '');
+  if (st.headings.length < 2) return '';
+  return html`<nav class="nt-outline-panel" aria-label="${t('nt.outline_label', 'Note outline')}">
+    ${st.headings.map(
+      (h) => html`<button
+        type="button"
+        class="nt-outline-item nt-outline-l${h.level}"
+        data-nt-jump-heading="${h.idx}"
+      >${h.text}</button>`
+    )}
+  </nav>`;
+}
+
+function renderFooterOnly() {
+  const footer = document.getElementById('nt-footer-bar');
+  if (footer) footer.innerHTML = renderFooterMarkup();
+  const outlineSlot = document.getElementById('nt-outline-slot');
+  if (outlineSlot) outlineSlot.innerHTML = renderOutlineMarkup();
+}
+
+function renderWikiAcOnly() {
+  const slot = document.getElementById('nt-wiki-ac-slot');
+  if (!slot) return;
+  if (!_wikiAc || !_wikiAc.items.length) {
+    slot.innerHTML = '';
+    return;
+  }
+  const activeIdx = _wikiAc.activeIndex;
+  slot.innerHTML = html`<div class="nt-wiki-ac" role="listbox" aria-label="${t('nt.wiki_ac_label', 'Link to note')}">
+    ${_wikiAc.items.map(
+      (item, i) => html`<button
+        type="button"
+        class="nt-wiki-ac-item ${i === activeIdx ? 'is-active' : ''}"
+        role="option"
+        aria-selected="${i === activeIdx ? 'true' : 'false'}"
+        data-nt-wiki-pick="${i}"
+      >
+        <span class="nt-wiki-ac-title">${item.title}</span>
+        <span class="nt-wiki-ac-scope">${item.scope === 'household' ? t('nt.household', 'Household') : t('nt.my_notes', 'Mine')}</span>
+      </button>`
+    )}
+  </div>`;
+}
+
+function isPosInCodeFence(text, pos) {
+  let inFence = false;
+  const before = text.slice(0, pos).split('\n');
+  for (let i = 0; i < before.length - 1; i += 1) {
+    if (/^\s*```/.test(before[i])) inFence = !inFence;
+  }
+  return inFence;
+}
+
+function updateWikiAutocomplete(ta) {
+  if (!_draft || !_draft.can_edit || !ta) {
+    _wikiAc = null;
+    renderWikiAcOnly();
+    return;
+  }
+  const pos = ta.selectionStart ?? 0;
+  if (pos !== (ta.selectionEnd ?? pos) || isPosInCodeFence(ta.value, pos)) {
+    if (_wikiAc) {
+      _wikiAc = null;
+      renderWikiAcOnly();
+    }
+    return;
+  }
+  const lineStart = ta.value.lastIndexOf('\n', pos - 1) + 1;
+  const lineBefore = ta.value.slice(lineStart, pos);
+  const m = /\[\[([^\]|\n]*)$/.exec(lineBefore);
+  if (!m) {
+    if (_wikiAc) {
+      _wikiAc = null;
+      renderWikiAcOnly();
+    }
+    return;
+  }
+  const q = m[1].trim().toLowerCase();
+  const items = linkTargetsList()
+    .filter(
+      (item) =>
+        item.id !== _draft.id &&
+        (!q ||
+          String(item.title || '')
+            .toLowerCase()
+            .includes(q))
+    )
+    .slice(0, 8);
+  if (!items.length) {
+    _wikiAc = null;
+    renderWikiAcOnly();
+    return;
+  }
+  _wikiAc = {
+    start: pos - m[0].length,
+    end: pos,
+    query: m[1],
+    items,
+    activeIndex: 0,
+  };
+  renderWikiAcOnly();
+}
+
+function acceptWikiAc(index) {
+  if (!_wikiAc || !_draft || !_draft.can_edit) return;
+  const item = _wikiAc.items[index];
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+  if (!item || !ta) return;
+  const before = ta.value.slice(0, _wikiAc.start);
+  let after = ta.value.slice(_wikiAc.end);
+  if (after.startsWith(']]')) after = after.slice(2);
+  const ins = `[[${item.title}]]`;
+  const next = `${before}${ins}${after}`;
+  const cursor = before.length + ins.length;
+  _draft.body = next;
+  _dirty = true;
+  _justSaved = false;
+  _wikiAc = null;
+  ta.value = next;
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = cursor;
+  renderWikiAcOnly();
+  renderPreviewOnly();
+  renderFooterOnly();
+  renderStatusText();
+  scheduleAutosave();
+}
+
+function handleBodyKeydown(e, ta) {
+  if (!_draft || !_draft.can_edit) return;
+  if (e.isComposing || e.keyCode === 229) return;
+
+  if (_wikiAc && _wikiAc.items.length) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      _wikiAc.activeIndex = (_wikiAc.activeIndex + 1) % _wikiAc.items.length;
+      renderWikiAcOnly();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      _wikiAc.activeIndex = (_wikiAc.activeIndex - 1 + _wikiAc.items.length) % _wikiAc.items.length;
+      renderWikiAcOnly();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      acceptWikiAc(_wikiAc.activeIndex);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      _wikiAc = null;
+      renderWikiAcOnly();
+      return;
+    }
+  }
+
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey) {
+    const key = e.key.toLowerCase();
+    if (key === 'b') {
+      e.preventDefault();
+      applyMarkdownFormat('bold');
+      return;
+    }
+    if (key === 'i') {
+      e.preventDefault();
+      applyMarkdownFormat('italic');
+      return;
+    }
+    if (key === 'k') {
+      e.preventDefault();
+      applyMarkdownFormat('link');
+      return;
+    }
+    if (key === 's') {
+      e.preventDefault();
+      void saveDraftNow({ silent: false });
+      return;
+    }
+  }
+
+  const start = ta.selectionStart ?? 0;
+  const end = ta.selectionEnd ?? start;
+  const val = ta.value;
+
+  // Tab / Shift+Tab indent ONLY on list/checklist lines (never trap focus on plain text)
+  if (e.key === 'Tab' && !mod && !e.altKey) {
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const lineEndIdx = val.indexOf('\n', end);
+    const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
+    const line = val.slice(lineStart, lineEnd);
+    if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) {
+      e.preventDefault();
+      let newLine = line;
+      let delta = 0;
+      if (e.shiftKey) {
+        if (line.startsWith('  ')) {
+          newLine = line.slice(2);
+          delta = -2;
+        } else if (line.startsWith(' ') || line.startsWith('\t')) {
+          newLine = line.slice(1);
+          delta = -1;
+        }
+      } else {
+        newLine = `  ${line}`;
+        delta = 2;
+      }
+      if (delta !== 0) {
+        const next = val.slice(0, lineStart) + newLine + val.slice(lineEnd);
+        _draft.body = next;
+        _dirty = true;
+        _justSaved = false;
+        ta.value = next;
+        ta.selectionStart = Math.max(lineStart, start + delta);
+        ta.selectionEnd = Math.max(lineStart, end + delta);
+        renderPreviewOnly();
+        renderFooterOnly();
+        renderStatusText();
+        scheduleAutosave();
+      }
+      return;
+    }
+  }
+
+  // Enter: auto-continue list / checklist or exit empty marker
+  if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey && start === end) {
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const lineBefore = val.slice(lineStart, start);
+    const clEmpty = /^(\s*)([-*+])\s+\[[ xX]\]\s*$/.exec(lineBefore);
+    const ulEmpty = /^(\s*)([-*+])\s+$/.exec(lineBefore);
+    const olEmpty = /^(\s*)(\d+)([.)])\s+$/.exec(lineBefore);
+    if (clEmpty || ulEmpty || olEmpty) {
+      e.preventDefault();
+      const next = val.slice(0, lineStart) + val.slice(start);
+      _draft.body = next;
+      _dirty = true;
+      _justSaved = false;
+      ta.value = next;
+      ta.selectionStart = ta.selectionEnd = lineStart;
+      renderPreviewOnly();
+      renderFooterOnly();
+      renderStatusText();
+      scheduleAutosave();
+      return;
+    }
+    const cl = /^(\s*)([-*+])\s+\[[ xX]\]\s+/.exec(lineBefore);
+    const ul = /^(\s*)([-*+])\s+/.exec(lineBefore);
+    const ol = /^(\s*)(\d+)([.)])\s+/.exec(lineBefore);
+    let cont = '';
+    if (cl) cont = `\n${cl[1]}${cl[2]} [ ] `;
+    else if (ul) cont = `\n${ul[1]}${ul[2]} `;
+    else if (ol) cont = `\n${ol[1]}${Number.parseInt(ol[2], 10) + 1}${ol[3]} `;
+    if (cont) {
+      e.preventDefault();
+      const next = val.slice(0, start) + cont + val.slice(end);
+      const cursor = start + cont.length;
+      _draft.body = next;
+      _dirty = true;
+      _justSaved = false;
+      ta.value = next;
+      ta.selectionStart = ta.selectionEnd = cursor;
+      renderPreviewOnly();
+      renderFooterOnly();
+      renderStatusText();
+      scheduleAutosave();
+    }
+  }
+}
+
 function renderSidebar() {
   const el = document.getElementById('nt-sidebar');
   if (!el) return;
@@ -994,17 +2050,63 @@ function renderSidebar() {
     </div>
 
     <div class="nt-side-cta">
-      <button
-        type="button"
-        id="nt-new-note-btn"
-        class="nt-btn nt-btn-primary nt-new-note-btn"
-        data-nt-act="new-note"
-        ${!canCreate || _busy ? raw('disabled') : raw('')}
-        title="${canCreate ? t('nt.new_note', 'New note') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
-      >
-        ${ntIcon('plus', 'nt-svg-s')}
-        <span>${t('nt.new_note', 'New note')}</span>
-      </button>
+      <div class="nt-side-cta-row">
+        <button
+          type="button"
+          id="nt-new-note-btn"
+          class="nt-btn nt-btn-primary nt-new-note-btn"
+          data-nt-act="new-note"
+          ${!canCreate || _busy ? raw('disabled') : raw('')}
+          title="${canCreate ? t('nt.new_note', 'New note') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+        >
+          ${ntIcon('plus', 'nt-svg-s')}
+          <span>${t('nt.new_note', 'New note')}</span>
+        </button>
+        <button
+          type="button"
+          id="nt-templates-btn"
+          class="nt-btn nt-tpl-toggle ${_tplOpen ? 'is-active' : ''}"
+          data-nt-act="toggle-templates"
+          aria-expanded="${_tplOpen ? 'true' : 'false'}"
+          ${!canCreate || _busy ? raw('disabled') : raw('')}
+          title="${canCreate ? t('nt.templates_title', 'Note templates') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+        >
+          ${ntIcon('template', 'nt-svg-xs')}
+          <span>${t('nt.templates_short', 'Templates')}</span>
+        </button>
+      </div>
+      ${
+        _tplOpen
+          ? html`<div class="nt-tpl-panel" role="region" aria-label="${t('nt.templates_title', 'Note templates')}">
+              <div class="nt-tpl-group-label">${t('nt.tpl_builtin', 'Built-in')}</div>
+              ${builtinTemplates().map(
+                (tpl) => html`<button type="button" class="nt-tpl-item" data-nt-use-builtin="${tpl.id}">
+                  <span>${tpl.name}</span>
+                </button>`
+              )}
+              <div class="nt-tpl-group-label">${t('nt.tpl_custom', 'Saved')}</div>
+              ${
+                _templates.length
+                  ? _templates.map(
+                      (tpl) => html`<div class="nt-tpl-custom-row">
+                        <button type="button" class="nt-tpl-item" data-nt-use-tpl="${tpl.id}">
+                          <span>${tpl.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="nt-icon-btn nt-tpl-del"
+                          data-nt-del-tpl="${tpl.id}"
+                          ${!tpl.can_edit || _busy ? raw('disabled') : raw('')}
+                          title="${tpl.can_edit ? t('nt.tpl_delete', 'Delete template') : t('nt.read_only', 'Read-only')}"
+                          aria-label="${t('nt.tpl_delete', 'Delete template')}"
+                        >${ntIcon('x', 'nt-svg-xxs')}</button>
+                      </div>`
+                    )
+                  : html`<p class="nt-tpl-empty">${t('nt.tpl_empty_custom', 'No saved templates yet.')}</p>`
+              }
+            </div>`
+          : ''
+      }
     </div>
 
     <div class="nt-side-section">
@@ -1107,6 +2209,27 @@ function renderSidebar() {
         ${ntIcon('plus', 'nt-svg-s')}
         <span>${t('nt.new_notebook', 'New notebook')}</span>
       </button>
+      <div class="nt-side-io-row">
+        <button
+          type="button"
+          class="nt-foot-btn"
+          data-nt-act="import-md"
+          ${!canCreate || _busy ? raw('disabled') : raw('')}
+          title="${canCreate ? t('nt.import_md', 'Import .md') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+        >
+          ${ntIcon('upload', 'nt-svg-xs')}
+          <span>${t('nt.import_md', 'Import .md')}</span>
+        </button>
+        <button
+          type="button"
+          class="nt-foot-btn"
+          data-nt-act="export-all-zip"
+          title="${t('nt.export_all_zip', 'Export all (.zip)')}"
+        >
+          ${ntIcon('download', 'nt-svg-xs')}
+          <span>${t('nt.export_zip', 'Export .zip')}</span>
+        </button>
+      </div>
       <button
         type="button"
         class="nt-nav-btn ${_navMode === 'deleted' ? 'is-active' : ''}"
@@ -1210,6 +2333,25 @@ function renderList() {
               <button
                 type="button"
                 class="nt-ghost-btn"
+                data-nt-act="import-nb"
+                ${!nb.can_edit || _busy ? raw('disabled') : raw('')}
+                title="${nb.can_edit ? t('nt.import_md', 'Import .md') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+              >
+                ${ntIcon('upload', 'nt-svg-xs')}
+                <span>${t('nt.import_md', 'Import .md')}</span>
+              </button>
+              <button
+                type="button"
+                class="nt-ghost-btn"
+                data-nt-act="export-nb-zip"
+                title="${t('nt.export_zip', 'Export .zip')}"
+              >
+                ${ntIcon('download', 'nt-svg-xs')}
+                <span>${t('nt.export_zip', 'Export .zip')}</span>
+              </button>
+              <button
+                type="button"
+                class="nt-ghost-btn"
                 data-nt-act="rename-nb"
                 ${!nb.can_edit ? raw('disabled') : raw('')}
                 title="${nb.can_edit ? t('nt.rename_notebook', 'Rename notebook') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
@@ -1268,7 +2410,11 @@ function renderList() {
                       : ''
                   }
                 </div>
-                <div class="nt-card-excerpt">${n.excerpt || t('nt.no_excerpt', 'No additional text')}</div>
+                <div class="nt-card-excerpt">${
+                  _search.trim() && n.match_snippet
+                    ? raw(renderHighlightedSnippet(n.match_snippet))
+                    : n.excerpt || t('nt.no_excerpt', 'No additional text')
+                }</div>
                 <div class="nt-card-meta">
                   <span class="nt-card-date">${formatNoteDate(n.updated_at)}</span>
                   ${
@@ -1319,18 +2465,135 @@ function renderDrawer() {
                       <div class="nt-rev-acts">
                         <button
                           type="button"
+                          class="nt-btn nt-btn-sm ${_revDiffId === r.id ? 'is-active' : ''}"
+                          data-nt-diff-rev="${r.id}"
+                          aria-expanded="${_revDiffId === r.id ? 'true' : 'false'}"
+                          title="${_revDiffId === r.id ? t('nt.hide_diff', 'Hide diff') : t('nt.compare', 'Compare')}"
+                        >${_revDiffId === r.id ? t('nt.hide_diff', 'Hide diff') : t('nt.compare', 'Compare')}</button>
+                        <button
+                          type="button"
                           class="nt-btn nt-btn-primary nt-btn-sm"
                           data-nt-restore-rev="${r.id}"
                           ${!canEdit || _busy ? raw('disabled') : raw('')}
                           title="${canEdit ? t('nt.restore_rev', 'Restore this revision') : t('nt.read_only', 'Read-only')}"
                         >${t('nt.restore', 'Restore')}</button>
                       </div>
+                      ${
+                        _revDiffId === r.id
+                          ? html`<div class="nt-rev-diff">
+                              ${
+                                _revDiffLoading
+                                  ? html`<p class="nt-help">${t('nt.diff_loading', 'Loading diff…')}</p>`
+                                  : _revDiff
+                                    ? html`
+                                        <div class="nt-diff-head">
+                                          <span class="nt-diff-stat is-add">+${formatNumber(_revDiff.stats?.added || 0)}</span>
+                                          <span class="nt-diff-stat is-del">−${formatNumber(_revDiff.stats?.removed || 0)}</span>
+                                          ${
+                                            _revDiff.title_changed
+                                              ? html`<span class="nt-diff-title-note">${t('nt.diff_title_was', 'Title was: {title}', { title: _revDiff.revision?.title || t('nt.untitled', 'Untitled note') })}</span>`
+                                              : ''
+                                          }
+                                        </div>
+                                        ${
+                                          (_revDiff.tags_added || []).length || (_revDiff.tags_removed || []).length
+                                            ? html`<div class="nt-diff-tags">
+                                                ${(_revDiff.tags_added || []).map((tg) => html`<span class="nt-diff-tag is-add">+#${tg}</span>`)}
+                                                ${(_revDiff.tags_removed || []).map((tg) => html`<span class="nt-diff-tag is-del">−#${tg}</span>`)}
+                                              </div>`
+                                            : ''
+                                        }
+                                        ${
+                                          (_revDiff.hunks || []).length
+                                            ? (_revDiff.hunks || []).map(
+                                                (hunk) => html`<div class="nt-diff-hunk">
+                                                  ${(hunk.rows || []).map(
+                                                    (row) => html`<div class="nt-diff-row is-${row.kind}">
+                                                      <span class="nt-diff-sign">${row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ' '}</span>
+                                                      <span class="nt-diff-text">${row.text || ' '}</span>
+                                                    </div>`
+                                                  )}
+                                                </div>`
+                                              )
+                                            : !_revDiff.title_changed &&
+                                                !(_revDiff.tags_added || []).length &&
+                                                !(_revDiff.tags_removed || []).length
+                                              ? html`<p class="nt-help">${t('nt.diff_none', 'No differences from current version.')}</p>`
+                                              : ''
+                                        }
+                                        ${
+                                          _revDiff.truncated
+                                            ? html`<p class="nt-help">${t('nt.diff_truncated', 'Showing first 400 diff lines.')}</p>`
+                                            : ''
+                                        }
+                                      `
+                                    : ''
+                              }
+                            </div>`
+                          : ''
+                      }
                     </div>
                   </li>`
                 )}
               </ol>`
             : html`<p class="nt-help">${t('nt.no_history', 'Automatic snapshots appear here after you edit this note.')}</p>`
         }
+      </div>
+    </aside>`;
+  }
+
+  if (_drawer === 'links') {
+    const canEdit = Boolean(_draft?.can_edit);
+    const outgoing = _noteLinks.noteId === _selectedId ? _noteLinks.outgoing : [];
+    const backlinks = _noteLinks.noteId === _selectedId ? _noteLinks.backlinks : [];
+    return html`<aside class="nt-drawer" aria-label="${t('nt.links_title', 'Links & Backlinks')}">
+      <div class="nt-drawer-head">
+        <div class="nt-drawer-head-text">
+          <h2 class="nt-drawer-title">${t('nt.links_title', 'Links & Backlinks')}</h2>
+        </div>
+        <button type="button" class="nt-icon-btn" data-nt-act="close-drawer" aria-label="${t('nt.close', 'Close')}">
+          ${ntIcon('x', 'nt-svg-s')}
+        </button>
+      </div>
+      <div class="nt-drawer-body">
+        <div class="nt-links-sec">
+          <h3 class="nt-links-heading">${t('nt.backlinks', 'Backlinks')} (${formatNumber(backlinks.length)})</h3>
+          ${
+            backlinks.length
+              ? backlinks.map(
+                  (bl) => html`<button type="button" class="nt-link-card" data-nt-wiki-id="${bl.note_id}">
+                    <div class="nt-link-card-title">${bl.title || t('nt.untitled', 'Untitled note')}</div>
+                    <div class="nt-link-card-sub">${bl.notebook_name || (bl.scope === 'household' ? t('nt.household', 'Household') : t('nt.my_notes', 'Mine'))}</div>
+                    ${bl.excerpt ? html`<div class="nt-link-card-excerpt">${bl.excerpt}</div>` : ''}
+                  </button>`
+                )
+              : html`<p class="nt-help">${t('nt.no_backlinks', 'No other notes link here yet.')}</p>`
+          }
+        </div>
+        <div class="nt-links-sec">
+          <h3 class="nt-links-heading">${t('nt.outgoing_links', 'Outgoing links')} (${formatNumber(outgoing.length)})</h3>
+          ${
+            outgoing.length
+              ? outgoing.map((ol) =>
+                  ol.resolved && ol.note_id
+                    ? html`<button type="button" class="nt-link-card" data-nt-wiki-id="${ol.note_id}">
+                        <div class="nt-link-card-title">${ol.title || ol.target_title}</div>
+                        <div class="nt-link-card-sub">${ol.notebook_name || (ol.scope === 'household' ? t('nt.household', 'Household') : t('nt.my_notes', 'Mine'))}</div>
+                      </button>`
+                    : html`<button
+                        type="button"
+                        class="nt-link-card is-missing"
+                        data-nt-wiki-create="${ol.target_title}"
+                        ${!canEdit || _busy ? raw('disabled') : raw('')}
+                        title="${canEdit ? t('nt.wiki_create', 'Create note “{title}”', { title: ol.target_title }) : t('nt.wiki_readonly', 'Note does not exist (read-only)')}"
+                      >
+                        <div class="nt-link-card-title">${ol.target_title}</div>
+                        <div class="nt-link-card-sub">${t('nt.wiki_missing', 'Not created yet')}</div>
+                      </button>`
+                )
+              : html`<p class="nt-help">${t('nt.no_outgoing', 'No outgoing [[links]] in this note yet.')}</p>`
+          }
+        </div>
       </div>
     </aside>`;
   }
@@ -1501,9 +2764,14 @@ function renderDetail() {
   const showEditor = _viewMode === 'edit' || _viewMode === 'split';
   const showPreview = _viewMode === 'preview' || _viewMode === 'split';
   const gridCls = _viewMode === 'split' ? 'nt-editor-grid is-split' : 'nt-editor-grid is-single';
-  const scopeLabel = _draft.scope === 'household' ? t('nt.household', 'Household') : t('nt.my_notes', 'Mine');
   const noteNb = notebooksList().find((x) => x.id === _draft?.notebook_id);
   const mirrorOn = Boolean(noteNb?.mirror_enabled);
+  const canCreate = Boolean(targetCreateNotebook());
+  const canEditHousehold = Boolean(_overview?.me?.can_edit_household);
+  const personalNbs = notebooksList().filter((n) => n.scope === 'personal');
+  const householdNbs = notebooksList().filter((n) => n.scope === 'household');
+  const backlinkCount =
+    _noteLinks.noteId === _draft.id ? _noteLinks.backlinks.length : Number(_draft.backlink_count || 0);
 
   el.innerHTML = html`
     ${errBanner}
@@ -1514,8 +2782,40 @@ function renderDetail() {
           <span>${t('nt.back_notes', 'Notes')}</span>
         </button>
         <div class="nt-crumb">
-          <span class="nt-crumb-scope">${scopeLabel}</span>
-          ${_draft.notebook_name ? html`<span class="nt-crumb-sep" aria-hidden="true">›</span><span class="nt-crumb-nb">${_draft.notebook_name}</span>` : ''}
+          <select
+            id="nt-nb-select"
+            class="nt-crumb-select"
+            aria-label="${t('nt.move_notebook', 'Move to notebook')}"
+            ${!canEdit || _busy ? raw('disabled') : raw('')}
+            title="${canEdit ? t('nt.move_notebook', 'Move to notebook') : t('nt.read_only', 'Read-only')}"
+          >
+            ${
+              personalNbs.length
+                ? html`<optgroup label="${t('nt.my_notes', 'Mine')}">
+                    ${personalNbs.map(
+                      (nb) => html`<option
+                        value="${nb.id}"
+                        ${nb.id === _draft.notebook_id ? raw('selected') : raw('')}
+                        ${!nb.can_edit && nb.id !== _draft.notebook_id ? raw('disabled') : raw('')}
+                      >${nb.name}</option>`
+                    )}
+                  </optgroup>`
+                : ''
+            }
+            ${
+              householdNbs.length
+                ? html`<optgroup label="${t('nt.household', 'Household')}">
+                    ${householdNbs.map(
+                      (nb) => html`<option
+                        value="${nb.id}"
+                        ${nb.id === _draft.notebook_id ? raw('selected') : raw('')}
+                        ${!nb.can_edit && nb.id !== _draft.notebook_id ? raw('disabled') : raw('')}
+                      >${nb.name}</option>`
+                    )}
+                  </optgroup>`
+                : ''
+            }
+          </select>
         </div>
         <span id="nt-save-status" class="nt-status">${renderStatusHtml()}</span>
       </div>
@@ -1555,6 +2855,17 @@ function renderDetail() {
           </button>
           <button
             type="button"
+            class="nt-ghost-btn ${_drawer === 'links' ? 'is-active' : ''}"
+            data-nt-act="toggle-links"
+            aria-pressed="${_drawer === 'links' ? 'true' : 'false'}"
+            title="${t('nt.links_title', 'Links & Backlinks')}"
+          >
+            ${ntIcon('link', 'nt-svg-xs')}
+            <span>${t('nt.links_short', 'Links')}</span>
+            ${backlinkCount > 0 ? html`<span class="nt-link-badge">${formatNumber(backlinkCount)}</span>` : ''}
+          </button>
+          <button
+            type="button"
             class="nt-ghost-btn ${_drawer === 'history' ? 'is-active' : ''}"
             data-nt-act="toggle-history"
             aria-pressed="${_drawer === 'history' ? 'true' : 'false'}"
@@ -1562,6 +2873,27 @@ function renderDetail() {
           >
             ${ntIcon('history', 'nt-svg-xs')}
             <span>${t('nt.history_short', 'History')}</span>
+          </button>
+          <button
+            type="button"
+            class="nt-ghost-btn"
+            data-nt-act="duplicate-note"
+            ${!canCreate || _busy ? raw('disabled') : raw('')}
+            title="${canCreate ? t('nt.duplicate', 'Duplicate') : t('nt.read_only', 'Read-only')}"
+          >
+            ${ntIcon('copy', 'nt-svg-xs')}
+            <span>${t('nt.duplicate', 'Duplicate')}</span>
+          </button>
+          <button
+            type="button"
+            class="nt-ghost-btn ${_saveTplForm ? 'is-active' : ''}"
+            data-nt-act="open-save-tpl"
+            aria-pressed="${_saveTplForm ? 'true' : 'false'}"
+            ${_busy ? raw('disabled') : raw('')}
+            title="${t('nt.tpl_save', 'Save as template')}"
+          >
+            ${ntIcon('template', 'nt-svg-xs')}
+            <span>${t('nt.tpl_save_short', 'Template')}</span>
           </button>
           <button
             type="button"
@@ -1597,6 +2929,35 @@ function renderDetail() {
       </div>
     </div>
 
+    ${
+      _saveTplForm
+        ? html`<form class="nt-save-tpl-bar" data-nt-tpl-form="1">
+            <input
+              type="text"
+              id="nt-tpl-name-input"
+              class="nt-input"
+              maxlength="80"
+              value="${_saveTplForm.name}"
+              placeholder="${t('nt.tpl_name_ph', 'Template name')}"
+              aria-label="${t('nt.tpl_name_ph', 'Template name')}"
+            />
+            <select
+              id="nt-tpl-scope-select"
+              class="nt-crumb-select"
+              aria-label="${t('nt.tpl_save', 'Save as template')}"
+            >
+              <option value="personal" ${_saveTplForm.scope === 'personal' ? raw('selected') : raw('')}>${t('nt.my_notes', 'Mine')}</option>
+              <option
+                value="household"
+                ${_saveTplForm.scope === 'household' ? raw('selected') : raw('')}
+                ${!canEditHousehold ? raw('disabled') : raw('')}
+              >${t('nt.household', 'Household')}</option>
+            </select>
+            <button type="button" class="nt-btn nt-btn-sm" data-nt-act="cancel-save-tpl">${t('nt.cancel', 'Cancel')}</button>
+            <button type="submit" class="nt-btn nt-btn-primary nt-btn-sm" ${_busy ? raw('disabled') : raw('')} title="${t('nt.save', 'Save')}">${t('nt.save', 'Save')}</button>
+          </form>`
+        : ''
+    }
     <div class="nt-workspace">
       <div class="nt-canvas-col">
         <div class="nt-editor-head ${_viewMode === 'split' ? '' : 'is-measure'}">
@@ -1661,11 +3022,16 @@ function renderDetail() {
                     ${ntIcon('link', 'nt-svg-xs')}
                     <span>${t('nt.fmt_link', 'Link')}</span>
                   </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-fmt="table" title="${t('nt.fmt_table', 'Table')}">
+                    ${ntIcon('table', 'nt-svg-xs')}
+                    <span>${t('nt.fmt_table', 'Table')}</span>
+                  </button>
                 </div>`
               : ''
           }
         </div>
 
+        <div id="nt-outline-slot" class="nt-outline-slot">${renderOutlineMarkup()}</div>
         <div class="${gridCls}">
           ${
             showEditor
@@ -1677,6 +3043,7 @@ function renderDetail() {
                     aria-label="${t('nt.body_label', 'Note content')}"
                     ${!canEdit ? raw('readonly') : raw('')}
                   >${_draft.body}</textarea>
+                  <div id="nt-wiki-ac-slot" class="nt-wiki-ac-slot"></div>
                 </div>`
               : ''
           }
@@ -1686,6 +3053,7 @@ function renderDetail() {
               : ''
           }
         </div>
+        <div id="nt-footer-bar" class="nt-footer-bar">${renderFooterMarkup()}</div>
       </div>
       <div id="nt-drawer-slot" class="nt-drawer-slot">${renderDrawer()}</div>
     </div>
@@ -1765,6 +3133,14 @@ function ensureWindow() {
           <div id="nt-list-items" class="nt-list"></div>
         </section>
         <section id="nt-detail-pane" class="nt-detail-pane" aria-label="${t('nt.editor_region', 'Note editor')}"></section>
+        <input
+          type="file"
+          id="nt-import-input"
+          class="nt-sr-only"
+          accept=".md,.markdown,.txt,text/markdown,text/plain"
+          aria-label="${t('nt.import_md', 'Import .md')}"
+          multiple
+        />
       </div>
     </div>`
   );
@@ -1778,6 +3154,18 @@ function ensureWindow() {
 
 function bindWindowEvents(win) {
   win.addEventListener('submit', (e) => {
+    const tplForm = e.target instanceof Element ? e.target.closest('[data-nt-tpl-form]') : null;
+    if (tplForm) {
+      e.preventDefault();
+      const input = /** @type {HTMLInputElement | null} */ (tplForm.querySelector('#nt-tpl-name-input'));
+      const sel = /** @type {HTMLSelectElement | null} */ (tplForm.querySelector('#nt-tpl-scope-select'));
+      if (_saveTplForm) {
+        if (input) _saveTplForm.name = input.value;
+        if (sel) _saveTplForm.scope = sel.value === 'household' ? 'household' : 'personal';
+      }
+      void submitSaveTemplate();
+      return;
+    }
     const form = e.target instanceof Element ? e.target.closest('[data-nt-nb-form]') : null;
     if (!form) return;
     e.preventDefault();
@@ -1816,19 +3204,41 @@ function bindWindowEvents(win) {
       scheduleAutosave();
       return;
     }
+    if (target.id === 'nt-tpl-name-input' && target instanceof HTMLInputElement && _saveTplForm) {
+      _saveTplForm.name = target.value;
+      return;
+    }
     if (target.id === 'nt-body-input' && target instanceof HTMLTextAreaElement && _draft && _draft.can_edit) {
       _draft.body = target.value;
       _dirty = true;
       _justSaved = false;
       renderStatusText();
       renderPreviewOnly();
+      renderFooterOnly();
+      updateWikiAutocomplete(target);
       scheduleAutosave();
     }
   });
 
   win.addEventListener('change', (e) => {
     const target = e.target;
+    if (target instanceof HTMLSelectElement) {
+      if (target.id === 'nt-nb-select') {
+        handleMoveNotebookChange(target);
+        return;
+      }
+      if (target.id === 'nt-tpl-scope-select' && _saveTplForm) {
+        _saveTplForm.scope = target.value === 'household' ? 'household' : 'personal';
+        return;
+      }
+    }
     if (!(target instanceof HTMLInputElement)) return;
+    if (target.id === 'nt-import-input') {
+      const files = target.files;
+      if (files && files.length) void handleImportFiles(files);
+      target.value = '';
+      return;
+    }
     if (target.id === 'nt-mirror-enabled' && _mirrorForm) {
       _mirrorForm.enabled = target.checked;
       return;
@@ -1842,7 +3252,31 @@ function bindWindowEvents(win) {
 
   win.addEventListener('keydown', (e) => {
     const target = e.target;
+    if (target instanceof HTMLTextAreaElement && target.id === 'nt-body-input') {
+      handleBodyKeydown(e, target);
+      if (e.defaultPrevented) return;
+    }
+    if (e.key === 'Escape' && _focusMode) {
+      e.preventDefault();
+      _focusMode = false;
+      const shell = document.getElementById('nt-shell');
+      if (shell) shell.classList.remove('is-focus');
+      renderFooterOnly();
+      return;
+    }
+    if (
+      target instanceof HTMLInputElement &&
+      target.id === 'nt-title-input' &&
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      e.key.toLowerCase() === 's'
+    ) {
+      e.preventDefault();
+      void saveDraftNow({ silent: false });
+      return;
+    }
     if (target instanceof HTMLInputElement && target.id === 'nt-tag-input' && (e.key === 'Enter' || e.key === ',')) {
+      if (e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       if (!_draft || !_draft.can_edit) return;
       const clean = target.value
@@ -1860,6 +3294,28 @@ function bindWindowEvents(win) {
         void saveDraftNow({ silent: true });
       }
     }
+  });
+
+  win.addEventListener('mousedown', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
+    if (target.closest('[data-nt-wiki-pick]')) {
+      e.preventDefault();
+      return;
+    }
+    if (_wikiAc && !target.closest('.nt-wiki-ac') && target.id !== 'nt-body-input') {
+      _wikiAc = null;
+      renderWikiAcOnly();
+    }
+  });
+
+  win.addEventListener('focusout', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target.id !== 'nt-body-input' || !_wikiAc) return;
+    const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+    if (next && next.closest('.nt-wiki-ac')) return;
+    _wikiAc = null;
+    renderWikiAcOnly();
   });
 
   win.addEventListener('click', (e) => {
@@ -1902,6 +3358,7 @@ function bindWindowEvents(win) {
         if (_dirty) await saveDraftNow({ silent: true });
         _drawer = 'none';
         _nbForm = null;
+        _wikiAc = null;
         _listFilter = 'all';
         if (mode === 'deleted') {
           _navMode = 'deleted';
@@ -1977,7 +3434,12 @@ function bindWindowEvents(win) {
         _selectedId = id;
         const found = selectedNote();
         syncDraftFromNote(found);
+        _revDiffId = null;
+        _revDiff = null;
+        _saveTplForm = null;
+        _wikiAc = null;
         if (_drawer === 'history') await loadRevisions(id);
+        if (_drawer === 'links') await loadNoteLinks(id);
         renderAll();
       })();
       return;
@@ -1988,13 +3450,21 @@ function bindWindowEvents(win) {
       const mode = viewBtn.getAttribute('data-nt-view');
       if (mode === 'edit' || mode === 'split' || mode === 'preview') {
         _viewMode = mode;
+        _wikiAc = null;
         renderDetail();
       }
       return;
     }
 
     const fmtBtn = target.closest('[data-nt-fmt]')?.getAttribute('data-nt-fmt');
-    if (fmtBtn === 'heading' || fmtBtn === 'bold' || fmtBtn === 'italic' || fmtBtn === 'code' || fmtBtn === 'link') {
+    if (
+      fmtBtn === 'heading' ||
+      fmtBtn === 'bold' ||
+      fmtBtn === 'italic' ||
+      fmtBtn === 'code' ||
+      fmtBtn === 'link' ||
+      fmtBtn === 'table'
+    ) {
       applyMarkdownFormat(fmtBtn);
       return;
     }
@@ -2089,6 +3559,82 @@ function bindWindowEvents(win) {
       return;
     }
 
+    const wikiPick = target.closest('[data-nt-wiki-pick]')?.getAttribute('data-nt-wiki-pick');
+    if (wikiPick !== undefined && wikiPick !== null) {
+      const idx = Number.parseInt(wikiPick, 10);
+      if (Number.isInteger(idx) && idx >= 0) acceptWikiAc(idx);
+      return;
+    }
+
+    const wikiId = target.closest('[data-nt-wiki-id]')?.getAttribute('data-nt-wiki-id');
+    if (wikiId) {
+      void openWikiNoteById(wikiId);
+      return;
+    }
+
+    const wikiCreate = target.closest('[data-nt-wiki-create]')?.getAttribute('data-nt-wiki-create');
+    if (wikiCreate) {
+      void createNoteWithContent({ title: wikiCreate, body: '' });
+      return;
+    }
+
+    const diffRevAttr = target.closest('[data-nt-diff-rev]')?.getAttribute('data-nt-diff-rev');
+    if (diffRevAttr && _draft) {
+      const revId = Number.parseInt(diffRevAttr, 10);
+      if (Number.isInteger(revId) && revId > 0) void loadRevisionDiff(_draft.id, revId);
+      return;
+    }
+
+    const useBuiltin = target.closest('[data-nt-use-builtin]')?.getAttribute('data-nt-use-builtin');
+    if (useBuiltin) {
+      const tpl = builtinTemplates().find((x) => x.id === useBuiltin);
+      if (tpl) void createNoteWithContent({ title: tpl.title, body: tpl.body, tags: tpl.tags });
+      return;
+    }
+
+    const useCustom = target.closest('[data-nt-use-tpl]')?.getAttribute('data-nt-use-tpl');
+    if (useCustom) {
+      const tpl = _templates.find((x) => x.id === useCustom);
+      if (tpl) {
+        void createNoteWithContent({
+          title: substituteTemplateVars(tpl.title_template || tpl.name || ''),
+          body: substituteTemplateVars(tpl.body || ''),
+          tags: Array.isArray(tpl.tags) ? tpl.tags : [],
+        });
+      }
+      return;
+    }
+
+    const delTpl = target.closest('[data-nt-del-tpl]')?.getAttribute('data-nt-del-tpl');
+    if (delTpl) {
+      void deleteCustomTemplate(delTpl);
+      return;
+    }
+
+    const bulkCheck = target.closest('[data-nt-bulk-check]')?.getAttribute('data-nt-bulk-check');
+    if (bulkCheck === 'uncheck_all' || bulkCheck === 'check_all' || bulkCheck === 'clear_completed') {
+      void handleBulkChecklist(bulkCheck);
+      return;
+    }
+
+    const jumpHeading = target.closest('[data-nt-jump-heading]')?.getAttribute('data-nt-jump-heading');
+    if (jumpHeading !== undefined && jumpHeading !== null) {
+      const hIdx = Number.parseInt(jumpHeading, 10);
+      if (Number.isInteger(hIdx) && hIdx >= 0) {
+        const previewHeading = document.querySelector(`#nt-preview-pane [data-nt-heading-idx="${hIdx}"]`);
+        previewHeading?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+        if (ta) {
+          const lines = ta.value.split('\n');
+          let pos = 0;
+          for (let i = 0; i < Math.min(hIdx, lines.length); i += 1) pos += lines[i].length + 1;
+          ta.focus();
+          ta.selectionStart = ta.selectionEnd = pos;
+        }
+      }
+      return;
+    }
+
     const act = target.closest('[data-nt-act]')?.getAttribute('data-nt-act');
     if (!act) return;
     if (act === 'new-note') {
@@ -2148,14 +3694,85 @@ function bindWindowEvents(win) {
     } else if (act === 'toggle-history') {
       if (_drawer === 'history') {
         _drawer = 'none';
-        renderDetail();
+        _revDiffId = null;
+        _revDiff = null;
+        renderDrawerOnly();
+        updateDrawerToggleStates();
       } else {
-        _drawer = 'history';
-        renderDetail();
-        void loadRevisions(_selectedId);
+        void (async () => {
+          if (_dirty && _draft?.can_edit) await saveDraftNow({ silent: true });
+          if (!isOpen()) return;
+          _drawer = 'history';
+          renderDrawerOnly();
+          updateDrawerToggleStates();
+          await loadRevisions(_selectedId, { drawerOnly: true });
+        })();
       }
+    } else if (act === 'toggle-links') {
+      if (_drawer === 'links') {
+        _drawer = 'none';
+        renderDrawerOnly();
+        updateDrawerToggleStates();
+      } else {
+        void (async () => {
+          if (_dirty && _draft?.can_edit) await saveDraftNow({ silent: true });
+          if (!isOpen()) return;
+          _drawer = 'links';
+          renderDrawerOnly();
+          updateDrawerToggleStates();
+          await loadNoteLinks(_selectedId, { drawerOnly: true });
+        })();
+      }
+    } else if (act === 'toggle-templates') {
+      _tplOpen = !_tplOpen;
+      renderSidebar();
+      if (_tplOpen && !_tplLoaded) void loadTemplates();
+    } else if (act === 'open-save-tpl' && _draft) {
+      if (_saveTplForm) {
+        _saveTplForm = null;
+      } else {
+        const canEditHh = Boolean(_overview?.me?.can_edit_household);
+        _saveTplForm = {
+          name: (_draft.title || '').trim(),
+          scope: _draft.scope === 'household' && canEditHh ? 'household' : 'personal',
+        };
+      }
+      renderDetail();
+      if (_saveTplForm) /** @type {HTMLInputElement | null} */ (document.getElementById('nt-tpl-name-input'))?.focus();
+    } else if (act === 'cancel-save-tpl') {
+      _saveTplForm = null;
+      renderDetail();
+    } else if (act === 'duplicate-note') {
+      void duplicateCurrentNote();
+    } else if (act === 'import-md' || act === 'import-nb') {
+      const nb = act === 'import-nb' ? activeNotebook() : targetCreateNotebook();
+      if (nb && nb.can_edit) {
+        _importTargetNbId = nb.id;
+        /** @type {HTMLInputElement | null} */ (document.getElementById('nt-import-input'))?.click();
+      }
+    } else if (act === 'export-nb-zip') {
+      const nb = activeNotebook();
+      if (nb) {
+        window.open(
+          signedUrl(`/api/notes/notebooks/${encodeURIComponent(nb.id)}/export.zip`, SHORT_URL_SECS),
+          '_blank',
+          'noopener'
+        );
+      }
+    } else if (act === 'export-all-zip') {
+      window.open(signedUrl('/api/notes/export.zip', SHORT_URL_SECS), '_blank', 'noopener');
+    } else if (act === 'toggle-outline') {
+      _outlineOpen = !_outlineOpen;
+      renderFooterOnly();
+    } else if (act === 'toggle-focus') {
+      _focusMode = !_focusMode;
+      const shell = document.getElementById('nt-shell');
+      if (shell) shell.classList.toggle('is-focus', _focusMode);
+      renderFooterOnly();
     } else if (act === 'close-drawer') {
       _drawer = 'none';
+      _revDiffId = null;
+      _revDiff = null;
       renderDetail();
     } else if (act === 'export-md' && _draft) {
       window.open(
@@ -2237,6 +3854,18 @@ export function closeNotesApp() {
   _deleted = [];
   _nbForm = null;
   _mirrorForm = null;
+  _noteLinks = { noteId: '', outgoing: [], backlinks: [] };
+  _templates = [];
+  _tplOpen = false;
+  _tplLoaded = false;
+  _saveTplForm = null;
+  _revDiffId = null;
+  _revDiff = null;
+  _revDiffLoading = false;
+  _wikiAc = null;
+  _outlineOpen = false;
+  _focusMode = false;
+  _importTargetNbId = '';
   const win = document.getElementById(WIN_ID);
   dm()?.unregister?.(DOCK_ID);
   if (win) {

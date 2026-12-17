@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -228,12 +228,15 @@ class SyncPairIn(BaseModel):
     remote: str = Field(min_length=2, max_length=1024)
     every_hours: int = Field(default=6, ge=1, le=168)
     max_delete: int = Field(default=25, ge=1, le=100)
+    direction: Literal["two-way", "push", "pull"] = "two-way"
+    conflict_policy: Literal["keep_both", "newer", "keep_nas", "keep_remote"] = "keep_both"
+    ignore_filters: list[str] = Field(default_factory=list, max_length=50)
     new: bool = False  # adding, not changing: a taken id gets a free one (NUX-6)
 
 
-def _sync_errors(fn, *args):
+def _sync_errors(fn, *args, **kwargs):
     try:
-        return fn(*args)
+        return fn(*args, **kwargs)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e).strip("'")) from None
     except ValueError as e:
@@ -258,12 +261,24 @@ def put_sync_pair(req: SyncPairIn):
     from backend.services.shared_folders import in_a_shared_folder
 
     # a two-way sync deletes here what was deleted in the cloud: only inside a shared folder
-    if req.local.startswith("/") and not in_a_shared_folder(req.local):
+    local_clean = req.local.strip()
+    if local_clean.startswith("/") and not in_a_shared_folder(local_clean):
         raise HTTPException(
             status_code=400, detail="The folder on this NAS must be a shared folder or a folder in one."
         )
     return _sync_errors(
-        two_way_sync.save_pair, req.id, req.name, req.local, req.remote, req.every_hours, req.max_delete, None, req.new
+        two_way_sync.save_pair,
+        req.id,
+        req.name,
+        local_clean,
+        req.remote,
+        req.every_hours,
+        req.max_delete,
+        None,
+        req.new,
+        direction=req.direction,
+        conflict_policy=req.conflict_policy,
+        ignore_filters=req.ignore_filters,
     )
 
 

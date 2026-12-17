@@ -182,6 +182,10 @@ body.theme-light .monitor-window {
 .mon-seg-btn:focus-visible,
 .mon-link:focus-visible,
 .mon-experts > summary:focus-visible,
+.mon-cores-details > summary:focus-visible,
+.mon-proc-summary:focus-visible,
+.mon-chip-btn:focus-visible,
+.mon-chart-wrap:focus-visible,
 .monitor-window .kb-datatable-wrap:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -1154,6 +1158,322 @@ body.theme-light .mon-status.is-crit {
   background: color-mix(in srgb, var(--crit) 9%, var(--mon-card-bg));
 }
 
+/* Pause toggle active state */
+.monitor-window .btn-pill-toggle[aria-pressed=true] {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, var(--mon-card-bg));
+  color: var(--mon-ink-warn);
+}
+
+/* CPU breakdown & collapsible per-core grid */
+.mon-cpu-bd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.mon-bd-warn {
+  color: var(--mon-ink-warn);
+  font-weight: 700;
+}
+
+.mon-cores-details {
+  border-top: 1px solid var(--kb-line-8);
+  padding-top: 8px;
+}
+
+.mon-cores-details > summary {
+  cursor: pointer;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-muted);
+  user-select: none;
+}
+
+.mon-cores-details > summary:hover {
+  color: var(--kb-text);
+}
+
+.mon-cores-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
+.mon-core-cell {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--kb-fs-xs);
+}
+
+.mon-core-id {
+  color: var(--kb-text-muted);
+}
+
+.mon-core-pct {
+  text-align: end;
+  color: var(--kb-text);
+}
+
+/* Segmented memory composition bar */
+.mon-mem-comp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mon-stackbar {
+  display: block;
+  width: 100%;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.mon-stack-free {
+  fill: var(--mon-track);
+}
+
+.mon-stack-active {
+  fill: var(--ok);
+}
+
+.mon-stack-arc {
+  fill: var(--brand);
+}
+
+.mon-stack-cache {
+  fill: var(--warn);
+}
+
+.mon-mem-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.mon-mem-legend strong {
+  color: var(--kb-text);
+}
+
+.mon-swatch-free {
+  background: var(--mon-track);
+}
+
+.mon-swap-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+/* Cooling & Hardware rail card */
+.mon-hw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mon-hw-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.mon-hw-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.mon-hw-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mon-hw-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.mon-hw-name {
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mon-hw-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Interactive chart scrubbing cursor & readout */
+.mon-chart-wrap {
+  border-radius: 10px;
+}
+
+.mon-chart-cursor {
+  stroke: var(--kb-text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.mon-chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 22px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--mon-inset-bg);
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.mon-readout-time {
+  color: var(--kb-text-strong);
+  font-weight: 700;
+}
+
+.mon-readout-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mon-readout-item strong {
+  color: var(--kb-text-strong);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Process details inspector & app correlation controls */
+.mon-proc-details {
+  min-width: 0;
+}
+
+.mon-proc-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: disclosure-closed;
+}
+
+.mon-proc-details[open] > .mon-proc-summary {
+  list-style: disclosure-open;
+}
+
+.mon-proc-inspector {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--mon-inset-bg);
+  border: 1px solid var(--kb-line-8);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px 12px;
+  font-size: var(--kb-fs-xs);
+}
+
+.mon-proc-inspector dt {
+  color: var(--kb-text-muted);
+  font-weight: 600;
+}
+
+.mon-proc-inspector dd {
+  margin: 2px 0 0;
+  color: var(--kb-text-strong);
+}
+
+.mon-proc-cmd-full {
+  word-break: break-all;
+}
+
+.mon-app-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mon-app-chip,
+.mon-hw-badge {
+  font-size: var(--kb-fs-xs);
+}
+
+.mon-spark.is-mini {
+  width: 64px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.mon-chip-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--mon-inset-bg);
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mon-chip-btn:hover {
+  color: var(--kb-text);
+}
+
+.mon-chip-btn.active,
+.mon-chip-btn[aria-pressed=true] {
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: color-mix(in srgb, var(--brand) 14%, var(--mon-card-bg));
+  color: var(--mon-ink-brand);
+}
+
+/* Socket health warning tile & hint */
+.mon-mini-stat.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, var(--mon-inset-bg));
+}
+
+.mon-mini-stat.is-warn strong {
+  color: var(--mon-ink-warn);
+}
+
+.mon-sock-hint {
+  margin: 10px 0 0;
+}
+
 /* Container queries for narrower desktop windows */
 @container mon-shell (max-width: 860px) {
   .mon-ov-grid {
@@ -1166,6 +1486,22 @@ body.theme-light .mon-status.is-crit {
 }
 
 @container mon-shell (max-width: 620px) {
+  .mon-top-row {
+    flex-wrap: wrap;
+    gap: var(--kb-space-2);
+  }
+
+  .mon-top-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mon-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
   .mon-strip-top {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -1195,6 +1531,17 @@ body.theme-light .mon-status.is-crit {
     gap: var(--kb-space-2);
   }
 
+  .mon-top-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mon-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
   .mon-meta-line {
     white-space: normal;
   }
@@ -1209,6 +1556,7 @@ body.theme-light .mon-status.is-crit {
   }
 
   .mon-seg-btn,
+  .mon-chip-btn,
   .mon-link,
   .monitor-window .btn-pill-toggle {
     min-height: 44px;
@@ -1220,7 +1568,9 @@ body.theme-light .mon-status.is-crit {
     min-height: 44px;
   }
 
-  .mon-experts > summary {
+  .mon-experts > summary,
+  .mon-cores-details > summary,
+  .mon-proc-summary {
     min-height: 44px;
     display: flex;
     align-items: center;
@@ -1263,6 +1613,17 @@ body.theme-light .mon-status.is-crit {
   gap: var(--kb-space-2);
 }
 
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top-actions {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 :is(body.mobile-mode, body.phone-shell) .monitor-window .mon-meta-line {
   white-space: normal;
 }
@@ -1273,12 +1634,15 @@ body.theme-light .mon-status.is-crit {
 
 :is(body.mobile-mode, body.phone-shell) .monitor-window .mon-tab,
 :is(body.mobile-mode, body.phone-shell) .monitor-window .mon-seg-btn,
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-chip-btn,
 :is(body.mobile-mode, body.phone-shell) .monitor-window .mon-link,
 :is(body.mobile-mode, body.phone-shell) .monitor-window .btn-pill-toggle {
   min-height: 44px;
 }
 
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-experts > summary {
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-experts > summary,
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-cores-details > summary,
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-proc-summary {
   min-height: 44px;
   display: flex;
   align-items: center;

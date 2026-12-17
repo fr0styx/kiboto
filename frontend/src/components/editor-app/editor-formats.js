@@ -40,7 +40,7 @@ export function isMarkdownFile(name, lang = '') {
   return lang === 'markdown' || /\.(md|markdown|mdx)$/i.test(String(name || ''));
 }
 
-const LANG_LABELS = {
+export const LANG_LABELS = {
   markdown: 'Markdown',
   yaml: 'YAML',
   json: 'JSON',
@@ -64,6 +64,24 @@ const LANG_LABELS = {
 export function languageLabel(lang) {
   return LANG_LABELS[String(lang || 'plaintext')] || LANG_LABELS.plaintext;
 }
+
+export const ENCODING_LABELS = {
+  'utf-8': 'UTF-8',
+  'utf-8-sig': 'UTF-8 BOM',
+  cp1252: 'Windows-1252',
+  'iso-8859-1': 'Latin-1',
+  'utf-16-le': 'UTF-16 LE',
+  'utf-16-be': 'UTF-16 BE',
+};
+
+/** Display label for an encoding identifier. */
+export function encodingLabel(enc) {
+  const key = String(enc || 'utf-8').toLowerCase();
+  return ENCODING_LABELS[key] || String(enc || 'UTF-8').toUpperCase();
+}
+
+export const CHECKABLE_LANGS = new Set(['json', 'yaml', 'toml', 'xml', 'ini']);
+export const FORMATTABLE_LANGS = new Set(['json', 'xml']);
 
 const CODE_KEYWORDS = new Set([
   'and',
@@ -349,4 +367,324 @@ export function copyPathFor(filePath, attempt = 1) {
   const dot = name.lastIndexOf('.');
   if (dot > 0) return `${dir}${name.slice(0, dot)}${suffix}${name.slice(dot)}`;
   return `${dir}${name}${suffix}`;
+}
+
+const MAX_FIND_REGEX_LEN = 256;
+const MAX_FIND_MATCHES = 10_000;
+const COLON_INDENT_LANGS = new Set([
+  'yaml',
+  'python',
+  'javascript',
+  'typescript',
+  'css',
+  'ini',
+  'shell',
+  'sql',
+  'dockerfile',
+]);
+
+function escapeRegex(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Linear-time static guard rejecting nested quantifiers (e.g. `(a+)+`, `(?:\w*)*`, `((a+)){2,}`)
+ * to prevent catastrophic regex backtracking in the browser UI thread.
+ */
+function hasNestedQuantifier(pattern) {
+  /** @type {boolean[]} */
+  const groupHasQuant = [];
+  let inCharClass = false;
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === ']') inCharClass = false;
+      continue;
+    }
+    if (ch === '[') {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === '(') {
+      groupHasQuant.push(false);
+      continue;
+    }
+    if (ch === ')') {
+      const hadQuant = groupHasQuant.pop() || false;
+      const next = pattern[i + 1] || '';
+      const isQuantified = next === '+' || next === '*' || next === '{';
+      if (hadQuant && isQuantified) return true;
+      if ((hadQuant || isQuantified) && groupHasQuant.length > 0) {
+        groupHasQuant[groupHasQuant.length - 1] = true;
+      }
+      continue;
+    }
+    if (groupHasQuant.length > 0 && (ch === '+' || ch === '*' || ch === '{')) {
+      groupHasQuant[groupHasQuant.length - 1] = true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Converts a 0-based character offset to 1-based `{ line, col }`.
+ * @param {string} text
+ * @param {number} offset
+ * @returns {{ line: number, col: number }}
+ */
+export function offsetToLineCol(text, offset) {
+  const raw = String(text ?? '');
+  const clamped = Math.max(0, Math.min(raw.length, Math.floor(Number(offset) || 0)));
+  const before = raw.slice(0, clamped);
+  const lastNl = before.lastIndexOf('\n');
+  let line = 1;
+  for (let i = 0; i < before.length; i += 1) {
+    if (before.charCodeAt(i) === 10) line += 1;
+  }
+  return { line, col: clamped - lastNl };
+}
+
+/**
+ * Converts a 1-based `(line, col)` coordinate into a clamped 0-based character offset.
+ * @param {string} text
+ * @param {number} line
+ * @param {number} [col=1]
+ * @returns {number}
+ */
+export function lineColToOffset(text, line, col = 1) {
+  const raw = String(text ?? '');
+  const targetLine = Math.max(1, Math.floor(Number(line) || 1));
+  const targetCol = Math.max(1, Math.floor(Number(col) || 1));
+  const lines = raw.split('\n');
+  const clampedLine = Math.min(targetLine, lines.length);
+  let offset = 0;
+  for (let i = 0; i < clampedLine - 1; i += 1) {
+    offset += lines[i].length + 1;
+  }
+  const lineLen = lines[clampedLine - 1].length;
+  return offset + Math.min(targetCol - 1, lineLen);
+}
+
+/**
+ * Parses a Go-to-line prompt value (`"42"` or `"42:10"`).
+ * @param {string} input
+ * @returns {{ line: number, col: number } | null}
+ */
+export function parseLineColInput(input) {
+  const trimmed = String(input || '').trim();
+  const m = trimmed.match(/^(\d+)(?:[:,\s]+(\d+))?$/);
+  if (!m) return null;
+  const line = Number(m[1]);
+  const col = m[2] ? Number(m[2]) : 1;
+  if (!Number.isFinite(line) || line < 1 || !Number.isFinite(col) || col < 1) return null;
+  return { line, col };
+}
+
+/**
+ * Fast client-side JSON validation with line/column extraction.
+ * @param {string} text
+ * @returns {{ valid: boolean, error: string | null, line: number | null, col: number | null }}
+ */
+export function validateJsonClient(text) {
+  const raw = String(text ?? '');
+  try {
+    JSON.parse(raw);
+    return { valid: true, error: null, line: null, col: null };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err || 'Invalid JSON');
+    const lc = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+    if (lc) {
+      return { valid: false, error: msg, line: Number(lc[1]), col: Number(lc[2]) };
+    }
+    const pos = msg.match(/position\s+(\d+)/i);
+    if (pos) {
+      const loc = offsetToLineCol(raw, Number(pos[1]));
+      return { valid: false, error: msg, line: loc.line, col: loc.col };
+    }
+    return { valid: false, error: msg, line: 1, col: 1 };
+  }
+}
+
+/**
+ * Counts added and removed lines in a `computeLineDiff` result.
+ * @param {Array<{ kind: 'eq'|'add'|'del' }>} rows
+ * @returns {{ added: number, removed: number }}
+ */
+export function diffStats(rows) {
+  let added = 0;
+  let removed = 0;
+  for (const r of rows || []) {
+    if (r.kind === 'add') added += 1;
+    else if (r.kind === 'del') removed += 1;
+  }
+  return { added, removed };
+}
+
+/**
+ * Searches `text` with optional case sensitivity, whole-word boundaries, and regular expressions.
+ * Caps regex length at 256 chars, match count at 10,000, and advances safely on zero-length matches.
+ * @param {string} text
+ * @param {string} query
+ * @param {{ caseSensitive?: boolean, wholeWord?: boolean, regex?: boolean }} [opts]
+ * @returns {{ matches: Array<{ start: number, end: number, text: string, groups: string[] }>, error: string | null, capped: boolean }}
+ */
+export function searchMatches(text, query, opts = {}) {
+  const q = String(query || '');
+  if (!q) return { matches: [], error: null, capped: false };
+  const hay = String(text ?? '');
+  const caseSensitive = Boolean(opts.caseSensitive);
+  const wholeWord = Boolean(opts.wholeWord);
+  const regex = Boolean(opts.regex);
+
+  if (regex && q.length > MAX_FIND_REGEX_LEN) {
+    return { matches: [], error: 'Pattern exceeds 256 character limit.', capped: false };
+  }
+  if (regex && hasNestedQuantifier(q)) {
+    return { matches: [], error: 'Nested quantifiers are not allowed.', capped: false };
+  }
+
+  let re;
+  try {
+    const core = regex ? q : escapeRegex(q);
+    const pattern = wholeWord ? `\\b(?:${core})\\b` : core;
+    re = new RegExp(pattern, caseSensitive ? 'g' : 'gi');
+  } catch (err) {
+    return {
+      matches: [],
+      error: err instanceof Error ? err.message : 'Invalid regular expression.',
+      capped: false,
+    };
+  }
+
+  /** @type {Array<{ start: number, end: number, text: string, groups: string[] }>} */
+  const matches = [];
+  let capped = false;
+  let m;
+  while ((m = re.exec(hay)) !== null) {
+    matches.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      text: m[0],
+      groups: m.slice(1).map((g) => (g === undefined ? '' : g)),
+    });
+    if (matches.length >= MAX_FIND_MATCHES) {
+      capped = true;
+      break;
+    }
+    if (m[0].length === 0) {
+      re.lastIndex += 1;
+    }
+  }
+  return { matches, error: null, capped };
+}
+
+/**
+ * Expands `$&`, `$$`, and `$1`..`$9` placeholders for regex replacement mode.
+ * @param {string} template
+ * @param {{ text: string, groups?: string[] }} match
+ * @param {boolean} [regexMode=false]
+ * @returns {string}
+ */
+export function expandReplacement(template, match, regexMode = false) {
+  const raw = String(template ?? '');
+  if (!regexMode) return raw;
+  return raw.replace(/\$([$&1-9])/g, (full, token) => {
+    if (token === '$') return '$';
+    if (token === '&') return match.text ?? '';
+    const idx = Number(token) - 1;
+    if (match.groups && idx < match.groups.length) return match.groups[idx] ?? '';
+    return full;
+  });
+}
+
+/**
+ * Applies Tab / Shift+Tab indentation across a single cursor or multi-line selection.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {{ outdent?: boolean, unit?: string }} [opts]
+ * @returns {{ value: string, start: number, end: number }}
+ */
+export function applyIndent(text, start, end, opts = {}) {
+  const raw = String(text ?? '');
+  const outdent = Boolean(opts.outdent);
+  const unit = typeof opts.unit === 'string' && opts.unit.length ? opts.unit : '  ';
+  const s = Math.max(0, Math.min(raw.length, Math.floor(Number(start) || 0)));
+  const e = Math.max(s, Math.min(raw.length, Math.floor(Number(end) || 0)));
+  const selected = raw.slice(s, e);
+
+  if (!outdent && !selected.includes('\n')) {
+    return {
+      value: raw.slice(0, s) + unit + raw.slice(e),
+      start: s + unit.length,
+      end: s + unit.length,
+    };
+  }
+
+  const blockStart = s === 0 ? 0 : raw.lastIndexOf('\n', s - 1) + 1;
+  const effectiveEnd = e > s && raw[e - 1] === '\n' ? e - 1 : e;
+  const nlAfter = raw.indexOf('\n', effectiveEnd);
+  const blockEnd = nlAfter === -1 ? raw.length : nlAfter;
+  const lines = raw.slice(blockStart, blockEnd).split('\n');
+
+  if (!outdent) {
+    const indented = lines.map((line) => unit + line).join('\n');
+    const newStart = s === blockStart ? blockStart : s + unit.length;
+    const newEnd = e + unit.length * lines.length;
+    return {
+      value: raw.slice(0, blockStart) + indented + raw.slice(blockEnd),
+      start: newStart,
+      end: newEnd,
+    };
+  }
+
+  const outdentRe = unit === '\t' ? /^\t|^ {1,4}/ : new RegExp(`^\\t|^ {1,${unit.length}}`);
+  let removedFirst = 0;
+  let totalRemoved = 0;
+  const outdentedLines = lines.map((line, idx) => {
+    const m = line.match(outdentRe);
+    if (!m) return line;
+    const n = m[0].length;
+    if (idx === 0) removedFirst = n;
+    totalRemoved += n;
+    return line.slice(n);
+  });
+  const newStart = Math.max(blockStart, s - removedFirst);
+  const newEnd = Math.max(newStart, e - totalRemoved);
+  return {
+    value: raw.slice(0, blockStart) + outdentedLines.join('\n') + raw.slice(blockEnd),
+    start: newStart,
+    end: newEnd,
+  };
+}
+
+/**
+ * Computes the indentation string to insert after pressing Enter at `cursorPos`.
+ * Preserves current line leading whitespace and adds one `unit` after `{`, `[`, or `:` (in structured languages).
+ * @param {string} text
+ * @param {number} cursorPos
+ * @param {string} [lang='plaintext']
+ * @param {string} [unit='  ']
+ * @returns {string}
+ */
+export function computeAutoIndent(text, cursorPos, lang = 'plaintext', unit = '  ') {
+  const raw = String(text ?? '');
+  const pos = Math.max(0, Math.min(raw.length, Math.floor(Number(cursorPos) || 0)));
+  const lineStart = pos === 0 ? 0 : raw.lastIndexOf('\n', pos - 1) + 1;
+  const lineBefore = raw.slice(lineStart, pos);
+  const baseMatch = lineBefore.match(/^[ \t]*/);
+  const baseIndent = baseMatch ? baseMatch[0] : '';
+  const trimmed = lineBefore.trimEnd();
+  const indUnit = typeof unit === 'string' && unit.length ? unit : '  ';
+  if (trimmed.endsWith('{') || trimmed.endsWith('[')) {
+    return baseIndent + indUnit;
+  }
+  if (trimmed.endsWith(':') && COLON_INDENT_LANGS.has(String(lang || ''))) {
+    return baseIndent + indUnit;
+  }
+  return baseIndent;
 }

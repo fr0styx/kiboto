@@ -30,7 +30,7 @@ from backend.auth import (
     websocket_held_back,
 )
 from backend.errors import ApiError, error_response
-from backend.services import elevation_password, host_terminal
+from backend.services import elevation_password, host_terminal, terminal_snippets
 from backend.services.operator_mounts import is_admin
 from backend.users_db import log_security_event
 
@@ -84,6 +84,31 @@ class HostPermitRequest(BaseModel):
 class HostPermitResponse(BaseModel):
     permit: str
     expires_in: int = host_terminal.PERMIT_SECONDS
+
+
+class TerminalSnippetItem(BaseModel):
+    id: str
+    title: str
+    cmd: str
+    scope: str = "both"
+    created_at: int = 0
+    updated_at: int = 0
+
+
+class TerminalSnippetsResponse(BaseModel):
+    snippets: list[TerminalSnippetItem] = Field(default_factory=list)
+    max_snippets: int = terminal_snippets.MAX_SNIPPETS_PER_USER
+
+
+class TerminalSnippetRequest(BaseModel):
+    title: str
+    cmd: str
+    scope: str = "both"
+
+
+class TerminalSnippetDeleteResponse(BaseModel):
+    deleted: bool = True
+    id: str
 
 
 def _is_terminal_admin(principal: AuthenticatedPrincipal | None, *, allow_stream_ticket: bool = False) -> bool:
@@ -339,3 +364,107 @@ async def websocket_host_terminal(websocket: WebSocket) -> None:
                 actor_ip=ip,
                 details={"duration_s": duration},
             )
+
+
+@router.get("/terminal/snippets", dependencies=[ADMIN], response_model=TerminalSnippetsResponse)
+async def get_terminal_snippets(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TerminalSnippetsResponse:
+    """Lists the signed-in administrator's saved command snippets."""
+    _require_admin(principal)
+    items = await asyncio.to_thread(terminal_snippets.list_snippets, principal.user_id)
+    return TerminalSnippetsResponse(
+        snippets=[TerminalSnippetItem(**item) for item in items],
+        max_snippets=terminal_snippets.MAX_SNIPPETS_PER_USER,
+    )
+
+
+@router.post("/terminal/snippets", dependencies=[ADMIN], response_model=TerminalSnippetItem, status_code=201)
+async def post_terminal_snippet(
+    req: TerminalSnippetRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TerminalSnippetItem:
+    """Creates a saved command snippet for the signed-in administrator (never executes it)."""
+    _require_admin(principal)
+    try:
+        item = await asyncio.to_thread(
+            terminal_snippets.create_snippet,
+            principal.user_id,
+            req.title,
+            req.cmd,
+            req.scope,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await asyncio.to_thread(
+        log_security_event,
+        "terminal.snippets.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=CLIENT_IP_CTX.get(),
+        actor_user_agent=CLIENT_UA_CTX.get(),
+        details={"action": "create", "snippet_id": item["id"], "scope": item["scope"]},
+    )
+    return TerminalSnippetItem(**item)
+
+
+@router.put("/terminal/snippets/{snippet_id}", dependencies=[ADMIN], response_model=TerminalSnippetItem)
+async def put_terminal_snippet(
+    snippet_id: str,
+    req: TerminalSnippetRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TerminalSnippetItem:
+    """Updates an existing saved command snippet for the signed-in administrator."""
+    _require_admin(principal)
+    try:
+        item = await asyncio.to_thread(
+            terminal_snippets.update_snippet,
+            principal.user_id,
+            snippet_id,
+            req.title,
+            req.cmd,
+            req.scope,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Snippet not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await asyncio.to_thread(
+        log_security_event,
+        "terminal.snippets.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=CLIENT_IP_CTX.get(),
+        actor_user_agent=CLIENT_UA_CTX.get(),
+        details={"action": "update", "snippet_id": item["id"], "scope": item["scope"]},
+    )
+    return TerminalSnippetItem(**item)
+
+
+@router.delete("/terminal/snippets/{snippet_id}", dependencies=[ADMIN], response_model=TerminalSnippetDeleteResponse)
+async def delete_terminal_snippet(
+    snippet_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TerminalSnippetDeleteResponse:
+    """Deletes a saved command snippet for the signed-in administrator."""
+    _require_admin(principal)
+    try:
+        sid = terminal_snippets.validate_snippet_id(snippet_id)
+        deleted = await asyncio.to_thread(terminal_snippets.delete_snippet, principal.user_id, sid)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Snippet not found.")
+    await asyncio.to_thread(
+        log_security_event,
+        "terminal.snippets.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=CLIENT_IP_CTX.get(),
+        actor_user_agent=CLIENT_UA_CTX.get(),
+        details={"action": "delete", "snippet_id": sid},
+    )
+    return TerminalSnippetDeleteResponse(deleted=True, id=sid)

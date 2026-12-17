@@ -34,6 +34,7 @@ ALERT_EVENTS: dict[str, tuple] = {
     "confirm.system.restore": ("Settings restored from a backup", "warning"),
     "confirm.updates.revert": ("Kiboto reverted to a previous version", "warning"),
     "confirm.users.delete": ("User account deleted", "warning"),
+    "security.posture.degraded": ("Security posture score dropped", "warning"),
 }
 
 

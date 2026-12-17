@@ -30,6 +30,7 @@ import threading
 import time
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import backend.config as config
@@ -82,12 +83,22 @@ def _load_state() -> dict[str, Any]:
     raw = read_json(_state_file(), {})
     if not isinstance(raw, dict):
         raw = {}
+    try:
+        bandwidth = two_way_sync.validate_bandwidth_policy(raw.get("bandwidth"))
+    except ValueError:
+        bandwidth = two_way_sync.validate_bandwidth_policy(None)
     return {
         "paused_pairs": dict(raw.get("paused_pairs") or {}),
         "ignore_filters": dict(raw.get("ignore_filters") or {}),
         "directions": dict(raw.get("directions") or {}),
         "last_triggered": dict(raw.get("last_triggered") or {}),
+        "bandwidth": bandwidth,
     }
+
+
+def rclone_bwlimit_spec() -> str:
+    """Return the validated global rclone --bwlimit spec (empty string when unlimited)."""
+    return two_way_sync.format_bwlimit_spec(_load_state()["bandwidth"])
 
 
 def is_pair_paused(pair_id: str) -> bool:
@@ -401,12 +412,18 @@ def get_overview(principal: Any) -> dict[str, Any]:
             status = "idle"
         else:
             status = "pending_preview"
-        direction = str(dir_map.get(pid) or pair.get("direction") or "two-way")
+        direction = str(pair.get("direction") or dir_map.get(pid) or "two-way")
         if direction not in ("two-way", "push", "pull"):
             direction = "two-way"
+        conflict_policy = str(pair.get("conflict_policy") or "keep_both")
+        if conflict_policy not in two_way_sync.VALID_CONFLICT_POLICIES:
+            conflict_policy = "keep_both"
         every_hours = int(pair.get("every_hours") or 6)
-        raw_filters = filters_map.get(pid) or pair.get("ignore_filters") or []
+        max_delete = max(1, min(int(pair.get("max_delete") or 25), 100))
+        raw_filters = pair["ignore_filters"] if "ignore_filters" in pair else (filters_map.get(pid) or [])
         ignore_filters = [str(x) for x in raw_filters if isinstance(x, str) and x.strip()]
+        preview_data = pair.get("preview") if isinstance(pair.get("preview"), dict) else None
+        last_summary = pair.get("last_summary") if isinstance(pair.get("last_summary"), dict) else None
         cloud_pairs.append(
             {
                 "id": pid,
@@ -416,7 +433,9 @@ def get_overview(principal: Any) -> dict[str, Any]:
                 "local_path": local_path,
                 "remote_path": remote_spec,
                 "direction": direction,
+                "conflict_policy": conflict_policy,
                 "every_hours": every_hours,
+                "max_delete": max_delete,
                 "last_sync": pair.get("last_run"),
                 "ignore_filters": ignore_filters,
                 "status": status,
@@ -424,6 +443,8 @@ def get_overview(principal: Any) -> dict[str, Any]:
                 "paused": paused,
                 "running": running,
                 "last_result": last_result,
+                "preview": preview_data,
+                "last_summary": last_summary,
                 "can_run": cloud_manage and pair_state == "active" and not paused and not running,
             }
         )
@@ -459,12 +480,17 @@ def get_overview(principal: Any) -> dict[str, Any]:
     active_devices = sum(1 for d in syncthing["computers"] if d.get("state") == "syncing")
     active_count = active_cloud + active_devices
 
+    failed_count = sum(1 for p in cloud_pairs if p["status"] == "error")
+    all_paused = bool(cloud_pairs) and all(p["paused"] for p in cloud_pairs)
     can_resolve = is_admin or has_scope(scopes, "shares:manage") or has_scope(scopes, "shares:user_write")
     return {
         "active_count": active_count,
         "is_syncing": active_count > 0,
         "conflict_count": len(pending_conflicts),
         "resolved_count": resolved_count,
+        "failed_count": failed_count,
+        "all_paused": all_paused,
+        "bandwidth": state["bandwidth"],
         "spindown_safe": True,
         "cloud_pairs": cloud_pairs,
         "configured_remotes": configured_remotes,
@@ -578,9 +604,27 @@ def record_conflict(
     other_size: int = 0,
     other_mtime: float = 0.0,
     conflict_id: str | None = None,
+    dedupe: bool = False,
 ) -> dict[str, Any]:
-    """Atomically append a pending sync conflict to `DATA_DIR/sync_conflicts.json`."""
+    """Atomically append (or deduplicate) a pending sync conflict in `DATA_DIR/sync_conflicts.json`."""
     store = _load_conflicts_store()
+    if dedupe:
+        for existing in store["conflicts"]:
+            if str(existing.get("status") or "pending") != "pending":
+                continue
+            e_nas = str((existing.get("nas_version") or {}).get("path") or existing.get("path") or "")
+            e_other = str((existing.get("other_version") or {}).get("path") or "")
+            if str(existing.get("pair_id") or "") == pair_id and e_nas == nas_path and e_other == other_path:
+                existing["nas_version"] = {"path": nas_path, "size": nas_size, "mtime": nas_mtime, "label": "NAS"}
+                existing["other_version"] = {
+                    "path": other_path,
+                    "size": other_size,
+                    "mtime": other_mtime,
+                    "label": source_label,
+                }
+                existing["detected_at"] = time.time()
+                atomic_write_json(_conflicts_file(), store)
+                return _normalize_conflict(existing)
     cid = conflict_id or f"conf-{uuid.uuid4().hex[:12]}"
     if not _CONFLICT_ID_RE.match(cid):
         raise ValueError("Invalid conflict ID.")
@@ -747,3 +791,305 @@ def run_pair(pair_id: str, principal: Any) -> dict[str, Any]:
 
     threading.Thread(target=two_way_sync._safe_run, args=(pair_id,), daemon=True, name=f"SyncHub-{pair_id}").start()
     return {"status": "started", "pair_id": pair_id, "simulated": False}
+
+
+def preview_pair(pair_id: str, principal: Any) -> dict[str, Any]:
+    """Run an in-app dry-run preview for a cloud sync pair (requires cloud-write scopes)."""
+    if not can_manage_cloud(principal):
+        raise PermissionError("Previewing cloud sync pairs requires administrator or storage/backup write permission.")
+    _find_pair_or_404(pair_id)
+    if pair_id in two_way_sync._RUNNING:
+        raise SyncConflictError("This sync pair is currently running.")
+    summary = two_way_sync.preview(pair_id)
+    return {"pair_id": pair_id, **summary}
+
+
+def approve_pair(pair_id: str, principal: Any) -> dict[str, Any]:
+    """Approve a previewed cloud sync pair so it becomes active (requires cloud-write scopes)."""
+    if not can_manage_cloud(principal):
+        raise PermissionError("Approving cloud sync pairs requires administrator or storage/backup write permission.")
+    _find_pair_or_404(pair_id)
+    pair = two_way_sync.approve(pair_id)
+    return {"status": "ok", "pair_id": pair_id, "state": str(pair.get("state") or "active")}
+
+
+@json_locked(lambda *a, **k: _state_file())
+def delete_pair(pair_id: str, principal: Any) -> dict[str, Any]:
+    """Delete a cloud sync pair and clean its Sync Hub metadata atomically."""
+    if not can_manage_cloud(principal):
+        raise PermissionError("Deleting cloud sync pairs requires administrator or storage/backup write permission.")
+    if not _PAIR_ID_RE.match(pair_id or ""):
+        raise ValueError("Invalid sync pair ID.")
+    if pair_id in two_way_sync._RUNNING:
+        raise SyncConflictError("Cannot forget a sync pair while it is running.")
+    if not two_way_sync.delete_pair(pair_id):
+        raise KeyError("No such sync.")
+    state = _load_state()
+    for bucket in ("paused_pairs", "ignore_filters", "directions", "last_triggered"):
+        state[bucket].pop(pair_id, None)
+    atomic_write_json(_state_file(), state)
+    return {"status": "deleted", "pair_id": pair_id}
+
+
+@json_locked(lambda *a, **k: _state_file())
+def set_bandwidth(policy: dict[str, Any], principal: Any) -> dict[str, Any]:
+    """Persist global rclone bandwidth speed limit and quiet-hours schedule (0o600)."""
+    if not can_manage_cloud(principal):
+        raise PermissionError(
+            "Changing sync bandwidth limits requires administrator or storage/backup write permission."
+        )
+    clean = two_way_sync.validate_bandwidth_policy(policy)
+    state = _load_state()
+    state["bandwidth"] = clean
+    atomic_write_json(_state_file(), state)
+    return {
+        "status": "ok",
+        "bandwidth": clean,
+        "spec": two_way_sync.format_bwlimit_spec(clean),
+    }
+
+
+@json_locked(lambda *a, **k: _state_file())
+def set_all_pairs_paused(paused: bool, principal: Any) -> dict[str, Any]:
+    """Pause or resume all configured cloud sync pairs atomically."""
+    if not can_manage_cloud(principal):
+        raise PermissionError("Managing cloud sync pairs requires administrator or storage/backup write permission.")
+    state = _load_state()
+    pair_ids = [str(p.get("id") or "") for p in two_way_sync.list_pairs() if p.get("id")]
+    for pid in pair_ids:
+        state["paused_pairs"][pid] = bool(paused)
+    atomic_write_json(_state_file(), state)
+
+    try:
+        from backend.services import rclone_engine
+
+        eng = getattr(rclone_engine, "_rclone_engine", None)
+        if eng is not None:
+            for pid in pair_ids:
+                if eng.get_sync_job(pid) is not None:
+                    eng.pause_sync(pid, bool(paused))
+    except (ImportError, AttributeError, OSError, RuntimeError):
+        ignored("sync_hub.set_all_pairs_paused.rclone")
+
+    return {
+        "status": "ok",
+        "paused": bool(paused),
+        "count": len(pair_ids),
+        "pair_ids": pair_ids,
+    }
+
+
+def retry_failed_pairs(principal: Any) -> dict[str, Any]:
+    """Trigger an on-demand retry for all active, unpaused, non-running pairs in error state."""
+    if not can_manage_cloud(principal):
+        raise PermissionError("Retrying cloud sync pairs requires administrator or storage/backup write permission.")
+    state = _load_state()
+    paused_map = state["paused_pairs"]
+    started: list[str] = []
+    in_test = _in_test_mode()
+    for pair in sorted(two_way_sync.list_pairs(), key=lambda p: str(p.get("id") or "")):
+        pid = str(pair.get("id") or "")
+        if not pid:
+            continue
+        last_result = str(pair.get("last_result") or "")
+        if pair.get("state") != "active" or paused_map.get(pid) or pid in two_way_sync._RUNNING:
+            continue
+        if not last_result or last_result == "ok":
+            continue
+        _record_trigger(pid)
+        started.append(pid)
+        if not in_test:
+            threading.Thread(
+                target=two_way_sync._safe_run,
+                args=(pid,),
+                daemon=True,
+                name=f"SyncHub-{pid}",
+            ).start()
+    return {
+        "status": "ok",
+        "started": len(started),
+        "pair_ids": started,
+        "simulated": bool(in_test),
+    }
+
+
+def get_history(principal: Any, *, pair_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+    """Return bounded sync run history filtered by readable share paths (zero pool disk touches)."""
+    if pair_id is not None and pair_id != "":
+        if not _PAIR_ID_RE.match(pair_id):
+            raise ValueError("Invalid sync pair ID.")
+    safe_limit = max(1, min(int(limit or 50), two_way_sync.HISTORY_MAX))
+    can_read_path = path_access.indexed_path_checker(principal, write=False)
+    is_admin = _is_admin(principal)
+    filtered: list[dict[str, Any]] = []
+    for entry in two_way_sync.list_history():
+        if pair_id and str(entry.get("pair_id") or "") != pair_id:
+            continue
+        lp = str(entry.get("local_path") or "")
+        if lp:
+            if not can_read_path(lp):
+                continue
+        elif not is_admin:
+            continue
+        filtered.append(entry)
+    return {"runs": filtered[:safe_limit], "total": len(filtered)}
+
+
+def _check_remote_spec(remote: str) -> str:
+    raw = (remote or "").strip()
+    if not raw or raw.startswith("/"):
+        raise ValueError("Enter a cloud folder in remote:path format.")
+    from backend.services import rclone_engine
+
+    eng = getattr(rclone_engine, "_rclone_engine", None)
+    if eng is not None and getattr(eng, "config_file", None) == config.RCLONE_CONFIG_FILE:
+        spec = eng.checked_location(raw)
+    else:
+        proxy = SimpleNamespace(
+            config_file=config.RCLONE_CONFIG_FILE,
+            _REMOTE_SPEC_RE=rclone_engine.RcloneEngine._REMOTE_SPEC_RE,
+        )
+        spec = rclone_engine.RcloneEngine.checked_location(proxy, raw)  # type: ignore[arg-type]
+    if spec.startswith("/"):
+        raise ValueError("Enter a cloud folder in remote:path format.")
+    return spec
+
+
+def _probe_error_tail(res: Any) -> str:
+    text = ((getattr(res, "stderr", "") or "") + "\n" + (getattr(res, "stdout", "") or "")).strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return f"rclone exited with {getattr(res, 'returncode', 1)}"
+    err_lines = [line for line in lines if "ERROR" in line or "Failed" in line or "not found" in line.lower()]
+    return (err_lines[-1] if err_lines else lines[-1])[:300]
+
+
+def test_remote(remote: str, principal: Any, run: Any = None) -> dict[str, Any]:
+    """Verify a configured cloud remote and target folder with zero local storage disk access."""
+    if not can_manage_cloud(principal):
+        raise PermissionError("Testing cloud remotes requires administrator or storage/backup write permission.")
+    spec = _check_remote_spec(remote)
+    remote_name, subpath = spec.split(":", 1)
+    subpath = subpath.strip("/")
+
+    if _in_test_mode() and run is None and not getattr(two_way_sync.run_rclone_probe, "_sync_hub_mock", False):
+        return {
+            "ok": True,
+            "remote_reachable": True,
+            "folder_exists": True,
+            "will_create": False,
+            "sample_dirs": ["Documents", "Photos"],
+            "error": "",
+        }
+
+    base_args = [
+        "lsf",
+        "--max-depth",
+        "1",
+        "--contimeout",
+        "6s",
+        "--timeout",
+        "10s",
+        "--retries",
+        "1",
+        "--config",
+        config.RCLONE_CONFIG_FILE,
+    ]
+    probe_kwargs = {"run": run} if run is not None else {}
+    try:
+        res = two_way_sync.run_rclone_probe([*base_args, "--", spec], timeout=12, **probe_kwargs)
+    except OSError as exc:
+        return {
+            "ok": False,
+            "remote_reachable": False,
+            "folder_exists": False,
+            "will_create": False,
+            "sample_dirs": [],
+            "error": str(exc)[:300],
+        }
+    if getattr(res, "returncode", 1) == 0:
+        dirs = [line.rstrip("/") for line in (getattr(res, "stdout", "") or "").splitlines() if line.endswith("/")][:12]
+        return {
+            "ok": True,
+            "remote_reachable": True,
+            "folder_exists": True,
+            "will_create": False,
+            "sample_dirs": dirs,
+            "error": "",
+        }
+
+    err = _probe_error_tail(res)
+    missing_hints = ("not found", "doesn't exist", "does not exist", "directory not found", "no such")
+    if subpath and any(h in err.lower() for h in missing_hints):
+        try:
+            root_res = two_way_sync.run_rclone_probe(
+                [*base_args, "--dirs-only", "--", f"{remote_name}:"], timeout=12, **probe_kwargs
+            )
+        except OSError as exc:
+            return {
+                "ok": False,
+                "remote_reachable": False,
+                "folder_exists": False,
+                "will_create": False,
+                "sample_dirs": [],
+                "error": str(exc)[:300],
+            }
+        if getattr(root_res, "returncode", 1) == 0:
+            root_dirs = [
+                line.rstrip("/") for line in (getattr(root_res, "stdout", "") or "").splitlines() if line.strip()
+            ][:12]
+            return {
+                "ok": True,
+                "remote_reachable": True,
+                "folder_exists": False,
+                "will_create": True,
+                "sample_dirs": root_dirs,
+                "error": "",
+            }
+        return {
+            "ok": False,
+            "remote_reachable": False,
+            "folder_exists": False,
+            "will_create": False,
+            "sample_dirs": [],
+            "error": _probe_error_tail(root_res),
+        }
+
+    return {
+        "ok": False,
+        "remote_reachable": False,
+        "folder_exists": False,
+        "will_create": False,
+        "sample_dirs": [],
+        "error": err,
+    }
+
+
+def _record_pair_conflict(
+    pair: dict[str, Any],
+    nas_path: str,
+    other_path: str,
+    *,
+    nas_size: int = 0,
+    nas_mtime: float = 0.0,
+    other_size: int = 0,
+    other_mtime: float = 0.0,
+) -> dict[str, Any]:
+    sections = remote_guard.conf_sections(config.RCLONE_CONFIG_FILE)
+    _rtype, provider_label = _provider_for_remote(str(pair.get("remote") or ""), sections)
+    return record_conflict(
+        str(pair.get("id") or ""),
+        str(pair.get("name") or pair.get("id") or ""),
+        nas_path,
+        other_path,
+        source="cloud",
+        source_label=provider_label,
+        nas_size=nas_size,
+        nas_mtime=nas_mtime,
+        other_size=other_size,
+        other_mtime=other_mtime,
+        dedupe=True,
+    )
+
+
+two_way_sync.register_conflict_recorder(_record_pair_conflict)

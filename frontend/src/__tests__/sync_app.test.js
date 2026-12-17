@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
+const apiDelete = vi.fn();
 const showToast = vi.fn();
 const showDangerConfirm = vi.fn((_title, _msg, onConfirm) => onConfirm?.());
 const copyText = vi.fn(() => Promise.resolve(true));
@@ -26,7 +27,7 @@ let mockUser = {
 };
 
 vi.mock('../api.js', () => ({
-  api: { get: apiGet, post: apiPost, put: apiPut },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
 }));
 vi.mock('../toast.js', () => ({ showToast, showDangerConfirm }));
 vi.mock('../utils.js', async (importOriginal) => {
@@ -514,8 +515,8 @@ describe('sync-app', () => {
     expect(sheet).toBeTruthy();
     expect(sheet.querySelectorAll('.kb-field').length).toBeGreaterThanOrEqual(4);
 
-    // No unbacked direction buttons; renders plain-English two-way assurance note
-    expect(sheet.querySelector('[data-sy-dir]')).toBeNull();
+    // Honest direction chips with plain-English two-way assurance note
+    expect(sheet.querySelectorAll('[data-sy-direction]')).toHaveLength(3);
     expect(sheet.querySelector('.sy-sheet-info')?.textContent).toContain('Two-way sync');
 
     // Accessibility check while side sheet is open
@@ -541,7 +542,11 @@ describe('sync-app', () => {
         name: 'Work Docs',
         local: '/mnt/user/work',
         remote: 'onedrive:Work',
+        direction: 'two-way',
+        conflict_policy: 'keep_both',
         every_hours: 4,
+        max_delete: 25,
+        ignore_filters: [],
       });
     });
     expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(true);
@@ -579,5 +584,293 @@ describe('sync-app', () => {
     } finally {
       document.body.classList.remove('theme-light', 'mobile-mode', 'phone-shell');
     }
+  });
+
+  it('supports dry-run preview, approve & enable, forget pair, ignore presets, direction/conflict policy, and test connection', async () => {
+    const richOverview = {
+      ...SAMPLE_OVERVIEW,
+      failed_count: 1,
+      all_paused: false,
+      bandwidth: { limit_mb_s: 0, quiet_enabled: false, quiet_start: '08:00', quiet_end: '22:00' },
+      cloud_pairs: [
+        {
+          ...SAMPLE_OVERVIEW.cloud_pairs[0],
+          state: 'previewed',
+          status: 'pending_preview',
+          can_run: false,
+          max_delete: 20,
+          conflict_policy: 'keep_both',
+          ignore_filters: ['*.tmp', '.DS_Store', 'Thumbs.db', '*.part', 'dist/**', '.git/**'],
+          preview: {
+            ok: true,
+            to_remote: 2,
+            to_local: 1,
+            delete_remote: 1,
+            delete_local: 0,
+            conflicts: 1,
+            too_many_deletes: true,
+            first_run: true,
+            at: 1700000100,
+            files: { to_remote: ['a.txt', 'b.txt'], conflicts: ['c.txt'] },
+          },
+        },
+      ],
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/sync-hub/history')) {
+        return Promise.resolve({
+          total: 1,
+          runs: [
+            {
+              id: 'run-1',
+              pair_id: 'docs-drive',
+              pair_name: 'Documents',
+              kind: 'run',
+              status: 'error',
+              started_at: 1700000000,
+              finished_at: 1700000010,
+              to_remote: 2,
+              to_local: 0,
+              delete_remote: 0,
+              delete_local: 0,
+              conflicts: 0,
+              bytes_transferred: 4096,
+              error: 'rate limit reached',
+              files: { to_remote: ['notes.md'] },
+            },
+          ],
+        });
+      }
+      return Promise.resolve(richOverview);
+    });
+    apiPost.mockResolvedValue({
+      ok: true,
+      remote_reachable: true,
+      folder_exists: false,
+      will_create: true,
+      sample_dirs: ['Archive', 'Work'],
+      error: '',
+    });
+    apiPut.mockResolvedValue({ status: 'ok' });
+    apiDelete.mockResolvedValue({ status: 'deleted', pair_id: 'docs-drive' });
+
+    await openSyncApp({ tab: 'cloud' });
+    const win = document.getElementById(WIN_ID);
+
+    // Filter chips truncate >4 with +2 more
+    expect(win.querySelectorAll('.sy-filter-chip')).toHaveLength(4);
+    expect(win.querySelector('.sy-filter-more')?.textContent).toContain('+2');
+
+    // Trigger Preview -> expands inline preview panel with counts, sample files, and too_many_deletes warning
+    win.querySelector('[data-sy-preview="docs-drive"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/pairs/docs-drive/preview', {});
+    });
+    await vi.waitFor(() => {
+      const box = win.querySelector('[data-sy-preview-box="docs-drive"]');
+      expect(box).toBeTruthy();
+      expect(box.textContent).toContain('Safety stop');
+      expect(box.textContent).toContain('a.txt');
+    });
+
+    // Approve & enable
+    win.querySelector('[data-sy-approve="docs-drive"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/pairs/docs-drive/approve', {});
+    });
+
+    // Recent runs history table & expandable details row
+    await vi.waitFor(() => {
+      expect(win.querySelector('#sy-history-section table.kb-datatable')).toBeTruthy();
+    });
+    win.querySelector('[data-sy-run-detail="run-1"]')?.click();
+    expect(win.querySelector('.sy-hist-detail')?.textContent).toContain('rate limit reached');
+
+    // Retry failed header button
+    win.querySelector('[data-sy-act="retry-failed"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/pairs/retry-failed', {});
+    });
+
+    // Edit sheet: test connection + sample_dirs chip, direction toggle hides conflict policy, ignore preset toggles, Forget calls DELETE
+    win.querySelector('[data-sy-edit-pair="docs-drive"]')?.click();
+    expect(win.querySelector('#sy-f-conflict')).toBeTruthy();
+    win.querySelector('[data-sy-direction="push"]')?.click();
+    expect(win.querySelector('#sy-f-conflict')).toBeNull();
+    expect(win.querySelector('.sy-sheet-info')?.textContent).toContain('Push to cloud');
+
+    win.querySelector('[data-sy-ignore-preset="dev"]')?.click();
+    expect(win.querySelector('#sy-f-ignores')?.value).toContain('node_modules/**');
+
+    win.querySelector('[data-sy-act="test-remote"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/pairs/test-remote', { remote: 'gdrive:Docs' });
+      expect(win.querySelector('[data-sy-pick-dir="Archive"]')).toBeTruthy();
+    });
+    win.querySelector('[data-sy-pick-dir="Archive"]')?.click();
+    expect(win.querySelector('#sy-f-remote')?.value).toBe('gdrive:Archive');
+
+    // Forget pair guarded by showDangerConfirm -> DELETE /api/sync-hub/pairs/docs-drive
+    const forgetBtn = win.querySelector('[data-sy-act="forget-pair"]');
+    expect(forgetBtn?.classList.contains('is-danger')).toBe(true);
+    expect(forgetBtn?.innerHTML).toContain('#i-trash');
+    forgetBtn?.click();
+    await vi.waitFor(() => {
+      expect(showDangerConfirm).toHaveBeenCalled();
+      expect(apiDelete).toHaveBeenCalledWith('/api/sync-hub/pairs/docs-drive');
+    });
+  });
+
+  it('supports Pause All, Speed Limit & Quiet Hours sheet, and Syncthing Pair/Unpair Device with 0 axe violations', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/desktop-sync') {
+        return Promise.resolve({
+          installed: true,
+          running: true,
+          connected: true,
+          device_id: 'NAS-ID-1234567',
+          folders: [{ path: '/mnt/storage/Work', label: 'Work', state: 'up_to_date' }],
+          computers: [],
+        });
+      }
+      return Promise.resolve({
+        ...SAMPLE_OVERVIEW,
+        all_paused: false,
+        failed_count: 0,
+        bandwidth: { limit_mb_s: 5, quiet_enabled: true, quiet_start: '08:00', quiet_end: '22:00' },
+      });
+    });
+    apiPut.mockResolvedValue({ status: 'ok' });
+    apiPost.mockResolvedValue({ status: 'ok' });
+    apiDelete.mockResolvedValue({ status: 'ok' });
+
+    await openSyncApp({ tab: 'overview' });
+    const win = document.getElementById(WIN_ID);
+
+    // Pause all toggle
+    win.querySelector('[data-sy-act="toggle-pause-all"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiPut).toHaveBeenCalledWith('/api/sync-hub/pairs/pause-all', { paused: true });
+    });
+
+    // Speed limit sheet -> axe-core + submit PUT /api/sync-hub/settings/bandwidth
+    win.querySelector('[data-sy-act="open-bw-sheet"]')?.click();
+    expect(win.querySelector('#sy-bw-form')).toBeTruthy();
+    expect((await axe.run(win)).violations).toEqual([]);
+    win.querySelector('[data-sy-bw-preset="10"]')?.click();
+    win.querySelector('#sy-bw-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      expect(apiPut).toHaveBeenCalledWith('/api/sync-hub/settings/bandwidth', {
+        limit_mb_s: 10,
+        quiet_enabled: true,
+        quiet_start: '08:00',
+        quiet_end: '22:00',
+      });
+    });
+
+    // Devices tab: + Pair device sheet (GET /api/desktop-sync -> POST /api/desktop-sync/computers) + Unpair
+    win.querySelector('#sy-tab-devices')?.click();
+    win.querySelector('[data-sy-act="open-pair-device-sheet"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiGet).toHaveBeenCalledWith('/api/desktop-sync');
+      expect(win.querySelector('#sy-dev-id')).toBeTruthy();
+    });
+    expect((await axe.run(win)).violations).toEqual([]);
+
+    const validId = 'ABCDEFG-HIJKLMN-OPQRSTU-VWXYZ23-4567234-5672345-6723456-7234567';
+    win.querySelector('#sy-dev-id').value = validId;
+    win.querySelector('#sy-dev-name').value = 'Office Mac';
+    win.querySelector('#sy-device-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith('/api/desktop-sync/computers', {
+        device_id: validId,
+        name: 'Office Mac',
+        folders: ['/mnt/storage/Work'],
+      });
+    });
+
+    // Unpair computer guarded by showDangerConfirm -> DELETE /api/desktop-sync/computers/DEV-1
+    win.querySelector('[data-sy-unpair-device="DEV-1"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiDelete).toHaveBeenCalledWith('/api/desktop-sync/computers/DEV-1');
+    });
+  });
+
+  it('handles bidirectional preset sync, sibling sample_dirs selection, quiet hours validation, and Escape with confirm modal', async () => {
+    apiGet.mockResolvedValue({
+      ...SAMPLE_OVERVIEW,
+      all_paused: false,
+      failed_count: 0,
+      bandwidth: { limit_mb_s: 5, quiet_enabled: true, quiet_start: '08:00', quiet_end: '22:00' },
+    });
+    apiPut.mockResolvedValue({ status: 'ok' });
+    apiPost.mockResolvedValue({
+      ok: true,
+      remote_reachable: true,
+      folder_exists: true,
+      will_create: false,
+      sample_dirs: ['Documents', 'Photos'],
+      error: '',
+    });
+
+    await openSyncApp({ tab: 'cloud' });
+    const win = document.getElementById(WIN_ID);
+
+    // 1. Open Edit sheet -> test connection on gdrive:Shared -> click Documents then Photos -> must NOT nest
+    win.querySelector('[data-sy-edit-pair="docs-drive"]')?.click();
+    const remoteInput = win.querySelector('#sy-f-remote');
+    remoteInput.value = 'gdrive:Shared';
+    win.querySelector('[data-sy-act="test-remote"]')?.click();
+    await vi.waitFor(() => {
+      expect(win.querySelector('[data-sy-pick-dir="Documents"]')).toBeTruthy();
+    });
+    win.querySelector('[data-sy-pick-dir="Documents"]')?.click();
+    expect(win.querySelector('#sy-f-remote')?.value).toBe('gdrive:Shared/Documents');
+    win.querySelector('[data-sy-pick-dir="Photos"]')?.click();
+    expect(win.querySelector('#sy-f-remote')?.value).toBe('gdrive:Shared/Photos');
+
+    // Typing into #sy-f-remote clears stale test result in place
+    const remEl = win.querySelector('#sy-f-remote');
+    remEl.value = 'gdrive:Other';
+    remEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('.sy-test-result')).toBeNull();
+
+    // 2. Bidirectional #sy-f-ignores textarea <-> preset chip aria-pressed sync without losing focus
+    const igEl = win.querySelector('#sy-f-ignores');
+    igEl.focus();
+    igEl.value = '.DS_Store\nThumbs.db\ndesktop.ini\n._*';
+    igEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('[data-sy-ignore-preset="os"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(igEl);
+
+    // 3. Escape must NOT close Edit Pair sheet while #confirm-toast-modal is visible
+    const fakeModal = document.createElement('div');
+    fakeModal.id = 'confirm-toast-modal';
+    document.body.appendChild(fakeModal);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(false);
+
+      // Once confirm modal hides, Escape closes the Edit Pair sheet cleanly
+      fakeModal.style.display = 'none';
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(true);
+    } finally {
+      fakeModal.remove();
+    }
+
+    // 4. Bandwidth sheet: bidirectional input sync + Quiet Hours start === end client-side rejection
+    win.querySelector('[data-sy-act="open-bw-sheet"]')?.click();
+    const limitEl = win.querySelector('#sy-bw-limit');
+    limitEl.value = '25';
+    limitEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('[data-sy-bw-preset="25"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    win.querySelector('#sy-bw-start').value = '09:00';
+    win.querySelector('#sy-bw-end').value = '09:00';
+    apiPut.mockClear();
+    win.querySelector('#sy-bw-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(apiPut).not.toHaveBeenCalled();
+    expect(win.querySelector('.sy-sheet [role="alert"]')?.textContent).toContain('different');
   });
 });

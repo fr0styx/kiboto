@@ -177,6 +177,40 @@ describe('monitor-app', () => {
       if (url === '/api/storage/nfs/sessions') {
         return { supported: true, clients: [], v3_mounts: [] };
       }
+      if (url === '/api/monitor/network') {
+        return {
+          iface: 'combined',
+          link_speed_mbps: 10000,
+          rx_rate: 1200000,
+          tx_rate: 400000,
+          interfaces: [
+            {
+              name: 'eth0',
+              rx: '1.2 MB/s',
+              tx: '400 KB/s',
+              rx_bytes: 500000000,
+              tx_bytes: 120000000,
+              rx_rate: 1200000,
+              tx_rate: 400000,
+              is_physical: true,
+              is_bond: false,
+              is_bridge: false,
+              operstate: 'up',
+              link_speed_mbps: 10000,
+            },
+          ],
+          sockets: {
+            available: true,
+            sockets_used: 48,
+            tcp_total: 32,
+            udp_total: 16,
+            tcp_orphan: 0,
+            states: { established: 20, listen: 8, time_wait: 3, close_wait: 1, syn_recv: 0 },
+            status: 'ok',
+            hint: '',
+          },
+        };
+      }
       return {};
     });
     vi.mocked(api.post).mockResolvedValue({ ok: true });
@@ -316,5 +350,453 @@ describe('monitor-app', () => {
     maxBtn.click();
     expect(win.dataset.snapped || '').toBe('');
     KibotoEventBus.emit('session:user', null);
+  });
+
+  it('renders CPU breakdown, per-core details, memory composition bar, swap row, and Cooling & Hardware panel with SSE persistence', async () => {
+    const richSummary = {
+      ...MOCK_SUMMARY,
+      cpu_breakdown: {
+        available: true,
+        user_pct: 24.5,
+        system_pct: 6.2,
+        iowait_pct: 12.4,
+        steal_pct: 0.0,
+        idle_pct: 56.9,
+        per_core: [
+          { core: 0, util_pct: 48.0, user_pct: 35.0, system_pct: 8.0, iowait_pct: 5.0 },
+          { core: 1, util_pct: 22.0, user_pct: 18.0, system_pct: 4.0, iowait_pct: 0.0 },
+        ],
+      },
+      pressure: {
+        ...MOCK_SUMMARY.pressure,
+        memory: {
+          total_bytes: 32 * 1024 ** 3,
+          used_bytes: 18 * 1024 ** 3,
+          cached_bytes: 4 * 1024 ** 3,
+          buffers_bytes: 512 * 1024 ** 2,
+          swap_total_bytes: 4 * 1024 ** 3,
+          swap_used_bytes: 256 * 1024 ** 2,
+        },
+      },
+      stats: {
+        ...MOCK_SUMMARY.stats,
+        gpu: { present: true, model: 'Intel Arc', util_pct: 34, cur_freq_mhz: 1100, inference_active: true },
+        npu: { present: true, model: 'Intel AI Boost', util_pct: null, cur_freq_mhz: 800, inference_active: true },
+        fans: [0, 0],
+        fan_control: { driver_mode: 'hwmon', profile: 'Quiet', zone1_zero_rpm: true },
+        ups: {
+          available: true,
+          model: 'Test UPS',
+          on_battery: true,
+          power_watts: 65,
+          battery_charge_pct: 88,
+          time_left_min: 42,
+        },
+      },
+    };
+    const origImpl = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.startsWith('/api/monitor/summary')) return richSummary;
+      return origImpl ? origImpl(url) : {};
+    });
+
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    await mod.openMonitorApp({ tab: 'overview' });
+    const win = document.getElementById(mod.WIN_ID);
+
+    // CPU breakdown + high iowait warning + collapsible per-core bars
+    expect(win.querySelector('.mon-cpu-bd')?.textContent).toContain('24.5%');
+    expect(win.querySelector('.mon-bd-warn')?.textContent).toContain('12.4%');
+    const coresDet = win.querySelector('details.mon-cores-details');
+    expect(coresDet).toBeTruthy();
+    coresDet.open = true;
+    coresDet.dispatchEvent(new Event('toggle'));
+    expect(win.querySelectorAll('.mon-core-cell').length).toBe(2);
+
+    // Segmented memory bar + ZFS ARC legend + Swap row
+    expect(win.querySelector('svg.mon-stackbar')).toBeTruthy();
+    expect(win.querySelector('.mon-mem-legend')?.textContent).toContain('ZFS ARC');
+    expect(win.querySelector('.mon-swap-row')?.textContent).toContain('Swap');
+
+    // Cooling & Hardware rail card: GPU, NPU (never fake 0% when util_pct=null), Zero RPM fans, UPS on battery
+    const hw = win.querySelector('.mon-hw-panel');
+    expect(hw).toBeTruthy();
+    expect(hw.textContent).toContain('Intel Arc');
+    expect(hw.textContent).toContain('AI active');
+    expect(hw.textContent).toContain('Intel AI Boost');
+    expect(hw.textContent).toContain('Ready');
+    expect(hw.textContent).toContain('Zero RPM');
+    expect(hw.textContent).toContain('On battery');
+    expect(hw.textContent).toContain('65 W');
+
+    // Fan control deep link invokes window.openDrawer('tab-fans')
+    const drawerSpy = vi.fn();
+    window.openDrawer = drawerSpy;
+    hw.querySelector('[data-mon-open="fans"]').click();
+    expect(drawerSpy).toHaveBeenCalledWith('tab-fans');
+    delete window.openDrawer;
+
+    // SSE tick preserves open per-core <details>
+    KibotoEventBus.emit('stats:updated', { cpu: { util: 29.0, temp: 47 } });
+    await vi.waitFor(() => expect(win.textContent).toContain('29.0%'));
+    expect(win.querySelector('details.mon-cores-details')?.open).toBe(true);
+    expect(win.querySelector('#monitor-app-body').querySelectorAll('[style]').length).toBe(0);
+    expect((await axe.run(win)).violations).toEqual([]);
+  });
+
+  it('supports Pause/Resume live stream, 6h history window, keyboard chart scrubbing, CPU temp & fan charts, and CSV/JSON export', async () => {
+    const historyWithFans = [
+      {
+        ts: 1700000000,
+        cpu_util: 15,
+        cpu_temp: 44,
+        mem_pct: 45,
+        net_rx: 500000,
+        net_tx: 200000,
+        disk_read: 1000000,
+        disk_write: 300000,
+        disks: [
+          { name: 'nvme0n1', temp: 35, standby: false },
+          { name: 'sda', temp: null, standby: true },
+        ],
+        fans: [1100, 950],
+      },
+      {
+        ts: 1700000060,
+        cpu_util: 22,
+        cpu_temp: 48,
+        mem_pct: 49,
+        net_rx: 900000,
+        net_tx: 350000,
+        disk_read: 1200000,
+        disk_write: 500000,
+        disks: [
+          { name: 'nvme0n1', temp: 37, standby: false },
+          { name: 'sda', temp: null, standby: true },
+        ],
+        fans: [1250, 1020],
+      },
+    ];
+    const origImpl = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.startsWith('/api/history')) return historyWithFans;
+      return origImpl ? origImpl(url) : {};
+    });
+
+    const createObjSpy = vi.fn(() => 'blob:mock');
+    const revokeObjSpy = vi.fn();
+    URL.createObjectURL = createObjSpy;
+    URL.revokeObjectURL = revokeObjSpy;
+
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    await mod.openMonitorApp({ tab: 'overview' });
+    const win = document.getElementById(mod.WIN_ID);
+
+    // Pause buffers SSE updates; Resume applies buffered stats & preserves button focus
+    const pauseBtn = win.querySelector('[data-mon-action="toggle-pause"]');
+    expect(pauseBtn.getAttribute('aria-pressed')).toBe('false');
+    pauseBtn.focus();
+    pauseBtn.click();
+    const pausedBtn = win.querySelector('[data-mon-action="toggle-pause"]');
+    expect(pausedBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(pausedBtn);
+    expect(win.querySelector('#mon-meta-line').textContent).toContain('Paused');
+    KibotoEventBus.emit('stats:updated', { cpu: { util: 77.7, temp: 52 } });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(win.textContent).not.toContain('77.7%');
+    pausedBtn.click();
+    expect(win.querySelector('[data-mon-action="toggle-pause"]').getAttribute('aria-pressed')).toBe('false');
+    expect(win.textContent).toContain('77.7%');
+
+    // JSON export on Overview
+    win.querySelector('[data-mon-action="export-snapshot"]').click();
+    expect(createObjSpy).toHaveBeenCalledTimes(1);
+
+    // Switch to History, verify 6h button, CPU Temp chart, Fan Speeds chart, keyboard scrubbing, and CSV export
+    win.querySelector('[data-mon-tab="history"]').click();
+    await vi.waitFor(() => expect(win.querySelector('[data-mon-range="6h"]')).toBeTruthy());
+    win.querySelector('[data-mon-range="6h"]').click();
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/history?range=6h'));
+    expect(win.textContent).toContain('CPU Temperature');
+    expect(win.textContent).toContain('Fan Speeds (RPM)');
+
+    // Keyboard scrubbing on drive temps chart shows "Asleep" for sleeping drive
+    const driveChart = win.querySelector('.mon-chart-wrap[data-mon-chart="drive-temps"]');
+    expect(driveChart).toBeTruthy();
+    driveChart.focus();
+    driveChart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(driveChart.querySelector('.mon-chart-cursor').hasAttribute('hidden')).toBe(false);
+    expect(driveChart.querySelector('.mon-chart-readout').textContent).toContain('Asleep');
+    driveChart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(driveChart.querySelector('.mon-chart-cursor').hasAttribute('hidden')).toBe(true);
+
+    // CSV export on History
+    win.querySelector('[data-mon-action="export-snapshot"]').click();
+    expect(createObjSpy).toHaveBeenCalledTimes(2);
+    expect((await axe.run(win)).violations).toEqual([]);
+  });
+
+  it('correlates processes with containers, preserves open process inspector & search across SSE ticks, sorts/filters apps, and shows Network & Socket Health to non-connection users', async () => {
+    const richProcs = {
+      available: true,
+      total_processes: 2,
+      processes: [
+        {
+          pid: 401,
+          ppid: 1,
+          name: 'ffmpeg',
+          command: 'ffmpeg -i movie.mkv',
+          state: 'R',
+          rss_bytes: 256 * 1024 ** 2,
+          vm_swap_bytes: 8 * 1024 ** 2,
+          cpu_seconds: 84.2,
+          cpu_percent: 42.5,
+          threads: 6,
+          container_id: 'aabbccddeeff',
+        },
+        {
+          pid: 402,
+          ppid: 1,
+          name: 'coldproc',
+          command: 'coldproc',
+          state: 'S',
+          rss_bytes: 16 * 1024 ** 2,
+          vm_swap_bytes: 0,
+          cpu_seconds: 1.0,
+          cpu_percent: null,
+          threads: 1,
+          container_id: null,
+        },
+      ],
+    };
+    const richAppsSummary = {
+      ...MOCK_SUMMARY,
+      stats: {
+        ...MOCK_SUMMARY.stats,
+        docker: [
+          {
+            id: 'aabbccddeeff',
+            name: 'jellyfin',
+            state: 'running',
+            condition: 'running',
+            image: 'jellyfin/jellyfin:latest',
+            stack: 'media',
+            cpu_pct: 38.4,
+            cpu_hist: [10, 22, 38.4],
+            mem_used: 512 * 1024 ** 2,
+            mem_limit: 2 * 1024 ** 3,
+            net_rx: 4096000,
+            net_tx: 1024000,
+            hardware_badges: ['GPU'],
+          },
+          {
+            id: '112233445566',
+            name: 'broken-svc',
+            state: 'exited',
+            condition: 'crashed',
+            image: 'example/svc:1',
+            cpu_pct: 0,
+            mem_used: 0,
+            mem_limit: 0,
+            net_rx: 0,
+            net_tx: 0,
+          },
+        ],
+      },
+    };
+    const origImpl = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.startsWith('/api/monitor/summary')) return richAppsSummary;
+      if (url.startsWith('/api/system/machine/processes')) return richProcs;
+      return origImpl ? origImpl(url) : {};
+    });
+
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    await mod.openMonitorApp({ tab: 'processes' });
+    const win = document.getElementById(mod.WIN_ID);
+
+    await vi.waitFor(() => expect(win.textContent).toContain('42.5%'));
+    expect(win.textContent).toContain('Crashed');
+    expect(win.textContent).toContain('GPU');
+
+    // Expand process details and verify open state survives SSE update while search stays focused
+    const procDet = win.querySelector('details.mon-proc-details[data-pid="401"]');
+    expect(procDet).toBeTruthy();
+    procDet.open = true;
+    procDet.dispatchEvent(new Event('toggle'));
+
+    const search = win.querySelector('#mon-proc-search');
+    search.focus();
+    KibotoEventBus.emit('stats:updated', {
+      docker: [{ ...richAppsSummary.stats.docker[0], cpu_pct: 51.2 }, richAppsSummary.stats.docker[1]],
+    });
+    await vi.waitFor(() => expect(win.textContent).toContain('51.2%'));
+    expect(win.querySelector('details.mon-proc-details[data-pid="401"]')?.open).toBe(true);
+    expect(document.activeElement?.id).toBe('mon-proc-search');
+
+    // Toggle Running only filters out crashed/stopped app; sort toggle switches sort mode
+    win.querySelector('[data-mon-action="toggle-apps-running"]').click();
+    expect(win.textContent).not.toContain('broken-svc');
+    win.querySelector('[data-mon-app-sort="memory"]').click();
+    expect(win.querySelector('[data-mon-app-sort="memory"]').getAttribute('aria-pressed')).toBe('true');
+    expect((await axe.run(win)).violations).toEqual([]);
+
+    // Now test Connections tab for a Companion / non-connection user: still gets Network Interfaces & Socket Health!
+    mod.closeMonitorApp();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.startsWith('/api/monitor/summary')) {
+        return {
+          ...MOCK_SUMMARY,
+          edition: 'beside',
+          is_observer_mode: true,
+          capabilities: {
+            is_admin: false,
+            can_view_apps: false,
+            can_view_connections: false,
+            can_disconnect_smb: false,
+          },
+        };
+      }
+      if (url === '/api/monitor/network') {
+        return {
+          interfaces: [
+            {
+              name: 'eth0',
+              rx: '50 KB/s',
+              tx: '10 KB/s',
+              rx_bytes: 1000,
+              tx_bytes: 500,
+              is_physical: true,
+              operstate: 'up',
+              link_speed_mbps: 2500,
+            },
+          ],
+          sockets: {
+            available: true,
+            sockets_used: 210,
+            tcp_total: 200,
+            udp_total: 10,
+            states: { established: 20, listen: 5, time_wait: 10, close_wait: 140, syn_recv: 0 },
+            status: 'attention',
+            hint: 'Elevated CLOSE_WAIT sockets detected.',
+          },
+        };
+      }
+      return {};
+    });
+    await mod.openMonitorApp({ tab: 'connections' });
+    const win2 = document.getElementById(mod.WIN_ID);
+    await vi.waitFor(() => expect(win2.textContent).toContain('2.5G'));
+    expect(win2.textContent).toContain('TCP / UDP Socket Health');
+    expect(win2.textContent).toContain('High wait');
+    expect(win2.textContent).toContain('Elevated CLOSE_WAIT');
+    expect((await axe.run(win2)).violations).toEqual([]);
+  });
+
+  it('neutralizes CSV formulas, handles bad timestamps, preserves mid-string search caret, distinguishes missing CPU temp from Asleep, and maps stopped state accurately', async () => {
+    const historyEdge = [
+      {
+        ts: 1700000000,
+        cpu_util: 10,
+        cpu_temp: 0,
+        mem_pct: 40,
+        net_rx: 0,
+        net_tx: 0,
+        disk_read: 0,
+        disk_write: 0,
+        disks: [{ name: '=CMD|calc', temp: 35, standby: false }],
+      },
+      {
+        ts: '=1+1',
+        cpu_util: '+CMD()',
+        cpu_temp: 45,
+        mem_pct: 41,
+        net_rx: 0,
+        net_tx: 0,
+        disk_read: 0,
+        disk_write: 0,
+        disks: [],
+      },
+      {
+        ts: 9e18,
+        cpu_util: 20,
+        cpu_temp: 50,
+        mem_pct: 42,
+        net_rx: 0,
+        net_tx: 0,
+        disk_read: 0,
+        disk_write: 0,
+        disks: [{ name: '=CMD|calc', temp: null, standby: true }],
+      },
+    ];
+    const procsEdge = {
+      available: true,
+      total_processes: 1,
+      processes: [
+        {
+          pid: 501,
+          ppid: 1,
+          name: 'alpha-worker',
+          command: 'alpha-worker',
+          state: 'stopped',
+          rss_bytes: 1024 * 1024,
+          vm_swap_bytes: 0,
+          cpu_seconds: 1.0,
+          cpu_percent: 0.0,
+          threads: 1,
+          container_id: 'deadbeef1234',
+        },
+      ],
+    };
+    const origImpl = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.startsWith('/api/history')) return historyEdge;
+      if (url.startsWith('/api/system/machine/processes')) return procsEdge;
+      return origImpl ? origImpl(url) : {};
+    });
+
+    const blobs = [];
+    URL.createObjectURL = vi.fn((blob) => {
+      blobs.push(blob);
+      return 'blob:test';
+    });
+    URL.revokeObjectURL = vi.fn();
+
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    await mod.openMonitorApp({ tab: 'history' });
+    const win = document.getElementById(mod.WIN_ID);
+    await vi.waitFor(() => expect(win.querySelector('.mon-chart-wrap[data-mon-chart="cpu-temp"]')).toBeTruthy());
+
+    // Scrub missing cpu_temp sample (index 0): shows "—" and NOT "Asleep"
+    const cpuTempChart = win.querySelector('.mon-chart-wrap[data-mon-chart="cpu-temp"]');
+    cpuTempChart.focus();
+    cpuTempChart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    const readout = cpuTempChart.querySelector('.mon-chart-readout').textContent;
+    expect(readout).toContain('—');
+    expect(readout).not.toContain('Asleep');
+
+    // CSV export neutralizes leading formula chars and survives out-of-range ts without RangeError
+    win.querySelector('[data-mon-action="export-snapshot"]').click();
+    expect(blobs.length).toBe(1);
+    const csvText = await blobs[0].text();
+    expect(csvText).toContain("'=1+1");
+    expect(csvText).toContain("'+CMD()");
+    expect(csvText.split('\r\n').length).toBeGreaterThanOrEqual(3);
+
+    // Processes tab: "stopped" maps to Stopped (not Sleeping) and mid-string caret stays at index 2
+    win.querySelector('[data-mon-tab="processes"]').click();
+    await vi.waitFor(() => expect(win.textContent).toContain('alpha-worker'));
+    expect(win.textContent).toContain('Stopped');
+    expect(win.textContent).not.toContain('Sleeping');
+
+    const search = win.querySelector('#mon-proc-search');
+    search.focus();
+    search.value = 'alxpha';
+    search.setSelectionRange(3, 3);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const restored = win.querySelector('#mon-proc-search');
+    expect(document.activeElement).toBe(restored);
+    expect(restored.selectionStart).toBe(3);
+    expect(restored.selectionEnd).toBe(3);
   });
 });

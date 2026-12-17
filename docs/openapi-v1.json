@@ -907,6 +907,27 @@
     "title": "AllowIn",
     "type": "object"
    },
+   "AllowlistEntryIn": {
+    "properties": {
+     "cidr": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Cidr",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "cidr"
+    ],
+    "title": "AllowlistEntryIn",
+    "type": "object"
+   },
    "AnalyzeIn": {
     "properties": {
      "share": {
@@ -2865,6 +2886,29 @@
     "title": "ApplySystemUpdateRequest",
     "type": "object"
    },
+   "ApprovePairOut": {
+    "properties": {
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "pair_id",
+     "state"
+    ],
+    "title": "ApprovePairOut",
+    "type": "object"
+   },
    "AppsIn": {
     "properties": {
      "apps": {
@@ -3656,6 +3700,86 @@
     "title": "BackupVirtualMachineResponse",
     "type": "object"
    },
+   "BandwidthPolicyIn": {
+    "properties": {
+     "limit_mb_s": {
+      "default": 0.0,
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "title": "Limit Mb S",
+      "type": "number"
+     },
+     "quiet_enabled": {
+      "default": false,
+      "title": "Quiet Enabled",
+      "type": "boolean"
+     },
+     "quiet_end": {
+      "default": "22:00",
+      "maxLength": 5,
+      "minLength": 5,
+      "title": "Quiet End",
+      "type": "string"
+     },
+     "quiet_start": {
+      "default": "08:00",
+      "maxLength": 5,
+      "minLength": 5,
+      "title": "Quiet Start",
+      "type": "string"
+     }
+    },
+    "title": "BandwidthPolicyIn",
+    "type": "object"
+   },
+   "BandwidthPolicyOut": {
+    "properties": {
+     "limit_mb_s": {
+      "default": 0.0,
+      "title": "Limit Mb S",
+      "type": "number"
+     },
+     "quiet_enabled": {
+      "default": false,
+      "title": "Quiet Enabled",
+      "type": "boolean"
+     },
+     "quiet_end": {
+      "default": "22:00",
+      "title": "Quiet End",
+      "type": "string"
+     },
+     "quiet_start": {
+      "default": "08:00",
+      "title": "Quiet Start",
+      "type": "string"
+     }
+    },
+    "title": "BandwidthPolicyOut",
+    "type": "object"
+   },
+   "BandwidthUpdateOut": {
+    "properties": {
+     "bandwidth": {
+      "$ref": "#/components/schemas/BandwidthPolicyOut"
+     },
+     "spec": {
+      "default": "",
+      "title": "Spec",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "bandwidth"
+    ],
+    "title": "BandwidthUpdateOut",
+    "type": "object"
+   },
    "BaySlotMapping": {
     "properties": {
      "canonical_id": {
@@ -4315,6 +4439,81 @@
      }
     },
     "title": "BuiltinIn",
+    "type": "object"
+   },
+   "BulkActionRequest": {
+    "properties": {
+     "action": {
+      "enum": [
+       "delete",
+       "add_group",
+       "remove_group",
+       "copy_to_book",
+       "move_to_book"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "group": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Group",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/BulkContactItem"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+     },
+     "target_book": {
+      "anyOf": [
+       {
+        "enum": [
+         "contacts",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Book"
+     }
+    },
+    "required": [
+     "action",
+     "items"
+    ],
+    "title": "BulkActionRequest",
+    "type": "object"
+   },
+   "BulkContactItem": {
+    "properties": {
+     "book": {
+      "enum": [
+       "contacts",
+       "household"
+      ],
+      "title": "Book",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "book",
+     "name"
+    ],
+    "title": "BulkContactItem",
     "type": "object"
    },
    "BurnInRequest": {
@@ -5141,6 +5340,56 @@
     "title": "CastStart",
     "type": "object"
    },
+   "CellFormat": {
+    "properties": {
+     "align": {
+      "anyOf": [
+       {
+        "enum": [
+         "left",
+         "center",
+         "right"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Align"
+     },
+     "bold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bold"
+     },
+     "num": {
+      "anyOf": [
+       {
+        "enum": [
+         "auto",
+         "currency",
+         "percent",
+         "fixed2"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Num"
+     }
+    },
+    "title": "CellFormat",
+    "type": "object"
+   },
    "ChangeShareLinkRequest": {
     "properties": {
      "expires_hours": {
@@ -5543,6 +5792,24 @@
     "title": "Checklist",
     "type": "object"
    },
+   "ChecklistBulk": {
+    "properties": {
+     "action": {
+      "enum": [
+       "uncheck_all",
+       "check_all",
+       "clear_completed"
+      ],
+      "title": "Action",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "ChecklistBulk",
+    "type": "object"
+   },
    "ChecklistItem": {
     "properties": {
      "done": {
@@ -5861,6 +6128,17 @@
       "title": "Can Run",
       "type": "boolean"
      },
+     "conflict_policy": {
+      "default": "keep_both",
+      "enum": [
+       "keep_both",
+       "newer",
+       "keep_nas",
+       "keep_remote"
+      ],
+      "title": "Conflict Policy",
+      "type": "string"
+     },
      "direction": {
       "enum": [
        "two-way",
@@ -5890,6 +6168,18 @@
       "title": "Last Result",
       "type": "string"
      },
+     "last_summary": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Summary"
+     },
      "last_sync": {
       "anyOf": [
        {
@@ -5905,6 +6195,11 @@
       "title": "Local Path",
       "type": "string"
      },
+     "max_delete": {
+      "default": 25,
+      "title": "Max Delete",
+      "type": "integer"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -5912,6 +6207,18 @@
      "paused": {
       "title": "Paused",
       "type": "boolean"
+     },
+     "preview": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview"
      },
      "provider": {
       "title": "Provider",
@@ -6484,6 +6791,22 @@
       "maxItems": 20,
       "title": "Phones",
       "type": "array"
+     },
+     "photo_action": {
+      "default": "keep",
+      "enum": [
+       "keep",
+       "set",
+       "remove"
+      ],
+      "title": "Photo Action",
+      "type": "string"
+     },
+     "photo_data_url": {
+      "default": "",
+      "maxLength": 720000,
+      "title": "Photo Data Url",
+      "type": "string"
      },
      "title": {
       "default": "",
@@ -10588,6 +10911,24 @@
     "title": "DeleteIsoImageResponse",
     "type": "object"
    },
+   "DeletePairOut": {
+    "properties": {
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "pair_id"
+    ],
+    "title": "DeletePairOut",
+    "type": "object"
+   },
    "DeletePersonRequest": {
     "properties": {
      "current_password": {
@@ -11753,6 +12094,18 @@
       "minLength": 1,
       "title": "Name",
       "type": "string"
+     },
+     "template_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Template Id"
      }
     },
     "required": [
@@ -11767,6 +12120,24 @@
      "content": {
       "title": "Content",
       "type": "string"
+     },
+     "deck_theme": {
+      "anyOf": [
+       {
+        "enum": [
+         "default",
+         "lagoon",
+         "midnight",
+         "paper",
+         "slate"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deck Theme"
      },
      "dirs": {
       "items": {
@@ -11856,8 +12227,137 @@
     "title": "DocOpenResponse",
     "type": "object"
    },
+   "DocRenameRequest": {
+    "properties": {
+     "new_name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "New Name",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "new_name"
+    ],
+    "title": "DocRenameRequest",
+    "type": "object"
+   },
+   "DocSaveAsRequest": {
+    "properties": {
+     "active_sheet": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Sheet"
+     },
+     "content": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content"
+     },
+     "folder": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Folder",
+      "type": "string"
+     },
+     "format_hint": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Format Hint",
+      "type": "string"
+     },
+     "kind": {
+      "default": "doc",
+      "enum": [
+       "doc",
+       "sheet",
+       "deck"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "overwrite": {
+      "default": false,
+      "title": "Overwrite",
+      "type": "boolean"
+     },
+     "rows": {
+      "anyOf": [
+       {
+        "items": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rows"
+     },
+     "sheets": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SheetTabPayload"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sheets"
+     }
+    },
+    "required": [
+     "folder",
+     "name"
+    ],
+    "title": "DocSaveAsRequest",
+    "type": "object"
+   },
    "DocSaveRequest": {
     "properties": {
+     "active_sheet": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Sheet"
+     },
      "content": {
       "anyOf": [
        {
@@ -11907,6 +12407,20 @@
        }
       ],
       "title": "Rows"
+     },
+     "sheets": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SheetTabPayload"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sheets"
      }
     },
     "required": [
@@ -12705,6 +13219,102 @@
     "title": "DriveUseAnswer",
     "type": "object"
    },
+   "EditorCheckRequest": {
+    "properties": {
+     "content": {
+      "default": "",
+      "title": "Content",
+      "type": "string"
+     },
+     "format": {
+      "default": false,
+      "title": "Format",
+      "type": "boolean"
+     },
+     "indent": {
+      "default": 2,
+      "enum": [
+       2,
+       4
+      ],
+      "title": "Indent",
+      "type": "integer"
+     },
+     "language": {
+      "enum": [
+       "json",
+       "yaml",
+       "toml",
+       "xml",
+       "ini"
+      ],
+      "title": "Language",
+      "type": "string"
+     }
+    },
+    "required": [
+     "language"
+    ],
+    "title": "EditorCheckRequest",
+    "type": "object"
+   },
+   "EditorCheckResponse": {
+    "properties": {
+     "col": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Col"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "formatted": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Formatted"
+     },
+     "line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
+     },
+     "valid": {
+      "title": "Valid",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "valid"
+    ],
+    "title": "EditorCheckResponse",
+    "type": "object"
+   },
    "EditorReadResponse": {
     "properties": {
      "content": {
@@ -12713,6 +13323,14 @@
      },
      "encoding": {
       "default": "utf-8",
+      "enum": [
+       "utf-8",
+       "utf-8-sig",
+       "cp1252",
+       "iso-8859-1",
+       "utf-16-le",
+       "utf-16-be"
+      ],
       "title": "Encoding",
       "type": "string"
      },
@@ -12779,6 +13397,25 @@
       "title": "Create Only",
       "type": "boolean"
      },
+     "encoding": {
+      "anyOf": [
+       {
+        "enum": [
+         "utf-8",
+         "utf-8-sig",
+         "cp1252",
+         "iso-8859-1",
+         "utf-16-le",
+         "utf-16-be"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Encoding"
+     },
      "eol": {
       "anyOf": [
        {
@@ -12831,6 +13468,19 @@
       },
       "title": "Dirs",
       "type": "array"
+     },
+     "encoding": {
+      "default": "utf-8",
+      "enum": [
+       "utf-8",
+       "utf-8-sig",
+       "cp1252",
+       "iso-8859-1",
+       "utf-16-le",
+       "utf-16-be"
+      ],
+      "title": "Encoding",
+      "type": "string"
      },
      "eol": {
       "enum": [
@@ -13740,6 +14390,18 @@
       },
       "title": "Rows",
       "type": "array"
+     },
+     "sheet_name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sheet Name"
      }
     },
     "title": "ExportCsvRequest",
@@ -13776,6 +14438,24 @@
      "col_count"
     ],
     "title": "ExportCsvResponse",
+    "type": "object"
+   },
+   "ExportSelectedRequest": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/BulkContactItem"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "ExportSelectedRequest",
     "type": "object"
    },
    "ExportUserDataResponse": {
@@ -15044,33 +15724,6 @@
      "curve_points"
     ],
     "title": "FanPresetCreate",
-    "type": "object"
-   },
-   "FavoriteRequest": {
-    "properties": {
-     "name": {
-      "anyOf": [
-       {
-        "maxLength": 60,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Name"
-     },
-     "path": {
-      "maxLength": 4096,
-      "minLength": 1,
-      "title": "Path",
-      "type": "string"
-     }
-    },
-    "required": [
-     "path"
-    ],
-    "title": "FavoriteRequest",
     "type": "object"
    },
    "FavoriteToggleRequest": {
@@ -40933,6 +41586,36 @@
     "title": "GpuState",
     "type": "object"
    },
+   "GroupDeleteRequest": {
+    "properties": {
+     "book": {
+      "anyOf": [
+       {
+        "enum": [
+         "contacts",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Book"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "GroupDeleteRequest",
+    "type": "object"
+   },
    "GroupMembers": {
     "properties": {
      "members": {
@@ -40945,6 +41628,43 @@
      }
     },
     "title": "GroupMembers",
+    "type": "object"
+   },
+   "GroupRenameRequest": {
+    "properties": {
+     "book": {
+      "anyOf": [
+       {
+        "enum": [
+         "contacts",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Book"
+     },
+     "new_name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "New Name",
+      "type": "string"
+     },
+     "old_name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Old Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "old_name",
+     "new_name"
+    ],
+    "title": "GroupRenameRequest",
     "type": "object"
    },
    "GuardSettings": {
@@ -42338,6 +43058,21 @@
     "title": "ImmichConnect",
     "type": "object"
    },
+   "ImportCsvRequest": {
+    "properties": {
+     "csv": {
+      "maxLength": 10485760,
+      "minLength": 1,
+      "title": "Csv",
+      "type": "string"
+     }
+    },
+    "required": [
+     "csv"
+    ],
+    "title": "ImportCsvRequest",
+    "type": "object"
+   },
    "ImportVcfRequest": {
     "properties": {
      "vcf": {
@@ -42557,6 +43292,62 @@
      "marked"
     ],
     "title": "IntrosOut",
+    "type": "object"
+   },
+   "IpBlockPolicyIn": {
+    "properties": {
+     "auto_block_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Block Enabled"
+     },
+     "block_hours": {
+      "anyOf": [
+       {
+        "maximum": 8760.0,
+        "minimum": 0.25,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Block Hours"
+     },
+     "fail_limit": {
+      "anyOf": [
+       {
+        "maximum": 100.0,
+        "minimum": 3.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fail Limit"
+     },
+     "fail_window_minutes": {
+      "anyOf": [
+       {
+        "maximum": 1440.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fail Window Minutes"
+     }
+    },
+    "title": "IpBlockPolicyIn",
     "type": "object"
    },
    "JellyfinTvOut": {
@@ -52833,6 +53624,24 @@
     "title": "NoteCreate",
     "type": "object"
    },
+   "NoteDuplicate": {
+    "properties": {
+     "notebook_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notebook Id"
+     }
+    },
+    "title": "NoteDuplicate",
+    "type": "object"
+   },
    "NoteOut": {
     "additionalProperties": true,
     "properties": {
@@ -55496,6 +56305,108 @@
     "title": "PackUseResponseReindex",
     "type": "object"
    },
+   "PaperBulkRequest": {
+    "properties": {
+     "action": {
+      "enum": [
+       "file",
+       "update",
+       "tag_add",
+       "tag_remove",
+       "delete"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "category": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category"
+     },
+     "paper_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Paper Ids",
+      "type": "array"
+     },
+     "scope": {
+      "anyOf": [
+       {
+        "enum": [
+         "personal",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scope"
+     },
+     "sender": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sender"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
+     }
+    },
+    "required": [
+     "paper_ids",
+     "action"
+    ],
+    "title": "PaperBulkRequest",
+    "type": "object"
+   },
+   "PaperExportZipRequest": {
+    "properties": {
+     "paper_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Paper Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paper_ids"
+    ],
+    "title": "PaperExportZipRequest",
+    "type": "object"
+   },
    "PaperMergeRequest": {
     "properties": {
      "paper_ids": {
@@ -55544,6 +56455,19 @@
       ],
       "title": "Amount"
      },
+     "asn": {
+      "anyOf": [
+       {
+        "maximum": 9999999.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asn"
+     },
      "category": {
       "anyOf": [
        {
@@ -55567,6 +56491,20 @@
        }
       ],
       "title": "Currency"
+     },
+     "custom_fields": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Custom Fields"
      },
      "doc_date": {
       "anyOf": [
@@ -55603,6 +56541,18 @@
        }
       ],
       "title": "Notes"
+     },
+     "ocr_text": {
+      "anyOf": [
+       {
+        "maxLength": 120000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ocr Text"
      },
      "scope": {
       "anyOf": [
@@ -55662,6 +56612,17 @@
     "title": "PaperMetadataUpdate",
     "type": "object"
    },
+   "PaperReprocessRequest": {
+    "properties": {
+     "reread_file": {
+      "default": false,
+      "title": "Reread File",
+      "type": "boolean"
+     }
+    },
+    "title": "PaperReprocessRequest",
+    "type": "object"
+   },
    "PaperRotateRequest": {
     "properties": {
      "angle": {
@@ -55676,6 +56637,255 @@
      }
     },
     "title": "PaperRotateRequest",
+    "type": "object"
+   },
+   "PaperRuleCreate": {
+    "properties": {
+     "add_tags": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Add Tags",
+      "type": "array"
+     },
+     "auto_file": {
+      "default": false,
+      "title": "Auto File",
+      "type": "boolean"
+     },
+     "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "match_field": {
+      "default": "any",
+      "enum": [
+       "any",
+       "title",
+       "sender",
+       "filename",
+       "ocr_text"
+      ],
+      "title": "Match Field",
+      "type": "string"
+     },
+     "match_mode": {
+      "default": "contains",
+      "enum": [
+       "contains",
+       "all_words",
+       "any_word",
+       "exact"
+      ],
+      "title": "Match Mode",
+      "type": "string"
+     },
+     "match_text": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Match Text",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "priority": {
+      "default": 100,
+      "maximum": 10000.0,
+      "minimum": 0.0,
+      "title": "Priority",
+      "type": "integer"
+     },
+     "set_category": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Set Category",
+      "type": "string"
+     },
+     "set_scope": {
+      "default": "",
+      "enum": [
+       "",
+       "personal",
+       "household"
+      ],
+      "title": "Set Scope",
+      "type": "string"
+     },
+     "set_sender": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Set Sender",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "match_text"
+    ],
+    "title": "PaperRuleCreate",
+    "type": "object"
+   },
+   "PaperRuleUpdate": {
+    "properties": {
+     "add_tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Add Tags"
+     },
+     "auto_file": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto File"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "match_field": {
+      "anyOf": [
+       {
+        "enum": [
+         "any",
+         "title",
+         "sender",
+         "filename",
+         "ocr_text"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Field"
+     },
+     "match_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "contains",
+         "all_words",
+         "any_word",
+         "exact"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Mode"
+     },
+     "match_text": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Text"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "priority": {
+      "anyOf": [
+       {
+        "maximum": 10000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priority"
+     },
+     "set_category": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Set Category"
+     },
+     "set_scope": {
+      "anyOf": [
+       {
+        "enum": [
+         "",
+         "personal",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Set Scope"
+     },
+     "set_sender": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Set Sender"
+     }
+    },
+    "title": "PaperRuleUpdate",
     "type": "object"
    },
    "PaperSettingsUpdate": {
@@ -55754,6 +56964,26 @@
      "pages"
     ],
     "title": "PaperSplitRequest",
+    "type": "object"
+   },
+   "PaperViewCreate": {
+    "properties": {
+     "filters": {
+      "additionalProperties": true,
+      "title": "Filters",
+      "type": "object"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "PaperViewCreate",
     "type": "object"
    },
    "PasskeyDeleteResponse": {
@@ -56407,6 +57637,36 @@
      "password"
     ],
     "title": "PasswordIn",
+    "type": "object"
+   },
+   "PauseAllOut": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "pair_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Pair Ids",
+      "type": "array"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "paused",
+     "count"
+    ],
+    "title": "PauseAllOut",
     "type": "object"
    },
    "PauseCopyResponse": {
@@ -63881,6 +65141,23 @@
     "title": "PlayerPrefs",
     "type": "object"
    },
+   "PolicyUpdateIn": {
+    "properties": {
+     "baseline": {
+      "enum": [
+       "home",
+       "strict"
+      ],
+      "title": "Baseline",
+      "type": "string"
+     }
+    },
+    "required": [
+     "baseline"
+    ],
+    "title": "PolicyUpdateIn",
+    "type": "object"
+   },
    "PoolAllowChangesRequest": {
     "properties": {
      "rewrite_mountpoints": {
@@ -67591,6 +68868,84 @@
     "title": "PresetsOut",
     "type": "object"
    },
+   "PreviewPairOut": {
+    "properties": {
+     "at": {
+      "default": 0.0,
+      "title": "At",
+      "type": "number"
+     },
+     "bytes_transferred": {
+      "default": 0,
+      "title": "Bytes Transferred",
+      "type": "integer"
+     },
+     "conflicts": {
+      "default": 0,
+      "title": "Conflicts",
+      "type": "integer"
+     },
+     "delete_local": {
+      "default": 0,
+      "title": "Delete Local",
+      "type": "integer"
+     },
+     "delete_remote": {
+      "default": 0,
+      "title": "Delete Remote",
+      "type": "integer"
+     },
+     "error": {
+      "default": "",
+      "title": "Error",
+      "type": "string"
+     },
+     "files": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Files",
+      "type": "object"
+     },
+     "first_run": {
+      "default": false,
+      "title": "First Run",
+      "type": "boolean"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "to_local": {
+      "default": 0,
+      "title": "To Local",
+      "type": "integer"
+     },
+     "to_remote": {
+      "default": 0,
+      "title": "To Remote",
+      "type": "integer"
+     },
+     "too_many_deletes": {
+      "default": false,
+      "title": "Too Many Deletes",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "pair_id",
+     "ok"
+    ],
+    "title": "PreviewPairOut",
+    "type": "object"
+   },
    "PreviewPromoteBootEnvironmentResponse": {
     "additionalProperties": true,
     "description": "GET /system/machine/boot-environments/promote-preview",
@@ -70732,6 +72087,22 @@
     "title": "ReauthIn",
     "type": "object"
    },
+   "RecentDeleteResponse": {
+    "properties": {
+     "removed": {
+      "default": false,
+      "title": "Removed",
+      "type": "boolean"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "title": "RecentDeleteResponse",
+    "type": "object"
+   },
    "RecentDocItem": {
     "properties": {
      "kind": {
@@ -72403,6 +73774,36 @@
     "title": "ResumeCopyResponse",
     "type": "object"
    },
+   "RetryFailedOut": {
+    "properties": {
+     "pair_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Pair Ids",
+      "type": "array"
+     },
+     "simulated": {
+      "title": "Simulated",
+      "type": "boolean"
+     },
+     "started": {
+      "title": "Started",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "started",
+     "simulated"
+    ],
+    "title": "RetryFailedOut",
+    "type": "object"
+   },
    "RevertHostIpConfigEndpointResponse": {
     "additionalProperties": true,
     "description": "POST /network/host/revert",
@@ -73365,6 +74766,47 @@
      }
     },
     "title": "ScanSettings",
+    "type": "object"
+   },
+   "ScheduleUpdateIn": {
+    "properties": {
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "interval_hours": {
+      "anyOf": [
+       {
+        "maximum": 720.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Interval Hours"
+     },
+     "notify_on_drop": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notify On Drop"
+     }
+    },
+    "title": "ScheduleUpdateIn",
     "type": "object"
    },
    "ScheduledJob": {
@@ -74422,6 +75864,11 @@
    },
    "SheetPayload": {
     "properties": {
+     "active_sheet": {
+      "default": 0,
+      "title": "Active Sheet",
+      "type": "integer"
+     },
      "delimiter": {
       "default": ",",
       "title": "Delimiter",
@@ -74446,9 +75893,51 @@
       },
       "title": "Rows",
       "type": "array"
+     },
+     "sheets": {
+      "items": {
+       "$ref": "#/components/schemas/SheetTabPayload"
+      },
+      "title": "Sheets",
+      "type": "array"
      }
     },
     "title": "SheetPayload",
+    "type": "object"
+   },
+   "SheetTabPayload": {
+    "properties": {
+     "formats": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/CellFormat"
+      },
+      "title": "Formats",
+      "type": "object"
+     },
+     "freeze_header": {
+      "default": false,
+      "title": "Freeze Header",
+      "type": "boolean"
+     },
+     "name": {
+      "default": "Sheet 1",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "rows": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "title": "SheetTabPayload",
     "type": "object"
    },
    "SmartAlbumChange": {
@@ -74990,6 +76479,31 @@
      }
     },
     "title": "SnmpIn",
+    "type": "object"
+   },
+   "SnoozeCheckIn": {
+    "properties": {
+     "days": {
+      "anyOf": [
+       {
+        "maximum": 365.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Days"
+     },
+     "reason": {
+      "default": "",
+      "maxLength": 240,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "title": "SnoozeCheckIn",
     "type": "object"
    },
    "SpareCopyAutoRequest": {
@@ -76968,11 +78482,37 @@
     "title": "SyncFolderOut",
     "type": "object"
    },
+   "SyncHistoryOut": {
+    "properties": {
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/SyncRunHistoryItemOut"
+      },
+      "title": "Runs",
+      "type": "array"
+     },
+     "total": {
+      "default": 0,
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "title": "SyncHistoryOut",
+    "type": "object"
+   },
    "SyncOverviewOut": {
     "properties": {
      "active_count": {
       "title": "Active Count",
       "type": "integer"
+     },
+     "all_paused": {
+      "default": false,
+      "title": "All Paused",
+      "type": "boolean"
+     },
+     "bandwidth": {
+      "$ref": "#/components/schemas/BandwidthPolicyOut"
      },
      "capabilities": {
       "$ref": "#/components/schemas/SyncCapabilitiesOut"
@@ -77005,6 +78545,11 @@
      "devices": {
       "$ref": "#/components/schemas/SyncDevicesOut"
      },
+     "failed_count": {
+      "default": 0,
+      "title": "Failed Count",
+      "type": "integer"
+     },
      "is_syncing": {
       "title": "Is Syncing",
       "type": "boolean"
@@ -77035,6 +78580,27 @@
    },
    "SyncPairIn": {
     "properties": {
+     "conflict_policy": {
+      "default": "keep_both",
+      "enum": [
+       "keep_both",
+       "newer",
+       "keep_nas",
+       "keep_remote"
+      ],
+      "title": "Conflict Policy",
+      "type": "string"
+     },
+     "direction": {
+      "default": "two-way",
+      "enum": [
+       "two-way",
+       "push",
+       "pull"
+      ],
+      "title": "Direction",
+      "type": "string"
+     },
      "every_hours": {
       "default": 6,
       "maximum": 168.0,
@@ -77047,6 +78613,14 @@
       "minLength": 1,
       "title": "Id",
       "type": "string"
+     },
+     "ignore_filters": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Ignore Filters",
+      "type": "array"
      },
      "local": {
       "maxLength": 1024,
@@ -77085,6 +78659,118 @@
      "remote"
     ],
     "title": "SyncPairIn",
+    "type": "object"
+   },
+   "SyncRunHistoryItemOut": {
+    "properties": {
+     "bytes_transferred": {
+      "default": 0,
+      "title": "Bytes Transferred",
+      "type": "integer"
+     },
+     "conflicts": {
+      "default": 0,
+      "title": "Conflicts",
+      "type": "integer"
+     },
+     "delete_local": {
+      "default": 0,
+      "title": "Delete Local",
+      "type": "integer"
+     },
+     "delete_remote": {
+      "default": 0,
+      "title": "Delete Remote",
+      "type": "integer"
+     },
+     "direction": {
+      "default": "two-way",
+      "title": "Direction",
+      "type": "string"
+     },
+     "duration_s": {
+      "default": 0.0,
+      "title": "Duration S",
+      "type": "number"
+     },
+     "error": {
+      "default": "",
+      "title": "Error",
+      "type": "string"
+     },
+     "files": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Files",
+      "type": "object"
+     },
+     "finished_at": {
+      "title": "Finished At",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "default": "run",
+      "enum": [
+       "preview",
+       "run"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "local_path": {
+      "default": "",
+      "title": "Local Path",
+      "type": "string"
+     },
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "pair_name": {
+      "title": "Pair Name",
+      "type": "string"
+     },
+     "remote_path": {
+      "default": "",
+      "title": "Remote Path",
+      "type": "string"
+     },
+     "started_at": {
+      "title": "Started At",
+      "type": "number"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "to_local": {
+      "default": 0,
+      "title": "To Local",
+      "type": "integer"
+     },
+     "to_remote": {
+      "default": 0,
+      "title": "To Remote",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "pair_id",
+     "pair_name",
+     "status",
+     "started_at",
+     "finished_at"
+    ],
+    "title": "SyncRunHistoryItemOut",
     "type": "object"
    },
    "SyncthingComputerOut": {
@@ -78516,6 +80202,101 @@
     "title": "TempLimitsView",
     "type": "object"
    },
+   "TemplateCreate": {
+    "properties": {
+     "body": {
+      "default": "",
+      "maxLength": 524288,
+      "title": "Body",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "scope": {
+      "default": "personal",
+      "enum": [
+       "personal",
+       "household"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Tags",
+      "type": "array"
+     },
+     "title_template": {
+      "default": "",
+      "maxLength": 240,
+      "title": "Title Template",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "TemplateCreate",
+    "type": "object"
+   },
+   "TemplateItem": {
+    "properties": {
+     "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "doc",
+       "sheet",
+       "deck"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "title"
+    ],
+    "title": "TemplateItem",
+    "type": "object"
+   },
+   "TemplatesResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/TemplateItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "title": "TemplatesResponse",
+    "type": "object"
+   },
    "TerminalContainerTarget": {
     "properties": {
      "id": {
@@ -78605,6 +80386,103 @@
      "idle_timeout_seconds"
     ],
     "title": "TerminalSettingsResponse",
+    "type": "object"
+   },
+   "TerminalSnippetDeleteResponse": {
+    "properties": {
+     "deleted": {
+      "default": true,
+      "title": "Deleted",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "TerminalSnippetDeleteResponse",
+    "type": "object"
+   },
+   "TerminalSnippetItem": {
+    "properties": {
+     "cmd": {
+      "title": "Cmd",
+      "type": "string"
+     },
+     "created_at": {
+      "default": 0,
+      "title": "Created At",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "scope": {
+      "default": "both",
+      "title": "Scope",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "default": 0,
+      "title": "Updated At",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "cmd"
+    ],
+    "title": "TerminalSnippetItem",
+    "type": "object"
+   },
+   "TerminalSnippetRequest": {
+    "properties": {
+     "cmd": {
+      "title": "Cmd",
+      "type": "string"
+     },
+     "scope": {
+      "default": "both",
+      "title": "Scope",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "cmd"
+    ],
+    "title": "TerminalSnippetRequest",
+    "type": "object"
+   },
+   "TerminalSnippetsResponse": {
+    "properties": {
+     "max_snippets": {
+      "default": 50,
+      "title": "Max Snippets",
+      "type": "integer"
+     },
+     "snippets": {
+      "items": {
+       "$ref": "#/components/schemas/TerminalSnippetItem"
+      },
+      "title": "Snippets",
+      "type": "array"
+     }
+    },
+    "title": "TerminalSnippetsResponse",
     "type": "object"
    },
    "TerminalTargetsResponse": {
@@ -78732,6 +80610,61 @@
      "channel"
     ],
     "title": "TestChannelRequest",
+    "type": "object"
+   },
+   "TestRemoteIn": {
+    "properties": {
+     "remote": {
+      "maxLength": 1024,
+      "minLength": 2,
+      "title": "Remote",
+      "type": "string"
+     }
+    },
+    "required": [
+     "remote"
+    ],
+    "title": "TestRemoteIn",
+    "type": "object"
+   },
+   "TestRemoteOut": {
+    "properties": {
+     "error": {
+      "default": "",
+      "title": "Error",
+      "type": "string"
+     },
+     "folder_exists": {
+      "title": "Folder Exists",
+      "type": "boolean"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     },
+     "remote_reachable": {
+      "title": "Remote Reachable",
+      "type": "boolean"
+     },
+     "sample_dirs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Sample Dirs",
+      "type": "array"
+     },
+     "will_create": {
+      "title": "Will Create",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok",
+     "remote_reachable",
+     "folder_exists",
+     "will_create"
+    ],
+    "title": "TestRemoteOut",
     "type": "object"
    },
    "ThumbPrefetchRequest": {
@@ -85864,6 +87797,19 @@
     "title": "SwitchIn",
     "type": "object"
    },
+   "backend__api__contacts_app__FavoriteRequest": {
+    "properties": {
+     "favorite": {
+      "title": "Favorite",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "favorite"
+    ],
+    "title": "FavoriteRequest",
+    "type": "object"
+   },
    "backend__api__family_access__InviteIn": {
     "properties": {
      "user_id": {
@@ -85892,6 +87838,33 @@
      "key"
     ],
     "title": "KeyIn",
+    "type": "object"
+   },
+   "backend__api__files__favorites__FavoriteRequest": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 60,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "FavoriteRequest",
     "type": "object"
    },
    "backend__api__fleet__PairIn": {
@@ -98034,6 +100007,190 @@
     ]
    }
   },
+  "/api/v1/contacts/bulk": {
+   "post": {
+    "description": "Runs a bulk action (delete, add_group, remove_group, copy_to_book, move_to_book) across selected contacts.",
+    "operationId": "bulk_contacts_action_api_v1_contacts_bulk_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BulkActionRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bulk Contacts Action Api V1 Contacts Bulk Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bulk Contacts Action",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/export-selected": {
+   "post": {
+    "description": "Exports full raw vCards for the selected contacts in caller-authorized address books.",
+    "operationId": "export_selected_contacts_api_v1_contacts_export_selected_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExportSelectedRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Export Selected Contacts Api V1 Contacts Export Selected Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Selected Contacts",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/groups/delete": {
+   "post": {
+    "description": "Removes a group from contacts across editable address books, losslessly updating CATEGORIES.",
+    "operationId": "delete_contact_group_api_v1_contacts_groups_delete_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupDeleteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Contact Group Api V1 Contacts Groups Delete Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Contact Group",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/groups/rename": {
+   "post": {
+    "description": "Renames a group across editable address books, losslessly updating CATEGORIES.",
+    "operationId": "rename_contact_group_api_v1_contacts_groups_rename_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupRenameRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rename Contact Group Api V1 Contacts Groups Rename Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rename Contact Group",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
   "/api/v1/contacts/overview": {
    "get": {
     "description": "Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status.",
@@ -98075,6 +100232,18 @@
        "maxLength": 100,
        "title": "Group",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "bday_days",
+      "required": false,
+      "schema": {
+       "default": 60,
+       "maximum": 366,
+       "minimum": 7,
+       "title": "Bday Days",
+       "type": "integer"
       }
      }
     ],
@@ -98457,6 +100626,55 @@
     ]
    }
   },
+  "/api/v1/contacts/{book}/export.csv": {
+   "get": {
+    "description": "Exports all contacts in `book` as a UTF-8 `.csv` file with formula-injection protection.",
+    "operationId": "export_contacts_csv_api_v1_contacts__book__export_csv_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Contacts Csv",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
   "/api/v1/contacts/{book}/export.vcf": {
    "get": {
     "description": "Exports all contacts in `book` as a standard `.vcf` vCard file.",
@@ -98564,6 +100782,71 @@
      }
     },
     "summary": "Import Contacts Vcf",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/import-csv": {
+   "post": {
+    "description": "Imports contacts from Google Contacts, Outlook, or Generic `.csv` text into `book`.",
+    "operationId": "import_contacts_csv_api_v1_contacts__book__import_csv_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportCsvRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Import Contacts Csv Api V1 Contacts  Book  Import Csv Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Contacts Csv",
     "tags": [
      "Contacts"
     ],
@@ -98773,6 +101056,76 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/{name}/favorite": {
+   "put": {
+    "description": "Toggles a per-user favorite star on any readable contact (including read-only Household for kids).",
+    "operationId": "set_contact_favorite_api_v1_contacts__book___name__favorite_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__contacts_app__FavoriteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Contact Favorite Api V1 Contacts  Book   Name  Favorite Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Contact Favorite",
+    "tags": [
+     "Contacts"
     ]
    }
   },
@@ -105106,6 +107459,58 @@
    }
   },
   "/api/v1/docs/recent": {
+   "delete": {
+    "description": "Removes an entry from the signed-in user's recent list without waking storage drives.",
+    "operationId": "delete_docs_recent_api_v1_docs_recent_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "maxLength": 4096,
+       "minLength": 1,
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecentDeleteResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Docs Recent",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view",
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   },
    "get": {
     "description": "Returns the signed-in user's recent documents from system disk without waking storage drives.",
     "operationId": "get_docs_recent_api_v1_docs_recent_get",
@@ -105130,6 +107535,54 @@
     "summary": "Get Docs Recent",
     "tags": [
      "Docs"
+    ]
+   }
+  },
+  "/api/v1/docs/rename": {
+   "post": {
+    "description": "Renames a native Docs file in place and updates the user's recent list.",
+    "operationId": "post_docs_rename_api_v1_docs_rename_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocRenameRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocOpenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docs Rename",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },
@@ -105181,6 +107634,54 @@
     ]
    }
   },
+  "/api/v1/docs/save-as": {
+   "post": {
+    "description": "Saves a copy of a document to a new path with 409 collision protection.",
+    "operationId": "post_docs_save_as_api_v1_docs_save_as_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocSaveAsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocOpenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docs Save As",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/docs/status": {
    "get": {
     "description": "Returns native Docs capabilities, recent count, and optional office engine state.",
@@ -105204,6 +107705,60 @@
      }
     },
     "summary": "Get Docs Status",
+    "tags": [
+     "Docs"
+    ]
+   }
+  },
+  "/api/v1/docs/templates": {
+   "get": {
+    "description": "Returns the static starter template registry without touching storage drives.",
+    "operationId": "get_docs_templates_api_v1_docs_templates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "doc",
+          "sheet",
+          "deck"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TemplatesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Docs Templates",
     "tags": [
      "Docs"
     ]
@@ -109417,9 +111972,55 @@
     ]
    }
   },
+  "/api/v1/fs/editor/check": {
+   "post": {
+    "description": "Stateless syntax validation and optional formatting for JSON, YAML, TOML, XML, and INI.",
+    "operationId": "fs_editor_check_api_v1_fs_editor_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EditorCheckRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditorCheckResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Editor Check",
+    "tags": [
+     "Editor"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/editor/read": {
    "get": {
-    "description": "Reads a bounded UTF-8 text file for the built-in Editor app.",
+    "description": "Reads a bounded text file for the built-in Editor app.",
     "operationId": "fs_editor_read_api_v1_fs_editor_read_get",
     "parameters": [
      {
@@ -109429,6 +112030,30 @@
       "schema": {
        "title": "Path",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "encoding",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "utf-8",
+          "utf-8-sig",
+          "cp1252",
+          "iso-8859-1",
+          "utf-16-le",
+          "utf-16-be"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Encoding"
       }
      }
     ],
@@ -109466,7 +112091,7 @@
   },
   "/api/v1/fs/editor/save": {
    "put": {
-    "description": "Atomically saves a UTF-8 text file with ETag conflict detection.",
+    "description": "Atomically saves a text file with ETag conflict detection and encoding preservation.",
     "operationId": "fs_editor_save_api_v1_fs_editor_save_put",
     "requestBody": {
      "content": {
@@ -109593,7 +112218,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/FavoriteRequest"
+        "$ref": "#/components/schemas/backend__api__files__favorites__FavoriteRequest"
        }
       }
      },
@@ -121403,6 +124028,39 @@
     ]
    }
   },
+  "/api/v1/monitor/network": {
+   "get": {
+    "description": "Returns zero-wake per-interface network rates/link states and kernel TCP/UDP socket health.",
+    "operationId": "get_monitor_network_api_v1_monitor_network_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Monitor Network Api V1 Monitor Network Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Monitor Network",
+    "tags": [
+     "Monitor"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/monitor/storage-io": {
    "get": {
     "description": "Samples `/proc/diskstats` and ZFS ARC without waking sleeping drives.",
@@ -121438,7 +124096,7 @@
   },
   "/api/v1/monitor/summary": {
    "get": {
-    "description": "Returns live Monitor summary: capabilities, stats snapshot, PSI pressure, disk I/O, and ZFS ARC.",
+    "description": "Returns live Monitor summary: capabilities, stats snapshot, CPU breakdown, PSI pressure, disk I/O, and ZFS ARC.",
     "operationId": "get_monitor_summary_api_v1_monitor_summary_get",
     "parameters": [
      {
@@ -125176,6 +127834,102 @@
     ]
    }
   },
+  "/api/v1/notes/export.zip": {
+   "get": {
+    "description": "Exports all active readable notes as a structured `.zip` archive of `.md` files.",
+    "operationId": "export_all_notes_zip_api_v1_notes_export_zip_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Export All Notes Zip",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/import": {
+   "post": {
+    "description": "Imports up to 50 `.md`/`.markdown`/`.txt` files via multipart/form-data into a writable notebook.",
+    "operationId": "import_notes_markdown_api_v1_notes_import_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "notebook_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Notebook Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "personal",
+       "enum": [
+        "personal",
+        "household"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Import Notes Markdown Api V1 Notes Import Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Notes Markdown",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
   "/api/v1/notes/notebooks": {
    "post": {
     "description": "Creates a personal (`My Notes`) or shared (`Household`) notebook.",
@@ -125330,6 +128084,49 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/notebooks/{notebook_id}/export.zip": {
+   "get": {
+    "description": "Exports all active notes in a readable notebook as a `.zip` archive of `.md` files.",
+    "operationId": "export_notebook_zip_api_v1_notes_notebooks__notebook_id__export_zip_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Notebook Zip",
+    "tags": [
+     "Notes"
     ]
    }
   },
@@ -125542,6 +128339,134 @@
     "summary": "Get Notes Overview",
     "tags": [
      "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/templates": {
+   "get": {
+    "description": "Lists personal and shared Household note templates readable by the signed-in person.",
+    "operationId": "list_note_templates_api_v1_notes_templates_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Note Templates Api V1 Notes Templates Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Note Templates",
+    "tags": [
+     "Notes"
+    ]
+   },
+   "post": {
+    "description": "Creates a reusable personal or Household note template (kids 403 on Household).",
+    "operationId": "create_note_template_api_v1_notes_templates_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TemplateCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Note Template Api V1 Notes Templates Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Note Template",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/templates/{template_id}": {
+   "delete": {
+    "description": "Deletes a reusable note template.",
+    "operationId": "delete_note_template_api_v1_notes_templates__template_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "template_id",
+      "required": true,
+      "schema": {
+       "title": "Template Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Note Template Api V1 Notes Templates  Template Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Note Template",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },
@@ -125763,6 +128688,135 @@
     ]
    }
   },
+  "/api/v1/notes/{note_id}/checklist/bulk": {
+   "post": {
+    "description": "Applies a fence-safe bulk checklist transform (saving a revision snapshot first).",
+    "operationId": "bulk_note_checklist_api_v1_notes__note_id__checklist_bulk_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChecklistBulk"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bulk Note Checklist Api V1 Notes  Note Id  Checklist Bulk Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bulk Note Checklist",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/duplicate": {
+   "post": {
+    "description": "Duplicates a readable note (read-only Household notes copy into the caller's personal notebook).",
+    "operationId": "duplicate_note_api_v1_notes__note_id__duplicate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/NoteDuplicate"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Duplicate Note Api V1 Notes  Note Id  Duplicate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Duplicate Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
   "/api/v1/notes/{note_id}/export.md": {
    "get": {
     "description": "Exports a single note as a Markdown `.md` file download.",
@@ -125803,6 +128857,53 @@
      }
     },
     "summary": "Export Note Markdown",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/links": {
+   "get": {
+    "description": "Returns outgoing `[[links]]` and privacy-filtered incoming backlinks for a note.",
+    "operationId": "get_note_links_api_v1_notes__note_id__links_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Note Links Api V1 Notes  Note Id  Links Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Note Links",
     "tags": [
      "Notes"
     ]
@@ -125850,6 +128951,62 @@
      }
     },
     "summary": "Get Note Revisions",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/revisions/{rev_id}/diff": {
+   "get": {
+    "description": "Returns a line-by-line diff comparing a saved revision snapshot against the current note.",
+    "operationId": "diff_note_revision_api_v1_notes__note_id__revisions__rev_id__diff_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "rev_id",
+      "required": true,
+      "schema": {
+       "title": "Rev Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Diff Note Revision Api V1 Notes  Note Id  Revisions  Rev Id  Diff Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Diff Note Revision",
     "tags": [
      "Notes"
     ]
@@ -127767,6 +130924,65 @@
      },
      {
       "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 8,
+       "title": "Year",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Tag",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sender",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 120,
+       "title": "Sender",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "has_amount",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Has Amount"
+      }
+     },
+     {
+      "in": "query",
+      "name": "duplicates_only",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Duplicates Only",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
       "name": "q",
       "required": false,
       "schema": {
@@ -127786,6 +131002,39 @@
        "minimum": 1,
        "title": "Expiring Days",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "",
+       "enum": [
+        "",
+        "updated",
+        "doc_date",
+        "amount",
+        "expiry_date",
+        "title",
+        "asn"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "order",
+      "required": false,
+      "schema": {
+       "default": "desc",
+       "enum": [
+        "asc",
+        "desc"
+       ],
+       "title": "Order",
+       "type": "string"
       }
      }
     ],
@@ -127813,6 +131062,280 @@
      }
     },
     "summary": "List Papers",
+    "tags": [
+     "Papers"
+    ]
+   }
+  },
+  "/api/v1/papers/bulk": {
+   "post": {
+    "description": "Applies a bulk action (file, update, tag_add, tag_remove, delete) to up to 100 papers.",
+    "operationId": "bulk_papers_api_v1_papers_bulk_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperBulkRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bulk Papers Api V1 Papers Bulk Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bulk Papers",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/export.csv": {
+   "get": {
+    "description": "Exports filtered papers metadata as a spreadsheet-safe CSV directly from SQLite (zero HDD wakes).",
+    "operationId": "export_papers_csv_api_v1_papers_export_csv_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "view",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "inbox",
+        "filed",
+        "expiring",
+        "all"
+       ],
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "personal",
+        "household",
+        "all"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Category",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 8,
+       "title": "Year",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Tag",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sender",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 120,
+       "title": "Sender",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "has_amount",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Has Amount"
+      }
+     },
+     {
+      "in": "query",
+      "name": "duplicates_only",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Duplicates Only",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 256,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "expiring_days",
+      "required": false,
+      "schema": {
+       "default": 90,
+       "maximum": 3650,
+       "minimum": 1,
+       "title": "Expiring Days",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "",
+       "enum": [
+        "",
+        "updated",
+        "doc_date",
+        "amount",
+        "expiry_date",
+        "title",
+        "asn"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "order",
+      "required": false,
+      "schema": {
+       "default": "desc",
+       "enum": [
+        "asc",
+        "desc"
+       ],
+       "title": "Order",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Papers Csv",
+    "tags": [
+     "Papers"
+    ]
+   }
+  },
+  "/api/v1/papers/export.zip": {
+   "post": {
+    "description": "Exports up to 100 readable papers (max 200 MB) as a ZIP with index.csv and YYYY/Category/ layout.",
+    "operationId": "export_papers_zip_api_v1_papers_export_zip_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperExportZipRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Papers Zip",
     "tags": [
      "Papers"
     ]
@@ -127856,6 +131379,229 @@
      }
     },
     "summary": "Merge Papers",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/rules": {
+   "get": {
+    "description": "Lists the signed-in person's auto-matching filing rules.",
+    "operationId": "list_paper_rules_api_v1_papers_rules_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Paper Rules Api V1 Papers Rules Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Paper Rules",
+    "tags": [
+     "Papers"
+    ]
+   },
+   "post": {
+    "description": "Creates an auto-matching filing rule.",
+    "operationId": "create_paper_rule_api_v1_papers_rules_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperRuleCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Paper Rule Api V1 Papers Rules Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Paper Rule",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/rules/apply": {
+   "post": {
+    "description": "Runs enabled auto-matching rules against writable inbox papers.",
+    "operationId": "apply_paper_rules_api_v1_papers_rules_apply_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "title": "Response Apply Paper Rules Api V1 Papers Rules Apply Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Apply Paper Rules",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/rules/{rule_id}": {
+   "delete": {
+    "description": "Deletes an auto-matching filing rule.",
+    "operationId": "delete_paper_rule_api_v1_papers_rules__rule_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "rule_id",
+      "required": true,
+      "schema": {
+       "title": "Rule Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Paper Rule Api V1 Papers Rules  Rule Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Paper Rule",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "put": {
+    "description": "Updates an existing auto-matching filing rule.",
+    "operationId": "update_paper_rule_api_v1_papers_rules__rule_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "rule_id",
+      "required": true,
+      "schema": {
+       "title": "Rule Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperRuleUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Paper Rule Api V1 Papers Rules  Rule Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Paper Rule",
     "tags": [
      "Papers"
     ],
@@ -127940,9 +131686,70 @@
     ]
    }
   },
+  "/api/v1/papers/summary": {
+   "get": {
+    "description": "Returns per-currency spending & tax summary directly from SQLite without waking drives.",
+    "operationId": "get_papers_summary_api_v1_papers_summary_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 8,
+       "title": "Year",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "personal",
+        "household",
+        "all"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Papers Summary Api V1 Papers Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Papers Summary",
+    "tags": [
+     "Papers"
+    ]
+   }
+  },
   "/api/v1/papers/upload": {
    "post": {
-    "description": "Uploads a document (multipart/form-data or raw body, up to 25 MB), extracts metadata, and optionally auto-files.",
+    "description": "Uploads a document (multipart/form-data or raw body, up to 25 MB), checks SHA-256 duplicates, extracts metadata, runs rules, and optionally auto-files.",
     "operationId": "upload_paper_api_v1_papers_upload_post",
     "parameters": [
      {
@@ -127980,6 +131787,16 @@
        "title": "Title",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "allow_duplicate",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Allow Duplicate",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -128006,6 +131823,134 @@
      }
     },
     "summary": "Upload Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/views": {
+   "get": {
+    "description": "Lists the signed-in person's saved smart views.",
+    "operationId": "list_paper_views_api_v1_papers_views_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Paper Views Api V1 Papers Views Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Paper Views",
+    "tags": [
+     "Papers"
+    ]
+   },
+   "post": {
+    "description": "Creates a saved smart view capturing active filters and sort order.",
+    "operationId": "create_paper_view_api_v1_papers_views_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperViewCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Paper View Api V1 Papers Views Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Paper View",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/views/{view_id}": {
+   "delete": {
+    "description": "Deletes a saved smart view.",
+    "operationId": "delete_paper_view_api_v1_papers_views__view_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "view_id",
+      "required": true,
+      "schema": {
+       "title": "View Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Paper View Api V1 Papers Views  View Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Paper View",
     "tags": [
      "Papers"
     ],
@@ -128068,7 +132013,7 @@
     ]
    },
    "get": {
-    "description": "Returns full metadata and OCR text for one paper.",
+    "description": "Returns full metadata, OCR text, custom fields, ASN, and duplicate matches for one paper.",
     "operationId": "get_paper_api_v1_papers__paper_id__get",
     "parameters": [
      {
@@ -128113,7 +132058,7 @@
     ]
    },
    "put": {
-    "description": "Updates metadata fields on an inbox or filed paper.",
+    "description": "Updates metadata, ASN, custom fields, or OCR text on an inbox or filed paper.",
     "operationId": "update_paper_api_v1_papers__paper_id__put",
     "parameters": [
      {
@@ -128163,6 +132108,57 @@
      }
     },
     "summary": "Update Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/assign-asn": {
+   "post": {
+    "description": "Atomically assigns the next Archive Serial Number (MAX(asn)+1) within the paper's scope.",
+    "operationId": "assign_paper_asn_api_v1_papers__paper_id__assign_asn_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Assign Paper Asn Api V1 Papers  Paper Id  Assign Asn Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Assign Paper Asn",
     "tags": [
      "Papers"
     ],
@@ -128284,6 +132280,74 @@
      }
     },
     "summary": "File Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/reprocess": {
+   "post": {
+    "description": "Re-runs metadata extraction and enabled rules (default reread_file=False avoids waking storage pools).",
+    "operationId": "reprocess_paper_api_v1_papers__paper_id__reprocess_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PaperReprocessRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Reprocess Paper Api V1 Papers  Paper Id  Reprocess Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Reprocess Paper",
     "tags": [
      "Papers"
     ],
@@ -132968,6 +137032,366 @@
     ]
    }
   },
+  "/api/v1/security-hub/checks/{check_id}/snooze": {
+   "delete": {
+    "description": "Resume a previously snoozed / risk-accepted check.",
+    "operationId": "delete_snooze_check_api_v1_security_hub_checks__check_id__snooze_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "check_id",
+      "required": true,
+      "schema": {
+       "title": "Check Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Snooze Check Api V1 Security Hub Checks  Check Id  Snooze Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Snooze Check",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Snooze or accept risk for a non-critical advisor check (never allows default_password).",
+    "operationId": "post_snooze_check_api_v1_security_hub_checks__check_id__snooze_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "check_id",
+      "required": true,
+      "schema": {
+       "title": "Check Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SnoozeCheckIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Snooze Check Api V1 Security Hub Checks  Check Id  Snooze Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Snooze Check",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/policy": {
+   "put": {
+    "description": "Switch the Security Advisor baseline profile ('home' vs 'strict').",
+    "operationId": "put_security_hub_policy_api_v1_security_hub_policy_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PolicyUpdateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Security Hub Policy Api V1 Security Hub Policy Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Security Hub Policy",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/report": {
+   "get": {
+    "description": "Export a share-safe Security Audit Report in JSON or Markdown format.",
+    "operationId": "get_security_hub_report_api_v1_security_hub_report_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "default": "json",
+       "title": "Format",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Security Hub Report",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/scan": {
+   "post": {
+    "description": "Run an on-demand posture check and append a snapshot to posture history.",
+    "operationId": "post_security_hub_scan_api_v1_security_hub_scan_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Security Hub Scan Api V1 Security Hub Scan Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post Security Hub Scan",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/schedule": {
+   "put": {
+    "description": "Configure periodic background posture checks and score-drop notifications.",
+    "operationId": "put_security_hub_schedule_api_v1_security_hub_schedule_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScheduleUpdateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Security Hub Schedule Api V1 Security Hub Schedule Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Security Hub Schedule",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/sessions/revoke-others": {
+   "post": {
+    "description": "Sign out all other sessions belonging to the signed-in admin (interactive person session only).",
+    "operationId": "post_revoke_other_sessions_api_v1_security_hub_sessions_revoke_others_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Revoke Other Sessions Api V1 Security Hub Sessions Revoke Others Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post Revoke Other Sessions",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/sessions/{session_id}": {
+   "delete": {
+    "description": "Sign out another active session by its masked 12-char id prefix.",
+    "operationId": "delete_security_hub_session_api_v1_security_hub_sessions__session_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Security Hub Session Api V1 Security Hub Sessions  Session Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Security Hub Session",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/security-hub/summary": {
    "get": {
     "description": "Full 5-tab Security Hub summary (Overview, Ransomware, Malware, Network, Hardware).",
@@ -133238,6 +137662,202 @@
      }
     },
     "summary": "Keep Firewall",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security/ip-allowlist": {
+   "get": {
+    "operationId": "get_ip_allowlist_api_v1_security_ip_allowlist_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Ip Allowlist Api V1 Security Ip Allowlist Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Ip Allowlist",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "operationId": "post_ip_allowlist_api_v1_security_ip_allowlist_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AllowlistEntryIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Ip Allowlist Api V1 Security Ip Allowlist Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Ip Allowlist",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security/ip-allowlist/{cidr}": {
+   "delete": {
+    "operationId": "delete_ip_allowlist_api_v1_security_ip_allowlist__cidr__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cidr",
+      "required": true,
+      "schema": {
+       "title": "Cidr",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Ip Allowlist Api V1 Security Ip Allowlist  Cidr  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Ip Allowlist",
+    "tags": [
+     "Security"
+    ]
+   }
+  },
+  "/api/v1/security/ip-block-policy": {
+   "get": {
+    "operationId": "get_ip_block_policy_api_v1_security_ip_block_policy_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Ip Block Policy Api V1 Security Ip Block Policy Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Ip Block Policy",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "operationId": "put_ip_block_policy_api_v1_security_ip_block_policy_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IpBlockPolicyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Ip Block Policy Api V1 Security Ip Block Policy Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Ip Block Policy",
     "tags": [
      "Security"
     ],
@@ -133846,6 +138466,39 @@
      }
     },
     "summary": "Ransomware Settings",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security/ransomware/test-alert": {
+   "post": {
+    "description": "Send a non-destructive Ransomware Guard test alert (never freezes shares or touches disks).",
+    "operationId": "ransomware_test_alert_api_v1_security_ransomware_test_alert_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Ransomware Test Alert Api V1 Security Ransomware Test Alert Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Ransomware Test Alert",
     "tags": [
      "Security"
     ],
@@ -140683,6 +145336,73 @@
     ]
    }
   },
+  "/api/v1/sync-hub/history": {
+   "get": {
+    "description": "Return bounded sync run history filtered by readable share paths (zero pool disk touches).",
+    "operationId": "get_sync_history_api_v1_sync_hub_history_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "pair_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pair Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 150,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncHistoryOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Sync History",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/sync-hub/overview": {
    "get": {
     "description": "Return unified, spindown-safe overview across cloud sync, devices, and conflicts.",
@@ -140713,6 +145433,240 @@
      "shares:manage",
      "shares:user_write",
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/pause-all": {
+   "put": {
+    "description": "Pause or resume all configured cloud sync pairs.",
+    "operationId": "pause_all_sync_pairs_api_v1_sync_hub_pairs_pause_all_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PausePairIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PauseAllOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Pause All Sync Pairs",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/retry-failed": {
+   "post": {
+    "description": "Trigger an on-demand retry for all active, unpaused pairs whose last run failed.",
+    "operationId": "retry_failed_sync_pairs_api_v1_sync_hub_pairs_retry_failed_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetryFailedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Retry Failed Sync Pairs",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/test-remote": {
+   "post": {
+    "description": "Verify a configured cloud remote and target folder before saving a sync pair.",
+    "operationId": "test_sync_remote_api_v1_sync_hub_pairs_test_remote_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TestRemoteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TestRemoteOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Test Sync Remote",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/{pair_id}": {
+   "delete": {
+    "description": "Forget a cloud sync pair and clean its Sync Hub metadata (files on both sides stay).",
+    "operationId": "delete_sync_pair_api_v1_sync_hub_pairs__pair_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pair_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Pair Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletePairOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Sync Pair",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/{pair_id}/approve": {
+   "post": {
+    "description": "Approve a previewed cloud sync pair so scheduled and manual runs are enabled.",
+    "operationId": "approve_sync_pair_api_v1_sync_hub_pairs__pair_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pair_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Pair Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApprovePairOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Approve Sync Pair",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
     ]
    }
   },
@@ -140779,6 +145733,59 @@
     ]
    }
   },
+  "/api/v1/sync-hub/pairs/{pair_id}/preview": {
+   "post": {
+    "description": "Run an in-app dry-run preview for a cloud sync pair.",
+    "operationId": "preview_sync_pair_api_v1_sync_hub_pairs__pair_id__preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pair_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Pair Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewPairOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Preview Sync Pair",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
   "/api/v1/sync-hub/pairs/{pair_id}/run": {
    "post": {
     "description": "Trigger an on-demand sync run for an approved, unpaused cloud sync pair.",
@@ -140821,6 +145828,53 @@
      }
     },
     "summary": "Run Sync Pair",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/settings/bandwidth": {
+   "put": {
+    "description": "Save global cloud sync speed limit and quiet-hours schedule.",
+    "operationId": "update_sync_bandwidth_api_v1_sync_hub_settings_bandwidth_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BandwidthPolicyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BandwidthUpdateOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Sync Bandwidth",
     "tags": [
      "Sync"
     ],
@@ -145256,6 +150310,183 @@
      }
     },
     "summary": "Put Terminal Settings",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/terminal/snippets": {
+   "get": {
+    "description": "Lists the signed-in administrator's saved command snippets.",
+    "operationId": "get_terminal_snippets_api_v1_terminal_snippets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSnippetsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Terminal Snippets",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Creates a saved command snippet for the signed-in administrator (never executes it).",
+    "operationId": "post_terminal_snippet_api_v1_terminal_snippets_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TerminalSnippetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSnippetItem"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Terminal Snippet",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/terminal/snippets/{snippet_id}": {
+   "delete": {
+    "description": "Deletes a saved command snippet for the signed-in administrator.",
+    "operationId": "delete_terminal_snippet_api_v1_terminal_snippets__snippet_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "snippet_id",
+      "required": true,
+      "schema": {
+       "title": "Snippet Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSnippetDeleteResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Terminal Snippet",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Updates an existing saved command snippet for the signed-in administrator.",
+    "operationId": "put_terminal_snippet_api_v1_terminal_snippets__snippet_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "snippet_id",
+      "required": true,
+      "schema": {
+       "title": "Snippet Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TerminalSnippetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSnippetItem"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Terminal Snippet",
     "tags": [
      "Terminal"
     ],

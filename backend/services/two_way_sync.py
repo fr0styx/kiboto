@@ -1,37 +1,60 @@
-"""Two-way sync between a folder here and a cloud folder, with a dry run first (FEAT-06).
+"""Cloud folder sync between a NAS folder and a cloud folder, with a dry run first (FEAT-06).
 
-rclone bisync keeps both sides the same: a file added, changed or deleted on either side goes to
-the other. A file changed on both sides since the last run is kept twice, as name.path1 (this
-NAS) and name.path2 (the cloud), so nothing is lost silently.
+Supports three honest sync directions:
+- ``two-way`` (rclone bisync): keeps both sides the same; a file changed on both sides since
+  the last run is handled per the pair's conflict policy (default ``keep_both``, producing
+  ``name.path1`` for this NAS and ``name.path2`` for the cloud so nothing is lost silently).
+- ``push`` (rclone sync local -> remote): mirrors the NAS folder up to the cloud folder.
+- ``pull`` (rclone sync remote -> local): mirrors the cloud folder down to the NAS folder.
 
 Nothing runs until someone has seen what it would do: a new or changed pair is first run with
 --dry-run and the planned copies, deletions and conflicts are shown; only after that is approved
-does it run for real. The first real run (--resync) only copies, never deletes. Every run stops
-when more than max_delete percent of the files would be deleted (rclone's --max-delete), skips
-while the ransomware guard has frozen writes, and waits when the folder's disk is asleep.
+does it run for real. The first real two-way run (--resync) only copies, never deletes. Every
+two-way run stops when more than max_delete percent of the files would be deleted (rclone's
+--max-delete), skips while the ransomware guard has frozen writes, and waits when the folder's
+disk is asleep.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from typing import Any
 
 from backend import owned, rclone_bin
 from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
-from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.fsutil import atomic_write_json, json_locked, protected_rclone_excludes, read_json, resolve_within
 from backend.proc import run_bounded
 
 PAIRS_FILE = os.path.join(DATA_DIR, "two_way_sync.json")
 WORKDIR = os.path.join(DATA_DIR, "bisync")
 PREVIEW_VALID_SECS = 24 * 3600
 RUN_TIMEOUT = 6 * 3600
+HISTORY_MAX = 150
+MAX_IGNORE_FILTERS = 50
+MAX_IGNORE_LEN = 128
+
+VALID_DIRECTIONS = ("two-way", "push", "pull")
+VALID_CONFLICT_POLICIES = ("keep_both", "newer", "keep_nas", "keep_remote")
+
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+_TIME_HHMM = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
+
+
+def _state_file() -> str:
+    return os.path.join(os.path.dirname(PAIRS_FILE), "sync_hub_state.json")
+
+
+def _history_file() -> str:
+    return os.path.join(os.path.dirname(PAIRS_FILE), "sync_history.json")
 
 
 def _pairs() -> dict[str, dict[str, Any]]:
@@ -55,12 +78,156 @@ def get_pair(pair_id: str) -> dict[str, Any]:
 
 def is_paused(pair_id: str) -> bool:
     """Whether Sync Hub has paused this pair (reads system-disk state without import cycle)."""
-    state_file = os.path.join(os.path.dirname(PAIRS_FILE), "sync_hub_state.json")
-    raw = read_json(state_file, {})
+    raw = read_json(_state_file(), {})
     if not isinstance(raw, dict):
         return False
     paused = raw.get("paused_pairs")
     return bool(isinstance(paused, dict) and paused.get(pair_id))
+
+
+def normalize_ignore_filters(raw: Any) -> list[str]:
+    """Validate and normalize rclone --exclude patterns (max 50 rules, 1..128 chars, no leading '-')."""
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError("Ignore filters must be a list of patterns.")
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            raise ValueError("Each ignore pattern must be a string.")
+        if _CTRL_RE.search(item):
+            raise ValueError("Ignore patterns must not contain control characters or newlines.")
+        pat = item.strip()
+        if not pat:
+            continue
+        if len(pat) > MAX_IGNORE_LEN:
+            raise ValueError(f"Ignore pattern is too long (maximum {MAX_IGNORE_LEN} characters).")
+        if pat.startswith("-"):
+            raise ValueError("Ignore patterns must not start with '-'.")
+        if pat not in seen:
+            seen.add(pat)
+            out.append(pat)
+            if len(out) > MAX_IGNORE_FILTERS:
+                raise ValueError(f"At most {MAX_IGNORE_FILTERS} ignore patterns are allowed.")
+    return out
+
+
+def validate_bandwidth_policy(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Validate global bandwidth speed limit & quiet-hours timetable policy."""
+    if raw is None:
+        return {"limit_mb_s": 0.0, "quiet_enabled": False, "quiet_start": "08:00", "quiet_end": "22:00"}
+    if not isinstance(raw, dict):
+        raise ValueError("Bandwidth policy must be an object.")
+    raw_limit = raw.get("limit_mb_s", 0.0)
+    if isinstance(raw_limit, bool) or not isinstance(raw_limit, (int, float)):
+        raise ValueError("Speed limit must be a number (MB/s).")
+    limit = float(raw_limit)
+    if not math.isfinite(limit):
+        raise ValueError("Speed limit must be a finite number.")
+    if limit != 0.0 and not (0.1 <= limit <= 1000.0):
+        raise ValueError("Speed limit must be 0 (unlimited) or between 0.1 and 1000 MB/s.")
+    limit = 0.0 if limit == 0.0 else round(limit, 2)
+
+    quiet_enabled = bool(raw.get("quiet_enabled", False))
+    quiet_start = str(raw.get("quiet_start") or "08:00").strip()
+    quiet_end = str(raw.get("quiet_end") or "22:00").strip()
+    if not _TIME_HHMM.match(quiet_start) or not _TIME_HHMM.match(quiet_end):
+        raise ValueError("Quiet hours must use 24-hour HH:MM format (00:00–23:59).")
+    if quiet_enabled and limit > 0.0 and quiet_start == quiet_end:
+        raise ValueError("Quiet hours start and end times must be different.")
+    return {
+        "limit_mb_s": limit,
+        "quiet_enabled": quiet_enabled,
+        "quiet_start": quiet_start,
+        "quiet_end": quiet_end,
+    }
+
+
+def format_bwlimit_spec(policy: dict[str, Any] | None) -> str:
+    """Convert a bandwidth policy into an rclone --bwlimit value (`Nk` or `HH:MM,Nk HH:MM,off`)."""
+    clean = validate_bandwidth_policy(policy)
+    limit = float(clean["limit_mb_s"])
+    if limit <= 0.0:
+        return ""
+    kb = max(1, int(round(limit * 1024)))
+    if clean["quiet_enabled"] and clean["quiet_start"] != clean["quiet_end"]:
+        return f"{clean['quiet_start']},{kb}k {clean['quiet_end']},off"
+    return f"{kb}k"
+
+
+def current_bwlimit_spec() -> str:
+    """Read the persisted global --bwlimit spec without waking storage disks."""
+    raw = read_json(_state_file(), {})
+    if not isinstance(raw, dict):
+        return ""
+    bw = raw.get("bandwidth")
+    if not isinstance(bw, dict):
+        return ""
+    try:
+        return format_bwlimit_spec(bw)
+    except ValueError:
+        return ""
+
+
+def list_history() -> list[dict[str, Any]]:
+    """Read bounded sync run history (newest first) from system disk."""
+    raw = read_json(_history_file(), {})
+    if not isinstance(raw, dict):
+        return []
+    runs = raw.get("runs")
+    if not isinstance(runs, list):
+        return []
+    return [r for r in runs if isinstance(r, dict)]
+
+
+@json_locked(lambda *a, **k: _history_file())
+def append_history(entry: dict[str, Any]) -> dict[str, Any]:
+    """Prepend one run/preview history entry to the bounded ring buffer (max 150, 0o600)."""
+    runs = list_history()
+    runs.insert(0, entry)
+    if len(runs) > HISTORY_MAX:
+        runs = runs[:HISTORY_MAX]
+    atomic_write_json(_history_file(), {"runs": runs})
+    return entry
+
+
+def _record_history(
+    pair: dict[str, Any],
+    *,
+    kind: str,
+    status: str,
+    started_at: float,
+    finished_at: float,
+    summary: dict[str, Any] | None = None,
+    error: str = "",
+) -> dict[str, Any]:
+    s = summary or {}
+    files_val = s.get("files")
+    raw_files: dict[str, Any] = files_val if isinstance(files_val, dict) else {}
+    clean_files = {str(k): [str(x) for x in v[:20]] for k, v in raw_files.items() if isinstance(v, list) and v}
+    entry = {
+        "id": f"run-{uuid.uuid4().hex[:12]}",
+        "pair_id": str(pair.get("id") or ""),
+        "pair_name": str(pair.get("name") or pair.get("id") or ""),
+        "local_path": str(pair.get("local") or ""),
+        "remote_path": str(pair.get("remote") or ""),
+        "direction": str(pair.get("direction") or "two-way"),
+        "kind": "preview" if kind == "preview" else "run",
+        "status": status,
+        "started_at": float(started_at),
+        "finished_at": float(finished_at),
+        "duration_s": round(max(0.0, float(finished_at) - float(started_at)), 2),
+        "to_remote": int(s.get("to_remote") or 0),
+        "to_local": int(s.get("to_local") or 0),
+        "delete_remote": int(s.get("delete_remote") or 0),
+        "delete_local": int(s.get("delete_local") or 0),
+        "conflicts": int(s.get("conflicts") or 0),
+        "bytes_transferred": int(s.get("bytes_transferred") or 0),
+        "error": str(error or s.get("error") or "")[:300],
+        "files": clean_files,
+    }
+    return append_history(entry)
 
 
 @json_locked(lambda *a, **k: PAIRS_FILE)
@@ -83,9 +250,14 @@ def save_pair(
     max_delete: int = 25,
     check: Callable[[str], str] | None = None,
     new: bool = False,
+    *,
+    direction: str | None = None,
+    conflict_policy: str | None = None,
+    ignore_filters: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Adds or changes a pair. New places mean a new dry run and a new first run. A new pair whose
-    id is taken gets a free one (sync-2, sync-3, ...): it never replaces another (NUX-6)."""
+    """Adds or changes a pair. New places, direction changes, or two-way ignore-filter changes
+    require a fresh dry run and first run. A new pair whose id is taken gets a free one
+    (sync-2, sync-3, ...): it never replaces another (NUX-6)."""
     if not _ID.match(pair_id or ""):
         raise ValueError("Use lowercase letters, digits and dashes for the id.")
     if check is None:
@@ -97,23 +269,52 @@ def save_pair(
         raise ValueError("The first side is a folder on this NAS.")
     if remote_ok.startswith("/"):
         raise ValueError("The second side is a cloud folder (remote:path).")
+
     pairs = _pairs()
     if new:
         base, n = pair_id[:36], 2
         while pair_id in pairs:
             pair_id, n = f"{base}-{n}", n + 1
     old = pairs.get(pair_id, {})
-    same = old.get("local") == local_ok and old.get("remote") == remote_ok
+
+    old_dir = str(old.get("direction") or "two-way")
+    if old_dir not in VALID_DIRECTIONS:
+        old_dir = "two-way"
+    dir_ok = old_dir if direction is None else str(direction).strip()
+    if dir_ok not in VALID_DIRECTIONS:
+        raise ValueError("Sync direction must be two-way, push, or pull.")
+
+    old_policy = str(old.get("conflict_policy") or "keep_both")
+    if old_policy not in VALID_CONFLICT_POLICIES:
+        old_policy = "keep_both"
+    policy_ok = old_policy if conflict_policy is None else str(conflict_policy).strip()
+    if policy_ok not in VALID_CONFLICT_POLICIES:
+        raise ValueError("Conflict policy must be keep_both, newer, keep_nas, or keep_remote.")
+
+    old_filters = list(old.get("ignore_filters") or [])
+    filters_ok = old_filters if ignore_filters is None else normalize_ignore_filters(ignore_filters)
+
+    filters_changed_two_way = dir_ok == "two-way" and old_filters != filters_ok
+    same = (
+        old.get("local") == local_ok
+        and old.get("remote") == remote_ok
+        and old_dir == dir_ok
+        and not filters_changed_two_way
+    )
     pairs[pair_id] = {
         "id": pair_id,
         "name": name or pair_id,
         "local": local_ok,
         "remote": remote_ok,
+        "direction": dir_ok,
+        "conflict_policy": policy_ok,
+        "ignore_filters": filters_ok,
         "every_hours": max(1, min(int(every_hours or 6), 168)),
         "max_delete": max(1, min(int(max_delete or 25), 100)),
         "state": old.get("state", "new") if same else "new",
         "baseline": bool(old.get("baseline")) and same,
         "preview": old.get("preview") if same else None,
+        "last_summary": old.get("last_summary") if same else None,
         "last_run": old.get("last_run") if same else None,
         "last_result": old.get("last_result", "") if same else "",
         "created_at": old.get("created_at") or time.time(),
@@ -131,30 +332,64 @@ def delete_pair(pair_id: str) -> bool:
     return found
 
 
-CONFLICT_FLAGS_SINCE = (1, 66, 0)  # the rclone that has --conflict-loser and --conflict-suffix
+CONFLICT_FLAGS_SINCE = (1, 66, 0)  # the rclone that has --conflict-resolve, --conflict-loser and --conflict-suffix
+
+
+def _exclude_flags(pair: dict[str, Any]) -> list[str]:
+    flags = list(protected_rclone_excludes(str(pair.get("local") or "")))
+    for pat in normalize_ignore_filters(pair.get("ignore_filters") or []):
+        flags.append(f"--exclude={pat}")
+    return flags
 
 
 def command(pair: dict[str, Any], dry_run: bool) -> list[str]:
-    cmd = [
-        rclone_bin.path(),
-        "bisync",
-        pair["local"],
-        pair["remote"],
-        "--config",
-        RCLONE_CONFIG_FILE,
-        "--workdir",
-        WORKDIR,
-        "--max-delete",
-        str(pair.get("max_delete") or 25),
-        "-v",
-    ]
-    if (rclone_bin.version(cmd[0]) or (0, 0, 0)) >= CONFLICT_FLAGS_SINCE:
-        # a file changed on both sides is kept twice, as name.path1 and name.path2 (rclone 1.66 and
-        # later would number them name.conflict1, name.conflict2, which says less; older ones have no
-        # such flags and name them name..path1 and name..path2)
-        cmd += ["--conflict-loser", "pathname", "--conflict-suffix", "path"]
-    if not pair.get("baseline"):
-        cmd.append("--resync")  # the first run: _newer_wins has made both sides equal before it
+    direction = str(pair.get("direction") or "two-way")
+    if direction not in VALID_DIRECTIONS:
+        direction = "two-way"
+    conflict_policy = str(pair.get("conflict_policy") or "keep_both")
+    if conflict_policy not in VALID_CONFLICT_POLICIES:
+        conflict_policy = "keep_both"
+
+    binary = rclone_bin.path()
+    if direction == "two-way":
+        cmd = [
+            binary,
+            "bisync",
+            pair["local"],
+            pair["remote"],
+            "--config",
+            RCLONE_CONFIG_FILE,
+            "--workdir",
+            WORKDIR,
+            "--max-delete",
+            str(pair.get("max_delete") or 25),
+            "-v",
+        ]
+        ver = rclone_bin.version(binary) or (0, 0, 0)
+        if conflict_policy != "keep_both" and ver < CONFLICT_FLAGS_SINCE:
+            raise ValueError("Conflict resolution policies other than keep_both require rclone 1.66 or newer.")
+        if ver >= CONFLICT_FLAGS_SINCE:
+            if conflict_policy == "keep_both":
+                # Keep both copies as name.path1 (NAS) and name.path2 (cloud).
+                cmd += ["--conflict-resolve", "none", "--conflict-loser", "pathname", "--conflict-suffix", "path"]
+            elif conflict_policy == "newer":
+                cmd += ["--conflict-resolve", "newer", "--conflict-loser", "delete"]
+            elif conflict_policy == "keep_nas":
+                cmd += ["--conflict-resolve", "path1", "--conflict-loser", "delete"]
+            elif conflict_policy == "keep_remote":
+                cmd += ["--conflict-resolve", "path2", "--conflict-loser", "delete"]
+        if not pair.get("baseline"):
+            cmd.append("--resync")  # the first run: _newer_wins has made both sides equal before it
+    elif direction == "push":
+        cmd = [binary, "sync", pair["local"], pair["remote"], "--config", RCLONE_CONFIG_FILE, "-v"]
+    else:
+        cmd = [binary, "sync", pair["remote"], pair["local"], "--config", RCLONE_CONFIG_FILE, "-v"]
+
+    cmd += _exclude_flags(pair)
+    if not dry_run:
+        bw = current_bwlimit_spec()
+        if bw:
+            cmd.append(f"--bwlimit={bw}")
     if dry_run:
         cmd.append("--dry-run")
     return cmd
@@ -170,22 +405,75 @@ _COUNT = {
 # rclone 1.60 said "Skipped copy" or "Skipped update modification time"; 1.66 and later (Kiboto's own
 # rclone, SFTP-1) say "Skipped copy (or update modification time)"
 _SKIPPED = re.compile(
-    r"NOTICE: (.+?): Skipped (?:copy|update modification time|copy \(or update modification time\)) as --dry-run is set"
+    r"NOTICE:\s*(.+?): Skipped (?:copy|update modification time|copy \(or update modification time\)) as --dry-run is set"
 )
+_SKIPPED_DELETE = re.compile(r"NOTICE:\s*(.+?): Skipped delete as --dry-run is set")
+_SYNC_COPIED = re.compile(
+    r"INFO\s*:\s*(.+?): (?:Copied \(new\)|Copied \(replaced existing\)|Updated modification time)"
+)
+_SYNC_DELETED = re.compile(r"INFO\s*:\s*(.+?): Deleted\s*$")
 # a --resync from 1.66 on: "- Path2  Resync is copying files to  - Path1", then the same from Path1
 _RESYNC_PHASE = re.compile(r"-\s+Path([12])\s+Resync is copying files to\s+-\s+Path[12]")
-
+_TRANSFERRED_BYTES = re.compile(
+    r"Transferred:\s+([0-9]+(?:\.[0-9]+)?)\s*(Bytes|B|KiB|MiB|GiB|TiB|PiB|kB|KB|MB|GB|TB|K|M|G|T)\b"
+)
+_UNIT_MULT = {
+    "B": 1,
+    "Bytes": 1,
+    "KiB": 1024,
+    "MiB": 1024**2,
+    "GiB": 1024**3,
+    "TiB": 1024**4,
+    "PiB": 1024**5,
+    "kB": 1000,
+    "KB": 1000,
+    "MB": 1000**2,
+    "GB": 1000**3,
+    "TB": 1000**4,
+    "K": 1024,
+    "M": 1024**2,
+    "G": 1024**3,
+    "T": 1024**4,
+}
 
 # rclone 1.76 colours parts of its log lines ("- \x1b[34mPath2\x1b[0m  Resync is copying files to ...")
 _COLOUR = re.compile(r"\x1b\[[0-9;]*m")
 
 
-def parse(text: str) -> dict[str, Any]:
-    """Counts and the first files of each kind from bisync's -v output (normal and --resync)."""
+def _parse_transferred_bytes(line: str) -> int | None:
+    m = _TRANSFERRED_BYTES.search(line)
+    if not m:
+        return None
+    val = float(m.group(1))
+    mult = _UNIT_MULT.get(m.group(2), 1)
+    return max(0, int(round(val * mult)))
+
+
+def parse(text: str, direction: str = "two-way") -> dict[str, Any]:
+    """Counts, transferred bytes, and sample files from bisync or one-way sync -v output."""
     out: dict[str, Any] = {k: [] for k in _COUNT}
     phase = None
+    bytes_transferred = 0
+    one_way = direction in ("push", "pull")
+    copy_bucket = "to_remote" if direction == "push" else "to_local"
+    del_bucket = "delete_remote" if direction == "push" else "delete_local"
+
     for raw in (text or "").splitlines():
         line = _COLOUR.sub("", raw).strip()
+        tb = _parse_transferred_bytes(line)
+        if tb is not None:
+            bytes_transferred = tb
+        if one_way:
+            m = _SKIPPED.search(line) or _SYNC_COPIED.search(line)
+            if m:
+                out[copy_bucket].append(m.group(1).strip())
+                continue
+            m = _SKIPPED_DELETE.search(line) or _SYNC_DELETED.search(line)
+            if m:
+                out[del_bucket].append(m.group(1).strip())
+                continue
+            continue
+
         resync = _RESYNC_PHASE.search(line)
         if "Copying unique Path2 files to Path1" in line or resync and resync.group(1) == "2":
             phase = "to_local"
@@ -202,6 +490,7 @@ def parse(text: str) -> dict[str, Any]:
                 break
     summary: dict[str, Any] = {k: len(v) for k, v in out.items()}
     summary["files"] = {k: v[:20] for k, v in out.items() if v}
+    summary["bytes_transferred"] = bytes_transferred
     summary["too_many_deletes"] = "too many deletes" in (text or "").lower() or "safety abort" in (text or "").lower()
     return summary
 
@@ -225,13 +514,15 @@ def _blocked(pair: dict[str, Any]) -> str | None:
 
 
 def _newer_wins(pair: dict[str, Any], run: Callable) -> str | None:
-    """Before a first run (or one after bisync lost track): each side's newer files are copied to
-    the other, nothing is deleted. bisync --resync then finds them equal, so it can't overwrite edits
-    made in the cloud with this NAS's older copy, which it would otherwise do (NREL-12; written for an
-    rclone before --resync-mode newer, and kept: it works the same with every version). Returns why it
-    failed, or None."""
+    """Before a first two-way run (or one after bisync lost track): each side's newer files are
+    copied to the other, nothing is deleted. bisync --resync then finds them equal, so it can't
+    overwrite edits made in the cloud with this NAS's older copy, which it would otherwise do
+    (NREL-12). Returns why it failed, or None."""
+    excludes = _exclude_flags(pair)
+    bw = current_bwlimit_spec()
+    extra = [*excludes, *([f"--bwlimit={bw}"] if bw else [])]
     for src, dst in ((pair["local"], pair["remote"]), (pair["remote"], pair["local"])):
-        cmd = [rclone_bin.path(), "copy", src, dst, "--update", "--config", RCLONE_CONFIG_FILE, "-v"]
+        cmd = [rclone_bin.path(), "copy", src, dst, "--update", "--config", RCLONE_CONFIG_FILE, "-v", *extra]
         res = run(cmd, timeout=RUN_TIMEOUT, capture_output=True, text=True, **_as_the_folder(pair))
         if res.returncode != 0:
             text = (res.stdout or "") + (res.stderr or "")
@@ -259,37 +550,210 @@ def _to_the_folders_people(pair: dict[str, Any]) -> None:
         owned.give_back(pair["local"], prune_protected)
 
 
-def _run(pair: dict[str, Any], dry_run: bool, run: Callable = run_bounded) -> dict[str, Any]:
-    os.makedirs(WORKDIR, exist_ok=True)
-    os.chmod(WORKDIR, 0o700)  # rclone's own notes on the pair: nobody else's, whatever its umask
-    if not dry_run and not pair.get("baseline"):
-        failed = _newer_wins(pair, run)
-        if failed:
-            return {**parse(""), "ok": False, "error": failed}
+def run_rclone_probe(args: list[str], timeout: int = 12, run: Callable | None = None) -> Any:
+    """Run a bounded read-only rclone probe (used by Sync Hub remote verification)."""
+    runner = run or run_bounded
+    cmd = [rclone_bin.path(), *args]
+    return runner(cmd, timeout=timeout, capture_output=True, text=True)
+
+
+def _has_symlink_component(root: str, candidate: str) -> bool:
+    root_norm = os.path.normpath(root)
+    cand_norm = os.path.normpath(candidate)
+    if os.path.islink(cand_norm):
+        return True
+    try:
+        rel = os.path.relpath(cand_norm, root_norm)
+    except ValueError:
+        return True
+    if rel.startswith(".."):
+        return True
+    cur = root_norm
+    for part in rel.split(os.sep):
+        if not part or part == ".":
+            continue
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur):
+            return True
+    return False
+
+
+_CONFLICT_RECORDER: Callable[..., Any] | None = None
+
+
+def register_conflict_recorder(fn: Callable[..., Any]) -> None:
+    """Register Sync Hub's conflict recorder callback without creating an upward import cycle."""
+    global _CONFLICT_RECORDER
+    _CONFLICT_RECORDER = fn
+
+
+def _conflicts_file() -> str:
+    return os.path.join(os.path.dirname(PAIRS_FILE), "sync_conflicts.json")
+
+
+@json_locked(lambda *a, **k: _conflicts_file())
+def _record_conflict_direct(
+    pair_id: str,
+    pair_name: str,
+    nas_path: str,
+    other_path: str,
+    *,
+    source: str = "cloud",
+    source_label: str = "Cloud",
+    nas_size: int = 0,
+    nas_mtime: float = 0.0,
+    other_size: int = 0,
+    other_mtime: float = 0.0,
+) -> dict[str, Any]:
+    raw = read_json(_conflicts_file(), {})
+    raw_items = raw.get("conflicts") if isinstance(raw, dict) else None
+    items: list[Any] = raw_items if isinstance(raw_items, list) else []
+    conflicts_list = [c for c in items if isinstance(c, dict)]
+    for existing in conflicts_list:
+        if str(existing.get("status") or "pending") != "pending":
+            continue
+        e_nas = str((existing.get("nas_version") or {}).get("path") or existing.get("path") or "")
+        e_other = str((existing.get("other_version") or {}).get("path") or "")
+        if str(existing.get("pair_id") or "") == pair_id and e_nas == nas_path and e_other == other_path:
+            existing["nas_version"] = {"path": nas_path, "size": nas_size, "mtime": nas_mtime, "label": "NAS"}
+            existing["other_version"] = {
+                "path": other_path,
+                "size": other_size,
+                "mtime": other_mtime,
+                "label": source_label,
+            }
+            existing["detected_at"] = time.time()
+            atomic_write_json(_conflicts_file(), {"conflicts": conflicts_list})
+            return existing
+    entry = {
+        "id": f"conf-{uuid.uuid4().hex[:12]}",
+        "pair_id": pair_id,
+        "pair_name": pair_name or pair_id,
+        "path": nas_path,
+        "filename": os.path.basename(nas_path) or "conflict",
+        "source": source,
+        "source_label": source_label,
+        "nas_version": {"path": nas_path, "size": nas_size, "mtime": nas_mtime, "label": "NAS"},
+        "other_version": {"path": other_path, "size": other_size, "mtime": other_mtime, "label": source_label},
+        "detected_at": time.time(),
+        "status": "pending",
+    }
+    conflicts_list.append(entry)
+    atomic_write_json(_conflicts_file(), {"conflicts": conflicts_list})
+    return entry
+
+
+def _ingest_conflicts(pair: dict[str, Any], conflicts: list[str]) -> int:
+    """Record bisync .path1/.path2 (or ..path1/..path2) conflict siblings into Sync Hub."""
+    local_root = str(pair.get("local") or "")
+    if not local_root or not conflicts:
+        return 0
+    recorder = _CONFLICT_RECORDER
+    recorded = 0
+    for rel in conflicts:
+        rel_clean = str(rel or "").strip().lstrip("/")
+        if not rel_clean or "\x00" in rel_clean or ".." in rel_clean.replace("\\", "/").split("/"):
+            continue
+        base = os.path.join(local_root, rel_clean)
+        stem, ext = os.path.splitext(base)
+        candidates = [
+            (f"{base}.path1", f"{base}.path2"),
+            (f"{base}..path1", f"{base}..path2"),
+        ]
+        if ext:
+            candidates.append((f"{stem}.path1{ext}", f"{stem}.path2{ext}"))
+
+        for nas_cand, other_cand in candidates:
+            if _has_symlink_component(local_root, nas_cand) or _has_symlink_component(local_root, other_cand):
+                continue
+            nas_real = resolve_within(nas_cand, [local_root])
+            other_real = resolve_within(other_cand, [local_root])
+            if not nas_real or not other_real:
+                continue
+            if not os.path.isfile(nas_real) or not os.path.isfile(other_real):
+                continue
+            try:
+                nas_st = os.stat(nas_real)
+                other_st = os.stat(other_real)
+                if recorder is not None:
+                    recorder(
+                        pair,
+                        nas_real,
+                        other_real,
+                        nas_size=int(nas_st.st_size),
+                        nas_mtime=float(nas_st.st_mtime),
+                        other_size=int(other_st.st_size),
+                        other_mtime=float(other_st.st_mtime),
+                    )
+                else:
+                    _record_conflict_direct(
+                        str(pair.get("id") or ""),
+                        str(pair.get("name") or pair.get("id") or ""),
+                        nas_real,
+                        other_real,
+                        source="cloud",
+                        source_label="Cloud",
+                        nas_size=int(nas_st.st_size),
+                        nas_mtime=float(nas_st.st_mtime),
+                        other_size=int(other_st.st_size),
+                        other_mtime=float(other_st.st_mtime),
+                    )
+                recorded += 1
+            except (OSError, ValueError):
+                logger.debug("two_way_sync: failed to ingest conflict for %s", rel_clean, exc_info=True)
+            break
+    return recorded
+
+
+def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None) -> dict[str, Any]:
+    runner = run or run_bounded
+    direction = str(pair.get("direction") or "two-way")
+    if direction not in VALID_DIRECTIONS:
+        direction = "two-way"
+    if direction == "two-way":
+        os.makedirs(WORKDIR, exist_ok=True)
+        os.chmod(WORKDIR, 0o700)  # rclone's own notes on the pair: nobody else's, whatever its umask
+        if not dry_run and not pair.get("baseline"):
+            failed = _newer_wins(pair, runner)
+            if failed:
+                return {**parse("", direction=direction), "ok": False, "error": failed}
     how = {} if dry_run else _as_the_folder(pair)
-    res = run(
+    res = runner(
         command(pair, dry_run), timeout=RUN_TIMEOUT if not dry_run else 1800, capture_output=True, text=True, **how
     )
     if not dry_run:
         _to_the_folders_people(pair)
     text = (res.stdout or "") + (res.stderr or "")
-    summary = parse(text)
+    summary = parse(text, direction=direction)
     summary["ok"] = res.returncode == 0
     if res.returncode != 0:
+        subcmd = "bisync" if direction == "two-way" else "sync"
         tail = [
             line
             for line in text.splitlines()
             if "ERROR" in line or "Bisync critical error" in line or "aborted" in line.lower()
         ]
-        summary["error"] = (tail[-1] if tail else f"rclone bisync exited with {res.returncode}")[-300:]
+        summary["error"] = (tail[-1] if tail else f"rclone {subcmd} exited with {res.returncode}")[-300:]
     return summary
 
 
-def preview(pair_id: str, run: Callable = run_bounded) -> dict[str, Any]:
+def preview(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     """The dry run: what the next real run would copy, delete and keep twice."""
     pair = get_pair(pair_id)
+    started_at = time.time()
     summary = {**_run(pair, True, run), "at": time.time(), "first_run": not pair.get("baseline")}
+    finished_at = time.time()
     _update(pair_id, preview=summary, state="previewed" if summary["ok"] else "new")
+    status = "ok" if summary["ok"] else ("too_many_deletes" if summary.get("too_many_deletes") else "error")
+    _record_history(
+        pair,
+        kind="preview",
+        status=status,
+        started_at=started_at,
+        finished_at=finished_at,
+        summary=summary,
+        error=str(summary.get("error") or ""),
+    )
     return summary
 
 
@@ -304,15 +768,24 @@ def approve(pair_id: str) -> dict[str, Any]:
     return _update(pair_id, state="active")
 
 
-def run_now(pair_id: str, run: Callable = run_bounded) -> dict[str, Any]:
+def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     """One real run of an approved pair."""
     pair = get_pair(pair_id)
     if pair.get("state") != "active":
         raise ValueError("Preview and approve this sync before it runs.")
     if is_paused(pair_id):
         raise ValueError("This sync is paused; resume it before running.")
+    started_at = time.time()
     why = _blocked(pair)
     if why:
+        _record_history(
+            pair,
+            kind="run",
+            status="blocked",
+            started_at=started_at,
+            finished_at=time.time(),
+            error=why,
+        )
         return _update(pair_id, last_result=why)
     with _LOCK:
         if pair_id in _RUNNING:
@@ -323,23 +796,44 @@ def run_now(pair_id: str, run: Callable = run_bounded) -> dict[str, Any]:
     finally:
         with _LOCK:
             _RUNNING.discard(pair_id)
-    fields: dict[str, Any] = {"last_run": time.time(), "last_summary": summary}
+    finished_at = time.time()
+
+    direction = str(pair.get("direction") or "two-way")
+    conflict_policy = str(pair.get("conflict_policy") or "keep_both")
+    raw_conflicts = (summary.get("files") or {}).get("conflicts") or []
+    if raw_conflicts and direction == "two-way" and conflict_policy == "keep_both":
+        _ingest_conflicts(pair, list(raw_conflicts))
+
+    fields: dict[str, Any] = {"last_run": finished_at, "last_summary": summary}
+    hist_status = "ok"
     if summary["ok"]:
         fields.update(baseline=True, last_result="ok")
         _log_finished(pair)
     elif summary["too_many_deletes"]:
         # a sudden mass delete on one side: stop and ask, never pass it on (FEAT-06)
+        hist_status = "too_many_deletes"
         fields.update(
             state="previewed",
             last_result=f"Stopped: more than {pair['max_delete']}% of the files would be deleted. Check the preview.",
         )
         _notify(pair, fields["last_result"])
-    elif "--resync" in (summary.get("error") or ""):
+    elif direction == "two-way" and "--resync" in (summary.get("error") or ""):
         # bisync lost its listings (interrupted run): a new preview and first run (copies only)
+        hist_status = "error"
         fields.update(baseline=False, state="new", last_result="The sync lost track of the last run; preview it again.")
         _notify(pair, fields["last_result"])
     else:
+        hist_status = "error"
         fields.update(last_result=summary.get("error") or "failed")
+    _record_history(
+        pair,
+        kind="run",
+        status=hist_status,
+        started_at=started_at,
+        finished_at=finished_at,
+        summary=summary,
+        error="" if hist_status == "ok" else str(fields.get("last_result") or ""),
+    )
     logger.info("[Sync] %s: %s", pair["name"], fields.get("last_result"))
     return _update(pair_id, **fields)
 

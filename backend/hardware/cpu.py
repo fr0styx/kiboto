@@ -1,8 +1,11 @@
 import glob
 import os
+import threading
 import time
+from typing import Any
 
 from backend.config import HOST_PROC, HOST_SYS
+from backend.ignored_errors import ignored
 from backend.state import Z_STATE
 
 
@@ -129,3 +132,139 @@ def read_cpu_limit() -> float | None:
                 break
     _limit.update(at=now, value=value)
     return value
+
+
+_MAX_CORES = 128
+_BREAKDOWN_LOCK = threading.Lock()
+_PREV_BREAKDOWN: dict[str, tuple[int, int, int, int, int, int]] = {}
+
+
+def _parse_cpu_stat_fields(parts: list[str]) -> tuple[int, int, int, int, int, int] | None:
+    """Parse `/proc/stat` cpu line fields into (user, system, iowait, steal, idle, total) ticks."""
+    if len(parts) < 5:
+        return None
+    try:
+        vals = [int(p) for p in parts[:8]]
+    except ValueError:
+        return None
+    while len(vals) < 8:
+        vals.append(0)
+    user_ticks = max(0, vals[0] + vals[1])
+    system_ticks = max(0, vals[2] + vals[5] + vals[6])
+    idle_ticks = max(0, vals[3])
+    iowait_ticks = max(0, vals[4])
+    steal_ticks = max(0, vals[7])
+    total_ticks = user_ticks + system_ticks + idle_ticks + iowait_ticks + steal_ticks
+    return (user_ticks, system_ticks, iowait_ticks, steal_ticks, idle_ticks, total_ticks)
+
+
+def _pct_breakdown(
+    cur: tuple[int, int, int, int, int, int],
+    prev: tuple[int, int, int, int, int, int] | None,
+) -> dict[str, float]:
+    if prev is not None:
+        du = max(0, cur[0] - prev[0])
+        ds = max(0, cur[1] - prev[1])
+        dw = max(0, cur[2] - prev[2])
+        dst = max(0, cur[3] - prev[3])
+        di = max(0, cur[4] - prev[4])
+        dt = du + ds + dw + dst + di
+    else:
+        dt = 0
+    if dt <= 0:
+        du, ds, dw, dst, di, dt = cur
+    if dt <= 0:
+        return {
+            "user_pct": 0.0,
+            "system_pct": 0.0,
+            "iowait_pct": 0.0,
+            "steal_pct": 0.0,
+            "idle_pct": 100.0,
+            "util_pct": 0.0,
+        }
+    inv = 100.0 / float(dt)
+    idle_pct = round(di * inv, 1)
+    return {
+        "user_pct": round(du * inv, 1),
+        "system_pct": round(ds * inv, 1),
+        "iowait_pct": round(dw * inv, 1),
+        "steal_pct": round(dst * inv, 1),
+        "idle_pct": idle_pct,
+        "util_pct": round(max(0.0, min(100.0, 100.0 - idle_pct)), 1),
+    }
+
+
+def read_cpu_breakdown(proc_root: str | None = None) -> dict[str, Any]:
+    """Zero-wake `/proc/stat` CPU breakdown (user, system, iowait, steal, idle) + per-core utilization."""
+    stat_path = os.path.join(proc_root or HOST_PROC, "stat")
+    try:
+        with open(stat_path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        ignored("backend.hardware.cpu.read_cpu_breakdown")
+        return {
+            "available": False,
+            "user_pct": 0.0,
+            "system_pct": 0.0,
+            "iowait_pct": 0.0,
+            "steal_pct": 0.0,
+            "idle_pct": 100.0,
+            "per_core": [],
+        }
+
+    agg_cur: tuple[int, int, int, int, int, int] | None = None
+    core_rows: list[tuple[int, str, tuple[int, int, int, int, int, int]]] = []
+    for line in lines:
+        parts = line.split()
+        if not parts:
+            continue
+        label = parts[0]
+        if label == "cpu":
+            agg_cur = _parse_cpu_stat_fields(parts[1:])
+        elif label.startswith("cpu") and label[3:].isdigit():
+            if len(core_rows) >= _MAX_CORES:
+                continue
+            parsed = _parse_cpu_stat_fields(parts[1:])
+            if parsed is not None:
+                core_rows.append((int(label[3:]), label, parsed))
+
+    if agg_cur is None:
+        return {
+            "available": False,
+            "user_pct": 0.0,
+            "system_pct": 0.0,
+            "iowait_pct": 0.0,
+            "steal_pct": 0.0,
+            "idle_pct": 100.0,
+            "per_core": [],
+        }
+
+    key_prefix = os.path.realpath(proc_root or HOST_PROC)
+    per_core: list[dict[str, Any]] = []
+    with _BREAKDOWN_LOCK:
+        agg_key = f"{key_prefix}:cpu"
+        agg_pct = _pct_breakdown(agg_cur, _PREV_BREAKDOWN.get(agg_key))
+        _PREV_BREAKDOWN[agg_key] = agg_cur
+        for core_idx, label, cur_vals in core_rows:
+            ckey = f"{key_prefix}:{label}"
+            pct = _pct_breakdown(cur_vals, _PREV_BREAKDOWN.get(ckey))
+            _PREV_BREAKDOWN[ckey] = cur_vals
+            per_core.append(
+                {
+                    "core": core_idx,
+                    "util_pct": pct["util_pct"],
+                    "user_pct": pct["user_pct"],
+                    "system_pct": pct["system_pct"],
+                    "iowait_pct": pct["iowait_pct"],
+                }
+            )
+
+    return {
+        "available": True,
+        "user_pct": agg_pct["user_pct"],
+        "system_pct": agg_pct["system_pct"],
+        "iowait_pct": agg_pct["iowait_pct"],
+        "steal_pct": agg_pct["steal_pct"],
+        "idle_pct": agg_pct["idle_pct"],
+        "per_core": per_core,
+    }

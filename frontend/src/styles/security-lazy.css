@@ -305,6 +305,8 @@
 .sechub-seg-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 3px;
   border-radius: 10px;
   background: var(--kb-glaze-5);
@@ -1039,6 +1041,185 @@
   font-size: var(--kb-fs);
 }
 
+/* Guided remediation, inline snooze drawer, posture trend sparkline & network toolbars */
+.sechub-check-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.sechub-check-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sechub-check-remediation {
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  color: var(--kb-text-soft);
+}
+
+.sechub-check-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sechub-check-suppressed {
+  opacity: 0.85;
+}
+
+.sechub-snooze-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-4);
+}
+
+.sechub-snooze-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sechub-snooze-input {
+  flex: 1 1 180px;
+}
+
+.sechub-trend-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sechub-trend-score {
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xl);
+  font-weight: 800;
+  color: var(--kb-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.sechub-trend-delta {
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-text-muted);
+}
+
+.sechub-trend-delta.is-ok {
+  color: var(--sec-ink-ok);
+}
+
+.sechub-trend-delta.is-crit {
+  color: var(--sec-ink-crit);
+}
+
+.sechub-sparkline {
+  width: 100%;
+  height: 56px;
+  display: block;
+  overflow: visible;
+}
+
+.sechub-spark-grid {
+  stroke: var(--kb-line-8);
+  stroke-width: 1;
+}
+
+.sechub-spark-line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sechub-spark-line.is-ok {
+  stroke: var(--ok);
+}
+
+.sechub-spark-line.is-warn {
+  stroke: var(--warn);
+}
+
+.sechub-spark-line.is-crit {
+  stroke: var(--crit);
+}
+
+.sechub-spark-dot {
+  fill: var(--brand);
+}
+
+.sechub-spark-dot.is-ok {
+  fill: var(--ok);
+}
+
+.sechub-spark-dot.is-warn {
+  fill: var(--warn);
+}
+
+.sechub-spark-dot.is-crit {
+  fill: var(--crit);
+}
+
+.sechub-trend-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+.sechub-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sechub-search-input {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+
+.sechub-divider {
+  border: 0;
+  border-top: 1px solid var(--kb-line-8);
+  margin: 4px 0;
+}
+
+.sechub-subhead {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.sechub-advisor-head-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sechub-sched-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* Light Mode 2.0 across all 9 themes: high-contrast text roles & --role-n0 cards over --role-n1 */
 body.theme-light .security-hub-window {
   --sec-ink-brand: var(--kb-text-accent);
@@ -1063,6 +1244,7 @@ body.theme-light .sechub-area-tile:hover {
   border-color: var(--role-primary);
 }
 
+body.theme-light .sechub-snooze-drawer,
 body.theme-light .sechub-glance-item,
 body.theme-light .sechub-kv,
 body.theme-light .sechub-code,
@@ -1173,6 +1355,7 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   }
 
   .sechub-btn,
+  .sechub-btn.is-small,
   .sechub-link,
   .sechub-seg,
   .sechub-input,
@@ -1223,6 +1406,8 @@ body.mobile-mode .sechub-tab,
 body.phone-shell .sechub-tab,
 body.mobile-mode .sechub-btn,
 body.phone-shell .sechub-btn,
+body.mobile-mode .sechub-btn.is-small,
+body.phone-shell .sechub-btn.is-small,
 body.mobile-mode .sechub-link,
 body.phone-shell .sechub-link,
 body.mobile-mode .sechub-seg,
@@ -1255,6 +1440,7 @@ body.phone-shell .sechub-areas-grid {
 @media (pointer: coarse) {
   .sechub-tab,
   .sechub-btn,
+  .sechub-btn.is-small,
   .sechub-link,
   .sechub-seg,
   .sechub-input,

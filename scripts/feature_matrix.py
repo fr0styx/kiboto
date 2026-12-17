@@ -120,42 +120,61 @@ STYLE = """
 :root{--st-view:#3b5bb5;--st-soon:#a2420f;--st-check:#6b4bb0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--st-view:#8fb0ff;--st-soon:#ff9d6c;--st-check:#c3a6ff}}
 :root[data-theme="dark"]{--st-view:#8fb0ff;--st-soon:#ff9d6c;--st-check:#c3a6ff}
-.page-head{padding-block:64px 8px}
-.page-head h1{font-size:clamp(34px,4.4vw,52px);line-height:1.08}
-.page-head .head p{font-size:18px}
-.choose{margin-top:28px;max-width:46em;color:var(--muted)}
-.key{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px 32px;margin:28px 0 0;padding:0;list-style:none}
-.key li{display:flex;flex-direction:column;gap:2px;font-size:15px;color:var(--muted)}
-.st{font-family:var(--font-mono);font-size:13.5px;display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
-.st::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.top nav a[aria-current="page"]{color:var(--primary-text)}
+.fm-hero .in{display:block;padding-block:44px 40px}
+.fm-hero h1{font-size:clamp(32px,4.2vw,48px);line-height:1.08}
+.fm-hero .lede{max-width:44em;margin-top:12px}
+.fm-jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.fm-jump a{font-family:var(--font-mono);font-size:12.5px;color:var(--hero-text);text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--hero-line);background:rgba(255,255,255,.04);transition:background .15s,border-color .15s}
+.fm-jump a:hover{background:rgba(255,255,255,.12);border-color:var(--hero-muted);color:var(--hero-text)}
+.fm-intro{padding-block:40px 36px}
+.eds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ed{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.ed h3{font-size:17px;line-height:1.25}
+.ed p{font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+.choose{margin-top:22px;max-width:52em;font-size:15.5px;color:var(--muted)}
+.key{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:12px 24px;margin:22px 0 0;padding:18px 20px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.key li{display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--muted)}
+.st{font-family:var(--font-mono);font-size:13px;display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 .s-yes{color:var(--primary-text)}.s-partly{color:var(--accent-text)}.s-view{color:var(--st-view)}
 .s-host,.s-no{color:var(--muted)}.s-soon{color:var(--st-soon)}.s-check{color:var(--st-check)}
-.group{padding-block:44px}
-.group h2{font-size:clamp(24px,2.6vw,30px)}
-.fm{width:100%;border-collapse:collapse;margin-top:18px;font-size:16px;font-variant-numeric:tabular-nums}
+.group{padding-block:34px;scroll-margin-top:72px}
+.group.alt{background:var(--raised);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.group h2{font-size:clamp(22px,2.4vw,28px)}
+.fm-card{margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 20px 8px;overflow:hidden}
+.fm{width:100%;border-collapse:collapse;font-size:15.5px;font-variant-numeric:tabular-nums}
 .fm th,.fm td{text-align:left;vertical-align:top;padding:11px 12px 11px 0;border-top:1px solid var(--line)}
-.fm thead th{font-family:var(--font-mono);font-weight:400;font-size:13px;color:var(--muted);border-top:0;padding-top:0}
+.fm thead th{font-family:var(--font-mono);font-weight:700;font-size:12.5px;color:var(--muted);border-top:0;padding-block:12px}
+.fm tbody tr:hover{background:color-mix(in srgb,var(--primary-soft) 35%,transparent)}
 .fm tbody th{font-weight:700;width:42%}
-.fm tbody th small{display:block;font-weight:400;font-size:14.5px;color:var(--muted);margin-top:6px;max-width:34em}
+.fm tbody th small{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-top:6px;max-width:36em;line-height:1.48}
 .fm summary{cursor:pointer;list-style:none;display:inline}
 .fm summary::-webkit-details-marker{display:none}
 .fm summary::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 10px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
 .fm details[open] summary::after{transform:rotate(-135deg);margin-bottom:0}
 .fm summary:hover{color:var(--primary-text)}
-.fm summary:focus-visible{outline:2px solid var(--primary-text);outline-offset:3px;border-radius:3px}
-.hint{margin-top:22px;color:var(--muted);font-size:15px}
+.fm summary:focus-visible{outline:2px solid var(--primary);outline-offset:3px;border-radius:3px}
+.hint{margin-top:16px;color:var(--muted);font-size:14.5px}
 @media (prefers-reduced-motion:reduce){.fm summary::after{transition:none}}
+@media (max-width:860px){.eds{grid-template-columns:1fr}}
 @media (max-width:760px){
+.fm-card{padding:4px 16px}
 .fm thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .fm,.fm tbody,.fm tr,.fm th,.fm td{display:block;width:auto}
 .fm tr{border-top:1px solid var(--line);padding:11px 0}
+.fm tbody tr:first-child{border-top:0}
 .fm th,.fm td{border:0;padding:3px 0}
 .fm td{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
-.fm td::before{content:attr(data-col);color:var(--muted);font-size:14.5px;flex:1}
+.fm td::before{content:attr(data-col);color:var(--muted);font-size:14px;flex:1}
 .fm tbody th{width:auto}
 .fm td .st{white-space:normal;text-align:right}
 }
 """
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "group"
 
 
 def _header(e) -> list[str]:
@@ -163,13 +182,16 @@ def _header(e) -> list[str]:
         '<header class="top">',
         '  <div class="in">',
         f'    <a class="logo" href="/" aria-label="Kiboto home">{LOGO}</a>',
-        '    <span class="stage-tag">Beta</span>',
         '    <nav aria-label="Main">',
-        '      <a href="/#what">What it is</a>',
-        '      <a href="/#features">Features</a>',
-        '      <a href="/features/" aria-current="page">Editions</a>',
-        '      <a href="/#kib">Kib</a>',
-        '      <a href="/#download" class="keep">Get Kiboto</a>',
+        '      <a href="/#tour">Tour</a>',
+        '      <a href="/#highlights">Highlights</a>',
+        '      <a href="/features/" aria-current="page">Features</a>',
+        '      <a href="https://github.com/fr0styx/kiboto">GitHub</a>',
+        '      <button type="button" id="theme-toggle" class="theme-btn" title="Toggle light or dark theme">',
+        '        <span class="theme-dark-opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span class="sr-only">Switch to dark theme</span></span>',
+        '        <span class="theme-light-opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="sr-only">Switch to light theme</span></span>',
+        "      </button>",
+        '      <a href="/#install" class="keep nav-cta">Get Kiboto</a>',
         "    </nav>",
         "  </div>",
         "</header>",
@@ -184,8 +206,10 @@ def _footer() -> list[str]:
         "    <p>kiboto.net · MIT license</p>",
         '    <nav aria-label="Footer">',
         '      <a href="https://github.com/fr0styx/kiboto">GitHub</a>',
-        '      <a href="/features/" aria-current="page">What each edition can do</a>',
+        '      <a href="/features/" aria-current="page">Editions &amp; Features</a>',
         '      <a href="https://github.com/fr0styx/kiboto/releases">Releases</a>',
+        '      <a href="https://github.com/fr0styx/kiboto/discussions">Community</a>',
+        '      <a href="https://progress.kiboto.net/">Progress</a>',
         '      <a href="https://github.com/fr0styx/kiboto/blob/main/docs/PRIVACY.md">Privacy</a>',
         "    </nav>",
         "  </div>",
@@ -202,28 +226,40 @@ def page(matrix: dict) -> str:
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+        '<meta name="color-scheme" content="light dark">',
+        '<script src="/theme.js?v=20261216b"></script>',
         "<!-- Written by scripts/feature_matrix.py from docs/feature-matrix.json. Do not edit by hand. -->",
+        '<link rel="icon" href="/favicon.ico" sizes="48x48">',
+        '<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">',
+        '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
         '<meta name="theme-color" content="#f3f6f6" media="(prefers-color-scheme: light)">',
         '<meta name="theme-color" content="#0a1113" media="(prefers-color-scheme: dark)">',
         "<title>Kiboto: what each edition can do</title>",
         '<meta name="description" content="Kiboto Companion and Kiboto OS compared, feature by feature.">',
         '<link rel="canonical" href="https://kiboto.net/features/">',
-        '<link rel="icon" href="/favicon.ico" sizes="48x48">',
-        '<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">',
+        '<link rel="stylesheet" href="/site.css?v=20261216b">',
         '<link rel="stylesheet" href="/fonts/fonts.css">',
-        '<link rel="stylesheet" href="/site.css">',
         f"<style>{STYLE}</style>",
+        "<noscript><style>#theme-toggle{display:none!important}</style></noscript>",
         "</head>",
         "<body>",
         '<a class="skip" href="#editions-list">Skip to the list</a>',
         *_header(e),
-        "<main>",
-        '<section class="page-head" id="editions-list">',
+        '<main id="top" tabindex="-1">',
+        '<section class="hero fm-hero">',
         '  <div class="in">',
-        '    <div class="head">',
-        "      <h1>What each edition can do</h1>",
-        "      <p>Kiboto runs in three ways. This page says what each can do today, and what is still on its way.</p>",
-        "    </div>",
+        "    <h1>What each edition can do</h1>",
+        '    <p class="lede">Kiboto runs in three ways. This page says what each can do today, and what is still on its way.</p>',
+        '    <nav class="fm-jump" aria-label="Feature groups">',
+    ]
+    for group in matrix["groups"]:
+        out.append(f'      <a href="#g-{_slug(group["name"])}">{e(group["name"])}</a>')
+    out += [
+        "    </nav>",
+        "  </div>",
+        "</section>",
+        '<section class="band fm-intro" id="editions-list">',
+        '  <div class="in">',
         '    <div class="eds">',
     ]
     for c in cols:
@@ -250,9 +286,10 @@ def page(matrix: dict) -> str:
     ]
     for n, group in enumerate(matrix["groups"]):
         out += [
-            f'<section class="group{" alt" if n % 2 == 0 else ""}">',
+            f'<section class="group{" alt" if n % 2 == 0 else ""}" id="g-{_slug(group["name"])}">',
             '  <div class="in">',
             f"    <h2>{e(group['name'])}</h2>",
+            '    <div class="fm-card">',
             '    <table class="fm">',
             '      <thead><tr><th scope="col">Feature</th>'
             + "".join(f'<th scope="col">{e(c["short"])}</th>' for c in cols)
@@ -268,12 +305,11 @@ def page(matrix: dict) -> str:
                     cells += f'<td{label}><span class="st s-{value}">{e(matrix["states"][value])}</span></td>'
                 else:
                     cells += f"<td{label}>{e(value)}</td>"
-            # the list shows the names; a name with more to say opens in place (no script: the site allows none)
             name = e(feature["name"])
             if feature.get("note"):
                 name = f"<details><summary>{name}</summary><small>{e(feature['note'])}</small></details>"
             out.append(f'        <tr><th scope="row">{name}</th>{cells}</tr>')
-        out += ["      </tbody>", "    </table>", "  </div>", "</section>"]
+        out += ["      </tbody>", "    </table>", "    </div>", "  </div>", "</section>"]
     out += [
         '<section class="band">',
         '  <div class="in">',
@@ -282,6 +318,7 @@ def page(matrix: dict) -> str:
         "</section>",
         "</main>",
         *_footer(),
+        '<script src="/site.js?v=20261216b" defer></script>',
         "</body>",
         "</html>",
         "",

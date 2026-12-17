@@ -1726,6 +1726,100 @@ def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[st
         return [dict(r) for r in rows if not _idle_too_long(r["last_active_at"] or 0, bool(r["is_remembered"]), now)]
 
 
+def list_all_active_sessions(limit: int = 50, db_path: str | None = None) -> list[dict[str, Any]]:
+    """List active sessions across all active accounts with masked 12-char id prefixes only.
+
+    Never returns raw tokens or full session hashes.
+    """
+    cap = max(1, min(200, int(limit)))
+    now = time.time()
+    with users_db_session(db_path, readonly=True) as conn:
+        rows = conn.execute(
+            """
+            SELECT s.session_id_hash, s.user_id, s.username, u.role_id,
+                   s.created_at, s.expires_at, s.last_active_at,
+                   s.ip_address, s.user_agent, s.is_remembered
+            FROM sessions s
+            JOIN users u ON s.user_id = u.id
+            WHERE s.expires_at > ? AND COALESCE(u.status, 'active') = 'active'
+            ORDER BY s.last_active_at DESC
+            LIMIT ?
+        """,
+            (now, cap * 2),
+        ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        if _idle_too_long(r["last_active_at"] or 0, bool(r["is_remembered"]), now):
+            continue
+        out.append(
+            {
+                "id": str(r["session_id_hash"])[:12],
+                "user_id": str(r["user_id"]),
+                "username": str(r["username"]),
+                "role_id": str(r["role_id"] or "share_user"),
+                "created_at": float(r["created_at"] or 0.0),
+                "expires_at": float(r["expires_at"] or 0.0),
+                "last_active_at": float(r["last_active_at"] or 0.0),
+                "ip_address": str(r["ip_address"] or ""),
+                "user_agent": str(r["user_agent"] or ""),
+                "is_remembered": bool(r["is_remembered"]),
+            }
+        )
+        if len(out) >= cap:
+            break
+    return out
+
+
+def find_session_by_prefix(session_id_prefix: str, db_path: str | None = None) -> dict[str, Any] | None:
+    """Find an active session by its 12-character hex id prefix (returns safe metadata only)."""
+    prefix = str(session_id_prefix or "").strip().lower()
+    if len(prefix) < 12 or any(ch not in "0123456789abcdef" for ch in prefix):
+        return None
+    now = time.time()
+    with users_db_session(db_path, readonly=True) as conn:
+        row = conn.execute(
+            """
+            SELECT s.session_id_hash, s.user_id, s.username, u.role_id,
+                   s.created_at, s.expires_at, s.last_active_at,
+                   s.ip_address, s.user_agent, s.is_remembered
+            FROM sessions s
+            JOIN users u ON s.user_id = u.id
+            WHERE s.session_id_hash LIKE ? AND s.expires_at > ?
+            LIMIT 1
+        """,
+            (f"{prefix}%", now),
+        ).fetchone()
+    if not row or _idle_too_long(row["last_active_at"] or 0, bool(row["is_remembered"]), now):
+        return None
+    return {
+        "id": str(row["session_id_hash"])[:12],
+        "user_id": str(row["user_id"]),
+        "username": str(row["username"]),
+        "role_id": str(row["role_id"] or "share_user"),
+        "created_at": float(row["created_at"] or 0.0),
+        "expires_at": float(row["expires_at"] or 0.0),
+        "last_active_at": float(row["last_active_at"] or 0.0),
+        "ip_address": str(row["ip_address"] or ""),
+        "user_agent": str(row["user_agent"] or ""),
+        "is_remembered": bool(row["is_remembered"]),
+    }
+
+
+def revoke_session_by_prefix(session_id_prefix: str, db_path: str | None = None) -> bool:
+    """Revoke any active session matching the 12-char hex prefix and purge it from cache."""
+    prefix = str(session_id_prefix or "").strip().lower()
+    if len(prefix) < 12 or any(ch not in "0123456789abcdef" for ch in prefix):
+        return False
+    _bump_people()
+    with users_db_session(db_path) as conn:
+        res = conn.execute("DELETE FROM sessions WHERE session_id_hash LIKE ?", (f"{prefix}%",))
+        deleted = res.rowcount > 0
+    with _SESSION_CACHE_LOCK:
+        for k in [k for k in _SESSION_CACHE if k.startswith(prefix)]:
+            _SESSION_CACHE.pop(k, None)
+    return deleted
+
+
 # ==============================================================================
 # 4. Scoped API Token Operations
 # ==============================================================================

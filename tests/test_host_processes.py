@@ -95,3 +95,84 @@ def test_parse_edge_cases(tmp_path: Path):
     (pdir / "stat").write_text("404 (worker) " + " ".join(rest) + "\n", encoding="utf-8")
     res = host_processes.collect(str(tmp_path))
     assert res["processes"][0]["rss_bytes"] >= 100 * 512
+
+
+def test_live_cpu_percent_delta_pruning_and_extras(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    cid = "a1b2c3d4e5f6" + "0" * 52
+    p1 = tmp_path / "1001"
+    p1.mkdir()
+    # rest: state(0), ppid(1), 9 zeros(2..10), utime(11), stime(12), 4 zeros(13..16), threads(17), 0(18), starttime(19), 0(20), rss(21)
+    rest1 = ["R", "1"] + ["0"] * 9 + ["100", "20"] + ["0"] * 4 + ["2", "0", "5555", "0", "10"]
+    (p1 / "stat").write_text("1001 (jellyfin) " + " ".join(rest1) + "\n", encoding="utf-8")
+    (p1 / "status").write_text(
+        "Name:\tjellyfin\nUid:\t1000 1000 1000 1000\nVmRSS:\t204800 kB\nVmSwap:\t4096 kB\n", encoding="utf-8"
+    )
+    (p1 / "cmdline").write_bytes(b"jellyfin\x00--datadir=/config")
+    (p1 / "cgroup").write_text(f"0::/system.slice/docker-{cid}.scope\n", encoding="utf-8")
+
+    p2 = tmp_path / "1002"
+    p2.mkdir()
+    rest2 = ["S", "1"] + ["0"] * 9 + ["9000", "0"] + ["0"] * 4 + ["1", "0", "6666", "0", "10"]
+    (p2 / "stat").write_text("1002 (idle-old) " + " ".join(rest2) + "\n", encoding="utf-8")
+    (p2 / "status").write_text("Name:\tidle-old\nUid:\t0\nVmRSS:\t10240 kB\nVmSwap:\t0 kB\n", encoding="utf-8")
+    (p2 / "cmdline").write_bytes(b"idle-old")
+
+    host_processes._PREV_TICKS.clear()
+    clock = [100.0]
+    monkeypatch.setattr(host_processes.time, "monotonic", lambda: clock[0])
+
+    # Cold sample: cpu_percent is None, sorts by cumulative cpu_seconds
+    cold = host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    assert cold["processes"][0]["pid"] == 1002
+    assert cold["processes"][0]["cpu_percent"] is None
+    j_cold = next(p for p in cold["processes"] if p["pid"] == 1001)
+    assert j_cold["ppid"] == 1
+    assert j_cold["vm_swap_bytes"] == 4096 * 1024
+    assert j_cold["uid"] == 1000
+    assert j_cold["container_id"] == "a1b2c3d4e5f6"
+
+    # Too soon (< 0.2s): cpu_percent stays None
+    clock[0] = 100.1
+    soon = host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    assert all(p["cpu_percent"] is None for p in soon["processes"])
+
+    # Warm sample (+1.0s): pid 1001 gained 50 ticks (~50% on 100Hz), pid 1002 gained 0
+    rest1_warm = ["R", "1"] + ["0"] * 9 + ["150", "20"] + ["0"] * 4 + ["2", "0", "5555", "0", "10"]
+    (p1 / "stat").write_text("1001 (jellyfin) " + " ".join(rest1_warm) + "\n", encoding="utf-8")
+    clock[0] = 101.0
+    warm = host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    assert warm["processes"][0]["pid"] == 1001
+    assert warm["processes"][0]["cpu_percent"] is not None
+    assert warm["processes"][0]["cpu_percent"] > 0.0
+    assert warm["processes"][1]["cpu_percent"] == 0.0
+
+    # Exited pid 1002 gets pruned from _PREV_TICKS
+    for f in p2.iterdir():
+        f.unlink()
+    p2.rmdir()
+    clock[0] = 102.0
+    host_processes.collect(str(tmp_path), sort_by="memory", limit=10)
+    assert (1002, 6666) not in host_processes._PREV_TICKS
+    assert (1001, 5555) in host_processes._PREV_TICKS
+    assert host_processes._parse_container_id("0::/user.slice/user-1000.slice") is None
+
+
+def test_live_cpu_percent_clamped_to_ncpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    p = tmp_path / "2001"
+    p.mkdir()
+    rest1 = ["R", "1"] + ["0"] * 9 + ["100", "0"] + ["0"] * 4 + ["4", "0", "7777", "0", "10"]
+    (p / "stat").write_text("2001 (burst) " + " ".join(rest1) + "\n", encoding="utf-8")
+    (p / "status").write_text("Name:\tburst\nUid:\t0\nVmRSS:\t1024 kB\n", encoding="utf-8")
+
+    host_processes._PREV_TICKS.clear()
+    clock = [50.0]
+    monkeypatch.setattr(host_processes.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(host_processes.os, "cpu_count", lambda: 2)
+
+    host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    # Huge tick jump (+10000 ticks over 1.0s => 10000% unclamped, must clamp to 2 * 100 = 200.0%)
+    rest2 = ["R", "1"] + ["0"] * 9 + ["10100", "0"] + ["0"] * 4 + ["4", "0", "7777", "0", "10"]
+    (p / "stat").write_text("2001 (burst) " + " ".join(rest2) + "\n", encoding="utf-8")
+    clock[0] = 51.0
+    warm = host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    assert warm["processes"][0]["cpu_percent"] == 200.0
