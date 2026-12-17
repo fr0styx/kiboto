@@ -8,7 +8,12 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 vi.mock('../management-dom.js', () => ({ onManagementDom: () => {} }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn(), showPromptToast: vi.fn(), showConfirmToast: vi.fn() }));
+vi.mock('../toast.js', () => ({
+  showToast: vi.fn(),
+  showActionToast: vi.fn(),
+  showPromptToast: vi.fn(),
+  showConfirmToast: vi.fn(),
+}));
 
 const { KibotoEventBus } = await import('../event-bus.js');
 const { DESKTOP_KEYS } = await import('../account-desktop-prefs.js');
@@ -18,6 +23,8 @@ const DT = await import('../components/desktop-theme.js');
 const { BUILTIN_WALLPAPERS, presetWallpaperById, presetWallpaperUrl } =
   await import('../components/wallpaper-presets.js');
 const LIVE = await import('../components/wallpaper-live.js');
+const { showActionToast } = await import('../toast.js');
+const SETTINGS = await import('../components/settings.js');
 
 const EXPECTED_LIVE_IDS = [
   'live-nordic-aurora',
@@ -88,6 +95,9 @@ function buildLookDom() {
     <div id="desktop-wallpaper" class="desktop-wallpaper"></div>
     <div id="desktop-wallpaper-dimmer" class="desktop-wallpaper-dimmer"></div>
     <div id="management-modal-overlay" class="modal-overlay open">
+      <div id="management-detail-container">
+      <div id="mgmt-sec-wallpaper">
+      <div class="desktop-twin-preview-wrapper">
       <div id="desktop-twin-viewport" class="desktop-twin-viewport">
         <div id="dt-wallpaper" class="dt-wallpaper"></div>
         <div id="dt-wallpaper-dimmer" class="dt-wallpaper-dimmer"></div>
@@ -112,6 +122,9 @@ function buildLookDom() {
         </div>
       </div>
       <select id="wallpaper-select"></select>
+      </div>
+      </div>
+      </div>
     </div>`;
 }
 
@@ -404,5 +417,151 @@ describe('live animated wallpapers', () => {
     // Switching preview to static removes preview live layer
     DT.syncDesktopTwinPreview({ wallpaperUrl: '/wallpapers/gradient-lagoon-silk.svg' });
     await vi.waitFor(() => expect(dtHost.querySelector('.kb-live-wp')).toBeNull());
+  });
+
+  it('pauses #dt-wallpaper preview when navigating away from Look (ancestor hidden)', async () => {
+    const dtHost = document.getElementById('dt-wallpaper');
+    const secWp = document.getElementById('mgmt-sec-wallpaper');
+    const detailCont = document.getElementById('management-detail-container');
+
+    const previewRoot = LIVE.mountLiveWallpaper(dtHost, 'live-bio-tide', { preview: true });
+    expect(previewRoot.classList.contains('is-running')).toBe(true);
+
+    // Navigating to another Settings page hides #mgmt-sec-wallpaper
+    secWp.style.display = 'none';
+    LIVE.syncLiveWallpaperState();
+    expect(previewRoot.classList.contains('is-paused')).toBe(true);
+
+    secWp.style.display = '';
+    LIVE.syncLiveWallpaperState();
+    expect(previewRoot.classList.contains('is-running')).toBe(true);
+
+    // Returning to Settings Overview hides #management-detail-container
+    detailCont.hidden = true;
+    LIVE.syncLiveWallpaperState();
+    expect(previewRoot.classList.contains('is-paused')).toBe(true);
+
+    detailCont.hidden = false;
+    LIVE.syncLiveWallpaperState();
+    expect(previewRoot.classList.contains('is-running')).toBe(true);
+  });
+
+  it('prevents stale async mount when rapidly switching Live A -> Static B on #dt-wallpaper', async () => {
+    const dtHost = document.getElementById('dt-wallpaper');
+    W.syncLiveLayer(dtHost, '/wallpapers/live-nordic-aurora.svg', true);
+    // Immediately switch to static before the dynamic import microtask resolves
+    W.syncLiveLayer(dtHost, '/wallpapers/scenic-alpine-lake.svg', true);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(dtHost.querySelector('.kb-live-wp')).toBeNull();
+  });
+
+  it('handles .smart-modal-backdrop, .is-maximized, and childList removal of maximized modals', async () => {
+    const wpHost = document.getElementById('desktop-wallpaper');
+    const root = LIVE.mountLiveWallpaper(wpHost, 'live-midnight-rain');
+    expect(root.classList.contains('is-running')).toBe(true);
+
+    // Closed smart-modal-backdrop holding a .maximized child must NOT occlude desktop
+    const closedBackdrop = document.createElement('div');
+    closedBackdrop.className = 'smart-modal-backdrop';
+    const closedModal = document.createElement('div');
+    closedModal.className = 'maximized';
+    closedBackdrop.appendChild(closedModal);
+    document.body.appendChild(closedBackdrop);
+    expect(LIVE.isDesktopOccluded()).toBe(false);
+    LIVE.syncLiveWallpaperState();
+    expect(root.classList.contains('is-running')).toBe(true);
+
+    // Opening that backdrop occludes desktop
+    closedBackdrop.classList.add('open');
+    expect(LIVE.isDesktopOccluded()).toBe(true);
+    LIVE.syncLiveWallpaperState();
+    expect(root.classList.contains('is-paused')).toBe(true);
+    closedBackdrop.remove();
+
+    // Direct childList removal on document.body must automatically resume via MutationObserver
+    await vi.waitFor(() => expect(root.classList.contains('is-running')).toBe(true));
+
+    // .is-maximized (Kib / Cinema) occludes desktop, and removing it auto-resumes
+    const kibWin = document.createElement('div');
+    kibWin.className = 'is-maximized';
+    document.body.appendChild(kibWin);
+    await vi.waitFor(() => expect(root.classList.contains('is-paused')).toBe(true));
+    kibWin.remove();
+    await vi.waitFor(() => expect(root.classList.contains('is-running')).toBe(true));
+  });
+
+  it('pauses active live wallpapers and suppresses mounts on body.phone-shell and body.lcd-direct', async () => {
+    const wpHost = document.getElementById('desktop-wallpaper');
+    const root = LIVE.mountLiveWallpaper(wpHost, 'live-tahoe-silk');
+    expect(root.classList.contains('is-running')).toBe(true);
+
+    document.body.classList.add('phone-shell');
+    await vi.waitFor(() => expect(root.classList.contains('is-paused')).toBe(true));
+    document.body.classList.remove('phone-shell');
+    await vi.waitFor(() => expect(root.classList.contains('is-running')).toBe(true));
+
+    document.body.classList.add('lcd-direct');
+    await vi.waitFor(() => expect(root.classList.contains('is-paused')).toBe(true));
+
+    // Suppresses new mounts while lcd-direct or phone-shell is active
+    LIVE.unmountLiveWallpaper(wpHost);
+    W.syncLiveLayer(wpHost, '/wallpapers/live-nordic-aurora.svg');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(wpHost.querySelector('.kb-live-wp')).toBeNull();
+    document.body.classList.remove('lcd-direct');
+  });
+
+  it('supports Home and End keyboard navigation on the Motion radiogroup and enforces reduced-motion & badge CSS rules', () => {
+    P.initWallpaperMotionControls();
+    const stillBtn = document.querySelector('[data-wp-motion="still"]');
+    const gentleBtn = document.querySelector('[data-wp-motion="gentle"]');
+    const livelyBtn = document.querySelector('[data-wp-motion="lively"]');
+
+    gentleBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(localStorage.getItem(LIVE.MOTION_KEY)).toBe('lively');
+    expect(livelyBtn.getAttribute('aria-checked')).toBe('true');
+
+    livelyBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(localStorage.getItem(LIVE.MOTION_KEY)).toBe('still');
+    expect(stillBtn.getAttribute('aria-checked')).toBe('true');
+
+    const liveCss = readFileSync(resolve(process.cwd(), 'frontend/src/styles/wallpaper-live-lazy.css'), 'utf8');
+    expect(liveCss).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*transition:\s*none/);
+    expect(liveCss).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation:\s*none/);
+
+    const mgmtCss = readFileSync(resolve(process.cwd(), 'frontend/src/styles/management-lazy.css'), 'utf8');
+    expect(mgmtCss).toMatch(/\.wallpaper-card-live-badge\s*\{[^}]*top:\s*6px;[^}]*left:\s*6px;/);
+    expect(mgmtCss).toMatch(/\.wallpaper-card-live-badge\s*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(mgmtCss).toMatch(/\.wp-motion-row\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(mgmtCss).toContain('@media (max-width: 768px), (pointer: coarse)');
+  });
+
+  it('resets kiboto_wallpaper_motion to gentle on Look Back to defaults and restores it on Undo', async () => {
+    P.initWallpaperMotionControls();
+    W.setWallpaper('/wallpapers/live-prism-refraction.svg');
+    await vi.waitFor(() => expect(document.querySelector('#desktop-wallpaper .kb-live-wp')).not.toBeNull());
+
+    P.setWallpaperMotion('lively');
+    expect(localStorage.getItem(LIVE.MOTION_KEY)).toBe('lively');
+    await vi.waitFor(() =>
+      expect(document.querySelector('#desktop-wallpaper .kb-live-wp')?.classList.contains('is-lively')).toBe(true)
+    );
+
+    SETTINGS.restoreAppearanceDefaultsWithUndo();
+    expect(localStorage.getItem(LIVE.MOTION_KEY)).toBe('gentle');
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-wp-motion="gentle"]')?.getAttribute('aria-checked')).toBe('true');
+      expect(document.querySelector('#desktop-wallpaper .kb-live-wp')?.classList.contains('is-gentle')).toBe(true);
+    });
+
+    // Trigger the Undo callback registered with showActionToast
+    const undoCb = showActionToast.mock.calls.at(-1)?.[2];
+    expect(typeof undoCb).toBe('function');
+    undoCb();
+    expect(localStorage.getItem(LIVE.MOTION_KEY)).toBe('lively');
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-wp-motion="lively"]')?.getAttribute('aria-checked')).toBe('true');
+      expect(document.querySelector('#desktop-wallpaper .kb-live-wp')?.classList.contains('is-lively')).toBe(true);
+    });
   });
 });

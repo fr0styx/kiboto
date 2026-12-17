@@ -1263,6 +1263,7 @@ function takeAppearanceSnapshot() {
       windowGlow: localStorage.getItem('kiboto_window_glow'),
       wallpaperDim: localStorage.getItem('kiboto_wallpaper_dim'),
       wallpaperBlur: localStorage.getItem('kiboto_wallpaper_blur'),
+      wallpaperMotion: localStorage.getItem('kiboto_wallpaper_motion'),
       wallpaperFile: localStorage.getItem('kiboto_active_wallpaper'),
       dockPos: localStorage.getItem('kiboto_dock_position'),
       dockSize: localStorage.getItem('kiboto_dock_size'),
@@ -1309,8 +1310,16 @@ export function restoreAppearanceDefaultsWithUndo() {
   // 2. Reset glass
   applyGlassSettings(24, 72, '12px', false, true);
 
-  // 3. Reset wallpaper readability
+  // 3. Reset wallpaper readability & live wallpaper motion
   applyWallpaperReadability(15, 0, true);
+  try {
+    localStorage.setItem('kiboto_wallpaper_motion', 'gentle');
+  } catch (err) {}
+  KibotoEventBus.emit('desktop-prefs:changed');
+  import('./wallpaper-pane.js').then((m) => m.syncWallpaperMotionUI()).catch(() => {});
+  if (document.querySelector('.kb-live-wp')) {
+    import('./wallpaper-live.js').then((m) => m.syncLiveWallpaperState()).catch(() => {});
+  }
 
   // 5. Reset eco mode
   document.body.removeAttribute('data-performance-mode');
@@ -1355,6 +1364,18 @@ export function restoreAppearanceDefaultsWithUndo() {
         snap.wallpaperBlur !== null ? parseFloat(snap.wallpaperBlur) : 0,
         true
       );
+      try {
+        if (snap.wallpaperMotion === null || snap.wallpaperMotion === undefined) {
+          localStorage.removeItem('kiboto_wallpaper_motion');
+        } else {
+          localStorage.setItem('kiboto_wallpaper_motion', snap.wallpaperMotion);
+        }
+      } catch (e) {}
+      KibotoEventBus.emit('desktop-prefs:changed');
+      import('./wallpaper-pane.js').then((m) => m.syncWallpaperMotionUI()).catch(() => {});
+      if (document.querySelector('.kb-live-wp')) {
+        import('./wallpaper-live.js').then((m) => m.syncLiveWallpaperState()).catch(() => {});
+      }
 
       if (snap.ecoMode === 'true') {
         document.body.setAttribute('data-performance-mode', 'eco');

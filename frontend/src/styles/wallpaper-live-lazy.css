@@ -47,8 +47,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .kb-live-wp {
+    transition: none;
+  }
   .kb-live-wp .kb-live-layer {
-    animation-play-state: paused;
+    animation: none;
     will-change: auto;
   }
 }

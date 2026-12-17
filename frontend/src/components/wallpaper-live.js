@@ -331,12 +331,14 @@ function isOverlayVisible(id) {
 
 function isMaximizedWindowVisible() {
   if (typeof document === 'undefined') return false;
-  const nodes = document.querySelectorAll('[data-snapped="maximize"], [data-maximized="true"], .maximized');
+  const nodes = document.querySelectorAll(
+    '[data-snapped="maximize"], [data-maximized="true"], .maximized, .is-maximized'
+  );
   for (const node of nodes) {
     const el = /** @type {HTMLElement} */ (node);
     if (isElHidden(el)) continue;
-    // If inside a modal overlay that is not open, ignore it
-    const modalOverlay = el.closest('.modal-overlay');
+    // If inside a modal backdrop/overlay that is not open, ignore it
+    const modalOverlay = el.closest('.smart-modal-backdrop, .modal-overlay');
     if (modalOverlay && !modalOverlay.classList.contains('open')) continue;
     let cur = el.parentElement;
     let hiddenAncestor = false;
@@ -361,12 +363,30 @@ export function isDesktopOccluded() {
   return isMaximizedWindowVisible();
 }
 
+function isComputedHidden(el) {
+  if (typeof getComputedStyle !== 'function') return false;
+  const cs = getComputedStyle(el);
+  return cs.display === 'none' || cs.visibility === 'hidden';
+}
+
 function isPreviewVisible(host) {
-  if (!host || isElHidden(host)) return false;
+  if (!host || isElHidden(host) || isComputedHidden(host)) return false;
+  let cur = host.parentElement;
+  while (cur && cur !== document.body) {
+    if (isElHidden(cur) || isComputedHidden(cur)) return false;
+    if (
+      (cur.id === 'management-modal-overlay' ||
+        cur.classList?.contains('modal-overlay') ||
+        cur.classList?.contains('smart-modal-backdrop')) &&
+      !cur.classList.contains('open')
+    ) {
+      return false;
+    }
+    cur = cur.parentElement;
+  }
   const mgmt = typeof document !== 'undefined' ? document.getElementById('management-modal-overlay') : null;
   if (mgmt) {
-    if (!mgmt.classList.contains('open') || mgmt.classList.contains('window-minimized')) return false;
-    if (mgmt.hidden || mgmt.style.display === 'none') return false;
+    if (!mgmt.classList.contains('open') || isElHidden(mgmt) || isComputedHidden(mgmt)) return false;
   }
   return true;
 }
@@ -379,6 +399,7 @@ export function shouldPauseLiveWallpaper(opts = {}) {
   if (typeof document === 'undefined') return true;
   if (document.hidden) return true;
   if (prefersReducedMotion()) return true;
+  if (document.body?.classList.contains('phone-shell') || document.body?.classList.contains('lcd-direct')) return true;
   if (document.body?.getAttribute('data-performance-mode') === 'eco') return true;
   if (readWallpaperMotion() === 'still') return true;
   if (opts.preview) return !isPreviewVisible(opts.host);
@@ -406,6 +427,7 @@ const _instances = new Map();
 let _watchersBound = false;
 let _stopReducedMotion = null;
 let _observer = null;
+let _childObserver = null;
 let _syncQueued = false;
 
 function cancelLoop(inst) {
@@ -548,6 +570,9 @@ function bindGlobalWatchers() {
         attributes: true,
         attributeFilter: ['class', 'data-performance-mode', 'data-snapped', 'data-maximized', 'style', 'hidden'],
       });
+      // Separate observer for direct body children (calling observe() twice on the same target replaces options).
+      _childObserver = new MutationObserver(() => queueSync());
+      _childObserver.observe(document.body, { childList: true });
     }
   }
 }
@@ -564,6 +589,8 @@ function unbindGlobalWatchers() {
   _stopReducedMotion = null;
   _observer?.disconnect();
   _observer = null;
+  _childObserver?.disconnect();
+  _childObserver = null;
 }
 
 /**

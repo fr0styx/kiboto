@@ -12,6 +12,7 @@ import { KibotoEventBus } from '../event-bus.js';
 const PRESET_ID_RE = /^(?:gradient|scenic|neon|black|live)-[a-z0-9-]+$/;
 const LIVE_URL_RE = /^\/wallpapers\/(live-[a-z0-9-]+)\.svg$/;
 let _liveMod = null;
+const _liveGen = new WeakMap();
 import { isPhone } from '../device.js';
 
 let _loadPromise = null;
@@ -25,17 +26,30 @@ export const CHOICE_KEY = 'kiboto_wallpaper_choice'; // gitleaks:allow (a storag
 /** Returns the live wallpaper scene id when url points to a bundled live poster SVG, else ''. */
 export const liveWallpaperId = (url) => (typeof url === 'string' && LIVE_URL_RE.exec(url)?.[1]) || '';
 
+function isLiveSuppressed() {
+  const cls = typeof document !== 'undefined' ? document.body?.classList : null;
+  return Boolean(
+    isPhone() ||
+    state.isLcdDirect ||
+    cls?.contains('phone-shell') ||
+    cls?.contains('lcd-direct') ||
+    (typeof window !== 'undefined' && window.location.search.includes('mode=lcd'))
+  );
+}
+
 /** Mounts or unmounts the lazy animated wallpaper layer inside #desktop-wallpaper or #dt-wallpaper. */
 export function syncLiveLayer(el, url, preview = false) {
   if (!el) return;
+  const gen = (_liveGen.get(el) || 0) + 1;
+  _liveGen.set(el, gen);
   const srcUrl = url === undefined ? el.style.backgroundImage?.match(/url\(["']?([^"')]+)["']?\)/)?.[1] : url;
   const id = liveWallpaperId(srcUrl);
-  if (id && !isPhone()) {
-    const turn = _turn;
+  if (id && !isLiveSuppressed()) {
     import('./wallpaper-live.js')
       .then((m) => {
         _liveMod = m;
-        if (preview || (turn === _turn && _shown === srcUrl)) m.mountLiveWallpaper(el, id, { preview });
+        if (gen !== _liveGen.get(el) || isLiveSuppressed()) return;
+        m.mountLiveWallpaper(el, id, { preview });
       })
       .catch(() => {});
   } else if (_liveMod) {

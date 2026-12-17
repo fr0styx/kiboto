@@ -939,12 +939,18 @@ export function setWallpaperMotion(mode) {
 }
 
 export function onWallpaperMotionKey(e) {
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-  if (!step) return;
   const btns = /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('[data-wp-motion]')));
   const i = btns.indexOf(/** @type {HTMLElement} */ (e.currentTarget));
   if (i < 0 || !btns.length) return;
-  const next = btns[(i + step + btns.length) % btns.length];
+  let nextIdx = -1;
+  if (e.key === 'Home') nextIdx = 0;
+  else if (e.key === 'End') nextIdx = btns.length - 1;
+  else {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step) nextIdx = (i + step + btns.length) % btns.length;
+  }
+  if (nextIdx < 0) return;
+  const next = btns[nextIdx];
   e.preventDefault();
   setWallpaperMotion(next.dataset.wpMotion);
   next.focus();
