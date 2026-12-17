@@ -63,7 +63,7 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
 
   it('uses content-visibility: hidden + visibility: hidden with @supports fallback, FOUC guard & safe .phone-launcher contain: style', () => {
     expect(phoneCss).toContain('#phone-shell { visibility: hidden; }');
-    expect(phoneCss).toContain('.phone-launcher[data-view="home"] #phone-widgets #desktop-widgets-container');
+    expect(phoneCss).not.toContain('#phone-widgets #desktop-widgets-container');
     expect(touchCss).toContain('#phone-shell { visibility: visible; }');
     expect(touchCss).toMatch(/\.phone-launcher \{[^}]*contain: style;/);
     expect(touchCss).not.toMatch(/\.phone-launcher \{[^}]*contain:[^;]*(layout|paint)/);
@@ -78,7 +78,7 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
 
   it('fixes iOS -webkit-backdrop-filter: none and disables blur on phone overlays & scrolling cards', () => {
     expect(phoneCss).toContain('-webkit-backdrop-filter: none; backdrop-filter: none;');
-    expect(touchCss).toContain(':root body.phone-shell #phone-widgets .desktop-widget');
+    expect(touchCss).toContain('body.phone-shell .suite-navbar');
     expect(touchCss).toContain(':root body.phone-shell #notif-center-panel');
     expect(touchCss).toContain(':root body.phone-shell #confirm-toast-modal');
     expect(touchCss).toContain(':root body.phone-shell #confirm-toast-backdrop');
@@ -87,7 +87,7 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
     expect(hwdCss).toContain(':root body.phone-shell .hwd');
     expect(hwdCss).toContain(':root body.phone-shell .hwd-backdrop');
     expect(notifCss).toContain('-webkit-backdrop-filter: none; backdrop-filter: none;');
-    expect(touchCss).toContain(':root body.theme-light.phone-shell #phone-widgets .desktop-widget');
+    expect(touchCss).toContain(':root body.theme-light.phone-shell .phone-pinned');
     expect(touchCss).toContain('border-color: var(--kb-stroke-2);');
     expect(sheetCss).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.sheet-action-item,[\s\S]*\.sheet-cancel-btn[\s\S]*\.sheet-action-item:active/
@@ -145,10 +145,11 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
     expect(loading.hidden).toBe(true);
     expect(loading.querySelectorAll('.kb-skeleton').length).toBe(3);
 
-    // Initial launcher inert state: home active, settings inert
+    // Initial launcher inert state: home active (no legacy .phone-settings grid)
     const launcher = document.getElementById('phone-launcher');
-    expect(launcher.querySelector('.phone-settings').hasAttribute('inert')).toBe(true);
+    expect(launcher.querySelector('.phone-settings')).toBeNull();
     expect(launcher.querySelector('.phone-status').hasAttribute('inert')).toBe(false);
+    expect(launcher.querySelector('.phone-pinned').hasAttribute('inert')).toBe(false);
 
     // Tap Files tab: light haptic + immediate optimistic loading shell in same click frame
     const filesTab = shell.querySelector('[data-phone-tab="files"]');
@@ -185,28 +186,34 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
     vi.advanceTimersByTime(8100);
     expect(loading.hidden).toBe(true);
 
-    // Switch to Settings tab: launcher inert swaps cleanly and loading shell stays hidden
+    // Switch to Settings tab: launches Overview directly via ROUTES.overview
+    fm.remove();
+    ROUTES.overview = vi.fn(() => Promise.resolve(false));
     shell.querySelector('[data-phone-tab="settings"]').click();
-    expect(launcher.dataset.view).toBe('settings');
-    expect(launcher.querySelector('.phone-settings').hasAttribute('inert')).toBe(false);
-    expect(launcher.querySelector('.phone-status').hasAttribute('inert')).toBe(true);
+    expect(ROUTES.overview).toHaveBeenCalledTimes(1);
+    expect(loading.hidden).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(loading.hidden).toBe(true);
 
     // Tile tap with async rejection hides loading shell cleanly
-    fm.remove();
-    shell.querySelector('[data-phone-open="network"]').click();
+    ROUTES.photos = vi.fn(() => Promise.reject(new Error('fail')));
+    shell.querySelector('[data-phone-open="photos"]').click();
     expect(loading.hidden).toBe(false);
     await Promise.resolve();
     await Promise.resolve();
     expect(loading.hidden).toBe(true);
 
     // Tile tap with synchronous throw hides loading shell immediately
-    shell.querySelector('[data-phone-open="storage"]').click();
+    ROUTES.videos = vi.fn(() => {
+      throw new Error('boom');
+    });
+    shell.querySelector('[data-phone-open="videos"]').click();
     expect(loading.hidden).toBe(true);
 
     // Route resolving to false hides loading shell immediately without waiting 8s
-    ROUTES.power = vi.fn(() => Promise.resolve(false));
-    shell.querySelector('[data-phone-open="power"]').click();
+    ROUTES.notes = vi.fn(() => Promise.resolve(false));
+    shell.querySelector('[data-phone-open="notes"]').click();
     expect(loading.hidden).toBe(false);
     await Promise.resolve();
     await Promise.resolve();
@@ -262,11 +269,11 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
   it('prefetches tabs and management routes/sections on passive pointerdown without opening them', async () => {
     const fmLoad = vi.fn(() => Promise.resolve({}));
     const mgmtLoad = vi.fn(() => Promise.resolve({}));
-    const notifLoad = vi.fn(() => Promise.resolve({}));
+    const kibLoad = vi.fn(() => Promise.resolve({}));
     const photosLoad = vi.fn(() => Promise.resolve({}));
     registerPrefetch('file-manager-window', fmLoad);
     registerPrefetch('management', mgmtLoad);
-    registerPrefetch('notif', notifLoad);
+    registerPrefetch('kib-window', kibLoad);
     registerPrefetch('photos', photosLoad);
 
     enablePhoneShell(true);
@@ -277,12 +284,12 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
     };
 
     fireDown('[data-phone-tab="files"]');
-    fireDown('[data-phone-tab="alerts"]');
+    fireDown('[data-phone-tab="kib"]');
     fireDown('[data-phone-tab="settings"]');
     fireDown('[data-phone-open="photos"]');
     await Promise.resolve();
     expect(fmLoad).toHaveBeenCalledTimes(1);
-    expect(notifLoad).toHaveBeenCalledTimes(1);
+    expect(kibLoad).toHaveBeenCalledTimes(1);
     expect(mgmtLoad).toHaveBeenCalledTimes(1);
     expect(photosLoad).toHaveBeenCalledTimes(1);
 

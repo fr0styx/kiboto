@@ -7,6 +7,7 @@
  * (management-window.html, data-settings-page).
  */
 import { t } from '../../i18n.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { EMPTY_GROUP, NOT_HERE, mark, tidyHeadings } from '../../hide-marks.js';
 
 const ITEM = '.mgmt-sidebar-item';
@@ -318,6 +319,14 @@ export function syncSettingsNav(entry, root = document, win = window) {
   const page = entry.getAttribute('data-settings-page');
   if (page) writeAddress(page, win);
   drawPageOf(page, root);
+  if (document.body?.classList.contains('phone-shell')) {
+    KibotoEventBus.emit('phone:header', {
+      pageId: 'management-window',
+      title: name || t('mgmt.title', 'Settings'),
+      backLabel: hub ? '' : t('mgmt.title', 'Settings'),
+      onBack: hub ? null : () => toOverview(false, root),
+    });
+  }
   return group;
 }
 

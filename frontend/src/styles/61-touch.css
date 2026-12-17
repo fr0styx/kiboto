@@ -188,12 +188,18 @@
   }
 }
 
-/* Phone shell launcher, tiles, tabs, loading shell, tap feedback, and GPU blur hygiene
-   (loaded on demand via responsive-lazy.css so desktop never downloads phone-only CSS) */
+/* Phone shell launcher, unified 52px Top App Bar, Home cards, 5-tab pill bar, tap feedback,
+   GPU blur hygiene, and Light Mode 2.0 surface parity (loaded on demand via responsive-lazy.css) */
 #phone-shell { visibility: visible; }
-.phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); contain: style; }
-.phone-launcher[data-view="settings"] > :not(.phone-settings),
-.phone-launcher:not([data-view="settings"]) > .phone-settings,
+.phone-launcher {
+  position: fixed;
+  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  overflow-y: auto;
+  padding: var(--kb-space-3);
+  z-index: 500;
+  background: var(--bg);
+  contain: style;
+}
 .phone-launcher[data-view="all"] > :not(.phone-all),
 .phone-launcher:not([data-view="all"]) > .phone-all {
   content-visibility: hidden;
@@ -208,16 +214,180 @@
   pointer-events: none;
 }
 @supports not (content-visibility: hidden) {
-  .phone-launcher[data-view="settings"] > :not(.phone-settings),
-  .phone-launcher:not([data-view="settings"]) > .phone-settings,
   .phone-launcher[data-view="all"] > :not(.phone-all),
   .phone-launcher:not([data-view="all"]) > .phone-all {
     display: none;
   }
 }
+
+/* Unified Single-Row Top App Bar (52px) */
+body.phone-shell .suite-navbar {
+  height: 52px;
+  min-height: 52px;
+  padding: 0 8px;
+  gap: 8px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.phone-shell .suite-brand {
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 8px;
+}
+body.phone-shell #suite-brand-title,
+body.phone-shell .suite-badge,
+body.phone-shell #suite-lang-select,
+body.phone-shell #unraid-array-pill,
+body.phone-shell #hw-drawer-btn,
+body.phone-shell #mobile-view-toggle-btn,
+body.phone-shell .suite-pill {
+  display: none;
+}
+.phone-bar-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-page-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-page-title[hidden],
+.phone-back[hidden],
+.phone-header-action[hidden] {
+  display: none;
+}
+body.phone-shell .suite-navbar > .phone-back {
+  flex: 0 0 auto;
+  height: 38px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px 0 8px;
+  border-radius: 12px;
+  background: var(--kb-glaze-6);
+  border: 1px solid var(--kb-line-12);
+}
+body.phone-shell .suite-telemetry-pills {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+body.phone-shell .phone-alerts-btn,
+body.phone-shell #topbar-jobs-btn,
+body.phone-shell #topbar-user-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-6);
+  color: var(--fg);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+body.phone-shell .phone-alerts-btn .ic {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+.phone-alerts-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--crit);
+  color: var(--role-on-danger, var(--accent-contrast-fg));
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.phone-alerts-badge[hidden] { display: none; }
+.phone-header-action {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-8);
+  color: var(--lt-ink-brand, var(--brand));
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+body.phone-page-open .suite-navbar .suite-brand,
+body.phone-page-open .suite-navbar #topbar-jobs-btn,
+body.phone-page-open .suite-navbar #phone-alerts-btn {
+  display: none;
+}
+
+/* Mobile quick actions inside the user profile flyout */
+.ufl-phone-quick { display: none; }
+body.phone-shell .ufl-phone-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+.ufl-lang-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px;
+}
+.ufl-lang-label {
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+  font-weight: 600;
+}
+.ufl-lang-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-14);
+  background: var(--kb-glaze-5);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+}
+.ufl-quick-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.ufl-quick-btn {
+  justify-content: center;
+  min-height: 44px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 10px;
+}
+.ufl-quick-btn[hidden] { display: none; }
+
+/* Loading shell */
 .phone-loading-shell {
   position: fixed;
-  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
   z-index: 550;
   display: flex;
   flex-direction: column;
@@ -229,33 +399,248 @@
 .phone-loading-shell[hidden] { display: none; }
 .phone-loading-title { margin: 0; font-size: var(--kb-fs-lg, 18px); color: var(--fg); }
 .phone-loading-rows { display: flex; flex-direction: column; gap: var(--kb-space-2); }
-.phone-settings-title { margin: 0 0 var(--kb-space-3); font-size: var(--kb-fs-lg, 18px); }
-.phone-settings-search { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--kb-space-3); padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
-.phone-settings-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.phone-settings-search input { flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; outline: none; color: var(--kb-text-strong); font: inherit; font-size: 16px; }
-.phone-settings-results[hidden] { display: none; }
-.phone-launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kb-space-3); }
-.phone-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kb-space-1); min-height: 92px; border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--fg); font-size: var(--kb-fs-sm); font-weight: 600; text-align: center; }
-.phone-tile .ic { width: 28px; height: 28px; }
-.phone-alerts-page { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; z-index: 600; overflow-y: auto; padding: var(--kb-space-3); background: var(--bg); display: flex; flex-direction: column; gap: var(--kb-space-3); }
+
+/* Fallback Alerts page */
+.phone-alerts-page {
+  position: fixed;
+  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  z-index: 600;
+  overflow-y: auto;
+  padding: var(--kb-space-3);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-3);
+}
 .phone-alerts-page[hidden] { display: none; }
 .phone-alerts-head { display: flex; justify-content: space-between; align-items: center; }
 .phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 18px); }
 .phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: 24px; }
 .phone-alerts-log { align-self: flex-start; }
-.phone-health { margin-bottom: var(--kb-space-3); }
+
+/* Phone Home: Health Hero, 4-col Telemetry Strip, 4-col Pinned Apps Card, Tasks Card */
+.phone-health {
+  margin-bottom: var(--kb-space-3);
+  border-radius: 14px;
+  cursor: pointer;
+}
 .phone-health .ov-item .btn-pill-toggle { flex-shrink: 0; }
-.phone-status { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--kb-space-2); margin-bottom: var(--kb-space-3); }
-.phone-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--kb-space-2) var(--kb-space-3); border-radius: var(--kb-radius); border: 1px solid var(--kb-line); background: var(--card); }
-.phone-stat-label { font-size: var(--kb-fs-xs); color: var(--muted); }
-.phone-stat-val { font-size: var(--kb-fs); font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.phone-tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; background: none; border: none; color: var(--muted); font-size: var(--kb-fs-xs); }
-.phone-tab .ic { width: 22px; height: 22px; color: inherit; }
-.phone-tab.is-current { color: var(--lt-ink-brand, var(--brand)); font-weight: 700; }
-.phone-tab.is-current::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: currentColor; }
+.phone-status {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: var(--kb-space-3);
+}
+.phone-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--card);
+}
+.phone-stat-label {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone-stat-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phone-pinned {
+  margin-bottom: var(--kb-space-3);
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--card);
+}
+.phone-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.phone-section-h {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.phone-section-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  margin: -10px -8px -10px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--lt-ink-brand, var(--brand));
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.phone-pinned-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.phone-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 76px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.phone-pin-ic {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kb-glaze-6);
+  border: 1px solid var(--kb-line-10);
+  color: var(--lt-ink-brand, var(--brand));
+}
+.phone-tile .ic { width: 22px; height: 22px; }
+.phone-pin-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-tasks-card {
+  margin-bottom: var(--kb-space-3);
+  border-radius: 14px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--card);
+  overflow: hidden;
+}
+.phone-tasks-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-height: 58px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.phone-tasks-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.phone-tasks-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.phone-tasks-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.phone-tasks-badge[hidden] { display: none; }
+.phone-tasks-chev {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+.phone-tasks-summary {
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Persistent 5-Tab Bottom Bar with Lagoon Active Pill Indicator */
+.phone-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 4px 2px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  cursor: pointer;
+}
+.phone-tab-pill {
+  width: 52px;
+  height: 28px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease-out;
+}
+.phone-tab .ic { width: 21px; height: 21px; color: inherit; }
+.phone-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-tab.is-current {
+  color: var(--lt-ink-brand, var(--brand));
+  font-weight: 700;
+}
+.phone-tab.is-current .phone-tab-pill {
+  background: rgba(var(--brand-rgb), 0.16);
+}
+
 .phone-tile,
 .phone-tab,
-.phone-back {
+.phone-back,
+.phone-tasks-btn,
+.phone-alerts-btn,
+.phone-section-all {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -277,25 +662,24 @@
 @media (prefers-reduced-motion: no-preference) {
   .phone-tab,
   .phone-tile,
-  .phone-back {
+  .phone-back,
+  .phone-tasks-btn {
     transition: transform 80ms ease-out, opacity 80ms ease-out;
   }
   .phone-tab:active,
   .phone-tile:active,
-  .phone-back:active {
+  .phone-back:active,
+  .phone-tasks-btn:active {
     transform: scale(0.96);
     opacity: 0.84;
   }
 }
-:root body.phone-shell #phone-widgets #desktop-widgets-container .desktop-widget,
-:root body.phone-shell #phone-widgets .desktop-widget,
+
+/* GPU blur hygiene on phone-shell */
 :root body.phone-shell #confirm-toast-modal {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: var(--card);
-}
-:root body.theme-light.phone-shell #phone-widgets .desktop-widget {
-  border-color: var(--kb-stroke-2);
 }
 :root body.phone-shell #confirm-toast-backdrop,
 :root body.phone-shell .quicklook-modal-overlay {
@@ -310,10 +694,56 @@
   background: var(--bg);
 }
 
-/* Pages: full screen between the top bar and the tabs, opaque (the launcher is underneath) */
-.phone-shell .os-window, .phone-shell .file-manager-window, .phone-shell #management-window, .phone-shell #containers-manager-window {
+/* Full Light Mode 2.0 Surface Parity on Phone */
+:root body.theme-light.phone-shell .suite-navbar {
+  background: rgba(var(--role-n0-rgb), 0.92);
+  border-bottom-color: var(--kb-stroke-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root body.theme-light.phone-shell .phone-launcher,
+:root body.theme-light.phone-shell .phone-loading-shell,
+:root body.theme-light.phone-shell .phone-alerts-page,
+:root body.theme-light.phone-shell #notif-center-panel,
+:root body.theme-light.phone-shell .quicklook-modal-overlay .quicklook-modal {
+  background: var(--role-n1);
+}
+:root body.theme-light.phone-shell .phone-stat,
+:root body.theme-light.phone-shell .phone-pinned,
+:root body.theme-light.phone-shell .phone-tasks-card,
+:root body.theme-light.phone-shell #confirm-toast-modal {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-1);
+  box-shadow: var(--kb-elev-1);
+}
+:root body.theme-light.phone-shell .phone-pin-ic,
+:root body.theme-light.phone-shell .phone-alerts-btn,
+:root body.theme-light.phone-shell #topbar-jobs-btn,
+:root body.theme-light.phone-shell #topbar-user-pill,
+:root body.theme-light.phone-shell .suite-navbar > .phone-back,
+:root body.theme-light.phone-shell .ufl-lang-select {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-n11);
+}
+:root body.theme-light.phone-shell .phone-tab.is-current {
+  color: var(--role-primary-text);
+}
+:root body.theme-light.phone-shell .phone-tab.is-current .phone-tab-pill {
+  background: var(--role-primary-selected);
+}
+:root body.theme-light.phone-shell #confirm-toast-backdrop,
+:root body.theme-light.phone-shell .quicklook-modal-overlay {
+  background: rgba(var(--role-ink-rgb), 0.38);
+}
+
+/* Pages: full screen between the 52px top bar and the persistent 5-tab bar */
+.phone-shell .os-window,
+.phone-shell .file-manager-window,
+.phone-shell #management-window,
+.phone-shell #containers-manager-window {
   position: fixed;
-  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
   width: 100%;
   max-width: 100%;
   height: auto;
@@ -321,12 +751,8 @@
   border-radius: 0;
 }
 :root body.phone-shell .ap-backdrop { bottom: calc(61px + env(safe-area-inset-bottom, 0px)); }
-.phone-back[hidden] { display: none; }
-body.phone-page-open .suite-navbar .suite-brand { visibility: hidden; }
-/* A quieter top bar: the stacked-layout switch and the easter egg are desktop things */
-body.phone-shell #mobile-view-toggle-btn, body.phone-shell .suite-badge { display: none; }
 :root body.phone-shell .quicklook-modal-overlay {
-  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
 }
 :root body.phone-shell .quicklook-modal-overlay .quicklook-modal {
   width: 100%;
@@ -338,13 +764,12 @@ body.phone-shell #mobile-view-toggle-btn, body.phone-shell .suite-badge { displa
 /* Section headers with an action button wrap instead of pushing it off screen */
 body.phone-shell .mgmt-card-intro { flex-wrap: wrap; gap: var(--kb-space-2); }
 
-/* Navigation is the launcher, Back and the tabs: no sidebar strip or window buttons in pages */
+/* Navigation is the unified Top App Bar, Back and the persistent 5-tab bar:
+   unconditionally suppress desktop window headers and sidebars on phone-shell */
 body.phone-shell #management-modal-overlay .mgmt-sidebar { display: none; }
-/* (the stacked layout forces their display; Back still uses the close button behind the scenes) */
+body.phone-shell .os-window > .os-window-header,
+body.phone-shell #management-window > .management-window-header { display: none; }
 body.phone-shell .management-window-header .win-btn,
 body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events: none; }
-/* A window that draws its own header on a phone (a big title with its buttons: data-phone-head) drops
-   its title strip: under the phone's top bar it would only repeat the app's name */
-body.phone-shell [data-phone-head] > .os-window-header { display: none; }
 /* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
 body.phone-shell .os-window { min-width: 0; }

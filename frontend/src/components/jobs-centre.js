@@ -315,6 +315,7 @@ window.addEventListener('kiboto:lang-changed', () => setJobsBadge(_jobsShown));
 
 export function setJobsBadge(n) {
   _jobsShown = n;
+  KibotoEventBus.emit('jobs:count', n);
   const badge = document.getElementById('topbar-jobs-count');
   const btn = document.getElementById('topbar-jobs-btn');
   if (badge) {

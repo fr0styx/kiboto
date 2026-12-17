@@ -1,5 +1,5 @@
-/* Phone mode (UX-13): a launcher, one full-screen page at a time, tabs at the bottom.
-   The launcher is the layer under every page; the desktop is hidden on phones. */
+/* Phone mode (UX-13 / Wave 3 Unified Shell): a calm 5-tab launcher, one full-screen page at a
+   time under a unified 52 px Top App Bar, and persistent bottom tabs across every app. */
 
 /* The desktop is hidden as soon as a signed-in page loads on a phone, before the shell starts,
    so it never flashes (visibility: the stacked mobile layout forces their display) */
@@ -24,14 +24,11 @@ body.phone-shell #desktop-icons-container,
 body.phone-shell #os-dock-container,
 body.phone-shell .getting-started-card { visibility: hidden; pointer-events: none; }
 
-
 body.phone-shell #management-modal-overlay #management-window,
 body.phone-shell .os-window,
 body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-/* ... and they end above the tabs, whatever loads later. The stacked sheet (loaded on demand, after
-   this one) ends windows and dialogs 56px from the bottom with !important, so every page ran 5px
-   under the tab bar (60px + its 1px top line): the Kib message box, the Files bars and Settings' foot
-   were cut. These selectors outweigh the stacked sheet's (ids where it uses ids), whatever the order. */
+
+/* Pages end above the persistent 5-tab bar (60px + 1px border + safe-area), whatever loads later. */
 :root body.phone-shell .os-window,
 :root body.phone-shell .file-manager-window,
 :root body.phone-shell #management-window,
@@ -41,57 +38,69 @@ body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-bac
 :root body.phone-shell #setup-wizard-modal .smart-modal-window {
   bottom: var(--phone-page-bottom, calc(61px + env(safe-area-inset-bottom, 0px))) !important;
   height: auto !important;
-  max-height: var(--phone-page-max, calc(100dvh - 109px - env(safe-area-inset-bottom, 0px))) !important;
-}
-/* Add a person too: its backdrop lay over the tabs at their own z-index, so no tab could be tapped
-   (a tab tapped over a dialog closes it and opens the tab, phone-shell.js) */
-
-
-
-html.has-auth-session body.phone-shell .phone-launcher[data-view="home"] #phone-widgets #desktop-widgets-container {
-  visibility: visible; pointer-events: auto; position: relative !important; inset: auto !important;
-  height: auto !important; max-height: none !important; margin: var(--kb-space-3) 0 0;
-  grid-template-columns: minmax(0, 1fr) !important; /* one widget per row: two cut their titles */
+  max-height: var(--phone-page-max, calc(100dvh - 113px - env(safe-area-inset-bottom, 0px))) !important;
 }
 
-.phone-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10050; display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--lt-b-0a1113f5, rgba(10, 17, 19, 0.96)); border-top: 1px solid var(--kb-line-strong); }
-.phone-back { position: fixed; top: 4px; left: 8px; z-index: 10060; min-height: 40px; padding: 0 var(--kb-space-3); border-radius: 20px; border: 1px solid var(--kb-line-strong); background: var(--lt-b-0a1113eb, rgba(10, 17, 19, 0.92)); color: var(--fg); font-size: var(--kb-fs); font-weight: 600; }
-body.theme-light .phone-tabs, body.theme-light .phone-back { background: rgba(255, 255, 255, 0.96); }
+.phone-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10050;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--lt-b-0a1113f5, rgba(10, 17, 19, 0.96));
+  border-top: 1px solid var(--kb-line-strong);
+}
+.phone-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--kb-space-3);
+  border-radius: 20px;
+  border: 1px solid var(--kb-line-strong);
+  background: var(--lt-b-0a1113eb, rgba(10, 17, 19, 0.92));
+  color: var(--fg);
+  font-size: var(--kb-fs);
+  font-weight: 600;
+  cursor: pointer;
+}
+#phone-shell > .phone-back {
+  position: fixed;
+  top: 4px;
+  left: 8px;
+  z-index: 10060;
+}
+body.theme-light .phone-tabs {
+  background: rgba(var(--role-n0-rgb), 0.92);
+  border-top-color: var(--kb-stroke-1);
+}
+body.theme-light .phone-back {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-2);
+  color: var(--role-n11);
+}
 
-
-
-
-
-
-/* Messages come in at the top, just under the top bar (phone-shell.js measures where it ends), in
-   front of everything; the stacked layout's "66px from the bottom" put them under the tabs. :root
-   makes this rule win over that one whatever the order: the tablet and stacked sheets load on
-   demand, after this one, and at equal weight the later rule won (messages half under the tabs) */
+/* Messages come in at the top, just under the 52px top bar (phone-shell.js measures where it ends). */
 :root body.phone-shell #top-toast-container {
-  top: calc(var(--phone-top-h, calc(56px + env(safe-area-inset-top))) + var(--kb-space-2, 8px)) !important;
+  top: calc(var(--phone-top-h, calc(52px + env(safe-area-inset-top))) + var(--kb-space-2, 8px)) !important;
   bottom: auto !important;
-  z-index: var(--z-toast, 200000) !important; /* in front of the tabs (10050) and every dialog */
+  z-index: var(--z-toast, 200000) !important;
 }
 
-/* Quick Look (photos, files) fills the page between the top bar and the tabs, like any page: as a
-   full-screen overlay under the tabs (z-index 9600 < 10050), the strip of the next photos at its foot
-   was hidden behind them. :root: wins over the tablet and stacked sheets loaded later. */
-
-/* maximised it is the same page: its full-screen rule (!important, under the tabs) does not apply here */
+/* Quick Look maximised fills the page between the 52px top bar and the persistent tabs */
 :root body.phone-shell .quicklook-modal-overlay .quicklook-modal.maximized {
-  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0 !important;
+  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0 !important;
   width: 100% !important;
   height: auto !important;
   max-width: 100% !important;
   max-height: none !important;
 }
 
-
-
-/* Kib's chat on a phone is drawn by its own lazy sheets (kibcv-a, KibPhone board) */
-
-/* UX-16: words in windows, dialogs and messages can be selected and copied. Window chrome,
-   buttons, icons and the file grid (which drags a selection box) stay unselectable. */
+/* UX-16: words in windows, dialogs and messages can be selected and copied. */
 .os-window, .smart-modal-window, .mgmt-app-window, #confirm-toast-modal, .top-toast-item, #phone-shell {
   -webkit-user-select: text;
   user-select: text;
@@ -101,6 +110,3 @@ body.theme-light .phone-tabs, body.theme-light .phone-back { background: rgba(25
   -webkit-user-select: none;
   user-select: none;
 }
-
-
-

@@ -1,33 +1,23 @@
 import { ensureResponsiveStyles } from '../device.js';
 /**
- * Phone mode (UX-13): on a phone, a launcher of big tiles, one full-screen page at a time with
- * a Back button, and tabs at the bottom instead of desktop windows and a dock.
- *
- * The launcher is the layer under every page and the desktop (widgets, icons, dock) is hidden,
- * so closing a page never shows the desktop, however long its close animation takes. Back and
- * the tabs follow the open pages through a MutationObserver (no polling).
- *
- * The launcher opens with how the server is doing (UX-15): the same summary as the Overview
- * ("Everything is fine", or what needs attention with a button to open it), then the live
- * numbers and the person's desktop widgets (Home). The Settings tab shows the same layer with
- * every section as a tile instead.
+ * Phone mode (UX-13 / Wave 3 Unified Shell): a calm 5-tab mobile shell (Home, Files, Apps, Kib,
+ * Settings), one full-screen page at a time with a unified single-row Top App Bar, Back button,
+ * and persistent bottom navigation across every app.
  */
-import { escapeHtml } from '../utils.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
 import { ROUTES } from '../router.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { watchDom } from '../dom-watch.js';
 import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, TABLET_SHELL_QUERY, isPhone, shellKind } from '../device.js';
 import { api } from '../api.js';
-// the status box is drawn by the Overview's own code, loaded when a box is drawn: it was part of
-// every first page load, on a desktop too (SET-12)
+// the status box is drawn by the Overview's own code, loaded when a box is drawn (SET-12)
 const overview = () => import('./management/overview.js');
 import { announceChange } from '../a11y.js';
-import { hideUnusable } from '../route-access.js';
+import { canOpen, currentUser, hideUnusable } from '../route-access.js';
 import { formatFixed } from '../format.js';
 import { readHints } from '../boot-hints.js';
-import { openPhoneApps, setStartPrefetcher, warmPhoneApps } from './start/start-button.js';
+import { getPhonePinnedApps, openPhoneApps, setStartPrefetcher, warmPhoneApps } from './start/start-button.js';
 import { triggerHaptic } from '../haptics.js';
 import { prefetchWindow } from '../lazy-windows.js';
 
@@ -40,15 +30,13 @@ const PAGE_SELECTOR =
 const CLOSING =
   /(?:^|\s)(window-closing|closing|window-minimized|is-closing|minimized|hidden|d-none|is-hidden)(?:\s|$)/;
 
+/** Legacy route-name registry kept exported for existing naming & route unit tests. */
 export const TILES = () => [
-  // the apps by their one name (app-registry.js); the tab bar below uses File Explorer's short name
   ['files', t('dock.file_manager', 'Files'), '#i-storage', 'dock.file_manager'],
-  // the Photos and Videos apps, as their desktop icons (for the roles that may open them: route-access.js)
   ['photos', t('photos.title', 'Photos'), '#i-camera', 'photos.title'],
   ['videos', t('vapp.title', 'Cinema'), '#i-video', 'vapp.title'],
   ['apps', t('dock.containers', 'Apps'), '#i-chip', 'dock.containers'],
-  ['ask', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'], // the Kib window, for every role that may use Kib (AI 5)
-  // every group of Settings as a list with its status line, a page and Back to the list (setui-c)
+  ['ask', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'],
   ['overview', t('setc.all_settings', 'All settings'), '#i-grid', 'setc.all_settings'],
   ['storage', t('mgmt.sidebar_storage', 'Storage'), '#i-disk', 'mgmt.sidebar_storage'],
   ['shares', t('mgmt.sidebar_shared_folders', 'Shared folders'), '#i-net', 'mgmt.sidebar_shared_folders'],
@@ -56,55 +44,59 @@ export const TILES = () => [
   ['users', t('mgmt.sidebar_people', 'People'), '#i-users', 'mgmt.sidebar_people'],
   ['away', t('mgmt.sidebar_away', 'Away from home'), '#i-globe', 'mgmt.sidebar_away'],
   ['ai', t('phone.kib_settings', 'Kib Settings'), '#i-management', 'phone.kib_settings'],
-  ['appearance', t('mgmt.sidebar_appearance', 'Appearance'), '#i-screen', 'mgmt.sidebar_appearance'], // every page within two taps on a phone (Overview 7a)
+  ['appearance', t('mgmt.sidebar_appearance', 'Appearance'), '#i-screen', 'mgmt.sidebar_appearance'],
   ['calendar', t('mgmt.sidebar_calendar', 'Calendar'), '#i-calendar', 'mgmt.sidebar_calendar'],
   ['power', t('mgmt.sidebar_ups', 'Power'), '#i-bolt', 'mgmt.sidebar_ups'],
   ['network', t('mgmt.sidebar_network', 'Network'), '#i-net', 'mgmt.sidebar_network'],
   ['hardware', t('mgmt.sidebar_hardware', 'Hardware'), '#i-fan', 'mgmt.sidebar_hardware'],
-  ['vms', t('dock.vm_manager', 'Machines'), '#i-vm', 'dock.vm_manager'], // the VM window
+  ['vms', t('dock.vm_manager', 'Machines'), '#i-vm', 'dock.vm_manager'],
   ['performance', t('mgmt.sidebar_activity', 'Performance'), '#i-cpu', 'mgmt.sidebar_activity'],
-  // General opens General (it opened Security through #/settings)
   ['general', t('mgmt.sidebar_general', 'General'), '#i-sliders', 'mgmt.sidebar_general'],
 ];
 
 const TABS = () => [
   ['home', t('phone.home', 'Home'), '#i-grid', 'phone.home'],
-  ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'], // File Explorer's shortTitle
-  // All apps (the Start menu's list), for everyone; App Center is one of its entries
-  ['all', t('stm.ph_tab', 'All apps'), '#i-chip', 'stm.ph_tab'],
-  ['alerts', t('phone.alerts', 'Alerts'), '#i-bell', 'phone.alerts'],
-  // Settings' shortTitle: "Einstellungen" is wider than a fifth of a 360 px screen
+  ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'],
+  // Keep data-phone-tab="all" for E2E & start-phone compatibility; concise "Apps" label fits 5 tabs
+  ['all', t('apv.title', 'Apps'), '#i-chip', 'apv.title'],
+  ['kib', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'],
+  // Settings' shortTitle: "System" in German fits cleanly in a fifth of a 360 px screen
   ['settings', t('phone.tab_settings', 'Settings'), '#i-shield', 'phone.tab_settings'],
 ];
 
-// What each tab opens (alerts: the history, where what is new and unread is on top; home, settings
-// and all: the launcher's views)
-const TAB_ROUTES = { files: 'files' };
+// What each non-launcher tab opens: Files, Kib (Ask Kib), and Settings (Overview directly)
+const TAB_ROUTES = { files: 'files', kib: 'ask', settings: 'overview' };
 let launcherView = 'home';
 
 function syncLauncherInert(launcher, view) {
   if (!launcher) return;
   for (const c of launcher.children) {
     const cl = c.classList;
-    const on =
-      view === 'settings'
-        ? cl.contains('phone-settings')
-        : view === 'all'
-          ? cl.contains('phone-all')
-          : !cl.contains('phone-settings') && !cl.contains('phone-all');
+    const on = view === 'all' ? cl.contains('phone-all') : !cl.contains('phone-all');
     c.toggleAttribute('inert', !on);
     if ('inert' in c) /** @type {HTMLElement} */ (c).inert = !on;
   }
 }
 
-/** Home (status and widgets), Settings (every section as a tile) or All apps (start-phone.js). */
+/** Home (health, telemetry, pinned apps, tasks) or Apps (start-phone.js). */
 function showView(view) {
-  launcherView = view;
+  launcherView = view === 'all' ? 'all' : 'home';
   const launcher = document.getElementById('phone-launcher');
   if (!launcher) return;
-  launcher.dataset.view = view;
-  syncLauncherInert(launcher, view);
+  launcher.dataset.view = launcherView;
+  syncLauncherInert(launcher, launcherView);
   launcher.scrollTop = 0;
+  syncBarTitle(launcherView);
+}
+
+function tabLabelFor(id) {
+  const found = TABS().find(([k]) => k === id);
+  return found ? found[1] : t('phone.home', 'Home');
+}
+
+function syncBarTitle(tabId = launcherView) {
+  const el = document.getElementById('phone-bar-title');
+  if (el) el.textContent = tabLabelFor(tabId);
 }
 
 let loadingTimer = 0;
@@ -123,8 +115,7 @@ function ensureLoadingShell(shell = document.getElementById('phone-shell')) {
   el.setAttribute('aria-live', 'polite');
   el.setAttribute('aria-busy', 'true');
   el.hidden = true;
-  el.innerHTML =
-    '<h2 class="phone-loading-title"></h2><div class="phone-loading-rows"><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span></div>';
+  el.innerHTML = html`<h2 class="phone-loading-title"></h2><div class="phone-loading-rows"><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span></div>`;
   shell.insertBefore(el, shell.querySelector('#phone-tabs'));
   return el;
 }
@@ -192,56 +183,201 @@ export function prefetchRoute(route) {
   prefetchManagementSection(route).catch(() => {});
 }
 
-// The desktop's widget layer lives on Home while the phone shell is on, and goes back after
-let widgetsHome = null;
-function adoptWidgets(on) {
-  const w = document.getElementById('desktop-widgets-container');
-  const slot = document.getElementById('phone-widgets');
-  if (!w) return;
-  if (on && slot && w.parentElement !== slot) {
-    widgetsHome = { parent: w.parentElement, next: w.nextSibling };
-    slot.appendChild(w);
-  } else if (!on && widgetsHome && w.parentElement === slot) {
-    const { parent, next } = widgetsHome;
-    parent.insertBefore(w, next && next.parentNode === parent ? next : null);
-    widgetsHome = null;
-  }
+export function statusHtml() {
+  const cell = (key, label, i18n) =>
+    html`<div class="phone-stat"><span class="phone-stat-label" data-i18n="${i18n}">${label}</span><span class="phone-stat-val" data-phone-stat="${key}" data-live>–</span></div>`;
+  return String(
+    html`<section class="phone-status" aria-label="${t('phone.status', 'System status')}" data-i18n-aria-label="phone.status">${[
+      cell('cpu', t('phone.cpu', 'CPU'), 'phone.cpu'),
+      cell('ram', t('phone.ram', 'Memory'), 'phone.ram'),
+      cell('storage', t('mgmt.sidebar_storage', 'Storage'), 'mgmt.sidebar_storage'),
+      cell('net', t('phone.network_now', 'Network'), 'phone.network_now'),
+    ]}</section>`
+  );
 }
 
-export function statusHtml() {
-  // data-i18n: built before the language has loaded, the labels still follow it
-  const cell = (key, label, i18n) =>
-    `<div class="phone-stat"><span class="phone-stat-label" data-i18n="${i18n}">${escapeHtml(label)}</span><span class="phone-stat-val" data-phone-stat="${key}" data-live>–</span></div>`;
-  return `<section class="phone-status" aria-label="${escapeHtml(t('phone.status', 'System status'))}" data-i18n-aria-label="phone.status">${[
-    cell('cpu', t('phone.cpu', 'CPU'), 'phone.cpu'),
-    cell('ram', t('phone.ram', 'Memory'), 'phone.ram'),
-    cell('storage', t('mgmt.sidebar_storage', 'Storage'), 'mgmt.sidebar_storage'),
-    cell('net', t('phone.network_now', 'Network'), 'phone.network_now'),
-  ].join('')}</section>`;
+function pinnedGridHtml() {
+  const pins = getPhonePinnedApps(8);
+  return pins.map((app) => {
+    const keyAttr = app.i18nKey ? html` data-i18n="${app.i18nKey}"` : '';
+    return html`<button type="button" class="phone-tile phone-pin-tile" data-phone-open="${app.route}" data-app-id="${app.id}"><span class="phone-pin-ic"><svg class="ic" aria-hidden="true"><use href="${app.icon}"/></svg></span><span class="phone-pin-label"${keyAttr}>${app.title}</span></button>`;
+  });
+}
+
+export function pinnedSectionHtml() {
+  return String(
+    html`<section class="phone-pinned" aria-labelledby="phone-pinned-h"><div class="phone-section-head"><h2 id="phone-pinned-h" class="phone-section-h" data-i18n="stm.pinned">${t('stm.pinned', 'Pinned')}</h2><button type="button" class="phone-section-all" data-phone-all-apps="1"><span data-i18n="stm.all">${t('stm.all', 'All apps')}</span> <span aria-hidden="true">›</span></button></div><div class="phone-pinned-grid" id="phone-pinned-grid">${pinnedGridHtml()}</div></section>`
+  );
+}
+
+let _lastJobsCount = 0;
+
+function tasksSummaryText(n) {
+  return n > 0
+    ? t('jobs.button_running', '{n, plural, one {# task running} other {# tasks running}}', { n })
+    : t('jobs.tip', 'Copies, uploads and other tasks');
+}
+
+export function tasksCardHtml() {
+  const n = _lastJobsCount;
+  return String(
+    html`<section class="phone-tasks-card" aria-labelledby="phone-tasks-h"><button type="button" class="phone-tasks-btn" data-phone-open="jobs"><div class="phone-tasks-row"><span id="phone-tasks-h" class="phone-tasks-title" data-i18n="jobs.title">${t('jobs.title', 'Tasks')}</span><span id="phone-tasks-badge" class="phone-tasks-badge" ${raw(n > 0 ? '' : 'hidden')}>${n > 0 ? String(n) : ''}</span><span class="phone-tasks-chev" aria-hidden="true">›</span></div><span id="phone-tasks-summary" class="phone-tasks-summary">${tasksSummaryText(n)}</span></button></section>`
+  );
+}
+
+export function updatePhoneTasksCard(n) {
+  const count = Math.max(0, Number(n) || 0);
+  _lastJobsCount = count;
+  const badge = document.getElementById('phone-tasks-badge');
+  const summary = document.getElementById('phone-tasks-summary');
+  if (badge) {
+    badge.textContent = count > 0 ? String(count) : '';
+    badge.hidden = count === 0;
+  }
+  if (summary) summary.textContent = tasksSummaryText(count);
+}
+
+export function refreshPhonePinned(root = document) {
+  const grid = root.querySelector('#phone-pinned-grid');
+  if (!grid) return;
+  grid.innerHTML = String(html`${pinnedGridHtml()}`);
+  const user = currentUser();
+  if (user) hideUnusable(grid, user);
 }
 
 export function launcherHtml() {
-  // the server's own status, live like the numbers (data-live)
-  const health = `<section class="phone-health" aria-label="${escapeHtml(t('overview.status_label', 'Status'))}" data-i18n-aria-label="overview.status_label" data-live hidden></section>`;
-  const title = `<h2 id="phone-settings-title" class="phone-settings-title" data-i18n="mgmt.sidebar_system">${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}</h2>`;
-  // "Search settings" (SET-20): its code loads when the field is first used (wireSettingsSearch)
-  const label = escapeHtml(t('mgmt.sidebar_search', 'Find a setting'));
-  const search = `<div class="phone-settings-search" role="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="phone-settings-search" role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${label}" aria-label="${label}" data-i18n-placeholder="mgmt.sidebar_search" data-i18n-aria-label="mgmt.sidebar_search"></div><div class="phone-settings-results" id="phone-settings-results" hidden></div>`;
-  return `${health}${statusHtml()}<div class="phone-widgets" id="phone-widgets"></div><section class="phone-settings" aria-labelledby="phone-settings-title">${title}${search}<nav class="phone-launcher-grid" data-i18n-aria-label="mgmt.sidebar_system" aria-label="${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}">${TILES()
-    .map(
-      ([route, name, icon, key]) =>
-        `<button type="button" class="phone-tile" data-phone-open="${route}"><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg><span data-i18n="${key}">${escapeHtml(name)}</span></button>`
-    )
-    .join('')}</nav></section>`;
+  const health = html`<section class="phone-health" aria-label="${t('overview.status_label', 'Status')}" data-i18n-aria-label="overview.status_label" data-live hidden></section>`;
+  return `${health}${statusHtml()}${pinnedSectionHtml()}${tasksCardHtml()}`;
 }
 
 export function tabsHtml() {
-  return TABS()
-    .map(
+  return String(
+    html`${TABS().map(
       ([id, name, icon, key]) =>
-        `<button type="button" class="phone-tab" data-phone-tab="${id}"><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg><span data-i18n="${key}">${escapeHtml(name)}</span></button>`
-    )
-    .join('');
+        html`<button type="button" class="phone-tab" data-phone-tab="${id}"><span class="phone-tab-pill"><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg></span><span class="phone-tab-label" data-i18n="${key}">${name}</span></button>`
+    )}`
+  );
+}
+
+/* ---------- Unified Single-Row Top App Bar Header API ---------- */
+
+/** @type {{ title?: string, backLabel?: string, onBack?: (() => any) | null, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, pageId?: string } | null} */
+let _headerOverride = null;
+/** @type {Element | null} */
+let _lastTopPage = null;
+
+/** Extracts a concise page title automatically from any open window when no custom header is set. */
+export function pageTitleFor(page) {
+  if (!page) return '';
+  if (page.id === 'management-window') {
+    return page.querySelector('#management-header-title-text')?.textContent?.trim() || t('mgmt.title', 'Settings');
+  }
+  if (page.matches('.file-manager-window')) {
+    const folder = page.querySelector('.fm-title-folder')?.textContent?.trim();
+    if (folder) return folder;
+    return page.querySelector('.fm-title-main')?.textContent?.trim() || t('mgmt.sidebar_files', 'Files');
+  }
+  if (page.id === 'kib-window') {
+    return page.querySelector('#kib-window-title')?.textContent?.trim() || t('kibw.title', 'Kib');
+  }
+  if (page.id === 'notif-center-panel') {
+    return page.querySelector('.ncx-h')?.textContent?.trim() || t('phone.alerts', 'Alerts');
+  }
+  if (page.id === 'phone-alerts-page') {
+    return page.querySelector('#phone-alerts-title')?.textContent?.trim() || t('phone.attention', 'Needs attention');
+  }
+  const winTitle = page.querySelector('.os-window-title')?.textContent?.trim();
+  if (winTitle) return winTitle;
+  const labelledBy = page.getAttribute('aria-labelledby');
+  if (labelledBy) {
+    const lbl = document.getElementById(labelledBy)?.textContent?.trim();
+    if (lbl) return lbl;
+  }
+  const aria = page.getAttribute('aria-label')?.trim();
+  if (aria) return aria;
+  return page.querySelector('h1, h2')?.textContent?.trim() || '';
+}
+
+function renderPhoneHeader(page = topPage()) {
+  const titleEl = document.getElementById('phone-page-title');
+  const backBtn = document.getElementById('phone-back');
+  const actionBtn = document.getElementById('phone-header-action');
+  const hasPage = Boolean(page);
+
+  if (backBtn) {
+    if (backBtn.hidden !== !hasPage) backBtn.hidden = !hasPage;
+    const backSpan = backBtn.querySelector('.phone-back-label');
+    const backText = (_headerOverride && _headerOverride.backLabel) || t('setup.back', 'Back');
+    if (backSpan && backSpan.textContent !== backText) backSpan.textContent = backText;
+  }
+
+  if (titleEl) {
+    if (titleEl.hidden !== !hasPage) titleEl.hidden = !hasPage;
+    const nextTitle = hasPage ? (_headerOverride && _headerOverride.title) || pageTitleFor(page) : '';
+    if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+  }
+
+  if (actionBtn) {
+    const act = hasPage ? _headerOverride?.primaryAction : null;
+    if (act && act.label) {
+      actionBtn.textContent = act.label;
+      actionBtn.setAttribute('aria-label', act.ariaLabel || act.label);
+      actionBtn.hidden = false;
+    } else {
+      actionBtn.hidden = true;
+      actionBtn.textContent = '';
+    }
+  }
+}
+
+/**
+ * Configures the unified mobile Top App Bar while a page is open.
+ * @param {{ title?: string, backLabel?: string, onBack?: (() => any) | null, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, pageId?: string }} [opts]
+ */
+export function setPhoneHeader(opts = {}) {
+  _headerOverride = {
+    title: typeof opts.title === 'string' ? opts.title : '',
+    backLabel: typeof opts.backLabel === 'string' ? opts.backLabel : '',
+    onBack: typeof opts.onBack === 'function' ? opts.onBack : null,
+    primaryAction: opts.primaryAction && typeof opts.primaryAction.onClick === 'function' ? opts.primaryAction : null,
+    pageId: typeof opts.pageId === 'string' ? opts.pageId : '',
+  };
+  renderPhoneHeader();
+}
+
+/** Resets custom Top App Bar overrides back to automatic page-title extraction. */
+export function clearPhoneHeader() {
+  _headerOverride = null;
+  renderPhoneHeader();
+}
+
+if (typeof globalThis !== 'undefined') {
+  /** @type {any} */ (globalThis).kibotoPhoneShell = {
+    setHeader: setPhoneHeader,
+    clearHeader: clearPhoneHeader,
+  };
+}
+
+let _lastUnreadAlerts = 0;
+
+export function updatePhoneAlertsBadge(count) {
+  const n = Math.max(0, Number(count) || 0);
+  _lastUnreadAlerts = n;
+  const badge = document.getElementById('phone-alerts-badge');
+  const btn = document.getElementById('phone-alerts-btn');
+  if (badge) {
+    badge.textContent = n > 99 ? '99+' : n > 0 ? String(n) : '';
+    badge.hidden = n === 0;
+  }
+  if (btn) {
+    btn.classList.toggle('has-unread', n > 0);
+    btn.setAttribute(
+      'aria-label',
+      n > 0
+        ? t('dock.notifications_unread', 'Notifications, {count} unread', { count: n })
+        : t('phone.alerts', 'Alerts')
+    );
+  }
 }
 
 function openZIndex(el) {
@@ -303,11 +439,13 @@ let awaitingPage = 0; // until when the tab just tapped is still opening its pag
 export function tabForPage(page) {
   if (!page) return launcherView;
   if (page.matches('.file-manager-window')) return 'files';
+  if (page.id === 'kib-window') return 'kib';
+  if (page.id === 'management-window') return 'settings';
   if (page.id === 'containers-manager-window') return 'all';
-  if (page.id === 'notif-center-panel' || page.id === 'phone-alerts-page') return 'alerts';
-  // Settings, an app (Activity from its Settings tile) or a page an alert opened: the tab it came
-  // from; Home lit up while Activity, opened from Settings, was open
-  return ['settings', 'alerts', 'all'].includes(openedFrom) ? openedFrom : 'home';
+  if (page.id === 'notif-center-panel' || page.id === 'phone-alerts-page') {
+    return ['home', 'files', 'all', 'kib', 'settings'].includes(openedFrom) ? openedFrom : 'home';
+  }
+  return ['settings', 'all', 'kib', 'files'].includes(openedFrom) ? openedFrom : 'home';
 }
 
 function closeAllPages() {
@@ -315,14 +453,11 @@ function closeAllPages() {
   let guard = 0;
   while (el && guard++ < 10) {
     closePage(el);
-    // a page that closes with an animation still looks open: hide it right away
     if (topPage() === el) el.style.display = 'none';
     el = topPage();
   }
 }
 
-/** The Hardware panel lies over the pages: a tab opened under it stayed hidden behind it. Its
- *  module is loaded only once the panel was opened, so it is imported then, never on first load. */
 function closeHardwarePanel() {
   if (!document.body.classList.contains('hwd-is-open')) return;
   import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
@@ -331,35 +466,34 @@ function closeHardwarePanel() {
 function openTab(id, label = '') {
   const gen = ++navGen;
   openedFrom = id;
-  const isLauncherTab = id === 'home' || id === 'settings' || id === 'all';
+  const isLauncherTab = id === 'home' || id === 'all';
   navTarget = isLauncherTab ? 'launcher' : 'page';
-  // a tab's page may be loaded first and open a moment later: until then the bar already shows the
-  // tab that was tapped, and "no page open" does not yet mean "back on the launcher"
   awaitingPage = isLauncherTab ? 0 : Date.now() + PAGE_WAIT_MS;
   if (awaitingPage) scheduleAwaitFallback();
+  const curTop = topPage();
   const alreadyMatchesTab =
-    (id === 'files' && Boolean(topPage()?.matches('.file-manager-window'))) ||
-    (id === 'alerts' && Boolean(topPage()?.matches('#notif-center-panel, #phone-alerts-page')));
+    (id === 'files' && Boolean(curTop?.matches('.file-manager-window'))) ||
+    (id === 'kib' && curTop?.id === 'kib-window') ||
+    (id === 'settings' && curTop?.id === 'management-window');
   const needsShell =
     (!isLauncherTab && !alreadyMatchesTab) || (id === 'all' && !document.querySelector('#phone-launcher > .phone-all'));
   if (needsShell) showLoadingShell(label);
   else hideLoadingShell();
   closeHardwarePanel();
   closeAllPages();
-  // Alerts opens the Notification Center as a page (its board, NotifPhone): Needs you and By app,
-  // Activity one tap away. Where the bell's code is not there, the list of what needs attention.
-  if (id === 'alerts') openCenterPage();
-  else if (id === 'home' || id === 'settings') showView(id);
+  clearPhoneHeader();
+  if (id === 'home') showView('home');
   else if (id === 'all') showAllApps(gen);
   else {
-    runRouteSafe(ROUTES[TAB_ROUTES[id]], gen);
+    const routeKey = TAB_ROUTES[id];
+    runRouteSafe(ROUTES[routeKey], gen);
   }
   if (!isLauncherTab && (topPage() || hardwarePanelOpen() || dialogOpen())) hideLoadingShell();
   schedule();
 }
 
-/** The Notification Center as the Alerts tab's page (opens it when it is not open yet). */
-function openCenterPage() {
+/** Opens the Notification Center as a full-screen page (or fallback Needs attention page). */
+export function openCenterPage() {
   const panel = document.getElementById('notif-center-panel');
   const toggle = /** @type {any} */ (window).toggleNotificationCenter;
   if (!panel || typeof toggle !== 'function') return void openAlertsPage();
@@ -374,7 +508,7 @@ function showAllApps(gen = navGen) {
   launcherView = 'all';
   openPhoneApps(launcher)
     .then((ok) => {
-      if (gen !== navGen || launcherView !== 'all') return; // another tab was tapped meanwhile
+      if (gen !== navGen || launcherView !== 'all') return;
       showView(ok ? 'all' : was);
       hideLoadingShell();
       schedule();
@@ -387,8 +521,7 @@ function showAllApps(gen = navGen) {
     });
 }
 
-/** What needs attention now, each with its Open button, and the history one tap away (UX-37).
- *  The Alerts tab opens the history itself; this page is for where that cannot be opened. */
+/** What needs attention now, each with its Open button, and the history one tap away (UX-37). */
 export async function openAlertsPage() {
   let page = document.getElementById('phone-alerts-page');
   if (!page) {
@@ -405,7 +538,7 @@ export async function openAlertsPage() {
       if (/** @type {HTMLElement} */ (e.target).closest('.phone-alerts-close')) {
         page.hidden = true;
       } else if (/** @type {HTMLElement} */ (e.target).closest('[data-phone-log]')) {
-        ROUTES.events?.(); // the Event Log: "activity" is the page of that name now
+        ROUTES.events?.();
       } else {
         const open = /** @type {HTMLElement} */ (e.target).closest('[data-ov-open]');
         if (open && ROUTES[open.dataset.ovOpen]) ROUTES[open.dataset.ovOpen]();
@@ -425,24 +558,18 @@ export async function openAlertsPage() {
   return page;
 }
 
-/** A page with its own way back (File Explorer's folder history) goes back there first. */
+/** A page with its own way back (File Explorer's folder history, Settings sub-pages) goes back there first. */
 function stepBack(page) {
   return Boolean(page && typeof page.pageBack === 'function' && page.pageBack());
 }
 
-// UX-15: one history entry stands for "a page is open", so the phone's own Back closes it.
-// A pop-up over a page that is not modal (VM Create and Edit can be minimised) is closed before the
-// page too: Back closed the page under it and left the pop-up floating over the launcher.
 const DIALOGS =
   '#confirm-toast-modal, [role="dialog"][aria-modal="true"], [role="alertdialog"], .smart-modal-window[role="dialog"]';
 let backEntry = false;
 let ignorePop = false;
 
 function openDialogs() {
-  // checkVisibility also sees a hidden ancestor (a dialog inside a closed overlay)
   return Array.from(document.querySelectorAll(DIALOGS)).filter((el) => {
-    // a page that calls itself a dialog (Settings does) is the page, not a question on top of
-    // it: Back sent it Escape, which closes nothing, so Back did not close Settings (SET-12)
     if (el.matches(PAGE_SELECTOR) || el.querySelector(PAGE_SELECTOR)) return false;
     return typeof el.checkVisibility === 'function'
       ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && isOpen(el)
@@ -456,7 +583,6 @@ function dialogOpen() {
 
 const CLOSE_BUTTON = '.win-btn.close-btn, .close-btn, .modal-close-btn, .modal-close, [data-close]';
 
-/** The z-index an element is drawn at: its own, else that of the nearest ancestor that sets one. */
 function stackZ(el) {
   for (let n = el; n && n !== document.body; n = n.parentElement) {
     const z = parseInt(window.getComputedStyle(n).zIndex, 10);
@@ -465,10 +591,6 @@ function stackZ(el) {
   return 0;
 }
 
-/** Closes the dialog on top as the phone's own Back does: most dialogs close themselves on Escape,
- *  and one with changes it would throw away (VM Create and Edit) asks first. Escape starts at the
- *  dialog, so a dialog listening on itself (Add a person) hears it as well as one listening on the
- *  page. One that does not answer Escape (Save preset) is closed with its own close button. */
 function closeTopDialog() {
   const before = openDialogs();
   const top = before.reduce((a, d) => (stackZ(d) >= stackZ(a) ? d : a), before[0]);
@@ -478,10 +600,8 @@ function closeTopDialog() {
   /** @type {HTMLElement | null} */ (top.querySelector(CLOSE_BUTTON))?.click();
 }
 
-const DIALOG_WAIT_MS = 400; // a dialog that fades out is still on screen for a moment
+const DIALOG_WAIT_MS = 400;
 
-/** Runs `done` once one of the dialogs `before` has gone. Nothing runs when a question came up
- *  instead (keep or throw away the changes?) or nothing closed: the person answers it first. */
 function afterDialogCloses(before, done, waited = 0) {
   const after = openDialogs();
   if (after.some((d) => !before.includes(d))) return;
@@ -489,8 +609,6 @@ function afterDialogCloses(before, done, waited = 0) {
   else if (waited < DIALOG_WAIT_MS) setTimeout(() => afterDialogCloses(before, done, waited + 50), 50);
 }
 
-/** A tab tapped while a dialog is open closes the dialog, as Back does, then opens the tab; a dialog
- *  stacked on another closes one after the other. */
 function tabTapped(id, tries = 5, label = '') {
   const before = openDialogs();
   if (!before.length) {
@@ -503,18 +621,12 @@ function tabTapped(id, tries = 5, label = '') {
   afterDialogCloses(before, () => tabTapped(id, tries - 1, label));
 }
 
-/** The Hardware panel is a full-screen sheet on a phone: the phone's own Back closes it, also when
- *  it was opened from the launcher with no page under it. */
 function hardwarePanelOpen() {
   return document.body.classList.contains('hwd-is-open');
 }
 
 function followBackEntry(page) {
   if (page && !backEntry) {
-    // The entry under ours is where Back (or closing the page) lands. A page opened by its address
-    // (Settings writes #/settings/<group>/<page>) left that address on it, so landing there changed
-    // the address and the router opened the page again: the tabs and Back could not leave it. The
-    // address moves up onto our entry; the one under it keeps none.
     const { pathname, search, hash } = window.location;
     if (hash.startsWith('#/')) history.replaceState(history.state, '', pathname + search);
     history.pushState({ zettPhonePage: true }, '', pathname + search + hash);
@@ -522,10 +634,37 @@ function followBackEntry(page) {
   } else if (!page && backEntry) {
     backEntry = false;
     if (history.state?.zettPhonePage) {
-      ignorePop = true; // closed on screen: take our entry back off the history
+      ignorePop = true;
       history.back();
     }
   }
+}
+
+function handleBackAction() {
+  navGen += 1;
+  navTarget = 'launcher';
+  awaitingPage = 0;
+  hideLoadingShell();
+  if (dialogOpen()) {
+    closeTopDialog();
+    schedule();
+    return;
+  }
+  const page = topPage();
+  if (_headerOverride?.onBack) {
+    const handled = _headerOverride.onBack();
+    if (handled !== false) {
+      schedule();
+      return;
+    }
+  }
+  if (stepBack(page)) {
+    schedule();
+    return;
+  }
+  closePage(page);
+  if (page && topPage() === page) page.style.display = 'none';
+  schedule();
 }
 
 export function onPhoneBack() {
@@ -534,20 +673,8 @@ export function onPhoneBack() {
     return;
   }
   if (!backTracking()) return;
-  backEntry = false; // the browser just used it
-  navGen += 1;
-  navTarget = 'launcher';
-  awaitingPage = 0;
-  hideLoadingShell();
-  if (dialogOpen()) {
-    // Back closes the dialog first, as on any phone app
-    closeTopDialog();
-  } else if (!stepBack(topPage())) {
-    const page = topPage();
-    closePage(page);
-    if (page && topPage() === page) page.style.display = 'none';
-  }
-  schedule();
+  backEntry = false;
+  handleBackAction();
 }
 
 const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, ${DIALOGS}, #phone-shell`;
@@ -557,13 +684,11 @@ function nodeRelevant(node) {
   if (!node || node.nodeType !== 1) return false;
   const el = /** @type {Element} */ (node);
   if (el === document.body) return false;
-  if (el.id === 'desktop-widgets-container') return true;
-  if (el.closest?.('#desktop-widgets-container')) return false;
   if (el.matches(RELEVANT_SELECTOR)) return true;
   return el.childElementCount > 0 && Boolean(el.querySelector(RELEVANT_SELECTOR));
 }
 
-/** True only when a DOM mutation batch touches a page, dialog, shell, widget host, or hardware drawer. */
+/** True only when a DOM mutation batch touches a page, dialog, shell, or hardware drawer. */
 export function isRelevantDomChange(records) {
   for (const r of records || []) {
     if (r.type === 'attributes') {
@@ -585,26 +710,29 @@ function onDomRecords(records) {
 }
 
 function sync() {
-  // Read phase: gather layout/DOM state before mutating classes or attributes
   const page = topPage();
   const hwdOpen = hardwarePanelOpen();
   const dlgOpen = dialogOpen();
   _lastHwdOpen = hwdOpen;
   const isShell = document.body.classList.contains('phone-shell');
   const wasPageOpen = document.body.classList.contains('phone-page-open');
-  const ownTabs = Boolean(page && page.dataset.ownTabs);
-  const back = isShell ? document.getElementById('phone-back') : null;
-  const tabs = isShell ? document.querySelectorAll('[data-phone-tab]') : null;
+  const tabs = isShell ? document.querySelectorAll('#phone-tabs [data-phone-tab]') : null;
 
-  // Write phase
   followBackEntry(page || hwdOpen);
-  if (!isShell) return; // 601-768 px: only Back
-  // only real changes: rewriting the same value would wake the observer again
-  if (back && back.hidden !== !page) back.hidden = !page;
+  if (!isShell) return;
+
+  if (page !== _lastTopPage) {
+    if (!page || (_headerOverride?.pageId && _headerOverride.pageId !== page.id)) {
+      _headerOverride = null;
+    } else if (_headerOverride && !_headerOverride.pageId && _lastTopPage) {
+      _headerOverride = null;
+    }
+    _lastTopPage = page;
+  }
+
   if (wasPageOpen !== Boolean(page)) document.body.classList.toggle('phone-page-open', Boolean(page));
-  // a page with a bar of its own at the bottom (App Center: data-own-tabs) stands in for the tabs
-  document.body.classList.toggle('phone-own-tabs', ownTabs);
-  adoptWidgets(true); // the widget layer may be drawn after the shell
+  renderPhoneHeader(page);
+
   if (page || hwdOpen || dlgOpen) {
     awaitingPage = 0;
     hideLoadingShell();
@@ -613,9 +741,10 @@ function sync() {
   if (!page && !opening) {
     if (launcherView !== 'all') hideLoadingShell();
     openedFrom = launcherView;
-    refreshHealth(); // back on the launcher: the summary is at most a minute old
+    refreshHealth();
   }
   const current = opening ? openedFrom : tabForPage(page);
+  syncBarTitle(current);
   tabs?.forEach((b) => {
     const on = b.dataset.phoneTab === current;
     if (b.classList.contains('is-current') !== on) b.classList.toggle('is-current', on);
@@ -658,7 +787,6 @@ export function updateStatus(stats, root = document) {
   if (stats.net) set('net', `↓ ${fmtRate(stats.net.rx_bytes_sec)} ↑ ${fmtRate(stats.net.tx_bytes_sec)}`);
 }
 
-// The health summary: when the launcher appears and at most once a minute while it is up
 const HEALTH_EVERY_MS = 60000;
 let healthAt = 0;
 
@@ -673,20 +801,18 @@ export async function refreshHealth(force = false, root = document) {
     announceChange('phone-health', ov.statusSentence(summary));
     return summary;
   } catch {
-    box.hidden = true; // not allowed or not reachable: the launcher still works
+    box.hidden = true;
     return null;
   } finally {
     keepHealthRoom(box);
   }
 }
 
-/** The summary's room: kept for the next refresh, which leaves it free from the first frame (boot-hints.js). */
 function keepHealthRoom(box) {
   box.style.removeProperty('min-height');
   KibotoEventBus.emit('boot:tall', { id: 'phone-health', px: box.hidden ? 0 : box.offsetHeight });
 }
 
-/** Leaves the room the summary took last time until it is read again. */
 export function holdHealthRoom(root = document) {
   const box = /** @type {HTMLElement | null} */ (root.querySelector('#phone-shell .phone-health'));
   const px = Number(readHints().tall?.['phone-health']);
@@ -696,9 +822,6 @@ export function holdHealthRoom(root = document) {
 }
 
 let unwatch = null;
-
-// UX-37: between the phone (600 px) and compact (768 px) widths there is no phone shell, but
-// windows fill the screen all the same: the browser's Back closes them there too
 let compactBack = false;
 let unwatchCompact = null;
 
@@ -714,8 +837,6 @@ export function setCompactBack(on) {
     unwatchCompact = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
     schedule();
   } else {
-    // turned from the compact width to the phone width, the phone shell has just added this very
-    // listener (adding it again changed nothing): removing it here left Back leaving the app
     if (!document.body.classList.contains('phone-shell')) window.removeEventListener('popstate', onPhoneBack);
     unwatchCompact?.();
     unwatchCompact = null;
@@ -727,8 +848,6 @@ let barSize = null;
 let barRaf = 0;
 let lastTopH = '';
 
-/** Messages sit just under the top bar, which grows with the phone's text size: where it ends,
- * kept in --phone-top-h for the CSS (56-phone.css). Batched through a single rAF to avoid layout thrash. */
 export function followTopBar(bar) {
   barSize?.disconnect();
   barSize = null;
@@ -762,16 +881,173 @@ export function followTopBar(bar) {
   }
 }
 
-/** The Settings list's search field: its code and index load on first focus. */
-export function wireSettingsSearch(shell) {
-  const input = /** @type {HTMLInputElement | null} */ (shell.querySelector('#phone-settings-search'));
-  const host = /** @type {HTMLElement | null} */ (shell.querySelector('#phone-settings-results'));
-  if (!input || !host) return;
-  const load = () =>
-    import('./settings-search/settings-search.js')
-      .then((m) => m.mountPhoneSearch(input, host, shell.querySelector('.phone-launcher-grid')))
-      .catch((err) => console.error('Search settings did not load:', err));
-  input.addEventListener('focus', load, { once: true });
+/** Restores topbar DOM slots moved/added while the phone shell was active. */
+let _userPillHome = null;
+let _navAbort = null;
+
+function mountTopAppBar(shell) {
+  const nav = document.querySelector('.suite-navbar');
+  const backMarkup = html`<button type="button" id="phone-back" class="phone-back" hidden><span aria-hidden="true">‹</span> <span class="phone-back-label" data-i18n="setup.back">${t('setup.back', 'Back')}</span></button>`;
+  const titleMarkup = html`<span id="phone-page-title" class="phone-page-title" hidden></span>`;
+
+  if (!nav) {
+    shell.insertAdjacentHTML('afterbegin', String(html`${backMarkup}${titleMarkup}`));
+    return;
+  }
+
+  _navAbort?.abort();
+  _navAbort = new AbortController();
+  const sig = _navAbort.signal;
+
+  const brand = nav.querySelector('.suite-brand');
+  if (brand && !brand.querySelector('#phone-bar-title')) {
+    const barTitle = document.createElement('span');
+    barTitle.id = 'phone-bar-title';
+    barTitle.className = 'phone-bar-title';
+    barTitle.textContent = tabLabelFor(launcherView);
+    brand.appendChild(barTitle);
+  }
+
+  if (!document.getElementById('phone-back')) {
+    nav.insertAdjacentHTML('afterbegin', String(html`${backMarkup}${titleMarkup}`));
+  }
+
+  const pills = nav.querySelector('.suite-telemetry-pills');
+  if (pills) {
+    if (!document.getElementById('phone-header-action')) {
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.id = 'phone-header-action';
+      actBtn.className = 'phone-header-action';
+      actBtn.hidden = true;
+      pills.appendChild(actBtn);
+    }
+    if (!document.getElementById('phone-alerts-btn')) {
+      const alertsBtn = document.createElement('button');
+      alertsBtn.type = 'button';
+      alertsBtn.id = 'phone-alerts-btn';
+      alertsBtn.className = 'phone-alerts-btn';
+      alertsBtn.setAttribute('aria-label', t('phone.alerts', 'Alerts'));
+      alertsBtn.setAttribute('data-i18n-aria-label', 'phone.alerts');
+      alertsBtn.innerHTML = html`<svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span id="phone-alerts-badge" class="phone-alerts-badge" hidden></span>`;
+      pills.appendChild(alertsBtn);
+    }
+    const userPill = document.getElementById('topbar-user-pill');
+    if (userPill && userPill.parentElement !== pills) {
+      _userPillHome = { parent: userPill.parentElement, next: userPill.nextSibling };
+      pills.appendChild(userPill);
+    }
+  }
+
+  // Sync existing unread count from dock badge if already rendered
+  const dockBadge = document.getElementById('dock-notif-badge');
+  if (dockBadge && dockBadge.style.display !== 'none' && dockBadge.textContent) {
+    updatePhoneAlertsBadge(parseInt(dockBadge.textContent, 10) || _lastUnreadAlerts);
+  } else {
+    updatePhoneAlertsBadge(_lastUnreadAlerts);
+  }
+
+  // Sync existing running jobs count from topbar badge if already rendered
+  const jobsBadge = document.getElementById('topbar-jobs-count');
+  if (jobsBadge && !jobsBadge.hidden && jobsBadge.textContent) {
+    updatePhoneTasksCard(parseInt(jobsBadge.textContent, 10) || _lastJobsCount);
+  }
+
+  nav.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (/** @type {HTMLElement | null} */ (e.target)?.closest?.('#phone-alerts-btn')) {
+        prefetchWindow('notif')?.catch?.(() => {});
+      }
+    },
+    { passive: true, signal: sig }
+  );
+
+  nav.addEventListener(
+    'click',
+    (e) => {
+      const target = /** @type {HTMLElement} */ (e.target);
+      if (target.closest('#phone-back')) {
+        triggerHaptic('light');
+        handleBackAction();
+      } else if (target.closest('#phone-header-action')) {
+        _headerOverride?.primaryAction?.onClick?.();
+      } else if (target.closest('#phone-alerts-btn')) {
+        triggerHaptic('light');
+        closeHardwarePanel();
+        openCenterPage();
+        schedule();
+      }
+    },
+    { signal: sig }
+  );
+}
+
+function unmountTopAppBar() {
+  _navAbort?.abort();
+  _navAbort = null;
+  document.getElementById('phone-bar-title')?.remove();
+  document.getElementById('phone-alerts-btn')?.remove();
+  document.getElementById('phone-header-action')?.remove();
+  document.getElementById('phone-back')?.remove();
+  document.getElementById('phone-page-title')?.remove();
+  const userPill = document.getElementById('topbar-user-pill');
+  if (userPill && _userPillHome?.parent) {
+    const { parent, next } = _userPillHome;
+    parent.insertBefore(userPill, next && next.parentNode === parent ? next : null);
+    _userPillHome = null;
+  }
+}
+
+function openHealthDestination() {
+  const user = currentUser();
+  const route =
+    !user || canOpen('drives', user)
+      ? 'drives'
+      : canOpen('hardware', user)
+        ? 'hardware'
+        : canOpen('storage', user)
+          ? 'storage'
+          : 'overview';
+  if (ROUTES[route]) {
+    const gen = ++navGen;
+    navTarget = 'page';
+    openedFrom = launcherView;
+    awaitingPage = Date.now() + PAGE_WAIT_MS;
+    scheduleAwaitFallback();
+    runRouteSafe(ROUTES[route], gen);
+    if (topPage() || hardwarePanelOpen() || dialogOpen()) {
+      awaitingPage = 0;
+      hideLoadingShell();
+    }
+    schedule();
+  }
+}
+
+let _busBound = false;
+function bindPhoneEvents() {
+  if (_busBound) return;
+  _busBound = true;
+  KibotoEventBus.on('notif:unread', (n) => updatePhoneAlertsBadge(n));
+  KibotoEventBus.on('jobs:count', (n) => updatePhoneTasksCard(n));
+  KibotoEventBus.on('phone:header', (opts) => setPhoneHeader(opts || {}));
+  KibotoEventBus.on('phone:header-clear', () => clearPhoneHeader());
+  KibotoEventBus.on('desktop-prefs:changed', () => {
+    if (document.body.classList.contains('phone-shell')) refreshPhonePinned();
+  });
+  KibotoEventBus.on('session:user', () => {
+    if (document.body.classList.contains('phone-shell')) refreshPhonePinned();
+  });
+  if (typeof window !== 'undefined') {
+    window.addEventListener('kiboto:lang-changed', () => {
+      if (!document.body.classList.contains('phone-shell')) return;
+      refreshPhonePinned();
+      updatePhoneTasksCard(_lastJobsCount);
+      updatePhoneAlertsBadge(_lastUnreadAlerts);
+      syncBarTitle();
+      renderPhoneHeader();
+    });
+  }
 }
 
 export function enablePhoneShell(on) {
@@ -785,9 +1061,11 @@ export function enablePhoneShell(on) {
     awaitingPage = 0;
     clearTimeout(awaitTimer);
     awaitTimer = 0;
+    _headerOverride = null;
+    _lastTopPage = null;
     hideLoadingShell();
     followTopBar(null);
-    adoptWidgets(false); // before the shell goes, or the widgets would go with it
+    unmountTopAppBar();
     shell?.remove();
     unwatch?.();
     unwatch = null;
@@ -798,24 +1076,21 @@ export function enablePhoneShell(on) {
     return;
   }
   if (shell) return;
+  bindPhoneEvents();
   window.addEventListener('popstate', onPhoneBack);
   launcherView = 'home';
   shell = document.createElement('div');
   shell.id = 'phone-shell';
-  shell.innerHTML = `<button type="button" id="phone-back" class="phone-back" hidden>‹ <span data-i18n="setup.back">${escapeHtml(t('setup.back', 'Back'))}</span></button>
-    <div id="phone-launcher" class="phone-launcher" data-view="home">${launcherHtml()}</div>
-    <nav id="phone-tabs" class="phone-tabs" data-i18n-aria-label="phone.tabs" aria-label="${escapeHtml(t('phone.tabs', 'Main sections'))}">${tabsHtml()}</nav>`;
+  shell.innerHTML = html`<div id="phone-launcher" class="phone-launcher" data-view="home">${raw(launcherHtml())}</div>
+    <nav id="phone-tabs" class="phone-tabs" data-i18n-aria-label="phone.tabs" aria-label="${t('phone.tabs', 'Main sections')}">${raw(tabsHtml())}</nav>`;
   ensureLoadingShell(shell);
   document.body.appendChild(shell);
+  mountTopAppBar(shell);
   syncLauncherInert(shell.querySelector('#phone-launcher'), 'home');
   holdHealthRoom();
   followTopBar(document.querySelector('.suite-navbar'));
-  adoptWidgets(true);
-  import('./session.js') // the account may be known already
-    .then((m) => hideUnusable(shell, m.getCurrentUser()))
-    .catch(() => {});
-  wireSettingsSearch(shell);
-  const tabPrefetch = { files: 'file-manager-window', alerts: 'notif', settings: 'management-window' };
+  import('./session.js').then((m) => hideUnusable(shell, m.getCurrentUser())).catch(() => {});
+  const tabPrefetch = { files: 'file-manager-window', kib: 'kib-window', settings: 'management-window' };
   shell.addEventListener(
     'pointerdown',
     (e) => {
@@ -827,35 +1102,32 @@ export function enablePhoneShell(on) {
         else if (tabPrefetch[id]) prefetchWindow(tabPrefetch[id])?.catch?.(() => {});
         return;
       }
+      if (el?.closest?.('[data-phone-all-apps]')) {
+        warmPhoneApps();
+        return;
+      }
       const tile = /** @type {HTMLElement | null} */ (el?.closest?.('[data-phone-open]'));
       if (tile?.dataset.phoneOpen) prefetchRoute(tile.dataset.phoneOpen);
     },
     { passive: true }
   );
   shell.addEventListener('click', (e) => {
-    const tab = /** @type {HTMLElement} */ (e.target).closest('[data-phone-tab]');
-    const tile = /** @type {HTMLElement} */ (e.target).closest('[data-phone-open]');
-    if (/** @type {HTMLElement} */ (e.target).closest('#phone-back')) {
-      navGen += 1;
-      navTarget = 'launcher';
-      awaitingPage = 0;
-      hideLoadingShell();
-      if (dialogOpen()) {
-        // a question open on the page closes first, as the phone's own Back does: closing the
-        // page under it left the dialog floating over the launcher
-        closeTopDialog();
-        schedule();
-        return;
-      }
-      const page = topPage();
-      if (stepBack(page)) return;
-      closePage(page);
-      if (page && topPage() === page) page.style.display = 'none';
-      schedule();
-    } else if (/** @type {HTMLElement} */ (e.target).closest('[data-ov-open]')) {
-      const route = /** @type {HTMLElement} */ (e.target).closest('[data-ov-open]').dataset.ovOpen;
+    const target = /** @type {HTMLElement} */ (e.target);
+    const tab = target.closest('[data-phone-tab]');
+    const tile = target.closest('[data-phone-open]');
+    if (target.closest('#phone-back')) {
+      triggerHaptic('light');
+      handleBackAction();
+    } else if (target.closest('[data-ov-open]')) {
+      const route = target.closest('[data-ov-open]').dataset.ovOpen;
       if (ROUTES[route]) ROUTES[route]();
       schedule();
+    } else if (target.closest('.phone-health') && !target.closest('button, a')) {
+      triggerHaptic('light');
+      openHealthDestination();
+    } else if (target.closest('[data-phone-all-apps]')) {
+      triggerHaptic('light');
+      tabTapped('all', 5, t('apv.title', 'Apps'));
     } else if (tab) {
       triggerHaptic('light');
       tabTapped(tab.dataset.phoneTab, 5, tab.textContent?.trim() || '');
@@ -874,7 +1146,6 @@ export function enablePhoneShell(on) {
       schedule();
     }
   });
-  // pages open and close from many places: follow their style and class changes
   unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
   sync();
   refreshHealth(true);
@@ -883,7 +1154,6 @@ export function enablePhoneShell(on) {
 export function initPhoneShell() {
   const mq = window.matchMedia ? window.matchMedia(PHONE_QUERY) : null;
   const cq = window.matchMedia ? window.matchMedia(COMPACT_QUERY) : null;
-  // a phone turned sideways keeps the shell, so turning it back finds the same page (OS10-UI-4)
   const sq = window.matchMedia ? window.matchMedia(SHORT_TOUCH_QUERY) : null;
   const tq = window.matchMedia ? window.matchMedia(TABLET_SHELL_QUERY) : null;
   const apply = () => {
@@ -899,13 +1169,11 @@ export function initPhoneShell() {
     setCompactBack(Boolean(cq && cq.matches) && !phone && signedIn);
   };
   apply();
-  // the stylesheet's "hide the desktop until the shell decides" for a phone on its side ends here
   document.documentElement.classList.add('phone-checked');
   mq?.addEventListener?.('change', apply);
   cq?.addEventListener?.('change', apply);
   sq?.addEventListener?.('change', apply);
   tq?.addEventListener?.('change', apply);
-  // signing in or out switches the shell at once (react only to auth-required, not phone-preboot/phone-checked)
   let lastAuthRequired = document.documentElement.classList.contains('auth-required');
   new MutationObserver(() => {
     const authRequired = document.documentElement.classList.contains('auth-required');

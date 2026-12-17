@@ -2,8 +2,31 @@
 // Part of dock.js, split out by ARC-5; loaded on the first click (user-pill.js), not at start.
 
 import { lockScreen, mayPower, openAccount, openPeople, openPower, signOut, switchPerson } from './account-actions.js';
-import { escapeHtml } from '../../utils.js';
-import { t } from '../../i18n.js';
+import { html } from '../../html.js';
+import { getLanguage, setLanguage, t } from '../../i18n.js';
+
+function syncFlyoutQuickControls(flyout) {
+  const sel = /** @type {HTMLSelectElement | null} */ (flyout.querySelector('#ufl-lang-select'));
+  if (sel) {
+    const topSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
+    const cur = (topSel && topSel.value) || getLanguage() || 'en';
+    if (sel.value !== cur) sel.value = cur;
+  }
+  const themeLbl = flyout.querySelector('#ufl-theme-label');
+  const themeBtn = flyout.querySelector('#btn-flyout-theme');
+  const isLight = document.body.classList.contains('theme-light');
+  if (themeLbl) {
+    themeLbl.textContent = isLight ? t('look.mode_dark', 'Dark') : t('look.mode_light', 'Light');
+  }
+  if (themeBtn) {
+    themeBtn.setAttribute('aria-pressed', String(isLight));
+  }
+  const hwBtn = /** @type {HTMLElement | null} */ (flyout.querySelector('#btn-flyout-hardware'));
+  const desktopHw = document.getElementById('hw-drawer-btn');
+  if (hwBtn) {
+    hwBtn.hidden = Boolean(desktopHw && desktopHw.hidden);
+  }
+}
 
 export function toggleUserProfileFlyout(anchorEl) {
   let flyout = document.getElementById('user-profile-flyout');
@@ -11,37 +34,58 @@ export function toggleUserProfileFlyout(anchorEl) {
     flyout = document.createElement('div');
     flyout.id = 'user-profile-flyout';
     flyout.className = 'user-profile-flyout glassmorphic-panel';
-    flyout.innerHTML = `
+    flyout.innerHTML = html`
       <div class="user-flyout-header ufl-head">
-        <div id="user-flyout-avatar" class="ufl-avatar">
-          A
-        </div>
+        <div id="user-flyout-avatar" class="ufl-avatar">A</div>
         <div class="ufl-text">
-          <div id="user-flyout-name" class="ufl-name">${escapeHtml(t('dock.uf_admin', 'Administrator'))}</div>
+          <div id="user-flyout-name" class="ufl-name">${t('dock.uf_admin', 'Administrator')}</div>
           <div id="user-flyout-username" class="ufl-user">@admin</div>
-          <span id="user-flyout-role" class="ufl-role">${escapeHtml(t('role.superadmin', 'Administrator'))}</span>
+          <span id="user-flyout-role" class="ufl-role">${t('role.superadmin', 'Administrator')}</span>
         </div>
       </div>
       <div class="user-flyout-actions ufl-actions">
-        <button class="user-flyout-btn ufl-btn" id="btn-flyout-lock">
-          <span class="ufl-ico">🔒</span> <span>${escapeHtml(t('dock.uf_lock', 'Lock screen'))}</span>
+        <div class="ufl-phone-quick">
+          <div class="ufl-lang-row">
+            <label class="ufl-lang-label" for="ufl-lang-select" data-i18n="ui.select_display_language">${t('ui.select_display_language', 'Select Display Language')}</label>
+            <select id="ufl-lang-select" class="language-picker-select ufl-lang-select" aria-label="${t('ui.select_display_language', 'Select Display Language')}" data-i18n-aria-label="ui.select_display_language">
+              <option value="en" lang="en" translate="no">English</option>
+              <option value="de" lang="de" translate="no">Deutsch</option>
+              <option value="zh" lang="zh">中文</option>
+              <option value="fr" lang="fr" translate="no">Français</option>
+              <option value="es" lang="es" translate="no">Español</option>
+            </select>
+          </div>
+          <div class="ufl-quick-row">
+            <button type="button" class="user-flyout-btn ufl-btn ufl-quick-btn" id="btn-flyout-theme" aria-pressed="false">
+              <span class="ufl-ico" aria-hidden="true">◐</span>
+              <span id="ufl-theme-label">${t('look.mode_light', 'Light')}</span>
+            </button>
+            <button type="button" class="user-flyout-btn ufl-btn ufl-quick-btn" id="btn-flyout-hardware">
+              <span class="ufl-ico" aria-hidden="true">⚙</span>
+              <span data-i18n="hwd.open">${t('hwd.open', 'Hardware')}</span>
+            </button>
+          </div>
+          <div class="ufl-sep"></div>
+        </div>
+        <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-lock">
+          <span class="ufl-ico">🔒</span> <span>${t('dock.uf_lock', 'Lock screen')}</span>
           <span class="ufl-key">Cmd+L</span>
         </button>
-        <button class="user-flyout-btn ufl-btn" id="btn-flyout-users">
-          <span class="ufl-ico">👥</span> <span>${escapeHtml(t('dock.uf_people', 'People and permissions'))}</span>
+        <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-users">
+          <span class="ufl-ico">👥</span> <span>${t('dock.uf_people', 'People and permissions')}</span>
         </button>
-        <button class="user-flyout-btn ufl-btn" id="btn-flyout-security">
-          <span class="ufl-ico">🛡️</span> <span>${escapeHtml(t('account.title', 'My account'))}</span>
+        <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-security">
+          <span class="ufl-ico">🛡️</span> <span>${t('account.title', 'My account')}</span>
         </button>
-        <button class="user-flyout-btn ufl-btn" id="btn-flyout-power" hidden>
-          <span class="ufl-ico">⏻</span> <span>${escapeHtml(t('pws.title', 'Restart or shut down'))}</span>
+        <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-power" hidden>
+          <span class="ufl-ico">⏻</span> <span>${t('pws.title', 'Restart or shut down')}</span>
         </button>
         <div class="ufl-sep"></div>
-        <button class="user-flyout-btn ufl-btn-soft" id="btn-flyout-switch">
-          <span class="ufl-ico">🔄</span> <span>${escapeHtml(t('dock.uf_switch', 'Switch person'))}</span>
+        <button type="button" class="user-flyout-btn ufl-btn-soft" id="btn-flyout-switch">
+          <span class="ufl-ico">🔄</span> <span>${t('dock.uf_switch', 'Switch person')}</span>
         </button>
-        <button class="user-flyout-btn ufl-btn-crit" id="btn-flyout-logout">
-          <span class="ufl-ico">🚪</span> <span>${escapeHtml(t('mgmt.sec_logout', 'Sign out'))}</span>
+        <button type="button" class="user-flyout-btn ufl-btn-crit" id="btn-flyout-logout">
+          <span class="ufl-ico">🚪</span> <span>${t('mgmt.sec_logout', 'Sign out')}</span>
         </button>
       </div>
     `;
@@ -50,7 +94,7 @@ export function toggleUserProfileFlyout(anchorEl) {
     // Hover effect for buttons
     flyout.querySelectorAll('.user-flyout-btn').forEach((btn) => {
       btn.addEventListener('mouseenter', () => {
-        btn.style.background = 'var(--kb-hover, rgba(255,255,255,0.08))';
+        btn.style.background = 'var(--kb-hover, var(--kb-glaze-8))';
       });
       btn.addEventListener('mouseleave', () => {
         btn.style.background = 'transparent';
@@ -75,17 +119,52 @@ export function toggleUserProfileFlyout(anchorEl) {
       resetFlyoutTrigger();
       fn();
     };
-    document.getElementById('btn-flyout-lock').addEventListener('click', act(lockScreen));
-    document.getElementById('btn-flyout-users').addEventListener('click', act(openPeople));
-    document.getElementById('btn-flyout-security').addEventListener('click', act(openAccount));
+
+    const langSelect = /** @type {HTMLSelectElement | null} */ (flyout.querySelector('#ufl-lang-select'));
+    langSelect?.addEventListener('change', () => {
+      const next = langSelect.value;
+      const topSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
+      if (topSel && topSel.value !== next) topSel.value = next;
+      setLanguage(next);
+    });
+
+    flyout.querySelector('#btn-flyout-theme')?.addEventListener(
+      'click',
+      act(() => {
+        const isLight = document.body.classList.contains('theme-light');
+        import('../../look.js')
+          .then(({ applyLook, loadLook, storeLook }) => {
+            const cur = loadLook();
+            const next = { ...cur, mode: isLight ? 'dark' : 'light' };
+            storeLook(next);
+            applyLook(next, document);
+          })
+          .catch(() => {});
+      })
+    );
+
+    flyout.querySelector('#btn-flyout-hardware')?.addEventListener(
+      'click',
+      act(() => {
+        const hwBtn = document.getElementById('hw-drawer-btn');
+        if (hwBtn && !hwBtn.hidden) hwBtn.click();
+        else import('../hardware-drawer.js').then((m) => m.openHardwareDrawer?.()).catch(() => {});
+      })
+    );
+
+    document.getElementById('btn-flyout-lock')?.addEventListener('click', act(lockScreen));
+    document.getElementById('btn-flyout-users')?.addEventListener('click', act(openPeople));
+    document.getElementById('btn-flyout-security')?.addEventListener('click', act(openAccount));
 
     // Restart or shut down (SET-31, X5 d): for people who may switch the NAS; it opens Power there
-    const powerBtn = /** @type {HTMLElement} */ (document.getElementById('btn-flyout-power'));
-    powerBtn.hidden = !mayPower();
-    powerBtn.addEventListener('click', act(openPower));
+    const powerBtn = /** @type {HTMLElement | null} */ (document.getElementById('btn-flyout-power'));
+    if (powerBtn) {
+      powerBtn.hidden = !mayPower();
+      powerBtn.addEventListener('click', act(openPower));
+    }
 
-    document.getElementById('btn-flyout-switch').addEventListener('click', act(switchPerson));
-    document.getElementById('btn-flyout-logout').addEventListener('click', act(signOut));
+    document.getElementById('btn-flyout-switch')?.addEventListener('click', act(switchPerson));
+    document.getElementById('btn-flyout-logout')?.addEventListener('click', act(signOut));
 
     // Click outside to close
     document.addEventListener('click', (evt) => {
@@ -124,14 +203,24 @@ export function toggleUserProfileFlyout(anchorEl) {
     return;
   }
 
+  syncFlyoutQuickControls(flyout);
+
   // Refresh current user info
   import('../session.js').then((m) => m.updateUserInterfaceElements());
 
   const rect = anchorEl ? anchorEl.getBoundingClientRect() : { top: 0, bottom: 48, left: 16, width: 30 };
-  const flyoutW = 250;
-  const isTopBar = rect.top < (typeof window !== 'undefined' ? window.innerHeight / 2 : 400);
+  const isPhoneMode = document.body.classList.contains('phone-shell');
+  const flyoutW = isPhoneMode ? Math.min(280, (typeof window !== 'undefined' ? window.innerWidth : 360) - 16) : 250;
+  const isTopBar = isPhoneMode || rect.top < (typeof window !== 'undefined' ? window.innerHeight / 2 : 400);
 
-  if (isTopBar) {
+  if (isPhoneMode) {
+    flyout.style.position = 'fixed';
+    flyout.style.top = '56px';
+    flyout.style.bottom = 'auto';
+    flyout.style.left = 'auto';
+    flyout.style.right = '8px';
+    flyout.style.animation = 'flyoutSlideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
+  } else if (isTopBar) {
     const topPos = rect.bottom + 8;
     const leftPos = Math.max(
       12,
@@ -141,6 +230,7 @@ export function toggleUserProfileFlyout(anchorEl) {
     flyout.style.top = `${topPos}px`;
     flyout.style.bottom = 'auto';
     flyout.style.left = `${leftPos}px`;
+    flyout.style.right = 'auto';
     flyout.style.animation = 'flyoutSlideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
   } else {
     const bottomPos = (typeof window !== 'undefined' ? window.innerHeight : 900) - rect.top + 12;
@@ -155,6 +245,7 @@ export function toggleUserProfileFlyout(anchorEl) {
     flyout.style.top = 'auto';
     flyout.style.bottom = `${bottomPos}px`;
     flyout.style.left = `${leftPos}px`;
+    flyout.style.right = 'auto';
     flyout.style.animation = 'flyoutSlideUp 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
   }
 

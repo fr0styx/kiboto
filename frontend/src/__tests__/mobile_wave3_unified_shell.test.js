@@ -1,0 +1,508 @@
+import fs from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KibotoEventBus } from '../event-bus.js';
+import { ROUTES } from '../router.js';
+import { setLanguage } from '../i18n.js';
+import { registerPrefetch } from '../lazy-windows.js';
+import {
+  clearPhoneHeader,
+  enablePhoneShell,
+  launcherHtml,
+  onPhoneBack,
+  pageTitleFor,
+  refreshPhonePinned,
+  setPhoneHeader,
+  tabForPage,
+  tabsHtml,
+  updatePhoneAlertsBadge,
+  updatePhoneTasksCard,
+  updateStatus,
+} from '../components/phone-shell.js';
+import { getPhonePinnedApps } from '../components/start/start-button.js';
+import {
+  initStackedViewToggle,
+  isPortraitPhone,
+  STACKED_STORE,
+  stackedViewAtStart,
+} from '../components/dock/stacked-view.js';
+import { syncSettingsNav } from '../components/management/settings-nav.js';
+import { setJobsBadge } from '../components/jobs-centre.js';
+import { toggleUserProfileFlyout } from '../components/dock/user-flyout.js';
+import { fmWindowHtml } from '../components/fm-window-template.js';
+
+function mountFullNavbar() {
+  document.body.innerHTML = `
+    <header class="suite-navbar">
+      <div class="suite-brand">
+        <svg id="suite-brand-icon"></svg>
+        <span class="suite-title" id="suite-brand-title">KIBOTO</span>
+        <span class="suite-badge" id="suite-brand-badge">Beta</span>
+        <div id="topbar-user-pill" class="topbar-user-pill" tabindex="0" role="button" aria-expanded="false">
+          <div id="topbar-user-avatar">A</div>
+        </div>
+      </div>
+      <div class="suite-telemetry-pills">
+        <button type="button" id="topbar-jobs-btn" class="topbar-jobs-btn"><span id="topbar-jobs-count" hidden></span></button>
+        <div id="unraid-array-pill" class="suite-pill">Array</div>
+        <select id="suite-lang-select" class="language-picker-select">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+          <option value="zh">中文</option>
+        </select>
+        <button id="hw-drawer-btn" class="suite-toolkit-btn" type="button">Hardware</button>
+        <button id="mobile-view-toggle-btn" class="topbar-icon-btn" type="button">📱</button>
+      </div>
+    </header>
+    <div id="desktop-widgets-host"><div id="desktop-widgets-container"><div class="desktop-widget">Clock</div></div></div>
+  `;
+}
+
+describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent Global Tabs', () => {
+  let origRoutes;
+
+  beforeEach(() => {
+    enablePhoneShell(false);
+    document.body.innerHTML = '';
+    document.body.className = '';
+    document.documentElement.className = '';
+    localStorage.clear();
+    origRoutes = { ...ROUTES };
+    KibotoEventBus.emit('session:user', null);
+  });
+
+  afterEach(async () => {
+    enablePhoneShell(false);
+    Object.assign(ROUTES, origRoutes);
+    localStorage.clear();
+    KibotoEventBus.emit('session:user', null);
+    await setLanguage('en');
+    vi.restoreAllMocks();
+  });
+
+  it('renders the 5 approved tabs (Home, Files, Apps, Kib, Settings), retires 20-tile Settings, and never reparents desktop widgets', () => {
+    mountFullNavbar();
+    const widgetsBeforeParent = document.getElementById('desktop-widgets-container').parentElement;
+
+    enablePhoneShell(true);
+
+    const tabs = [...document.querySelectorAll('#phone-tabs [data-phone-tab]')];
+    expect(tabs.map((b) => b.dataset.phoneTab)).toEqual(['home', 'files', 'all', 'kib', 'settings']);
+    expect(tabs.map((b) => b.textContent.trim())).toEqual(['Home', 'Files', 'Apps', 'Kib', 'Settings']);
+
+    // Retired legacy Settings grid & desktop widget reparenting
+    expect(document.querySelector('.phone-settings')).toBeNull();
+    expect(document.getElementById('phone-settings-search')).toBeNull();
+    expect(document.getElementById('phone-widgets')).toBeNull();
+    expect(document.getElementById('desktop-widgets-container').parentElement).toBe(widgetsBeforeParent);
+
+    // Top App Bar root mode: brand title + Alerts btn + moved user pill on right
+    expect(document.getElementById('phone-bar-title')?.textContent).toBe('Home');
+    const pills = document.querySelector('.suite-telemetry-pills');
+    expect(pills.querySelector('#phone-alerts-btn')).not.toBeNull();
+    expect(pills.querySelector('#topbar-user-pill')).not.toBeNull();
+
+    // Disabling phone shell restores #topbar-user-pill back into .suite-brand and removes injected chrome
+    enablePhoneShell(false);
+    expect(document.querySelector('.suite-brand #topbar-user-pill')).not.toBeNull();
+    expect(document.getElementById('phone-alerts-btn')).toBeNull();
+    expect(document.getElementById('phone-bar-title')).toBeNull();
+  });
+
+  it('routes Kib tab to ROUTES.ask, Settings tab directly to ROUTES.overview, and tracks tabForPage cleanly', () => {
+    ROUTES.ask = vi.fn(() => {
+      const w = document.createElement('div');
+      w.id = 'kib-window';
+      w.className = 'os-window kib-window';
+      w.style.display = 'flex';
+      w.style.zIndex = '1200';
+      w.innerHTML = '<div class="os-window-header"><span id="kib-window-title">Kib</span></div>';
+      document.body.appendChild(w);
+    });
+    ROUTES.overview = vi.fn(() => {
+      const w = document.createElement('div');
+      w.id = 'management-window';
+      w.style.display = 'flex';
+      w.style.zIndex = '1300';
+      w.innerHTML =
+        '<div class="management-window-header"><span id="management-header-title-text">Settings</span></div>';
+      document.body.appendChild(w);
+    });
+
+    mountFullNavbar();
+    enablePhoneShell(true);
+
+    document.querySelector('[data-phone-tab="kib"]').click();
+    expect(ROUTES.ask).toHaveBeenCalledTimes(1);
+    const kibWin = document.getElementById('kib-window');
+    expect(tabForPage(kibWin)).toBe('kib');
+
+    document.querySelector('[data-phone-tab="settings"]').click();
+    expect(ROUTES.overview).toHaveBeenCalledTimes(1);
+    const mgmtWin = document.getElementById('management-window');
+    expect(tabForPage(mgmtWin)).toBe('settings');
+
+    const alertsPanel = Object.assign(document.createElement('div'), { id: 'notif-center-panel' });
+    expect(tabForPage(alertsPanel)).toBe('settings');
+  });
+
+  it('populates Phone Home with 4-col telemetry, clickable Health hero, 4-col Pinned Apps (respecting custom pins & scopes), and live Tasks card', async () => {
+    mountFullNavbar();
+    ROUTES.drives = vi.fn();
+    ROUTES.hardware = vi.fn();
+    ROUTES.jobs = vi.fn();
+    ROUTES.photos = vi.fn();
+
+    enablePhoneShell(true);
+
+    // 4-column telemetry
+    updateStatus({
+      cpu: { util: 22.4, temp: 46.2 },
+      mem: { pct: 54.6 },
+      storage: { used: '3.2 TB', total: '8 TB' },
+      net: { rx_bytes_sec: 2097152, tx_bytes_sec: 4096 },
+    });
+    expect(document.querySelector('[data-phone-stat="cpu"]').textContent).toBe('22% · 46°C');
+    expect(document.querySelector('[data-phone-stat="ram"]').textContent).toBe('55%');
+    expect(document.querySelector('[data-phone-stat="storage"]').textContent).toBe('3.2 TB / 8 TB');
+    expect(document.querySelector('[data-phone-stat="net"]').textContent).toContain('MB/s');
+
+    // Pinned Apps card: defaults + All apps button + custom pin override + fallback when custom pins are forbidden
+    const defaultPins = getPhonePinnedApps();
+    expect(defaultPins.map((a) => a.id)).toContain('photos');
+    expect(defaultPins.map((a) => a.id)).toContain('videos');
+    expect(document.querySelectorAll('#phone-pinned-grid .phone-pin-tile').length).toBeGreaterThanOrEqual(4);
+
+    // Custom pins via localStorage skip root-tab apps (fm, management, kib) and refresh on event
+    localStorage.setItem('kiboto_start_pinned_v1', JSON.stringify(['fm', 'kib', 'photos', 'notes', 'monitor']));
+    KibotoEventBus.emit('desktop-prefs:changed');
+    expect([...document.querySelectorAll('#phone-pinned-grid .phone-pin-tile')].map((b) => b.dataset.appId)).toEqual([
+      'photos',
+      'notes',
+      'monitor',
+    ]);
+
+    // If custom pins only hold restricted/root apps for a kid user, falls back to allowed defaults
+    KibotoEventBus.emit('session:user', { username: 'kid', role_id: 'kid', scopes: ['shares:read'] });
+    localStorage.setItem('kiboto_start_pinned_v1', JSON.stringify(['terminal']));
+    refreshPhonePinned();
+    const kidIds = [...document.querySelectorAll('#phone-pinned-grid .phone-pin-tile')].map((b) => b.dataset.appId);
+    expect(kidIds).toContain('photos');
+    expect(kidIds).not.toContain('terminal');
+    KibotoEventBus.emit('session:user', null);
+    localStorage.removeItem('kiboto_start_pinned_v1');
+    refreshPhonePinned();
+
+    // Tapping a pinned app launches it
+    document.querySelector('[data-phone-open="photos"]').click();
+    expect(ROUTES.photos).toHaveBeenCalledTimes(1);
+
+    // Health hero click opens drives (or hardware/storage/overview fallback based on scopes)
+    const health = document.querySelector('.phone-health');
+    health.hidden = false;
+    health.innerHTML = '<div class="ov-ok">All systems healthy</div>';
+    health.querySelector('.ov-ok').click();
+    expect(ROUTES.drives).toHaveBeenCalledTimes(1);
+
+    KibotoEventBus.emit('session:user', { username: 'guest', role_id: 'guest', scopes: [] });
+    ROUTES.overview = vi.fn();
+    health.querySelector('.ov-ok').click();
+    expect(ROUTES.overview).toHaveBeenCalledTimes(1);
+    KibotoEventBus.emit('session:user', null);
+
+    // Active & Recent Tasks card live badge via setJobsBadge & click -> ROUTES.jobs
+    setJobsBadge(3);
+    expect(document.getElementById('phone-tasks-badge').textContent).toBe('3');
+    expect(document.getElementById('phone-tasks-badge').hidden).toBe(false);
+    expect(document.getElementById('phone-tasks-summary').textContent).toContain('3');
+
+    updatePhoneTasksCard(0);
+    expect(document.getElementById('phone-tasks-badge').hidden).toBe(true);
+    document.querySelector('.phone-tasks-btn').click();
+    expect(ROUTES.jobs).toHaveBeenCalledTimes(1);
+
+    // "All apps ›" button warms on pointerdown and switches to all view
+    const allBtn = document.querySelector('[data-phone-all-apps]');
+    allBtn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(allBtn).not.toBeNull();
+  });
+
+  it('wires Top App Bar Alerts button, unread badge sync, and prefetch on pointerdown', async () => {
+    const notifLoad = vi.fn(() => Promise.resolve({}));
+    registerPrefetch('notif', notifLoad);
+
+    mountFullNavbar();
+    const panel = document.createElement('div');
+    panel.id = 'notif-center-panel';
+    panel.style.display = 'none';
+    document.body.appendChild(panel);
+    window.toggleNotificationCenter = vi.fn(() => {
+      panel.style.display = 'flex';
+    });
+
+    enablePhoneShell(true);
+
+    // Live unread badge sync + 99+ cap + clear
+    KibotoEventBus.emit('notif:unread', 5);
+    const badge = document.getElementById('phone-alerts-badge');
+    const btn = document.getElementById('phone-alerts-btn');
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe('5');
+    expect(btn.classList.contains('has-unread')).toBe(true);
+    expect(btn.getAttribute('aria-label')).toContain('5');
+
+    updatePhoneAlertsBadge(140);
+    expect(badge.textContent).toBe('99+');
+
+    updatePhoneAlertsBadge(0);
+    expect(badge.hidden).toBe(true);
+    expect(btn.classList.contains('has-unread')).toBe(false);
+
+    // Prefetch on pointerdown & open Notification Center on click
+    btn.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await Promise.resolve();
+    expect(notifLoad).toHaveBeenCalledTimes(1);
+
+    btn.click();
+    expect(window.toggleNotificationCenter).toHaveBeenCalledTimes(1);
+    delete window.toggleNotificationCenter;
+  });
+
+  it('exposes setPhoneHeader/clearPhoneHeader & window.kibotoPhoneShell, extracts fallback titles, and handles Settings single-Back drill-in', () => {
+    mountFullNavbar();
+    enablePhoneShell(true);
+
+    expect(typeof window.kibotoPhoneShell?.setHeader).toBe('function');
+    expect(typeof window.kibotoPhoneShell?.clearHeader).toBe('function');
+
+    // Automatic fallback title extraction across window shapes
+    const fm = document.createElement('div');
+    fm.className = 'os-window file-manager-window';
+    fm.style.display = 'flex';
+    fm.style.zIndex = '1200';
+    fm.innerHTML =
+      '<div class="os-window-header"><span class="fm-title-main">Files</span><span class="fm-title-folder">Media</span></div>';
+    expect(pageTitleFor(fm)).toBe('Media');
+    fm.querySelector('.fm-title-folder').textContent = '';
+    expect(pageTitleFor(fm)).toBe('Files');
+
+    const generic = document.createElement('div');
+    generic.className = 'os-window';
+    generic.setAttribute('aria-label', 'Backup Vault');
+    expect(pageTitleFor(generic)).toBe('Backup Vault');
+
+    // Mount open Settings window with Overview + Network sub-page
+    const mgmt = document.createElement('div');
+    mgmt.id = 'management-window';
+    mgmt.style.display = 'flex';
+    mgmt.style.zIndex = '1300';
+    mgmt.innerHTML = `
+      <div class="management-window-header"><span id="management-header-title-text">Settings</span><button id="management-close" class="close-btn"></button></div>
+      <div class="mgmt-sidebar">
+        <button class="mgmt-sidebar-item" data-mgmt-target="management-hub-view" data-settings-page="overview"><span class="mgmt-sidebar-text">Overview</span></button>
+        <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="network" aria-controls="p-net"></button>
+        <div id="p-net"><button class="mgmt-sidebar-item mgmt-sidebar-page" data-mgmt-target="mgmt-sec-network" data-settings-page="network/home"><span class="mgmt-sidebar-text">Network</span></button></div>
+      </div>
+      <div id="mgmt-content-pane"></div>
+    `;
+    const closeMgmt = vi.fn(() => {
+      mgmt.style.display = 'none';
+    });
+    mgmt.querySelector('#management-close').addEventListener('click', closeMgmt);
+    const hubBtn = mgmt.querySelector('[data-mgmt-target="management-hub-view"]');
+    const netBtn = mgmt.querySelector('[data-mgmt-target="mgmt-sec-network"]');
+    hubBtn.addEventListener('click', () => syncSettingsNav(hubBtn));
+    document.body.appendChild(mgmt);
+
+    // Drill into Network sub-page: syncSettingsNav sets unified header to Network with "Settings" Back
+    syncSettingsNav(hubBtn);
+    syncSettingsNav(netBtn);
+    expect(document.getElementById('phone-page-title').textContent).toBe('Network');
+    expect(document.querySelector('#phone-back .phone-back-label').textContent).toBe('Settings');
+
+    // First Back tap pops Network -> Settings Overview (does NOT close Settings yet!)
+    document.getElementById('phone-back').click();
+    expect(closeMgmt).not.toHaveBeenCalled();
+    expect(document.getElementById('phone-page-title').textContent).toBe('Settings');
+    expect(document.querySelector('#phone-back .phone-back-label').textContent).toBe('Back');
+
+    // Second Back tap closes Settings cleanly
+    document.getElementById('phone-back').click();
+    expect(closeMgmt).toHaveBeenCalledTimes(1);
+
+    // Custom header with primaryAction & onBack
+    mgmt.style.display = 'flex';
+    const onAction = vi.fn();
+    const onBack = vi.fn(() => true);
+    setPhoneHeader({
+      title: 'Custom View',
+      backLabel: 'All',
+      onBack,
+      primaryAction: { label: 'Save', onClick: onAction },
+    });
+    expect(document.getElementById('phone-page-title').textContent).toBe('Custom View');
+    const actBtn = document.getElementById('phone-header-action');
+    expect(actBtn.hidden).toBe(false);
+    expect(actBtn.textContent).toBe('Save');
+    actBtn.click();
+    expect(onAction).toHaveBeenCalledTimes(1);
+
+    // User avatar pill stays present in topbar while page is open
+    expect(document.querySelector('.suite-telemetry-pills #topbar-user-pill')).not.toBeNull();
+
+    // Hardware/browser Back also respects custom onBack
+    onPhoneBack();
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    clearPhoneHeader();
+    expect(actBtn.hidden).toBe(true);
+  });
+});
+
+describe('Wave 3: User Flyout Mobile Quick-Actions (Language, Theme Light/Dark, Hardware)', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.body.className = 'phone-shell';
+    localStorage.clear();
+  });
+
+  afterEach(async () => {
+    document.body.innerHTML = '';
+    document.body.className = '';
+    localStorage.clear();
+    await setLanguage('en');
+    vi.restoreAllMocks();
+  });
+
+  it('syncs language switcher with #suite-lang-select, toggles Light/Dark mode, and opens Hardware panel', async () => {
+    mountFullNavbar();
+    document.body.classList.add('phone-shell');
+    const hwClick = vi.fn();
+    document.getElementById('hw-drawer-btn').addEventListener('click', hwClick);
+
+    const pill = document.getElementById('topbar-user-pill');
+    toggleUserProfileFlyout(pill);
+
+    const flyout = document.getElementById('user-profile-flyout');
+    expect(flyout).not.toBeNull();
+    expect(flyout.style.top).toBe('56px');
+    expect(flyout.style.right).toBe('8px');
+
+    // Language switcher syncs #suite-lang-select
+    const uflLang = /** @type {HTMLSelectElement} */ (flyout.querySelector('#ufl-lang-select'));
+    expect(uflLang).not.toBeNull();
+    uflLang.value = 'de';
+    uflLang.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(/** @type {HTMLSelectElement} */ (document.getElementById('suite-lang-select')).value).toBe('de');
+
+    // Theme Light/Dark toggle flips body.theme-light
+    expect(document.body.classList.contains('theme-light')).toBe(false);
+    flyout.querySelector('#btn-flyout-theme').click();
+    await vi.waitFor(() => expect(document.body.classList.contains('theme-light')).toBe(true));
+
+    // Reopen flyout -> toggle back to Dark + click Hardware shortcut
+    toggleUserProfileFlyout(pill);
+    expect(flyout.querySelector('#ufl-theme-label').textContent).toBeTruthy();
+    flyout.querySelector('#btn-flyout-hardware').click();
+    expect(hwClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & Stacked-View Portrait Gating', () => {
+  const origMatchMedia = window.matchMedia;
+  const origWidth = window.innerWidth;
+
+  afterEach(() => {
+    window.matchMedia = origMatchMedia;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth });
+    document.body.innerHTML = '';
+    document.body.className = '';
+    localStorage.clear();
+  });
+
+  it('uses Light Mode 2.0 semantic tokens in 56-phone.css, 61-touch.css, mobile-bottom-sheet.css and suppresses legacy hacks', () => {
+    const phoneCss = fs.readFileSync('frontend/src/styles/56-phone.css', 'utf8');
+    const touchCss = fs.readFileSync('frontend/src/styles/61-touch.css', 'utf8');
+    const sheetCss = fs.readFileSync('frontend/src/styles/mobile-bottom-sheet.css', 'utf8');
+    const mgmtCss = fs.readFileSync('frontend/src/styles/60-mgmt-window.css', 'utf8');
+    const dhCss = fs.readFileSync('frontend/src/styles/drive-health-lazy.css', 'utf8');
+    const fmCss = fs.readFileSync('frontend/src/styles/26-file-explorer-folder.css', 'utf8');
+
+    // No hardcoded white chrome in 56-phone.css
+    expect(phoneCss).not.toContain('rgba(255, 255, 255, 0.96)');
+    expect(phoneCss).toContain('rgba(var(--role-n0-rgb), 0.92)');
+    expect(phoneCss).toContain('var(--kb-stroke-1)');
+
+    // Light Mode 2.0 surface hierarchy + Lagoon active pill in 61-touch.css
+    expect(touchCss).toContain(':root body.theme-light.phone-shell .suite-navbar');
+    expect(touchCss).toContain('background: var(--role-n0);');
+    expect(touchCss).toContain('background: var(--role-n1);');
+    expect(touchCss).toContain('background: var(--role-n2);');
+    expect(touchCss).toContain('box-shadow: var(--kb-elev-1);');
+    expect(touchCss).toContain('background: var(--role-primary-selected);');
+    expect(touchCss).toContain('color: var(--role-primary-text);');
+
+    // Unconditional desktop header suppression on phone-shell
+    expect(touchCss).toContain('body.phone-shell .os-window > .os-window-header');
+    expect(touchCss).toContain('body.phone-shell #management-window > .management-window-header');
+
+    // Settings duplicate back hidden & Drive Health scale(0) hack retired & Files single header
+    expect(mgmtCss).toContain('body.phone-shell .mgmt-phone-back { display: none; }');
+    expect(dhCss).not.toContain('transform: scale(0)');
+    expect(fmCss).toContain('body.phone-shell .file-manager-window > .os-window-header { display: none; }');
+    expect(String(fmWindowHtml({ id: 'fm-w', prefix: 'fm-' }))).toContain('data-phone-head="1"');
+    const fmBoardCss = fs.readFileSync('frontend/src/styles/27-file-explorer-board.css', 'utf8');
+    expect(fmBoardCss).toContain(
+      'body.mobile-mode .fm-subbar, body.phone-shell .fm-subbar { flex: 0 0 auto; height: auto; min-height: 0; }'
+    );
+    expect(fmBoardCss).toContain(
+      'body.mobile-mode .fm-subbar.is-selecting, body.phone-shell .fm-subbar.is-selecting { min-height: 48px; }'
+    );
+
+    // Fixed Light Mode 2.0 sheet scrim (38% ink) and visible grabber (--role-n5)
+    expect(sheetCss).not.toContain('--lt-b-000000a6');
+    expect(sheetCss).not.toContain('--lt-b-ffffff47');
+    expect(sheetCss).toContain('rgba(var(--role-ink-rgb), 0.38)');
+    expect(sheetCss).toContain('rgba(var(--kb-scrim-rgb), 0.65)');
+    expect(sheetCss).toContain('background: var(--role-n5);');
+  });
+
+  it('never activates body.mobile-mode on portrait phones (<= 600 px) even with stored stacked pref, and drops it on resize', () => {
+    let width = 390;
+    const listeners = [];
+    window.matchMedia = vi.fn((query) => ({
+      get matches() {
+        const m = /max-width:\s*(\d+)px/.exec(query);
+        if (m) return width <= Number(m[1]);
+        if (query.includes('pointer: coarse')) return true;
+        return false;
+      },
+      media: query,
+      addEventListener: (_ev, cb) => listeners.push(cb),
+      removeEventListener: () => {},
+    }));
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => width });
+
+    document.body.innerHTML = '<button id="mobile-view-toggle-btn"></button>';
+    localStorage.setItem(STACKED_STORE, '1');
+
+    expect(isPortraitPhone()).toBe(true);
+    expect(stackedViewAtStart()).toBe(false);
+    expect(initStackedViewToggle()).toBe(false);
+    expect(document.body.classList.contains('mobile-mode')).toBe(false);
+    expect(document.getElementById('mobile-view-toggle-btn').hidden).toBe(true);
+    // Stored tablet preference is preserved rather than wiped when visiting on portrait phone
+    expect(localStorage.getItem(STACKED_STORE)).toBe('1');
+
+    // Resizing from tablet (900px, mobile-mode on) down to portrait phone (390px) clears mobile-mode
+    width = 900;
+    document.body.innerHTML = '<button id="mobile-view-toggle-btn"></button>';
+    expect(initStackedViewToggle()).toBe(true);
+    expect(document.body.classList.contains('mobile-mode')).toBe(true);
+
+    width = 390;
+    listeners.forEach((cb) => cb({ matches: true }));
+    expect(document.body.classList.contains('mobile-mode')).toBe(false);
+  });
+});

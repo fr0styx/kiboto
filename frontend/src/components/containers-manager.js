@@ -203,7 +203,7 @@ export function initContainersManager() {
   // Inject Window DOM if not already present
   if (!document.getElementById('containers-manager-window')) {
     const html = `
-      <div id="containers-manager-window" class="os-window containers-manager-window" data-own-tabs="1" style="display: none; width: 1040px; height: 660px; min-width: 680px; min-height: 440px;">
+      <div id="containers-manager-window" class="os-window containers-manager-window" style="display: none; width: 1040px; height: 660px; min-width: 680px; min-height: 440px;">
         <div class="os-window-header">
           <div class="os-window-title">
             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>

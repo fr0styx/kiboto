@@ -222,19 +222,21 @@ describe('a change of language reaches what is built once', () => {
 
   it('the phone tiles and the tabs carry the key of their text', async () => {
     document.body.innerHTML = `<div id="l">${launcherHtml()}</div><div id="t">${tabsHtml()}</div>`;
-    const tile = document.querySelector('[data-phone-open="users"] span');
-    expect(tile.textContent).toBe('People'); // the sidebar's name (SET-18, X2)
+    const tile = document.querySelector('[data-phone-open="photos"] .phone-pin-label');
+    expect(tile.textContent).toBe('Photos');
     await setLanguage('de');
-    expect(tile.textContent).toBe('Personen');
-    expect(document.querySelector('[data-phone-tab="home"] span').getAttribute('data-i18n')).toBe('phone.home');
+    expect(tile.textContent).toBe('Fotos');
+    expect(document.querySelector('[data-phone-tab="home"] .phone-tab-label').getAttribute('data-i18n')).toBe(
+      'phone.home'
+    );
     document
       .querySelectorAll('#l [data-i18n], #t [data-i18n]')
       .forEach((el) => expect(el.textContent).not.toBe(el.getAttribute('data-i18n')));
   });
 
-  it('every phone tile shows from the start (no Advanced switch: setui-a); the VM icon follows the rights', () => {
+  it('every phone pinned tile shows from the start; the VM icon follows the rights', () => {
     document.body.innerHTML = launcherHtml();
-    expect(/** @type {HTMLElement} */ (document.querySelector('[data-phone-open="vms"]')).hidden).toBe(false);
+    expect(/** @type {HTMLElement} */ (document.querySelector('[data-phone-open="photos"]')).hidden).toBe(false);
     document.body.innerHTML = '<div id="vm-desktop-icon" data-route="vms"></div>';
     const icon = /** @type {HTMLElement} */ (document.getElementById('vm-desktop-icon'));
     KibotoEventBus.emit('session:user', { username: 'kim', scopes: ['files:read'] });

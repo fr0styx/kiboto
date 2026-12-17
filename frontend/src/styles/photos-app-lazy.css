@@ -282,18 +282,55 @@
 .pa-is-icons .pa-nav-count, .pa-is-icons .pa-search .pa-input, .pa-is-icons .pa-search-ic { display: none; }
 .pa-is-icons .pa-search-btn { display: flex; }
 .pa-is-icons .pa-nav-item.is-active::before { top: 8px; bottom: 8px; }
-/* on a phone Photos' own tabs stand in for the phone's (one bar, the PhotosPhone board's), as App Center's do */
-body.phone-own-tabs .phone-tabs { display: none; }
-body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: calc(100dvh - 48px); }
-/* under 520 px, or in the phone shell: tabs at the bottom instead (Library · Collections · Search) */
+/* under 520 px, or in the phone shell: compact top segmented strip inside Photos so the global 5-tab bar stays persistent */
 .pa-is-tabs .pa-nav { display: none; }
-.pa-tabs { flex: 0 0 auto; display: flex; justify-content: space-around; gap: 4px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
+.pa-tabs {
+  order: -1;
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  margin: 8px 12px 4px;
+  padding: 3px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 12px;
+  background: var(--kb-glaze-5);
+}
 .pa-tabs[hidden] { display: none; }
-.pa-tab { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.pa-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
 .pa-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pa-tab.is-active { color: var(--kb-text-accent); }
+.pa-tab.is-active {
+  background: var(--card);
+  color: var(--lt-ink-brand, var(--kb-text-accent));
+  box-shadow: var(--kb-elev-1, none);
+}
+body.theme-light .pa-tabs {
+  background: var(--role-n2);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .pa-tab.is-active {
+  background: var(--role-n0);
+  color: var(--role-primary-text);
+}
 .pa-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.pa-tab-ic { width: 22px; height: 22px; }
+.pa-tab-ic { width: 18px; height: 18px; flex-shrink: 0; }
 /* the Collections tab: a tile for each collection */
 .pa-tiles-h { margin: 0 0 10px; }
 .pa-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }

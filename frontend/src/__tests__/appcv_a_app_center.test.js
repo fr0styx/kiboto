@@ -232,18 +232,19 @@ describe("Discover's first page", () => {
 });
 
 describe('the phone', () => {
-  it('App Center wears its own bar and the shell hides its own', async () => {
+  it('App Center renders its local section bar while keeping the global phone tabs persistent', async () => {
     const { enablePhoneShell } = await import('../components/phone-shell.js');
     cm.initContainersManager();
     cm.openContainersManager({ view: 'catalog' });
-    expect(win().dataset.ownTabs).toBe('1');
+    expect(win().dataset.ownTabs).toBeUndefined();
     expect($('#aps-phonebar').querySelectorAll('.aps-nav')).toHaveLength(4);
     enablePhoneShell(true);
     try {
-      await vi.waitFor(() => expect(document.body.classList.contains('phone-own-tabs')).toBe(true));
+      await vi.waitFor(() => expect(document.body.classList.contains('phone-page-open')).toBe(true));
+      expect(document.body.classList.contains('phone-own-tabs')).toBe(false);
       expect(store.searchWords(186)).toBe('Search 186 apps');
-      win().style.display = 'none'; // closed: the shell's tabs come back
-      await vi.waitFor(() => expect(document.body.classList.contains('phone-own-tabs')).toBe(false));
+      win().style.display = 'none';
+      await vi.waitFor(() => expect(document.body.classList.contains('phone-page-open')).toBe(false));
     } finally {
       enablePhoneShell(false);
     }

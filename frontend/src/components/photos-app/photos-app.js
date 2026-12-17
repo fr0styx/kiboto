@@ -99,7 +99,7 @@ export function windowHtml() {
     /** @type {string} */ words
   ) =>
     html`<button type="button" class="win-btn ${cls}" data-paw="${act}" title="${t(key, words)}" aria-label="${t(key, words)}"></button>`;
-  return html`<div id="${WIN_ID}" class="os-window pa-window" role="dialog" aria-labelledby="pa-title" data-own-tabs="1" data-phone-head="1">
+  return html`<div id="${WIN_ID}" class="os-window pa-window" role="dialog" aria-labelledby="pa-title" data-phone-head="1">
     <div class="os-window-header">
       <div class="os-window-title">
         <svg class="ic pa-ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="pa-title">${t('photos.title', 'Photos')}</span>

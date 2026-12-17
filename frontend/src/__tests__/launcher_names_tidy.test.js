@@ -101,7 +101,7 @@ describe("the phone's tab bar", () => {
       const labels = tabLabels();
       const app = APPS.find((a) => a.route === 'files');
       expect(labels.files).toBe((app?.shortTitle || app?.title)?.());
-      expect(labels.all).toBe(t('stm.ph_tab', 'All apps')); // the Start menu's list, App Center one of its entries
+      expect(labels.all).toBe(t('apv.title', 'Apps')); // concise Apps label on the 5-tab bar
       expect(TILES().find(([route]) => route === 'files')?.[1]).toBe(appById('fm')?.title());
     }
   );

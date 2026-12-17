@@ -95,7 +95,6 @@ import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { initJobsCentre } from './components/jobs-centre.js';
 import { initRouter, openRoute } from './router.js';
-import { initPhoneShell } from './components/phone-shell.js';
 import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
@@ -552,7 +551,21 @@ document.addEventListener('DOMContentLoaded', () => {
   initJobsCentre();
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  initPhoneShell();
+  const startPhoneShell = () => import('./components/phone-shell.js').then((m) => m.initPhoneShell()).catch(() => {});
+  const compactBoot = Boolean(window.matchMedia?.('(max-width: 768px)')?.matches);
+  if (phoneBoot || compactBoot) {
+    startPhoneShell();
+  } else {
+    document.documentElement.classList.add('phone-checked');
+    let phoneShellLoaded = false;
+    const onNarrow = (ev) => {
+      if (!ev.matches || phoneShellLoaded) return;
+      phoneShellLoaded = true;
+      startPhoneShell();
+    };
+    window.matchMedia?.('(max-width: 768px)')?.addEventListener?.('change', onNarrow);
+    window.matchMedia?.('(pointer: coarse) and (max-height: 500px)')?.addEventListener?.('change', onNarrow);
+  }
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
   const ensureFiles = lazyWindow({

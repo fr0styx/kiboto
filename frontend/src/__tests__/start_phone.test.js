@@ -231,10 +231,10 @@ describe('the tab bar', () => {
         'home',
         'files',
         'all',
-        'alerts',
+        'kib',
         'settings',
       ]);
-      expect($('[data-phone-tab="all"]').textContent.trim()).toBe('All apps');
+      expect($('[data-phone-tab="all"]').textContent.trim()).toBe('Apps');
       KibotoEventBus.emit('session:user', GUEST);
       expect($('[data-phone-tab="all"]').hidden).toBe(false);
       expect(shell.tabForPage(Object.assign(document.createElement('div'), { id: 'containers-manager-window' }))).toBe(

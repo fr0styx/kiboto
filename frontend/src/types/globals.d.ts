@@ -140,6 +140,7 @@ declare global {
     updateUpsConnCardState: any;
     updateUpsPolicySliders: any;
     updateUpsPolicySummary: any;
+    kibotoPhoneShell?: { setHeader: (opts?: any) => void; clearHeader: () => void };
     VITEST: any;
   }
 

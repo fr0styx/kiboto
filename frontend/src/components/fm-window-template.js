@@ -218,7 +218,7 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
     const label = t(key, fallback);
     return html`<button type="button" class="win-btn ${cls}" id="${p}${name}" title="${label}" data-i18n-title="${key}" aria-label="${label}" data-i18n-aria-label="${key}"></button>`;
   };
-  return html`<div id="${id}" class="os-window file-manager-window" tabindex="-1" data-start-hidden>
+  return html`<div id="${id}" class="os-window file-manager-window" tabindex="-1" data-phone-head="1" data-start-hidden>
       <div class="os-window-header">
         <div class="os-window-title">
           ${raw(SVG.folder)}

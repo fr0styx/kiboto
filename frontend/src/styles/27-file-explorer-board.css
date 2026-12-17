@@ -268,7 +268,8 @@ body.mobile-mode .fm-home .fm-home-pinned .fm-home-row, body.phone-shell .fm-hom
   .fm-head .fm-word-btn { padding: 0 9px; }
   .fm-body > .fm-sidebar-tree { width: min(270px, 82%); max-width: none; }
 }
-body.mobile-mode .fm-subbar, body.phone-shell .fm-subbar { flex: 0 0 auto; height: auto; }
+body.mobile-mode .fm-subbar, body.phone-shell .fm-subbar { flex: 0 0 auto; height: auto; min-height: 0; }
+body.mobile-mode .fm-subbar.is-selecting, body.phone-shell .fm-subbar.is-selecting { min-height: 48px; }
 body.mobile-mode .fm-find-row:not(.is-active), body.phone-shell .fm-find-row:not(.is-active) { display: none; }
 
 /* ---- the details of several items (the board FilesFolder): a stack of their pictures, people with a face ---- */

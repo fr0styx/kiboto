@@ -31,7 +31,7 @@
     left: 0 !important;
     right: 0 !important;
     padding: 0 8px !important;
-    height: 48px !important;
+    height: 52px !important;
     z-index: 100 !important;
     flex-shrink: 0 !important;
   }
@@ -39,10 +39,10 @@
   .chassis-workbench-stage {
     position: fixed !important;
     inset: 0 !important;
-    top: 48px !important;
+    top: 52px !important;
     width: 100% !important;
-    height: calc(100dvh - 48px) !important;
-    max-height: calc(100dvh - 48px) !important;
+    height: calc(100dvh - 52px) !important;
+    max-height: calc(100dvh - 52px) !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch !important;
