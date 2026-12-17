@@ -144,10 +144,12 @@ describe('Kib’s Settings page', () => {
     };
     flip('#kibs-web', true);
     await flush();
-    expect(sent.put.at(-1)).toEqual([
-      '/api/auth/me/preferences',
-      { kib: { ...s.KIB_DEFAULTS, skip: ['Paperwork'], web_new_chats: true } },
-    ]);
+    expect(sent.put.at(-1)).toEqual(['/api/auth/me/preferences', { kib: { web_new_chats: true } }]);
+    expect(/** @type {any} */ (globalThis).kibotoUser.preferences.kib).toEqual({
+      ...s.KIB_DEFAULTS,
+      skip: ['Paperwork'],
+      web_new_chats: true,
+    });
     flip('[data-kibs-skip="Music"]', false);
     await flush();
     expect(sent.put.at(-1)?.[1].kib.skip).toEqual(['Paperwork', 'Music']);

@@ -35,6 +35,8 @@ const LAZY_MAP = {
   kib: 'ai',
   appearance: 'wallpaper',
   wallpaper: 'wallpaper',
+  'settings/you/look': 'wallpaper',
+  'you/look': 'wallpaper',
   power: 'ups',
   ups: 'ups',
   away: 'away',

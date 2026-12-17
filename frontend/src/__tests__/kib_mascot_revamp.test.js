@@ -449,4 +449,16 @@ describe('Settings -> Look Kib customizer, serialized saves & cold-open shortcut
     offFocus?.();
     offBoot?.();
   });
+
+  it('resolves settings/you/look lazy section and keeps state specificity above base without !important', async () => {
+    const { resolveLazySectionId } = await vi.importActual('../management-dom.js');
+    expect(resolveLazySectionId('settings/you/look')).toBe('mgmt-sec-wallpaper');
+    expect(resolveLazySectionId('you/look')).toBe('mgmt-sec-wallpaper');
+    const lazyCss = fs.readFileSync(path.join(ROOT, 'src/styles/kib-buddy-lazy.css'), 'utf8');
+    expect(lazyCss).toContain('.kib-buddy[data-state="thinking"] .kb-ring');
+    expect(lazyCss).toContain('.kib-buddy[data-state="standby"] .kb-body');
+    expect(lazyCss).toContain('.kib-buddy[data-state="indexing"] .kb-eyes');
+    expect(lazyCss).toContain('.os-dock-container .kib-buddy .kib-buddy-art :is(');
+    expect(lazyCss).not.toContain('!important');
+  });
 });

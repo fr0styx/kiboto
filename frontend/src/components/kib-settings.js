@@ -67,7 +67,7 @@ export async function saveMyKib(change) {
   keep(next);
   const run = _kibSaveQueue.then(async () => {
     try {
-      await api.put('/api/auth/me/preferences', { kib: next });
+      await api.put('/api/auth/me/preferences', { kib: change });
     } catch (err) {
       if (token === _kibSaveSeq) keep(before);
       throw err;
