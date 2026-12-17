@@ -955,3 +955,27 @@ def test_review_regressions_policy_cap_unsnooze_validation_and_label_masking(
     r_rep = client.get("/api/security-hub/report?format=json")
     assert r_rep.status_code == 200
     assert "secret-diary.docx" not in r_rep.text
+
+
+def test_forget_first_time_password_invalidates_default_password_cache(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    """Fresh-install password change must clear the 30s initial-admin-password cache immediately."""
+    from backend import config, first_run, users_db
+
+    pw_file = tmp_path / "initial-admin-password"
+    pw_file.write_text("ABCD-EFGH-IJKL\n", encoding="utf-8")
+    monkeypatch.setattr(config, "initial_password_file", lambda: str(pw_file))
+    monkeypatch.setattr(config, "STORED_PASSWORD_HASH", "not-admin-hash")
+    monkeypatch.setattr(config, "verify_password", lambda _pw, _h: False)
+    monkeypatch.setattr(first_run, "clear", lambda: None)
+    config.clear_default_password_cache()
+
+    # Background startup checks (e.g. SecurityPostureSchedule) prime the 30s cache before first login.
+    assert config.is_using_default_password() is True
+
+    # Changing the first-time password deletes the file and must clear the cache at once.
+    users_db._forget_first_time_password()
+    assert not pw_file.exists()
+    assert config.is_using_default_password() is False
+    # Idempotent when file is already absent
+    users_db._forget_first_time_password()
+    assert config.is_using_default_password() is False
