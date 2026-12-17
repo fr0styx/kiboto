@@ -84,6 +84,30 @@ NUMBER_AREAS = r"""
 }
 """
 
+# Interior body boxes of open desktop windows (below their headers, inside their borders), masked
+# only during t = 0..hydrated while Frame-0 .kb-window-shell placeholders wait for app chunks.
+# Full pre-vs-post parity (t < 0 vs t = settled) does NOT mask these boxes.
+WINDOW_BODY_AREAS = r"""
+() => {
+  const out = [];
+  for (const el of document.querySelectorAll('.os-window, .management-window')) {
+    if (el.classList.contains('window-minimized') || el.classList.contains('kb-window-shell')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const overlay = el.closest('.smart-modal-backdrop');
+    if (overlay && getComputedStyle(overlay).display === 'none') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 50 || r.height <= 50) continue;
+    const hdr = el.querySelector('.os-window-header, .management-window-header');
+    const top = hdr ? hdr.getBoundingClientRect().bottom + 2 : r.top + 42;
+    if (r.bottom - 4 > top && r.right - 4 > r.left + 4) {
+      out.push([r.left + 4, top, r.right - 4, r.bottom - 4]);
+    }
+  }
+  return out;
+}
+"""
+
 # What is drawn at a point of the settled page, to name a square that changed.
 WHAT_IS_AT = """([x, y]) => {
   const el = document.elementFromPoint(x, y);
@@ -120,8 +144,52 @@ def _settle(page):
 def _after_reload(page):
     """Waits until the refreshed desktop has drawn its first numbers and has had time to settle."""
     page.wait_for_load_state("load")
-    page.wait_for_function("() => !document.documentElement.classList.contains('kb-booting')", timeout=30000)
+    page.wait_for_function(
+        """() => !document.documentElement.classList.contains('kb-booting')
+        && !document.documentElement.classList.contains('kb-win-hydrating')
+        && document.querySelectorAll('.kb-window-shell[data-kb-shell="1"]').length === 0""",
+        timeout=30000,
+    )
     page.wait_for_timeout(3000)
+
+
+def _drag_header_to(page, win_sel, hdr_sel, target_left, target_top):
+    box = page.evaluate(
+        """([ws, hs]) => {
+          const w = document.querySelector(ws);
+          const h = document.querySelector(hs);
+          if (!w || !h) return null;
+          const wr = w.getBoundingClientRect();
+          const hr = h.getBoundingClientRect();
+          return {
+            wLeft: wr.left,
+            wTop: wr.top,
+            hx: hr.left + Math.min(140, hr.width * 0.35),
+            hy: hr.top + Math.min(20, hr.height / 2),
+          };
+        }""",
+        [win_sel, hdr_sel],
+    )
+    assert box is not None, f"missing window/header for {win_sel}"
+    page.mouse.move(box["hx"], box["hy"])
+    page.mouse.down()
+    page.mouse.move(box["hx"] + (target_left - box["wLeft"]), box["hy"] + (target_top - box["wTop"]), steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(200)
+
+
+def _open_reload_windows(page):
+    """Opens Files and Settings (static Look pane) side by side for open-window reload parity."""
+    page.evaluate("() => window.openFileManager && window.openFileManager()")
+    page.wait_for_selector("#file-manager-window", state="visible", timeout=15000)
+    page.wait_for_timeout(400)
+    _drag_header_to(page, "#file-manager-window", "#file-manager-window .os-window-header", 48, 84)
+
+    page.evaluate("() => (window.openManagementSection || window.openManagementWindow)('mgmt-sec-wallpaper')")
+    page.wait_for_selector("#management-window", state="visible", timeout=15000)
+    page.wait_for_timeout(400)
+    _drag_header_to(page, "#management-window", "#management-window-header", 520, 108)
+    page.wait_for_timeout(1500)
 
 
 def record_reload(page, context, *, hard=False):
@@ -186,19 +254,35 @@ def _squares(a, b):
     return out
 
 
-def changed_squares(page, frames, fcp, areas):
+def changed_squares(page, frames, fcp, areas, *, transient_areas=()):
     """What differs from the settled desktop, outside the number areas, in a frame of the new page:
     one line per element (named at the settled page), with the first time it differed."""
+    mask = [*areas, *transient_areas]
     new = [(t, png) for t, png in frames if t >= 0]
-    final = _masked(new[-1][1], areas)
+    final = _masked(new[-1][1], mask)
     found = {}
     for t, png in new[:-1]:
-        for spot in _squares(_masked(png, areas), final):
+        for spot in _squares(_masked(png, mask), final):
             found.setdefault(spot, round(t))
     named = {}
     for (x, y), t in sorted(found.items(), key=lambda kv: kv[1]):
         named.setdefault(page.evaluate(WHAT_IS_AT, [x + CELL // 2, y + CELL // 2]), (t, x, y))
     return [f"{what} at {x},{y} ({t} ms)" for what, (t, x, y) in named.items()]
+
+
+def pre_vs_post_squares(page, frames, areas):
+    """Compares the last frame before the refresh (t < 0) against the settled post-refresh frame,
+    masking only NUMBER_AREAS ([data-live] and endless animations) to verify full visual parity."""
+    old = [(t, png) for t, png in frames if t < 0]
+    new = [(t, png) for t, png in frames if t >= 0]
+    if not old or not new:
+        return []
+    before = _masked(old[-1][1], areas)
+    after = _masked(new[-1][1], areas)
+    named = {}
+    for x, y in _squares(before, after):
+        named.setdefault(page.evaluate(WHAT_IS_AT, [x + CELL // 2, y + CELL // 2]), (x, y))
+    return [f"{what} at {x},{y} (pre vs post)" for what, (x, y) in named.items()]
 
 
 def keep_shots(name, frames, fcp, areas):
@@ -258,6 +342,19 @@ CASES = {
     # a household wallpaper: a refresh shows it from the first frame, a hard one its colour until it is in
     "wallpaper": {"viewport": {"width": 1440, "height": 900}, "store": ENGLISH, "wallpaper": True},
     "wallpaper-hard": {"viewport": {"width": 1440, "height": 900}, "store": ENGLISH, "wallpaper": True, "hard": True},
+    # open desktop windows across a hard refresh in Dark and Light Mode 2.0 (no page.route())
+    "desktop-with-windows-hard": {
+        "viewport": {"width": 1440, "height": 900},
+        "store": ENGLISH,
+        "hard": True,
+        "windows": True,
+    },
+    "desktop-with-windows-hard-light": {
+        "viewport": {"width": 1440, "height": 900},
+        "store": {**ENGLISH, "kiboto_look": LIGHT},
+        "hard": True,
+        "windows": True,
+    },
 }
 
 # One colour all over, so the colour shown while it loads is the picture itself: a frame with
@@ -339,12 +436,21 @@ def _check(case):
             if spec.get("wallpaper"):
                 picture = page.evaluate(HOUSEHOLD_WALLPAPER, [_picture(), None])
             _settle(page)
+            if spec.get("windows"):
+                _open_reload_windows(page)
             frames, fcp, shifts = record_reload(page, context, hard=spec.get("hard", False))
             assert any(t >= 0 for t, _ in frames), f"{case}: no frame of the refreshed page was recorded"
             areas = page.evaluate(NUMBER_AREAS)
+            transient_areas = []
+            pre_post = []
+            if spec.get("windows"):
+                assert any(t < 0 for t, _ in frames), f"{case}: no pre-refresh frame was recorded"
+                transient_areas = page.evaluate(WINDOW_BODY_AREAS)
+                assert len(transient_areas) >= 2, f"{case}: open windows did not survive hard refresh"
+                pre_post = pre_vs_post_squares(page, frames, areas)
             keep_shots(case, frames, fcp, areas)
             moved = [s for s in shifts if s["value"] > 0]
-            changed = changed_squares(page, frames, fcp, areas)
+            changed = changed_squares(page, frames, fcp, areas, transient_areas=transient_areas)
             light = page.evaluate("() => document.body.classList.contains('theme-light')")
         finally:
             page.evaluate(PUT_LANGUAGE, "en")
@@ -354,9 +460,10 @@ def _check(case):
                 page.evaluate(HOUSEHOLD_WALLPAPER, [None, picture])
             browser.close()
     assert light == (look["mode"] == "light"), f"{case}: the refreshed page is not in the case's look ({look['mode']})"
-    assert not moved and not changed, (
-        f"{case}: after the refresh the page moved: {moved or 'no'}; frames differ outside the numbers: "
-        + ("; ".join(changed) or "no")
+    assert not moved and not changed and not pre_post, (
+        f"{case}: after the refresh the page moved: {moved or 'no'}; "
+        f"frames differ outside the numbers: {'; '.join(changed) or 'no'}; "
+        f"pre-vs-post parity differed: {'; '.join(pre_post) or 'no'}"
     )
 
 
@@ -372,4 +479,9 @@ def test_a_refresh_in_german_or_the_light_look_changes_only_the_numbers(case):
 
 @pytest.mark.parametrize("case", ["wallpaper", "wallpaper-hard"])
 def test_a_refresh_with_a_wallpaper_shows_it_from_the_first_frame(case):
+    _check(case)
+
+
+@pytest.mark.parametrize("case", ["desktop-with-windows-hard", "desktop-with-windows-hard-light"])
+def test_a_hard_refresh_with_open_windows_keeps_them_in_place(case):
     _check(case)

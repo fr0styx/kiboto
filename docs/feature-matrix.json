@@ -1073,7 +1073,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "The wallpaper, the dock, the Start menu's pins, view and Recent, the widgets and the weather place, the glass and wallpaper dimming, the screen saver, the auto-lock time, the language, desktop icons and shortcuts are kept with the person's account, so another browser or another address of the same NAS shows them after sign-in. Window sizes and places stay with each browser. A change made in one browser shows in another at its next sign-in or page load."
+          "note": "The wallpaper, the dock, the Start menu's pins, view and Recent, the widgets and the weather place, the glass and wallpaper dimming, the screen saver, the auto-lock time, the language, desktop icons and shortcuts are kept with the person's account, so another browser or another address of the same NAS shows them after sign-in. Each browser tab keeps its own open windows, positions, sizes, snap and minimize states, stacking order, active focus and in-app state across normal and hard refreshes with pre-paint window shells, while new tabs seed from the last active workspace and signing out or switching accounts clears all window shells and session state. Restoring file windows never wakes sleeping drives. A change to account desktop preferences made in one browser shows in another at its next sign-in or page load without overwriting live window positions or open folders."
         },
         {
           "id": "wallpaper_per_person",
