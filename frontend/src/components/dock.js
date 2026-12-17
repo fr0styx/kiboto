@@ -134,15 +134,6 @@ export function initDockSystem() {
   const consoleOverlay = document.getElementById('console-modal-overlay');
   DockManager.render();
 
-  window.addEventListener('kiboto:lang-changed', () => {
-    if (DockManager.windows['console']) {
-      DockManager.windows['console'].title = t('front.title', 'Front Panel');
-    }
-    if (DockManager.windows['management']) {
-      DockManager.windows['management'].title = t('dock.management', 'Settings');
-    }
-    DockManager.render();
-  });
   // the apps the person pinned, from their account, after the dock was drawn
   KibotoEventBus.on('desktop-prefs:applied', (d) => {
     if ((d?.keys || []).includes(DOCK_PINNED_KEY)) DockManager.render();
@@ -287,24 +278,26 @@ export function initDockSystem() {
   updateNotificationBadge();
 }
 
-window.renderNotificationCenter = renderNotificationCenter;
-window.resetCheckedEventsState = resetCheckedEventsState;
-window.markEventChecked = markEventChecked;
-window.isEventChecked = isEventChecked;
-window.saveWindowBounds = saveWindowBounds;
-window.loadSavedWindowBounds = loadSavedWindowBounds;
-window.saveOpenWindowsState = saveOpenWindowsState;
-window.restoreOpenWindowsState = restoreOpenWindowsState;
-window.setWindowRestorationComplete = setWindowRestorationComplete;
-window.applyDockSettings = applyDockSettings;
-window.initDockSettingsControls = initDockSettingsControls;
-window.getDockSettings = getDockSettings;
-window.initParabolicDockMagnification = initParabolicDockMagnification;
-window.getActiveWindowElement = getActiveWindowElement;
-window.restoreWindowSnap = restoreWindowSnap;
-window.getCurrentWorkspace = getCurrentWorkspace;
-window.switchWorkspace = switchWorkspace;
-window.initWorkspaceSwitcher = initWorkspaceSwitcher;
+Object.assign(window, {
+  renderNotificationCenter,
+  resetCheckedEventsState,
+  markEventChecked,
+  isEventChecked,
+  saveWindowBounds,
+  loadSavedWindowBounds,
+  saveOpenWindowsState,
+  restoreOpenWindowsState,
+  setWindowRestorationComplete,
+  applyDockSettings,
+  initDockSettingsControls,
+  getDockSettings,
+  initParabolicDockMagnification,
+  getActiveWindowElement,
+  restoreWindowSnap,
+  getCurrentWorkspace,
+  switchWorkspace,
+  initWorkspaceSwitcher,
+});
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {

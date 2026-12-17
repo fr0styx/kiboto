@@ -7,6 +7,19 @@
 // mark, share, download or move to the bin (select.js). A photo opens in the picture viewer; one on
 // a sleeping drive asks first.
 import { html } from '../../html.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
@@ -909,3 +922,21 @@ export async function openPhotos(
   if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
   return win;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(S.view || LIBRARY),
+    folder: String(S.folder || ''),
+  }),
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    // Restore library/folder navigation state only; never auto-open lightbox on a sleeping disk.
+    if (typeof snap.folder === 'string') S.folder = snap.folder;
+    const nextView = typeof snap.view === 'string' && known(snap.view) ? resolve(snap.view) : LIBRARY;
+    if (document.getElementById(WIN_ID)?.classList?.contains('open') && S.started) {
+      await setView(nextView);
+    } else {
+      S.view = nextView;
+    }
+  },
+});

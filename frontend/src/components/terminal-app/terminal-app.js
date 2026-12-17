@@ -15,6 +15,19 @@ import { watchSideScroll } from '../../side-scroll.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
@@ -917,7 +930,7 @@ async function connectTab(tab) {
   }
 }
 
-export async function openSessionTab(spec) {
+export async function openSessionTab(spec, opts = {}) {
   const maxTabs = Number(_targets?.max_tabs || 8);
   if (_tabs.length >= maxTabs) {
     showToast(t('term.max_tabs', 'Close an open tab before starting another.'), 'warning');
@@ -980,6 +993,14 @@ export async function openSessionTab(spec) {
   _activeId = id;
   _launcherOpen = false;
   setPhoneView('main');
+  if (opts && opts.connect === false) {
+    tab.status = 'closed';
+    tab.view?.writeln?.(
+      `\x1b[90m${t('term.restored_disconnected', 'Disconnected — click Reconnect to resume.')}\x1b[0m`
+    );
+    renderChrome();
+    return tab;
+  }
   renderChrome();
   await connectTab(tab);
   return tab;
@@ -2330,3 +2351,53 @@ export async function openTerminalApp(opts = {}) {
 }
 
 export default { openTerminalApp, closeTerminalApp, openSessionTab };
+
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const tabs = _tabs.slice(0, 8).map((tb) => ({
+      kind: tb.kind === 'container' ? 'container' : 'host',
+      cid: tb.kind === 'container' ? String(tb.containerId || '') : '',
+      name: String(tb.label || '').slice(0, 80),
+      label: String(tb.label || '').slice(0, 80),
+      shell: tb.kind === 'container' ? String(tb.shell || '') : '',
+      user: tb.kind === 'container' ? String(tb.user || '') : '',
+    }));
+    const activeIdx = Math.max(
+      0,
+      _tabs.findIndex((tb) => tb.id === _activeId)
+    );
+    return { v: 1, tabs, activeIdx };
+  },
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.tabs) || !snap.tabs.length) return;
+    showWindow();
+    const created = [];
+    for (const desc of snap.tabs.slice(0, 8)) {
+      if (!desc || typeof desc !== 'object') continue;
+      const isHost = desc.kind !== 'container';
+      if (!isHost && !desc.cid) continue;
+      const tab = await openSessionTab(
+        isHost
+          ? { kind: 'host' }
+          : {
+              kind: 'container',
+              containerId: String(desc.cid),
+              name: String(desc.name || desc.label || desc.cid),
+              shell: String(desc.shell || ''),
+              user: String(desc.user || ''),
+            },
+        { connect: false }
+      );
+      if (tab) {
+        if (desc.label) tab.label = String(desc.label).slice(0, MAX_TAB_LABEL_LEN);
+        created.push(tab);
+      }
+    }
+    if (created.length) {
+      const idx =
+        Number.isInteger(snap.activeIdx) && snap.activeIdx >= 0 && snap.activeIdx < created.length ? snap.activeIdx : 0;
+      _activeId = created[idx].id;
+      renderChrome();
+    }
+  },
+});

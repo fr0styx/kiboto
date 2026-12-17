@@ -27,6 +27,12 @@ from backend.ignored_errors import ignored
 from backend.models.schemas import MkdirRequest
 from backend.services import remote_meta
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, _is_files_admin, check_user_path_access
+from backend.services.standby_paths import (
+    _disk_standby,
+    asleep_by_words,
+    folder_asleep,
+    raise_drive_asleep,
+)
 
 FLASH_CONFIG = "/boot/config"  # Unraid's flash drive keeps its settings here
 
@@ -415,55 +421,6 @@ def whole_folder(real: str) -> dict[str, str] | None:
     return {"path": os.path.join(UNRAID_SHARES, *parts[2:]), "on": parts[1]}
 
 
-def _disk_standby(path: str) -> bool:
-    """Whether the disk known to hold `path` reports standby; False when it can't be told."""
-    from backend.services.rag_standby import UNKNOWN_BACKING_DEV, is_backing_disk_in_standby, resolve_path_backing_dev
-
-    try:
-        dev = resolve_path_backing_dev(path)
-        return bool(dev) and dev != UNKNOWN_BACKING_DEV and bool(is_backing_disk_in_standby(dev))
-    except (OSError, ValueError):
-        return False
-
-
-def asleep_by_words(path: str) -> bool:
-    """Whether a path inside the browsable folders is on a sleeping disk, told from its words alone
-    (Unraid's shares and disks, the pools' records): nothing on any disk is looked at. Resolving
-    the path first (links, does it exist) reads every folder on the way, and on Unraid's shared
-    folders that alone spins the disk up."""
-    raw = str(path or "").strip()
-    if not raw.startswith("/") or "\x00" in raw:
-        return False
-    norm = os.path.normpath(raw)
-    if os.path.basename(norm) == ".RecycleBin":
-        return False  # the bin view skips sleeping bins itself (NREL-16)
-    for root in ALLOWED_BROWSE_ROOTS:
-        top = os.path.normpath(str(root))
-        if norm == top or norm.startswith(top.rstrip("/") + "/"):
-            return _disk_standby(norm)
-    return False
-
-
-def folder_asleep(path: str) -> bool:
-    """Whether listing this folder would wake a sleeping disk: its disk is known and reports
-    standby (Unraid's spin state or the SMART cache; no disk is touched to find out). A folder
-    whose disk can't be told (a remote, a USB stick) isn't held up. The path's words are asked
-    first: a link is resolved, and the folder looked for, only where its disk is awake."""
-    if asleep_by_words(path or ALLOWED_BROWSE_ROOTS[0]):
-        return True
-    try:
-        # only a look: must_exist would create a missing .RecycleBin as a side effect (the
-        # random-order runs of 18 Nov: asking about /mnt/user/.RecycleBin made /mnt/user appear)
-        real = _contained(path or ALLOWED_BROWSE_ROOTS[0], must_exist=False)
-    except HTTPException:
-        return False
-    if os.path.basename(real.rstrip("/")) == ".RecycleBin":
-        return False  # the bin view skips sleeping bins itself (NREL-16)
-    if not os.path.exists(real):
-        return False  # the listing answers "does not exist"; nothing to wake
-    return _disk_standby(real)  # a link may lead to another disk
-
-
 WRITE_SCOPES = ("shares:manage", "shares:user_write", "storage:write", "storage:admin")
 SortBy = Literal["name", "size", "mtime", "kind", "type"]  # "type" is the page's older word for kind
 _DIGITS = re.compile(r"(\d+)")
@@ -552,6 +509,7 @@ async def browse(
     order: Literal["asc", "desc"] = "asc",
     hidden: Literal["0", "1"] | None = None,
     fresh: str = "0",
+    no_wake: bool = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,
@@ -563,7 +521,12 @@ async def browse(
     first), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says
     whether the person may change things in it, and a folder's `size` is null (unknown)."""
     # asked before the access check: it resolves the folder's links, which reads the sleeping disk
-    if await asyncio.to_thread(folder_asleep, path):
+    if no_wake:
+        if await asyncio.to_thread(asleep_by_words, path or ALLOWED_BROWSE_ROOTS[0]):
+            raise_drive_asleep(path)
+        if await asyncio.to_thread(folder_asleep, path):
+            raise_drive_asleep(path)
+    elif await asyncio.to_thread(folder_asleep, path):
         from backend.confirmations import confirm_or_raise
 
         confirm_or_raise(request, principal, "folder.wake", path)

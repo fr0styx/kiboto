@@ -10,6 +10,19 @@
  * this window only draws. Loaded the first time it opens, never with the page.
  */
 import { api } from '../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
@@ -931,3 +944,18 @@ export function _resetJobsAppForTesting() {
   _asking = '';
   _going = null;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(_win?.dataset?.view || 'now'),
+    scope: String(_scope || 'everyone'),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (snap.scope === 'everyone' || snap.scope === 'mine') _scope = snap.scope;
+    if (_win) {
+      if (typeof snap.view === 'string' && snap.view) showJobsView(snap.view, _win);
+      renderJobsApp(_win);
+    }
+  },
+});

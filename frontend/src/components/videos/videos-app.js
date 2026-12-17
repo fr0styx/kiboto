@@ -9,6 +9,19 @@
  * fetched from the internet. Jellyfin is the app for that.
  */
 import { api } from '../../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -401,3 +414,16 @@ export function closeAllVideos() {
   [..._players.keys()].forEach(closePlayer);
   closeHome();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(HOME_ID);
+    const inSettings = Boolean(win?.querySelector?.('[data-vapp-settings]:not([hidden])'));
+    return { v: 1, view: inSettings ? 'settings' : 'home' };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    // Restore library or settings view only; never auto-play video on refresh.
+    if (snap.view === 'settings') _home?.settings?.();
+    else _home?.home?.();
+  },
+});

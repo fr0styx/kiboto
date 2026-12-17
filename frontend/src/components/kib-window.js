@@ -5,6 +5,19 @@
 // markup and code: the window takes them out of Settings' markup the first time it needs them, so
 // every handler the page code bound stays bound.
 import { ensureManagementDom, ensureManagementSection } from '../management-dom.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { api } from '../api.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -356,3 +369,35 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
 export function initKibWindow() {
   /** @type {any} */ (window).openKibWindow = openKibWindow;
 }
+let _kibTrackedConvId = '';
+KibotoEventBus.on?.('kib:chat', (payload) => {
+  _kibTrackedConvId = payload?.id ? String(payload.id) : '';
+});
+
+setStateHooks('kib', {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const activeTab = /** @type {HTMLElement | null} */ (win?.querySelector('[data-kib-tab][aria-selected="true"]'));
+    const pane = win?.classList?.contains('is-settings') ? SETTINGS : activeTab?.dataset?.kibTab || 'mgmt-pane-ai-chat';
+    const findEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
+    const findQ = String(findEl?.value || '')
+      .trim()
+      .slice(0, 120);
+    return { v: 1, pane, convId: _kibTrackedConvId, findQ };
+  },
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.pane === 'string' && snap.pane) {
+      if (snap.pane === SETTINGS) await showKibSettings();
+      else showKibPane(kibPane(snap.pane));
+    }
+    if (typeof snap.findQ === 'string' && snap.findQ) {
+      const findEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
+      if (findEl) findEl.value = snap.findQ.slice(0, 120);
+    }
+    if (typeof snap.convId === 'string' && snap.convId) {
+      _kibTrackedConvId = snap.convId;
+      import('./management/ai.js').then((ai) => ai.selectAiConversation?.(snap.convId)).catch(() => {});
+    }
+  },
+});

@@ -21,6 +21,19 @@ import { hourLabel } from '../../format.js';
 import { loadTexts, t, applyTranslations, SUPPORTED_LANGUAGES } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { ensureManagementDom } from '../../management-dom.js';
 import { APPS, icon, myChoices, saveChoices } from './center.js';
 import { deviceName } from '../push-card.js';
@@ -547,3 +560,18 @@ export async function openNotifSettings(view = '') {
   await showView(win, view);
   return win;
 }
+
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const activeTab = win?.querySelector?.('[data-nset-tab][aria-selected="true"]');
+    const view = activeTab?.getAttribute('data-nset-tab') || 'me';
+    return { v: 1, view, q: String(findWords || '').slice(0, 120) };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.q === 'string') findWords = snap.q;
+    const win = document.getElementById(WIN_ID);
+    if (win) showView(win, typeof snap.view === 'string' ? snap.view : '');
+  },
+});

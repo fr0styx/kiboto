@@ -10,6 +10,19 @@
  * opens, never with the page.
  */
 import { loadTexts, t } from '../../i18n.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
@@ -902,3 +915,25 @@ export function openCalendarApp(opts = {}) {
   if (FILE_LINK.test(link)) ready.then(() => F.openLinked(link.slice(1)));
   return w;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(state.view || 'week'),
+    day: String(state.day || ''),
+    page: String(state.page || 'main'),
+    layer: String(state.layer || ''),
+    q: String(state.q || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.view === 'string' && snap.view) state.view = snap.view;
+    if (typeof snap.day === 'string' && DAY_RE.test(snap.day)) {
+      state.day = snap.day;
+      state.mini = snap.day;
+    }
+    if (typeof snap.page === 'string') state.page = snap.page;
+    if (typeof snap.layer === 'string') state.layer = snap.layer;
+    if (typeof snap.q === 'string') state.q = snap.q.slice(0, 120);
+    if (win()?.classList?.contains('open')) load();
+  },
+});

@@ -5,6 +5,19 @@
 // anyone else the cameras picked for them in this window's Settings (none by default). Alerts of what
 // Frigate sees are Settings › Notifications, and reach only people who may see that camera.
 import { api, signedUrl } from '../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
@@ -334,3 +347,13 @@ export async function openCamerasApp() {
   startLive();
   return win;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const active = win?.querySelector?.('[data-cam-tab][aria-selected="true"]');
+    return { v: 1, tab: String(active?.getAttribute('data-cam-tab') || 'live') };
+  },
+  restoreState: () => {
+    // Cameras restores live overview cleanly without auto-playing unrequested streams
+  },
+});

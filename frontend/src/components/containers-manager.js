@@ -5,6 +5,19 @@
  */
 
 import { api } from '../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { html } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { state } from '../state.js';
@@ -2589,3 +2602,25 @@ export function byStackThenName(a, b) {
   const nb = (b.name || '').toLowerCase();
   return na < nb ? -1 : na > nb ? 1 : 0;
 }
+setStateHooks('containers', {
+  serializeState: () => ({
+    v: 1,
+    filter: String(_cwFilter || 'all'),
+    q: String(_cwSearchQuery || '').slice(0, 120),
+    sortCol: _cwSortCol ? String(_cwSortCol) : null,
+    sortDir: _cwSortDir === 'desc' ? 'desc' : 'asc',
+    chosen: String(_cwChosenKey || '').slice(0, 80),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.filter === 'string' && snap.filter) _cwFilter = snap.filter;
+    if (typeof snap.q === 'string') {
+      _cwSearchQuery = snap.q.slice(0, 120);
+      const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('cw-search-input'));
+      if (inp) inp.value = _cwSearchQuery;
+    }
+    if (typeof snap.sortCol === 'string' || snap.sortCol === null) _cwSortCol = snap.sortCol;
+    if (snap.sortDir === 'asc' || snap.sortDir === 'desc') _cwSortDir = snap.sortDir;
+    if (typeof snap.chosen === 'string') _cwChosenKey = snap.chosen.slice(0, 80);
+  },
+});

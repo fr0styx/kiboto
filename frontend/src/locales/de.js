@@ -19587,4 +19587,9 @@ export default {
   "kiblook.style_soft_vinyl": "Soft-Vinyl",
   "kiblook.style_holo_prism": "Holo-Prisma",
   "kiblook.save_failed": "Kib-Look konnte nicht gespeichert werden: {error}",
+  "docapp.drive_asleep": "Das Laufwerk dieser Datei befindet sich im Ruhezustand, daher wurde sie nicht automatisch geöffnet.",
+  "docapp.wake_reopen": "Aufwecken & erneut öffnen",
+  "ed.drive_asleep": "Das Laufwerk dieser Datei befindet sich im Ruhezustand, daher wurde sie nicht automatisch geöffnet.",
+  "ed.wake_reopen": "Aufwecken & erneut öffnen",
+  "term.restored_disconnected": "Getrennt — klicken Sie auf Erneut verbinden, um fortzufahren.",
 };

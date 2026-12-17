@@ -8,6 +8,19 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { formatBytes, formatDate, formatFixed, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -3547,3 +3560,36 @@ export async function openPapersApp() {
 }
 
 export default { openPapersApp, closePapersApp };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _tab,
+    scope: _scope,
+    viewMode: _viewMode,
+    category: String(_category || ''),
+    year: String(_year || ''),
+    tag: String(_tag || '').slice(0, 80),
+    sender: String(_sender || '').slice(0, 80),
+    duplicatesOnly: Boolean(_duplicatesOnly),
+    sort: _sort,
+    order: _order,
+    q: String(_query || '').slice(0, 120),
+    savedViewId: String(_activeSavedViewId || ''),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.tab === 'string') _tab = /** @type {any} */ (snap.tab);
+    if (typeof snap.scope === 'string') _scope = /** @type {any} */ (snap.scope);
+    if (snap.viewMode === 'list' || snap.viewMode === 'grid') _viewMode = snap.viewMode;
+    if (typeof snap.category === 'string') _category = snap.category;
+    if (typeof snap.year === 'string') _year = snap.year;
+    if (typeof snap.tag === 'string') _tag = snap.tag.slice(0, 80);
+    if (typeof snap.sender === 'string') _sender = snap.sender.slice(0, 80);
+    _duplicatesOnly = Boolean(snap.duplicatesOnly);
+    if (typeof snap.sort === 'string') _sort = /** @type {any} */ (snap.sort);
+    if (snap.order === 'asc' || snap.order === 'desc') _order = snap.order;
+    if (typeof snap.q === 'string') _query = snap.q.slice(0, 120);
+    if (typeof snap.savedViewId === 'string') _activeSavedViewId = snap.savedViewId;
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

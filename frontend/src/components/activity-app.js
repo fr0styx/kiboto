@@ -9,6 +9,19 @@
  * time it opens, never with the page.
  */
 import { loadTexts, t } from '../i18n.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { html } from '../html.js';
 import { setClockPrefs } from '../format.js';
 import { wireTablist } from './tab-a11y.js';
@@ -223,3 +236,29 @@ export function openActivityApp(opts = {}) {
   showView(win, opts?.view || '');
   return win;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const activeTab = win?.querySelector?.('[data-actapp-tab][aria-selected="true"]');
+    const view = activeTab?.getAttribute('data-actapp-tab') || '';
+    const filters = /** @type {any} */ (win)?._actFilters || {};
+    return {
+      v: 1,
+      view: String(view || ''),
+      category: String(filters.category || ''),
+      span: String(filters.span || 'week'),
+    };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    const win = document.getElementById(WIN_ID);
+    if (!win) return;
+    if (snap.category || snap.span) {
+      /** @type {any} */ (win)._actFilters = {
+        category: typeof snap.category === 'string' ? snap.category : '',
+        span: typeof snap.span === 'string' && snap.span ? snap.span : 'week',
+      };
+    }
+    showView(win, typeof snap.view === 'string' ? snap.view : '');
+  },
+});

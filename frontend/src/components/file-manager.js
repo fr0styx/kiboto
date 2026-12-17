@@ -12,6 +12,24 @@ import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { escapeHtml } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
+const unregisterStateHooks = (id) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.unregisterStateHooks) dmObj.unregisterStateHooks(id);
+  else /** @type {any} */ (globalThis).__kbStateHooks?.delete(id);
+};
 import { poolName } from './pool-names.js';
 import { fileKind, kindWord } from './file-kind.js';
 import {
@@ -1433,7 +1451,7 @@ export class FileManagerWindow {
   /**
    * Shows the window (registering it in the dock) and lists `targetPath`.
    * @param {string} [targetPath]
-   * @param {{ minimized?: boolean }} [opts] a window brought back minimised after a reload
+   * @param {{ minimized?: boolean, restoring?: boolean, state?: any }} [opts] a window brought back minimised after a reload
    */
   open(targetPath, opts = {}) {
     if (!this.windowEl || !this.windowEl.isConnected) {
@@ -1453,8 +1471,18 @@ export class FileManagerWindow {
       if (!window.DockManager.windows[this.dockId]) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
       }
+      const winRec = window.DockManager.windows[this.dockId];
+      if (winRec && !winRec._fmDeferredRestoreWired) {
+        winRec._fmDeferredRestoreWired = true;
+        const prevRestore = winRec.onRestore;
+        winRec.onRestore = () => {
+          if (typeof prevRestore === 'function') prevRestore();
+          this._flushDeferredLoad();
+        };
+      }
       window.DockManager.restore(this.dockId);
     }
+    this._registerAppStateHooks();
     bringToFront(this.windowEl);
     this.markUsed();
     this.windowEl.classList.remove('window-minimized');
@@ -1462,13 +1490,26 @@ export class FileManagerWindow {
     this.windowEl.style.removeProperty('display');
     this.windowEl.style.setProperty('display', 'flex', 'important');
     this.placeIfUnplaced();
-    this._opening = this.loadPath(targetPath || this.currentPath); // searchFiles waits for the folder
-    if (this.sidebarTree) {
-      this.sidebarTree.refresh();
-    }
+    const resolvedTarget = targetPath || this.currentPath;
     if (opts.minimized) {
+      this._deferredLoad = {
+        path: resolvedTarget,
+        restoring: Boolean(opts.restoring),
+        scrollTo: Number.isFinite(opts.state?.sc) ? opts.state.sc : null,
+      };
+      this.currentPath = resolvedTarget;
+      if (this.windowEl) this.windowEl.dataset.fmPath = resolvedTarget;
       this.minimize();
       return;
+    }
+    this._deferredLoad = null;
+    const restoreScroll = Number.isFinite(opts.state?.sc) ? opts.state.sc : null;
+    this._opening =
+      opts.restoring || restoreScroll !== null
+        ? this.loadPath(resolvedTarget, false, false, { noWake: Boolean(opts.restoring), scrollTo: restoreScroll })
+        : this.loadPath(resolvedTarget); // searchFiles waits for the folder
+    if (this.sidebarTree) {
+      this.sidebarTree.refresh();
     }
 
     // Unfocus any desktop icon that was clicked
@@ -1521,7 +1562,67 @@ export class FileManagerWindow {
    * events, the event bus, observers, open requests). Every window closes the same way; the first
    * one was only hidden, and its listeners were removed and never added again.
    */
+  _flushDeferredLoad() {
+    const def = this._deferredLoad;
+    if (!def) return;
+    this._deferredLoad = null;
+    this._opening = this.loadPath(def.path || this.currentPath, false, false, {
+      noWake: Boolean(def.restoring),
+      scrollTo: def.scrollTo,
+    });
+    if (this.sidebarTree) this.sidebarTree.refresh();
+  }
+
+  _registerAppStateHooks() {
+    setStateHooks(this.dockId, {
+      serializeState: () => ({
+        v: 1,
+        path: this.currentPath || FM_HOME,
+        tabs: Array.isArray(this.tabSet?.tabs)
+          ? this.tabSet.tabs.slice(0, 12).map((tb) => ({
+              path: tb.left?.currentPath || '',
+              rightPath: tb.right?.currentPath || '',
+            }))
+          : [],
+        activeTab: typeof this.tabSet?.active === 'number' ? this.tabSet.active : 0,
+        split: Boolean(this.splitSide),
+        splitPath: this.splitSide?.currentPath || '',
+        viewMode: this.viewMode || 'list',
+        sort: this.sortKey || 'name',
+        order: this.sortDir || 'asc',
+        inBin: Boolean(this._inBin),
+        binFilter:
+          this.windowEl?.querySelector?.('[data-fm-bin-filter].active')?.getAttribute('data-fm-bin-filter') || '',
+        sc: Math.round(this.viewport?.scrollTop || 0),
+      }),
+      restoreState: (snap, ctx) => {
+        if (!snap || typeof snap !== 'object') return;
+        if (typeof snap.sort === 'string') this.sortKey = snap.sort;
+        if (snap.order === 'asc' || snap.order === 'desc') this.sortDir = snap.order;
+        if (typeof snap.viewMode === 'string') this.viewMode = snap.viewMode;
+        const nextPath = typeof snap.path === 'string' && snap.path ? snap.path : this.currentPath;
+        if (this.windowEl?.classList?.contains('window-minimized')) {
+          this._deferredLoad = {
+            path: nextPath,
+            restoring: Boolean(ctx?.restoring),
+            scrollTo: Number.isFinite(snap.sc) ? snap.sc : null,
+          };
+          return;
+        }
+        if (nextPath && nextPath !== this.currentPath) {
+          this.loadPath(nextPath, false, false, {
+            noWake: Boolean(ctx?.restoring),
+            scrollTo: Number.isFinite(snap.sc) ? snap.sc : null,
+          });
+        } else if (Number.isFinite(snap.sc) && snap.sc > 0 && this.viewport) {
+          this.viewport.scrollTop = snap.sc;
+        }
+      },
+    });
+  }
+
   destroy() {
+    unregisterStateHooks(this.dockId);
     if (this.splitSide) {
       const side = this.splitSide;
       this.splitSide = null;
@@ -2409,7 +2510,7 @@ export class FileManagerWindow {
    * @param {string} path
    * @param {boolean} [isNavigatingHistory] Back or Forward: the history is not extended
    * @param {boolean} [keepSelection] keep what is selected when it is still there
-   * @param {{ background?: boolean, keepView?: boolean, fresh?: boolean, scrollTo?: number }} [opts] `keepView` keeps the
+   * @param {{ background?: boolean, keepView?: boolean, fresh?: boolean, scrollTo?: number, noWake?: boolean }} [opts] `keepView` keeps the
    *   scroll and a search (a refresh); `background` is a refresh nobody asked for: it never asks to
    *   wake a disk and never shows an error, it leaves the list as it was; `fresh` reads the folder
    *   again rather than the server's copy of it (the Refresh button: a change made over the network);
@@ -2450,7 +2551,8 @@ export class FileManagerWindow {
     }
     const sig = this.abortController.signal;
     const scrollBefore = keepView && this.viewport ? (opts.scrollTo ?? this.viewport.scrollTop) : 0;
-    const order = `${listingQuery(this)}${opts.fresh ? '&fresh=1' : ''}`;
+    const noWake = Boolean(opts.noWake);
+    const order = `${listingQuery(this)}${opts.fresh ? '&fresh=1' : ''}${noWake ? '&no_wake=1' : ''}`;
 
     try {
       this._lastLoadTs = Date.now();
@@ -2536,7 +2638,13 @@ export class FileManagerWindow {
 
       if (this.spacer) this.spacer.style.height = this.fileList.length * this.rowPitch() + 'px';
       this.streamRest(res, sig, retain);
-      if (this.viewport) this.viewport.scrollTop = keepView && samePlace ? scrollBefore : 0;
+      if (this.viewport)
+        this.viewport.scrollTop =
+          keepView && samePlace
+            ? scrollBefore
+            : Number.isFinite(opts.scrollTo) && opts.scrollTo > 0
+              ? opts.scrollTo
+              : 0;
       if (this.sidebarTree) {
         this.sidebarTree.updateActive(this.currentPath);
       }
@@ -2548,7 +2656,10 @@ export class FileManagerWindow {
     } catch (err) {
       loaded();
       if (err?.name === 'AbortError' || background) return; // a refresh in the background stays quiet
-      if (err?.error === 'cancelled' && err?.status === 428) {
+      if (
+        (err?.error === 'cancelled' && err?.status === 428) ||
+        (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep))
+      ) {
         this.showAsleep(path, isNavigatingHistory, keepSelection); // not woken: say so, offer to (folder.wake)
         return;
       }
@@ -4676,7 +4787,7 @@ function windowFor(dockId = null) {
  * the dock icon, Ctrl+Alt+N, "Open in a new window" on a folder, and the windows that were open
  * before a reload (`dockId` brings each back under its own number, with its own size and place).
  * @param {string | null} [path]
- * @param {{ dockId?: string, minimized?: boolean, restoring?: boolean }} [opts]
+ * @param {{ dockId?: string, minimized?: boolean, restoring?: boolean, state?: any }} [opts]
  */
 export function openNewFileManagerWindow(path = null, opts = {}) {
   const from = getActiveFmInstance();
@@ -4696,7 +4807,11 @@ export function openNewFileManagerWindow(path = null, opts = {}) {
     inst.windowEl.style.width = '720px';
     inst.windowEl.style.height = '500px';
   }
-  inst.open(targetPath, { minimized: Boolean(opts.minimized) });
+  inst.open(targetPath, {
+    minimized: Boolean(opts.minimized),
+    restoring: Boolean(opts.restoring),
+    state: opts.state || null,
+  });
   afterOpen(inst);
   return inst;
 }

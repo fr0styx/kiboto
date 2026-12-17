@@ -224,8 +224,8 @@ def _create_sync(req: DocCreateRequest, principal: AuthenticatedPrincipal) -> Do
     return DocOpenResponse(status="ok", dirs=dirs, **doc)
 
 
-def _open_sync(path: str, principal: AuthenticatedPrincipal) -> DocOpenResponse:
-    doc = svc.open_document(path, principal)
+def _open_sync(path: str, principal: AuthenticatedPrincipal, *, no_wake: bool = False) -> DocOpenResponse:
+    doc = svc.open_document(path, principal, no_wake=no_wake)
     return DocOpenResponse(status="ok", **doc)
 
 
@@ -358,11 +358,12 @@ async def post_docs_create(
 @router.get("/open", response_model=DocOpenResponse)
 async def get_docs_open(
     path: str = Query(..., min_length=1, max_length=4096),
+    no_wake: bool = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> DocOpenResponse:
     """Opens a native Document, Spreadsheet, or Presentation from a user share."""
     _person_or_403(principal)
-    return await asyncio.to_thread(_open_sync, path, principal)
+    return await asyncio.to_thread(_open_sync, path, principal, no_wake=no_wake)
 
 
 @router.put("/save", dependencies=[WRITE], response_model=DocOpenResponse)

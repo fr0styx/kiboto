@@ -34,6 +34,19 @@
  * may not change it see the same window with the controls off. Loaded the first time it opens.
  */
 import { api, signedUrl } from '../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
@@ -1002,3 +1015,15 @@ export function _resetFrontScreenAppForTesting() {
   _thumbBump = 0;
   _pics.clear();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: String(_win?.dataset?.tab || 'screen'),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (_win && typeof snap.tab === 'string' && snap.tab) {
+      showTab(snap.tab, _win);
+    }
+  },
+});

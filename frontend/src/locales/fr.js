@@ -19587,4 +19587,9 @@ export default {
   "kiblook.style_soft_vinyl": "Vinyle doux",
   "kiblook.style_holo_prism": "Prisme holo",
   "kiblook.save_failed": "Impossible d’enregistrer le style de Kib : {error}",
+  "docapp.drive_asleep": "Le disque de ce fichier est en veille, il n’a donc pas été ouvert automatiquement.",
+  "docapp.wake_reopen": "Réveiller et rouvrir",
+  "ed.drive_asleep": "Le disque de ce fichier est en veille, il n’a donc pas été ouvert automatiquement.",
+  "ed.wake_reopen": "Réveiller et rouvrir",
+  "term.restored_disconnected": "Déconnecté — cliquez sur Reconnecter pour reprendre.",
 };

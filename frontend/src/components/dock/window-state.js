@@ -22,36 +22,37 @@ export function loadSavedWindowBounds() {
   }
 }
 
+const WIN_ALIAS = {
+  fm: 'file-manager-window',
+  'file-manager-window': 'fm',
+  management: 'management-window',
+  'management-window': 'management',
+  console: 'console-window',
+  'console-window': 'console',
+  smart: 'smart-modal-window',
+  'smart-modal-window': 'smart',
+  'container-inspector': 'container-inspector-window',
+  'container-inspector-window': 'container-inspector',
+  'app-deploy': 'app-deploy-modal-window',
+  'app-deploy-modal-window': 'app-deploy',
+};
+
 export function saveWindowBounds(id, bounds) {
   if (!id || isCompact()) return;
   try {
     const all = loadSavedWindowBounds();
     all[id] = { ...(all[id] || {}), ...bounds };
-    if (id === 'fm') all['file-manager-window'] = all[id];
-    if (id === 'file-manager-window') all['fm'] = all[id];
-    if (id === 'management') all['management-window'] = all[id];
-    if (id === 'management-window') all['management'] = all[id];
-    if (id === 'console') all['console-window'] = all[id];
-    if (id === 'console-window') all['console'] = all[id];
-    if (id === 'smart') all['smart-modal-window'] = all[id];
-    if (id === 'smart-modal-window') all['smart'] = all[id];
-    if (id === 'container-inspector') all['container-inspector-window'] = all[id];
-    if (id === 'container-inspector-window') all['container-inspector'] = all[id];
+    const peer = WIN_ALIAS[id];
+    if (peer && id !== 'app-deploy' && id !== 'app-deploy-modal-window') all[peer] = all[id];
     localStorage.setItem(WIN_BOUNDS_KEY, JSON.stringify(all));
   } catch (e) {
-    console.warn('Failed to save window bounds', e);
+    console.warn('window-state:', e);
   }
 }
 
 export function clearMobileInlineBounds(el) {
   if (!el || !el.style) return;
-  el.style.removeProperty('top');
-  el.style.removeProperty('left');
-  el.style.removeProperty('right');
-  el.style.removeProperty('bottom');
-  el.style.removeProperty('width');
-  el.style.removeProperty('height');
-  el.style.removeProperty('margin');
+  for (const k of ['top', 'left', 'right', 'bottom', 'width', 'height', 'margin']) el.style.removeProperty(k);
   if (el.style.transform && el.style.transform !== 'translateX(-50%)') {
     el.style.removeProperty('transform');
   }
@@ -104,22 +105,7 @@ export function applySavedBounds(dragEl, winId) {
   const id = winId || dragEl.id || dragEl.dataset.windowId;
   if (!id) return;
   const all = loadSavedWindowBounds();
-  const saved =
-    all[id] ||
-    (id === 'file-manager-window' ? all['fm'] : id === 'fm' ? all['file-manager-window'] : null) ||
-    (id === 'management-window' ? all['management'] : id === 'management' ? all['management-window'] : null) ||
-    (id === 'console-window' ? all['console'] : id === 'console' ? all['console-window'] : null) ||
-    (id === 'smart-modal-window' ? all['smart'] : id === 'smart' ? all['smart-modal-window'] : null) ||
-    (id === 'container-inspector-window'
-      ? all['container-inspector']
-      : id === 'container-inspector'
-        ? all['container-inspector-window']
-        : null) ||
-    (id === 'app-deploy-modal-window'
-      ? all['app-deploy']
-      : id === 'app-deploy'
-        ? all['app-deploy-modal-window']
-        : null);
+  const saved = all[id] || (WIN_ALIAS[id] ? all[WIN_ALIAS[id]] : null);
   if (!saved || saved.left == null || saved.top == null) return;
 
   const targetW = saved.width || dragEl.offsetWidth || 500;
@@ -160,20 +146,15 @@ export function applySavedBounds(dragEl, winId) {
   }
   if (saved.snapped) {
     dragEl.dataset.snapped = saved.snapped;
-    if (saved.snapped === 'maximize') {
-      dragEl.style.left = '8px';
+    const preset = {
+      maximize: ['8px', 'calc(100vw - 16px)'],
+      left: ['8px', 'calc(50vw - 12px)'],
+      right: ['calc(50vw + 4px)', 'calc(50vw - 12px)'],
+    }[saved.snapped];
+    if (preset) {
+      dragEl.style.left = preset[0];
       dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(100vw - 16px)';
-      dragEl.style.height = 'calc(100vh - 48px - 76px)';
-    } else if (saved.snapped === 'left') {
-      dragEl.style.left = '8px';
-      dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(50vw - 12px)';
-      dragEl.style.height = 'calc(100vh - 48px - 76px)';
-    } else if (saved.snapped === 'right') {
-      dragEl.style.left = 'calc(50vw + 4px)';
-      dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(50vw - 12px)';
+      dragEl.style.width = preset[1];
       dragEl.style.height = 'calc(100vh - 48px - 76px)';
     } else {
       const geom = getSnapGeometry(saved.snapped);
@@ -225,18 +206,21 @@ export function restoredWindowOpened(id) {
 // Windows that show one thing come back with it: the field of the saved entry that carries it
 const DATA_BOUND = { 'container-inspector': 'containerData', 'vm-console': 'vmData', 'vm-rdp': 'vmData' };
 
+function isDirectMode(mode) {
+  return (
+    (mode === 'lcd' ? state.isLcdDirect : state.isVmConsoleDirect) ||
+    (typeof window !== 'undefined' && window.location.search.includes(`mode=${mode}`)) ||
+    Boolean(typeof document !== 'undefined' && document.body?.classList?.contains(`${mode}-direct`))
+  );
+}
+
 export function setWindowRestorationComplete(val = true) {
   isWindowRestorationComplete = !!val;
 }
 
 export function saveOpenWindowsState() {
   if (!isWindowRestorationComplete) return;
-  if (
-    state.isVmConsoleDirect ||
-    (typeof window !== 'undefined' && window.location.search.includes('mode=vm-console')) ||
-    (typeof document !== 'undefined' && document.body && document.body.classList.contains('vm-console-direct'))
-  )
-    return;
+  if (isDirectMode('vm-console')) return;
   if (isCompact()) return;
   try {
     const stateObj = {
@@ -253,27 +237,10 @@ export function saveOpenWindowsState() {
             minimized: !!win.minimized,
             open: true,
           };
+          const appSnap = /** @type {any} */ (DockManager)._appState?.collectAppState?.(id);
+          if (appSnap) stateObj.windows[id].state = appSnap;
           if (id === 'management') {
-            const hubView = document.getElementById('management-hub-view');
-            const detailContainer = document.getElementById('management-detail-container');
-            const isDetailVisible =
-              detailContainer &&
-              detailContainer.style.display !== 'none' &&
-              (!hubView || hubView.style.display === 'none');
-            if (isDetailVisible) {
-              const visibleCard = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
-                (c) => c.style.display === 'block' || (c.style.display !== 'none' && c.style.display !== '')
-              );
-              if (visibleCard) {
-                const activeTab = visibleCard.querySelector('.mgmt-inner-tab.active');
-                stateObj.windows[id].activePane =
-                  activeTab && activeTab.dataset.tabTarget ? activeTab.dataset.tabTarget : visibleCard.id;
-              } else {
-                stateObj.windows[id].activePane = 'hub';
-              }
-            } else {
-              stateObj.windows[id].activePane = 'hub';
-            }
+            stateObj.windows[id].activePane = appSnap?.pane || 'hub';
           } else if (isFmWindowId(id)) {
             // every File Explorer window keeps its own folder
             const path = win.el?.dataset?.fmPath || win.el?.querySelector?.('.fm-path-input')?.value;
@@ -309,7 +276,7 @@ export function saveOpenWindowsState() {
 
     localStorage.setItem(OPEN_WINDOWS_KEY, JSON.stringify(stateObj));
   } catch (e) {
-    console.warn('Failed to save open windows state', e);
+    console.warn('window-state:', e);
   }
 }
 
@@ -321,24 +288,16 @@ function isFmWindowId(id) {
 /** Brings one File Explorer window back with its own folder, number and place; every window
  *  comes back, not only the first. */
 function restoreFmWindow(id, entry) {
-  const opts = { dockId: id, minimized: Boolean(entry.minimized), restoring: true };
+  const opts = { dockId: id, minimized: Boolean(entry.minimized), restoring: true, state: entry.state || null };
   if (typeof window.openNewFileManagerWindow === 'function') {
-    window.openNewFileManagerWindow(entry.activePath || null, opts);
+    window.openNewFileManagerWindow(entry.activePath || entry.state?.path || null, opts);
   } else if (id === 'fm' && KNOWN_APPS['fm']?.launch) {
-    KNOWN_APPS['fm'].launch(entry.activePath);
+    KNOWN_APPS['fm'].launch(entry.activePath || entry.state?.path || null);
   }
 }
 
 export function restoreOpenWindowsState() {
-  if (
-    state.isLcdDirect ||
-    (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||
-    (typeof document !== 'undefined' && document.body && document.body.classList.contains('lcd-direct')) ||
-    state.isVmConsoleDirect ||
-    (typeof window !== 'undefined' && window.location.search.includes('mode=vm-console')) ||
-    (typeof document !== 'undefined' && document.body && document.body.classList.contains('vm-console-direct')) ||
-    isCompact()
-  ) {
+  if (isDirectMode('lcd') || isDirectMode('vm-console') || isCompact()) {
     isWindowRestorationComplete = true;
     return;
   }
@@ -358,6 +317,11 @@ export function restoreOpenWindowsState() {
     windowIds.forEach((id) => {
       const entry = stateObj.windows[id];
       if (!entry || !entry.open) return;
+      if (entry.state && typeof entry.state === 'object') {
+        const dm = /** @type {any} */ (DockManager);
+        if (dm._appState) dm._appState.applyAppState(id, entry.state, { restoring: true });
+        else (dm._pending || (dm._pending = {}))[id] = entry.state;
+      }
 
       if (id === 'notif') {
         const notifPanel = document.getElementById('notif-center-panel');
@@ -402,17 +366,9 @@ export function restoreOpenWindowsState() {
         const activeWin = DockManager.windows[stateObj.activeId];
         if (activeWin && activeWin.el && !activeWin.minimized) {
           const el = activeWin.el;
-          const winEl =
-            el.classList.contains('smart-modal-window') ||
-            el.classList.contains('chassis-front-panel') ||
-            el.classList.contains('os-window') ||
-            el.classList.contains('file-manager-window') ||
-            el.classList.contains('mgmt-app-window') ||
-            el.classList.contains('container-inspector-window')
-              ? el
-              : el.querySelector(
-                  '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window'
-                ) || el;
+          const sel =
+            '.smart-modal-window,.chassis-front-panel,.os-window,.file-manager-window,.mgmt-app-window,.container-inspector-window';
+          const winEl = el.matches?.(sel) ? el : el.querySelector(sel) || el;
           bringToFront(winEl);
           DockManager.activeId = stateObj.activeId;
           DockManager.render();
@@ -420,7 +376,7 @@ export function restoreOpenWindowsState() {
       }, 120);
     }
   } catch (e) {
-    console.warn('Failed to restore open windows', e);
+    console.warn('window-state:', e);
   } finally {
     isWindowRestorationComplete = true;
     setTimeout(() => {
@@ -440,12 +396,21 @@ function storedWindows() {
 
 // SET-12: signing out closes every window; a session that ran out leaves them open behind the
 // sign-in page, so the next person's sign-in closes what is not theirs
-KibotoEventBus.on?.('auth:logout', () => {
+function clearSessionWindows() {
   dropPendingRestores();
   forgetWindows(DockManager, OPEN_WINDOWS_KEY);
-});
+  const dm = /** @type {any} */ (DockManager);
+  dm._pending = null;
+  if (dm._appState) dm._appState.clearUserDraftsAndRecents();
+  else {
+    for (const st of [sessionStorage, localStorage])
+      for (const k of Object.keys(st))
+        if (/^kiboto:(docs|editor):draft:|^kiboto_editor_recent_v1:/.test(k)) st.removeItem(k);
+  }
+}
+
+KibotoEventBus.on?.('auth:logout', clearSessionWindows);
 KibotoEventBus.on?.('session:user', (user) => {
   if (!user || isMine(storedWindows())) return;
-  dropPendingRestores();
-  forgetWindows(DockManager, OPEN_WINDOWS_KEY);
+  clearSessionWindows();
 });

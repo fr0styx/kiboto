@@ -8,6 +8,19 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { watchSideScroll } from '../../side-scroll.js';
@@ -2801,3 +2814,26 @@ export async function openContactsApp() {
 }
 
 export default { openContactsApp, closeContactsApp, resizePhotoToDataUrl };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    bookFilter: _bookFilter,
+    groupFilter: String(_groupFilter || '').slice(0, 80),
+    favoritesOnly: Boolean(_favoritesOnly),
+    sortBy: _sortBy,
+    q: String(_search || '').slice(0, 120),
+    mode: _mode,
+    selectedKey: String(_selectedKey || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.bookFilter === 'string') _bookFilter = /** @type {any} */ (snap.bookFilter);
+    if (typeof snap.groupFilter === 'string') _groupFilter = snap.groupFilter.slice(0, 80);
+    _favoritesOnly = Boolean(snap.favoritesOnly);
+    if (typeof snap.sortBy === 'string') _sortBy = /** @type {any} */ (snap.sortBy);
+    if (typeof snap.q === 'string') _search = snap.q.slice(0, 120);
+    if (typeof snap.mode === 'string') _mode = /** @type {any} */ (snap.mode);
+    if (typeof snap.selectedKey === 'string') _selectedKey = snap.selectedKey.slice(0, 120);
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

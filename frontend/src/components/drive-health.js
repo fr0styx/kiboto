@@ -1,4 +1,17 @@
 import '../styles/drive-health-lazy.css';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 /**
  * Drive Health: every drive with one verdict, the reason in words and what to do, its
  * self-tests and, for whoever wants them, all the readings. It replaces the S.M.A.R.T. window:
@@ -1443,3 +1456,30 @@ export const _test = {
     clearInterval(_testTimer);
   },
 };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(_view || 'home'),
+    dev: _selected ? String(_selected) : '',
+  }),
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    const view = typeof snap.view === 'string' ? snap.view : 'home';
+    const dev = typeof snap.dev === 'string' ? snap.dev : '';
+    if (!_win) return;
+    if (view === 'drive' && dev) {
+      _selected = dev.replace(/^\/dev\//, '');
+      _view = 'drive';
+      await loadDrives(false);
+      await loadDetail(_selected, false);
+    } else if (view === 'settings') {
+      _view = 'settings';
+      await loadDrives(false);
+      await showSettings();
+    } else {
+      _view = 'home';
+      await loadDrives(false);
+      await showHome();
+    }
+  },
+});

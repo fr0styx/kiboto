@@ -7,6 +7,19 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -3884,3 +3897,32 @@ export async function openNotesApp() {
 }
 
 export default { openNotesApp, closeNotesApp };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    navMode: _navMode,
+    notebookId: String(_activeNotebookId || ''),
+    tag: String(_activeTag || '').slice(0, 80),
+    q: String(_search || '').slice(0, 120),
+    listFilter: _listFilter,
+    listSort: _listSort,
+    selectedId: String(_selectedId || ''),
+    viewMode: _viewMode,
+    outlineOpen: Boolean(_outlineOpen),
+    focusMode: Boolean(_focusMode),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.navMode === 'string') _navMode = /** @type {any} */ (snap.navMode);
+    if (typeof snap.notebookId === 'string') _activeNotebookId = snap.notebookId;
+    if (typeof snap.tag === 'string') _activeTag = snap.tag.slice(0, 80);
+    if (typeof snap.q === 'string') _search = snap.q.slice(0, 120);
+    if (typeof snap.listFilter === 'string') _listFilter = /** @type {any} */ (snap.listFilter);
+    if (typeof snap.listSort === 'string') _listSort = /** @type {any} */ (snap.listSort);
+    if (typeof snap.selectedId === 'string') _selectedId = snap.selectedId;
+    if (snap.viewMode === 'edit' || snap.viewMode === 'split' || snap.viewMode === 'preview') _viewMode = snap.viewMode;
+    _outlineOpen = Boolean(snap.outlineOpen);
+    _focusMode = Boolean(snap.focusMode);
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

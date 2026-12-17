@@ -6,6 +6,19 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -3276,3 +3289,16 @@ export async function openSyncApp(opts = null) {
 }
 
 export default { openSyncApp, closeSyncApp };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _activeTab,
+    historyPairFilter: String(_historyPairFilter || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.tab === 'string' && snap.tab) _activeTab = /** @type {any} */ (snap.tab);
+    if (typeof snap.historyPairFilter === 'string') _historyPairFilter = snap.historyPairFilter.slice(0, 120);
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

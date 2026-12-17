@@ -19,24 +19,26 @@ function registered(id, own) {
   return { id, icon: entry.icon, getTitle: entry.title, ...own };
 }
 
-/** File Explorer's window, at a folder or as it was. */
-function openFm(path = null) {
-  if (typeof window.openFileManager === 'function') {
-    window.openFileManager(path);
-  } else {
-    const fmWin = document.getElementById('file-manager-window');
-    if (fmWin) {
-      if (window.DockManager && !window.DockManager.windows['fm']) {
-        window.DockManager.register('fm', fmWin, '#i-storage', appById('fm').title(), false);
-      }
-      if (window.DockManager) window.DockManager.restore('fm');
-      KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined });
-    } else {
-      document.getElementById('fm-desktop-icon')?.click();
+function openFallbackWin(id, winId, icon, deskId, extra = undefined) {
+  const win = document.getElementById(winId);
+  if (win) {
+    if (window.DockManager && !window.DockManager.windows[id]) {
+      window.DockManager.register(id, win, icon, appById(id).title(), false);
     }
+    window.DockManager?.restore(id);
+    KibotoEventBus.emit('window:open', extra ? { id: winId, ...extra } : { id: winId });
+  } else {
+    document.getElementById(deskId)?.click();
   }
 }
 
+/** File Explorer's window, at a folder or as it was. */
+function openFm(path = null) {
+  if (typeof window.openFileManager === 'function') window.openFileManager(path);
+  else openFallbackWin('fm', 'file-manager-window', '#i-storage', 'fm-desktop-icon', { path: path || undefined });
+}
+
+const onOpenErr = (id) => (err) => console.error(`Could not open ${id}:`, err);
 const _appChunkCache = {};
 const lazyApp = (id, load, open) =>
   registered(id, {
@@ -44,7 +46,7 @@ const lazyApp = (id, load, open) =>
     launch: (opts = undefined) =>
       load()
         .then((m) => open(m, opts))
-        .catch((err) => console.error(`Could not open ${id}:`, err)),
+        .catch(onOpenErr(id)),
   });
 
 /** Read-only chunk prefetch for lazy KNOWN_APPS entries; never opens or calls APIs. */
@@ -97,45 +99,20 @@ export const KNOWN_APPS = {
       if (!data || !data.cid) return Promise.resolve();
       return import('../container-modal.js')
         .then((m) => m.openContainerInspector(data.cid, data.cname))
-        .catch((err) => console.error('Could not open the container inspector:', err));
+        .catch(onOpenErr('the container inspector'));
     },
   },
   containers: registered('containers', {
     launch: () => {
-      if (typeof window.openContainersManager === 'function') {
-        window.openContainersManager();
-      } else if (typeof window.openContainersWindow === 'function') {
-        window.openContainersWindow();
-      } else {
-        const cWin = document.getElementById('containers-manager-window');
-        if (cWin) {
-          if (window.DockManager && !window.DockManager.windows['containers']) {
-            window.DockManager.register('containers', cWin, '#i-chip', appById('containers').title(), false);
-          }
-          if (window.DockManager) window.DockManager.restore('containers');
-          KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
-        } else {
-          document.getElementById('containers-desktop-icon')?.click();
-        }
-      }
+      if (typeof window.openContainersManager === 'function') window.openContainersManager();
+      else if (typeof window.openContainersWindow === 'function') window.openContainersWindow();
+      else openFallbackWin('containers', 'containers-manager-window', '#i-chip', 'containers-desktop-icon');
     },
   }),
   vm: registered('vm', {
     launch: () => {
-      if (typeof window.openVmManager === 'function') {
-        window.openVmManager();
-      } else {
-        const vmWin = document.getElementById('vm-manager-window');
-        if (vmWin) {
-          if (window.DockManager && !window.DockManager.windows['vm']) {
-            window.DockManager.register('vm', vmWin, '#i-vm', appById('vm').title(), false);
-          }
-          if (window.DockManager) window.DockManager.restore('vm');
-          KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
-        } else {
-          document.getElementById('vm-desktop-icon')?.click();
-        }
-      }
+      if (typeof window.openVmManager === 'function') window.openVmManager();
+      else openFallbackWin('vm', 'vm-manager-window', '#i-vm', 'vm-desktop-icon');
     },
   }),
   // A virtual machine's screen and its remote desktop: each shows one machine, so a reload reopens it
@@ -153,7 +130,7 @@ export const KNOWN_APPS = {
           m.initVmManager();
           m.openVmConsole(data.vmId, data.vmName || data.vmId, 'gui');
         })
-        .catch((err) => console.error('Could not open the console:', err));
+        .catch(onOpenErr('the console'));
     },
   },
   'vm-rdp': {
@@ -166,7 +143,7 @@ export const KNOWN_APPS = {
       if (!data || !data.vmId) return Promise.resolve();
       return import('../vm/remote-desktop.js')
         .then((m) => m.openRemoteDesktop({ id: data.vmId, name: data.vmName || data.vmId }))
-        .catch((err) => console.error('Could not open the remote desktop:', err));
+        .catch(onOpenErr('the remote desktop'));
     },
   },
   // Disc images of Virtual Machines: once a window of its own, now a page of the VM window (a window
@@ -182,7 +159,7 @@ export const KNOWN_APPS = {
           m.initVmManager();
           return m.openIsoManagerModal('catalog');
         })
-        .catch((err) => console.error('Could not open Disc images:', err)),
+        .catch(onOpenErr('Disc images')),
   },
   'app-deploy': {
     id: 'app-deploy',
@@ -207,6 +184,15 @@ export const KNOWN_APPS = {
       }
     },
   }),
+  'notif-settings': {
+    id: 'notif-settings',
+    icon: '#i-bell',
+    getTitle: () => t('dock.notifications', 'Notifications'),
+    fromClosed: false,
+    load: () => import('../notif-center/settings.js'),
+    launch: (view = '') =>
+      KNOWN_APPS['notif-settings'].load().then((m) => m.openNotifSettings(typeof view === 'string' ? view : '')),
+  },
   'cloud-remote': {
     id: 'cloud-remote',
     icon: '#i-cloud',
@@ -241,7 +227,7 @@ export const KNOWN_APPS = {
   videos: lazyApp(
     'videos',
     () => import('../videos/videos-app.js'),
-    (m) => m.openVideosApp()
+    (m, opts) => m.openVideosApp(opts || {})
   ),
   terminal: lazyApp(
     'terminal',
@@ -326,32 +312,23 @@ export const KNOWN_APPS = {
 export const APP_VIEW_OPENERS = {
   // the Notification Center's own Settings (notifcv-a): the sliders in the bell's panel
   notif: {
-    settings: () =>
-      import('../notif-center/settings.js')
-        .then((m) => m.openNotifSettings())
-        .catch((err) => console.error('Could not open the notification settings:', err)),
+    settings: () => KNOWN_APPS['notif-settings'].launch(''),
   },
   fm: {
     // the links the person made: Files at its page Shared by me (filescv-d), as its side panel opens it
     'shared-links': () => {
       openFm();
-      return import('../shared-links.js')
-        .then((m) => m.openSharedLinks())
-        .catch((err) => console.error('Could not open the shared links:', err));
+      return import('../shared-links.js').then((m) => m.openSharedLinks()).catch(onOpenErr('the shared links'));
     },
     // Free up space (D3): File Explorer, with its duplicate files over it, as its side panel opens them
     'free-space': () => {
       openFm();
-      return import('../fm-free-space.js')
-        .then((m) => m.openFreeSpace())
-        .catch((err) => console.error('Could not open Free up space:', err));
+      return import('../fm-free-space.js').then((m) => m.openFreeSpace()).catch(onOpenErr('Free up space'));
     },
     // Files' own Settings (filesui-c): Files, with its Settings over it, as the toolbar's gear opens them
     settings: () => {
       openFm();
-      return import('../file-manager.js')
-        .then((m) => m.openFilesSettings())
-        .catch((err) => console.error('Could not open Files settings:', err));
+      return import('../file-manager.js').then((m) => m.openFilesSettings()).catch(onOpenErr('Files settings'));
     },
     // the Recycle Bin (filesui-b): Files at the bin, as its sidebar place opens it
     bin: () => /** @type {any} */ (window).openRecycleBin?.(),
@@ -359,7 +336,7 @@ export const APP_VIEW_OPENERS = {
     versions: () =>
       import('../snapshot-browser.js')
         .then((m) => m.openOwnVersionsInFiles(openFm))
-        .catch((err) => console.error('Could not open the earlier versions:', err)),
+        .catch(onOpenErr('the earlier versions')),
   },
   jobs: {
     // the copies, moves and uploads: the ⇅ panel on the person's own running work, as File Explorer's button opens it
@@ -367,36 +344,18 @@ export const APP_VIEW_OPENERS = {
   },
   // the apps' own Settings, from Settings' search and Start's (settings-extra.js APP_SETTINGS)
   containers: { settings: () => /** @type {any} */ (window).openContainersManager?.({ view: 'settings' }) },
-  photos: {
-    settings: () =>
-      KNOWN_APPS.photos
-        .load()
-        .then((m) => m.openPhotos({ settings: 'me' }))
-        .catch((err) => console.error('Could not open Photo settings:', err)),
-  },
-  videos: {
-    settings: () =>
-      KNOWN_APPS.videos
-        .load()
-        .then((m) => m.openVideosApp({ settings: true }))
-        .catch((err) => console.error('Could not open Video settings:', err)),
-  },
+  photos: { settings: () => KNOWN_APPS.photos.launch({ settings: 'me' }) },
+  videos: { settings: () => KNOWN_APPS.videos.launch({ settings: true }) },
   'drive-health': { settings: () => KibotoEventBus.emit('modal:smart:open', { view: 'settings' }) },
   // their settings left Settings for the apps (setui-b): the gear in each window
   vm: {
     settings: () =>
       import('../vm-manager.js')
         .then((m) => m.openVmManagerSettings())
-        .catch((err) => console.error('Could not open the Virtual Machines settings:', err)),
+        .catch(onOpenErr('the Virtual Machines settings')),
   },
   kib: { settings: () => /** @type {any} */ (window).openKibWindow?.('settings') },
-  activity: {
-    settings: () =>
-      KNOWN_APPS.activity
-        .load()
-        .then((m) => m.openActivityApp({ view: 'settings' }))
-        .catch((err) => console.error('Could not open Activity settings:', err)),
-  },
+  activity: { settings: () => KNOWN_APPS.activity.launch({ view: 'settings' }) },
 };
 
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
@@ -430,7 +389,7 @@ function openAt(id, view, was = '') {
     const where = appById(id)?.title() || id;
     return import('../start/start-model.js')
       .then((m) => showToast(m.movedClosedText(name, where), 'info'))
-      .catch((err) => console.error('Could not say why it did not open:', err));
+      .catch(onOpenErr(id));
   }
   const atView = /** @type {Record<string, Record<string, () => any>>} */ (APP_VIEW_OPENERS)[id]?.[view];
   if (atView) return atView();

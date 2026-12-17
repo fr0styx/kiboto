@@ -8,6 +8,19 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+const setStateHooks = (id, hooks) => {
+  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
+  const g = /** @type {any} */ (globalThis);
+  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
+  const snap = dmObj?._pending?.[id];
+  if (snap && hooks?.restoreState) {
+    delete dmObj._pending[id];
+    try {
+      hooks.restoreState(snap, { restoring: true });
+    } catch {}
+  }
+};
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatFixed, formatNumber, formatTime } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -3044,3 +3057,29 @@ export async function openMonitorApp(opts = null) {
   else if (_tab === 'storage' && !loadedSummary) await loadStorageIo();
   else if (_tab === 'connections') await loadConnections();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _tab,
+    range: _range,
+    procSort: _procSort,
+    procFilter: String(_procFilter || '').slice(0, 120),
+    appSort: _appSort,
+    appsRunningOnly: Boolean(_appsRunningOnly),
+    paused: Boolean(_paused),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.range === 'string' && snap.range) _range = /** @type {any} */ (snap.range);
+    if (typeof snap.procSort === 'string' && snap.procSort) _procSort = /** @type {any} */ (snap.procSort);
+    if (typeof snap.procFilter === 'string') _procFilter = snap.procFilter.slice(0, 120);
+    if (typeof snap.appSort === 'string' && snap.appSort) _appSort = /** @type {any} */ (snap.appSort);
+    _appsRunningOnly = Boolean(snap.appsRunningOnly);
+    _paused = Boolean(snap.paused);
+    if (typeof snap.tab === 'string' && snap.tab && document.getElementById(WIN_ID)?.classList?.contains('open')) {
+      switchTab(/** @type {any} */ (snap.tab));
+    } else if (typeof snap.tab === 'string' && snap.tab) {
+      _tab = /** @type {any} */ (snap.tab);
+    }
+  },
+});
