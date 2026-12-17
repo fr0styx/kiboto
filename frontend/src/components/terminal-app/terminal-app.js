@@ -1,7 +1,10 @@
 /**
- * Built-in multi-tab admin Terminal app (Wave 1, canvas revamp).
+ * Built-in multi-tab admin Terminal app (Wave 1 + Terminal Upgrades).
  * Supports host PTY shells (Kiboto OS + opt-in Companion, gated by admin password elevation)
- * and Docker container shells (both editions), with grouped read-only quick diagnostic checks.
+ * and Docker container shells (allowlisted shell + optional user), scrollback search,
+ * per-user saved command snippets (Insert vs Run), multi-line paste confirmation guard,
+ * transcript (.log) export, smart selection copy & copy-on-select, persisted preferences,
+ * touch special-key bar, background tab activity/bell indicators, and inline tab rename.
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { ApiError, api } from '../../api.js';
@@ -13,7 +16,7 @@ import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
-import { createTerminalView } from '../terminal-view.js';
+import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
 
 await loadTexts('terminal');
@@ -26,6 +29,26 @@ export const ICON = '#i-terminal';
 const MIN_FONT = 10;
 const MAX_FONT = 20;
 const IDLE_PRESETS = [300, 900, 1800, 3600];
+const ALLOWED_SHELLS = ['/bin/sh', '/bin/bash', '/bin/ash', '/bin/zsh'];
+const CONTAINER_USER_RE = /^(?=.{1,64}$)[a-zA-Z0-9_.][a-zA-Z0-9_.-]*(?::[a-zA-Z0-9_.][a-zA-Z0-9_.-]*)?$/;
+const PREFS_KEY = 'kb_terminal_prefs_v1';
+const VALID_CURSORS = new Set(['block', 'bar', 'underline']);
+const VALID_THEMES = new Set(['dark-console', 'match-app']);
+const VALID_TOUCH_MODES = new Set(['auto', 'on', 'off']);
+const VALID_SCOPES = new Set(['both', 'host', 'container']);
+const MAX_TAB_LABEL_LEN = 32;
+const COPY_SELECT_DEBOUNCE_MS = 160;
+const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const REVOKE_URL_DELAY_MS = 1000;
+
+const DEFAULT_PREFS = {
+  fontSize: 13,
+  cursorStyle: 'block',
+  themeMode: 'dark-console',
+  copyOnSelect: false,
+  confirmMultiLinePaste: true,
+  touchBar: 'auto',
+};
 
 const QUICK_CHECK_LABEL_KEYS = {
   uptime: () => t('term.qc_uptime', 'Uptime & load'),
@@ -67,6 +90,42 @@ const QUICK_GROUPS = [
   { id: 'docker', label: () => t('term.qc_group_docker', 'Docker') },
 ];
 
+const TOUCH_KEYS = [
+  { id: 'esc', label: () => t('term.key_esc', 'Esc'), title: () => t('term.key_esc', 'Esc'), seq: '\x1b' },
+  { id: 'tab', label: () => t('term.key_tab', 'Tab'), title: () => t('term.key_tab', 'Tab'), seq: '\t' },
+  {
+    id: 'ctrl',
+    label: () => t('term.key_ctrl', 'Ctrl'),
+    title: () => t('term.key_ctrl_tip', 'Sticky Ctrl modifier'),
+    stickyCtrl: true,
+  },
+  {
+    id: 'ctrl-c',
+    label: () => t('term.key_ctrl_c', 'Ctrl+C'),
+    title: () => t('term.key_ctrl_c', 'Ctrl+C'),
+    seq: '\x03',
+  },
+  {
+    id: 'ctrl-d',
+    label: () => t('term.key_ctrl_d', 'Ctrl+D'),
+    title: () => t('term.key_ctrl_d', 'Ctrl+D'),
+    seq: '\x04',
+  },
+  {
+    id: 'ctrl-l',
+    label: () => t('term.key_ctrl_l', 'Ctrl+L'),
+    title: () => t('term.key_ctrl_l', 'Ctrl+L'),
+    seq: '\x0c',
+  },
+  { id: 'up', label: () => '↑', title: () => t('term.key_up', 'Arrow up'), seq: '\x1b[A' },
+  { id: 'down', label: () => '↓', title: () => t('term.key_down', 'Arrow down'), seq: '\x1b[B' },
+  { id: 'left', label: () => '←', title: () => t('term.key_left', 'Arrow left'), seq: '\x1b[D' },
+  { id: 'right', label: () => '→', title: () => t('term.key_right', 'Arrow right'), seq: '\x1b[C' },
+  { id: 'pipe', label: () => '|', title: () => t('term.key_pipe', 'Pipe'), seq: '|' },
+  { id: 'slash', label: () => '/', title: () => t('term.key_slash', 'Slash'), seq: '/' },
+  { id: 'tilde', label: () => '~', title: () => t('term.key_tilde', 'Tilde'), seq: '~' },
+];
+
 /**
  * @typedef {{
  *   id: string,
@@ -74,9 +133,12 @@ const QUICK_GROUPS = [
  *   label: string,
  *   containerId: string,
  *   shell: string,
+ *   user: string,
  *   status: 'connecting' | 'open' | 'closed',
  *   hasConnectedBefore: boolean,
  *   needsAuth: boolean,
+ *   hasActivity: boolean,
+ *   hasBell: boolean,
  *   cols: number,
  *   rows: number,
  *   connectSeq: number,
@@ -86,18 +148,103 @@ const QUICK_GROUPS = [
  * }} TermTab
  */
 
+/**
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   cmd: string,
+ *   scope: string,
+ * }} TermSnippet
+ */
+
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('term.title', 'Terminal');
+
+function loadPrefs() {
+  const out = { ...DEFAULT_PREFS };
+  try {
+    const rawStr = globalThis.localStorage?.getItem(PREFS_KEY);
+    if (!rawStr) return out;
+    const parsed = JSON.parse(rawStr);
+    if (!parsed || typeof parsed !== 'object') return out;
+    const fs = Number(parsed.fontSize);
+    if (Number.isFinite(fs)) out.fontSize = Math.max(MIN_FONT, Math.min(MAX_FONT, Math.round(fs)));
+    if (VALID_CURSORS.has(parsed.cursorStyle)) out.cursorStyle = parsed.cursorStyle;
+    if (VALID_THEMES.has(parsed.themeMode)) out.themeMode = parsed.themeMode;
+    if (typeof parsed.copyOnSelect === 'boolean') out.copyOnSelect = parsed.copyOnSelect;
+    if (typeof parsed.confirmMultiLinePaste === 'boolean') out.confirmMultiLinePaste = parsed.confirmMultiLinePaste;
+    if (VALID_TOUCH_MODES.has(parsed.touchBar)) out.touchBar = parsed.touchBar;
+  } catch {
+    // ignore invalid or unavailable localStorage
+  }
+  return out;
+}
+
+function savePrefs(prefs) {
+  try {
+    globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage quota or privacy errors
+  }
+}
+
+function normalizeNewlines(text) {
+  return String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+}
+
+function isMultiLineText(text) {
+  const norm = normalizeNewlines(text);
+  return norm.replace(/\n+$/, '').includes('\n');
+}
+
+function multiLineCount(text) {
+  const trimmed = normalizeNewlines(text).replace(/\n+$/, '');
+  return trimmed ? trimmed.split('\n').length : 0;
+}
+
+function toSingleLine(text) {
+  return normalizeNewlines(text)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+function toCtrlChar(ch) {
+  if (!ch || ch.length !== 1) return null;
+  const code = ch.toUpperCase().charCodeAt(0);
+  if (code >= 64 && code <= 95) return String.fromCharCode(code - 64);
+  return null;
+}
+
+function chunkHasBell(data) {
+  let text;
+  if (typeof data === 'string') {
+    text = data;
+  } else if (data instanceof ArrayBuffer) {
+    text = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(data));
+  } else if (data instanceof Uint8Array) {
+    text = new TextDecoder('utf-8', { fatal: false }).decode(data);
+  } else {
+    return false;
+  }
+  if (!text.includes('\x07')) return false;
+  return text.replace(OSC_RE, '').includes('\x07');
+}
 
 /** @type {TermTab[]} */
 let _tabs = [];
 let _activeId = '';
 let _nextSeq = 1;
-let _fontSize = 13;
+let _prefs = loadPrefs();
 let _shellChoice = '/bin/sh';
+let _userChoice = '';
 let _launcherOpen = false;
 let _settingsOpen = false;
 let _quickOpen = false;
+let _drawerTab = 'quick'; // 'quick' | 'snippets'
 let _phoneView = 'main';
 let _hostNeedsAuth = false;
 let _errorMsg = '';
@@ -108,9 +255,217 @@ let _lastEmptyKey = '';
 let _lastSidebarKey = '';
 /** @type {(() => void) | null} */
 let _stopTabScroll = null;
+/** @type {(() => void) | null} */
+let _stopTouchScroll = null;
+/** @type {MutationObserver | null} */
+let _themeObserver = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _copySelectTimer = null;
+let _lastCopiedSelection = '';
+/** @type {Map<ReturnType<typeof setTimeout>, string>} */
+const _revokeTimers = new Map();
+/** @type {CanvasRenderingContext2D | null} */
+let _colorCanvasCtx = null;
+
+// Search state
+let _searchOpen = false;
+let _searchQuery = '';
+let _searchCaseSensitive = false;
+/** @type {Array<{ line: number, col: number, length: number }>} */
+let _searchMatches = [];
+let _searchIndex = -1;
+
+// Snippets state
+/** @type {TermSnippet[]} */
+let _snippets = [];
+let _snippetsLoaded = false;
+let _snippetScopeFilter = 'all';
+let _snippetFormOpen = false;
+let _snippetEditingId = '';
+let _snippetDraftTitle = '';
+let _snippetDraftCmd = '';
+let _snippetDraftScope = 'both';
+let _snippetFormError = '';
+
+// Paste guard state
+/** @type {{ tabId: string, text: string, appendReturn: boolean } | null} */
+let _pendingPaste = null;
+
+// Sticky Ctrl modifier state
+let _stickyCtrl = false;
+
+// Tab inline rename state
+let _renamingTabId = '';
 
 function activeTab() {
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
+}
+
+function getColorCanvasCtx() {
+  if (_colorCanvasCtx) return _colorCanvasCtx;
+  if (typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    _colorCanvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+  } catch {
+    _colorCanvasCtx = null;
+  }
+  return _colorCanvasCtx;
+}
+
+function toHexByte(n) {
+  return Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, '0');
+}
+
+function resolveOpaqueHex(rawColor, baseColor = '') {
+  const val = String(rawColor || '').trim();
+  if (!val) return '';
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(val)) return val;
+  const ctx = getColorCanvasCtx();
+  if (!ctx) return '';
+  if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && !CSS.supports('color', val)) {
+    return '';
+  }
+  ctx.clearRect(0, 0, 1, 1);
+  if (baseColor) {
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, 1, 1);
+  }
+  ctx.fillStyle = val;
+  ctx.fillRect(0, 0, 1, 1);
+  const data = ctx.getImageData(0, 0, 1, 1).data;
+  if (data[3] === 0 && !baseColor) return '';
+  return `#${toHexByte(data[0])}${toHexByte(data[1])}${toHexByte(data[2])}`;
+}
+
+function buildTerminalTheme() {
+  if (_prefs.themeMode !== 'match-app') return {};
+  const rootStyle = getComputedStyle(document.documentElement);
+  const bodyStyle = document.body ? getComputedStyle(document.body) : rootStyle;
+  const isLight = Boolean(document.body?.classList?.contains('theme-light'));
+  const tok = (name) => bodyStyle.getPropertyValue(name).trim() || rootStyle.getPropertyValue(name).trim();
+
+  const baseRaw = isLight
+    ? tok('--role-n0') || tok('--kb-surface')
+    : tok('--bg') || tok('--c-bg') || tok('--card') || tok('--kb-glass-tint');
+  const baseHex = resolveOpaqueHex(baseRaw);
+  const bgRaw = isLight ? tok('--role-n0') || tok('--kb-surface') : tok('--kb-surface') || baseRaw;
+  const bg = resolveOpaqueHex(bgRaw, baseHex) || baseHex;
+  const pick = (...names) => {
+    for (const n of names) {
+      const hex = resolveOpaqueHex(tok(n), bg);
+      if (hex) return hex;
+    }
+    return '';
+  };
+
+  const fg = pick('--kb-text-strong', '--kb-text', '--fg', '--c-text');
+  const soft = pick('--kb-text-soft', '--kb-text', '--kb-text-strong');
+  const muted = pick('--kb-text-muted', '--c-muted');
+  const accent = pick('--kb-text-accent', '--role-primary-strong', '--brand');
+  const accentStrong = pick('--role-primary-strong', '--kb-text-accent', '--c-info-text', '--brand');
+  const ok = pick('--kb-text-ok', '--c-success');
+  const warn = pick('--kb-text-warn', '--c-accent');
+  const crit = pick('--kb-text-crit');
+  const ai = pick('--kb-text-ai', '--kb-text-accent', '--brand');
+  const selBg = isLight
+    ? pick('--role-primary-selected', '--role-primary-soft', '--role-n3')
+    : pick('--accent-glow', '--c-neutral-soft', '--card-hi');
+
+  /** @type {Record<string, string>} */
+  const theme = {};
+  if (bg) {
+    theme.background = bg;
+    theme.cursorAccent = bg;
+  }
+  if (fg) theme.foreground = fg;
+  if (accent) theme.cursor = accent;
+  if (selBg) theme.selectionBackground = selBg;
+
+  if (isLight) {
+    // Full high-contrast Light Mode ANSI palette so no xterm default light-on-light survives
+    if (fg) {
+      theme.black = fg;
+      theme.brightWhite = fg;
+    }
+    if (soft || fg) theme.white = soft || fg;
+    if (muted || soft) theme.brightBlack = muted || soft;
+    if (crit) {
+      theme.red = crit;
+      theme.brightRed = crit;
+    }
+    if (ok) {
+      theme.green = ok;
+      theme.brightGreen = ok;
+    }
+    if (warn) {
+      theme.yellow = warn;
+      theme.brightYellow = warn;
+    }
+    if (accentStrong || accent) {
+      theme.blue = accentStrong || accent;
+      theme.brightBlue = accent || accentStrong;
+      theme.cyan = accentStrong || accent;
+      theme.brightCyan = accent || accentStrong;
+    }
+    if (ai || accent) {
+      theme.magenta = ai || accent;
+      theme.brightMagenta = ai || accent;
+    }
+  } else {
+    if (crit) {
+      theme.red = crit;
+      theme.brightRed = crit;
+    }
+    if (ok) {
+      theme.green = ok;
+      theme.brightGreen = ok;
+    }
+    if (warn) {
+      theme.yellow = warn;
+      theme.brightYellow = warn;
+    }
+    if (accent) {
+      theme.blue = accent;
+      theme.brightBlue = accent;
+      theme.cyan = accent;
+      theme.brightCyan = accent;
+    }
+    if (ai) {
+      theme.magenta = ai;
+      theme.brightMagenta = ai;
+    }
+    if (muted) theme.brightBlack = muted;
+    if (soft) theme.white = soft;
+    if (fg) theme.brightWhite = fg;
+  }
+  return theme;
+}
+
+function applyThemeToTabs() {
+  const win = document.getElementById(WIN_ID);
+  if (win) win.dataset.tmTheme = _prefs.themeMode;
+  const theme = buildTerminalTheme();
+  for (const tab of _tabs) {
+    tab.view?.setTheme?.(theme);
+  }
+}
+
+function applyCursorToTabs() {
+  for (const tab of _tabs) {
+    tab.view?.setCursorStyle?.(_prefs.cursorStyle);
+  }
+}
+
+function clearCopySelectTimer() {
+  if (_copySelectTimer !== null) {
+    clearTimeout(_copySelectTimer);
+    _copySelectTimer = null;
+  }
 }
 
 function detachSocket(tab) {
@@ -157,14 +512,48 @@ export function closeTerminalApp() {
   _launcherOpen = false;
   _settingsOpen = false;
   _quickOpen = false;
+  _drawerTab = 'quick';
   _phoneView = 'main';
   _hostNeedsAuth = false;
   _errorMsg = '';
   _lastPanelKey = '';
   _lastEmptyKey = '';
   _lastSidebarKey = '';
+  _searchOpen = false;
+  _searchQuery = '';
+  _searchCaseSensitive = false;
+  _searchMatches = [];
+  _searchIndex = -1;
+  _snippets = [];
+  _snippetsLoaded = false;
+  _snippetScopeFilter = 'all';
+  _snippetFormOpen = false;
+  _snippetEditingId = '';
+  _snippetDraftTitle = '';
+  _snippetDraftCmd = '';
+  _snippetDraftScope = 'both';
+  _snippetFormError = '';
+  _pendingPaste = null;
+  _stickyCtrl = false;
+  _renamingTabId = '';
+  _lastCopiedSelection = '';
+  _userChoice = '';
+  clearCopySelectTimer();
+  for (const [timerId, url] of _revokeTimers.entries()) {
+    clearTimeout(timerId);
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore revoke errors
+    }
+  }
+  _revokeTimers.clear();
   _stopTabScroll?.();
   _stopTabScroll = null;
+  _stopTouchScroll?.();
+  _stopTouchScroll = null;
+  _themeObserver?.disconnect();
+  _themeObserver = null;
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -173,11 +562,12 @@ export function closeTerminalApp() {
 function ensureWindow() {
   let win = document.getElementById(WIN_ID);
   if (win) return win;
+  _prefs = loadPrefs();
   const ctl = (act, cls, key, words) =>
     html`<button type="button" class="win-btn ${cls}" data-tmw="${act}" title="${t(key, words)}" data-i18n-title="${key}" aria-label="${t(key, words)}" data-i18n-aria-label="${key}"></button>`;
   document.body.insertAdjacentHTML(
     'beforeend',
-    html`<div id="${WIN_ID}" class="os-window terminal-window terminal-app-window" role="dialog" aria-labelledby="tm-win-title" data-phone-head="1" data-phone-view="main">
+    html`<div id="${WIN_ID}" class="os-window terminal-window terminal-app-window" role="dialog" aria-labelledby="tm-win-title" data-phone-head="1" data-phone-view="main" data-tm-theme="${_prefs.themeMode}" data-touch-bar="${_prefs.touchBar}">
       <div class="os-window-header">
         <div class="os-window-title">
           <svg class="ic tm-ic" aria-hidden="true"><use href="${ICON}"/></svg>
@@ -205,7 +595,17 @@ function ensureWindow() {
           <div class="tm-workspace">
             <div class="tm-viewport-wrap">
               <div class="tm-viewport" id="tm-viewport">
+                <div class="tm-search-bar" id="tm-search-bar" role="search" aria-label="${t('term.search_label', 'Search terminal output')}" hidden>
+                  <input type="search" id="tm-search-input" class="tm-input tm-search-input" placeholder="${t('term.search_ph', 'Find in scrollback…')}" aria-label="${t('term.search_label', 'Search terminal output')}" />
+                  <button type="button" class="tm-btn is-ghost tm-search-case" id="tm-search-case" data-tm-act="search-case" aria-pressed="false" title="${t('term.search_case', 'Match case')}">${t('term.search_case_short', 'Aa')}</button>
+                  <span class="tm-search-count" id="tm-search-count" aria-live="polite"></span>
+                  <button type="button" class="tm-btn is-ghost tm-search-nav" id="tm-search-prev" data-tm-act="search-prev" title="${t('term.search_prev', 'Previous match')}" aria-label="${t('term.search_prev', 'Previous match')}" disabled>‹</button>
+                  <button type="button" class="tm-btn is-ghost tm-search-nav" id="tm-search-next" data-tm-act="search-next" title="${t('term.search_next', 'Next match')}" aria-label="${t('term.search_next', 'Next match')}" disabled>›</button>
+                  <button type="button" class="tm-icon-btn" data-tm-act="close-search" title="${t('term.close_panel', 'Close')}" aria-label="${t('term.close_panel', 'Close')}">×</button>
+                </div>
+                <div id="tm-paste-guard-slot"></div>
                 <div class="tm-stage" id="tm-stage"></div>
+                <div class="tm-touch-keys" id="tm-touch-keys" role="toolbar" aria-label="${t('term.touch_keys_nav', 'Touch terminal keys')}" data-side-scroll></div>
                 <div class="tm-statusbar" id="tm-statusbar"></div>
               </div>
             </div>
@@ -220,6 +620,14 @@ function ensureWindow() {
   if (hdr) makeDraggable?.(win, hdr);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-tabs'));
   if (tabsEl) _stopTabScroll = watchSideScroll(tabsEl);
+  const touchEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-touch-keys'));
+  if (touchEl) _stopTouchScroll = watchSideScroll(touchEl);
+  if (typeof MutationObserver !== 'undefined' && document.body) {
+    _themeObserver = new MutationObserver(() => {
+      if (_prefs.themeMode === 'match-app') applyThemeToTabs();
+    });
+    _themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
   wireEvents(win);
   return win;
 }
@@ -245,6 +653,33 @@ function setPhoneView(view) {
   if (win) win.dataset.phoneView = _phoneView;
 }
 
+function setActiveTab(tabId) {
+  if (!tabId) return;
+  const prev = activeTab();
+  if (prev && prev.id !== tabId) {
+    prev.view?.clearSearch?.();
+  }
+  _activeId = tabId;
+  _stickyCtrl = false;
+  _searchIndex = -1;
+  const tab = activeTab();
+  if (tab) {
+    tab.hasActivity = false;
+    tab.hasBell = false;
+  }
+  if (_pendingPaste && _pendingPaste.tabId !== _activeId) {
+    _pendingPaste = null;
+  }
+  renderChrome();
+  if (_searchOpen) {
+    if (_searchQuery) runSearch(0);
+    else {
+      _searchMatches = [];
+      renderSearchBar();
+    }
+  }
+}
+
 async function fetchTargets() {
   try {
     _targets = await api.get('/api/terminal/targets');
@@ -253,6 +688,19 @@ async function fetchTargets() {
     _errorMsg = (err && err.message) || t('term.targets_failed', 'Could not load available shells.');
   }
   renderChrome();
+}
+
+async function fetchSnippets() {
+  try {
+    const res = await api.get('/api/terminal/snippets');
+    _snippets = Array.isArray(res?.snippets) ? res.snippets : [];
+    _snippetsLoaded = true;
+  } catch (err) {
+    _snippetsLoaded = true;
+    _errorMsg = (err && err.message) || t('term.snippet_load_failed', 'Could not load snippets.');
+    renderBanner();
+  }
+  renderQuickDrawer();
 }
 
 async function fetchWsTicket() {
@@ -340,6 +788,48 @@ function sendTabInput(tab, text) {
   return true;
 }
 
+function handleTerminalData(tab, data) {
+  if (_stickyCtrl && typeof data === 'string' && data.length === 1) {
+    const ctrl = toCtrlChar(data);
+    _stickyCtrl = false;
+    renderTouchKeys();
+    if (ctrl) {
+      sendTabInput(tab, ctrl);
+      return;
+    }
+  }
+  sendTabInput(tab, data);
+}
+
+function handleSelectionChange(tab, sel) {
+  if (!_prefs.copyOnSelect || tab.id !== _activeId) return;
+  const text = String(sel || '');
+  if (!text) {
+    clearCopySelectTimer();
+    _lastCopiedSelection = '';
+    return;
+  }
+  if (text === _lastCopiedSelection) return;
+  clearCopySelectTimer();
+  _copySelectTimer = setTimeout(async () => {
+    _copySelectTimer = null;
+    if (!_prefs.copyOnSelect || tab.id !== _activeId) return;
+    const latest = tab.view?.selection?.() || '';
+    if (!latest || latest === _lastCopiedSelection) return;
+    _lastCopiedSelection = latest;
+    await copyText(latest);
+    showToast(t('term.copied_selection', 'Selection copied'), 'success');
+  }, COPY_SELECT_DEBOUNCE_MS);
+}
+
+function handleTabBell(tab) {
+  if (tab.id === _activeId) return;
+  if (!tab.hasBell) {
+    tab.hasBell = true;
+    renderTabs();
+  }
+}
+
 async function connectTab(tab) {
   const seq = ++tab.connectSeq;
   detachSocket(tab);
@@ -371,6 +861,7 @@ async function connectTab(tab) {
     wsPath = `/api/terminal/host/ws?${qs.toString()}`;
   } else {
     qs.set('shell', tab.shell || '/bin/sh');
+    if (tab.user) qs.set('user', tab.user);
     wsPath = `/api/docker/containers/${encodeURIComponent(tab.containerId)}/terminal/ws?${qs.toString()}`;
   }
 
@@ -392,6 +883,18 @@ async function connectTab(tab) {
     ws.onmessage = (ev) => {
       if (tab.ws !== ws) return;
       tab.view?.write?.(ev.data);
+      if (tab.id !== _activeId) {
+        let changed = false;
+        if (!tab.hasActivity) {
+          tab.hasActivity = true;
+          changed = true;
+        }
+        if (!tab.hasBell && chunkHasBell(ev.data)) {
+          tab.hasBell = true;
+          changed = true;
+        }
+        if (changed) renderTabs();
+      }
     };
     ws.onerror = () => {
       if (tab.ws !== ws) return;
@@ -401,6 +904,7 @@ async function connectTab(tab) {
       if (tab.ws !== ws) return;
       tab.status = 'closed';
       tab.ws = null;
+      if (_pendingPaste?.tabId === tab.id) _pendingPaste = null;
       const reason = ev?.reason ? ` (${ev.reason})` : '';
       tab.view?.writeln(`\r\n\x1b[90m${t('term.disconnected_line', '[Session closed]')}${reason}\x1b[0m`);
       renderChrome();
@@ -421,8 +925,17 @@ export async function openSessionTab(spec) {
   }
   const stage = document.getElementById('tm-stage');
   if (!stage) return null;
-  const id = `tm-tab-${_nextSeq++}`;
   const isHost = spec.kind === 'host';
+  const rawUser = isHost ? '' : String(spec.user ?? _userChoice ?? '').trim();
+  if (rawUser && !CONTAINER_USER_RE.test(rawUser)) {
+    _errorMsg = t('term.invalid_user', 'User may only contain letters, numbers, and . _ : -');
+    renderBanner();
+    return null;
+  }
+  const rawShell = isHost ? '' : String(spec.shell || _shellChoice || '/bin/sh');
+  const safeShell = isHost ? '' : ALLOWED_SHELLS.includes(rawShell) ? rawShell : '/bin/sh';
+
+  const id = `tm-tab-${_nextSeq++}`;
   const label = isHost ? t('term.host_shell', 'Host shell') : spec.name || spec.containerId;
   const pane = document.createElement('div');
   pane.className = 'tm-pane';
@@ -435,10 +948,13 @@ export async function openSessionTab(spec) {
     kind: isHost ? 'host' : 'container',
     label,
     containerId: isHost ? '' : String(spec.containerId || ''),
-    shell: isHost ? '' : spec.shell || _shellChoice,
+    shell: safeShell,
+    user: rawUser,
     status: 'connecting',
     hasConnectedBefore: false,
     needsAuth: false,
+    hasActivity: false,
+    hasBell: false,
     cols: 0,
     rows: 0,
     connectSeq: 0,
@@ -447,9 +963,13 @@ export async function openSessionTab(spec) {
     paneEl: pane,
   };
   tab.view = createTerminalView(pane, {
-    fontSize: _fontSize,
-    onData: (d) => sendTabInput(tab, d),
+    fontSize: _prefs.fontSize,
+    cursorStyle: _prefs.cursorStyle,
+    theme: buildTerminalTheme(),
+    onData: (d) => handleTerminalData(tab, d),
     onResize: (cols, rows) => sendTabResize(tab, cols, rows),
+    onSelectionChange: (sel) => handleSelectionChange(tab, sel),
+    onBell: () => handleTabBell(tab),
   });
   const initSz = tab.view?.size?.();
   if (initSz) {
@@ -470,12 +990,223 @@ function closeSessionTab(tabId) {
   if (idx === -1) return;
   const [tab] = _tabs.splice(idx, 1);
   disposeTab(tab);
+  _stickyCtrl = false;
+  if (_renamingTabId === tabId) _renamingTabId = '';
+  if (_pendingPaste?.tabId === tabId) _pendingPaste = null;
   if (_activeId === tabId) {
     const next = _tabs[Math.min(idx, _tabs.length - 1)];
     _activeId = next ? next.id : '';
+    if (next) {
+      next.hasActivity = false;
+      next.hasBell = false;
+    }
+  }
+  if (!_tabs.length) {
+    _searchOpen = false;
+    _searchMatches = [];
+    _searchIndex = -1;
+    renderChrome();
+    return;
   }
   renderChrome();
+  if (_searchOpen) {
+    _searchIndex = -1;
+    if (_searchQuery) runSearch(0);
+    else {
+      _searchMatches = [];
+      renderSearchBar();
+    }
+  }
 }
+
+// ---- Scrollback Search ----
+
+function openSearchBar() {
+  if (!activeTab()) return;
+  _searchOpen = true;
+  renderSearchBar();
+  renderToolbar();
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-search-input'));
+  if (input) {
+    input.value = _searchQuery;
+    input.focus();
+    input.select();
+  }
+  if (_searchQuery) runSearch(0);
+}
+
+function closeSearchBar() {
+  _searchOpen = false;
+  _searchMatches = [];
+  _searchIndex = -1;
+  activeTab()?.view?.clearSearch?.();
+  renderSearchBar();
+  renderToolbar();
+  activeTab()?.view?.focus?.();
+}
+
+function runSearch(step = 0) {
+  const tab = activeTab();
+  if (!tab || !_searchQuery) {
+    _searchMatches = [];
+    _searchIndex = -1;
+    tab?.view?.clearSearch?.();
+    renderSearchBar();
+    return;
+  }
+  const matches = tab.view?.findMatches?.(_searchQuery, { caseSensitive: _searchCaseSensitive }) || [];
+  _searchMatches = matches;
+  if (!matches.length) {
+    _searchIndex = -1;
+    tab.view?.clearSearch?.();
+    renderSearchBar();
+    return;
+  }
+  if (step === 0) {
+    _searchIndex = _searchIndex >= 0 && _searchIndex < matches.length ? _searchIndex : 0;
+  } else {
+    const base = _searchIndex < 0 ? (step > 0 ? -1 : 0) : _searchIndex;
+    _searchIndex = (base + step + matches.length) % matches.length;
+  }
+  tab.view?.highlightMatch?.(matches[_searchIndex]);
+  renderSearchBar();
+}
+
+function renderSearchBar() {
+  const bar = document.getElementById('tm-search-bar');
+  if (!bar) return;
+  const tab = activeTab();
+  const visible = Boolean(_searchOpen && tab);
+  bar.hidden = !visible;
+  if (!visible) return;
+  const caseBtn = document.getElementById('tm-search-case');
+  if (caseBtn) caseBtn.setAttribute('aria-pressed', _searchCaseSensitive ? 'true' : 'false');
+  const countEl = document.getElementById('tm-search-count');
+  if (countEl) {
+    if (!_searchQuery) {
+      countEl.textContent = '';
+    } else if (!_searchMatches.length) {
+      countEl.textContent = t('term.search_none', 'No matches');
+    } else {
+      countEl.textContent = `${_searchIndex + 1} / ${_searchMatches.length}`;
+    }
+  }
+  const hasMatches = _searchMatches.length > 0;
+  const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('tm-search-prev'));
+  const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('tm-search-next'));
+  if (prevBtn) prevBtn.disabled = !hasMatches;
+  if (nextBtn) nextBtn.disabled = !hasMatches;
+}
+
+// ---- Multi-line Paste Guard ----
+
+function deliverPasteOrCommand(tab, normText, appendReturn) {
+  if (!appendReturn && isMultiLineText(normText) && tab.view?.paste?.(normText)) {
+    tab.view?.focus?.();
+    return true;
+  }
+  let out = normText.replace(/\n/g, '\r');
+  if (appendReturn && !out.endsWith('\r')) out += '\r';
+  const ok = sendTabInput(tab, out);
+  if (ok) tab.view?.focus?.();
+  return ok;
+}
+
+function requestPasteOrSend(tab, text, { appendReturn = false } = {}) {
+  if (!tab || tab.status !== 'open') return false;
+  const norm = normalizeNewlines(text);
+  if (_prefs.confirmMultiLinePaste && isMultiLineText(norm)) {
+    _pendingPaste = { tabId: tab.id, text: norm, appendReturn };
+    renderPasteGuard();
+    return true;
+  }
+  return deliverPasteOrCommand(tab, norm, appendReturn);
+}
+
+function resolvePasteGuard(mode) {
+  const pending = _pendingPaste;
+  _pendingPaste = null;
+  renderPasteGuard();
+  if (!pending || mode === 'cancel') {
+    activeTab()?.view?.focus?.();
+    return;
+  }
+  const tab = _tabs.find((x) => x.id === pending.tabId);
+  if (!tab || tab.status !== 'open') return;
+  if (mode === 'single') {
+    const single = toSingleLine(pending.text);
+    if (single) sendTabInput(tab, single);
+    tab.view?.focus?.();
+  } else {
+    deliverPasteOrCommand(tab, pending.text, pending.appendReturn);
+  }
+}
+
+function renderPasteGuard() {
+  const slot = document.getElementById('tm-paste-guard-slot');
+  if (!slot) return;
+  if (!_pendingPaste) {
+    slot.innerHTML = '';
+    return;
+  }
+  const count = multiLineCount(_pendingPaste.text);
+  const rawLines = _pendingPaste.text.split('\n');
+  const previewLines = rawLines.slice(0, 6).join('\n');
+  const preview = previewLines.length > 420 || rawLines.length > 6 ? `${previewLines.slice(0, 420)}…` : previewLines;
+  slot.innerHTML = html`<div class="tm-paste-guard" id="tm-paste-guard" role="alertdialog" aria-labelledby="tm-pg-title" aria-describedby="tm-pg-preview">
+    <div class="tm-pg-head">
+      <svg class="ic tm-ic-sm tm-pg-icon" aria-hidden="true"><use href="#i-shield"/></svg>
+      <strong class="tm-pg-title" id="tm-pg-title">${t('term.paste_guard_title', '{count, plural, one {Paste # line into terminal?} other {Paste # lines into terminal?}}', { count })}</strong>
+    </div>
+    <pre class="tm-paste-preview" id="tm-pg-preview">${preview}</pre>
+    <div class="tm-pg-actions">
+      <button type="button" class="tm-btn is-danger" data-tm-act="paste-as-is">${t('term.paste_as_is', 'Paste as-is')}</button>
+      <button type="button" class="tm-btn" data-tm-act="paste-single">${t('term.paste_single', 'Paste as single line')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="paste-cancel">${t('term.paste_cancel', 'Cancel')}</button>
+    </div>
+  </div>`;
+}
+
+// ---- Transcript Export ----
+
+function exportSessionLog(tab) {
+  if (!tab) return;
+  const stamp = new Date().toISOString();
+  const targetLine = tab.kind === 'host' ? 'Host shell' : `${tab.label} (${tab.containerId})`;
+  const headerLines = ['# Kiboto Terminal Session Log', `# Target: ${targetLine}`];
+  if (tab.kind === 'container') {
+    const userPart = tab.user ? ` (user: ${tab.user})` : '';
+    headerLines.push(`# Shell: ${tab.shell || '/bin/sh'}${userPart}`);
+  }
+  headerLines.push(`# Exported: ${stamp}`, '');
+  const body = stripAnsi(tab.view?.text?.() || '');
+  const content = `${headerLines.join('\n')}\n${body}\n`;
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const safeStem =
+    String(tab.label || 'terminal')
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'terminal';
+  const safeStamp = stamp.replace(/[:.]/g, '-').slice(0, 19);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `kiboto-${safeStem}-${safeStamp}.log`;
+  document.body.appendChild(a);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    const timerId = setTimeout(() => {
+      _revokeTimers.delete(timerId);
+      URL.revokeObjectURL(url);
+    }, REVOKE_URL_DELAY_MS);
+    _revokeTimers.set(timerId, url);
+  }
+  showToast(t('term.exported', 'Session log downloaded'), 'success');
+}
+
+// ---- Sidebar ----
 
 function sidebarStateKey() {
   const hostOn = Boolean(_targets?.host_shell_enabled);
@@ -514,6 +1245,10 @@ function renderSidebar() {
     hostStatusWord = t('term.status_password', 'Password needed');
   }
 
+  const shellOpts = ALLOWED_SHELLS.map(
+    (sh) => html`<option value="${sh}" ${_shellChoice === sh ? raw('selected') : raw('')}>${sh}</option>`
+  ).join('');
+
   const launcherOpts = _launcherOpen
     ? html`<div class="tm-launcher-opts">
         <div class="tm-launcher-head">
@@ -524,10 +1259,11 @@ function renderSidebar() {
         </div>
         <div class="tm-launcher-row">
           <label for="tm-shell-select" class="tm-field-label">${t('term.container_shell', 'Container shell:')}</label>
-          <select id="tm-shell-select" class="tm-select">
-            <option value="/bin/sh" ${_shellChoice === '/bin/sh' ? raw('selected') : raw('')}>/bin/sh</option>
-            <option value="/bin/bash" ${_shellChoice === '/bin/bash' ? raw('selected') : raw('')}>/bin/bash</option>
-          </select>
+          <select id="tm-shell-select" class="tm-select">${raw(shellOpts)}</select>
+        </div>
+        <div class="tm-launcher-row">
+          <label for="tm-user-input" class="tm-field-label">${t('term.container_user', 'Container user (optional):')}</label>
+          <input id="tm-user-input" type="text" class="tm-input" maxlength="64" value="${_userChoice}" placeholder="${t('term.container_user_ph', 'e.g. root or 1000:1000')}" />
         </div>
       </div>`
     : raw('');
@@ -639,9 +1375,11 @@ function syncStageVisibility() {
     if (!tab.paneEl) continue;
     const isActive = tab.id === _activeId;
     tab.paneEl.hidden = !isActive;
-    if (isActive) {
+    if (isActive && !_searchOpen && !_renamingTabId && !_pendingPaste) {
       tab.view?.refit?.();
       tab.view?.focus?.();
+    } else if (isActive) {
+      tab.view?.refit?.();
     }
   }
 }
@@ -649,17 +1387,74 @@ function syncStageVisibility() {
 function renderTabs() {
   const el = document.getElementById('tm-tabs');
   if (!el) return;
+  const activeRename = _renamingTabId
+    ? el.querySelector(`[data-tm-tab-editing="${_renamingTabId}"] #tm-tab-rename-input`)
+    : null;
+  if (activeRename) {
+    for (const tab of _tabs) {
+      if (tab.id === _renamingTabId) continue;
+      const btn = el.querySelector(`[data-tm-tab="${tab.id}"]`);
+      if (!btn) continue;
+      const selected = tab.id === _activeId;
+      btn.classList.toggle('has-bell', Boolean(!selected && tab.hasBell));
+      btn.classList.toggle('has-activity', Boolean(!selected && tab.hasActivity));
+    }
+    return;
+  }
   el.innerHTML = _tabs
     .map((tab) => {
       const selected = tab.id === _activeId;
       const dotCls = tab.status === 'open' ? ' is-ok' : tab.status === 'connecting' ? ' is-warn' : ' is-muted';
-      return html`<button type="button" class="tm-tab${selected ? ' is-active' : ''}" role="tab" aria-selected="${selected ? 'true' : 'false'}" aria-current="${selected ? 'page' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-tm-tab="${tab.id}" title="${tab.label}">
+      if (_renamingTabId === tab.id) {
+        return html`<div class="tm-tab is-active is-renaming" role="presentation" data-tm-tab-editing="${tab.id}">
+          <span class="tm-status-dot${dotCls}" aria-hidden="true"></span>
+          <input type="text" class="tm-tab-rename-input" id="tm-tab-rename-input" maxlength="${MAX_TAB_LABEL_LEN}" value="${tab.label}" aria-label="${t('term.tab_rename_label', 'Rename session tab')}" />
+        </div>`;
+      }
+      const badge =
+        !selected && tab.hasBell
+          ? html`<svg class="ic tm-ic-xs tm-tab-bell" aria-hidden="true"><use href="#i-bell"/></svg>`
+          : !selected && tab.hasActivity
+            ? html`<span class="tm-tab-activity" aria-hidden="true"></span>`
+            : raw('');
+      const tip =
+        !selected && tab.hasBell
+          ? t('term.tab_bell_tip', 'Bell alert in {name}', { name: tab.label })
+          : !selected && tab.hasActivity
+            ? t('term.tab_activity_tip', 'New output in {name}', { name: tab.label })
+            : `${tab.label} — ${t('term.tab_rename_hint', 'Double-click to rename')}`;
+      return html`<button type="button" class="tm-tab${selected ? ' is-active' : ''}${!selected && tab.hasBell ? ' has-bell' : ''}${!selected && tab.hasActivity ? ' has-activity' : ''}" role="tab" aria-selected="${selected ? 'true' : 'false'}" aria-current="${selected ? 'page' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-tm-tab="${tab.id}" title="${tip}">
         <span class="tm-status-dot${dotCls}" aria-hidden="true"></span>
         <span class="tm-tab-name">${tab.label}</span>
+        ${badge}
         <span class="tm-tab-close" data-tm-close="${tab.id}" title="${t('term.close_tab', 'Close {name}', { name: tab.label })}" aria-hidden="true">×</span>
       </button>`;
     })
     .join('');
+  if (_renamingTabId) {
+    const renameInput = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-tab-rename-input'));
+    if (renameInput) {
+      renameInput.focus();
+      renameInput.select();
+    }
+  }
+}
+
+function commitTabRename(save) {
+  if (!_renamingTabId) return;
+  const tabId = _renamingTabId;
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-tab-rename-input'));
+  _renamingTabId = '';
+  if (save && input) {
+    const nextLabel = input.value.trim().slice(0, MAX_TAB_LABEL_LEN);
+    const tab = _tabs.find((x) => x.id === tabId);
+    if (tab && nextLabel) {
+      tab.label = nextLabel;
+    }
+  }
+  renderTabs();
+  renderStatusBar();
+  activeTab()?.view?.focus?.();
 }
 
 function renderToolbar() {
@@ -694,18 +1489,42 @@ function renderToolbar() {
       <span>${statusText}</span>
     </span>
     <div class="tm-tool-group">
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-search" aria-pressed="${_searchOpen ? 'true' : 'false'}" title="${hasTab ? t('term.find_tip', 'Find in output (Ctrl+Shift+F)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
+        <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
+        <span>${t('term.find', 'Find')}</span>
+      </button>
       <button type="button" class="tm-btn is-ghost" data-tm-act="clear" title="${hasTab ? t('term.clear', 'Clear') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.clear', 'Clear')}</button>
       <button type="button" class="tm-btn is-ghost" data-tm-act="copy" title="${hasTab ? t('term.copy_output', 'Copy output') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.copy', 'Copy')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="export-log" title="${hasTab ? t('term.export_log_tip', 'Download session transcript (.log)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
+        <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-save"/></svg>
+        <span>${t('term.export_log', 'Export log')}</span>
+      </button>
       <div class="tm-font-group" role="group" aria-label="${t('term.font_size', 'Text size')}">
-        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" title="${t('term.font_smaller', 'Smaller text')}" ${_fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
-        <span class="tm-font-val" aria-hidden="true">${_fontSize}</span>
-        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" title="${t('term.font_larger', 'Larger text')}" ${_fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
+        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" title="${t('term.font_smaller', 'Smaller text')}" ${_prefs.fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
+        <span class="tm-font-val" aria-hidden="true">${_prefs.fontSize}</span>
+        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" title="${t('term.font_larger', 'Larger text')}" ${_prefs.fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
       </div>
       <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
       <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
     </div>
     ${primaryAct}
   `;
+}
+
+function renderTouchKeys() {
+  const win = document.getElementById(WIN_ID);
+  if (win) win.dataset.touchBar = _prefs.touchBar;
+  const el = document.getElementById('tm-touch-keys');
+  if (!el) return;
+  const tab = activeTab();
+  const ready = Boolean(tab && tab.status === 'open');
+  const disTitle = t('term.connect_first', 'Connect a terminal tab first');
+  el.innerHTML = TOUCH_KEYS.map((k) => {
+    if (k.stickyCtrl) {
+      return html`<button type="button" class="tm-touch-key" data-tm-act="toggle-sticky-ctrl" aria-pressed="${_stickyCtrl ? 'true' : 'false'}" title="${ready ? k.title() : disTitle}" ${ready ? raw('') : raw('disabled')}>${k.label()}</button>`;
+    }
+    return html`<button type="button" class="tm-touch-key" data-tm-key="${k.id}" title="${ready ? k.title() : disTitle}" aria-label="${k.title()}" ${ready ? raw('') : raw('disabled')}>${k.label()}</button>`;
+  }).join('');
 }
 
 function renderStatusBar() {
@@ -716,8 +1535,8 @@ function renderStatusBar() {
   const targetLabel = !tab
     ? t('term.idle', 'No session')
     : tab.kind === 'host'
-      ? t('term.host_shell', 'Host shell')
-      : `${tab.label} · ${tab.shell || '/bin/sh'}`;
+      ? tab.label || t('term.host_shell', 'Host shell')
+      : `${tab.label} · ${tab.shell || '/bin/sh'}${tab.user ? ` · ${tab.user}` : ''}`;
   const dims = tab && tab.cols > 0 && tab.rows > 0 ? `${tab.cols} × ${tab.rows}` : '';
   el.innerHTML = html`
     <div class="tm-status-left">
@@ -751,7 +1570,7 @@ function renderBanner() {
 function panelStateKey() {
   const hostOn = Boolean(_targets?.host_shell_enabled);
   const idle = Number(_targets?.idle_timeout_seconds || 900);
-  return `${_settingsOpen ? 1 : 0}|${hostOn ? 1 : 0}|${idle}`;
+  return `${_settingsOpen ? 1 : 0}|${hostOn ? 1 : 0}|${idle}|${_prefs.cursorStyle}|${_prefs.themeMode}|${_prefs.touchBar}|${_prefs.copyOnSelect ? 1 : 0}|${_prefs.confirmMultiLinePaste ? 1 : 0}`;
 }
 
 function renderPanel() {
@@ -771,6 +1590,8 @@ function renderPanel() {
   const customOpt = IDLE_PRESETS.includes(idle)
     ? raw('')
     : opt(idle, t('term.idle_custom', '{min} minutes', { min: Math.max(1, Math.round(idle / 60)) }));
+  const onWord = t('term.on', 'On');
+  const offWord = t('term.off', 'Off');
   slot.innerHTML = html`<div class="tm-settings-wrap">
     <div class="tm-settings-card">
       <div class="tm-settings-head">
@@ -792,10 +1613,45 @@ function renderPanel() {
           </select>
         </div>
       </div>
+      <div class="tm-panel-row">
+        <div class="tm-field-inline">
+          <label for="tm-cursor-select" class="tm-field-label">${t('term.pref_cursor', 'Cursor:')}</label>
+          <select id="tm-cursor-select" class="tm-select">
+            <option value="block" ${_prefs.cursorStyle === 'block' ? raw('selected') : raw('')}>${t('term.cursor_block', 'Block')}</option>
+            <option value="bar" ${_prefs.cursorStyle === 'bar' ? raw('selected') : raw('')}>${t('term.cursor_bar', 'Bar')}</option>
+            <option value="underline" ${_prefs.cursorStyle === 'underline' ? raw('selected') : raw('')}>${t('term.cursor_underline', 'Underline')}</option>
+          </select>
+        </div>
+        <div class="tm-field-inline">
+          <label for="tm-theme-select" class="tm-field-label">${t('term.pref_theme', 'Console theme:')}</label>
+          <select id="tm-theme-select" class="tm-select">
+            <option value="dark-console" ${_prefs.themeMode === 'dark-console' ? raw('selected') : raw('')}>${t('term.theme_dark', 'Dark console')}</option>
+            <option value="match-app" ${_prefs.themeMode === 'match-app' ? raw('selected') : raw('')}>${t('term.theme_match', 'Match app')}</option>
+          </select>
+        </div>
+        <div class="tm-field-inline">
+          <label for="tm-touchbar-select" class="tm-field-label">${t('term.pref_touch_bar', 'Touch keys:')}</label>
+          <select id="tm-touchbar-select" class="tm-select">
+            <option value="auto" ${_prefs.touchBar === 'auto' ? raw('selected') : raw('')}>${t('term.touch_auto', 'Auto')}</option>
+            <option value="on" ${_prefs.touchBar === 'on' ? raw('selected') : raw('')}>${t('term.touch_on', 'Always on')}</option>
+            <option value="off" ${_prefs.touchBar === 'off' ? raw('selected') : raw('')}>${t('term.touch_off', 'Off')}</option>
+          </select>
+        </div>
+      </div>
+      <div class="tm-panel-row">
+        <button type="button" class="tm-btn" data-tm-act="toggle-paste-guard" aria-pressed="${_prefs.confirmMultiLinePaste ? 'true' : 'false'}">
+          ${t('term.pref_paste_guard', 'Confirm multi-line paste')}: ${_prefs.confirmMultiLinePaste ? onWord : offWord}
+        </button>
+        <button type="button" class="tm-btn" data-tm-act="toggle-copy-select" aria-pressed="${_prefs.copyOnSelect ? 'true' : 'false'}">
+          ${t('term.pref_copy_select', 'Copy on select')}: ${_prefs.copyOnSelect ? onWord : offWord}
+        </button>
+      </div>
       <p class="tm-panel-sub">${t('term.settings_note', 'Host shells always ask for your administrator password and are logged in History.')}</p>
     </div>
   </div>`;
 }
+
+// ---- Quick Checks & Saved Snippets Drawer ----
 
 function quickCheckLabel(item) {
   const fn = QUICK_CHECK_LABEL_KEYS[item.id];
@@ -817,6 +1673,80 @@ function quickCheckGroup(item) {
   return 'system';
 }
 
+function scopeLabel(scope) {
+  if (scope === 'host') return t('term.scope_host', 'Host only');
+  if (scope === 'container') return t('term.scope_container', 'Containers only');
+  return t('term.scope_both', 'Host & containers');
+}
+
+function renderSnippetsBody(ready) {
+  const filtered = _snippets.filter((s) => _snippetScopeFilter === 'all' || s.scope === _snippetScopeFilter);
+  const disTitle = t('term.connect_first', 'Connect a terminal tab first');
+
+  const formHtml = _snippetFormOpen
+    ? html`<form class="tm-snippet-form" id="tm-snippet-form">
+        <div class="tm-snippet-field">
+          <label for="tm-snip-title" class="tm-field-label">${t('term.snippet_title', 'Title')}</label>
+          <input id="tm-snip-title" type="text" class="tm-input" maxlength="80" value="${_snippetDraftTitle}" placeholder="${t('term.snippet_title_ph', 'e.g. Tail system logs')}" required />
+        </div>
+        <div class="tm-snippet-field">
+          <label for="tm-snip-cmd" class="tm-field-label">${t('term.snippet_cmd', 'Command')}</label>
+          <textarea id="tm-snip-cmd" class="tm-textarea" maxlength="1000" rows="3" placeholder="${t('term.snippet_cmd_ph', 'Enter command to insert or run')}" required>${_snippetDraftCmd}</textarea>
+        </div>
+        <div class="tm-snippet-field">
+          <label for="tm-snip-scope" class="tm-field-label">${t('term.snippet_scope', 'Scope')}</label>
+          <select id="tm-snip-scope" class="tm-select">
+            <option value="both" ${_snippetDraftScope === 'both' ? raw('selected') : raw('')}>${t('term.scope_both', 'Host & containers')}</option>
+            <option value="host" ${_snippetDraftScope === 'host' ? raw('selected') : raw('')}>${t('term.scope_host', 'Host only')}</option>
+            <option value="container" ${_snippetDraftScope === 'container' ? raw('selected') : raw('')}>${t('term.scope_container', 'Containers only')}</option>
+          </select>
+        </div>
+        ${_snippetFormError ? html`<p class="tm-form-error" role="alert">${_snippetFormError}</p>` : raw('')}
+        <div class="tm-snippet-form-actions">
+          <button type="submit" class="tm-btn is-primary">${t('term.snippet_save', 'Save')}</button>
+          <button type="button" class="tm-btn is-ghost" data-tm-act="snippet-cancel">${t('term.snippet_cancel', 'Cancel')}</button>
+        </div>
+      </form>`
+    : raw('');
+
+  const listHtml = filtered.length
+    ? filtered
+        .map(
+          (s) => html`<div class="tm-snippet-card" data-tm-snippet-id="${s.id}">
+            <div class="tm-snippet-head">
+              <span class="tm-snippet-title">${s.title}</span>
+              <span class="tm-scope-badge">${scopeLabel(s.scope)}</span>
+            </div>
+            <pre class="tm-snippet-cmd">${s.cmd}</pre>
+            <div class="tm-snippet-actions">
+              <button type="button" class="tm-btn is-sm" data-tm-snippet-insert="${s.id}" title="${ready ? t('term.snippet_insert', 'Insert') : disTitle}" ${ready ? raw('') : raw('disabled')}>${t('term.snippet_insert', 'Insert')}</button>
+              <button type="button" class="tm-btn is-primary is-sm" data-tm-snippet-run="${s.id}" title="${ready ? t('term.snippet_run', 'Run') : disTitle}" ${ready ? raw('') : raw('disabled')}>${t('term.snippet_run', 'Run')}</button>
+              <button type="button" class="tm-btn is-ghost is-sm" data-tm-snippet-edit="${s.id}" title="${t('term.edit_snippet', 'Edit snippet')}" aria-label="${t('term.edit_snippet', 'Edit snippet')}">${t('term.edit_snippet', 'Edit snippet')}</button>
+              <button type="button" class="tm-icon-btn" data-tm-snippet-del="${s.id}" title="${t('term.delete_snippet', 'Delete snippet')}" aria-label="${t('term.delete_snippet', 'Delete snippet')}">
+                <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-trash"/></svg>
+              </button>
+            </div>
+          </div>`
+        )
+        .join('')
+    : html`<p class="tm-panel-sub">${t('term.snippet_empty', 'No saved snippets yet.')}</p>`;
+
+  return html`<div class="tm-snippet-toolbar">
+      <button type="button" class="tm-btn is-primary is-sm" data-tm-act="snippet-new">
+        <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+        <span>${t('term.new_snippet', 'New snippet')}</span>
+      </button>
+      <select id="tm-snippet-scope-filter" class="tm-select tm-select-sm" aria-label="${t('term.snippet_scope', 'Scope')}">
+        <option value="all" ${_snippetScopeFilter === 'all' ? raw('selected') : raw('')}>${t('term.scope_all', 'All scopes')}</option>
+        <option value="both" ${_snippetScopeFilter === 'both' ? raw('selected') : raw('')}>${t('term.scope_both', 'Host & containers')}</option>
+        <option value="host" ${_snippetScopeFilter === 'host' ? raw('selected') : raw('')}>${t('term.scope_host', 'Host only')}</option>
+        <option value="container" ${_snippetScopeFilter === 'container' ? raw('selected') : raw('')}>${t('term.scope_container', 'Containers only')}</option>
+      </select>
+    </div>
+    ${formHtml}
+    <div class="tm-snippet-list">${raw(listHtml)}</div>`;
+}
+
 function renderQuickDrawer() {
   const drawer = document.getElementById('tm-drawer');
   if (!drawer) return;
@@ -825,63 +1755,137 @@ function renderQuickDrawer() {
   const tab = activeTab();
   const ready = Boolean(tab && tab.status === 'open');
   const isContainer = tab?.kind === 'container';
-  const baseChecks = Array.isArray(_targets?.quick_checks) ? [..._targets.quick_checks] : [];
-  if (
-    !isContainer &&
-    baseChecks.length > 0 &&
-    !baseChecks.some((c) => quickCheckGroup(c) === 'docker') &&
-    Array.isArray(_targets?.containers) &&
-    _targets.containers.length > 0
-  ) {
-    baseChecks.push({
-      id: 'docker_ps',
-      label: t('term.qc_docker_ps', 'Running containers'),
-      cmd: 'docker ps --format "table {{.Names}}\\t{{.Status}}"',
-      scope: 'host',
-      group: 'docker',
-    });
+
+  let bodyHtml;
+  let subText;
+  if (_drawerTab === 'snippets') {
+    subText = t('term.snippets_sub', 'Personal reusable commands saved for your account.');
+    bodyHtml = renderSnippetsBody(ready);
+  } else {
+    subText = t('term.quick_sub', 'Read-only diagnostic commands sent to the active tab.');
+    const baseChecks = Array.isArray(_targets?.quick_checks) ? [..._targets.quick_checks] : [];
+    if (
+      !isContainer &&
+      baseChecks.length > 0 &&
+      !baseChecks.some((c) => quickCheckGroup(c) === 'docker') &&
+      Array.isArray(_targets?.containers) &&
+      _targets.containers.length > 0
+    ) {
+      baseChecks.push({
+        id: 'docker_ps',
+        label: t('term.qc_docker_ps', 'Running containers'),
+        cmd: 'docker ps --format "table {{.Names}}\\t{{.Status}}"',
+        scope: 'host',
+        group: 'docker',
+      });
+    }
+    const checks = isContainer ? baseChecks.filter((c) => c.scope !== 'host') : baseChecks;
+    const groupedHtml = QUICK_GROUPS.map((grp) => {
+      const items = checks.filter((c) => quickCheckGroup(c) === grp.id);
+      if (!items.length) return '';
+      return html`<section class="tm-qc-group" data-qc-group="${grp.id}">
+        <h4 class="tm-qc-group-title">${grp.label()}</h4>
+        <div class="tm-qc-list">
+          ${raw(
+            items
+              .map((c) => {
+                const desc = quickCheckDesc(c);
+                return html`<button type="button" class="tm-quick-chip" data-tm-cmd="${c.cmd}" title="${ready ? c.cmd : t('term.connect_first', 'Connect a terminal tab first')}" ${ready ? raw('') : raw('disabled')}>
+                  <span class="tm-quick-label">${quickCheckLabel(c)}</span>
+                  ${desc ? html`<span class="tm-quick-desc">${desc}</span>` : raw('')}
+                  <span class="tm-quick-cmd">${c.cmd}</span>
+                </button>`;
+              })
+              .join('')
+          )}
+        </div>
+      </section>`;
+    }).join('');
+    bodyHtml = checks.length
+      ? raw(groupedHtml)
+      : html`<p class="tm-panel-sub">${t('term.no_checks', 'No quick checks available for this session.')}</p>`;
   }
-  const checks = isContainer ? baseChecks.filter((c) => c.scope !== 'host') : baseChecks;
-  const groupedHtml = QUICK_GROUPS.map((grp) => {
-    const items = checks.filter((c) => quickCheckGroup(c) === grp.id);
-    if (!items.length) return '';
-    return html`<section class="tm-qc-group" data-qc-group="${grp.id}">
-      <h4 class="tm-qc-group-title">${grp.label()}</h4>
-      <div class="tm-qc-list">
-        ${raw(
-          items
-            .map((c) => {
-              const desc = quickCheckDesc(c);
-              return html`<button type="button" class="tm-quick-chip" data-tm-cmd="${c.cmd}" title="${ready ? c.cmd : t('term.connect_first', 'Connect a terminal tab first')}" ${ready ? raw('') : raw('disabled')}>
-                <span class="tm-quick-label">${quickCheckLabel(c)}</span>
-                ${desc ? html`<span class="tm-quick-desc">${desc}</span>` : raw('')}
-                <span class="tm-quick-cmd">${c.cmd}</span>
-              </button>`;
-            })
-            .join('')
-        )}
-      </div>
-    </section>`;
-  }).join('');
 
   drawer.innerHTML = html`
     <div class="tm-drawer-head">
       <div class="tm-drawer-titles">
-        <strong class="tm-panel-title">${t('term.quick_checks', 'Quick checks')}</strong>
-        <p class="tm-panel-sub">${t('term.quick_sub', 'Read-only diagnostic commands sent to the active tab.')}</p>
+        <div class="tm-drawer-tabs" role="tablist" aria-label="${t('term.drawer_tabs', 'Command drawer sections')}">
+          <button type="button" class="tm-drawer-tab${_drawerTab === 'quick' ? ' is-active' : ''}" role="tab" aria-selected="${_drawerTab === 'quick' ? 'true' : 'false'}" data-tm-drawer-tab="quick">${t('term.quick_checks', 'Quick checks')}</button>
+          <button type="button" class="tm-drawer-tab${_drawerTab === 'snippets' ? ' is-active' : ''}" role="tab" aria-selected="${_drawerTab === 'snippets' ? 'true' : 'false'}" data-tm-drawer-tab="snippets">${t('term.my_snippets', 'My snippets')}</button>
+        </div>
+        <p class="tm-panel-sub">${subText}</p>
       </div>
       <button type="button" class="tm-icon-btn" data-tm-act="toggle-quick" title="${t('term.close_panel', 'Close')}" aria-label="${t('term.close_panel', 'Close')}">×</button>
     </div>
-    <div class="tm-drawer-body">
-      ${checks.length ? raw(groupedHtml) : html`<p class="tm-panel-sub">${t('term.no_checks', 'No quick checks available for this session.')}</p>`}
-    </div>
+    <div class="tm-drawer-body">${bodyHtml}</div>
   `;
+}
+
+async function saveSnippetFromForm() {
+  const titleEl = /** @type {HTMLInputElement | null} */ (document.getElementById('tm-snip-title'));
+  const cmdEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('tm-snip-cmd'));
+  const scopeEl = /** @type {HTMLSelectElement | null} */ (document.getElementById('tm-snip-scope'));
+  const title = (titleEl?.value || '').trim();
+  const cmd = cmdEl?.value || '';
+  const scope = VALID_SCOPES.has(scopeEl?.value || '') ? String(scopeEl?.value) : 'both';
+  _snippetDraftTitle = title;
+  _snippetDraftCmd = cmd;
+  _snippetDraftScope = scope;
+  if (!title || !cmd.trim()) {
+    _snippetFormError = t('term.snippet_invalid', 'Enter both a title and a command.');
+    renderQuickDrawer();
+    return;
+  }
+  _snippetFormError = '';
+  try {
+    if (_snippetEditingId) {
+      const updated = await api.put(`/api/terminal/snippets/${encodeURIComponent(_snippetEditingId)}`, {
+        title,
+        cmd,
+        scope,
+      });
+      _snippets = _snippets.map((s) => (s.id === _snippetEditingId ? updated : s));
+    } else {
+      const created = await api.post('/api/terminal/snippets', { title, cmd, scope });
+      _snippets = [..._snippets, created];
+    }
+    _snippetFormOpen = false;
+    _snippetEditingId = '';
+    _snippetDraftTitle = '';
+    _snippetDraftCmd = '';
+    _snippetDraftScope = 'both';
+    showToast(t('term.snippet_saved', 'Snippet saved'), 'success');
+    renderQuickDrawer();
+  } catch (err) {
+    _snippetFormError = (err && err.message) || t('term.snippet_failed', 'Could not save snippet.');
+    renderQuickDrawer();
+  }
+}
+
+async function deleteSnippetById(id) {
+  if (!id) return;
+  try {
+    await api.delete(`/api/terminal/snippets/${encodeURIComponent(id)}`);
+    _snippets = _snippets.filter((s) => s.id !== id);
+    if (_snippetEditingId === id) {
+      _snippetFormOpen = false;
+      _snippetEditingId = '';
+    }
+    showToast(t('term.snippet_deleted', 'Snippet deleted'), 'success');
+    renderQuickDrawer();
+  } catch (err) {
+    _errorMsg = (err && err.message) || t('term.snippet_failed', 'Could not save snippet.');
+    renderBanner();
+  }
 }
 
 function renderChrome() {
   renderSidebar();
   renderTabs();
   renderToolbar();
+  renderSearchBar();
+  renderPasteGuard();
+  renderTouchKeys();
   renderStatusBar();
   renderBanner();
   renderPanel();
@@ -930,10 +1934,11 @@ async function saveTerminalSettings(patch) {
 }
 
 function updateFontSize(delta) {
-  _fontSize = Math.max(MIN_FONT, Math.min(MAX_FONT, _fontSize + delta));
+  _prefs.fontSize = Math.max(MIN_FONT, Math.min(MAX_FONT, _prefs.fontSize + delta));
+  savePrefs(_prefs);
   for (const tab of _tabs) {
-    if (tab.view?.term) {
-      tab.view.term.options.fontSize = _fontSize;
+    if (tab.view?.term?.options) {
+      tab.view.term.options.fontSize = _prefs.fontSize;
       tab.view.refit?.();
     }
   }
@@ -941,6 +1946,65 @@ function updateFontSize(delta) {
 }
 
 function wireEvents(win) {
+  // Capture-phase Ctrl/Cmd+Shift+F binding so it works even when xterm has focus
+  win.addEventListener(
+    'keydown',
+    (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key || '').toLowerCase() === 'f') {
+        if (!activeTab()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openSearchBar();
+        return;
+      }
+      if (e.key === 'Escape' && _pendingPaste) {
+        e.preventDefault();
+        e.stopPropagation();
+        resolvePasteGuard('cancel');
+      }
+    },
+    true
+  );
+
+  // Capture-phase paste guard on #tm-stage
+  const stage = win.querySelector('#tm-stage');
+  stage?.addEventListener(
+    'paste',
+    (e) => {
+      const tab = activeTab();
+      if (!_prefs.confirmMultiLinePaste || !tab || tab.status !== 'open') return;
+      const clip = /** @type {ClipboardEvent} */ (e).clipboardData?.getData('text') || '';
+      if (!isMultiLineText(clip)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      _pendingPaste = { tabId: tab.id, text: normalizeNewlines(clip), appendReturn: false };
+      renderPasteGuard();
+    },
+    true
+  );
+
+  // Search bar input & keyboard navigation (Esc works from any control inside #tm-search-bar)
+  const searchBar = win.querySelector('#tm-search-bar');
+  searchBar?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSearchBar();
+    }
+  });
+  const searchInput = /** @type {HTMLInputElement | null} */ (win.querySelector('#tm-search-input'));
+  searchInput?.addEventListener('input', () => {
+    _searchQuery = searchInput.value;
+    _searchIndex = -1;
+    runSearch(0);
+  });
+  searchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runSearch(e.shiftKey ? -1 : 1);
+    }
+  });
+
   win.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (!target) return;
@@ -960,9 +2024,16 @@ function wireEvents(win) {
     }
     const tabEl = target.closest('[data-tm-tab]');
     if (tabEl) {
-      _activeId = tabEl.getAttribute('data-tm-tab') || '';
       setPhoneView('main');
-      renderChrome();
+      setActiveTab(tabEl.getAttribute('data-tm-tab') || '');
+      return;
+    }
+    const drawerTabEl = target.closest('[data-tm-drawer-tab]');
+    if (drawerTabEl) {
+      const nextTab = drawerTabEl.getAttribute('data-tm-drawer-tab') === 'snippets' ? 'snippets' : 'quick';
+      _drawerTab = nextTab;
+      renderQuickDrawer();
+      if (nextTab === 'snippets' && !_snippetsLoaded) await fetchSnippets();
       return;
     }
     const cidBtn = target.closest('[data-tm-open-cid]');
@@ -972,6 +2043,7 @@ function wireEvents(win) {
         containerId: cidBtn.getAttribute('data-tm-open-cid') || '',
         name: cidBtn.getAttribute('data-tm-open-name') || '',
         shell: _shellChoice,
+        user: _userChoice,
       });
       return;
     }
@@ -980,6 +2052,56 @@ function wireEvents(win) {
       const tab = activeTab();
       const cmd = cmdBtn.getAttribute('data-tm-cmd') || '';
       if (tab && cmd && sendTabInput(tab, `${cmd}\r`)) {
+        tab.view?.focus?.();
+      }
+      return;
+    }
+    const snipInsert = target.closest('[data-tm-snippet-insert]');
+    if (snipInsert) {
+      const tab = activeTab();
+      const snip = _snippets.find((s) => s.id === snipInsert.getAttribute('data-tm-snippet-insert'));
+      if (tab && snip) {
+        requestPasteOrSend(tab, snip.cmd, { appendReturn: false });
+      }
+      return;
+    }
+    const snipRun = target.closest('[data-tm-snippet-run]');
+    if (snipRun) {
+      const tab = activeTab();
+      const snip = _snippets.find((s) => s.id === snipRun.getAttribute('data-tm-snippet-run'));
+      if (tab && snip) {
+        requestPasteOrSend(tab, snip.cmd, { appendReturn: true });
+      }
+      return;
+    }
+    const snipEdit = target.closest('[data-tm-snippet-edit]');
+    if (snipEdit) {
+      const snip = _snippets.find((s) => s.id === snipEdit.getAttribute('data-tm-snippet-edit'));
+      if (snip) {
+        _snippetFormOpen = true;
+        _snippetEditingId = snip.id;
+        _snippetDraftTitle = snip.title;
+        _snippetDraftCmd = snip.cmd;
+        _snippetDraftScope = snip.scope || 'both';
+        _snippetFormError = '';
+        renderQuickDrawer();
+      }
+      return;
+    }
+    const snipDel = target.closest('[data-tm-snippet-del]');
+    if (snipDel) {
+      await deleteSnippetById(snipDel.getAttribute('data-tm-snippet-del') || '');
+      return;
+    }
+    const touchKeyEl = target.closest('[data-tm-key]');
+    if (touchKeyEl) {
+      const keyDef = TOUCH_KEYS.find((k) => k.id === touchKeyEl.getAttribute('data-tm-key'));
+      const tab = activeTab();
+      if (_stickyCtrl) {
+        _stickyCtrl = false;
+        renderTouchKeys();
+      }
+      if (tab && keyDef?.seq && sendTabInput(tab, keyDef.seq)) {
         tab.view?.focus?.();
       }
       return;
@@ -1000,6 +2122,42 @@ function wireEvents(win) {
       _quickOpen = !_quickOpen;
       renderChrome();
       activeTab()?.view?.refit?.();
+    } else if (act === 'toggle-search') {
+      if (_searchOpen) closeSearchBar();
+      else openSearchBar();
+    } else if (act === 'close-search') {
+      closeSearchBar();
+    } else if (act === 'search-case') {
+      _searchCaseSensitive = !_searchCaseSensitive;
+      _searchIndex = -1;
+      runSearch(0);
+    } else if (act === 'search-prev') {
+      runSearch(-1);
+    } else if (act === 'search-next') {
+      runSearch(1);
+    } else if (act === 'paste-as-is') {
+      resolvePasteGuard('as-is');
+    } else if (act === 'paste-single') {
+      resolvePasteGuard('single');
+    } else if (act === 'paste-cancel') {
+      resolvePasteGuard('cancel');
+    } else if (act === 'toggle-sticky-ctrl') {
+      _stickyCtrl = !_stickyCtrl;
+      renderTouchKeys();
+      tab?.view?.focus?.();
+    } else if (act === 'snippet-new') {
+      _snippetFormOpen = true;
+      _snippetEditingId = '';
+      _snippetDraftTitle = '';
+      _snippetDraftCmd = '';
+      _snippetDraftScope = 'both';
+      _snippetFormError = '';
+      renderQuickDrawer();
+    } else if (act === 'snippet-cancel') {
+      _snippetFormOpen = false;
+      _snippetEditingId = '';
+      _snippetFormError = '';
+      renderQuickDrawer();
     } else if (act === 'show-targets') {
       setPhoneView('targets');
       renderSidebar();
@@ -1014,20 +2172,71 @@ function wireEvents(win) {
       await connectTab(tab);
     } else if (act === 'clear' && tab) {
       tab.view?.clear?.();
+      if (_searchOpen && _searchQuery) runSearch(0);
       tab.view?.focus?.();
     } else if (act === 'copy' && tab) {
-      const txt = tab.view?.text?.() || '';
-      await copyText(txt);
-      showToast(t('term.copied', 'Terminal output copied'), 'success');
+      const sel = tab.view?.selection?.() || '';
+      if (sel) {
+        await copyText(sel);
+        showToast(t('term.copied_selection', 'Selection copied'), 'success');
+      } else {
+        const txt = tab.view?.text?.() || '';
+        await copyText(txt);
+        showToast(t('term.copied', 'Terminal output copied'), 'success');
+      }
+    } else if (act === 'export-log' && tab) {
+      exportSessionLog(tab);
     } else if (act === 'font-down') {
       updateFontSize(-1);
     } else if (act === 'font-up') {
       updateFontSize(1);
     } else if (act === 'toggle-host-setting') {
       await saveTerminalSettings({ host_shell_enabled: !_targets?.host_shell_enabled });
+    } else if (act === 'toggle-paste-guard') {
+      _prefs.confirmMultiLinePaste = !_prefs.confirmMultiLinePaste;
+      savePrefs(_prefs);
+      renderPanel();
+    } else if (act === 'toggle-copy-select') {
+      _prefs.copyOnSelect = !_prefs.copyOnSelect;
+      savePrefs(_prefs);
+      renderPanel();
     } else if (act === 'dismiss-error') {
       _errorMsg = '';
       renderBanner();
+    }
+  });
+
+  win.addEventListener('dblclick', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    if (!target || target.closest('[data-tm-close]')) return;
+    const tabEl = target.closest('[data-tm-tab]');
+    if (!tabEl) return;
+    const tabId = tabEl.getAttribute('data-tm-tab') || '';
+    if (!tabId) return;
+    _renamingTabId = tabId;
+    renderTabs();
+  });
+
+  win.addEventListener('submit', async (e) => {
+    const form = /** @type {HTMLFormElement | null} */ (e.target);
+    if (form?.id === 'tm-snippet-form') {
+      e.preventDefault();
+      await saveSnippetFromForm();
+    }
+  });
+
+  win.addEventListener('input', (e) => {
+    const el = /** @type {HTMLInputElement | null} */ (e.target);
+    if (!el) return;
+    if (el.id === 'tm-user-input') {
+      _userChoice = el.value;
+    }
+  });
+
+  win.addEventListener('focusout', (e) => {
+    const el = /** @type {HTMLElement | null} */ (e.target);
+    if (el?.id === 'tm-tab-rename-input' && _renamingTabId) {
+      commitTabRename(true);
     }
   });
 
@@ -1043,15 +2252,44 @@ function wireEvents(win) {
     const el = /** @type {HTMLSelectElement | null} */ (e.target);
     if (!el) return;
     if (el.id === 'tm-shell-select') {
-      _shellChoice = el.value === '/bin/bash' ? '/bin/bash' : '/bin/sh';
+      _shellChoice = ALLOWED_SHELLS.includes(el.value) ? el.value : '/bin/sh';
       _lastSidebarKey = '';
     } else if (el.id === 'tm-idle-select') {
       await saveTerminalSettings({ idle_timeout_seconds: Number(el.value) || 900 });
+    } else if (el.id === 'tm-cursor-select') {
+      _prefs.cursorStyle = VALID_CURSORS.has(el.value) ? el.value : 'block';
+      savePrefs(_prefs);
+      applyCursorToTabs();
+      renderPanel();
+    } else if (el.id === 'tm-theme-select') {
+      _prefs.themeMode = VALID_THEMES.has(el.value) ? el.value : 'dark-console';
+      savePrefs(_prefs);
+      applyThemeToTabs();
+      renderPanel();
+    } else if (el.id === 'tm-touchbar-select') {
+      _prefs.touchBar = VALID_TOUCH_MODES.has(el.value) ? el.value : 'auto';
+      savePrefs(_prefs);
+      renderTouchKeys();
+      renderPanel();
+    } else if (el.id === 'tm-snippet-scope-filter') {
+      _snippetScopeFilter = el.value || 'all';
+      renderQuickDrawer();
     }
   });
 
   win.addEventListener('keydown', (e) => {
-    const tabEl = /** @type {HTMLElement | null} */ (e.target)?.closest?.('[data-tm-tab]');
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    if (target?.id === 'tm-tab-rename-input') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitTabRename(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        commitTabRename(false);
+      }
+      return;
+    }
+    const tabEl = target?.closest?.('[data-tm-tab]');
     if (!tabEl) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
@@ -1069,9 +2307,9 @@ function wireEvents(win) {
     if (next === -1) return;
     e.preventDefault();
     const targetBtn = /** @type {HTMLElement} */ (btns[next]);
-    _activeId = targetBtn.getAttribute('data-tm-tab') || '';
-    renderChrome();
-    win.querySelector(`[data-tm-tab="${_activeId}"]`)?.focus();
+    const nextId = targetBtn.getAttribute('data-tm-tab') || '';
+    setActiveTab(nextId);
+    /** @type {HTMLElement | null} */ (win.querySelector(`[data-tm-tab="${_activeId}"]`))?.focus();
   });
 }
 
@@ -1084,6 +2322,7 @@ export async function openTerminalApp(opts = {}) {
       containerId: opts.containerId,
       name: opts.name || opts.containerId,
       shell: opts.shell || _shellChoice,
+      user: opts.user || _userChoice,
     });
   } else if (opts?.host) {
     await openSessionTab({ kind: 'host' });

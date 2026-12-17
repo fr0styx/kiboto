@@ -7,11 +7,36 @@ vi.mock('@xterm/xterm', () => {
   class FakeTerminal {
     constructor(opts) {
       this.opts = opts;
+      this.options = { ...opts };
       this.writes = [];
       this.cols = 100;
       this.rows = 30;
       this._data = [];
       this._resize = [];
+      this._sel = [];
+      this._bell = [];
+      this._selectionText = '';
+      this._lines = [];
+      this.scrolledTo = null;
+      this.selectedRange = null;
+      this.clearedSel = 0;
+      this.buffer = {
+        active: {
+          get length() {
+            return self._lines.length;
+          },
+          getLine: (i) => {
+            if (i < 0 || i >= this._lines.length) return undefined;
+            const entry = this._lines[i];
+            if (typeof entry === 'string') return { isWrapped: false, translateToString: () => entry };
+            return {
+              isWrapped: Boolean(entry.isWrapped),
+              translateToString: (trimRight) => (trimRight ? entry.text.trimEnd() : entry.text),
+            };
+          },
+        },
+      };
+      const self = this;
       this.disposed = false;
       instances.push(this);
     }
@@ -31,6 +56,39 @@ vi.mock('@xterm/xterm', () => {
     onBinary() {}
     onResize(cb) {
       this._resize.push(cb);
+    }
+    onSelectionChange(cb) {
+      this._sel.push(cb);
+    }
+    onBell(cb) {
+      this._bell.push(cb);
+    }
+    getSelection() {
+      return this._selectionText;
+    }
+    scrollToLine(line) {
+      this.scrolledTo = line;
+    }
+    select(col, line, len) {
+      this.selectedRange = { col, line, len };
+      this._selectionText = 'programmatic';
+      this._sel.forEach((cb) => cb());
+    }
+    clearSelection() {
+      this.clearedSel += 1;
+      this.selectedRange = null;
+      this._selectionText = '';
+      this._sel.forEach((cb) => cb());
+    }
+    paste(text) {
+      this.pasted = (this.pasted || []).concat([text]);
+    }
+    emitSelection(text) {
+      this._selectionText = text;
+      this._sel.forEach((cb) => cb());
+    }
+    emitBell() {
+      this._bell.forEach((cb) => cb());
     }
     reset() {
       this.writes = [];
@@ -125,6 +183,90 @@ describe('terminal-view', () => {
 
   it('strips ANSI and control codes for the plain-text view', () => {
     expect(stripAnsi('\x1b[1;31mred\x1b[0m\r\nnext\x07\x1b]0;title\x07')).toBe('red\nnext');
+  });
+
+  it('supports scrollback search, highlight/clear, selection callbacks, bell, cursorStyle, and runtime themes', async () => {
+    const onSelectionChange = vi.fn();
+    const onBell = vi.fn();
+    const view = createTerminalView(host(), {
+      cursorStyle: 'bar',
+      onSelectionChange,
+      onBell,
+    });
+    await view.ready;
+    const term = instances[0];
+    expect(term.opts.cursorStyle).toBe('bar');
+
+    term._lines = ['Alpha beta alpha', 'Gamma DELTA', 'alpha end'];
+    expect(view.findMatches('')).toEqual([]);
+    const ci = view.findMatches('alpha');
+    expect(ci).toEqual([
+      { line: 0, col: 0, length: 5 },
+      { line: 0, col: 11, length: 5 },
+      { line: 2, col: 0, length: 5 },
+    ]);
+    const cs = view.findMatches('Alpha', { caseSensitive: true });
+    expect(cs).toEqual([{ line: 0, col: 0, length: 5 }]);
+
+    view.highlightMatch(ci[1]);
+    expect(term.scrolledTo).toBe(0);
+    expect(term.selectedRange).toEqual({ col: 11, line: 0, len: 5 });
+    view.clearSearch();
+    expect(term.clearedSel).toBe(1);
+
+    term.emitSelection('picked text');
+    expect(view.selection()).toBe('picked text');
+    expect(onSelectionChange).toHaveBeenCalledWith('picked text');
+
+    term.emitBell();
+    expect(onBell).toHaveBeenCalledTimes(1);
+
+    view.setCursorStyle('underline');
+    expect(term.options.cursorStyle).toBe('underline');
+    view.setCursorStyle('bogus');
+    expect(term.options.cursorStyle).toBe('block');
+
+    view.setTheme({ background: 'var(--role-n0)' });
+    expect(term.options.theme.background).toBe('var(--role-n0)');
+  });
+
+  it('searches fallback pre content when xterm is unavailable', async () => {
+    failOpen = true;
+    const view = createTerminalView(host());
+    expect(await view.ready).toBe(false);
+    view.write('first Foo\nsecond foo');
+    expect(view.findMatches('foo')).toEqual([
+      { line: 0, col: 6, length: 3 },
+      { line: 1, col: 7, length: 3 },
+    ]);
+    expect(view.findMatches('Foo', { caseSensitive: true })).toEqual([{ line: 0, col: 6, length: 3 }]);
+    view.highlightMatch({ line: 1, col: 7, length: 3 });
+    view.highlightMatch(null);
+    view.setTheme({ foreground: 'rgb(18, 25, 32)', background: 'rgb(255, 255, 255)' });
+    expect(view.pre.style.color).toBe('rgb(18, 25, 32)');
+    expect(view.pre.style.backgroundColor).toBe('rgb(255, 255, 255)');
+  });
+
+  it('suppresses onSelectionChange during search highlight, matches wrapped rows, and supports paste()', async () => {
+    const onSelectionChange = vi.fn();
+    const view = createTerminalView(host(), { onSelectionChange });
+    await view.ready;
+    const term = instances[0];
+    term._lines = [
+      { text: 'hello wor', isWrapped: false },
+      { text: 'ld again', isWrapped: true },
+    ];
+    const matches = view.findMatches('world');
+    expect(matches).toEqual([{ line: 0, col: 6, length: 5 }]);
+
+    // Programmatic highlightMatch / clearSearch must NOT trigger onSelectionChange
+    view.highlightMatch(matches[0]);
+    view.clearSearch();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+
+    // paste() delegates to xterm.paste() for bracketed paste preservation
+    expect(view.paste('a\nb')).toBe(true);
+    expect(term.pasted).toEqual(['a\nb']);
   });
 });
 

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
+const apiDelete = vi.fn();
 const showToast = vi.fn();
 const copyText = vi.fn();
 const askElevationPassword = vi.fn();
@@ -22,7 +23,7 @@ class MockApiError extends Error {
 
 vi.mock('../api.js', () => ({
   ApiError: MockApiError,
-  api: { get: apiGet, post: apiPost, put: apiPut },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
 }));
 vi.mock('../toast.js', () => ({ showToast }));
 vi.mock('../utils.js', async (importOriginal) => {
@@ -42,12 +43,21 @@ vi.mock('../components/elevation-password.js', () => ({
 
 const createdViews = [];
 vi.mock('../components/terminal-view.js', () => ({
+  stripAnsi: (text) =>
+    String(text || '')
+      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, ''),
   createTerminalView: vi.fn((host, opts) => {
     const view = {
       host,
       opts,
-      term: { options: { fontSize: opts.fontSize || 13 } },
+      term: {
+        options: { fontSize: opts.fontSize || 13, cursorStyle: opts.cursorStyle || 'block', theme: opts.theme || {} },
+      },
       lines: [],
+      _selection: '',
+      _matches: [],
       write: vi.fn((d) => view.lines.push(d)),
       writeln: vi.fn((d) => view.lines.push(d)),
       clear: vi.fn(),
@@ -55,6 +65,34 @@ vi.mock('../components/terminal-view.js', () => ({
       refit: vi.fn(),
       size: vi.fn(() => ({ cols: 100, rows: 30 })),
       text: vi.fn(() => 'output text'),
+      selection: vi.fn(() => view._selection),
+      setTheme: vi.fn((th) => {
+        view.term.options.theme = th;
+      }),
+      setCursorStyle: vi.fn((cs) => {
+        view.term.options.cursorStyle = cs;
+      }),
+      findMatches: vi.fn((q, { caseSensitive = false } = {}) => {
+        if (!q) return [];
+        const hay = String(view.text());
+        const needle = caseSensitive ? q : q.toLowerCase();
+        const out = [];
+        hay.split('\n').forEach((line, li) => {
+          const h = caseSensitive ? line : line.toLowerCase();
+          let pos = 0;
+          while (pos <= h.length - needle.length) {
+            const idx = h.indexOf(needle, pos);
+            if (idx === -1) break;
+            out.push({ line: li, col: idx, length: needle.length });
+            pos = idx + Math.max(1, needle.length);
+          }
+        });
+        view._matches = out;
+        return out;
+      }),
+      paste: vi.fn(() => false),
+      highlightMatch: vi.fn(),
+      clearSearch: vi.fn(),
       dispose: vi.fn(),
     };
     createdViews.push(view);
@@ -106,6 +144,8 @@ describe('terminal-app', () => {
     apiGet.mockReset();
     apiPost.mockReset();
     apiPut.mockReset();
+    apiDelete.mockReset();
+    localStorage.clear();
     showToast.mockReset();
     copyText.mockReset();
     askElevationPassword.mockReset();
@@ -314,5 +354,428 @@ describe('terminal-app', () => {
 
     const a11yPhone = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
     expect(a11yPhone.violations).toEqual([]);
+  });
+
+  it('supports Ctrl+Shift+F scrollback search bar with case toggle, cycling, and Esc focus restore', async () => {
+    apiGet.mockResolvedValue({
+      edition: 'os',
+      host_shell_available: true,
+      host_shell_enabled: true,
+      idle_timeout_seconds: 900,
+      max_tabs: 8,
+      containers: [{ id: 'c1', name: 'web', image: 'nginx', status: 'Up', state: 'running' }],
+      quick_checks: [],
+    });
+    await openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const findBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-tm-act="toggle-search"]'));
+    expect(findBtn.disabled).toBe(true);
+    expect(findBtn.getAttribute('title')).toBeTruthy();
+
+    apiPost.mockResolvedValueOnce({ permit: 'p1' }).mockResolvedValueOnce({ ticket: 't1' });
+    win.querySelector('[data-tm-open-cid="c1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(wsInstances.length).toBe(1));
+    wsInstances[0].emitOpen();
+    createdViews[0].text.mockReturnValue('Error one\nerror two\nAll good');
+
+    // Ctrl+Shift+F opens inline search bar
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true }));
+    const bar = /** @type {HTMLElement} */ (win.querySelector('#tm-search-bar'));
+    expect(bar.hidden).toBe(false);
+
+    const input = /** @type {HTMLInputElement} */ (win.querySelector('#tm-search-input'));
+    input.value = 'Error';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#tm-search-count')?.textContent).toBe('1 / 2');
+    expect(createdViews[0].highlightMatch).toHaveBeenLastCalledWith({ line: 0, col: 0, length: 5 });
+
+    // Enter advances to match 2; Shift+Enter goes back to match 1
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(win.querySelector('#tm-search-count')?.textContent).toBe('2 / 2');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
+    expect(win.querySelector('#tm-search-count')?.textContent).toBe('1 / 2');
+
+    // Toggle case sensitivity -> only 1 match
+    win.querySelector('#tm-search-case')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('#tm-search-case')?.getAttribute('aria-pressed')).toBe('true');
+    expect(win.querySelector('#tm-search-count')?.textContent).toBe('1 / 1');
+
+    // Esc closes search bar, clears search, and restores terminal focus
+    createdViews[0].focus.mockClear();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(bar.hidden).toBe(true);
+    expect(createdViews[0].clearSearch).toHaveBeenCalled();
+    expect(createdViews[0].focus).toHaveBeenCalled();
+  });
+
+  it('supports saved command snippets (Insert vs Run, CRUD, scope filter) and multi-line paste guard', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url === '/api/terminal/snippets') {
+        return {
+          snippets: [
+            { id: 's1', title: 'Check disk', cmd: 'df -h', scope: 'both' },
+            { id: 's2', title: 'Multi deploy', cmd: 'echo one\necho two', scope: 'host' },
+          ],
+          max_snippets: 50,
+        };
+      }
+      return {
+        edition: 'os',
+        host_shell_available: true,
+        host_shell_enabled: true,
+        idle_timeout_seconds: 900,
+        max_tabs: 8,
+        containers: [{ id: 'c1', name: 'app', image: 'alpine', status: 'Up', state: 'running' }],
+        quick_checks: [],
+      };
+    });
+
+    await openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    apiPost.mockResolvedValueOnce({ permit: 'p1' }).mockResolvedValueOnce({ ticket: 't1' });
+    win.querySelector('[data-tm-open-cid="c1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(wsInstances.length).toBe(1));
+    wsInstances[0].emitOpen();
+
+    // Open drawer and switch to My snippets
+    win.querySelector('[data-tm-act="toggle-quick"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    win.querySelector('[data-tm-drawer-tab="snippets"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-tm-snippet-id="s1"]')).toBeTruthy());
+
+    // Insert sends raw cmd WITHOUT \r
+    win.querySelector('[data-tm-snippet-insert="s1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const sent1 = wsInstances[0].sent.filter((x) => x instanceof Uint8Array);
+    expect(new TextDecoder().decode(sent1.at(-1))).toBe('df -h');
+
+    // Single-line Run sends cmd + \r
+    win.querySelector('[data-tm-snippet-run="s1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const sent2 = wsInstances[0].sent.filter((x) => x instanceof Uint8Array);
+    expect(new TextDecoder().decode(sent2.at(-1))).toBe('df -h\r');
+
+    // Multi-line Run triggers inline Paste Guard (alertdialog)
+    win.querySelector('[data-tm-snippet-run="s2"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const guard = win.querySelector('#tm-paste-guard');
+    expect(guard?.getAttribute('role')).toBe('alertdialog');
+    expect(guard?.textContent).toContain('2 lines');
+    // Paste as single line sends space-joined WITHOUT \r
+    win.querySelector('[data-tm-act="paste-single"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('#tm-paste-guard')).toBeNull();
+    const sent3 = wsInstances[0].sent.filter((x) => x instanceof Uint8Array);
+    expect(new TextDecoder().decode(sent3.at(-1))).toBe('echo one echo two');
+
+    // Stage capture paste intercepts multi-line clipboard paste; Paste as-is sends lines; Esc cancels
+    const stage = /** @type {HTMLElement} */ (win.querySelector('#tm-stage'));
+    const pasteEv = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEv, 'clipboardData', { value: { getData: () => 'lineA\nlineB' } });
+    stage.dispatchEvent(pasteEv);
+    expect(pasteEv.defaultPrevented).toBe(true);
+    expect(win.querySelector('#tm-paste-guard')).toBeTruthy();
+    win.querySelector('[data-tm-act="paste-as-is"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const sent4 = wsInstances[0].sent.filter((x) => x instanceof Uint8Array);
+    expect(new TextDecoder().decode(sent4.at(-1))).toBe('lineA\rlineB');
+
+    // Create, edit, scope-filter, and delete snippet
+    apiPost.mockResolvedValueOnce({ id: 's3', title: 'List files', cmd: 'ls -la', scope: 'container' });
+    win.querySelector('[data-tm-act="snippet-new"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    /** @type {HTMLInputElement} */ (win.querySelector('#tm-snip-title')).value = 'List files';
+    /** @type {HTMLTextAreaElement} */ (win.querySelector('#tm-snip-cmd')).value = 'ls -la';
+    /** @type {HTMLSelectElement} */ (win.querySelector('#tm-snip-scope')).value = 'container';
+    win.querySelector('#tm-snippet-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-tm-snippet-id="s3"]')).toBeTruthy());
+
+    // Scope filter hides non-matching items
+    const filterSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-snippet-scope-filter'));
+    filterSel.value = 'container';
+    filterSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('[data-tm-snippet-id="s1"]')).toBeNull();
+    expect(win.querySelector('[data-tm-snippet-id="s3"]')).toBeTruthy();
+
+    // Edit & Delete
+    apiPut.mockResolvedValueOnce({ id: 's3', title: 'List all', cmd: 'ls -lah', scope: 'container' });
+    win.querySelector('[data-tm-snippet-edit="s3"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    /** @type {HTMLInputElement} */ (win.querySelector('#tm-snip-title')).value = 'List all';
+    /** @type {HTMLTextAreaElement} */ (win.querySelector('#tm-snip-cmd')).value = 'ls -lah';
+    win.querySelector('#tm-snippet-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-tm-snippet-id="s3"]')?.textContent).toContain('List all'));
+
+    apiDelete.mockResolvedValueOnce({ deleted: true, id: 's3' });
+    win.querySelector('[data-tm-snippet-del="s3"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-tm-snippet-id="s3"]')).toBeNull());
+
+    const a11ySnip = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(a11ySnip.violations).toEqual([]);
+  });
+
+  it('supports .log transcript export, smart selection copy, copy-on-select, container shell/user, prefs, touch keys, tab activity/bell, and inline rename', async () => {
+    vi.useFakeTimers();
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    const createUrlMock = vi.fn(() => 'blob:mock-log');
+    const revokeUrlMock = vi.fn();
+    URL.createObjectURL = createUrlMock;
+    URL.revokeObjectURL = revokeUrlMock;
+
+    try {
+      apiGet.mockResolvedValue({
+        edition: 'os',
+        host_shell_available: true,
+        host_shell_enabled: true,
+        idle_timeout_seconds: 900,
+        max_tabs: 8,
+        containers: [
+          { id: 'c1', name: 'redis', image: 'redis:7', status: 'Up', state: 'running' },
+          { id: 'c2', name: 'nginx', image: 'nginx', status: 'Up', state: 'running' },
+        ],
+        quick_checks: [],
+      });
+
+      await openTerminalApp();
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+      // Launcher has all 4 allowlisted shells + optional user input
+      win.querySelector('[data-tm-act="toggle-launcher"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const shellSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-shell-select'));
+      expect(Array.from(shellSel.options).map((o) => o.value)).toEqual([
+        '/bin/sh',
+        '/bin/bash',
+        '/bin/ash',
+        '/bin/zsh',
+      ]);
+      shellSel.value = '/bin/zsh';
+      shellSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const userInp = /** @type {HTMLInputElement} */ (win.querySelector('#tm-user-input'));
+      userInp.value = '1000:1000';
+      userInp.dispatchEvent(new Event('input', { bubbles: true }));
+
+      apiPost.mockResolvedValueOnce({ permit: 'p1' }).mockResolvedValueOnce({ ticket: 't1' });
+      win.querySelector('[data-tm-open-cid="c1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(1));
+      expect(wsInstances[0].url).toContain('shell=%2Fbin%2Fzsh');
+      expect(wsInstances[0].url).toContain('user=1000%3A1000');
+      wsInstances[0].emitOpen();
+      expect(win.querySelector('.tm-status-target')?.textContent).toContain('1000:1000');
+
+      // Export log creates Blob URL and defers revokeObjectURL for Safari safety
+      createdViews[0].text.mockReturnValue('\x1b[32mok\x1b[0m line');
+      win.querySelector('[data-tm-act="export-log"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(createUrlMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
+      expect(revokeUrlMock).toHaveBeenCalledWith('blob:mock-log');
+
+      // Smart Copy prefers non-empty selection over full buffer
+      createdViews[0]._selection = 'selected chunk';
+      win.querySelector('[data-tm-act="copy"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(copyText).toHaveBeenLastCalledWith('selected chunk'));
+      expect(showToast).toHaveBeenLastCalledWith('Selection copied', 'success');
+
+      createdViews[0]._selection = '';
+      win.querySelector('[data-tm-act="copy"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(copyText).toHaveBeenLastCalledWith('\x1b[32mok\x1b[0m line'));
+      expect(showToast).toHaveBeenLastCalledWith('Terminal output copied', 'success');
+
+      // Settings: enable copyOnSelect, switch cursorStyle, themeMode (match-app), touchBar (on)
+      win.querySelector('[data-tm-act="toggle-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      win
+        .querySelector('[data-tm-act="toggle-copy-select"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const cursorSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-cursor-select'));
+      cursorSel.value = 'bar';
+      cursorSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const themeSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-theme-select'));
+      themeSel.value = 'match-app';
+      themeSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const touchSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-touchbar-select'));
+      touchSel.value = 'on';
+      touchSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+      expect(createdViews[0].setCursorStyle).toHaveBeenCalledWith('bar');
+      expect(createdViews[0].setTheme).toHaveBeenCalled();
+      expect(win.dataset.touchBar).toBe('on');
+      const savedPrefs = JSON.parse(localStorage.getItem('kb_terminal_prefs_v1') || '{}');
+      expect(savedPrefs.cursorStyle).toBe('bar');
+      expect(savedPrefs.themeMode).toBe('match-app');
+      expect(savedPrefs.copyOnSelect).toBe(true);
+      expect(savedPrefs.touchBar).toBe('on');
+
+      // Debounced copy-on-select fires after delay
+      createdViews[0]._selection = 'auto copied';
+      createdViews[0].opts.onSelectionChange('auto copied');
+      vi.advanceTimersByTime(200);
+      await vi.waitFor(() => expect(copyText).toHaveBeenLastCalledWith('auto copied'));
+
+      // Touch key bar sends Esc and sticky Ctrl transforms next letter 'c' into \x03
+      win.querySelector('[data-tm-key="esc"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(new TextDecoder().decode(wsInstances[0].sent.filter((x) => x instanceof Uint8Array).at(-1))).toBe('\x1b');
+      win
+        .querySelector('[data-tm-act="toggle-sticky-ctrl"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(win.querySelector('[data-tm-act="toggle-sticky-ctrl"]')?.getAttribute('aria-pressed')).toBe('true');
+      createdViews[0].opts.onData('c');
+      expect(new TextDecoder().decode(wsInstances[0].sent.filter((x) => x instanceof Uint8Array).at(-1))).toBe('\x03');
+      expect(win.querySelector('[data-tm-act="toggle-sticky-ctrl"]')?.getAttribute('aria-pressed')).toBe('false');
+
+      // Background tab activity & bell indicators clear on switch
+      apiPost.mockResolvedValueOnce({ permit: 'p2' }).mockResolvedValueOnce({ ticket: 't2' });
+      win.querySelector('[data-tm-open-cid="c2"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(2));
+      wsInstances[1].emitOpen();
+
+      // Send output with BEL to inactive tab 0
+      wsInstances[0].onmessage?.({ data: new TextEncoder().encode('ping\x07').buffer });
+      const bgTab = win.querySelectorAll('[data-tm-tab]')[0];
+      expect(bgTab.classList.contains('has-bell')).toBe(true);
+      expect(bgTab.querySelector('.tm-tab-bell')).toBeTruthy();
+
+      // Switch back to tab 0 -> clears bell & activity
+      bgTab.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-bell')).toBe(false);
+
+      // Double-click tab to rename inline; Enter commits
+      win.querySelectorAll('[data-tm-tab]')[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      const renameInput = /** @type {HTMLInputElement} */ (win.querySelector('#tm-tab-rename-input'));
+      expect(renameInput).toBeTruthy();
+      renameInput.value = 'Primary Redis';
+      renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(win.querySelectorAll('[data-tm-tab]')[0].querySelector('.tm-tab-name')?.textContent).toBe('Primary Redis');
+      expect(win.querySelector('.tm-status-target')?.textContent).toContain('Primary Redis');
+    } finally {
+      vi.useRealTimers();
+      URL.createObjectURL = origCreateUrl;
+      URL.revokeObjectURL = origRevokeUrl;
+    }
+  });
+
+  it('fixes review regressions: OSC bell filtering, multi-line Insert guard, bracketed paste, search Esc/tab-switch, copyOnSelect cancel, rename preservation, and Light match-app palette', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.classList.add('theme-light');
+      document.documentElement.style.setProperty('--role-n0', '#ffffff');
+      document.documentElement.style.setProperty('--kb-text-strong', '#121920');
+      document.documentElement.style.setProperty('--kb-text-soft', '#3e4850');
+      document.documentElement.style.setProperty('--kb-text-muted', '#57616a');
+      document.documentElement.style.setProperty('--kb-text-crit', '#c81e1e');
+      document.documentElement.style.setProperty('--kb-text-ok', '#0f766e');
+      document.documentElement.style.setProperty('--kb-text-warn', '#b45309');
+      document.documentElement.style.setProperty('--kb-text-accent', '#05547e');
+      document.documentElement.style.setProperty('--kb-text-ai', '#6d28d9');
+      document.documentElement.style.setProperty('--role-primary-selected', '#ddf1ff');
+      document.documentElement.style.setProperty('--role-primary-strong', '#05547e');
+
+      apiGet.mockImplementation(async (url) => {
+        if (url === '/api/terminal/snippets') {
+          return {
+            snippets: [{ id: 'sm', title: 'Two lines', cmd: 'echo A\necho B', scope: 'both' }],
+            max_snippets: 50,
+          };
+        }
+        return {
+          edition: 'os',
+          host_shell_available: true,
+          host_shell_enabled: true,
+          idle_timeout_seconds: 900,
+          max_tabs: 8,
+          containers: [
+            { id: 'c1', name: 'one', image: 'alpine', status: 'Up', state: 'running' },
+            { id: 'c2', name: 'two', image: 'alpine', status: 'Up', state: 'running' },
+          ],
+          quick_checks: [],
+        };
+      });
+
+      await openTerminalApp();
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+      apiPost.mockResolvedValueOnce({ permit: 'p1' }).mockResolvedValueOnce({ ticket: 't1' });
+      win.querySelector('[data-tm-open-cid="c1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(1));
+      wsInstances[0].emitOpen();
+      createdViews[0].text.mockReturnValue('alpha line');
+
+      // Switch to Light Mode match-app theme -> full ANSI palette populated (no white-on-white)
+      win.querySelector('[data-tm-act="toggle-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const themeSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-theme-select'));
+      themeSel.value = 'match-app';
+      themeSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const appliedTheme = createdViews[0].setTheme.mock.calls.at(-1)[0];
+      expect(appliedTheme.background).toBe('#ffffff');
+      expect(appliedTheme.foreground).toBe('#121920');
+      expect(appliedTheme.white).toBe('#3e4850');
+      expect(appliedTheme.brightWhite).toBe('#121920');
+      expect(appliedTheme.selectionBackground).toBe('#ddf1ff');
+
+      // copyOnSelect cancels pending debounce if selection is cleared before timer fires
+      win
+        .querySelector('[data-tm-act="toggle-copy-select"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      createdViews[0]._selection = 'transient';
+      createdViews[0].opts.onSelectionChange('transient');
+      createdViews[0]._selection = '';
+      createdViews[0].opts.onSelectionChange('');
+      vi.advanceTimersByTime(250);
+      expect(copyText).not.toHaveBeenCalled();
+
+      // Multi-line Snippet Insert triggers Paste Guard and uses view.paste() on Paste as-is
+      createdViews[0].paste.mockReturnValue(true);
+      win.querySelector('[data-tm-act="toggle-quick"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      win.querySelector('[data-tm-drawer-tab="snippets"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(win.querySelector('[data-tm-snippet-insert="sm"]')).toBeTruthy());
+      win.querySelector('[data-tm-snippet-insert="sm"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(win.querySelector('#tm-paste-guard')).toBeTruthy();
+      win.querySelector('[data-tm-act="paste-as-is"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(createdViews[0].paste).toHaveBeenCalledWith('echo A\necho B');
+
+      // Esc from #tm-search-case (inside #tm-search-bar) closes search bar
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true }));
+      expect(/** @type {HTMLElement} */ (win.querySelector('#tm-search-bar')).hidden).toBe(false);
+      win
+        .querySelector('#tm-search-case')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(/** @type {HTMLElement} */ (win.querySelector('#tm-search-bar')).hidden).toBe(true);
+
+      // Open tab 2; OSC title sequence on tab 0 does NOT set has-bell (only has-activity)
+      apiPost.mockResolvedValueOnce({ permit: 'p2' }).mockResolvedValueOnce({ ticket: 't2' });
+      win.querySelector('[data-tm-open-cid="c2"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(2));
+      wsInstances[1].emitOpen();
+      wsInstances[0].onmessage?.({ data: new TextEncoder().encode('\x1b]0;user@host:~\x07$ ').buffer });
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-activity')).toBe(true);
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-bell')).toBe(false);
+
+      // Background output while inline renaming active tab preserves the live input value
+      win.querySelectorAll('[data-tm-tab]')[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      const rInput = /** @type {HTMLInputElement} */ (win.querySelector('#tm-tab-rename-input'));
+      rInput.value = 'Draft Name';
+      wsInstances[0].onmessage?.({ data: new TextEncoder().encode('real bell\x07').buffer });
+      expect(/** @type {HTMLInputElement} */ (win.querySelector('#tm-tab-rename-input')).value).toBe('Draft Name');
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-bell')).toBe(true);
+      rInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+      // Switching tabs clears previous search highlight and resets sticky Ctrl
+      win
+        .querySelector('[data-tm-act="toggle-sticky-ctrl"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(win.querySelector('[data-tm-act="toggle-sticky-ctrl"]')?.getAttribute('aria-pressed')).toBe('true');
+      createdViews[1].clearSearch.mockClear();
+      win.querySelectorAll('[data-tm-tab]')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(createdViews[1].clearSearch).toHaveBeenCalled();
+      expect(win.querySelector('[data-tm-act="toggle-sticky-ctrl"]')?.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      vi.useRealTimers();
+      for (const prop of [
+        '--role-n0',
+        '--kb-text-strong',
+        '--kb-text-soft',
+        '--kb-text-muted',
+        '--kb-text-crit',
+        '--kb-text-ok',
+        '--kb-text-warn',
+        '--kb-text-accent',
+        '--kb-text-ai',
+        '--role-primary-selected',
+        '--role-primary-strong',
+      ]) {
+        document.documentElement.style.removeProperty(prop);
+      }
+    }
   });
 });
