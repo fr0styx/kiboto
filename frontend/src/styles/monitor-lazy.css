@@ -1502,17 +1502,6 @@ body.theme-light .mon-status.is-crit {
     max-width: 100%;
   }
 
-  .mon-top-actions {
-    flex-wrap: wrap;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .mon-seg {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-
   .mon-strip-top {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -1540,6 +1529,17 @@ body.theme-light .mon-status.is-crit {
   .mon-top-row {
     flex-wrap: wrap;
     gap: var(--kb-space-2);
+  }
+
+  .mon-top-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mon-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 
   .mon-meta-line {
