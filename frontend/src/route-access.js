@@ -20,6 +20,11 @@ export const ROUTE_SCOPES = {
   duplicates: ['shares:read', 'storage:read', 'system:view'],
   editor: ['shares:read', 'storage:read', 'system:view'],
   terminal: ['system:config'],
+  sync: ['shares:manage', 'shares:user_write', 'system:config'],
+  'sync/overview': ['shares:manage', 'shares:user_write', 'system:config'],
+  'sync/cloud': ['shares:manage', 'shares:user_write', 'system:config'],
+  'sync/devices': ['shares:manage', 'shares:user_write', 'system:config'],
+  'sync/conflicts': ['shares:manage', 'shares:user_write', 'system:config'],
   // listing one's links (backend/api/files/share_links.py _OWN_LINKS); making one: ROUTE_ALSO
   links: ['files:read', 'shares:user_write', 'storage:read', 'storage:admin'],
   storage: ['storage:read'],
@@ -80,6 +85,11 @@ export const ROUTE_ROLES_OUT = {
   'security-hub': ['kid', 'guest', 'share_user'],
   notes: ['guest'],
   papers: ['guest'],
+  sync: ['kid', 'guest'],
+  'sync/overview': ['kid', 'guest'],
+  'sync/cloud': ['kid', 'guest'],
+  'sync/devices': ['kid', 'guest'],
+  'sync/conflicts': ['kid', 'guest'],
   links: ['kid', 'guest'],
   'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's

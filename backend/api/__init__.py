@@ -104,6 +104,7 @@ from backend.api.start_menu import router as start_menu_router
 from backend.api.start_order import router as start_order_router
 from backend.api.stats import router as stats_router
 from backend.api.storage import router as storage_router
+from backend.api.sync_hub import router as sync_hub_router
 from backend.api.system import router as system_router
 from backend.api.terminal import router as terminal_router
 from backend.api.tiering import router as tiering_router
@@ -160,6 +161,7 @@ api_router.include_router(terminal_router)
 api_router.include_router(contacts_app_router)
 api_router.include_router(notes_router)
 api_router.include_router(papers_router)
+api_router.include_router(sync_hub_router)
 api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(app_center_router)  # App Center's settings and Ask to install

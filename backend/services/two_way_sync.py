@@ -53,6 +53,16 @@ def get_pair(pair_id: str) -> dict[str, Any]:
     return p
 
 
+def is_paused(pair_id: str) -> bool:
+    """Whether Sync Hub has paused this pair (reads system-disk state without import cycle)."""
+    state_file = os.path.join(os.path.dirname(PAIRS_FILE), "sync_hub_state.json")
+    raw = read_json(state_file, {})
+    if not isinstance(raw, dict):
+        return False
+    paused = raw.get("paused_pairs")
+    return bool(isinstance(paused, dict) and paused.get(pair_id))
+
+
 @json_locked(lambda *a, **k: PAIRS_FILE)
 def _update(pair_id: str, **fields: Any) -> dict[str, Any]:
     pairs = _pairs()
@@ -299,6 +309,8 @@ def run_now(pair_id: str, run: Callable = run_bounded) -> dict[str, Any]:
     pair = get_pair(pair_id)
     if pair.get("state") != "active":
         raise ValueError("Preview and approve this sync before it runs.")
+    if is_paused(pair_id):
+        raise ValueError("This sync is paused; resume it before running.")
     why = _blocked(pair)
     if why:
         return _update(pair_id, last_result=why)
@@ -373,7 +385,7 @@ def run_due(now: float | None = None, start: Callable[[str], Any] | None = None)
     now = now or time.time()
     started = []
     for p in _pairs().values():
-        if p.get("state") != "active" or p["id"] in _RUNNING:
+        if p.get("state") != "active" or p["id"] in _RUNNING or is_paused(p["id"]):
             continue
         if now - float(p.get("last_run") or 0) < p.get("every_hours", 6) * 3600:
             continue

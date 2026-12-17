@@ -257,6 +257,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openPapersApp())
         .catch((err) => console.error('Could not open Papers:', err)),
   }),
+  sync: registered('sync', {
+    launch: (opts = null) =>
+      import('../sync-app/sync-app.js')
+        .then((m) => m.openSyncApp(opts))
+        .catch((err) => console.error('Could not open Sync:', err)),
+  }),
   editor: registered('editor', {
     launch: (opts = null) =>
       import('../editor-app/editor-app.js')

@@ -13,6 +13,9 @@
 /* the charge keeps the room of "100%" from the first frame, so the pills beside it stay put when it comes in (instant refresh) */
 #topbar-ups-text { display:inline-block; min-width:5ch; font-variant-numeric:tabular-nums; }
 #topbar-ups-dot { background:var(--ok2); box-shadow:0 0 6px var(--ok2); }
+#topbar-sync-pill { cursor:pointer; }
+#topbar-sync-dot { background:var(--brand); box-shadow:0 0 6px var(--brand); }
+#topbar-sync-dot.is-warn { background:var(--warn); box-shadow:0 0 6px var(--warn); }
 #topbar-ai-accel-pill { cursor:pointer; }
 #topbar-ai-accel-dot { background:var(--accent-cyan,#33cdb8); box-shadow:0 0 6px var(--accent-cyan,#33cdb8); }
 #suite-lang-select { width: auto; padding: 2px 24px 2px 8px; font-size: var(--kb-fs-xs); height: 28px; border-radius: 6px; cursor: pointer; }

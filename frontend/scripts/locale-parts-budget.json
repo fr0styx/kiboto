@@ -107,5 +107,10 @@
   "de-papers": 4800,
   "zh-papers": 4800,
   "fr-papers": 4800,
-  "es-papers": 4800
+  "es-papers": 4800,
+  "en-sync": 4500,
+  "de-sync": 4500,
+  "zh-sync": 4500,
+  "fr-sync": 4500,
+  "es-sync": 4500
 }

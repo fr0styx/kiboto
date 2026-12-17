@@ -75,6 +75,7 @@ SEGMENTS: dict[str, str] = {
     "copy": "files",
     "kept-copies": "files",
     "sync": "files",
+    "sync-hub": "files",
     "desktop-sync": "sharing",  # computers Syncthing keeps folders the same on (mkt-k)
     "cloud": "files",
     "calendar": "files",

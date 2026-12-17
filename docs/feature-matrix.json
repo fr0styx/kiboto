@@ -426,6 +426,14 @@
           "note": "Private and Household paperwork inbox (kids read-only on Household, guests excluded) with local text extraction, heuristic sender/date/amount/expiry tagging, 1-click filing to Papers/<YYYY>/<Category>/, optional auto-file for high-confidence uploads, FTS5 search and expiry alerts on the system disk without waking drives, and built-in PDF rotate, split, and merge tools."
         },
         {
+          "id": "sync_app",
+          "name": "Sync app (Cloud, Devices & Conflicts)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Unified Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and side-by-side conflict resolution (Keep NAS, Keep Device, Keep Both) with a subtle topbar active-sync pill and zero HDD wakes on overview polling."
+        },
+        {
           "id": "web_terminal",
           "name": "Built-in multi-tab Terminal (host & containers)",
           "beside": "yes",
