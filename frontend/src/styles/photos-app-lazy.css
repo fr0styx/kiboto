@@ -268,7 +268,7 @@
 .pa-link .pa-input { flex: 1 1 260px; }
 
 @media (max-width: 768px) {
-  .pa-window { width: 100vw; height: calc(100dvh - 52px - 61px - env(safe-area-inset-bottom, 0px)); max-height: none; left: 0; top: 52px; resize: none; }
+  .pa-window { width: calc(100vw - var(--sal) - var(--sar)); height: calc(var(--kb-vvh, 100dvh) - 52px - var(--sat) - 61px - var(--sab)); max-height: none; left: var(--sal); top: calc(52px + var(--sat)); resize: none; }
   .pa-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 3px; }
   .pa-view { padding: 10px 10px 20px; }
   .pa-nav-item, .pa-input, .pa-sel-act, .pa-sel-btn { min-height: 44px; }

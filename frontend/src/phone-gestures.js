@@ -11,7 +11,13 @@ const NON_TEXT_INPUTS = new Set(['button', 'submit', 'reset', 'checkbox', 'radio
 export function isEdgeSwipeBlockedElement(el) {
   if (!el || el.nodeType !== 1) return false;
   const h = /** @type {HTMLElement} */ (el);
-  if (h.tagName === 'CANVAS' || h.tagName === 'TEXTAREA' || h.tagName === 'SELECT') return true;
+  if (
+    h.tagName === 'CANVAS' ||
+    h.tagName === 'TEXTAREA' ||
+    h.tagName === 'SELECT' ||
+    h.getAttribute('role') === 'slider'
+  )
+    return true;
   if (h.classList?.contains('xterm-helper-textarea')) return true;
   if (h.tagName === 'INPUT') {
     const type = (h.getAttribute('type') || 'text').toLowerCase();
@@ -53,6 +59,7 @@ export function installEdgeSwipeBack({ canBack, onBack }) {
     'pointerdown',
     (e) => {
       track = null;
+      if (e.isPrimary === false) return;
       if (!document.body.classList.contains('phone-shell')) return;
       if (e.button !== undefined && e.button !== 0) return;
       if (e.clientX > EDGE_SWIPE_ZONE_PX) return;
@@ -62,7 +69,9 @@ export function installEdgeSwipeBack({ canBack, onBack }) {
       if (
         tEl &&
         (isEdgeSwipeBlockedElement(tEl) ||
-          tEl.closest('input, textarea, select, canvas, .xterm, [contenteditable]:not([contenteditable="false"])'))
+          tEl.closest(
+            'input, textarea, select, canvas, .xterm, [role="slider"], [contenteditable]:not([contenteditable="false"])'
+          ))
       ) {
         return;
       }

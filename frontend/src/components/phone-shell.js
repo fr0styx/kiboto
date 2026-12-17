@@ -557,7 +557,8 @@ let _edgeSwipeGen = 0;
 const openNativeDialogs = () =>
   /** @type {HTMLDialogElement[]} */ (
     [...document.querySelectorAll('dialog[open]')].filter(
-      (el) => !el.matches(PAGE_SELECTOR) && !el.querySelector(PAGE_SELECTOR) && isOpen(el)
+      (el) =>
+        !el.hasAttribute('data-closing') && !el.matches(PAGE_SELECTOR) && !el.querySelector(PAGE_SELECTOR) && isOpen(el)
     )
   );
 
@@ -607,7 +608,8 @@ function openDialogs() {
   });
 }
 
-const dialogOpen = () => openNativeDialogs().length > 0 || Boolean(openBottomSheet()) || openDialogs().length > 0;
+const dialogLayerCount = () => openNativeDialogs().length + (openBottomSheet() ? 1 : 0) + openDialogs().length;
+const dialogOpen = () => dialogLayerCount() > 0;
 
 const CLOSE_BUTTON = '.win-btn.close-btn, .close-btn, .modal-close-btn, .modal-close, [data-close], [data-sheet-x]';
 
@@ -634,21 +636,21 @@ function closeTopDialog() {
 
 const DIALOG_WAIT_MS = 400;
 
-function afterDialogCloses(before, done, waited = 0) {
-  const after = openDialogs();
-  if (after.some((d) => !before.includes(d))) return;
-  if (after.length < before.length) done();
-  else if (waited < DIALOG_WAIT_MS) setTimeout(() => afterDialogCloses(before, done, waited + 50), 50);
+function afterDialogCloses(beforeCount, done, waited = 0) {
+  const nowCount = dialogLayerCount();
+  if (nowCount > beforeCount) return;
+  if (nowCount < beforeCount) done();
+  else if (waited < DIALOG_WAIT_MS) setTimeout(() => afterDialogCloses(beforeCount, done, waited + 50), 50);
 }
 
 function tabTapped(id, tries = 5, label = '') {
-  if (!dialogOpen()) return void openTab(id, label);
+  const beforeCount = dialogLayerCount();
+  if (!beforeCount) return void openTab(id, label);
   if (tries <= 0) return;
-  const before = openDialogs();
   closeTopDialog();
   schedule();
-  if (!dialogOpen()) openTab(id, label);
-  else afterDialogCloses(before, () => tabTapped(id, tries - 1, label));
+  if (!dialogLayerCount()) openTab(id, label);
+  else afterDialogCloses(beforeCount, () => tabTapped(id, tries - 1, label));
 }
 
 const hardwarePanelOpen = () =>
@@ -721,6 +723,7 @@ export function onPhoneBack() {
   if (!backTracking()) return;
   backEntry = false;
   handleBackAction();
+  if (hasDismissibleLayer()) followBackEntry(true);
 }
 
 function startEdgeSwipeBack() {
@@ -737,7 +740,7 @@ function startEdgeSwipeBack() {
     .catch(() => {});
 }
 
-const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, ${DIALOGS}, #mobile-bottom-sheet, #hw-drawer, #phone-shell`;
+const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, dialog, ${DIALOGS}, #mobile-bottom-sheet, #hw-drawer, #phone-shell`;
 let _lastHwdOpen = false;
 
 function nodeRelevant(node) {
@@ -818,11 +821,13 @@ function sync() {
 }
 
 let pending = false;
+let pendingRaf = 0;
 function schedule() {
   if (pending) return;
   pending = true;
-  (window.requestAnimationFrame || ((fn) => setTimeout(fn, 16)))(() => {
+  pendingRaf = (window.requestAnimationFrame || ((fn) => setTimeout(fn, 16)))(() => {
     pending = false;
+    pendingRaf = 0;
     if (backTracking()) sync();
   });
 }
@@ -1131,6 +1136,9 @@ export function enablePhoneShell(on) {
     awaitTimer = 0;
     _headerOverride = null;
     _lastTopPage = null;
+    if (pendingRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pendingRaf);
+    pending = false;
+    pendingRaf = 0;
     hideLoadingShell();
     followTopBar(null);
     unmountTopAppBar();
@@ -1143,6 +1151,7 @@ export function enablePhoneShell(on) {
     document.body.classList.remove('phone-page-open', 'phone-own-tabs');
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;
+    ignorePop = false;
     if (wasPhone) /** @type {any} */ (window).DockManager?.render?.();
     return;
   }

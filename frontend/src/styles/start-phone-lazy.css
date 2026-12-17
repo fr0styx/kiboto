@@ -192,7 +192,7 @@
 /* the letter picker: a grid of the letters present, above the tabs */
 .phone-all-picker {
   position: fixed;
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom, 0px)) 0;
+  inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);
   z-index: 650;
   display: flex;
   align-items: flex-end;

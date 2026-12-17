@@ -411,7 +411,7 @@ body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-bac
 /* Quick Look maximised fills the page between the 52px top bar and the persistent tabs */
 :root body.phone-shell .quicklook-modal-overlay .quicklook-modal.maximized {
   inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal) !important;
-  width: 100% !important;
+  width: auto !important;
   height: auto !important;
   max-width: 100% !important;
   max-height: none !important;

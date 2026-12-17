@@ -26,22 +26,21 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
-  label:has(> input[type="checkbox"], > input[type="radio"]) {
+  :where(label:not(.switch, .switch-toggle, .calx-cpick):has(> input[type="checkbox"]:not([role="switch"]), > input[type="radio"])) {
     min-height: var(--kb-hit);
-    display: inline-flex;
-    align-items: center;
   }
-  input[type="checkbox"],
-  input[type="radio"] {
+  :where(input[type="checkbox"]:not([role="switch"], .aps-switch, .vmset-switch, .kibc-switch, .vset-sw, .jtv-sw, .sth-switch, .fm-switch-input, .pa-onoff, .aa-switch), input[type="radio"]) {
     position: relative;
     width: 22px;
     height: 22px;
   }
-  input[type="checkbox"]::before,
-  input[type="radio"]::before {
+  :where(input[type="checkbox"]:not([role="switch"], .aps-switch, .vmset-switch, .kibc-switch, .vset-sw, .jtv-sw, .sth-switch, .fm-switch-input, .pa-onoff, .aa-switch), input[type="radio"])::before {
     content: "";
     position: absolute;
     inset: -11px;
+  }
+  :where(.switch, .switch-toggle) > :where(input[type="checkbox"], input[type="radio"])::before {
+    content: none;
   }
   #topbar-user-pill {
     justify-content: center;
@@ -452,7 +451,7 @@ body.phone-page-open .phone-alerts-close { display: none; }
 .phone-shell #console-window {
   position: fixed;
   inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);
-  width: 100%;
+  width: auto;
   max-width: 100%;
   height: auto;
   max-height: none;
@@ -545,6 +544,7 @@ body.phone-shell.kb-keyboard-open .mobile-bottom-sheet,
 body.phone-shell.kb-keyboard-open dialog.kb-sheet {
   bottom: var(--kb-kb-h, 0px);
   max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
+  padding-bottom: 12px;
 }
 
 /* Landscape notch & home-indicator safe-area padding (Wave 4) */

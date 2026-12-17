@@ -31,7 +31,7 @@ import {
   insideHorizontalScroller,
   installEdgeSwipeBack,
 } from '../phone-gestures.js';
-import { enablePhoneShell, handleBackAction, onPhoneBack } from '../components/phone-shell.js';
+import { enablePhoneShell, handleBackAction, isRelevantDomChange, onPhoneBack } from '../components/phone-shell.js';
 import { applyLook, _resetForTests as resetLook } from '../look.js';
 import { setAppBadge } from '../pwa-badge.js';
 
@@ -45,9 +45,13 @@ function listCssFiles(dir) {
   return out;
 }
 
-function pointerEv(type, { clientX = 0, clientY = 0, pointerId = 1, button = 0, timeStamp = 0 } = {}) {
+function pointerEv(
+  type,
+  { clientX = 0, clientY = 0, pointerId = 1, button = 0, timeStamp = 0, isPrimary = true } = {}
+) {
   const ev = new MouseEvent(type, { clientX, clientY, button, bubbles: true, cancelable: true });
   Object.defineProperty(ev, 'pointerId', { value: pointerId, configurable: true });
+  Object.defineProperty(ev, 'isPrimary', { value: isPrimary, configurable: true });
   if (timeStamp > 0) Object.defineProperty(ev, 'timeStamp', { value: timeStamp, configurable: true });
   return ev;
 }
@@ -112,9 +116,23 @@ describe('Wave 4: Safe-area tokens, 100dvh viewport sweep, coarse touch targets 
     expect(hwdCss).toContain('var(--sar)');
 
     expect(touchCss).toContain('--kb-hit: 44px;');
-    expect(touchCss).toContain('input[type="checkbox"]::before');
+    expect(touchCss).toContain(':where(input[type="checkbox"]:not([role="switch"]');
     expect(touchCss).toContain('inset: -11px;');
-    expect(touchCss).toContain('label:has(> input[type="checkbox"], > input[type="radio"])');
+    expect(touchCss).toContain(':where(label:not(.switch, .switch-toggle, .calx-cpick):has(');
+    expect(touchCss).toContain('width: auto;');
+    expect(touchCss).toContain('padding-bottom: 12px;');
+    expect(phoneCss).toContain('width: auto !important;');
+    expect(mbsCss).toContain('opacity 190ms ease-out;');
+    for (const panelFile of [
+      'frontend/src/styles/notif-lazy.css',
+      'frontend/src/styles/start-phone-lazy.css',
+      'frontend/src/styles/27-file-explorer-board.css',
+      'frontend/src/styles/kib-window.css',
+      'frontend/src/styles/photos-app-lazy.css',
+      'frontend/src/styles/videos-lazy.css',
+    ]) {
+      expect(fs.readFileSync(panelFile, 'utf8')).toContain('calc(52px + var(--sat))');
+    }
     expect(touchCss).toContain('body.phone-shell.kb-keyboard-open .phone-tabs');
     expect(touchCss).toContain('body.phone-shell.kb-keyboard-open .kibc-bottom');
     expect(touchCss).toContain('.tm-touch-keys');
@@ -269,7 +287,7 @@ describe('Wave 4: Unified spring bottom sheet primitive (attachSheetSwipe & clos
 
     sheet.dispatchEvent(pointerEv('pointerup', { clientY: 150, timeStamp: 1040 }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
-    expect(sheet.hasAttribute('data-closing')).toBe(true);
+    expect(sheet.hasAttribute('data-closing')).toBe(false);
     expect(backdrop.style.opacity).toBe('');
     detach();
   });
@@ -590,7 +608,7 @@ describe('Wave 4: PWA manifest, cold-boot dark+light theme-color hex cache & bad
 
   it('sets mobile PWA meta tags in index.html and caches + restores both dark and light theme-color hexes before first paint', () => {
     const indexHtml = fs.readFileSync('frontend/index.html', 'utf8');
-    expect(indexHtml).toContain('interactive-widget=resizes-content');
+    expect(indexHtml).toContain('interactive-widget=resizes-visual');
     expect(indexHtml).toContain('viewport-fit=cover');
     expect(indexHtml).not.toContain('user-scalable=no');
     expect(indexHtml).toContain('<meta name="theme-color" content="#0a1113">');
@@ -638,5 +656,183 @@ describe('Wave 4: PWA manifest, cold-boot dark+light theme-color hex cache & bad
         },
       })
     ).not.toThrow();
+  });
+});
+
+describe('Wave 4 Review Regressions: pinch-zoom, dialog MutationObserver, scroll/summary/capture, rapid double-Back & multi-touch', () => {
+  afterEach(() => {
+    teardownVirtualKeyboard(document);
+    enablePhoneShell(false);
+    document.body.innerHTML = '';
+    document.body.className = '';
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('ignores pinch-zoom (visualViewport.scale > 1.05) so zoomed pages never trigger kb-keyboard-open', () => {
+    const vv = Object.assign(new EventTarget(), { height: 420, offsetTop: 0, scale: 2.0 });
+    const fakeWin = Object.assign(new EventTarget(), { innerHeight: 844, visualViewport: vv });
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    document.body.appendChild(inp);
+    inp.focus();
+
+    const res = syncVirtualKeyboard(/** @type {any} */ (fakeWin), document);
+    expect(res.open).toBe(false);
+    expect(res.keyboardHeight).toBe(0);
+    expect(document.documentElement.style.getPropertyValue('--kb-kb-h')).toBe('0px');
+    expect(document.body.classList.contains('kb-keyboard-open')).toBe(false);
+  });
+
+  it('treats closing a native <dialog> (open removed) as a relevant DOM mutation and pops the Back history sentinel', async () => {
+    document.body.innerHTML =
+      '<header class="suite-navbar"><div class="suite-brand"></div><div class="suite-telemetry-pills"></div></header>';
+    const pushSpy = vi.spyOn(history, 'pushState').mockImplementation((st) => {
+      Object.defineProperty(history, 'state', { value: st, configurable: true });
+    });
+    const backSpy = vi.spyOn(history, 'back').mockImplementation(() => {});
+    const rafs = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => (rafs.push(cb), rafs.length));
+
+    enablePhoneShell(true);
+    const dlg = /** @type {HTMLDialogElement} */ (document.createElement('dialog'));
+    dlg.setAttribute('open', '');
+    document.body.appendChild(dlg);
+
+    // Opening dialog is relevant and arms sentinel (flush MutationObserver queue)
+    expect(isRelevantDomChange([{ type: 'attributes', target: dlg, attributeName: 'open' }])).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    while (rafs.length) rafs.shift()();
+    expect(pushSpy).toHaveBeenCalledWith({ zettPhonePage: true }, '', expect.any(String));
+
+    // Closing dialog removes `open` BEFORE MutationObserver fires -> bare `dialog` still matches!
+    dlg.removeAttribute('open');
+    expect(isRelevantDomChange([{ type: 'attributes', target: dlg, attributeName: 'open' }])).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    while (rafs.length) rafs.shift()();
+    expect(backSpy).toHaveBeenCalledTimes(1);
+
+    // Mid-exit [data-closing] dialog is not treated as an open layer
+    dlg.setAttribute('open', '');
+    dlg.setAttribute('data-closing', '');
+    expect(handleBackAction()).toBe(false);
+  });
+
+  it('does not dismiss when sheetEl itself is scrolled, ignores <summary>/[role="slider"], defers setPointerCapture, and resets stale velocity after finger pause', () => {
+    const sheet = document.createElement('dialog');
+    sheet.getBoundingClientRect = () => /** @type {any} */ ({ height: 400 });
+    Object.defineProperty(sheet, 'scrollTop', { value: 40, configurable: true });
+    Object.defineProperty(sheet, 'scrollHeight', { value: 900, configurable: true });
+    Object.defineProperty(sheet, 'clientHeight', { value: 400, configurable: true });
+    const summary = document.createElement('summary');
+    const slider = document.createElement('div');
+    slider.setAttribute('role', 'slider');
+    sheet.append(summary, slider);
+    document.body.appendChild(sheet);
+
+    const captureSpy = vi.fn();
+    sheet.setPointerCapture = captureSpy;
+    const onDismiss = vi.fn();
+    const detach = attachSheetSwipe(sheet, onDismiss);
+
+    // Scrolled sheetEl itself must NOT drag/dismiss
+    sheet.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 100 }));
+    sheet.dispatchEvent(pointerEv('pointermove', { clientY: 280, timeStamp: 140 }));
+    sheet.dispatchEvent(pointerEv('pointerup', { clientY: 280, timeStamp: 140 }));
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Reset scrollTop to 0 and verify <summary> and [role="slider"] are ignored
+    Object.defineProperty(sheet, 'scrollTop', { value: 0, configurable: true });
+    summary.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 200 }));
+    summary.dispatchEvent(pointerEv('pointermove', { clientY: 280, timeStamp: 240 }));
+    summary.dispatchEvent(pointerEv('pointerup', { clientY: 280, timeStamp: 240 }));
+    slider.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 300 }));
+    slider.dispatchEvent(pointerEv('pointermove', { clientY: 280, timeStamp: 340 }));
+    slider.dispatchEvent(pointerEv('pointerup', { clientY: 280, timeStamp: 340 }));
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Deferred setPointerCapture: NOT called on pointerdown or tiny move (<= 6px), called once raw > 6px
+    sheet.dispatchEvent(pointerEv('pointerdown', { clientY: 100, timeStamp: 400 }));
+    expect(captureSpy).not.toHaveBeenCalled();
+    sheet.dispatchEvent(pointerEv('pointermove', { clientY: 104, timeStamp: 410 }));
+    expect(captureSpy).not.toHaveBeenCalled();
+    sheet.dispatchEvent(pointerEv('pointermove', { clientY: 150, timeStamp: 430 }));
+    expect(captureSpy).toHaveBeenCalledTimes(1);
+
+    // Finger pauses for 200ms (> 100ms) at 50px (< 30% of 400px) -> stale vy resets to 0 -> snaps back instead of flick-dismissing
+    sheet.dispatchEvent(pointerEv('pointerup', { clientY: 150, timeStamp: 650 }));
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(sheet.style.transform).toBe('');
+    detach();
+  });
+
+  it('synchronously re-arms the Back history sentinel on rapid double-Back while a deeper layer remains, and counts all modal layers in tabTapped', () => {
+    document.body.innerHTML =
+      '<header class="suite-navbar"><div class="suite-brand"></div><div class="suite-telemetry-pills"></div></header>';
+    const pushSpy = vi.spyOn(history, 'pushState');
+    enablePhoneShell(true);
+
+    const page = document.createElement('div');
+    page.id = 'management-window';
+    page.className = 'os-window';
+    page.style.display = 'flex';
+    document.body.appendChild(page);
+
+    const dlg = /** @type {HTMLDialogElement} */ (document.createElement('dialog'));
+    dlg.setAttribute('open', '');
+    dlg.close = vi.fn(() => {
+      dlg.removeAttribute('open');
+      dlg.dispatchEvent(new Event('close'));
+    });
+    document.body.appendChild(dlg);
+
+    // First Back closes dialog AND synchronously re-arms sentinel BEFORE next rAF because `page` is still open
+    pushSpy.mockClear();
+    onPhoneBack();
+    expect(dlg.hasAttribute('open')).toBe(false);
+    expect(page.style.display).toBe('flex');
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(pushSpy).toHaveBeenCalledWith({ zettPhonePage: true }, '', expect.any(String));
+
+    // Rapid second Back immediately closes `page` and does NOT re-arm at Home
+    pushSpy.mockClear();
+    onPhoneBack();
+    expect(page.style.display).toBe('none');
+    expect(pushSpy).not.toHaveBeenCalled();
+
+    // Tapping Home tab while a native <dialog open> is up dismisses dialog and navigates cleanly
+    const dlg2 = /** @type {HTMLDialogElement} */ (document.createElement('dialog'));
+    dlg2.setAttribute('open', '');
+    dlg2.close = vi.fn(() => {
+      dlg2.removeAttribute('open');
+      dlg2.dispatchEvent(new Event('close'));
+    });
+    document.body.appendChild(dlg2);
+    const homeTab = /** @type {HTMLElement} */ (document.querySelector('#phone-tabs [data-phone-tab="home"]'));
+    homeTab.click();
+    expect(dlg2.hasAttribute('open')).toBe(false);
+  });
+
+  it('ignores multi-touch secondary pointers (isPrimary: false) and [role="slider"] in iOS left-edge swipe-back', () => {
+    document.body.classList.add('phone-shell');
+    const onBack = vi.fn();
+    const unsub = installEdgeSwipeBack({ canBack: () => true, onBack });
+    const content = document.createElement('div');
+    const slider = document.createElement('div');
+    slider.setAttribute('role', 'slider');
+    document.body.append(content, slider);
+
+    // Secondary finger pinch-zoom near left edge must NOT trigger back
+    content.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 2, isPrimary: false }));
+    content.dispatchEvent(pointerEv('pointermove', { clientX: 50, clientY: 200, pointerId: 2, isPrimary: false }));
+    content.dispatchEvent(pointerEv('pointerup', { clientX: 100, clientY: 200, pointerId: 2, isPrimary: false }));
+    expect(onBack).not.toHaveBeenCalled();
+
+    // Swiping a slider near left edge must NOT trigger back
+    slider.dispatchEvent(pointerEv('pointerdown', { clientX: 8, clientY: 200, pointerId: 1, isPrimary: true }));
+    slider.dispatchEvent(pointerEv('pointerup', { clientX: 100, clientY: 200, pointerId: 1, isPrimary: true }));
+    expect(onBack).not.toHaveBeenCalled();
+
+    unsub();
   });
 });

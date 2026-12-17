@@ -70,8 +70,15 @@ export function syncVirtualKeyboard(
     return { vvh: 0, keyboardHeight: 0, open: false };
   }
   const vvh = Math.max(0, Math.round(Number(vv.height) || 0));
-  const offsetTop = Math.max(0, Number(vv.offsetTop) || 0);
   const innerH = Math.max(0, Number(win.innerHeight) || 0);
+  const scale = Number(vv.scale) || 1;
+  if (scale > 1.05) {
+    root.style.setProperty('--kb-vvh', `${innerH || vvh}px`);
+    root.style.setProperty('--kb-kb-h', '0px');
+    body?.classList?.remove('kb-keyboard-open');
+    return { vvh: innerH || vvh, keyboardHeight: 0, open: false };
+  }
+  const offsetTop = Math.max(0, Number(vv.offsetTop) || 0);
   const keyboardHeight = Math.max(0, Math.round(innerH - vvh - offsetTop));
   root.style.setProperty('--kb-vvh', `${vvh}px`);
   root.style.setProperty('--kb-kb-h', `${keyboardHeight}px`);

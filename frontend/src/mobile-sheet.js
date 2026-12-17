@@ -4,7 +4,8 @@ import { prefersReducedMotion } from './motion.js';
 
 export const SHEET_VELOCITY_THRESHOLD = 0.5;
 export const SHEET_DISMISS_RATIO = 0.3;
-const INTERACTIVE = 'input,textarea,select,option,button,a,label,[contenteditable]';
+const INTERACTIVE =
+  'input,textarea,select,option,button,a,label,summary,[role="slider"],[role="button"],[contenteditable]';
 
 const evY = (e) =>
   typeof e.clientY === 'number' ? e.clientY : (e.touches?.[0] || e.changedTouches?.[0])?.clientY || 0;
@@ -40,6 +41,9 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
   const ctrl = new AbortController();
   const { signal } = ctrl;
   let drag = false,
+    captured = false,
+    pid = /** @type {number | undefined} */ (undefined),
+    capTarget = /** @type {any} */ (null),
     y0 = 0,
     t0 = 0,
     ly = 0,
@@ -62,20 +66,17 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
     if (e.button !== undefined && e.button !== 0) return;
     if (!list.length && e.target instanceof Element) {
       if (e.target.closest(INTERACTIVE)) return;
-      for (let el = e.target; el && el !== sheetEl; el = el.parentElement) {
+      for (let el = e.target; el; el = el === sheetEl ? null : el.parentElement) {
         if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1) return;
       }
     }
     drag = true;
+    captured = false;
+    pid = e.pointerId;
+    capTarget = e.currentTarget;
     y0 = ly = evY(e);
     t0 = lt = evT(e);
     dy = vy = 0;
-    sheetEl.style.transition = 'none';
-    if (e.pointerId !== undefined) {
-      try {
-        e.currentTarget?.setPointerCapture?.(e.pointerId);
-      } catch {}
-    }
   };
 
   const onMove = (e) => {
@@ -84,6 +85,13 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
       now = evT(e),
       raw = y - y0,
       dt = now - lt;
+    if (raw !== 0 && sheetEl.style.transition !== 'none') sheetEl.style.transition = 'none';
+    if (!captured && raw > 6 && pid !== undefined) {
+      captured = true;
+      try {
+        capTarget?.setPointerCapture?.(pid);
+      } catch {}
+    }
     if (dt >= 4) {
       vy = (y - ly) / dt;
       ly = y;
@@ -105,14 +113,16 @@ export function attachSheetSwipe(sheetEl, onDismiss, opts = {}) {
   const onEnd = (e) => {
     if (!drag) return;
     drag = false;
+    captured = false;
+    capTarget = null;
     const now = evT(e);
-    if (now - t0 >= 8 && dy > 0) vy = Math.max(vy, dy / (now - t0));
+    if (now - lt > 100) vy = 0;
+    else if (now - t0 >= 8 && dy > 0) vy = Math.max(vy, dy / (now - t0));
     const h = sheetEl.getBoundingClientRect?.().height || 0;
     if (
       e.type !== 'pointercancel' &&
       (dy > (h > 0 ? h * dismissRatio : minDismissPx) || (dy >= 16 && vy > velocityThreshold))
     ) {
-      sheetEl.setAttribute('data-closing', '');
       sheetEl.style.transition = '';
       setOp('');
       onDismiss?.();
@@ -260,7 +270,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
       sheet.style.display = 'none';
     };
     if (prefersReducedMotion()) hide();
-    else s._hide = setTimeout(hide, 150);
+    else s._hide = setTimeout(hide, 200);
     document.removeEventListener('keydown', onKeyDown);
     s._onKeyDown = null;
     if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) prevFocus.focus();
