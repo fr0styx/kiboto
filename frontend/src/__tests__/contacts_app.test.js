@@ -719,4 +719,85 @@ describe('contacts-app', () => {
     expect(profileBtn.disabled).toBe(true);
     expect(profileBtn.title).toContain('HTTPS');
   });
+
+  it('rejects >10 MB & SVG photos, re-enables buttons after delete/import, preserves Merge-all errors, and shows Clear when filtered empty', async () => {
+    const mod = await import('../components/contacts-app/contacts-app.js');
+    const hugeBlob = /** @type {any} */ ({ size: 11 * 1024 * 1024, type: 'image/jpeg' });
+    await expect(mod.resizePhotoToDataUrl(hugeBlob)).rejects.toThrow(/10 MB/);
+    const svgBlob = /** @type {any} */ ({ size: 128, type: 'image/svg+xml' });
+    await expect(mod.resizePhotoToDataUrl(svgBlob)).rejects.toThrow(/SVG/);
+
+    const sampleOverview = makeSampleOverview();
+    const dups = [
+      {
+        book: 'contacts',
+        reason: 'same_email',
+        contacts: [
+          { name: 'ada.vcf', fn: 'Ada', emails: [{ value: 'ada@example.com' }], phones: [] },
+          { name: 'ada2.vcf', fn: 'Ada 2', emails: [{ value: 'ada@example.com' }], phones: [] },
+        ],
+      },
+    ];
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/contacts/contacts/duplicates') return Promise.resolve({ clusters: dups });
+      if (url === '/api/contacts/household/duplicates') return Promise.resolve({ clusters: [] });
+      return Promise.resolve(sampleOverview);
+    });
+
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // >10 MB photo in editor shows error banner without touching canvas
+    win.querySelector('[data-ct-act="edit"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const photoInput = /** @type {HTMLInputElement} */ (win.querySelector('#ct-photo-file'));
+    Object.defineProperty(photoInput, 'files', { value: [hugeBlob], configurable: true });
+    photoInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('.ct-banner')?.textContent).toContain('JPEG, PNG, WebP, or GIF'));
+    win.querySelector('[data-ct-act="cancel-edit"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    // Single delete re-enables delete/action buttons on the remaining selected contact after completion
+    apiDelete.mockResolvedValueOnce({ status: 'ok' });
+    win.querySelector('[data-ct-act="delete"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/contacts/contacts/ada.vcf'));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-act="delete"]'))?.disabled).toBe(
+        false
+      )
+    );
+
+    // Import re-enables buttons after completion
+    const fileInput = /** @type {HTMLInputElement} */ (win.querySelector('#ct-import-file'));
+    const csvFile = { name: 'c.csv', type: 'text/csv', text: () => Promise.resolve('Name,Email\nBob,b@e.co\n') };
+    Object.defineProperty(fileInput, 'files', { value: [csvFile], configurable: true });
+    apiPost.mockResolvedValueOnce({ imported: 1, skipped: 0, errors: 0, format: 'generic' });
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/contacts/contacts/import-csv', expect.anything())
+    );
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-act="delete"]'))?.disabled).toBe(
+        false
+      )
+    );
+
+    // Bulk bar shows "Clear" when contacts are selected but search filters list to empty
+    win.querySelector('[data-ct-chip="select-mode"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    win.querySelector('[data-ct-check="contacts:ada.vcf"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const searchEl = /** @type {HTMLInputElement} */ (win.querySelector('#ct-search'));
+    searchEl.value = 'zzzz-no-match';
+    searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('[data-ct-bulk="toggle-all"]')?.textContent).toBe('Clear');
+    win.querySelector('[data-ct-bulk="toggle-all"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('.ct-bulk-count')?.textContent).toBe('0 selected');
+
+    // Merge all error banner is preserved even after loadOverview() + loadDuplicates() reload
+    win.querySelector('[data-ct-nav="duplicates"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-ct-act="merge-all"]')).toBeTruthy());
+    apiPost.mockRejectedValueOnce(new Error('Conflict during merge'));
+    win.querySelector('[data-ct-act="merge-all"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('.ct-banner')?.textContent).toContain('Conflict during merge'));
+    expect(/** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-act="merge-all"]'))?.disabled).toBe(
+      false
+    );
+  });
 });

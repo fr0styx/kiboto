@@ -43,7 +43,7 @@ _SAFE_PHOTO_MIMES = {
 }
 _B64_CHARS_RE = re.compile(r"^[A-Za-z0-9+/=]+$")
 _PHOTO_DATA_URL_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,(.+)$", re.IGNORECASE | re.DOTALL)
-_SAFE_PHONE_START_RE = re.compile(r"^\+\d[\d\s().\-]*$")
+_SAFE_PHONE_START_RE = re.compile(r"^\+\d[\d ().\-]*$")
 _DIGITS_RE = re.compile(r"\D+")
 
 
@@ -1033,7 +1033,8 @@ def bulk_action(
                     raise
                 errors += 1
         elif action in ("copy_to_book", "move_to_book"):
-            assert target_book is not None
+            if target_book is None:
+                raise ct.Refused(400, "invalid-target-book")
             if action == "move_to_book" and bk == target_book:
                 skipped += 1
                 continue
@@ -1165,10 +1166,12 @@ def _safe_csv_cell(value: Any, *, is_phone: bool = False) -> str:
     if not s:
         return ""
     first = s[0]
-    if first in ("=", "@", "\t", "\r", "\n"):
+    stripped = s.lstrip(" \t\r\n")
+    lead = stripped[0] if stripped else ""
+    if first in ("=", "@", "\t", "\r", "\n") or lead in ("=", "@"):
         return "'" + s
-    if first in ("+", "-"):
-        if is_phone and _SAFE_PHONE_START_RE.match(s.strip()):
+    if first in ("+", "-") or lead in ("+", "-"):
+        if is_phone and first == "+" and _SAFE_PHONE_START_RE.match(s.strip(" ")):
             return s
         return "'" + s
     return s
@@ -1487,10 +1490,22 @@ def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
         raise ct.Refused(413, "import-too-large")
 
     clean_text = (raw_text or "").lstrip("\ufeff")
-    reader = csv.DictReader(io.StringIO(clean_text, newline=""))
-    if not reader.fieldnames:
-        return {"imported": 0, "skipped": 0, "errors": 0, "format": "generic"}
-    headers = {str(h).strip().lower() for h in reader.fieldnames if h}
+    try:
+        reader = csv.DictReader(io.StringIO(clean_text, newline=""))
+        fieldnames = reader.fieldnames
+        if not fieldnames:
+            return {"imported": 0, "skipped": 0, "errors": 0, "format": "generic"}
+        rows = []
+        for row in reader:
+            if not any(str(v or "").strip() for k, v in row.items() if k is not None):
+                continue
+            rows.append(row)
+            if len(rows) >= MAX_IMPORT_CARDS:
+                break
+    except csv.Error as exc:
+        raise ct.Refused(400, "invalid-csv", ("", "Could not parse CSV file.")) from exc
+
+    headers = {str(h).strip().lower() for h in fieldnames if h}
     fmt = _detect_csv_format(headers)
 
     existing_sigs: set[str] = set()
@@ -1500,13 +1515,7 @@ def import_csv(who: Who, book: str, raw_text: str) -> dict[str, Any]:
     imported = 0
     skipped = 0
     errors = 0
-    processed = 0
-    for row in reader:
-        if processed >= MAX_IMPORT_CARDS:
-            break
-        if not any(str(v or "").strip() for v in row.values()):
-            continue
-        processed += 1
+    for row in rows:
         payload = _csv_row_to_payload(row, fmt)
         if payload is None:
             errors += 1

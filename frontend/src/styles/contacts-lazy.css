@@ -860,6 +860,13 @@ body.theme-light .ct-btn.is-fav .ct-svg {
   flex-wrap: wrap;
 }
 
+.ct-detail-actions .ct-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  padding-block: 6px;
+}
+
 /* Rounded 14px grouped detail cards */
 .ct-card {
   background: var(--kb-surface, var(--kb-glaze-6));
@@ -1266,7 +1273,7 @@ body.theme-light .ct-addr-row {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 1px;
   padding: 4px 2px;
   border-left: 1px solid var(--kb-line-6);
@@ -1389,7 +1396,7 @@ body.theme-light .ct-bulk-bar {
   border-top: 1px solid var(--kb-line-8);
 }
 
-.ct-bulk-sub .ct-input {
+:where(.ct-bulk-sub) .ct-input {
   flex: 1 1 120px;
   min-height: 30px;
   padding: 4px 8px;
@@ -1477,7 +1484,7 @@ body.theme-light .ct-bulk-bar {
 }
 
 .ct-sync-code {
-  font-family: var(--kb-font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--kb-fs-sm);
   padding: 4px 8px;
   border-radius: 6px;
@@ -1656,6 +1663,18 @@ body.theme-light .ct-sync-code {
     width: 44px;
     height: 44px;
   }
+  .ct-btn {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    padding-block: 6px;
+  }
+  .ct-bulk-sub .ct-input {
+    min-height: 44px;
+  }
+  .ct-bulk-sub .ct-input {
+    min-height: 44px;
+  }
   .ct-btn.is-sm {
     min-width: 44px;
   }
@@ -1744,6 +1763,17 @@ body.theme-light .ct-sync-code {
 :is(body.mobile-mode, body.phone-shell) :is(.ct-io-trigger, .ct-search-clear) {
   width: 44px;
   height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .ct-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  padding-block: 6px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .ct-bulk-sub .ct-input {
+  min-height: 44px;
 }
 
 :is(body.mobile-mode, body.phone-shell) .ct-btn.is-sm {

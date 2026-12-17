@@ -756,3 +756,115 @@ async def test_favorites_lifecycle_group_management_and_overview_params(isolated
             principal=kid_w,
         )
     assert exc_g.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_edge_cases_csv_errors_caps_favorites_bulk_and_v4_photo(isolated: Path):
+    import base64
+
+    alice = _person("u-alice")
+    who = cs.who_of(alice)
+
+    # Leading-whitespace formula injection & newline-in-phone formula defense
+    assert svc._safe_csv_cell(" =CMD|calc") == "' =CMD|calc"
+    assert svc._safe_csv_cell("  @SUM(1,2)") == "'  @SUM(1,2)"
+    assert svc._safe_csv_cell("  +1+1") == "'  +1+1"
+    assert svc._safe_csv_cell("  -2+3") == "'  -2+3"
+    assert svc._safe_csv_cell("+1\n=CMD|calc", is_phone=True) == "'+1\n=CMD|calc"
+    assert svc._safe_csv_cell(" +1 555-0100", is_phone=True) == "' +1 555-0100"
+
+    # CSV error (>128 KB cell triggers csv.Error -> clean 400, not 500)
+    huge_cell_csv = "Name,Notes\r\nAlice," + ("A" * 140_000) + "\r\n"
+    with pytest.raises(HTTPException) as exc_csv:
+        await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=huge_cell_csv), principal=alice)
+    assert exc_csv.value.status_code == 400
+
+    # Empty CSV (whitespace only) & blank rows with trailing commas ignored cleanly
+    empty_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv="   \r\n"), principal=alice)
+    assert empty_res == {"imported": 0, "skipped": 0, "errors": 0, "format": "generic"}
+
+    trailing_csv = "Name,Email\r\n,,,\r\nAda,ada@example.org\r\n"
+    tr_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=trailing_csv), principal=alice)
+    assert tr_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "generic"}
+
+    # CSV >10 MB cap rejected with 413
+    with pytest.raises(ct.Refused) as exc_big:
+        svc.import_csv(who, "contacts", "Name\n" + ("x" * (svc.MAX_IMPORT_BYTES + 10)))
+    assert exc_big.value.status == 413
+
+    # CSV 500-card cap enforced cleanly
+    lines_505 = ["Name,Email"] + [f"User {i},u{i}@example.org" for i in range(505)]
+    cap_res = svc.import_csv(who, "contacts", "\r\n".join(lines_505))
+    assert cap_res["imported"] == svc.MAX_IMPORT_CARDS
+
+    # Favorite toggle False + 404 on nonexistent card + 400 on traversal name
+    created = await api.create_contact("contacts", api.ContactWrite(fn="Fav Target"), principal=alice)
+    cname = created["contact"]["name"]
+    await api.set_contact_favorite("contacts", cname, api.FavoriteRequest(favorite=True), principal=alice)
+    assert ct.is_favorite(who, "contacts", cname) is True
+    unfav = await api.set_contact_favorite("contacts", cname, api.FavoriteRequest(favorite=False), principal=alice)
+    assert unfav["favorite"] is False
+    assert ct.is_favorite(who, "contacts", cname) is False
+
+    with pytest.raises(HTTPException) as exc_nf:
+        await api.set_contact_favorite("contacts", "missing.vcf", api.FavoriteRequest(favorite=True), principal=alice)
+    assert exc_nf.value.status_code == 404
+
+    with pytest.raises(HTTPException) as exc_bad_nm:
+        await api.set_contact_favorite("contacts", "../bad.vcf", api.FavoriteRequest(favorite=True), principal=alice)
+    assert exc_bad_nm.value.status_code == 400
+
+    # Bulk move_to_book same-book is a no-op skip; nonexistent cards skip cleanly; validation errors return 400
+    same_mv = await api.bulk_contacts_action(
+        api.BulkActionRequest(
+            action="move_to_book",
+            items=[api.BulkContactItem(book="contacts", name=cname)],
+            target_book="contacts",
+        ),
+        principal=alice,
+    )
+    assert same_mv["skipped"] == 1 and same_mv["succeeded"] == 0
+
+    miss_del = await api.bulk_contacts_action(
+        api.BulkActionRequest(action="delete", items=[api.BulkContactItem(book="contacts", name="missing.vcf")]),
+        principal=alice,
+    )
+    assert miss_del["skipped"] == 1 and miss_del["succeeded"] == 0
+
+    for bad_bulk in (
+        lambda: svc.bulk_action(who, "add_group", [{"book": "contacts", "name": cname}], group="   "),
+        lambda: svc.bulk_action(who, "copy_to_book", [{"book": "contacts", "name": cname}], target_book=None),
+        lambda: svc.bulk_action(who, "move_to_book", [{"book": "contacts", "name": cname}], target_book=None),
+        lambda: svc.bulk_action(who, "unknown", [{"book": "contacts", "name": cname}]),
+        lambda: svc.bulk_action(who, "delete", []),
+        lambda: svc.export_selected_vcf(who, []),
+    ):
+        with pytest.raises(ct.Refused) as exc_b:
+            bad_bulk()
+        assert exc_b.value.status == 400
+
+    # export_selected_vcf deduplicates repeated items
+    exp_dup = await api.export_selected_contacts(
+        api.ExportSelectedRequest(
+            items=[
+                api.BulkContactItem(book="contacts", name=cname),
+                api.BulkContactItem(book="contacts", name=cname),
+            ]
+        ),
+        principal=alice,
+    )
+    assert exp_dup["count"] == 1
+
+    # vCard 4.0 PHOTO data URI boundary (b64 fits MAX_PHOTO alone, but data:image/jpeg;base64, prefix pushes over)
+    from backend.services import vcard as vc
+
+    v4_card = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:v4-bound\r\nFN:V4 Bound\r\nEND:VCARD\r\n"
+    raw_near_cap = b"\xff\xd8\xff\xe0" + b"\x00" * ((vc.MAX_PHOTO * 3 // 4) - 8)
+    b64_near_cap = base64.b64encode(raw_near_cap).decode("ascii")
+    assert len(b64_near_cap) <= vc.MAX_PHOTO
+    assert len(f"data:image/jpeg;base64,{b64_near_cap}") > vc.MAX_PHOTO
+    with pytest.raises(vc.VCardError):
+        svc.build_vcard_text(
+            {"fn": "V4 Bound", "photo_action": "set", "photo_data_url": f"data:image/jpeg;base64,{b64_near_cap}"},
+            existing_text=v4_card,
+        )

@@ -26,6 +26,7 @@ export const ICON = '#i-contacts';
 const SAFE_PHOTO_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
 const SAFE_HTTP_RE = /^https?:\/\//i;
 const AZ_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
+const MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ct.title', 'Contacts');
@@ -136,6 +137,12 @@ function isFavorite(c) {
  * @returns {Promise<string>}
  */
 export async function resizePhotoToDataUrl(file) {
+  if (!file || file.size > MAX_PHOTO_UPLOAD_BYTES) {
+    throw new Error('Photo file exceeds 10 MB limit');
+  }
+  if (String(file.type || '').toLowerCase() === 'image/svg+xml') {
+    throw new Error('SVG images are not supported');
+  }
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -864,7 +871,8 @@ function renderBulkBar() {
   const visible = filteredContacts();
   const items = selectedBulkItems();
   const count = items.length;
-  const allVisibleSelected = visible.length > 0 && visible.every((c) => _selectedSet.has(cardKey(c)));
+  const allVisibleSelected =
+    (visible.length > 0 && visible.every((c) => _selectedSet.has(cardKey(c)))) || (count > 0 && visible.length === 0);
   const editableCount = items.filter((it) => bookMeta(it.book).can_edit).length;
   const hhCanEdit = bookMeta('household').can_edit;
   const canMutate = count > 0 && editableCount === count && !_busy;
@@ -1943,7 +1951,7 @@ async function runBulkAction(action, extra = {}) {
     renderDetail();
   } finally {
     _busy = false;
-    if (isOpen()) renderBulkBar();
+    if (isOpen()) renderAll();
   }
 }
 
@@ -2079,6 +2087,11 @@ function wireEvents(win) {
       const file = el.files[0];
       el.value = '';
       syncDraftFromForm();
+      if (file.size > MAX_PHOTO_UPLOAD_BYTES || String(file.type || '').toLowerCase() === 'image/svg+xml') {
+        _errorMsg = t('ct.photo_failed', 'Could not process that image. Choose a JPEG, PNG, WebP, or GIF.');
+        renderDetail();
+        return;
+      }
       try {
         const dataUrl = await resizePhotoToDataUrl(file);
         if (!isOpen() || !_draft) return;
@@ -2133,6 +2146,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
+        if (isOpen()) renderAll();
       }
     }
   });
@@ -2170,7 +2184,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderSidebar();
+        if (isOpen()) renderAll();
       }
     }
   });
@@ -2210,7 +2224,9 @@ function wireEvents(win) {
       const bAct = bulkBtn.getAttribute('data-ct-bulk');
       if (bAct === 'toggle-all') {
         const visible = filteredContacts();
-        const allSel = visible.length > 0 && visible.every((c) => _selectedSet.has(cardKey(c)));
+        const allSel =
+          (visible.length > 0 && visible.every((c) => _selectedSet.has(cardKey(c)))) ||
+          (_selectedSet.size > 0 && visible.length === 0);
         if (allSel) _selectedSet.clear();
         else for (const c of visible) _selectedSet.add(cardKey(c));
         renderList();
@@ -2250,7 +2266,7 @@ function wireEvents(win) {
           renderDetail();
         } finally {
           _busy = false;
-          if (isOpen()) renderBulkBar();
+          if (isOpen()) renderAll();
         }
       }
       return;
@@ -2287,7 +2303,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderSidebar();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -2525,7 +2541,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -2549,7 +2565,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -2573,7 +2589,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -2636,7 +2652,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
     } else if (act === 'cancel-edit') {
       _editing = false;
@@ -2689,6 +2705,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
+        if (isOpen()) renderAll();
       }
     } else if (act === 'import') {
       closeIoMenu();
@@ -2737,12 +2754,14 @@ function wireEvents(win) {
         if (_mode === 'duplicates') await loadDuplicates();
       } catch (err) {
         if (!isOpen()) return;
-        _errorMsg = (err && err.message) || t('ct.merge_failed', 'Could not merge contacts.');
+        const errMsg = (err && err.message) || t('ct.merge_failed', 'Could not merge contacts.');
         await loadOverview();
         if (_mode === 'duplicates') await loadDuplicates();
+        if (!isOpen()) return;
+        _errorMsg = errMsg;
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
     } else if (act === 'empty-deleted') {
       if (_busy) return;
@@ -2761,7 +2780,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
     } else if (act === 'open-sync-settings') {
       _navOpen = false;
