@@ -434,7 +434,10 @@ def test_the_rules_of_what_goes_in(monkeypatch):
 def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
     from pathlib import Path
 
-    assert len(wallpaper_choice.BUILTIN_PRESET_IDS) == 16
+    assert len(wallpaper_choice.BUILTIN_PRESET_IDS) == 24
+    assert wallpaper_choice.parse("preset:live-nordic-aurora") == ("preset", "live-nordic-aurora")
+    assert wallpaper_choice.preset_url("live-alabaster-mist") == "/wallpapers/live-alabaster-mist.svg"
+    assert "kiboto_wallpaper_motion" in desktop_prefs.DESKTOP_KEYS
     assert wallpaper_choice.parse("preset:scenic-alpine-lake") == ("preset", "scenic-alpine-lake")
     assert wallpaper_choice.parse("preset:not-a-real-preset") == ("default", None)
     assert wallpaper_choice.preset_url("scenic-alpine-lake") == "/wallpapers/scenic-alpine-lake.svg"

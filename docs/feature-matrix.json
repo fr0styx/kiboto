@@ -1073,7 +1073,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Everyone picks from sixteen built-in wallpapers (Gradients, Scenic, Neon and Black), the theme gradient, everyone's shared set or adds their own (up to 50 pictures and 50 MB together, seen only by them, and kept in settings backups); guests pick but do not add. An admin's choice is the household default for anyone who has not picked one, and Household default goes back to it. Admins add pictures to everyone's set and choose the household default under Settings › People › Everyone's desktop, beside the Start pins for each role."
+          "note": "Everyone picks from twenty-four built-in wallpapers (eight Live animated scenes plus sixteen static Gradients, Scenic, Neon and Black presets), the theme gradient, everyone's shared set or adds their own (up to 50 pictures and 50 MB together, seen only by them, and kept in settings backups); guests pick but do not add. Live wallpapers adapt to Dark and Light Mode 2.0, mirror in Look's Desktop preview, offer Still / Gentle / Lively motion speeds synced per account, and pause automatically when hidden, reduced-motion, Solid (Eco), or occluded by a maximized window or overlay. An admin's choice is the household default for anyone who has not picked one, and Household default goes back to it. Admins add pictures to everyone's set and choose the household default under Settings › People › Everyone's desktop, beside the Start pins for each role."
         },
         {
           "id": "profile_picture",
