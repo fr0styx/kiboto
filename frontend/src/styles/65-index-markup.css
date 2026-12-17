@@ -5,7 +5,7 @@
 #suite-brand-icon { width:16px; height:16px; flex: none; fill: var(--brand); }
 #unraid-parity-pill .ixupp-span1 { background:var(--accent-cyan,#33cdb8); box-shadow:0 0 6px var(--accent-cyan,#33cdb8); }
 #unraid-mover-pill .ixump-span1 { background:var(--warn); box-shadow:0 0 6px var(--warn); }
-#topbar-security-pill { cursor:pointer; font:inherit; }
+#topbar-security-pill { cursor:pointer; }
 #topbar-security-count { display:inline-block; min-width:2ch; text-align:center; font-variant-numeric:tabular-nums; }
 #topbar-security-dot { background:var(--warn); box-shadow:0 0 6px var(--warn); }
 #topbar-security-pill.is-attention #topbar-security-dot { background:var(--crit); box-shadow:0 0 6px var(--crit); }

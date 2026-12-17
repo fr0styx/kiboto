@@ -1801,9 +1801,11 @@ export async function fetchAndRenderAiStatus() {
     const topDot = document.getElementById('topbar-ai-accel-dot');
     const topPill = document.getElementById('topbar-ai-accel-pill');
     const isReindexing = Boolean(reindexStatus && reindexStatus.status === 'running');
-    if (topText && !isReindexing)
+    if (topText && !isReindexing) {
       topText.textContent =
         cfg.respect_standby === false ? tierShort : t('ait.standby_safe', '{tier} • Standby Safe', { tier: tierShort });
+      topText.dataset.aiDetailed = '1';
+    }
     if (topLabel) topLabel.textContent = `AI: ${tierShort}`;
     if (topDot && !isReindexing) {
       topDot.style.background =
@@ -3438,6 +3440,10 @@ export function updateAiReindexProgress(data) {
       sidebarBadge.textContent = 'NPU/GPU';
       delete sidebarBadge.dataset.reindexing;
     }
+    if (topText) {
+      delete topText.dataset.aiDetailed;
+      delete topText.dataset.aiReindexing;
+    }
     return;
   }
 
@@ -3468,6 +3474,8 @@ export function updateAiReindexProgress(data) {
   }
 
   if (topText) {
+    delete topText.dataset.aiDetailed;
+    topText.dataset.aiReindexing = '1';
     topText.textContent = t('aiq.reindexing', 'Re-indexing {pct}% • {eta}', { pct, eta: etaText });
   }
 
