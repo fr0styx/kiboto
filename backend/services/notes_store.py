@@ -18,7 +18,9 @@ Privacy & roles:
 from __future__ import annotations
 
 import contextlib
+import difflib
 import hashlib
+import io
 import json
 import os
 import re
@@ -27,6 +29,7 @@ import sqlite3
 import threading
 import time
 import uuid
+import zipfile
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -60,6 +63,16 @@ MAX_TAGS_PER_NOTE = 30
 MAX_TAG_LEN = 40
 MAX_TITLE_LEN = 240
 MAX_NOTEBOOK_NAME_LEN = 80
+MAX_TEMPLATES_PER_SCOPE = 50
+MAX_TEMPLATE_NAME_LEN = 80
+MAX_IMPORT_FILES = 50
+MAX_IMPORT_TOTAL_BYTES = 10 * 1024 * 1024
+ALLOWED_IMPORT_EXTS = (".md", ".markdown", ".txt")
+MAX_WIKI_LINKS_PER_NOTE = 200
+MAX_DIFF_ROWS = 400
+DIFF_CONTEXT_LINES = 2
+_SNIPPET_START = "\x02"
+_SNIPPET_END = "\x03"
 
 MIRROR_WRITE_SCOPES = ("shares:manage", "shares:user_write", "storage:write", "storage:admin", "system:config")
 
@@ -71,6 +84,8 @@ _CHECKLIST_RE = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s*.*)$")
 _FENCE_RE = re.compile(r"^\s*```")
 _SLUG_BAD_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 _FTS_TOKEN_RE = re.compile(r"[\w\u00c0-\u024f\u4e00-\u9fff]+", re.UNICODE)
+_WIKI_LINK_RE = re.compile(r"\[\[([^\]|\r\n]+?)(?:\|([^\]\r\n]*?))?\]\]")
+_INLINE_CODE_RE = re.compile(r"`[^`\r\n]+`")
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS notebooks (
@@ -121,6 +136,26 @@ SCHEMA = (
         tags,
         tokenize='unicode61'
     )""",
+    """CREATE TABLE IF NOT EXISTS note_links (
+        source_note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        target_title_norm TEXT NOT NULL,
+        display_title TEXT NOT NULL,
+        PRIMARY KEY (source_note_id, target_title_norm)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links (target_title_norm)",
+    """CREATE TABLE IF NOT EXISTS note_templates (
+        id TEXT PRIMARY KEY,
+        scope TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        title_template TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        created_by TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_note_templates_scope_owner ON note_templates (scope, owner_id)",
 )
 
 
@@ -156,6 +191,15 @@ def _ro() -> Iterator[sqlite3.Connection]:
             conn = _open(True)
             conn.close()
     conn = _open(False)
+    tables = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('note_links', 'note_templates')"
+    ).fetchall()
+    if len(tables) < 2:
+        conn.close()
+        with _WRITE:
+            wconn = _open(True)
+            wconn.close()
+        conn = _open(False)
     try:
         yield conn
     finally:
@@ -341,12 +385,48 @@ def _sync_fts(conn: sqlite3.Connection, note_id: str, title: str, body: str, tag
         )
 
 
+def _norm_wiki_title(title: str) -> str:
+    return re.sub(r"\s+", " ", str(title or "").strip()).casefold()
+
+
+def _extract_wiki_links(body: str) -> list[tuple[str, str]]:
+    """Extracts `[[Target]]` / `[[Target|Alias]]` targets outside fenced and inline code."""
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for _idx, line, in_fence in _iter_fence_lines(_split_md_lines(body)):
+        if in_fence:
+            continue
+        cleaned = _INLINE_CODE_RE.sub("", line)
+        for match in _WIKI_LINK_RE.finditer(cleaned):
+            display = match.group(1).strip()[:MAX_TITLE_LEN]
+            norm = _norm_wiki_title(display)
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            out.append((norm, display))
+            if len(out) >= MAX_WIKI_LINKS_PER_NOTE:
+                return out
+    return out
+
+
+def _sync_links(conn: sqlite3.Connection, note_id: str, body: str, active: bool) -> None:
+    conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (note_id,))
+    if not active:
+        return
+    for norm, display in _extract_wiki_links(body):
+        conn.execute(
+            "INSERT OR IGNORE INTO note_links (source_note_id, target_title_norm, display_title) VALUES (?, ?, ?)",
+            (note_id, norm, display),
+        )
+
+
 def _prune_expired_deleted(conn: sqlite3.Connection, now: float | None = None) -> int:
     cutoff = (now if now is not None else time.time()) - KEEP_DELETED_S
     rows = conn.execute("SELECT id FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < ?", (cutoff,)).fetchall()
     for row in rows:
         nid = str(row["id"])
         conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (nid,))
+        conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
         conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
     return len(rows)
 
@@ -719,6 +799,118 @@ def notes_for_rag(
 # --- Notebooks CRUD -------------------------------------------------------------------------------
 
 
+def _like_snippet(text: str, query: str, radius: int = 55) -> str:
+    """Builds a non-HTML sentinel-marked excerpt around the first query match."""
+    clean = str(text or "").replace(_SNIPPET_START, "").replace(_SNIPPET_END, "")
+    clean = re.sub(r"\s+", " ", clean).strip()
+    if not clean:
+        return ""
+    needle = str(query or "").strip()
+    if not needle:
+        return ""
+    low = clean.casefold()
+    pos = low.find(needle.casefold())
+    match_len = len(needle)
+    if pos < 0:
+        for tok in _FTS_TOKEN_RE.findall(needle):
+            p = low.find(tok.casefold())
+            if p >= 0:
+                pos = p
+                match_len = len(tok)
+                break
+    if pos < 0:
+        return ""
+    start = max(0, pos - radius)
+    end = min(len(clean), pos + match_len + radius)
+    window = clean[start:end]
+    rel_pos = pos - start
+    marked = (
+        window[:rel_pos]
+        + _SNIPPET_START
+        + window[rel_pos : rel_pos + match_len]
+        + _SNIPPET_END
+        + window[rel_pos + match_len :]
+    )
+    return ("…" if start > 0 else "") + marked + ("…" if end < len(clean) else "")
+
+
+def _search_notes_with_snippets(conn: sqlite3.Connection, who: Who, q_clean: str) -> list[tuple[sqlite3.Row, str]]:
+    """Searches active readable notes via FTS5 `snippet()` with `LIKE` fallback."""
+    fts_q = _build_fts_query(q_clean)
+    if fts_q:
+        try:
+            rows = conn.execute(
+                """SELECT n.*,
+                          snippet(notes_fts, 2, ?, ?, '…', 18) AS body_snip,
+                          snippet(notes_fts, 1, ?, ?, '…', 12) AS title_snip
+                   FROM notes_fts f
+                   JOIN notes n ON n.id = f.note_id
+                   WHERE notes_fts MATCH ?
+                     AND n.deleted_at IS NULL
+                     AND ((n.scope = ? AND n.owner_id = ?) OR n.scope = ?)
+                   ORDER BY n.pinned DESC, bm25(notes_fts), n.updated_at DESC""",
+                (_SNIPPET_START, _SNIPPET_END, _SNIPPET_START, _SNIPPET_END, fts_q, MINE, who.uid, HOUSEHOLD),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        if rows:
+            results: list[tuple[sqlite3.Row, str]] = []
+            for r in rows:
+                b_snip = str(r["body_snip"] or "")
+                t_snip = str(r["title_snip"] or "")
+                if _SNIPPET_START in b_snip:
+                    snip = b_snip
+                elif _SNIPPET_START in t_snip:
+                    snip = t_snip
+                else:
+                    snip = _like_snippet(str(r["body"] or "") or str(r["title"] or ""), q_clean)
+                results.append((r, snip))
+            return results
+
+    like = f"%{q_clean.lower()}%"
+    like_rows = conn.execute(
+        """SELECT * FROM notes
+           WHERE deleted_at IS NULL
+             AND ((scope = ? AND owner_id = ?) OR scope = ?)
+             AND (LOWER(title) LIKE ? OR LOWER(body) LIKE ? OR LOWER(tags_json) LIKE ?)
+           ORDER BY pinned DESC, updated_at DESC""",
+        (MINE, who.uid, HOUSEHOLD, like, like, like),
+    ).fetchall()
+    out: list[tuple[sqlite3.Row, str]] = []
+    for r in like_rows:
+        snip = _like_snippet(str(r["body"] or ""), q_clean) or _like_snippet(str(r["title"] or ""), q_clean)
+        out.append((r, snip))
+    return out
+
+
+def _backlink_counts(conn: sqlite3.Connection, who: Who, all_active: list[sqlite3.Row]) -> dict[str, int]:
+    """Counts readable incoming wiki-links per active note id (strictly enforcing `can_read`)."""
+    norm_to_ids: dict[str, list[str]] = {}
+    for r in all_active:
+        norm = _norm_wiki_title(str(r["title"] or ""))
+        if norm:
+            norm_to_ids.setdefault(norm, []).append(str(r["id"]))
+    if not norm_to_ids:
+        return {}
+    link_rows = conn.execute(
+        """SELECT l.source_note_id, l.target_title_norm, n.scope, n.owner_id
+           FROM note_links l
+           JOIN notes n ON n.id = l.source_note_id
+           WHERE n.deleted_at IS NULL
+             AND ((n.scope = ? AND n.owner_id = ?) OR n.scope = ?)""",
+        (MINE, who.uid, HOUSEHOLD),
+    ).fetchall()
+    counts: dict[str, int] = {}
+    for lr in link_rows:
+        if not can_read(who, str(lr["scope"]), str(lr["owner_id"])):
+            continue
+        src_id = str(lr["source_note_id"])
+        for tgt_id in norm_to_ids.get(str(lr["target_title_norm"]), ()):
+            if tgt_id != src_id:
+                counts[tgt_id] = counts.get(tgt_id, 0) + 1
+    return counts
+
+
 def overview(
     who: Who,
     *,
@@ -787,41 +979,17 @@ def overview(
                 (MINE, who.uid),
             ).fetchone()
         deleted_count = int(del_row["cnt"]) if del_row else 0
+        bl_counts = _backlink_counts(conn, who, all_active)
 
         q_clean = str(query or "").strip()
         if q_clean:
-            fts_q = _build_fts_query(q_clean)
-            matched_rows: list[sqlite3.Row] = []
-            if fts_q:
-                try:
-                    matched_rows = conn.execute(
-                        """SELECT n.*
-                           FROM notes_fts f
-                           JOIN notes n ON n.id = f.note_id
-                           WHERE notes_fts MATCH ?
-                             AND n.deleted_at IS NULL
-                             AND ((n.scope = ? AND n.owner_id = ?) OR n.scope = ?)
-                           ORDER BY n.pinned DESC, bm25(notes_fts), n.updated_at DESC""",
-                        (fts_q, MINE, who.uid, HOUSEHOLD),
-                    ).fetchall()
-                except sqlite3.OperationalError:
-                    matched_rows = []
-            if not matched_rows:
-                like = f"%{q_clean.lower()}%"
-                matched_rows = conn.execute(
-                    """SELECT * FROM notes
-                       WHERE deleted_at IS NULL
-                         AND ((scope = ? AND owner_id = ?) OR scope = ?)
-                         AND (LOWER(title) LIKE ? OR LOWER(body) LIKE ? OR LOWER(tags_json) LIKE ?)
-                       ORDER BY pinned DESC, updated_at DESC""",
-                    (MINE, who.uid, HOUSEHOLD, like, like, like),
-                ).fetchall()
+            matched_pairs = _search_notes_with_snippets(conn, who, q_clean)
         else:
-            matched_rows = list(all_active)
+            matched_pairs = [(r, "") for r in all_active]
 
     tag_filter = str(tag or "").strip().lstrip("#").lower()
     notes_out: list[dict[str, Any]] = []
-    for row in matched_rows:
+    for row, snip in matched_pairs:
         if scope and str(row["scope"]) != scope:
             continue
         if notebook_id and str(row["notebook_id"]) != notebook_id:
@@ -831,14 +999,22 @@ def overview(
         item = _note_dict(row, who, nb_names.get(str(row["notebook_id"]), ""))
         if tag_filter and tag_filter not in item["tags"]:
             continue
+        item["backlink_count"] = bl_counts.get(item["id"], 0)
+        item["match_snippet"] = snip
         notes_out.append(item)
 
+    link_targets = [
+        {"id": str(r["id"]), "title": str(r["title"] or ""), "scope": str(r["scope"])}
+        for r in all_active
+        if str(r["title"] or "").strip()
+    ]
     notebooks_out = [_notebook_dict(r, who, nb_counts.get(str(r["id"]), 0)) for r in nb_rows]
     tags_out = [{"name": k, "count": v} for k, v in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
     return {
         "notebooks": notebooks_out,
         "notes": notes_out,
         "tags": tags_out,
+        "link_targets": link_targets,
         "counts": {"all": all_count, "pinned": pinned_count, "deleted": deleted_count},
         "me": {
             "kind": who.kind,
@@ -942,6 +1118,7 @@ def delete_notebook(who: Who, notebook_id: str, principal: Any = None) -> dict[s
                 (now, now, who.uid, nid),
             )
             _sync_fts(conn, nid, "", "", [], False)
+            _sync_links(conn, nid, "", False)
             if mirror_folder and str(nr["mirror_filename"] or ""):
                 to_remove.append((mirror_folder, str(nr["mirror_filename"])))
             rag_notes.append(
@@ -1109,6 +1286,7 @@ def create_note(
             ),
         )
         _sync_fts(conn, nid, clean_title, body, norm_tags, True)
+        _sync_links(conn, nid, body, True)
         row = conn.execute("SELECT * FROM notes WHERE id = ?", (nid,)).fetchone()
         nb_snap = dict(nb)
         note_out = _note_dict(row, who, nb_name)
@@ -1235,6 +1413,7 @@ def update_note(
             ),
         )
         _sync_fts(conn, note_id, new_title, new_body, new_tags, True)
+        _sync_links(conn, note_id, new_body, True)
         updated = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
         note_out = _note_dict(updated, who, new_nb_name)
 
@@ -1323,6 +1502,7 @@ def toggle_checklist(
             (new_body, new_tags_json, et, who.uid, now, note_id),
         )
         _sync_fts(conn, note_id, cur_title, new_body, new_tags, True)
+        _sync_links(conn, note_id, new_body, True)
         nb = conn.execute("SELECT * FROM notebooks WHERE id = ?", (row["notebook_id"],)).fetchone()
         nb_dict = dict(nb) if nb else None
         nb_name = str(nb["name"]) if nb else str(row["notebook_name"] or "")
@@ -1425,6 +1605,7 @@ def soft_delete_note(who: Who, note_id: str, principal: Any = None) -> dict[str,
             (now, now, who.uid, note_id),
         )
         _sync_fts(conn, note_id, "", "", [], False)
+        _sync_links(conn, note_id, "", False)
 
     if nb_dict and bool(nb_dict.get("mirror_enabled")) and old_fname:
         _mirror_note_if_enabled(nb_dict, {"id": note_id, "title": "", "deleted_at": now}, old_fname, principal)
@@ -1493,6 +1674,7 @@ def restore_deleted(who: Who, note_id: str, principal: Any = None) -> dict[str, 
             (target_nb_id, target_nb_name, now, who.uid, note_id),
         )
         _sync_fts(conn, note_id, str(row["title"] or ""), str(row["body"] or ""), [str(t) for t in tags], True)
+        _sync_links(conn, note_id, str(row["body"] or ""), True)
         restored = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
         note_out = _note_dict(restored, who, target_nb_name)
 
@@ -1516,6 +1698,7 @@ def purge_deleted(who: Who, note_id: str | None = None) -> int:
             if not can_write(who, str(row["scope"]), str(row["owner_id"])):
                 raise Refused(403, "note_forbidden", "You cannot permanently delete this note.")
             conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (note_id,))
+            conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (note_id,))
             cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
             return int(cur.rowcount)
 
@@ -1534,5 +1717,634 @@ def purge_deleted(who: Who, note_id: str | None = None) -> int:
         for r in rows:
             nid = str(r["id"])
             conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (nid,))
+            conn.execute("DELETE FROM note_links WHERE source_note_id = ?", (nid,))
             conn.execute("DELETE FROM notes WHERE id = ?", (nid,))
         return len(rows)
+
+
+# --- Wiki Links & Backlinks -----------------------------------------------------------------------
+
+
+def get_note_links(who: Who, note_id: str) -> dict[str, Any]:
+    """Returns outgoing `[[links]]` and privacy-filtered incoming backlinks for a readable note."""
+    _require_person(who)
+    with _ro() as conn:
+        row = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+
+        cur_scope = str(row["scope"])
+        cur_title_norm = _norm_wiki_title(str(row["title"] or ""))
+
+        nb_rows = conn.execute(
+            "SELECT id, name FROM notebooks WHERE (scope = ? AND owner_id = ?) OR scope = ?",
+            (MINE, who.uid, HOUSEHOLD),
+        ).fetchall()
+        nb_names = {str(r["id"]): str(r["name"]) for r in nb_rows}
+
+        readable = conn.execute(
+            """SELECT id, notebook_id, notebook_name, scope, owner_id, title, updated_at
+               FROM notes
+               WHERE deleted_at IS NULL
+                 AND ((scope = ? AND owner_id = ?) OR scope = ?)
+               ORDER BY updated_at DESC""",
+            (MINE, who.uid, HOUSEHOLD),
+        ).fetchall()
+        by_norm: dict[str, sqlite3.Row] = {}
+        for r in readable:
+            if not can_read(who, str(r["scope"]), str(r["owner_id"])):
+                continue
+            norm = _norm_wiki_title(str(r["title"] or ""))
+            if not norm:
+                continue
+            prev = by_norm.get(norm)
+            if prev is None or (str(prev["scope"]) != cur_scope and str(r["scope"]) == cur_scope):
+                by_norm[norm] = r
+
+        out_rows = conn.execute(
+            "SELECT target_title_norm, display_title FROM note_links WHERE source_note_id = ? ORDER BY rowid ASC",
+            (note_id,),
+        ).fetchall()
+        outgoing: list[dict[str, Any]] = []
+        for lr in out_rows:
+            norm = str(lr["target_title_norm"])
+            display = str(lr["display_title"])
+            hit = by_norm.get(norm)
+            if hit is not None:
+                outgoing.append(
+                    {
+                        "target_title": display,
+                        "resolved": True,
+                        "note_id": str(hit["id"]),
+                        "title": str(hit["title"] or display),
+                        "scope": str(hit["scope"]),
+                        "notebook_name": nb_names.get(str(hit["notebook_id"]), str(hit["notebook_name"] or "")),
+                    }
+                )
+            else:
+                outgoing.append(
+                    {
+                        "target_title": display,
+                        "resolved": False,
+                        "note_id": None,
+                        "title": display,
+                        "scope": None,
+                        "notebook_name": "",
+                    }
+                )
+
+        backlinks: list[dict[str, Any]] = []
+        if cur_title_norm:
+            bl_rows = conn.execute(
+                """SELECT n.id, n.notebook_id, n.notebook_name, n.scope, n.owner_id,
+                          n.title, n.body, n.updated_at
+                   FROM note_links l
+                   JOIN notes n ON n.id = l.source_note_id
+                   WHERE l.target_title_norm = ?
+                     AND n.deleted_at IS NULL
+                     AND n.id != ?
+                     AND ((n.scope = ? AND n.owner_id = ?) OR n.scope = ?)
+                   ORDER BY n.updated_at DESC""",
+                (cur_title_norm, note_id, MINE, who.uid, HOUSEHOLD),
+            ).fetchall()
+            for br in bl_rows:
+                if not can_read(who, str(br["scope"]), str(br["owner_id"])):
+                    continue
+                backlinks.append(
+                    {
+                        "note_id": str(br["id"]),
+                        "title": str(br["title"] or ""),
+                        "scope": str(br["scope"]),
+                        "notebook_name": nb_names.get(str(br["notebook_id"]), str(br["notebook_name"] or "")),
+                        "excerpt": _excerpt(str(br["body"] or ""), 120),
+                        "updated_at": float(br["updated_at"]),
+                    }
+                )
+
+    return {"outgoing": outgoing, "backlinks": backlinks}
+
+
+# --- Note Templates & Duplication -----------------------------------------------------------------
+
+
+def _template_dict(row: sqlite3.Row, who: Who) -> dict[str, Any]:
+    scope = str(row["scope"])
+    owner_id = str(row["owner_id"])
+    try:
+        tags = json.loads(str(row["tags_json"] or "[]"))
+        if not isinstance(tags, list):
+            tags = []
+    except (ValueError, TypeError):
+        tags = []
+    return {
+        "id": str(row["id"]),
+        "scope": scope,
+        "name": str(row["name"]),
+        "title_template": str(row["title_template"] or ""),
+        "body": str(row["body"] or ""),
+        "tags": [str(t) for t in tags],
+        "can_edit": can_write(who, scope, owner_id),
+        "created_by": str(row["created_by"]),
+        "created_at": float(row["created_at"]),
+        "updated_at": float(row["updated_at"]),
+    }
+
+
+def list_templates(who: Who) -> list[dict[str, Any]]:
+    _require_person(who)
+    with _ro() as conn:
+        rows = conn.execute(
+            """SELECT * FROM note_templates
+               WHERE (scope = ? AND owner_id = ?) OR scope = ?
+               ORDER BY CASE WHEN scope = ? THEN 0 ELSE 1 END, LOWER(name) ASC, created_at ASC""",
+            (MINE, who.uid, HOUSEHOLD, MINE),
+        ).fetchall()
+    return [_template_dict(r, who) for r in rows if can_read(who, str(r["scope"]), str(r["owner_id"]))]
+
+
+def create_template(
+    who: Who,
+    *,
+    scope: str = MINE,
+    name: str,
+    title_template: str = "",
+    body: str = "",
+    tags: list[str] | None = None,
+) -> dict[str, Any]:
+    _require_person(who)
+    owner_id = _owner_for_scope(who, scope)
+    if not can_write(who, scope, owner_id):
+        raise Refused(403, "template_forbidden", "You cannot create templates in Household.")
+    clean_name = str(name or "").strip()
+    if not clean_name or len(clean_name) > MAX_TEMPLATE_NAME_LEN:
+        raise Refused(400, "invalid_template_name", "Template name must be 1 to 80 characters.")
+    if len(body.encode("utf-8")) > MAX_NOTE_BYTES:
+        raise Refused(413, "note_too_large", "Template exceeds the 512 KB size limit.")
+    clean_title = str(title_template or "").strip()[:MAX_TITLE_LEN]
+    norm_tags = normalize_tags(tags, body)
+    tags_json = json.dumps(norm_tags, ensure_ascii=False)
+
+    with _rw() as conn:
+        cnt = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM note_templates WHERE scope = ? AND owner_id = ?",
+            (scope, owner_id),
+        ).fetchone()
+        if cnt and int(cnt["cnt"]) >= MAX_TEMPLATES_PER_SCOPE:
+            raise Refused(507, "templates_quota_exceeded", "Template limit reached for this section.")
+        now = time.time()
+        tid = _new_id()
+        conn.execute(
+            """INSERT INTO note_templates (
+                id, scope, owner_id, name, title_template, body, tags_json, created_by, created_at, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (tid, scope, owner_id, clean_name, clean_title, body, tags_json, who.uid, now, now),
+        )
+        row = conn.execute("SELECT * FROM note_templates WHERE id = ?", (tid,)).fetchone()
+    return _template_dict(row, who)
+
+
+def delete_template(who: Who, template_id: str) -> dict[str, str]:
+    _require_person(who)
+    with _rw() as conn:
+        row = conn.execute("SELECT * FROM note_templates WHERE id = ?", (template_id,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "template_not_found", "Template not found.")
+        if not can_write(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(403, "template_forbidden", "You cannot delete this template.")
+        conn.execute("DELETE FROM note_templates WHERE id = ?", (template_id,))
+    return {"status": "ok"}
+
+
+def duplicate_note(
+    who: Who,
+    note_id: str,
+    *,
+    notebook_id: str | None = None,
+    principal: Any = None,
+) -> dict[str, Any]:
+    """Duplicates a readable note. Read-only Household notes duplicate into the caller's personal notebook."""
+    _require_person(who)
+    with _rw() as conn:
+        personal_id, _household_id = _ensure_default_notebooks(conn, who)
+        row = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+        src_scope = str(row["scope"])
+        src_owner = str(row["owner_id"])
+        src_nb_id = str(row["notebook_id"])
+        src_title = str(row["title"] or "").strip()
+        src_body = str(row["body"] or "")
+        try:
+            src_tags = json.loads(str(row["tags_json"] or "[]"))
+            if not isinstance(src_tags, list):
+                src_tags = []
+        except (ValueError, TypeError):
+            src_tags = []
+
+        if notebook_id:
+            target_nb_id = notebook_id
+            target_scope = src_scope
+        elif can_write(who, src_scope, src_owner):
+            target_nb_id = src_nb_id
+            target_scope = src_scope
+        else:
+            target_nb_id = personal_id
+            target_scope = MINE
+
+    new_title = f"{src_title} (Copy)"[:MAX_TITLE_LEN] if src_title else ""
+    return create_note(
+        who,
+        notebook_id=target_nb_id,
+        scope=target_scope,
+        title=new_title,
+        body=src_body,
+        tags=[str(t) for t in src_tags],
+        pinned=False,
+        principal=principal,
+    )
+
+
+# --- Markdown Import & Bulk .zip Export -----------------------------------------------------------
+
+
+def _unquote_yaml_scalar(val: str) -> str:
+    s = val.strip()
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        inner = s[1:-1]
+        if s[0] == '"':
+            inner = inner.replace('\\"', '"').replace("\\\\", "\\")
+        return inner
+    return s
+
+
+def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
+    """Safe line-based YAML frontmatter parser (never invokes yaml.load)."""
+    norm = re.sub(r"\r\n?", "\n", str(text or "").lstrip("\ufeff"))
+    lines = norm.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}, norm
+    end_idx = -1
+    for i in range(1, min(len(lines), 200)):
+        if lines[i].strip() in ("---", "..."):
+            end_idx = i
+            break
+    if end_idx < 0:
+        return {}, norm
+
+    meta: dict[str, Any] = {}
+    in_tags_list = False
+    tag_items: list[str] = []
+    for raw_line in lines[1:end_idx]:
+        if in_tags_list:
+            bullet = re.match(r"^\s+-\s+(.*)$", raw_line)
+            if bullet:
+                item = _unquote_yaml_scalar(bullet.group(1))
+                if item:
+                    tag_items.append(item)
+                continue
+            in_tags_list = False
+            meta["tags"] = tag_items
+
+        kv = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*(.*)$", raw_line)
+        if not kv:
+            continue
+        key = kv.group(1).strip().lower()
+        val = kv.group(2).strip()
+        if key == "tags":
+            if not val:
+                in_tags_list = True
+                tag_items = []
+            elif val.startswith("[") and val.endswith("]"):
+                parts = [p.strip() for p in val[1:-1].split(",") if p.strip()]
+                meta["tags"] = [_unquote_yaml_scalar(p) for p in parts]
+            else:
+                meta["tags"] = [_unquote_yaml_scalar(p) for p in val.split(",") if p.strip()]
+        elif key == "pinned":
+            meta["pinned"] = _unquote_yaml_scalar(val).lower() in ("true", "yes", "1")
+        elif key == "title":
+            meta["title"] = _unquote_yaml_scalar(val)
+    if in_tags_list:
+        meta["tags"] = tag_items
+
+    body = "\n".join(lines[end_idx + 1 :]).lstrip("\n")
+    return meta, body
+
+
+def _infer_import_title(meta: dict[str, Any], body: str, safe_name: str) -> str:
+    if str(meta.get("title") or "").strip():
+        return str(meta["title"]).strip()[:MAX_TITLE_LEN]
+    for line in body.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        m = re.match(r"^#\s+(.+)$", s)
+        if m:
+            return m.group(1).strip()[:MAX_TITLE_LEN]
+        break
+    stem = os.path.splitext(safe_name)[0].strip()
+    return stem[:MAX_TITLE_LEN]
+
+
+def import_markdown_files(
+    who: Who,
+    files: list[tuple[str, bytes]],
+    *,
+    notebook_id: str | None = None,
+    scope: str = MINE,
+    principal: Any = None,
+) -> dict[str, Any]:
+    """Imports up to 50 Markdown/text files (<=512 KB each, <=10 MB total) into a writable notebook."""
+    _require_person(who)
+    if len(files) > MAX_IMPORT_FILES:
+        raise Refused(413, "too_many_files", "At most 50 files can be imported at once.")
+
+    with _rw() as conn:
+        personal_id, household_id = _ensure_default_notebooks(conn, who)
+        target_nb_id = notebook_id or (household_id if scope == HOUSEHOLD else personal_id)
+        nb = conn.execute("SELECT * FROM notebooks WHERE id = ?", (target_nb_id,)).fetchone()
+        if not nb or not can_read(who, str(nb["scope"]), str(nb["owner_id"])):
+            raise Refused(404, "notebook_not_found", "Notebook not found.")
+        nb_scope = str(nb["scope"])
+        nb_owner = str(nb["owner_id"])
+        if not can_write(who, nb_scope, nb_owner):
+            raise Refused(403, "note_forbidden", "You cannot import notes into this notebook.")
+
+    imported: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    total_bytes = 0
+
+    for raw_name, raw_bytes in files:
+        safe_name = os.path.basename(str(raw_name or "").replace("\\", "/")).strip() or "note.md"
+        ext = os.path.splitext(safe_name)[1].lower()
+        if ext not in ALLOWED_IMPORT_EXTS:
+            skipped.append({"filename": safe_name, "reason": "unsupported_type"})
+            continue
+        if len(raw_bytes) > MAX_NOTE_BYTES:
+            skipped.append({"filename": safe_name, "reason": "too_large"})
+            continue
+        total_bytes += len(raw_bytes)
+        if total_bytes > MAX_IMPORT_TOTAL_BYTES:
+            raise Refused(413, "import_too_large", "Total import size exceeds the 10 MB limit.")
+        try:
+            text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            skipped.append({"filename": safe_name, "reason": "invalid_encoding"})
+            continue
+
+        meta, body = _parse_frontmatter(text)
+        title = _infer_import_title(meta, body, safe_name)
+        raw_tags = meta.get("tags")
+        tags = raw_tags if isinstance(raw_tags, list) else []
+        pinned = bool(meta.get("pinned", False))
+        created = create_note(
+            who,
+            notebook_id=target_nb_id,
+            scope=nb_scope,
+            title=title,
+            body=body,
+            tags=[str(t) for t in tags],
+            pinned=pinned,
+            principal=principal,
+        )
+        imported.append({"id": created["id"], "title": created["title"], "filename": safe_name})
+
+    return {"imported": imported, "skipped": skipped}
+
+
+def _safe_zip_segment(name: str, fallback: str) -> str:
+    raw = str(name or "").strip().lower()
+    slug = _SLUG_BAD_RE.sub("-", raw).strip(".-")
+    slug = slug[:60].strip(".-")
+    if not slug or slug in (".", ".."):
+        return fallback
+    return slug
+
+
+def export_notes_zip(who: Who, notebook_id: str | None = None) -> tuple[bytes, str]:
+    """Builds a zip-slip-proof `.zip` archive of active readable notes (one notebook or all)."""
+    _require_person(who)
+    with _ro() as conn:
+        if notebook_id is not None:
+            nb = conn.execute("SELECT * FROM notebooks WHERE id = ?", (notebook_id,)).fetchone()
+            if not nb or not can_read(who, str(nb["scope"]), str(nb["owner_id"])):
+                raise Refused(404, "notebook_not_found", "Notebook not found.")
+            nb_names = {str(nb["id"]): str(nb["name"])}
+            rows = conn.execute(
+                "SELECT * FROM notes WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC",
+                (notebook_id,),
+            ).fetchall()
+            zip_filename = f"kiboto-notes-{_safe_zip_segment(str(nb['name']), 'notebook')}.zip"
+            include_scope_dir = False
+        else:
+            nb_rows = conn.execute(
+                "SELECT id, name FROM notebooks WHERE (scope = ? AND owner_id = ?) OR scope = ?",
+                (MINE, who.uid, HOUSEHOLD),
+            ).fetchall()
+            nb_names = {str(r["id"]): str(r["name"]) for r in nb_rows}
+            rows = conn.execute(
+                """SELECT * FROM notes
+                   WHERE deleted_at IS NULL
+                     AND ((scope = ? AND owner_id = ?) OR scope = ?)
+                   ORDER BY scope ASC, notebook_name ASC, updated_at DESC""",
+                (MINE, who.uid, HOUSEHOLD),
+            ).fetchall()
+            zip_filename = "kiboto-notes-export.zip"
+            include_scope_dir = True
+
+    buf = io.BytesIO()
+    used_paths: set[str] = set()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for r in rows:
+            if not can_read(who, str(r["scope"]), str(r["owner_id"])):
+                continue
+            nb_name = nb_names.get(str(r["notebook_id"]), str(r["notebook_name"] or "general"))
+            note = _note_dict(r, who, nb_name)
+            nb_seg = _safe_zip_segment(nb_name, "notebook")
+            md_name = safe_markdown_filename(note["title"], note["id"])
+            if include_scope_dir:
+                scope_seg = "my-notes" if note["scope"] == MINE else "household"
+                arc_path = f"{scope_seg}/{nb_seg}/{md_name}"
+            else:
+                arc_path = f"{nb_seg}/{md_name}"
+            if arc_path in used_paths:
+                arc_path = f"{arc_path[:-3]}-{secrets.token_hex(3)}.md"
+            used_paths.add(arc_path)
+            zf.writestr(arc_path, render_note_markdown(note).encode("utf-8"))
+
+    return buf.getvalue(), zip_filename
+
+
+# --- Visual Revision Diff & Bulk Checklist --------------------------------------------------------
+
+
+def diff_revision(who: Who, note_id: str, rev_id: int) -> dict[str, Any]:
+    """Computes a collapsed line-by-line diff between a saved revision and the current note."""
+    _require_person(who)
+    with _ro() as conn:
+        row = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+        rev = conn.execute(
+            "SELECT * FROM note_revisions WHERE id = ? AND note_id = ?",
+            (rev_id, note_id),
+        ).fetchone()
+        if not rev:
+            raise Refused(404, "revision_not_found", "Revision not found.")
+
+    cur_title = str(row["title"] or "")
+    rev_title = str(rev["title"] or "")
+    try:
+        cur_tags = [str(t) for t in json.loads(str(row["tags_json"] or "[]")) if str(t)]
+    except (ValueError, TypeError):
+        cur_tags = []
+    try:
+        rev_tags = [str(t) for t in json.loads(str(rev["tags_json"] or "[]")) if str(t)]
+    except (ValueError, TypeError):
+        rev_tags = []
+
+    old_lines = _split_md_lines(str(rev["body"] or ""))
+    new_lines = _split_md_lines(str(row["body"] or ""))
+    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+
+    total_added = 0
+    total_removed = 0
+    hunks: list[dict[str, Any]] = []
+    emitted = 0
+    truncated = False
+
+    for group in matcher.get_grouped_opcodes(DIFF_CONTEXT_LINES):
+        hunk_rows: list[dict[str, Any]] = []
+        old_start = group[0][1] + 1
+        new_start = group[0][3] + 1
+        for tag, i1, i2, j1, j2 in group:
+            if tag == "equal":
+                for off in range(i2 - i1):
+                    if emitted < MAX_DIFF_ROWS:
+                        hunk_rows.append(
+                            {
+                                "kind": "ctx",
+                                "old_line": i1 + off + 1,
+                                "new_line": j1 + off + 1,
+                                "text": old_lines[i1 + off],
+                            }
+                        )
+                        emitted += 1
+                    else:
+                        truncated = True
+            if tag in ("replace", "delete"):
+                total_removed += i2 - i1
+                for idx in range(i1, i2):
+                    if emitted < MAX_DIFF_ROWS:
+                        hunk_rows.append({"kind": "del", "old_line": idx + 1, "new_line": None, "text": old_lines[idx]})
+                        emitted += 1
+                    else:
+                        truncated = True
+            if tag in ("replace", "insert"):
+                total_added += j2 - j1
+                for idx in range(j1, j2):
+                    if emitted < MAX_DIFF_ROWS:
+                        hunk_rows.append({"kind": "add", "old_line": None, "new_line": idx + 1, "text": new_lines[idx]})
+                        emitted += 1
+                    else:
+                        truncated = True
+        if hunk_rows:
+            hunks.append({"old_start": old_start, "new_start": new_start, "rows": hunk_rows})
+
+    return {
+        "revision": {
+            "id": int(rev["id"]),
+            "title": rev_title,
+            "saved_by": str(rev["saved_by"]),
+            "saved_at": float(rev["saved_at"]),
+        },
+        "title_changed": rev_title != cur_title,
+        "current_title": cur_title,
+        "tags_added": sorted(set(cur_tags) - set(rev_tags)),
+        "tags_removed": sorted(set(rev_tags) - set(cur_tags)),
+        "stats": {"added": total_added, "removed": total_removed},
+        "hunks": hunks,
+        "truncated": truncated,
+    }
+
+
+def bulk_checklist(
+    who: Who,
+    note_id: str,
+    action: str,
+    *,
+    principal: Any = None,
+) -> dict[str, Any]:
+    """Applies a fence-safe bulk checklist transform (`uncheck_all`, `check_all`, `clear_completed`)."""
+    _require_person(who)
+    if action not in ("uncheck_all", "check_all", "clear_completed"):
+        raise Refused(400, "invalid_checklist_action", "Unknown checklist action.")
+
+    nb_dict: dict[str, Any] | None = None
+    old_fname = ""
+    cur_owner = ""
+    with _rw() as conn:
+        row = conn.execute("SELECT * FROM notes WHERE id = ? AND deleted_at IS NULL", (note_id,)).fetchone()
+        if not row or not can_read(who, str(row["scope"]), str(row["owner_id"])):
+            raise Refused(404, "note_not_found", "Note not found.")
+        cur_scope = str(row["scope"])
+        cur_owner = str(row["owner_id"])
+        if not can_write(who, cur_scope, cur_owner):
+            raise Refused(403, "note_forbidden", "You cannot edit this note.")
+
+        cur_body = str(row["body"] or "")
+        next_lines: list[str] = []
+        for _idx, line, in_fence in _iter_fence_lines(_split_md_lines(cur_body)):
+            if in_fence:
+                next_lines.append(line)
+                continue
+            m = _CHECKLIST_RE.match(line)
+            if not m:
+                next_lines.append(line)
+                continue
+            if action == "uncheck_all":
+                next_lines.append(f"{m.group(1)} {m.group(3)}")
+            elif action == "check_all":
+                next_lines.append(f"{m.group(1)}x{m.group(3)}")
+            elif m.group(2).lower() != "x":
+                next_lines.append(line)
+
+        new_body = "\n".join(next_lines)
+        cur_title = str(row["title"] or "")
+        cur_tags_json = str(row["tags_json"] or "[]")
+        try:
+            cur_tags = json.loads(cur_tags_json)
+            if not isinstance(cur_tags, list):
+                cur_tags = []
+        except (ValueError, TypeError):
+            cur_tags = []
+        new_tags = normalize_tags([str(t) for t in cur_tags], new_body)
+        new_tags_json = json.dumps(new_tags, ensure_ascii=False)
+        now = time.time()
+        if new_body != cur_body:
+            _record_revision(
+                conn, note_id, cur_title, cur_body, cur_tags_json, str(row["updated_by"]), float(row["updated_at"])
+            )
+            et = _etag(cur_title, new_body, new_tags, bool(row["pinned"]), str(row["notebook_id"]))
+            conn.execute(
+                """UPDATE notes
+                   SET body = ?, tags_json = ?, etag = ?, updated_by = ?, updated_at = ?
+                   WHERE id = ?""",
+                (new_body, new_tags_json, et, who.uid, now, note_id),
+            )
+            _sync_fts(conn, note_id, cur_title, new_body, new_tags, True)
+            _sync_links(conn, note_id, new_body, True)
+
+        nb = conn.execute("SELECT * FROM notebooks WHERE id = ?", (row["notebook_id"],)).fetchone()
+        nb_dict = dict(nb) if nb else None
+        nb_name = str(nb["name"]) if nb else str(row["notebook_name"] or "")
+        old_fname = str(row["mirror_filename"] or "")
+        updated = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        note_out = _note_dict(updated, who, nb_name)
+
+    if nb_dict:
+        new_fname = _mirror_note_if_enabled(nb_dict, note_out, old_fname, principal)
+        if new_fname != old_fname:
+            with _rw() as conn:
+                conn.execute("UPDATE notes SET mirror_filename = ? WHERE id = ?", (new_fname, note_id))
+    index_note_for_rag({**note_out, "owner_id": cur_owner})
+    return note_out

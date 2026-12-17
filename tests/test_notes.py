@@ -723,3 +723,459 @@ async def test_round2_mirror_homes_symlinks_zero_wake_fences_and_concurrency(
     assert ns.notes_for_rag("u-guest", query="Real", role="guest") == []
     assert ns.notes_for_rag("u-alice", query="Real", include_household=False) == []
     assert len(ns.notes_for_rag("u-alice", query="Real", include_household=True)) == 1
+
+
+@pytest.mark.asyncio
+async def test_wiki_links_backlinks_privacy_and_lifecycle(isolated: Path):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    admin = _person("u-admin", role="admin", scopes=["*"])
+
+    # Shared Household target note
+    hh_note = (
+        await api.create_note(
+            api.NoteCreate(scope="household", title="Home WiFi", body="Router password and [[Missing Page]]"),
+            principal=alice,
+        )
+    )["note"]
+
+    # Alice creates a personal note linking to Home WiFi, plus code-block and inline-code decoys
+    alice_src = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="personal",
+                title="Alice Setup",
+                body=(
+                    "Check [[Home WiFi|Main WiFi]] and [[Future Idea]].\n"
+                    "Inline `[[Ignored Inline]]` must skip.\n"
+                    "```md\n[[Ignored Fence]]\n```"
+                ),
+            ),
+            principal=alice,
+        )
+    )["note"]
+
+    # Bob creates a PERSONAL note linking to the same Household note
+    bob_secret = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="personal",
+                title="Bob Secret Journal",
+                body="My private ref to [[Home WiFi]]",
+            ),
+            principal=bob,
+        )
+    )["note"]
+
+    # Alice sees her outgoing links (resolved + unresolved) and skips code links
+    alice_links = await api.get_note_links(alice_src["id"], principal=alice)
+    assert [o["target_title"] for o in alice_links["outgoing"]] == ["Home WiFi", "Future Idea"]
+    assert alice_links["outgoing"][0]["resolved"] is True
+    assert alice_links["outgoing"][0]["note_id"] == hh_note["id"]
+    assert alice_links["outgoing"][1]["resolved"] is False
+    assert alice_links["outgoing"][1]["note_id"] is None
+
+    # STRICT PRIVACY: On Household note, Alice sees ONLY her own backlink; Admin sees 0; Bob sees ONLY his own!
+    hh_for_alice = await api.get_note_links(hh_note["id"], principal=alice)
+    assert [b["note_id"] for b in hh_for_alice["backlinks"]] == [alice_src["id"]]
+
+    hh_for_admin = await api.get_note_links(hh_note["id"], principal=admin)
+    assert hh_for_admin["backlinks"] == []
+
+    hh_for_bob = await api.get_note_links(hh_note["id"], principal=bob)
+    assert [b["note_id"] for b in hh_for_bob["backlinks"]] == [bob_secret["id"]]
+
+    # Overview link_targets & backlink_count respect strict privacy
+    ov_alice = await api.get_notes_overview(principal=alice)
+    alice_target_titles = {t["title"] for t in ov_alice["link_targets"]}
+    assert "Home WiFi" in alice_target_titles and "Alice Setup" in alice_target_titles
+    assert "Bob Secret Journal" not in alice_target_titles
+    hh_in_alice = next(n for n in ov_alice["notes"] if n["id"] == hh_note["id"])
+    assert hh_in_alice["backlink_count"] == 1
+
+    ov_admin = await api.get_notes_overview(principal=admin)
+    assert "Bob Secret Journal" not in {t["title"] for t in ov_admin["link_targets"]}
+    hh_in_admin = next(n for n in ov_admin["notes"] if n["id"] == hh_note["id"])
+    assert hh_in_admin["backlink_count"] == 0
+
+    # Intruder cannot inspect links of Alice's private note
+    with pytest.raises(HTTPException) as exc_priv:
+        await api.get_note_links(alice_src["id"], principal=bob)
+    assert exc_priv.value.status_code == 404
+
+    # Soft delete clears note_links; restore rebuilds them; update syncs them; purge cleans them
+    await api.delete_note(alice_src["id"], principal=alice)
+    assert (await api.get_note_links(hh_note["id"], principal=alice))["backlinks"] == []
+
+    await api.restore_deleted_note(alice_src["id"], principal=alice)
+    assert [b["note_id"] for b in (await api.get_note_links(hh_note["id"], principal=alice))["backlinks"]] == [
+        alice_src["id"]
+    ]
+
+    await api.update_note(alice_src["id"], api.NoteUpdate(body="No links anymore"), principal=alice)
+    assert (await api.get_note_links(hh_note["id"], principal=alice))["backlinks"] == []
+
+    # Notebook delete removes links for trashed notes
+    nb2 = (await api.create_notebook(api.NotebookCreate(scope="personal", name="TempNB"), principal=alice))["notebook"]
+    nb2_note = (
+        await api.create_note(
+            api.NoteCreate(notebook_id=nb2["id"], title="NB2 Linker", body="Points to [[Home WiFi]]"),
+            principal=alice,
+        )
+    )["note"]
+    assert [b["note_id"] for b in (await api.get_note_links(hh_note["id"], principal=alice))["backlinks"]] == [
+        nb2_note["id"]
+    ]
+    await api.delete_notebook(nb2["id"], principal=alice)
+    assert (await api.get_note_links(hh_note["id"], principal=alice))["backlinks"] == []
+    await api.purge_one_deleted_note(nb2_note["id"], principal=alice)
+
+
+@pytest.mark.asyncio
+async def test_templates_and_duplicate_permissions(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"])
+
+    # Alice creates personal and household templates
+    p_tpl = (
+        await api.create_note_template(
+            api.TemplateCreate(
+                scope="personal",
+                name="Daily Log",
+                title_template="Log {{date}}",
+                body="- [ ] Plan #daily",
+                tags=["routine"],
+            ),
+            principal=alice,
+        )
+    )["template"]
+    h_tpl = (
+        await api.create_note_template(
+            api.TemplateCreate(
+                scope="household",
+                name="Trip Checklist",
+                title_template="Trip {{date}}",
+                body="- [ ] Passports",
+            ),
+            principal=alice,
+        )
+    )["template"]
+
+    # Bob sees Household template but NEVER Alice's personal template
+    bob_tpls = (await api.list_note_templates(principal=bob))["templates"]
+    assert {t["id"] for t in bob_tpls} == {h_tpl["id"]}
+    with pytest.raises(HTTPException) as exc_bob_del:
+        await api.delete_note_template(p_tpl["id"], principal=bob)
+    assert exc_bob_del.value.status_code == 404
+
+    # Kid can read Household template, can create/delete own personal template, gets 403 on Household create/delete
+    kid_tpls = (await api.list_note_templates(principal=kid))["templates"]
+    assert len(kid_tpls) == 1 and kid_tpls[0]["id"] == h_tpl["id"] and kid_tpls[0]["can_edit"] is False
+
+    with pytest.raises(HTTPException) as exc_kid_h:
+        await api.create_note_template(api.TemplateCreate(scope="household", name="Kid H", body="nope"), principal=kid)
+    assert exc_kid_h.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_kid_del:
+        await api.delete_note_template(h_tpl["id"], principal=kid)
+    assert exc_kid_del.value.status_code == 403
+
+    kid_p = (
+        await api.create_note_template(
+            api.TemplateCreate(scope="personal", name="Homework", body="- [ ] Math"), principal=kid
+        )
+    )["template"]
+    assert (await api.delete_note_template(kid_p["id"], principal=kid))["status"] == "ok"
+
+    # Template quota enforced (507)
+    monkeypatch.setattr(ns, "MAX_TEMPLATES_PER_SCOPE", 1)
+    with pytest.raises(ApiError) as exc_quota:
+        await api.create_note_template(api.TemplateCreate(scope="personal", name="Overflow", body="x"), principal=alice)
+    assert exc_quota.value.status_code == 507
+
+    # Delete personal template
+    assert (await api.delete_note_template(p_tpl["id"], principal=alice))["status"] == "ok"
+
+    # Duplicate note: adult duplicates into same notebook; kid duplicates read-only Household note into personal!
+    hh_note = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="household",
+                title="Chores",
+                body="- [ ] Sweep\nSee [[Schedule]]",
+                tags=["home"],
+                pinned=True,
+            ),
+            principal=alice,
+        )
+    )["note"]
+
+    dup_adult = (await api.duplicate_note(hh_note["id"], principal=alice))["note"]
+    assert dup_adult["id"] != hh_note["id"]
+    assert dup_adult["scope"] == "household"
+    assert dup_adult["notebook_id"] == hh_note["notebook_id"]
+    assert dup_adult["title"] == "Chores (Copy)"
+    assert dup_adult["pinned"] is False
+    assert dup_adult["tags"] == ["home"]
+    dup_links = await api.get_note_links(dup_adult["id"], principal=alice)
+    assert [o["target_title"] for o in dup_links["outgoing"]] == ["Schedule"]
+
+    dup_kid = (await api.duplicate_note(hh_note["id"], principal=kid))["note"]
+    assert dup_kid["scope"] == "personal"
+    assert dup_kid["can_edit"] is True
+    assert dup_kid["title"] == "Chores (Copy)"
+    assert dup_kid["body"] == hh_note["body"]
+
+    # Intruder cannot duplicate another user's private note
+    with pytest.raises(HTTPException) as exc_dup_priv:
+        await api.duplicate_note(dup_kid["id"], principal=alice)
+    assert exc_dup_priv.value.status_code == 404
+
+
+def _multipart_import_request(files: list[tuple[str, bytes]], *, notebook_id: str = "", scope: str = "") -> Any:
+    from starlette.requests import Request
+
+    boundary = "kbNotesTestBoundary99"
+    parts: list[bytes] = []
+    if notebook_id:
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="notebook_id"\r\n\r\n{notebook_id}\r\n'.encode()
+        )
+    if scope:
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="scope"\r\n\r\n{scope}\r\n'.encode())
+    for fname, data in files:
+        head = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="{fname}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode()
+        parts.append(head + data + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    body = b"".join(parts)
+    sent = False
+
+    async def _receive() -> dict[str, Any]:
+        nonlocal sent
+        if sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    req_scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/notes/import",
+        "headers": [(b"content-type", f"multipart/form-data; boundary={boundary}".encode())],
+    }
+    return Request(req_scope, _receive)
+
+
+@pytest.mark.asyncio
+async def test_markdown_import_and_zip_export(isolated: Path):
+    import io
+    import zipfile
+
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"])
+
+    ov_alice = await api.get_notes_overview(principal=alice)
+    p_nb = next(nb["id"] for nb in ov_alice["notebooks"] if nb["scope"] == "personal")
+    h_nb = next(nb["id"] for nb in ov_alice["notebooks"] if nb["scope"] == "household")
+
+    md_front = b'---\ntitle: "Front Title"\ntags: [work, "urgent"]\npinned: true\n---\n\nBody with [[TargetNote]]'
+    md_bullet_tags = ("\ufeff---\ntags:\n  - cooking\n  - weekend\n---\n# Heading Title\n\nSoup recipe").encode("utf-8")
+    txt_plain = b"Plain text body"
+    bad_ext = b"MZbinary"
+    bad_utf8 = b"\xff\xfeinvalid"
+    too_big = b"a" * (ns.MAX_NOTE_BYTES + 10)
+
+    uploads = [
+        ("../../evil/dir/note1.md", md_front),
+        ("recipes/soup.markdown", md_bullet_tags),
+        ("quick.txt", txt_plain),
+        ("virus.exe", bad_ext),
+        ("broken.md", bad_utf8),
+        ("huge.md", too_big),
+    ]
+
+    res = await api.import_notes_markdown(
+        _multipart_import_request(uploads, notebook_id=p_nb, scope="personal"), principal=alice
+    )
+    assert len(res["imported"]) == 3
+    assert [item["filename"] for item in res["imported"]] == ["note1.md", "soup.markdown", "quick.txt"]
+    assert [item["title"] for item in res["imported"]] == ["Front Title", "Heading Title", "quick"]
+    assert {s["reason"] for s in res["skipped"]} == {"unsupported_type", "invalid_encoding", "too_large"}
+
+    # Verify imported metadata & wiki-links
+    n1 = (await api.get_note(res["imported"][0]["id"], principal=alice))["note"]
+    assert n1["pinned"] is True
+    assert set(n1["tags"]) == {"work", "urgent"}
+    n2 = (await api.get_note(res["imported"][1]["id"], principal=alice))["note"]
+    assert set(n2["tags"]) == {"cooking", "weekend"}
+
+    # Kid gets 403 importing into Household notebook
+    with pytest.raises(HTTPException) as exc_kid_imp:
+        await api.import_notes_markdown(
+            _multipart_import_request([("a.md", b"hi")], notebook_id=h_nb, scope="household"),
+            principal=kid,
+        )
+    assert exc_kid_imp.value.status_code == 403
+
+    # >50 files refused with 413
+    too_many = [(f"n{i}.md", b"x") for i in range(ns.MAX_IMPORT_FILES + 1)]
+    with pytest.raises(ApiError) as exc_many:
+        await api.import_notes_markdown(
+            _multipart_import_request(too_many, notebook_id=p_nb, scope="personal"), principal=alice
+        )
+    assert exc_many.value.status_code == 413
+
+    # Bob creates a private note & Alice creates a household note + soft-deleted note
+    await api.create_note(api.NoteCreate(scope="personal", title="Bob Private", body="Secret"), principal=bob)
+    await api.create_note(api.NoteCreate(scope="household", title="Shared Info", body="Hello"), principal=alice)
+    deleted_note = (
+        await api.create_note(api.NoteCreate(scope="personal", title="Trashed", body="Gone"), principal=alice)
+    )["note"]
+    await api.delete_note(deleted_note["id"], principal=alice)
+
+    # Full zip export for Alice: contains Alice's active personal + household, NEVER Bob's, NEVER deleted, zip-slip-proof
+    resp_all = await api.export_all_notes_zip(principal=alice)
+    assert resp_all.media_type == "application/zip"
+    assert resp_all.headers.get("X-Content-Type-Options") == "nosniff"
+    with zipfile.ZipFile(io.BytesIO(resp_all.body), "r") as zf:
+        names = zf.namelist()
+        assert len(names) == 4
+        assert all(not n.startswith("/") and ".." not in n.split("/") for n in names)
+        all_text = "\n".join(zf.read(n).decode("utf-8") for n in names)
+        assert "Front Title" in all_text and "Shared Info" in all_text
+        assert "Bob Private" not in all_text and "Trashed" not in all_text
+
+    # Single notebook zip export & privacy isolation
+    resp_nb = await api.export_notebook_zip(p_nb, principal=alice)
+    assert resp_nb.headers.get("X-Content-Type-Options") == "nosniff"
+    with zipfile.ZipFile(io.BytesIO(resp_nb.body), "r") as zf:
+        assert len(zf.namelist()) == 3
+
+    with pytest.raises(HTTPException) as exc_bob_zip:
+        await api.export_notebook_zip(p_nb, principal=bob)
+    assert exc_bob_zip.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_revision_diff_search_snippets_and_bulk_checklist(isolated: Path):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"])
+
+    # 1. Revision diff: title change, tag diff, added/removed lines, truncation cap
+    note = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="personal",
+                title="V1 Plan",
+                body="Line A\nLine B\nLine C",
+                tags=["alpha", "old"],
+            ),
+            principal=alice,
+        )
+    )["note"]
+    await api.update_note(
+        note["id"],
+        api.NoteUpdate(title="V2 Plan", body="Line A\nLine B updated\nLine C\nLine D", tags=["alpha", "new"]),
+        principal=alice,
+    )
+    revs = (await api.get_note_revisions(note["id"], principal=alice))["revisions"]
+    assert len(revs) == 1
+    diff = await api.diff_note_revision(note["id"], revs[0]["id"], principal=alice)
+    assert diff["title_changed"] is True
+    assert diff["current_title"] == "V2 Plan"
+    assert diff["tags_added"] == ["new"]
+    assert diff["tags_removed"] == ["old"]
+    assert diff["stats"] == {"added": 2, "removed": 1}
+    assert diff["truncated"] is False
+    kinds = [row["kind"] for h in diff["hunks"] for row in h["rows"]]
+    assert "add" in kinds and "del" in kinds and "ctx" in kinds
+
+    # Intruder gets 404 on revision diff
+    with pytest.raises(HTTPException) as exc_diff_priv:
+        await api.diff_note_revision(note["id"], revs[0]["id"], principal=bob)
+    assert exc_diff_priv.value.status_code == 404
+
+    # Truncation cap at MAX_DIFF_ROWS (400)
+    big_old = "\n".join(f"old-{i}" for i in range(250))
+    big_new = "\n".join(f"new-{i}" for i in range(250))
+    big_note = (await api.create_note(api.NoteCreate(scope="personal", title="Big", body=big_old), principal=alice))[
+        "note"
+    ]
+    await api.update_note(big_note["id"], api.NoteUpdate(body=big_new), principal=alice)
+    big_rev = (await api.get_note_revisions(big_note["id"], principal=alice))["revisions"][0]
+    big_diff = await api.diff_note_revision(big_note["id"], big_rev["id"], principal=alice)
+    assert big_diff["truncated"] is True
+    assert sum(len(h["rows"]) for h in big_diff["hunks"]) == ns.MAX_DIFF_ROWS
+    assert big_diff["stats"] == {"added": 250, "removed": 250}
+
+    # 2. Search match snippets: non-HTML / sentinels (NEVER <mark>) + LIKE fallback
+    await api.create_note(
+        api.NoteCreate(
+            scope="personal",
+            title="Garden Guide",
+            body="Water the <script>tomatoes</script> every morning in summer.",
+        ),
+        principal=alice,
+    )
+    ov_q = await api.get_notes_overview(q="tomatoes", principal=alice)
+    assert len(ov_q["notes"]) == 1
+    snip = ov_q["notes"][0]["match_snippet"]
+    assert "\x02" in snip and "\x03" in snip
+    assert "<mark" not in snip
+
+    # LIKE fallback when query is a mid-word substring not matched by FTS5 prefix
+    ov_like = await api.get_notes_overview(q="matoes", principal=alice)
+    assert len(ov_like["notes"]) == 1
+    assert "\x02matoes\x03" in ov_like["notes"][0]["match_snippet"]
+
+    # 3. Bulk checklist (fence-safe + revision snapshot recorded for undo)
+    cl_note = (
+        await api.create_note(
+            api.NoteCreate(
+                scope="household",
+                title="Packing",
+                body="- [ ] Tent\n- [x] Map\n```md\n- [x] Code fence task\n```\n- [x] Boots",
+            ),
+            principal=alice,
+        )
+    )["note"]
+
+    # Kid gets 403 on household bulk checklist
+    with pytest.raises(HTTPException) as exc_kid_bulk:
+        await api.bulk_note_checklist(cl_note["id"], api.ChecklistBulk(action="uncheck_all"), principal=kid)
+    assert exc_kid_bulk.value.status_code == 403
+
+    # check_all checks Tent while leaving code fence untouched
+    checked = (await api.bulk_note_checklist(cl_note["id"], api.ChecklistBulk(action="check_all"), principal=alice))[
+        "note"
+    ]
+    assert checked["checklist_done"] == 3 and checked["checklist_total"] == 3
+    assert "- [x] Code fence task" in checked["body"]
+
+    # uncheck_all unchecks all real tasks, preserves fenced task
+    unchecked = (
+        await api.bulk_note_checklist(cl_note["id"], api.ChecklistBulk(action="uncheck_all"), principal=alice)
+    )["note"]
+    assert unchecked["checklist_done"] == 0 and unchecked["checklist_total"] == 3
+    assert "- [x] Code fence task" in unchecked["body"]
+
+    # Toggle one checked then clear_completed -> removes completed outside fence, keeps fence, records revision!
+    await api.toggle_note_checklist(cl_note["id"], api.ChecklistToggle(line_index=1, checked=True), principal=alice)
+    cleared = (
+        await api.bulk_note_checklist(cl_note["id"], api.ChecklistBulk(action="clear_completed"), principal=alice)
+    )["note"]
+    assert "- [x] Map" not in cleared["body"]
+    assert "- [ ] Tent" in cleared["body"]
+    assert "- [x] Code fence task" in cleared["body"]
+
+    # Undo clear_completed via revision restore!
+    cl_revs = (await api.get_note_revisions(cl_note["id"], principal=alice))["revisions"]
+    assert len(cl_revs) >= 1
+    undone = (await api.restore_note_revision(cl_note["id"], cl_revs[0]["id"], principal=alice))["note"]
+    assert "- [x] Map" in undone["body"]

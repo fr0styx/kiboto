@@ -122,6 +122,9 @@ describe('notes-app', () => {
   let openNotesApp;
   let closeNotesApp;
   let WIN_ID;
+  let renderNotePreviewHtml;
+  let renderHighlightedSnippet;
+  let computeWritingStats;
   let dockMock;
 
   beforeEach(async () => {
@@ -153,6 +156,9 @@ describe('notes-app', () => {
     openNotesApp = mod.openNotesApp;
     closeNotesApp = mod.closeNotesApp;
     WIN_ID = mod.WIN_ID;
+    renderNotePreviewHtml = mod.renderNotePreviewHtml;
+    renderHighlightedSnippet = mod.renderHighlightedSnippet;
+    computeWritingStats = mod.computeWritingStats;
   });
 
   afterEach(() => {
@@ -629,5 +635,308 @@ More lines`;
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('renders XSS-safe GFM tables, nested checklists, callouts, wikilinks, tags, search highlights, and CJK stats', () => {
+    const md = [
+      '# Top',
+      '## Sub',
+      '| Item | Qty | Price |',
+      '| :--- | :---: | ---: |',
+      '| Apples | 3 | $4 |',
+      '',
+      '> [!NOTE]',
+      '> Remember [[WiFi Info|Main WiFi]] and [[Missing Note]] and `[[Code Link]]`',
+      '> [!TIP]',
+      '> Use #travel not `#codetag`',
+      '> [!WARNING]',
+      '> Beware [[<img src=x onerror=alert(1)>]]',
+      '',
+      '- [ ] Parent task',
+      '  - [x] Nested task',
+      '    - Bullet child',
+    ].join('\n');
+
+    const targets = [{ id: 'n-2', title: 'WiFi Info', scope: 'household' }];
+    const htmlEdit = renderNotePreviewHtml(md, true, targets);
+    expect(htmlEdit).toContain('<div class="nt-table-wrap"><table class="nt-table">');
+    expect(htmlEdit).toContain('<th class="is-left">Item</th>');
+    expect(htmlEdit).toContain('<th class="is-center">Qty</th>');
+    expect(htmlEdit).toContain('<th class="is-right">Price</th>');
+    expect(htmlEdit).not.toContain('style=');
+    expect(htmlEdit).toContain('nt-callout is-note');
+    expect(htmlEdit).toContain('nt-callout is-tip');
+    expect(htmlEdit).toContain('nt-callout is-warning');
+    expect(htmlEdit).toContain('data-nt-wiki-id="n-2"');
+    expect(htmlEdit).toContain('>Main WiFi</button>');
+    expect(htmlEdit).toContain('data-nt-wiki-create="Missing Note"');
+    expect(htmlEdit).toContain('<code>[[Code Link]]</code>');
+    expect(htmlEdit).toContain('data-nt-tag="travel"');
+    expect(htmlEdit).toContain('<code>#codetag</code>');
+    expect(htmlEdit).not.toContain('<img');
+    expect(htmlEdit).toContain('data-nt-check-line="13"');
+    expect(htmlEdit).toContain('nt-indent-1');
+    expect(htmlEdit).toContain('data-nt-check-line="14"');
+
+    // Read-only unresolved wikilink is disabled with title
+    const htmlRo = renderNotePreviewHtml('See [[Missing Note]]', false, targets);
+    expect(htmlRo).toContain('class="nt-wikilink is-missing" disabled title=');
+
+    // Search match snippet escapes HTML BEFORE converting sentinels
+    const hl = renderHighlightedSnippet('Water <script>x</script> \u0002tomatoes\u0003 daily');
+    expect(hl).toContain('&lt;script&gt;x&lt;/script&gt;');
+    expect(hl).toContain('<mark class="nt-hl">tomatoes</mark>');
+    expect(hl).not.toContain('<script>');
+
+    // CJK-aware writing stats
+    const st = computeWritingStats('# H1\n## H2\n你好世界 hello world\n- [x] Done\n```\n- [ ] Fenced\n```');
+    expect(computeWritingStats('你好世界 hello world').words).toBe(6);
+    expect(st.words).toBeGreaterThan(6);
+    expect(st.done).toBe(1);
+    expect(st.total).toBe(1);
+    expect(st.headings.length).toBe(2);
+  });
+
+  it('supports wiki autocomplete, Links drawer, templates, duplicate, move-notebook confirm, import/zip, diff, footer & keyboard', async () => {
+    const ov = sampleOverview({
+      link_targets: [
+        { id: 'n-1', title: 'Packing List', scope: 'personal' },
+        { id: 'n-2', title: 'WiFi Info', scope: 'household' },
+      ],
+    });
+    ov.notes[0].backlink_count = 1;
+    ov.notes[0].body = '# Heading One\n## Heading Two\n- [ ] Tent\n- [x] Map\nSee [[WiFi Info]] and [[Uncreated]]';
+    const customTpls = [
+      {
+        id: 'tpl-1',
+        scope: 'personal',
+        name: 'Standup',
+        title_template: 'Standup {{date}}',
+        body: '- [ ] Yesterday',
+        tags: ['work'],
+        can_edit: true,
+      },
+    ];
+
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/notes/n-1/links') {
+        return Promise.resolve({
+          outgoing: [
+            {
+              target_title: 'WiFi Info',
+              resolved: true,
+              note_id: 'n-2',
+              title: 'WiFi Info',
+              scope: 'household',
+              notebook_name: 'Household',
+            },
+            {
+              target_title: 'Uncreated',
+              resolved: false,
+              note_id: null,
+              title: 'Uncreated',
+              scope: null,
+              notebook_name: '',
+            },
+          ],
+          backlinks: [
+            {
+              note_id: 'n-2',
+              title: 'WiFi Info',
+              scope: 'household',
+              notebook_name: 'Household',
+              excerpt: 'Refs [[Packing List]]',
+              updated_at: 1765000000,
+            },
+          ],
+        });
+      }
+      if (url === '/api/notes/templates') return Promise.resolve({ templates: customTpls });
+      if (url === '/api/notes/n-1/revisions') {
+        return Promise.resolve({
+          revisions: [{ id: 42, note_id: 'n-1', title: 'Old Packing', excerpt: 'Old', saved_at: 1765000000 }],
+        });
+      }
+      if (url === '/api/notes/n-1/revisions/42/diff') {
+        return Promise.resolve({
+          revision: { id: 42, title: 'Old Packing', saved_by: 'u-alice', saved_at: 1765000000 },
+          title_changed: true,
+          current_title: 'Packing List',
+          tags_added: ['travel'],
+          tags_removed: ['old'],
+          stats: { added: 1, removed: 1 },
+          hunks: [
+            {
+              old_start: 1,
+              new_start: 1,
+              rows: [
+                { kind: 'del', old_line: 1, new_line: null, text: '<script>old</script>' },
+                { kind: 'add', old_line: null, new_line: 1, text: 'new line' },
+              ],
+            },
+          ],
+          truncated: false,
+        });
+      }
+      return Promise.resolve(ov);
+    });
+    apiPut.mockImplementation((url, body) => {
+      if (url === '/api/notes/n-1' && body.notebook_id) {
+        ov.notes[0] = { ...ov.notes[0], notebook_id: body.notebook_id, scope: 'household', notebook_name: 'Household' };
+      }
+      return Promise.resolve({ note: ov.notes[0] });
+    });
+    apiPost.mockImplementation((url, body) => {
+      if (url === '/api/notes/n-1/duplicate') {
+        const dup = { ...ov.notes[0], id: 'n-dup', title: 'Packing List (Copy)' };
+        ov.notes.push(dup);
+        return Promise.resolve({ note: dup });
+      }
+      if (url === '/api/notes/templates') {
+        return Promise.resolve({ template: { id: 'tpl-2', ...body, can_edit: true } });
+      }
+      if (url === '/api/notes/n-1/checklist/bulk') {
+        ov.notes[0] = {
+          ...ov.notes[0],
+          body: '# Heading One\n## Heading Two\n- [ ] Tent\n- [ ] Map',
+          checklist_done: 0,
+          checklist_total: 2,
+        };
+        return Promise.resolve({ note: ov.notes[0] });
+      }
+      if (url === '/api/notes/import') {
+        return Promise.resolve({ imported: [{ id: 'n-imp', title: 'Imported', filename: 'a.md' }], skipped: [] });
+      }
+      if (url === '/api/notes') {
+        const created = { ...ov.notes[0], id: 'n-created', title: body.title || '', body: body.body || '' };
+        ov.notes.push(created);
+        return Promise.resolve({ note: created });
+      }
+      return Promise.resolve({});
+    });
+    apiDelete.mockResolvedValue({ status: 'ok' });
+
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+
+    // 1. Links drawer + backlink badge
+    expect(win.querySelector('.nt-link-badge')?.textContent?.trim()).toBe('1');
+    win.querySelector('[data-nt-act="toggle-links"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/notes/n-1/links'));
+    expect(win.textContent).toContain('Backlinks');
+    expect(win.textContent).toContain('Uncreated');
+
+    // 2. Wiki [[ autocomplete popover + keyboard accept
+    const ta = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+    ta.focus();
+    ta.value = 'Check [[Wi';
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('.nt-wiki-ac')).toBeTruthy();
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('Check [[WiFi Info]]');
+    expect(win.querySelector('.nt-wiki-ac')).toBeNull();
+
+    // 3. Smart keyboard authoring: Enter list continue + empty exit, Tab indent on list only, Mod+B bold
+    ta.value = '- [ ] First';
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('- [ ] First\n- [ ] ');
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('- [ ] First\n');
+    ta.value = '- Item';
+    ta.selectionStart = ta.selectionEnd = 6;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('  - Item');
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('- Item');
+    ta.value = 'hello';
+    ta.selectionStart = 0;
+    ta.selectionEnd = 5;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('**hello**');
+
+    // 4. Templates picker (built-in + custom) + Save as template
+    win.querySelector('#nt-templates-btn').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/notes/templates'));
+    expect(win.querySelectorAll('[data-nt-use-builtin]').length).toBe(5);
+    expect(win.querySelector('[data-nt-use-tpl="tpl-1"]')).toBeTruthy();
+
+    win.querySelector('[data-nt-act="open-save-tpl"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const tplInput = /** @type {HTMLInputElement} */ (document.getElementById('nt-tpl-name-input'));
+    expect(tplInput).toBeTruthy();
+    tplInput.value = 'My Pack';
+    tplInput.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('[data-nt-tpl-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/notes/templates', expect.objectContaining({ name: 'My Pack' }))
+    );
+    await vi.waitFor(() => expect(document.getElementById('nt-tpl-name-input')).toBeNull());
+
+    // 5. Move notebook personal -> household triggers confirm + PUT
+    const nbSelect = /** @type {HTMLSelectElement} */ (document.getElementById('nt-nb-select'));
+    nbSelect.value = 'nb-h1';
+    nbSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(showDangerConfirm).toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/notes/n-1', expect.objectContaining({ notebook_id: 'nb-h1' }))
+    );
+
+    // 6. Revision Diff viewer (escaped + / - rows)
+    win.querySelector('[data-nt-act="toggle-history"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-nt-diff-rev="42"]')).toBeTruthy());
+    win.querySelector('[data-nt-diff-rev="42"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/notes/n-1/revisions/42/diff'));
+    const diffEl = win.querySelector('.nt-rev-diff');
+    expect(diffEl).toBeTruthy();
+    expect(diffEl.querySelector('script')).toBeNull();
+    expect(diffEl.textContent).toContain('<script>old</script>');
+    expect(diffEl.textContent).toContain('new line');
+
+    // 7. Footer bar: Outline, Focus Mode + Esc exit, Bulk Checklist, Export .zip, Duplicate, Import .md
+    win.querySelector('[data-nt-act="toggle-outline"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelectorAll('.nt-outline-item').length).toBe(2);
+
+    win.querySelector('[data-nt-act="toggle-focus"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.getElementById('nt-shell').classList.contains('is-focus')).toBe(true);
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(document.getElementById('nt-shell').classList.contains('is-focus')).toBe(false);
+
+    win.querySelector('[data-nt-bulk-check="uncheck_all"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/notes/n-1/checklist/bulk', { action: 'uncheck_all' })
+    );
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLButtonElement} */ (win.querySelector('[data-nt-bulk-check="uncheck_all"]')).disabled).toBe(
+        true
+      )
+    );
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLButtonElement} */ (win.querySelector('[data-nt-act="duplicate-note"]')).disabled).toBe(
+        false
+      )
+    );
+
+    win.querySelector('[data-nt-act="export-all-zip"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(signedUrl).toHaveBeenCalledWith('/api/notes/export.zip', 600);
+
+    win.querySelector('[data-nt-act="duplicate-note"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/notes/n-1/duplicate', {}));
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLInputElement} */ (document.getElementById('nt-title-input')).value).toBe(
+        'Packing List (Copy)'
+      )
+    );
+
+    // Import .md via hidden file input
+    const fileInput = /** @type {HTMLInputElement} */ (document.getElementById('nt-import-input'));
+    const mdFile = new File(['# Hello'], 'hello.md', { type: 'text/markdown' });
+    Object.defineProperty(fileInput, 'files', { value: [mdFile], configurable: true });
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/notes/import', expect.any(FormData)));
+
+    // Axe accessibility audit passes with 0 violations on upgraded UI
+    const axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
   });
 });

@@ -10,10 +10,12 @@ per-notebook `.md` folder mirroring.
 from __future__ import annotations
 
 import asyncio
+from email import policy as email_policy
+from email.parser import BytesParser
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
@@ -63,6 +65,22 @@ class NoteUpdate(BaseModel):
 class ChecklistToggle(BaseModel):
     line_index: int = Field(..., ge=0, le=50_000)
     checked: bool | None = None
+
+
+class ChecklistBulk(BaseModel):
+    action: Literal["uncheck_all", "check_all", "clear_completed"]
+
+
+class TemplateCreate(BaseModel):
+    scope: ScopeName = "personal"
+    name: str = Field(..., min_length=1, max_length=ns.MAX_TEMPLATE_NAME_LEN)
+    title_template: str = Field(default="", max_length=ns.MAX_TITLE_LEN)
+    body: str = Field(default="", max_length=ns.MAX_NOTE_BYTES)
+    tags: list[str] = Field(default_factory=list, max_length=ns.MAX_TAGS_PER_NOTE)
+
+
+class NoteDuplicate(BaseModel):
+    notebook_id: str | None = Field(default=None, max_length=64)
 
 
 def _who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
@@ -252,6 +270,186 @@ async def empty_deleted_notes(
     return await asyncio.to_thread(_run)
 
 
+@router.get("/templates")
+async def list_note_templates(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Lists personal and shared Household note templates readable by the signed-in person."""
+    who = _who_or_403(principal)
+    templates = await asyncio.to_thread(ns.list_templates, who)
+    return {"templates": templates}
+
+
+@router.post("/templates", status_code=201, dependencies=[WRITE])
+async def create_note_template(
+    req: TemplateCreate,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Creates a reusable personal or Household note template (kids 403 on Household)."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            tpl = ns.create_template(
+                who,
+                scope=req.scope,
+                name=req.name,
+                title_template=req.title_template,
+                body=req.body,
+                tags=req.tags,
+            )
+            return {"template": tpl}
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.delete("/templates/{template_id}", dependencies=[WRITE])
+async def delete_note_template(
+    template_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, str]:
+    """Deletes a reusable note template."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, str]:
+        try:
+            return ns.delete_template(who, template_id)
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+_IMPORT_MULTIPART_OVERHEAD = 2 * 1024 * 1024
+
+
+def _parse_multipart_import(
+    content_type: str,
+    raw_body: bytes,
+    default_notebook_id: str | None,
+    default_scope: str,
+) -> tuple[list[tuple[str, bytes]], str | None, str]:
+    """Parses a multipart/form-data `.md` upload using Python stdlib (no python-multipart dependency)."""
+    header_block = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1", errors="ignore")
+    msg = BytesParser(policy=email_policy.default).parsebytes(header_block + raw_body)
+    if not msg.is_multipart():
+        raise HTTPException(status_code=400, detail="Invalid multipart upload.")
+    files: list[tuple[str, bytes]] = []
+    nb_id = default_notebook_id
+    scope = default_scope
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        payload = part.get_payload(decode=True)
+        raw = payload if isinstance(payload, bytes) else b""
+        if name in ("files", "file"):
+            fname = str(part.get_filename() or "note.md")
+            files.append((fname, raw))
+        elif name == "notebook_id":
+            nb_id = raw.decode("utf-8", errors="ignore").strip() or None
+        elif name == "scope":
+            val = raw.decode("utf-8", errors="ignore").strip()
+            if val:
+                scope = val
+    return files, nb_id, scope
+
+
+@router.post("/import", dependencies=[WRITE])
+async def import_notes_markdown(
+    request: Request,
+    notebook_id: Annotated[str | None, Query(max_length=64)] = None,
+    scope: Annotated[ScopeName, Query()] = "personal",
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Imports up to 50 `.md`/`.markdown`/`.txt` files via multipart/form-data into a writable notebook."""
+    who = _who_or_403(principal)
+    ctype = str(request.headers.get("content-type") or "")
+    if not ctype.lower().startswith("multipart/form-data"):
+        raise HTTPException(status_code=400, detail="Expected multipart/form-data upload.")
+
+    limit = ns.MAX_IMPORT_TOTAL_BYTES + _IMPORT_MULTIPART_OVERHEAD
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > limit:
+            raise ApiError(413, "Total import size exceeds the 10 MB limit.", "import_too_large")
+        chunks.append(chunk)
+    raw_body = b"".join(chunks)
+
+    payloads, target_nb_id, target_scope = _parse_multipart_import(ctype, raw_body, notebook_id, scope)
+    if target_scope not in ("personal", "household"):
+        raise HTTPException(status_code=400, detail="Unknown notebook scope.")
+    if not payloads:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
+
+    def _run() -> dict[str, Any]:
+        try:
+            return ns.import_markdown_files(
+                who,
+                payloads,
+                notebook_id=target_nb_id,
+                scope=target_scope,
+                principal=principal,
+            )
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/notebooks/{notebook_id}/export.zip")
+async def export_notebook_zip(
+    notebook_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Exports all active notes in a readable notebook as a `.zip` archive of `.md` files."""
+    who = _who_or_403(principal)
+
+    def _run() -> tuple[bytes, str]:
+        try:
+            return ns.export_notes_zip(who, notebook_id=notebook_id)
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    data, filename = await asyncio.to_thread(_run)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/export.zip")
+async def export_all_notes_zip(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Exports all active readable notes as a structured `.zip` archive of `.md` files."""
+    who = _who_or_403(principal)
+
+    def _run() -> tuple[bytes, str]:
+        try:
+            return ns.export_notes_zip(who, notebook_id=None)
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    data, filename = await asyncio.to_thread(_run)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.post("", status_code=201, dependencies=[WRITE])
 async def create_note(
     req: NoteCreate,
@@ -344,6 +542,66 @@ async def toggle_note_checklist(
     return await asyncio.to_thread(_run)
 
 
+@router.post("/{note_id}/checklist/bulk", dependencies=[WRITE])
+async def bulk_note_checklist(
+    note_id: str,
+    req: ChecklistBulk,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Applies a fence-safe bulk checklist transform (saving a revision snapshot first)."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            note = ns.bulk_checklist(who, note_id, req.action, principal=principal)
+            return {"note": note}
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{note_id}/links")
+async def get_note_links(
+    note_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Returns outgoing `[[links]]` and privacy-filtered incoming backlinks for a note."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return ns.get_note_links(who, note_id)
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/{note_id}/duplicate", status_code=201, dependencies=[WRITE])
+async def duplicate_note(
+    note_id: str,
+    req: NoteDuplicate | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Duplicates a readable note (read-only Household notes copy into the caller's personal notebook)."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            note = ns.duplicate_note(
+                who,
+                note_id,
+                notebook_id=req.notebook_id if req else None,
+                principal=principal,
+            )
+            return {"note": note}
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
 @router.delete("/{note_id}", dependencies=[WRITE])
 async def delete_note(
     note_id: str,
@@ -372,6 +630,24 @@ async def get_note_revisions(
     def _run() -> dict[str, Any]:
         try:
             return {"revisions": ns.list_revisions(who, note_id)}
+        except ns.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{note_id}/revisions/{rev_id}/diff")
+async def diff_note_revision(
+    note_id: str,
+    rev_id: int,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Returns a line-by-line diff comparing a saved revision snapshot against the current note."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return ns.diff_revision(who, note_id, rev_id)
         except ns.Refused as exc:
             raise _map_refused(exc) from exc
 
