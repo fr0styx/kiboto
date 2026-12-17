@@ -1,11 +1,11 @@
 """
-IP block-list (M5).
+IP block-list, auto-block threshold policy, and IP allowlist (M5 + Security Hub).
 
 An address is blocked for a while when it keeps failing to sign in (web or WebDAV),
 or at once when the ransomware guard sees an attack from it. Blocked addresses get
 403 on the web app and WebDAV, and are listed under `hosts deny` in Kiboto's own
-Samba config, and the WebDAV and SFTP ports refuse them (SEC-34). Loopback and the
-addresses in KIBOTO_TRUSTED_IPS are never blocked,
+Samba config, and the WebDAV and SFTP ports refuse them (SEC-34). Loopback,
+KIBOTO_TRUSTED_IPS, and user-configured allowlist CIDRs are never blocked,
 so the admin can't lock themselves out of the console; nor is a container bridge's address,
 which every visitor behind a tunnel app shares (OS9-SECURITY-7).
 """
@@ -22,13 +22,261 @@ from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, file_stamp
 
 STORE = os.path.join(DATA_DIR, "ip_blocks.json")
+POLICY_STORE = os.path.join(DATA_DIR, "ip_block_policy.json")
 FAIL_WINDOW_S = 15 * 60
 FAIL_LIMIT = 20
 FAIL_BLOCK_S = 60 * 60
+MAX_ALLOWLIST = 100
+_MIN_FAIL_LIMIT = 3
+_MAX_FAIL_LIMIT = 100
+_MIN_WINDOW_MIN = 1
+_MAX_WINDOW_MIN = 1440
+_MIN_BLOCK_HOURS = 0.25
+_MAX_BLOCK_HOURS = 8760.0
+_MAX_NOTE_LEN = 120
+
 _lock = threading.Lock()
 _failures: dict[str, list[float]] = {}
 _cache: dict[str, Any] = {"loaded": False, "blocks": {}, "mtime": None, "checked": 0.0}
+_policy_cache: dict[str, Any] = {"loaded": False, "policy": None, "mtime": None, "checked": 0.0}
 RECHECK_S = 1.0  # the file is looked at at most this often on the request path (NPERF-3)
+
+
+def _default_policy() -> dict[str, Any]:
+    return {
+        "auto_block_enabled": True,
+        "fail_limit": FAIL_LIMIT,
+        "fail_window_minutes": FAIL_WINDOW_S // 60,
+        "block_hours": round(FAIL_BLOCK_S / 3600.0, 2),
+        "allowlist": [],
+    }
+
+
+def _policy_path() -> str:
+    default_path = os.path.join(DATA_DIR, "ip_block_policy.json")
+    if default_path != POLICY_STORE:
+        return POLICY_STORE
+    return os.path.join(config.DATA_DIR, "ip_block_policy.json")
+
+
+def _policy_mtime() -> tuple[int, int, int] | None:
+    try:
+        return file_stamp(_policy_path())
+    except OSError:
+        return None
+
+
+def _normalize_cidr(raw: str) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        raise ValueError("Enter an IP address or CIDR range.")
+    try:
+        net = ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        raise ValueError("Not a valid IP address or CIDR range.") from None
+    if net.prefixlen == 0:
+        raise ValueError("Wildcard networks (0.0.0.0/0 or ::/0) are not allowed.")
+    return str(net)
+
+
+def _normalize_policy(raw: Any) -> dict[str, Any]:
+    pol = _default_policy()
+    if not isinstance(raw, dict):
+        return pol
+    pol["auto_block_enabled"] = bool(raw.get("auto_block_enabled", True))
+    try:
+        fl = int(raw.get("fail_limit", FAIL_LIMIT))
+    except (TypeError, ValueError):
+        fl = FAIL_LIMIT
+    pol["fail_limit"] = max(_MIN_FAIL_LIMIT, min(_MAX_FAIL_LIMIT, fl))
+    try:
+        wm = int(raw.get("fail_window_minutes", FAIL_WINDOW_S // 60))
+    except (TypeError, ValueError):
+        wm = FAIL_WINDOW_S // 60
+    pol["fail_window_minutes"] = max(_MIN_WINDOW_MIN, min(_MAX_WINDOW_MIN, wm))
+    try:
+        bh = float(raw.get("block_hours", FAIL_BLOCK_S / 3600.0))
+    except (TypeError, ValueError):
+        bh = FAIL_BLOCK_S / 3600.0
+    pol["block_hours"] = round(max(_MIN_BLOCK_HOURS, min(_MAX_BLOCK_HOURS, bh)), 2)
+
+    cleaned: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw.get("allowlist") or []:
+        if isinstance(item, str):
+            raw_cidr = item
+            note = ""
+            added_at = 0.0
+            added_by = ""
+        elif isinstance(item, dict):
+            raw_cidr = str(item.get("cidr") or "")
+            note = str(item.get("note") or "")[:_MAX_NOTE_LEN]
+            try:
+                added_at = float(item.get("added_at") or 0.0)
+            except (TypeError, ValueError):
+                added_at = 0.0
+            added_by = str(item.get("added_by") or "")
+        else:
+            continue
+        try:
+            cidr = _normalize_cidr(raw_cidr)
+        except ValueError:
+            continue
+        if cidr in seen or len(cleaned) >= MAX_ALLOWLIST:
+            continue
+        seen.add(cidr)
+        cleaned.append({"cidr": cidr, "note": note, "added_at": added_at, "added_by": added_by})
+    pol["allowlist"] = cleaned
+    return pol
+
+
+def _load_policy_locked() -> dict[str, Any]:
+    now = time.monotonic()
+    if _policy_cache["loaded"] and _policy_cache["policy"] is not None and now - _policy_cache["checked"] < RECHECK_S:
+        return _policy_cache["policy"]
+    _policy_cache["checked"] = now
+    mtime = _policy_mtime()
+    if not _policy_cache["loaded"] or mtime != _policy_cache["mtime"] or _policy_cache["policy"] is None:
+        _policy_cache["mtime"] = mtime
+        try:
+            with open(_policy_path(), encoding="utf-8") as f:
+                data = json.load(f)
+            _policy_cache["policy"] = _normalize_policy(data)
+        except (OSError, ValueError):
+            _policy_cache["policy"] = _default_policy()
+        _policy_cache["loaded"] = True
+    return _policy_cache["policy"]
+
+
+def _save_policy_locked(pol: dict[str, Any]) -> None:
+    atomic_write_json(_policy_path(), pol, indent=2)
+    _policy_cache["policy"] = pol
+    _policy_cache["mtime"] = _policy_mtime()
+    _policy_cache["checked"] = time.monotonic()
+    _policy_cache["loaded"] = True
+
+
+def get_policy() -> dict[str, Any]:
+    with _lock:
+        pol = _load_policy_locked()
+        return {
+            "auto_block_enabled": bool(pol["auto_block_enabled"]),
+            "fail_limit": int(pol["fail_limit"]),
+            "fail_window_minutes": int(pol["fail_window_minutes"]),
+            "block_hours": float(pol["block_hours"]),
+        }
+
+
+def update_policy(
+    *,
+    auto_block_enabled: bool | None = None,
+    fail_limit: int | None = None,
+    fail_window_minutes: int | None = None,
+    block_hours: float | None = None,
+) -> dict[str, Any]:
+    if fail_limit is not None and not (_MIN_FAIL_LIMIT <= int(fail_limit) <= _MAX_FAIL_LIMIT):
+        raise ValueError(f"fail_limit must be between {_MIN_FAIL_LIMIT} and {_MAX_FAIL_LIMIT}.")
+    if fail_window_minutes is not None and not (_MIN_WINDOW_MIN <= int(fail_window_minutes) <= _MAX_WINDOW_MIN):
+        raise ValueError(f"fail_window_minutes must be between {_MIN_WINDOW_MIN} and {_MAX_WINDOW_MIN}.")
+    if block_hours is not None and not (_MIN_BLOCK_HOURS <= float(block_hours) <= _MAX_BLOCK_HOURS):
+        raise ValueError(f"block_hours must be between {_MIN_BLOCK_HOURS} and {_MAX_BLOCK_HOURS}.")
+    with _lock:
+        pol = dict(_load_policy_locked())
+        pol["allowlist"] = list(pol.get("allowlist") or [])
+        if auto_block_enabled is not None:
+            pol["auto_block_enabled"] = bool(auto_block_enabled)
+        if fail_limit is not None:
+            pol["fail_limit"] = int(fail_limit)
+        if fail_window_minutes is not None:
+            pol["fail_window_minutes"] = int(fail_window_minutes)
+        if block_hours is not None:
+            pol["block_hours"] = round(float(block_hours), 2)
+        _save_policy_locked(pol)
+        return {
+            "auto_block_enabled": pol["auto_block_enabled"],
+            "fail_limit": pol["fail_limit"],
+            "fail_window_minutes": pol["fail_window_minutes"],
+            "block_hours": pol["block_hours"],
+        }
+
+
+def list_allowlist() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    seen_env: set[str] = set()
+    for entry in config.SETTINGS.trusted_ips:
+        try:
+            cidr = str(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+        if cidr in seen_env:
+            continue
+        seen_env.add(cidr)
+        out.append(
+            {
+                "cidr": cidr,
+                "note": "KIBOTO_TRUSTED_IPS",
+                "source": "env",
+                "readonly": True,
+                "added_at": None,
+                "added_by": "",
+            }
+        )
+    with _lock:
+        pol = _load_policy_locked()
+        for item in pol.get("allowlist") or []:
+            out.append(
+                {
+                    "cidr": item["cidr"],
+                    "note": item.get("note", ""),
+                    "source": "user",
+                    "readonly": False,
+                    "added_at": item.get("added_at") or None,
+                    "added_by": item.get("added_by", ""),
+                }
+            )
+    return out
+
+
+def add_allowlist(cidr: str, note: str = "", added_by: str = "") -> dict[str, Any]:
+    norm = _normalize_cidr(cidr)
+    clean_note = str(note or "").strip()[:_MAX_NOTE_LEN]
+    now = time.time()
+    with _lock:
+        pol = dict(_load_policy_locked())
+        items = list(pol.get("allowlist") or [])
+        for existing in items:
+            if existing["cidr"] == norm:
+                existing["note"] = clean_note or existing.get("note", "")
+                pol["allowlist"] = items
+                _save_policy_locked(pol)
+                return {**existing, "source": "user", "readonly": False}
+        if len(items) >= MAX_ALLOWLIST:
+            raise ValueError(f"Allowlist limit reached ({MAX_ALLOWLIST} entries).")
+        entry = {"cidr": norm, "note": clean_note, "added_at": now, "added_by": str(added_by or "")}
+        items.append(entry)
+        pol["allowlist"] = items
+        _save_policy_locked(pol)
+    return {**entry, "source": "user", "readonly": False}
+
+
+def remove_allowlist(cidr: str) -> bool:
+    norm = _normalize_cidr(cidr)
+    with _lock:
+        pol = dict(_load_policy_locked())
+        items = list(pol.get("allowlist") or [])
+        kept = [item for item in items if item["cidr"] != norm]
+        if len(kept) == len(items):
+            for entry in config.SETTINGS.trusted_ips:
+                try:
+                    if str(ipaddress.ip_network(entry, strict=False)) == norm:
+                        raise ValueError("Environment trusted IP entries (KIBOTO_TRUSTED_IPS) cannot be removed here.")
+                except ValueError as e:
+                    if "KIBOTO_TRUSTED_IPS" in str(e):
+                        raise
+            return False
+        pol["allowlist"] = kept
+        _save_policy_locked(pol)
+    return True
 
 
 def _trusted(ip: str) -> bool:
@@ -41,6 +289,14 @@ def _trusted(ip: str) -> bool:
     for entry in config.SETTINGS.trusted_ips:
         try:
             if addr in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    with _lock:
+        allowlist = list(_load_policy_locked().get("allowlist") or [])
+    for item in allowlist:
+        try:
+            if addr in ipaddress.ip_network(item["cidr"], strict=False):
                 return True
         except ValueError:
             continue
@@ -182,19 +438,25 @@ def _relay(ip: str) -> bool:
 
 
 def record_auth_failure(ip: str, service: str = "web") -> bool:
-    """Counts a failed sign-in; blocks the address after FAIL_LIMIT in FAIL_WINDOW_S. True if it was blocked now."""
+    """Counts a failed sign-in; blocks the address after fail_limit in fail_window_minutes."""
     if not ip or _trusted(ip) or _relay(ip) or _bridge(ip):
         return False
     now = time.time()
     with _lock:
-        hits = [t for t in _failures.get(ip, []) if now - t < FAIL_WINDOW_S] + [now]
+        pol = _load_policy_locked()
+        if not pol.get("auto_block_enabled", True):
+            return False
+        window_s = int(pol["fail_window_minutes"]) * 60
+        limit = int(pol["fail_limit"])
+        block_s = max(60, int(round(float(pol["block_hours"]) * 3600)))
+        hits = [t for t in _failures.get(ip, []) if now - t < window_s] + [now]
         _failures[ip] = hits
         if len(_failures) > 5000:
-            for k in [k for k, v in _failures.items() if now - v[-1] > FAIL_WINDOW_S]:
+            for k in [k for k, v in _failures.items() if now - v[-1] > window_s]:
                 _failures.pop(k, None)
-    if len(hits) >= FAIL_LIMIT:
+    if len(hits) >= limit:
         _failures.pop(ip, None)
-        return block(ip, f"{len(hits)} failed {service} sign-ins in {FAIL_WINDOW_S // 60} minutes")
+        return block(ip, f"{len(hits)} failed {service} sign-ins in {window_s // 60} minutes", seconds=block_s)
     return False
 
 
@@ -219,6 +481,7 @@ def _reset_for_tests() -> None:
     with _lock:
         _failures.clear()
         _cache.update(loaded=True, blocks={})
+        _policy_cache.update(loaded=False, policy=None, mtime=None, checked=0.0)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,10 @@
 /**
  * Built-in standalone Security Hub app.
- * Consolidates Security posture, OS security updates, Ransomware Guard,
- * ClamAV Malware & Quarantine, Firewall / IP blocks / Listening ports / Failed sign-ins,
- * and Hardware Security (TPM 2.0, Secure Boot, CPU crypto) + Container Vulnerability Scan.
+ * Consolidates Security posture, guided remediation, baseline profiles & snooze,
+ * posture score history & scheduled checks, OS security updates, Ransomware Guard,
+ * ClamAV Malware & Quarantine, Firewall / IP policy & allowlist / IP blocks /
+ * Listening ports / Active sessions / Failed sign-ins, Hardware Security,
+ * Container Vulnerability Scan, and share-safe audit report export.
  * Lazy-loaded on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
@@ -35,6 +37,7 @@ const PATHS = {
   settings: 'M4 7h16 M4 12h16 M4 17h16 M9 5v4 M15 10v4 M11 15v4',
   check: 'M5 12l5 5 9-10',
   alert: 'M12 4L3 19h18L12 4z M12 10v4 M12 16.5h.01',
+  download: 'M12 3v12 M7 10l5 5 5-5 M4 19h16',
 };
 
 const dm = () => /** @type {any} */ (window).DockManager;
@@ -49,9 +52,16 @@ let _busy = false;
 let _errorMsg = '';
 let _loadSeq = 0;
 let _portFilter = 'all';
+let _blockFilter = 'all';
+let _blockSearch = '';
 let _blockIp = '';
 let _blockReason = '';
 let _blockHours = '24';
+let _allowCidr = '';
+let _allowNote = '';
+let _snoozeOpenId = '';
+let _snoozeDays = '7';
+let _snoozeReason = '';
 /** @type {(() => void) | null} */
 let _stopSideScroll = null;
 /** @type {(() => void) | null} */
@@ -108,6 +118,13 @@ function postureLabel(status) {
 }
 
 function advisorCheckBadge(check) {
+  if (check?.suppressed) {
+    const isPerm = check.suppression?.until == null;
+    return {
+      cls: 'is-muted',
+      label: isPerm ? t('sechub.accepted_badge', 'Risk accepted') : t('sechub.snoozed_badge', 'Snoozed'),
+    };
+  }
   if (typeof check?.passed === 'boolean') {
     if (check.passed) {
       return { cls: 'is-ok', label: t('sechub.check_pass', 'Passed') };
@@ -155,6 +172,79 @@ function formatGuardSnapshot(entry) {
   return String(entry);
 }
 
+function actionUrlLabel(url) {
+  switch (url) {
+    case '#action:open-users-mfa':
+      return t('sechub.open_mfa', '2FA settings');
+    case '#action:open-storage-shares':
+      return t('sechub.open_shares', 'Shared folders');
+    case '#action:open-api-tokens':
+      return t('sechub.open_tokens', 'API tokens');
+    case '#action:open-setup-wizard':
+      return t('sechub.open_wizard', 'Password settings');
+    case '#action:open-apps-updates':
+      return t('sechub.open_apps', 'Apps & Updates');
+    case '#tab:ransomware':
+      return t('sechub.action_open_rg', 'Open Ransomware Guard');
+    default:
+      return t('sechub.open_guide', 'Open guide');
+  }
+}
+
+function openMgmtPane(section, pane) {
+  const w = /** @type {any} */ (window);
+  if (typeof w.openManagementSection === 'function') {
+    w.openManagementSection(section, pane);
+  } else if (typeof w.openManagementWindow === 'function') {
+    w.openManagementWindow(section, pane);
+  }
+}
+
+function openActionUrl(url) {
+  if (!url) return;
+  if (url.startsWith('#tab:')) {
+    const target = url.slice(5);
+    if (TABS.includes(/** @type {any} */ (target))) selectTab(/** @type {any} */ (target));
+    return;
+  }
+  switch (url) {
+    case '#action:open-users-mfa':
+      openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-account');
+      return;
+    case '#action:open-storage-shares':
+      openMgmtPane('mgmt-sec-shares', 'mgmt-pane-storage-shares');
+      return;
+    case '#action:open-api-tokens':
+      openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-connections');
+      return;
+    case '#action:open-setup-wizard': {
+      const w = /** @type {any} */ (window);
+      if (typeof w.openSetupWizard === 'function') w.openSetupWizard();
+      else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-security');
+      return;
+    }
+    case '#action:open-apps-updates':
+      openMgmtPane('mgmt-sec-apps', 'mgmt-pane-apps');
+      return;
+    default:
+      openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-security');
+  }
+}
+
+function renderActionUrlControl(url) {
+  if (!url) return '';
+  if (url.startsWith('https://')) {
+    return html`<a class="sechub-link" href="${url}" target="_blank" rel="noopener noreferrer">
+      <span>${actionUrlLabel(url)}</span>
+      <span aria-hidden="true">↗</span>
+    </a>`;
+  }
+  return html`<button type="button" class="sechub-link" data-sh-action-url="${url}">
+    <span>${actionUrlLabel(url)}</span>
+    <span aria-hidden="true">›</span>
+  </button>`;
+}
+
 function hideWindow(win, how) {
   win.classList.add('window-minimized');
   win.classList.remove('open');
@@ -174,9 +264,16 @@ export function closeSecurityApp() {
   _busy = false;
   _errorMsg = '';
   _portFilter = 'all';
+  _blockFilter = 'all';
+  _blockSearch = '';
   _blockIp = '';
   _blockReason = '';
   _blockHours = '24';
+  _allowCidr = '';
+  _allowNote = '';
+  _snoozeOpenId = '';
+  _snoozeDays = '7';
+  _snoozeReason = '';
   _stopSideScroll?.();
   _stopSideScroll = null;
   _stopTableCards?.();
@@ -318,7 +415,7 @@ function buildNeedsList() {
   }
 
   const failedChecks = checks
-    .filter((c) => c && c.passed === false)
+    .filter((c) => c && c.passed === false && !c.suppressed)
     .sort((a, b) => {
       const rank = (s) => (s === 'critical' ? 0 : s === 'high' ? 1 : s === 'medium' ? 2 : 3);
       return rank(String(a.severity || '').toLowerCase()) - rank(String(b.severity || '').toLowerCase());
@@ -336,9 +433,12 @@ function buildNeedsList() {
         c.message ||
         c.detail ||
         t('sechub.why_advisor', 'A recommended safeguard is missing or needs review.'),
-      todo: t('sechub.todo_advisor', 'Open Security settings to apply the recommended fix.'),
+      todo: c.remediation || t('sechub.todo_advisor', 'Open Security settings to apply the recommended fix.'),
+      fix: c.fix || '',
+      fixLabel: c.fix_label || t('sechub.fix_now', 'Fix now'),
+      actionUrl: c.action_url || '',
       jump: '',
-      actionLabel: t('sechub.open_in_settings', 'Open in Settings'),
+      actionLabel: c.action_url ? actionUrlLabel(c.action_url) : t('sechub.open_in_settings', 'Open in Settings'),
     });
   }
 
@@ -412,15 +512,29 @@ function buildNeedsList() {
 function renderTopBar(win) {
   const top = win.querySelector('#sechub-top');
   if (!top) return;
+  const busyTip = t('sechub.busy_tip', 'Applying change…');
   const refreshTitle = _loading
     ? t('sechub.refreshing_tip', 'Refreshing security summary…')
     : t('sechub.refresh_tip', 'Refresh security posture and checks');
+  const scanDisabled = _busy || _loading;
+  const scanTitle = scanDisabled ? busyTip : t('sechub.run_check_tip', 'Run posture check now');
+  const exportDisabled = _busy || _loading;
   const statusLine = buildStatusSummary();
 
   top.innerHTML = String(html`
     <h1 class="sechub-h1" data-i18n="sechub.title">${appTitle()}</h1>
     <p class="sechub-status-line">${statusLine}</p>
     <div class="sechub-top-tools">
+      <button
+        type="button"
+        class="sechub-btn is-primary"
+        data-sh-act="run-scan"
+        title="${scanTitle}"
+        ${scanDisabled ? raw('disabled') : raw('')}
+      >
+        ${svgIcon('shieldOk', 'sechub-svg sechub-svg-sm')}
+        <span>${t('sechub.run_check', 'Run check')}</span>
+      </button>
       <button
         type="button"
         class="sechub-btn"
@@ -430,6 +544,26 @@ function renderTopBar(win) {
       >
         ${svgIcon('refresh', 'sechub-svg sechub-svg-sm')}
         <span>${_loading ? t('sechub.refreshing', 'Refreshing…') : t('sechub.refresh', 'Refresh')}</span>
+      </button>
+      <button
+        type="button"
+        class="sechub-btn is-small"
+        data-sh-act="export-json"
+        title="${exportDisabled ? busyTip : t('sechub.export_json', 'Export JSON')}"
+        ${exportDisabled ? raw('disabled') : raw('')}
+      >
+        ${svgIcon('download', 'sechub-svg sechub-svg-sm')}
+        <span>${t('sechub.export_json', 'Export JSON')}</span>
+      </button>
+      <button
+        type="button"
+        class="sechub-btn is-small"
+        data-sh-act="export-md"
+        title="${exportDisabled ? busyTip : t('sechub.export_md', 'Export Markdown')}"
+        ${exportDisabled ? raw('disabled') : raw('')}
+      >
+        ${svgIcon('download', 'sechub-svg sechub-svg-sm')}
+        <span>${t('sechub.export_md', 'Export Markdown')}</span>
       </button>
       <button
         type="button"
@@ -450,6 +584,7 @@ function renderVerdictBanner(needs) {
   const att = Number(p.attention_count || 0);
   const isHealthy = att === 0 && status === 'ok' && needs.length === 0;
   const issueTotal = Math.max(att, needs.length);
+  const busyTip = t('sechub.busy_tip', 'Applying change…');
 
   if (isHealthy) {
     return html`
@@ -492,13 +627,34 @@ function renderVerdictBanner(needs) {
     { count: att || issueTotal }
   );
 
-  const primaryAction = topNeed?.jump
-    ? html`<button type="button" class="sechub-btn is-primary" data-sh-jump="${topNeed.jump}">
-        ${topNeed.actionLabel}
-      </button>`
-    : html`<button type="button" class="sechub-btn is-primary" data-sh-act="open-settings">
-        ${topNeed?.actionLabel || t('sechub.open_in_settings', 'Open in Settings')}
-      </button>`;
+  let primaryAction;
+  if (topNeed?.fix) {
+    primaryAction = html`<button
+      type="button"
+      class="sechub-btn is-primary"
+      data-sh-fix="${topNeed.fix}"
+      title="${_busy ? busyTip : topNeed.fixLabel || t('sechub.fix_now', 'Fix now')}"
+      ${_busy ? raw('disabled') : raw('')}
+    >
+      ${topNeed.fixLabel || t('sechub.fix_now', 'Fix now')}
+    </button>`;
+  } else if (topNeed?.jump) {
+    primaryAction = html`<button type="button" class="sechub-btn is-primary" data-sh-jump="${topNeed.jump}">
+      ${topNeed.actionLabel}
+    </button>`;
+  } else if (topNeed?.actionUrl && !topNeed.actionUrl.startsWith('https://')) {
+    primaryAction = html`<button
+      type="button"
+      class="sechub-btn is-primary"
+      data-sh-action-url="${topNeed.actionUrl}"
+    >
+      ${topNeed.actionLabel}
+    </button>`;
+  } else {
+    primaryAction = html`<button type="button" class="sechub-btn is-primary" data-sh-act="open-settings">
+      ${topNeed?.actionLabel || t('sechub.open_in_settings', 'Open in Settings')}
+    </button>`;
+  }
 
   return html`
     <section
@@ -528,14 +684,251 @@ function renderVerdictBanner(needs) {
   `;
 }
 
+function renderTrendCard(history) {
+  if (!Array.isArray(history) || history.length < 2) return '';
+  const w = 220;
+  const h = 56;
+  const padX = 6;
+  const padY = 6;
+  const scores = history.map((pt) => Math.max(0, Math.min(100, Number(pt?.score ?? 0))));
+  const first = scores[0];
+  const last = scores[scores.length - 1];
+  const delta = last - first;
+  const deltaText = delta > 0 ? `+${formatNumber(delta)}` : formatNumber(delta);
+  const deltaCls = delta > 0 ? 'is-ok' : delta < 0 ? 'is-crit' : '';
+  const lineTone = last >= 90 ? 'is-ok' : last >= 60 ? 'is-warn' : 'is-crit';
+
+  const coords = scores.map((val, idx) => {
+    const x = padX + (idx / (scores.length - 1)) * (w - padX * 2);
+    const y = padY + ((100 - val) / 100) * (h - padY * 2);
+    return [x.toFixed(1), y.toFixed(1)];
+  });
+  const polyPoints = coords.map(([x, y]) => `${x},${y}`).join(' ');
+  const [lastX, lastY] = coords[coords.length - 1];
+  const ariaLabel = t('sechub.trend_aria', 'Score trend from {first} to {last}', {
+    first: formatNumber(first),
+    last: formatNumber(last),
+  });
+
+  return html`<section class="sechub-card" aria-label="${t('sechub.trend_title', 'Posture trend')}">
+    <div class="sechub-card-head">
+      <h3 class="sechub-card-title">${t('sechub.trend_title', 'Posture trend')}</h3>
+      <span class="sechub-trend-delta ${deltaCls}">${deltaText}</span>
+    </div>
+    <div class="sechub-trend-head">
+      <span class="sechub-trend-score">${formatNumber(last)}</span>
+      <span class="sechub-item-meta">
+        ${t('sechub.trend_points', '{count, plural, one {# check} other {# checks}}', { count: scores.length })}
+      </span>
+    </div>
+    <svg class="sechub-sparkline" viewBox="0 0 ${w} ${h}" role="img" aria-label="${ariaLabel}">
+      <line class="sechub-spark-grid" x1="${padX}" y1="${padY}" x2="${w - padX}" y2="${padY}" />
+      <line class="sechub-spark-grid" x1="${padX}" y1="${h / 2}" x2="${w - padX}" y2="${h / 2}" />
+      <line class="sechub-spark-grid" x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" />
+      <polyline class="sechub-spark-line ${lineTone}" points="${polyPoints}" />
+      <circle class="sechub-spark-dot ${lineTone}" cx="${lastX}" cy="${lastY}" r="3.5" />
+    </svg>
+    <div class="sechub-trend-foot">
+      <span>${history[0]?.day || ''}</span>
+      <span>${history[history.length - 1]?.day || ''}</span>
+    </div>
+  </section>`;
+}
+
+function renderScheduleCard(schedule) {
+  const sched = schedule || {};
+  const busyTip = t('sechub.busy_tip', 'Applying change…');
+  const interval = String(sched.interval_hours || 24);
+  const options = ['6', '12', '24', '72', '168'];
+  return html`<section class="sechub-card" aria-label="${t('sechub.sched_summary', 'Scheduled checks')}">
+    <details class="sechub-details">
+      <summary>${t('sechub.sched_summary', 'Scheduled checks')}</summary>
+      <div class="sechub-details-body">
+        <form id="sechub-schedule-form" class="sechub-sched-form">
+          <label class="sechub-check-row">
+            <input type="checkbox" name="enabled" ${sched.enabled ? raw('checked') : raw('')} />
+            <span>${t('sechub.sched_enable', 'Run automatic checks')}</span>
+          </label>
+          <label class="sechub-field">
+            <span class="sechub-label">${t('sechub.sched_interval', 'Interval')}</span>
+            <select class="sechub-select" name="interval_hours">
+              ${options.map(
+                (hrs) => html`<option value="${hrs}" ${interval === hrs ? raw('selected') : raw('')}>
+                  ${t('sechub.sched_every_h', 'Every {hours}h', { hours: hrs })}
+                </option>`
+              )}
+            </select>
+          </label>
+          <label class="sechub-check-row">
+            <input type="checkbox" name="notify_on_drop" ${sched.notify_on_drop !== false ? raw('checked') : raw('')} />
+            <span>${t('sechub.sched_notify', 'Alert on score drop')}</span>
+          </label>
+          <span class="sechub-item-meta">
+            ${t('sechub.sched_last', 'Last run')}: ${fmtWhen(sched.last_run_at)}
+          </span>
+          <button
+            type="submit"
+            class="sechub-btn is-small"
+            title="${_busy ? busyTip : t('sechub.sched_save', 'Save schedule')}"
+            ${_busy ? raw('disabled') : raw('')}
+          >
+            ${t('sechub.sched_save', 'Save schedule')}
+          </button>
+        </form>
+      </div>
+    </details>
+  </section>`;
+}
+
+function renderAdvisorCheckItem(c) {
+  const badge = advisorCheckBadge(c);
+  const detailText = c.details || c.message || c.detail || '';
+  const busyTip = t('sechub.busy_tip', 'Applying change…');
+  const cid = String(c.id || '');
+  const canSnooze = !c.passed && !c.suppressed && cid && cid !== 'default_password';
+  const drawerOpen = canSnooze && _snoozeOpenId === cid;
+
+  if (c.suppressed) {
+    const sup = c.suppression || {};
+    const expText = sup.until
+      ? t('sechub.expires_at', 'Until {when}', { when: fmtWhen(sup.until) })
+      : t('sechub.permanent', 'Permanent');
+    return html`<li class="sechub-list-item sechub-check-item sechub-check-suppressed">
+      <div class="sechub-check-top">
+        <div class="sechub-item-main">
+          <span class="sechub-item-title">${c.name || c.title || cid}</span>
+          <span class="sechub-item-meta">${[sup.reason, expText].filter(Boolean).join(' · ')}</span>
+        </div>
+        ${statusPill(badge.cls, badge.label)}
+      </div>
+      <div class="sechub-check-acts">
+        <button
+          type="button"
+          class="sechub-btn is-small"
+          data-sh-unsnooze="${cid}"
+          title="${_busy ? busyTip : t('sechub.resume_check', 'Resume check')}"
+          ${_busy ? raw('disabled') : raw('')}
+        >
+          ${t('sechub.resume_check', 'Resume check')}
+        </button>
+      </div>
+    </li>`;
+  }
+
+  return html`<li class="sechub-list-item sechub-check-item">
+    <div class="sechub-check-top">
+      <div class="sechub-item-main">
+        <span class="sechub-item-title">${c.name || c.title || cid}</span>
+        ${detailText ? html`<span class="sechub-item-meta">${detailText}</span>` : ''}
+        ${!c.passed && c.remediation ? html`<span class="sechub-check-remediation">${c.remediation}</span>` : ''}
+      </div>
+      ${statusPill(badge.cls, badge.label)}
+    </div>
+    ${
+      !c.passed && (c.fix || c.action_url || canSnooze)
+        ? html`<div class="sechub-check-acts">
+            ${
+              c.fix
+                ? html`<button
+                    type="button"
+                    class="sechub-btn is-small"
+                    data-sh-fix="${c.fix}"
+                    title="${_busy ? busyTip : c.fix_label || t('sechub.fix_now', 'Fix now')}"
+                    ${_busy ? raw('disabled') : raw('')}
+                  >
+                    ${c.fix_label || t('sechub.fix_now', 'Fix now')}
+                  </button>`
+                : ''
+            }
+            ${c.action_url ? renderActionUrlControl(c.action_url) : ''}
+            ${
+              canSnooze
+                ? html`<button
+                    type="button"
+                    class="sechub-btn is-small"
+                    data-sh-snooze-toggle="${cid}"
+                    title="${_busy ? busyTip : t('sechub.snooze', 'Snooze')}"
+                    ${_busy ? raw('disabled') : raw('')}
+                  >
+                    ${t('sechub.snooze', 'Snooze')}
+                  </button>`
+                : ''
+            }
+          </div>`
+        : ''
+    }
+    ${
+      drawerOpen
+        ? html`<div class="sechub-snooze-drawer">
+            <div class="sechub-snooze-row">
+              <div class="sechub-seg-group" role="group" aria-label="${t('sechub.snooze', 'Snooze')}">
+                <button
+                  type="button"
+                  class="sechub-seg ${_snoozeDays === '7' ? 'is-active' : ''}"
+                  data-sh-snooze-days="7"
+                  aria-pressed="${_snoozeDays === '7' ? 'true' : 'false'}"
+                >
+                  ${t('sechub.snooze_7d', '7 days')}
+                </button>
+                <button
+                  type="button"
+                  class="sechub-seg ${_snoozeDays === '30' ? 'is-active' : ''}"
+                  data-sh-snooze-days="30"
+                  aria-pressed="${_snoozeDays === '30' ? 'true' : 'false'}"
+                >
+                  ${t('sechub.snooze_30d', '30 days')}
+                </button>
+                <button
+                  type="button"
+                  class="sechub-seg ${_snoozeDays === '' ? 'is-active' : ''}"
+                  data-sh-snooze-days=""
+                  aria-pressed="${_snoozeDays === '' ? 'true' : 'false'}"
+                >
+                  ${t('sechub.snooze_accept', 'Accept risk')}
+                </button>
+              </div>
+              <input
+                type="text"
+                class="sechub-input sechub-snooze-input"
+                data-sh-snooze-reason="1"
+                value="${_snoozeReason}"
+                placeholder="${t('sechub.snooze_reason_ph', 'Reason (optional)')}"
+                aria-label="${t('sechub.snooze_reason_ph', 'Reason (optional)')}"
+                maxlength="240"
+              />
+            </div>
+            <div class="sechub-check-acts">
+              <button
+                type="button"
+                class="sechub-btn is-small is-primary"
+                data-sh-snooze-submit="${cid}"
+                title="${_busy ? busyTip : t('sechub.snooze_confirm', 'Confirm')}"
+                ${_busy ? raw('disabled') : raw('')}
+              >
+                ${t('sechub.snooze_confirm', 'Confirm')}
+              </button>
+              <button type="button" class="sechub-btn is-small" data-sh-snooze-cancel="1">
+                ${t('sechub.cancel', 'Cancel')}
+              </button>
+            </div>
+          </div>`
+        : ''
+    }
+  </li>`;
+}
+
 function renderOverviewTab() {
   const p = _data?.posture || {};
   const ov = _data?.overview || {};
   const advisor = ov.advisor || {};
+  const baseline = advisor.baseline === 'strict' ? 'strict' : 'home';
   const checks = Array.isArray(advisor.checks) ? advisor.checks : [];
   const alerts = Array.isArray(ov.alerts) ? ov.alerts : [];
   const updates = ov.updates || {};
   const mfaRoles = Array.isArray(ov.mfa_required_roles) ? ov.mfa_required_roles : [];
+  const history = Array.isArray(ov.history) ? ov.history : [];
+  const schedule = ov.schedule || {};
+  const busyTip = t('sechub.busy_tip', 'Applying change…');
 
   const rg = _data?.ransomware?.guard || {};
   const mw = _data?.malware?.scanner || {};
@@ -559,22 +952,35 @@ function renderOverviewTab() {
     count: checks.length,
   });
 
-  const sortedChecks = [...checks].sort((a, b) => Number(Boolean(a?.passed)) - Number(Boolean(b?.passed)));
+  const activeFailed = checks.filter((c) => c && c.passed === false && !c.suppressed);
+  const suppressedChecks = checks.filter((c) => c && c.passed === false && c.suppressed);
+  const passedChecks = checks.filter((c) => c && c.passed !== false);
 
-  const checksHtml = sortedChecks.length
-    ? html`<ul class="sechub-list">
-        ${sortedChecks.map((c) => {
-          const badge = advisorCheckBadge(c);
-          const detailText = c.details || c.message || c.detail || '';
-          return html`<li class="sechub-list-item">
-            <div class="sechub-item-main">
-              <span class="sechub-item-title">${c.name || c.title || c.id || ''}</span>
-              ${detailText ? html`<span class="sechub-item-meta">${detailText}</span>` : ''}
-            </div>
-            ${statusPill(badge.cls, badge.label)}
-          </li>`;
-        })}
-      </ul>`
+  const checksHtml = checks.length
+    ? html`
+        ${
+          activeFailed.length || suppressedChecks.length
+            ? html`<ul class="sechub-list">
+                ${activeFailed.map((c) => renderAdvisorCheckItem(c))}
+                ${suppressedChecks.map((c) => renderAdvisorCheckItem(c))}
+              </ul>`
+            : ''
+        }
+        ${
+          passedChecks.length
+            ? html`<details class="sechub-details">
+                <summary>
+                  ${t('sechub.passed_fold', 'Passed checks ({count})', { count: formatNumber(passedChecks.length) })}
+                </summary>
+                <div class="sechub-details-body">
+                  <ul class="sechub-list">
+                    ${passedChecks.map((c) => renderAdvisorCheckItem(c))}
+                  </ul>
+                </div>
+              </details>`
+            : ''
+        }
+      `
     : html`<p class="sechub-empty">${t('sechub.no_checks', 'No Security Advisor checks reported yet.')}</p>`;
 
   const alertsHtml = alerts.length
@@ -617,21 +1023,37 @@ function renderOverviewTab() {
               </div>
               <div class="sechub-need-acts">
                 ${
-                  item.jump
-                    ? html`<button type="button" class="sechub-btn" data-sh-jump="${item.jump}">
-                        ${item.actionLabel}
+                  item.fix
+                    ? html`<button
+                        type="button"
+                        class="sechub-btn"
+                        data-sh-fix="${item.fix}"
+                        title="${_busy ? busyTip : item.fixLabel || t('sechub.fix_now', 'Fix now')}"
+                        ${_busy ? raw('disabled') : raw('')}
+                      >
+                        ${item.fixLabel || t('sechub.fix_now', 'Fix now')}
                       </button>`
-                    : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
-                        ${item.actionLabel}
-                      </button>`
+                    : item.jump
+                      ? html`<button type="button" class="sechub-btn" data-sh-jump="${item.jump}">
+                          ${item.actionLabel}
+                        </button>`
+                      : item.actionUrl && !item.actionUrl.startsWith('https://')
+                        ? html`<button type="button" class="sechub-btn" data-sh-action-url="${item.actionUrl}">
+                            ${item.actionLabel}
+                          </button>`
+                        : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
+                            ${item.actionLabel}
+                          </button>`
                 }
                 ${
-                  item.jump
-                    ? html`<button type="button" class="sechub-link" data-sh-act="open-settings">
-                        <span>${t('sechub.open_in_settings', 'Open in Settings')}</span>
-                        <span aria-hidden="true">›</span>
-                      </button>`
-                    : ''
+                  item.actionUrl && item.fix
+                    ? renderActionUrlControl(item.actionUrl)
+                    : item.jump
+                      ? html`<button type="button" class="sechub-link" data-sh-act="open-settings">
+                          <span>${t('sechub.open_in_settings', 'Open in Settings')}</span>
+                          <span aria-hidden="true">›</span>
+                        </button>`
+                      : ''
                 }
               </div>
             </article>`
@@ -861,12 +1283,36 @@ function renderOverviewTab() {
               <h3 class="sechub-card-title">${t('sechub.advisor_title', 'Security Advisor Checks')}</h3>
               <span class="sechub-count-chip">${checkCountText}</span>
             </div>
-            <span
-              class="sechub-pill is-muted sechub-mono"
-              aria-label="${t('sechub.score_aria', 'Security score')}"
-            >
-              ${score}${grade ? ` ${grade}` : ''}
-            </span>
+            <div class="sechub-advisor-head-tools">
+              <div class="sechub-seg-group" role="group" aria-label="${t('sechub.baseline_aria', 'Security baseline')}">
+                <button
+                  type="button"
+                  class="sechub-seg ${baseline === 'home' ? 'is-active' : ''}"
+                  data-sh-baseline="home"
+                  aria-pressed="${baseline === 'home' ? 'true' : 'false'}"
+                  title="${_busy ? busyTip : t('sechub.baseline_home', 'Home')}"
+                  ${_busy ? raw('disabled') : raw('')}
+                >
+                  ${t('sechub.baseline_home', 'Home')}
+                </button>
+                <button
+                  type="button"
+                  class="sechub-seg ${baseline === 'strict' ? 'is-active' : ''}"
+                  data-sh-baseline="strict"
+                  aria-pressed="${baseline === 'strict' ? 'true' : 'false'}"
+                  title="${_busy ? busyTip : t('sechub.baseline_strict', 'Work / Strict')}"
+                  ${_busy ? raw('disabled') : raw('')}
+                >
+                  ${t('sechub.baseline_strict', 'Work / Strict')}
+                </button>
+              </div>
+              <span
+                class="sechub-pill is-muted sechub-mono"
+                aria-label="${t('sechub.score_aria', 'Security score')}"
+              >
+                ${score}${grade ? ` ${grade}` : ''}
+              </span>
+            </div>
           </div>
           ${checksHtml}
         </section>
@@ -880,6 +1326,8 @@ function renderOverviewTab() {
       </div>
 
       <aside class="sechub-rail" aria-label="${t('sechub.quick_actions_title', 'Policy & Quick Actions')}">
+        ${renderTrendCard(history)}
+
         <section class="sechub-card" aria-label="${t('sechub.glance_title', 'At a glance')}">
           <div class="sechub-card-head">
             <h3 class="sechub-card-title">${t('sechub.glance_title', 'At a glance')}</h3>
@@ -903,6 +1351,8 @@ function renderOverviewTab() {
             </li>
           </ul>
         </section>
+
+        ${renderScheduleCard(schedule)}
 
         <section class="sechub-card" aria-label="${t('sechub.watches_title', 'What Security watches')}">
           <div class="sechub-card-head">
@@ -1053,6 +1503,15 @@ function renderRansomwareTab() {
         >
           ${rg.canaries ? t('sechub.rg_disable_canaries', 'Disable canaries') : t('sechub.rg_enable_canaries', 'Enable canaries')}
         </button>
+        <button
+          type="button"
+          class="sechub-btn"
+          data-sh-act="rg-test-alert"
+          title="${_busy ? busyTip : t('sechub.rg_test_alert', 'Send test alert')}"
+          ${_busy ? raw('disabled') : raw('')}
+        >
+          ${t('sechub.rg_test_alert', 'Send test alert')}
+        </button>
       </div>
 
       ${
@@ -1071,6 +1530,46 @@ function renderRansomwareTab() {
             </details>`
           : ''
       }
+
+      <details class="sechub-details">
+        <summary>${t('sechub.rg_tune_summary', 'Tune detection thresholds')}</summary>
+        <div class="sechub-details-body">
+          <form class="sechub-form" id="sechub-rg-thresholds-form">
+            <label class="sechub-field sechub-field-sm">
+              <span class="sechub-label">${t('sechub.rg_rename_limit', 'Rename/delete threshold')}</span>
+              <input
+                type="number"
+                class="sechub-input sechub-mono"
+                name="rename_delete_limit"
+                min="3"
+                max="100000"
+                value="${String(rg.rename_delete_limit || 25)}"
+                required
+              />
+            </label>
+            <label class="sechub-field sechub-field-sm">
+              <span class="sechub-label">${t('sechub.rg_suspicious_limit', 'Suspicious extension limit')}</span>
+              <input
+                type="number"
+                class="sechub-input sechub-mono"
+                name="suspicious_limit"
+                min="3"
+                max="100000"
+                value="${String(rg.suspicious_limit || 5)}"
+                required
+              />
+            </label>
+            <button
+              type="submit"
+              class="sechub-btn is-primary"
+              title="${_busy ? busyTip : t('sechub.rg_save_thresholds', 'Save thresholds')}"
+              ${_busy ? raw('disabled') : raw('')}
+            >
+              ${t('sechub.rg_save_thresholds', 'Save thresholds')}
+            </button>
+          </form>
+        </div>
+      </details>
     </section>
 
     <section class="sechub-card" aria-label="${t('sechub.rg_events_title', 'Recent Guard Events')}">
@@ -1230,12 +1729,55 @@ function renderNetworkTab() {
   const net = _data?.network || {};
   const fw = net.firewall || {};
   const blocks = Array.isArray(net.ip_blocks) ? net.ip_blocks : [];
+  const ipPolicy = net.ip_block_policy || {
+    auto_block_enabled: true,
+    fail_limit: 20,
+    fail_window_minutes: 15,
+    block_hours: 1,
+  };
+  const allowlist = Array.isArray(net.ip_allowlist) ? net.ip_allowlist : [];
+  const callerIp = String(net.caller_ip || '');
+  const sessions = Array.isArray(net.active_sessions) ? net.active_sessions : [];
   const portsInfo = net.listening_ports || {};
   const allPorts = Array.isArray(portsInfo.ports) ? portsInfo.ports : [];
   const visiblePorts = _portFilter === 'exposed' ? allPorts.filter((p) => p.exposure === 'all_interfaces') : allPorts;
   const failed = Array.isArray(net.failed_signins) ? net.failed_signins : [];
   const blockedSet = new Set(blocks.map((b) => String(b.ip || '')));
   const busyTip = t('sechub.busy_tip', 'Applying change…');
+
+  const query = _blockSearch.trim().toLowerCase();
+  const visibleBlocks = blocks.filter((b) => {
+    const exp = b.until ?? b.expires_at;
+    if (_blockFilter === 'temp' && !exp) return false;
+    if (_blockFilter === 'perm' && exp) return false;
+    if (query) {
+      const hay = `${b.ip || ''} ${b.reason || ''}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const allowSet = new Set(allowlist.map((a) => String(a.cidr || '').split('/')[0]));
+  const canAllowMyIp = Boolean(callerIp) && !allowSet.has(callerIp);
+  const allowMyIpDisabled = _busy || !canAllowMyIp;
+  const allowMyIpTitle = _busy
+    ? busyTip
+    : canAllowMyIp
+      ? t('sechub.allow_my_ip', 'Allow my IP')
+      : t('sechub.allow_my_ip_na', 'Current IP unavailable or already allowed');
+
+  const me = currentUser();
+  const myUsername = String(me?.username || '');
+  const myUserId = String(me?.id || me?.user_id || '');
+  const myOtherSessions = sessions.filter(
+    (s) => !s.is_current && ((myUserId && s.user_id === myUserId) || (myUsername && s.username === myUsername))
+  );
+  const revokeOthersDisabled = _busy || myOtherSessions.length === 0;
+  const revokeOthersTitle = _busy
+    ? busyTip
+    : myOtherSessions.length === 0
+      ? t('sechub.sessions_no_others', 'No other active sessions')
+      : t('sechub.sessions_revoke_others', 'Sign out my other sessions');
 
   const fwUnavailableMsg = firewallWhyNot(fw.why_not);
   const fwToggleDisabled = _busy || !fw.possible;
@@ -1255,9 +1797,40 @@ function renderNetworkTab() {
     count: blocks.length,
   });
 
-  const blocksHtml = blocks.length
+  const allowlistHtml = allowlist.length
     ? html`<ul class="sechub-list">
-        ${blocks.map((b) => {
+        ${allowlist.map((entry) => {
+          const rmDisabled = _busy || Boolean(entry.readonly);
+          const rmTitle = entry.readonly
+            ? t('sechub.allowlist_env_tip', 'Set via KIBOTO_TRUSTED_IPS')
+            : _busy
+              ? busyTip
+              : t('sechub.allowlist_remove', 'Remove');
+          return html`<li class="sechub-list-item">
+            <div class="sechub-item-main">
+              <span class="sechub-item-title sechub-mono">${entry.cidr}</span>
+              ${entry.note ? html`<span class="sechub-item-meta">${entry.note}</span>` : ''}
+            </div>
+            <div class="kb-actions">
+              ${entry.readonly ? statusPill('is-muted', t('sechub.allowlist_env', 'Env')) : ''}
+              <button
+                type="button"
+                class="sechub-btn is-small"
+                data-sh-allowlist-remove="${entry.cidr}"
+                title="${rmTitle}"
+                ${rmDisabled ? raw('disabled') : raw('')}
+              >
+                ${t('sechub.allowlist_remove', 'Remove')}
+              </button>
+            </div>
+          </li>`;
+        })}
+      </ul>`
+    : html`<p class="sechub-empty">${t('sechub.allowlist_empty', 'No allowlisted IPs.')}</p>`;
+
+  const blocksHtml = visibleBlocks.length
+    ? html`<ul class="sechub-list">
+        ${visibleBlocks.map((b) => {
           const exp = b.until ?? b.expires_at;
           return html`<li class="sechub-list-item">
             <div class="sechub-item-main">
@@ -1286,6 +1859,56 @@ function renderNetworkTab() {
         })}
       </ul>`
     : html`<p class="sechub-empty">${t('sechub.no_blocks', 'No IP addresses are currently blocked.')}</p>`;
+
+  const sessionsHtml = sessions.length
+    ? html`<div class="kb-datatable-wrap">
+        <table class="kb-datatable kb-datatable--compact">
+          <thead>
+            <tr>
+              <th>${t('sechub.col_user', 'User')}</th>
+              <th>${t('sechub.col_device', 'Device')}</th>
+              <th>${t('sechub.col_address', 'Address')}</th>
+              <th>${t('sechub.col_last_active', 'Last active')}</th>
+              <th class="is-end">${t('sechub.col_actions', 'Actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sessions.map((s) => {
+              const isOtherUser =
+                Boolean(s.username) &&
+                (!myUsername || s.username !== myUsername) &&
+                (!myUserId || s.user_id !== myUserId);
+              return html`<tr>
+                <td class="is-strong">${s.username || '—'}</td>
+                <td>${s.device || '—'}</td>
+                <td class="is-mono">${s.ip_address || '—'}</td>
+                <td class="is-muted">${fmtWhen(s.last_active_at)}</td>
+                <td class="is-end">
+                  ${
+                    s.is_current
+                      ? statusPill('is-ok', t('sechub.session_this', 'This device'))
+                      : s.can_revoke
+                        ? html`<button
+                            type="button"
+                            class="sechub-btn is-small is-danger"
+                            data-sh-revoke-session="${s.id}"
+                            data-sh-revoke-user="${s.username || ''}"
+                            data-sh-revoke-device="${s.device || s.ip_address || s.id}"
+                            data-sh-revoke-other="${isOtherUser ? '1' : '0'}"
+                            title="${_busy ? busyTip : t('sechub.session_signout', 'Sign out')}"
+                            ${_busy ? raw('disabled') : raw('')}
+                          >
+                            ${t('sechub.session_signout', 'Sign out')}
+                          </button>`
+                        : statusPill('is-muted', t('sechub.session_protected', 'Protected'))
+                  }
+                </td>
+              </tr>`;
+            })}
+          </tbody>
+        </table>
+      </div>`
+    : html`<p class="sechub-empty">${t('sechub.sessions_empty', 'No active sessions.')}</p>`;
 
   const portsHtml = !portsInfo.supported
     ? html`<p class="sechub-empty">
@@ -1439,6 +2062,120 @@ function renderNetworkTab() {
       }
     </section>
 
+    <section class="sechub-card" aria-label="${t('sechub.policy_title', 'Auto-Block & Allowlist')}">
+      <div class="sechub-card-head">
+        <h3 class="sechub-card-title">${t('sechub.policy_title', 'Auto-Block & Allowlist')}</h3>
+        ${statusPill(
+          ipPolicy.auto_block_enabled ? 'is-ok' : 'is-muted',
+          ipPolicy.auto_block_enabled ? t('sechub.state_on', 'On') : t('sechub.state_off', 'Off')
+        )}
+      </div>
+
+      <form class="sechub-form" id="sechub-ip-policy-form">
+        <label class="sechub-check-row">
+          <input
+            type="checkbox"
+            name="auto_block_enabled"
+            ${ipPolicy.auto_block_enabled ? raw('checked') : raw('')}
+          />
+          <span>${t('sechub.policy_enable', 'Auto-block failed sign-ins')}</span>
+        </label>
+        <label class="sechub-field sechub-field-sm">
+          <span class="sechub-label">${t('sechub.policy_fail_limit', 'Failed attempts')}</span>
+          <input
+            type="number"
+            class="sechub-input sechub-mono"
+            name="fail_limit"
+            min="3"
+            max="100"
+            value="${String(ipPolicy.fail_limit ?? 20)}"
+            required
+          />
+        </label>
+        <label class="sechub-field sechub-field-sm">
+          <span class="sechub-label">${t('sechub.policy_window', 'Window (min)')}</span>
+          <input
+            type="number"
+            class="sechub-input sechub-mono"
+            name="fail_window_minutes"
+            min="1"
+            max="1440"
+            value="${String(ipPolicy.fail_window_minutes ?? 15)}"
+            required
+          />
+        </label>
+        <label class="sechub-field sechub-field-sm">
+          <span class="sechub-label">${t('sechub.policy_hours', 'Block (hours)')}</span>
+          <input
+            type="number"
+            class="sechub-input sechub-mono"
+            name="block_hours"
+            min="0.25"
+            max="8760"
+            step="0.25"
+            value="${String(ipPolicy.block_hours ?? 1)}"
+            required
+          />
+        </label>
+        <button
+          type="submit"
+          class="sechub-btn is-primary"
+          title="${_busy ? busyTip : t('sechub.policy_save', 'Save policy')}"
+          ${_busy ? raw('disabled') : raw('')}
+        >
+          ${t('sechub.policy_save', 'Save policy')}
+        </button>
+      </form>
+
+      <hr class="sechub-divider" />
+      <h4 class="sechub-subhead">${t('sechub.allowlist_title', 'IP Allowlist')}</h4>
+
+      <form class="sechub-form" id="sechub-allowlist-form">
+        <label class="sechub-field">
+          <span class="sechub-label">${t('sechub.allowlist_cidr', 'IP or CIDR')}</span>
+          <input
+            type="text"
+            class="sechub-input sechub-mono"
+            name="cidr"
+            value="${_allowCidr}"
+            placeholder="192.168.1.0/24"
+            data-sample="1"
+            autocomplete="off"
+            required
+          />
+        </label>
+        <label class="sechub-field">
+          <span class="sechub-label">${t('sechub.allowlist_note', 'Note')}</span>
+          <input
+            type="text"
+            class="sechub-input"
+            name="note"
+            value="${_allowNote}"
+            placeholder="${t('sechub.allowlist_note', 'Note')}"
+            autocomplete="off"
+          />
+        </label>
+        <button
+          type="submit"
+          class="sechub-btn"
+          title="${_busy ? busyTip : t('sechub.allowlist_add', 'Allow IP')}"
+          ${_busy ? raw('disabled') : raw('')}
+        >
+          ${t('sechub.allowlist_add', 'Allow IP')}
+        </button>
+        <button
+          type="button"
+          class="sechub-btn"
+          data-sh-allow-my-ip="${callerIp}"
+          title="${allowMyIpTitle}"
+          ${allowMyIpDisabled ? raw('disabled') : raw('')}
+        >
+          ${t('sechub.allow_my_ip', 'Allow my IP')}
+        </button>
+      </form>
+      ${allowlistHtml}
+    </section>
+
     <section class="sechub-card" aria-label="${t('sechub.blocks_title', 'Blocked IP Addresses')}">
       <div class="sechub-card-head">
         <h3 class="sechub-card-title">${t('sechub.blocks_title', 'Blocked IP Addresses')}</h3>
@@ -1493,7 +2230,62 @@ function renderNetworkTab() {
           ${t('sechub.block_ip', 'Block IP')}
         </button>
       </form>
+      <div class="sechub-toolbar-row">
+        <input
+          type="search"
+          id="sechub-block-search"
+          class="sechub-input sechub-search-input"
+          value="${_blockSearch}"
+          placeholder="${t('sechub.blocks_search_ph', 'Filter IP or reason…')}"
+          aria-label="${t('sechub.blocks_search_ph', 'Filter IP or reason…')}"
+        />
+        <div class="sechub-seg-group" role="group" aria-label="${t('sechub.blocks_title', 'Blocked IP Addresses')}">
+          <button
+            type="button"
+            class="sechub-seg ${_blockFilter === 'all' ? 'is-active' : ''}"
+            data-sh-block-filter="all"
+            aria-pressed="${_blockFilter === 'all' ? 'true' : 'false'}"
+          >
+            ${t('sechub.filter_all', 'All')}
+          </button>
+          <button
+            type="button"
+            class="sechub-seg ${_blockFilter === 'temp' ? 'is-active' : ''}"
+            data-sh-block-filter="temp"
+            aria-pressed="${_blockFilter === 'temp' ? 'true' : 'false'}"
+          >
+            ${t('sechub.filter_temp', 'Temporary')}
+          </button>
+          <button
+            type="button"
+            class="sechub-seg ${_blockFilter === 'perm' ? 'is-active' : ''}"
+            data-sh-block-filter="perm"
+            aria-pressed="${_blockFilter === 'perm' ? 'true' : 'false'}"
+          >
+            ${t('sechub.permanent', 'Permanent')}
+          </button>
+        </div>
+      </div>
       ${blocksHtml}
+    </section>
+
+    <section class="sechub-card" aria-label="${t('sechub.sessions_title', 'Active Sessions')}">
+      <div class="sechub-card-head">
+        <div class="sechub-card-title-row">
+          <h3 class="sechub-card-title">${t('sechub.sessions_title', 'Active Sessions')}</h3>
+          <span class="sechub-count-chip">${formatNumber(sessions.length)}</span>
+        </div>
+        <button
+          type="button"
+          class="sechub-btn is-small is-danger"
+          data-sh-act="revoke-other-sessions"
+          title="${revokeOthersTitle}"
+          ${revokeOthersDisabled ? raw('disabled') : raw('')}
+        >
+          ${t('sechub.sessions_revoke_others', 'Sign out my other sessions')}
+        </button>
+      </div>
+      ${sessionsHtml}
     </section>
 
     <section class="sechub-card" aria-label="${t('sechub.ports_title', 'Listening Ports')}">
@@ -1897,6 +2689,40 @@ async function runAction(fn, okToast = '') {
   }
 }
 
+async function downloadReport(fmt) {
+  if (_busy) return;
+  _busy = true;
+  renderAll();
+  const url = `/api/security-hub/report?format=${encodeURIComponent(fmt)}`;
+  const fallbackName = `kiboto-security-report.${fmt}`;
+  try {
+    if (typeof api.downloadBlob === 'function') {
+      await api.downloadBlob(url, fallbackName);
+    } else {
+      const res = await api.request(url, { method: 'GET' });
+      if (!res.ok) throw new Error(t('sechub.action_failed', 'Action failed.'));
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fallbackName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+    }
+    showToast(t('sechub.export_ok', 'Report downloaded.'), 'success');
+  } catch (err) {
+    showToast(
+      (/** @type {Error} */ (err) && /** @type {Error} */ (err).message) || t('sechub.action_failed', 'Action failed.'),
+      'error'
+    );
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
 function selectTab(tab) {
   if (!TABS.includes(tab)) return;
   _activeTab = tab;
@@ -1911,8 +2737,31 @@ function handleAction(action, win) {
     loadSummary();
     return;
   }
+  if (action === 'run-scan') {
+    runAction(() => api.post('/api/security-hub/scan', {}), t('sechub.saved', 'Security setting updated.'));
+    return;
+  }
+  if (action === 'export-json') {
+    downloadReport('json');
+    return;
+  }
+  if (action === 'export-md') {
+    downloadReport('md');
+    return;
+  }
   if (action === 'open-settings') {
     /** @type {any} */ (window).openManagementSection?.('mgmt-pane-security');
+    return;
+  }
+  if (action === 'rg-test-alert') {
+    runAction(() => api.post('/api/security/ransomware/test-alert', {}), t('sechub.rg_test_sent', 'Test alert sent.'));
+    return;
+  }
+  if (action === 'revoke-other-sessions') {
+    runAction(
+      () => api.post('/api/security-hub/sessions/revoke-others', {}),
+      t('sechub.saved', 'Security setting updated.')
+    );
     return;
   }
   if (action === 'rg-unfreeze') {
@@ -2067,10 +2916,131 @@ function wireEvents(win) {
       return;
     }
 
+    const actionUrl = el.closest('[data-sh-action-url]')?.getAttribute('data-sh-action-url');
+    if (actionUrl) {
+      openActionUrl(actionUrl);
+      return;
+    }
+
+    const fixId = el.closest('[data-sh-fix]')?.getAttribute('data-sh-fix');
+    if (fixId) {
+      runAction(
+        () => api.post(`/api/system/security-posture/fix/${encodeURIComponent(fixId)}`, {}),
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    const baselineBtn = el.closest('[data-sh-baseline]')?.getAttribute('data-sh-baseline');
+    if (baselineBtn) {
+      runAction(
+        () => api.put('/api/security-hub/policy', { baseline: baselineBtn }),
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    const snoozeToggle = el.closest('[data-sh-snooze-toggle]')?.getAttribute('data-sh-snooze-toggle');
+    if (snoozeToggle) {
+      _snoozeOpenId = _snoozeOpenId === snoozeToggle ? '' : snoozeToggle;
+      _snoozeDays = '7';
+      _snoozeReason = '';
+      renderPanel(win);
+      return;
+    }
+
+    const snoozeDaysBtn = el.closest('[data-sh-snooze-days]');
+    if (snoozeDaysBtn) {
+      _snoozeDays = snoozeDaysBtn.getAttribute('data-sh-snooze-days') ?? '';
+      renderPanel(win);
+      return;
+    }
+
+    if (el.closest('[data-sh-snooze-cancel]')) {
+      _snoozeOpenId = '';
+      _snoozeReason = '';
+      renderPanel(win);
+      return;
+    }
+
+    const snoozeSubmit = el.closest('[data-sh-snooze-submit]')?.getAttribute('data-sh-snooze-submit');
+    if (snoozeSubmit) {
+      const days = _snoozeDays ? Number(_snoozeDays) : null;
+      const reason = _snoozeReason.trim();
+      runAction(
+        async () => {
+          await api.post(`/api/security-hub/checks/${encodeURIComponent(snoozeSubmit)}/snooze`, { days, reason });
+          _snoozeOpenId = '';
+          _snoozeReason = '';
+        },
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    const unsnoozeId = el.closest('[data-sh-unsnooze]')?.getAttribute('data-sh-unsnooze');
+    if (unsnoozeId) {
+      runAction(
+        () => api.delete(`/api/security-hub/checks/${encodeURIComponent(unsnoozeId)}/snooze`),
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
     const filterBtn = el.closest('[data-sh-port-filter]')?.getAttribute('data-sh-port-filter');
     if (filterBtn) {
       _portFilter = filterBtn;
       renderPanel(win);
+      return;
+    }
+
+    const blockFilterBtn = el.closest('[data-sh-block-filter]')?.getAttribute('data-sh-block-filter');
+    if (blockFilterBtn) {
+      _blockFilter = blockFilterBtn;
+      renderPanel(win);
+      return;
+    }
+
+    const allowMyIp = el.closest('[data-sh-allow-my-ip]')?.getAttribute('data-sh-allow-my-ip');
+    if (allowMyIp) {
+      runAction(
+        () => api.post('/api/security/ip-allowlist', { cidr: allowMyIp, note: 'Admin IP' }),
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    const allowRemove = el.closest('[data-sh-allowlist-remove]')?.getAttribute('data-sh-allowlist-remove');
+    if (allowRemove) {
+      runAction(
+        () => api.delete(`/api/security/ip-allowlist/${encodeURIComponent(allowRemove)}`),
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    const revokeBtn = el.closest('[data-sh-revoke-session]');
+    if (revokeBtn) {
+      const sid = revokeBtn.getAttribute('data-sh-revoke-session') || '';
+      const user = revokeBtn.getAttribute('data-sh-revoke-user') || '';
+      const device = revokeBtn.getAttribute('data-sh-revoke-device') || sid;
+      const isOther = revokeBtn.getAttribute('data-sh-revoke-other') === '1';
+      const doRevoke = () =>
+        runAction(
+          () => api.delete(`/api/security-hub/sessions/${encodeURIComponent(sid)}`),
+          t('sechub.saved', 'Security setting updated.')
+        );
+      if (isOther) {
+        showDangerConfirm(
+          t('sechub.session_confirm_title', 'Sign out session?'),
+          t('sechub.session_confirm_q', 'Sign out {user} on {device}?', { user, device }),
+          doRevoke,
+          null,
+          { okText: t('sechub.session_signout', 'Sign out') }
+        );
+      } else {
+        doRevoke();
+      }
       return;
     }
 
@@ -2143,7 +3113,28 @@ function wireEvents(win) {
 
   win.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement | HTMLSelectElement | null} */ (e.target);
-    if (!el || !el.closest('#sechub-block-form')) return;
+    if (!el) return;
+    if (el.getAttribute('data-sh-snooze-reason')) {
+      _snoozeReason = el.value;
+      return;
+    }
+    if (el.id === 'sechub-block-search') {
+      _blockSearch = el.value;
+      const pos = /** @type {HTMLInputElement} */ (el).selectionStart;
+      renderPanel(win);
+      const next = /** @type {HTMLInputElement | null} */ (win.querySelector('#sechub-block-search'));
+      if (next) {
+        next.focus();
+        if (pos !== null) next.setSelectionRange(pos, pos);
+      }
+      return;
+    }
+    if (el.closest('#sechub-allowlist-form')) {
+      if (el.name === 'cidr') _allowCidr = el.value;
+      if (el.name === 'note') _allowNote = el.value;
+      return;
+    }
+    if (!el.closest('#sechub-block-form')) return;
     if (el.name === 'ip') _blockIp = el.value;
     if (el.name === 'reason') _blockReason = el.value;
     if (el.name === 'hours') _blockHours = el.value;
@@ -2151,20 +3142,81 @@ function wireEvents(win) {
 
   win.addEventListener('submit', (e) => {
     const form = /** @type {HTMLFormElement | null} */ (e.target);
-    if (!form || form.id !== 'sechub-block-form') return;
-    e.preventDefault();
-    const ip = _blockIp.trim();
-    if (!ip) return;
-    const reason = _blockReason.trim() || 'blocked by an admin';
-    const hours = _blockHours ? Number(_blockHours) : null;
-    runAction(
-      async () => {
-        await api.post('/api/security/ip-blocks', { ip, reason, hours });
-        _blockIp = '';
-        _blockReason = '';
-      },
-      t('sechub.blocked_ok', 'Blocked {ip}.', { ip })
-    );
+    if (!form) return;
+
+    if (form.id === 'sechub-block-form') {
+      e.preventDefault();
+      const ip = _blockIp.trim();
+      if (!ip) return;
+      const reason = _blockReason.trim() || 'blocked by an admin';
+      const hours = _blockHours ? Number(_blockHours) : null;
+      runAction(
+        async () => {
+          await api.post('/api/security/ip-blocks', { ip, reason, hours });
+          _blockIp = '';
+          _blockReason = '';
+        },
+        t('sechub.blocked_ok', 'Blocked {ip}.', { ip })
+      );
+      return;
+    }
+
+    if (form.id === 'sechub-ip-policy-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const enabledEl = /** @type {HTMLInputElement | null} */ (form.querySelector('input[name="auto_block_enabled"]'));
+      const payload = {
+        auto_block_enabled: Boolean(enabledEl?.checked),
+        fail_limit: Number(fd.get('fail_limit') || 20),
+        fail_window_minutes: Number(fd.get('fail_window_minutes') || 15),
+        block_hours: Number(fd.get('block_hours') || 1),
+      };
+      runAction(
+        () => api.put('/api/security/ip-block-policy', payload),
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    if (form.id === 'sechub-allowlist-form') {
+      e.preventDefault();
+      const cidr = _allowCidr.trim();
+      if (!cidr) return;
+      const note = _allowNote.trim();
+      runAction(
+        async () => {
+          await api.post('/api/security/ip-allowlist', { cidr, note });
+          _allowCidr = '';
+          _allowNote = '';
+        },
+        t('sechub.saved', 'Security setting updated.')
+      );
+      return;
+    }
+
+    if (form.id === 'sechub-rg-thresholds-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const payload = {
+        rename_delete_limit: Number(fd.get('rename_delete_limit') || 25),
+        suspicious_limit: Number(fd.get('suspicious_limit') || 5),
+      };
+      runAction(() => api.put('/api/security/ransomware', payload), t('sechub.saved', 'Security setting updated.'));
+      return;
+    }
+
+    if (form.id === 'sechub-schedule-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const enabledEl = /** @type {HTMLInputElement | null} */ (form.querySelector('input[name="enabled"]'));
+      const notifyEl = /** @type {HTMLInputElement | null} */ (form.querySelector('input[name="notify_on_drop"]'));
+      const payload = {
+        enabled: Boolean(enabledEl?.checked),
+        interval_hours: Number(fd.get('interval_hours') || 24),
+        notify_on_drop: Boolean(notifyEl?.checked),
+      };
+      runAction(() => api.put('/api/security-hub/schedule', payload), t('sechub.saved', 'Security setting updated.'));
+    }
   });
 
   const tablist = win.querySelector('#sechub-tablist');
