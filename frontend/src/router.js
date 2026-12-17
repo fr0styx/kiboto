@@ -25,6 +25,7 @@ export const ROUTES = {
   terminal: () => KibotoEventBus.emit('app:open', { id: 'terminal' }),
   contacts: () => KibotoEventBus.emit('app:open', { id: 'contacts' }),
   'security-hub': () => KibotoEventBus.emit('app:open', { id: 'security-hub' }),
+  notes: () => KibotoEventBus.emit('app:open', { id: 'notes' }),
   storage: () => window.openManagementSection?.('mgmt-sec-storage'),
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
   // a drive taken out of use: Drive Health on it with its replacement guide over it (the Overview's Open)

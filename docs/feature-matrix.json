@@ -410,6 +410,14 @@
           "note": "Real-time CPU, memory, network, kernel PSI pressure, 1h–30d history charts, host processes and running apps, zero-wake /proc/diskstats drive I/O and ZFS ARC cache telemetry, and active SMB/NFS sessions (admin SMB disconnect on Kiboto OS). Accessible to adults and admins; desktop telemetry widgets click straight into matching tabs."
         },
         {
+          "id": "notes_app",
+          "name": "Notes app with Markdown checklists and optional folder mirror",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) stored in system-disk SQLite with FTS5 full-text search (zero drive wakes), interactive Markdown checklists, tags, 20-version revision history, 30-day Recently Deleted, .md export, and optional per-notebook .md folder mirroring."
+        },
+        {
           "id": "web_terminal",
           "name": "Built-in multi-tab Terminal (host & containers)",
           "beside": "yes",

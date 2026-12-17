@@ -5571,6 +5571,32 @@
     "title": "ChecklistItem",
     "type": "object"
    },
+   "ChecklistToggle": {
+    "properties": {
+     "checked": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked"
+     },
+     "line_index": {
+      "maximum": 50000.0,
+      "minimum": 0.0,
+      "title": "Line Index",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "line_index"
+    ],
+    "title": "ChecklistToggle",
+    "type": "object"
+   },
    "ChecksumRequest": {
     "properties": {
      "algorithm": {
@@ -52220,6 +52246,58 @@
     "title": "NextMediaResponseNext",
     "type": "object"
    },
+   "NoteCreate": {
+    "properties": {
+     "body": {
+      "default": "",
+      "maxLength": 524288,
+      "title": "Body",
+      "type": "string"
+     },
+     "notebook_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notebook Id"
+     },
+     "pinned": {
+      "default": false,
+      "title": "Pinned",
+      "type": "boolean"
+     },
+     "scope": {
+      "default": "personal",
+      "enum": [
+       "personal",
+       "household"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Tags",
+      "type": "array"
+     },
+     "title": {
+      "default": "",
+      "maxLength": 240,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "title": "NoteCreate",
+    "type": "object"
+   },
    "NoteOut": {
     "additionalProperties": true,
     "properties": {
@@ -52264,6 +52342,136 @@
      }
     },
     "title": "NoteReply",
+    "type": "object"
+   },
+   "NoteUpdate": {
+    "properties": {
+     "body": {
+      "anyOf": [
+       {
+        "maxLength": 524288,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Body"
+     },
+     "if_match": {
+      "default": "",
+      "maxLength": 128,
+      "title": "If Match",
+      "type": "string"
+     },
+     "notebook_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notebook Id"
+     },
+     "pinned": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pinned"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 30,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 240,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "NoteUpdate",
+    "type": "object"
+   },
+   "NotebookCreate": {
+    "properties": {
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "scope": {
+      "default": "personal",
+      "enum": [
+       "personal",
+       "household"
+      ],
+      "title": "Scope",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "NotebookCreate",
+    "type": "object"
+   },
+   "NotebookMirrorConfig": {
+    "properties": {
+     "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "folder_path": {
+      "default": "",
+      "maxLength": 512,
+      "title": "Folder Path",
+      "type": "string"
+     }
+    },
+    "title": "NotebookMirrorConfig",
+    "type": "object"
+   },
+   "NotebookRename": {
+    "properties": {
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "NotebookRename",
     "type": "object"
    },
    "NotifPrefs": {
@@ -123134,6 +123342,956 @@
     ],
     "x-required-scopes": [
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/notes": {
+   "post": {
+    "description": "Creates a new note in a personal or shared Household notebook.",
+    "operationId": "create_note_api_v1_notes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Note Api V1 Notes Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/deleted": {
+   "delete": {
+    "description": "Permanently empties Recently Deleted for the caller's editable notes.",
+    "operationId": "empty_deleted_notes_api_v1_notes_deleted_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Empty Deleted Notes Api V1 Notes Deleted Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Empty Deleted Notes",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "get": {
+    "description": "Lists 30-day Recently Deleted notes recoverable by the signed-in person.",
+    "operationId": "list_deleted_notes_api_v1_notes_deleted_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Deleted Notes Api V1 Notes Deleted Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Deleted Notes",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/deleted/{note_id}": {
+   "delete": {
+    "description": "Permanently purges one note from Recently Deleted.",
+    "operationId": "purge_one_deleted_note_api_v1_notes_deleted__note_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Purge One Deleted Note Api V1 Notes Deleted  Note Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Purge One Deleted Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/deleted/{note_id}/restore": {
+   "post": {
+    "description": "Restores a soft-deleted note from Recently Deleted.",
+    "operationId": "restore_deleted_note_api_v1_notes_deleted__note_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Restore Deleted Note Api V1 Notes Deleted  Note Id  Restore Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Deleted Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/notebooks": {
+   "post": {
+    "description": "Creates a personal (`My Notes`) or shared (`Household`) notebook.",
+    "operationId": "create_notebook_api_v1_notes_notebooks_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotebookCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Notebook Api V1 Notes Notebooks Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Notebook",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/notebooks/{notebook_id}": {
+   "delete": {
+    "description": "Deletes a notebook and moves its notes to 30-day Recently Deleted.",
+    "operationId": "delete_notebook_api_v1_notes_notebooks__notebook_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Notebook Api V1 Notes Notebooks  Notebook Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Notebook",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "put": {
+    "description": "Renames an existing notebook.",
+    "operationId": "rename_notebook_api_v1_notes_notebooks__notebook_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotebookRename"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rename Notebook Api V1 Notes Notebooks  Notebook Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rename Notebook",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/notebooks/{notebook_id}/mirror": {
+   "put": {
+    "description": "Configures optional `.md` folder mirroring for a notebook (validated share subfolder).",
+    "operationId": "configure_notebook_mirror_api_v1_notes_notebooks__notebook_id__mirror_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotebookMirrorConfig"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Configure Notebook Mirror Api V1 Notes Notebooks  Notebook Id  Mirror Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Configure Notebook Mirror",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/notebooks/{notebook_id}/mirror/sync": {
+   "post": {
+    "description": "Explicitly mirrors all active notes in a notebook as `.md` files into its configured folder.",
+    "operationId": "sync_notebook_mirror_api_v1_notes_notebooks__notebook_id__mirror_sync_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notebook_id",
+      "required": true,
+      "schema": {
+       "title": "Notebook Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sync Notebook Mirror Api V1 Notes Notebooks  Notebook Id  Mirror Sync Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sync Notebook Mirror",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/overview": {
+   "get": {
+    "description": "Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities.",
+    "operationId": "get_notes_overview_api_v1_notes_overview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Scope"
+      }
+     },
+     {
+      "in": "query",
+      "name": "notebook_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Notebook Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Tag",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pinned",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Pinned",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Notes Overview Api V1 Notes Overview Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Notes Overview",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}": {
+   "delete": {
+    "description": "Soft-deletes a note into 30-day Recently Deleted.",
+    "operationId": "delete_note_api_v1_notes__note_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Note Api V1 Notes  Note Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "get": {
+    "description": "Fetches a single active note if the caller is permitted to read it.",
+    "operationId": "get_note_api_v1_notes__note_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Note Api V1 Notes  Note Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Note",
+    "tags": [
+     "Notes"
+    ]
+   },
+   "put": {
+    "description": "Updates a note, recording a revision snapshot on meaningful changes.",
+    "operationId": "update_note_api_v1_notes__note_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Note Api V1 Notes  Note Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Note",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/checklist": {
+   "post": {
+    "description": "Toggles a Markdown checklist line (`- [ ]` <-> `- [x]`) directly.",
+    "operationId": "toggle_note_checklist_api_v1_notes__note_id__checklist_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChecklistToggle"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Toggle Note Checklist Api V1 Notes  Note Id  Checklist Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Toggle Note Checklist",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/export.md": {
+   "get": {
+    "description": "Exports a single note as a Markdown `.md` file download.",
+    "operationId": "export_note_markdown_api_v1_notes__note_id__export_md_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Note Markdown",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/revisions": {
+   "get": {
+    "description": "Lists automatic revision snapshots (up to 20) for a note.",
+    "operationId": "get_note_revisions_api_v1_notes__note_id__revisions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Note Revisions Api V1 Notes  Note Id  Revisions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Note Revisions",
+    "tags": [
+     "Notes"
+    ]
+   }
+  },
+  "/api/v1/notes/{note_id}/revisions/{rev_id}/restore": {
+   "post": {
+    "description": "Restores a saved revision snapshot with one click (saving current content first).",
+    "operationId": "restore_note_revision_api_v1_notes__note_id__revisions__rev_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "rev_id",
+      "required": true,
+      "schema": {
+       "title": "Rev Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Restore Note Revision Api V1 Notes  Note Id  Revisions  Rev Id  Restore Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Note Revision",
+    "tags": [
+     "Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },

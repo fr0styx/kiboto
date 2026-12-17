@@ -33,6 +33,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     "contacts": {"crypto": False, "pragmas": _COMMON},
     # Kiboto's own music server: the library, stars, plays and playlists (music_library.py, mkt-s)
     "music": {"crypto": False, "wal": True, "pragmas": _COMMON},
+    # Built-in Notes app: notebooks, notes, revisions and FTS5 index on system disk (notes_store.py)
+    "notes": {"crypto": False, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
 }
 
 

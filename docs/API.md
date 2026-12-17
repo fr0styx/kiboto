@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1478 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1496 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -932,6 +932,29 @@ request and response schemas.
 | `DELETE` | `/api/v1/network/vlan/{vlan_iface}` | `system:config` | Remove a VLAN: only on a host Kiboto manages (409 not_on_this_host elsewhere) |
 | `GET` | `/api/v1/network/vlans` | any of `system:view`, `system:config` | list all active and configured 802.1Q VLAN sub-interfaces |
 | `GET` | `/api/v1/network/zero-vpn/plan` | `system:view` | Guided preflight plan for zero-VPN family remote access (Tailscale Funnel & Cloudflare Tunnel) |
+
+### Notes
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/notes` | any of `system:config`, `shares:user_write` | Creates a new note in a personal or shared Household notebook |
+| `DELETE` | `/api/v1/notes/deleted` | any of `system:config`, `shares:user_write` | Permanently empties Recently Deleted for the caller's editable notes |
+| `GET` | `/api/v1/notes/deleted` | signed in | Lists 30-day Recently Deleted notes recoverable by the signed-in person |
+| `DELETE` | `/api/v1/notes/deleted/{note_id}` | any of `system:config`, `shares:user_write` | Permanently purges one note from Recently Deleted |
+| `POST` | `/api/v1/notes/deleted/{note_id}/restore` | any of `system:config`, `shares:user_write` | Restores a soft-deleted note from Recently Deleted |
+| `POST` | `/api/v1/notes/notebooks` | any of `system:config`, `shares:user_write` | Creates a personal (`My Notes`) or shared (`Household`) notebook |
+| `DELETE` | `/api/v1/notes/notebooks/{notebook_id}` | any of `system:config`, `shares:user_write` | Deletes a notebook and moves its notes to 30-day Recently Deleted |
+| `PUT` | `/api/v1/notes/notebooks/{notebook_id}` | any of `system:config`, `shares:user_write` | Renames an existing notebook |
+| `PUT` | `/api/v1/notes/notebooks/{notebook_id}/mirror` | any of `system:config`, `shares:user_write` | Configures optional `.md` folder mirroring for a notebook (validated share subfolder) |
+| `POST` | `/api/v1/notes/notebooks/{notebook_id}/mirror/sync` | any of `system:config`, `shares:user_write` | Explicitly mirrors all active notes in a notebook as `.md` files into its configured folder |
+| `GET` | `/api/v1/notes/overview` | signed in | Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities |
+| `DELETE` | `/api/v1/notes/{note_id}` | any of `system:config`, `shares:user_write` | Soft-deletes a note into 30-day Recently Deleted |
+| `GET` | `/api/v1/notes/{note_id}` | signed in | Fetches a single active note if the caller is permitted to read it |
+| `PUT` | `/api/v1/notes/{note_id}` | any of `system:config`, `shares:user_write` | Updates a note, recording a revision snapshot on meaningful changes |
+| `POST` | `/api/v1/notes/{note_id}/checklist` | any of `system:config`, `shares:user_write` | Toggles a Markdown checklist line (`- [ ]` <-> `- [x]`) directly |
+| `GET` | `/api/v1/notes/{note_id}/export.md` | signed in | Exports a single note as a Markdown `.md` file download |
+| `GET` | `/api/v1/notes/{note_id}/revisions` | signed in | Lists automatic revision snapshots (up to 20) for a note |
+| `POST` | `/api/v1/notes/{note_id}/revisions/{rev_id}/restore` | any of `system:config`, `shares:user_write` | Restores a saved revision snapshot with one click (saving current content first) |
 
 ### Notifications & Alerts
 
