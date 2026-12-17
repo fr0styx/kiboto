@@ -1,34 +1,63 @@
 """
 Kiboto - Interactive Docker Container Terminal Service
 Provides multiplexed bidirectional PTY streaming over WebSockets via Docker Engine socket.
-Supports ANSI terminal I/O, live character input, interactive shells (/bin/bash, /bin/sh),
-and dynamic terminal resize events.
+Supports ANSI terminal I/O, live character input, interactive allowlisted shells,
+optional container user selection, and dynamic terminal resize events.
 """
+
+from __future__ import annotations
 
 import asyncio
 import json
 import os
-from typing import Optional
+import re
+from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
 from backend.config import docker_sock, logger
 from backend.ignored_errors import ignored
 
+ALLOWED_CONTAINER_SHELLS: tuple[str, ...] = ("/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh")
+_CONTAINER_USER_RE = re.compile(r"^[a-zA-Z0-9._:-]{1,64}$")
 
-async def _docker_create_exec(container_id: str, shell: str = "/bin/sh") -> str | None:
+
+def validate_container_shell(shell: str | None) -> str:
+    """Validates container shell against the fixed allowlist; empty defaults to /bin/sh."""
+    raw = str(shell or "").strip()
+    if not raw:
+        return "/bin/sh"
+    if raw not in ALLOWED_CONTAINER_SHELLS:
+        raise ValueError("Unsupported container shell")
+    return raw
+
+
+def validate_container_user(user: str | None) -> str:
+    """Validates an optional Docker exec User value (empty or safe user/uid[:gid])."""
+    raw = str(user or "").strip()
+    if not raw:
+        return ""
+    if not _CONTAINER_USER_RE.fullmatch(raw):
+        raise ValueError("Invalid container user")
+    return raw
+
+
+async def _docker_create_exec(container_id: str, shell: str = "/bin/sh", user: str = "") -> str | None:
     """Creates an interactive exec instance in the target container."""
+    safe_shell = validate_container_shell(shell)
+    safe_user = validate_container_user(user)
     try:
         reader, writer = await asyncio.open_unix_connection(docker_sock())
-        body = json.dumps(
-            {
-                "AttachStdin": True,
-                "AttachStdout": True,
-                "AttachStderr": True,
-                "Tty": True,
-                "Cmd": [shell],
-            }
-        ).encode("utf-8")
+        payload: dict[str, Any] = {
+            "AttachStdin": True,
+            "AttachStdout": True,
+            "AttachStderr": True,
+            "Tty": True,
+            "Cmd": [safe_shell],
+        }
+        if safe_user:
+            payload["User"] = safe_user
+        body = json.dumps(payload).encode("utf-8")
 
         req = (
             f"POST /containers/{container_id}/exec HTTP/1.1\r\n"
@@ -72,25 +101,29 @@ async def stream_container_terminal(
     ws: WebSocket,
     container_id: str,
     shell: str = "/bin/sh",
+    user: str = "",
 ) -> None:
     """
     Bridges an active WebSocket connection to an interactive PTY session inside
     the target Docker container via /var/run/docker.sock.
     """
+    safe_shell = validate_container_shell(shell)
+    safe_user = validate_container_user(user)
+
     if not os.path.exists(docker_sock()):
         await ws.send_text("\r\n\x1b[31m[Error] Docker socket (/var/run/docker.sock) not accessible.\x1b[0m\r\n")
         await ws.close(code=1011, reason="Docker socket unavailable")
         return
 
     # 1. Create Exec Instance
-    exec_id = await _docker_create_exec(container_id, shell)
-    if not exec_id and shell != "/bin/sh":
-        # Fallback to /bin/sh if bash wasn't found
-        exec_id = await _docker_create_exec(container_id, "/bin/sh")
+    exec_id = await _docker_create_exec(container_id, safe_shell, user=safe_user)
+    if not exec_id and safe_shell != "/bin/sh":
+        # Fallback to /bin/sh if the requested shell was not found
+        exec_id = await _docker_create_exec(container_id, "/bin/sh", user=safe_user)
 
     if not exec_id:
         await ws.send_text(
-            f"\r\n\x1b[31m[Error] Unable to initialize interactive shell in container '{container_id}'.\x1b[0m\r\n"
+            f"\r\n\x1b[31m[Error] Unable to initialize interactive shell in container {container_id}.\x1b[0m\r\n"
         )
         await ws.close(code=1011, reason="Exec creation failed")
         return

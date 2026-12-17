@@ -445,3 +445,288 @@ async def test_stream_host_terminal_idle_timeout_and_spawn_error(isolated: Path,
         os.close(slave_fd)
     assert any(b"inactivity timeout" in chunk for chunk in ws_idle.sent)
     assert any(reason == "Idle timeout" for _code, reason in ws_idle.closed)
+
+
+# ---- Saved Command Snippets & Container Shell Hardening Tests ----
+
+
+def test_terminal_snippets_service_crud_isolation_and_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from backend.services import terminal_snippets
+
+    monkeypatch.setattr(terminal_snippets, "DATA_DIR", str(tmp_path))
+
+    # Traversal-like user ID stays confined inside terminal_snippets/ with strict permissions
+    tricky_path = terminal_snippets.user_snippets_path("../../etc/passwd")
+    assert tricky_path.startswith(str((tmp_path / "terminal_snippets").resolve()) + os.sep)
+    assert (os.stat(tmp_path / "terminal_snippets").st_mode & 0o777) == 0o700
+
+    # Empty user ID refused
+    with pytest.raises(ValueError, match="User ID"):
+        terminal_snippets.safe_user_id("   ")
+
+    # Create, list, update, delete with per-user isolation
+    s1 = terminal_snippets.create_snippet("u-alice", "Tail syslog", "journalctl -n 50", "host")
+    assert s1["title"] == "Tail syslog"
+    assert s1["cmd"] == "journalctl -n 50"
+    assert s1["scope"] == "host"
+    alice_path = terminal_snippets.user_snippets_path("u-alice")
+    assert (os.stat(alice_path).st_mode & 0o777) == 0o600
+
+    assert terminal_snippets.list_snippets("u-bob") == []
+    assert len(terminal_snippets.list_snippets("u-alice")) == 1
+
+    updated = terminal_snippets.update_snippet("u-alice", s1["id"], "Tail kernel", "dmesg | tail -n 20\r\n", "both")
+    assert updated["title"] == "Tail kernel"
+    assert updated["cmd"] == "dmesg | tail -n 20\n"
+    assert updated["scope"] == "both"
+
+    with pytest.raises(KeyError):
+        terminal_snippets.update_snippet("u-bob", s1["id"], "Steal", "id", "both")
+
+    assert terminal_snippets.delete_snippet("u-bob", s1["id"]) is False
+    assert terminal_snippets.delete_snippet("u-alice", s1["id"]) is True
+    assert terminal_snippets.list_snippets("u-alice") == []
+
+    # Validation edge cases
+    with pytest.raises(ValueError, match="title"):
+        terminal_snippets.create_snippet("u-alice", "", "ls", "both")
+    with pytest.raises(ValueError, match="control"):
+        terminal_snippets.create_snippet("u-alice", "Bad\nTitle", "ls", "both")
+    with pytest.raises(ValueError, match="NUL"):
+        terminal_snippets.create_snippet("u-alice", "Bad cmd", "echo \x00", "both")
+    with pytest.raises(ValueError, match="command"):
+        terminal_snippets.create_snippet("u-alice", "Long", "x" * 1001, "both")
+    with pytest.raises(ValueError, match="scope"):
+        terminal_snippets.create_snippet("u-alice", "Scope", "ls", "invalid")
+    with pytest.raises(ValueError, match="snippet ID"):
+        terminal_snippets.delete_snippet("u-alice", "../escape")
+
+    # Max 50 snippets cap
+    for idx in range(terminal_snippets.MAX_SNIPPETS_PER_USER):
+        terminal_snippets.create_snippet("u-cap", f"Cmd {idx}", f"echo {idx}", "both")
+    with pytest.raises(terminal_snippets.SnippetLimitError):
+        terminal_snippets.create_snippet("u-cap", "Overflow", "echo 51", "both")
+
+    # Corrupt JSON file falls back safely to empty list
+    bad_path = terminal_snippets.user_snippets_path("u-corrupt")
+    Path(bad_path).write_text("{not-json", encoding="utf-8")
+    assert terminal_snippets.list_snippets("u-corrupt") == []
+
+
+@pytest.mark.asyncio
+async def test_terminal_snippets_api_crud_auth_and_audit(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    from backend.services import terminal_snippets
+
+    monkeypatch.setattr(terminal_snippets, "DATA_DIR", str(isolated))
+    audit_events: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(
+        terminal,
+        "log_security_event",
+        lambda event, status, **kw: audit_events.append((event, kw.get("details") or {})),
+    )
+
+    admin = _principal("*")
+    member = _principal("system:config", username="bob", role="member")
+    api_tok = _principal("*", is_api_token=True)
+
+    # Non-admin & API tokens blocked
+    with pytest.raises(HTTPException) as exc_mem:
+        await terminal.get_terminal_snippets(member)
+    assert exc_mem.value.status_code == 403
+    with pytest.raises(ApiError) as exc_tok:
+        await terminal.get_terminal_snippets(api_tok)
+    assert exc_tok.value.status_code == 403
+
+    # Empty initially
+    res0 = await terminal.get_terminal_snippets(admin)
+    assert res0.snippets == []
+    assert res0.max_snippets == 50
+
+    # Create
+    secret_cmd = "echo super_secret_token_never_logged"
+    created = await terminal.post_terminal_snippet(
+        terminal.TerminalSnippetRequest(title="Check status", cmd=secret_cmd, scope="container"),
+        admin,
+    )
+    assert created.title == "Check status"
+    assert created.cmd == secret_cmd
+    assert audit_events[-1][0] == "terminal.snippets.updated"
+    assert audit_events[-1][1]["action"] == "create"
+    assert secret_cmd not in str(audit_events[-1][1])
+
+    # Invalid create returns 400
+    with pytest.raises(HTTPException) as exc_bad:
+        await terminal.post_terminal_snippet(
+            terminal.TerminalSnippetRequest(title="Bad", cmd="a\x00b", scope="both"),
+            admin,
+        )
+    assert exc_bad.value.status_code == 400
+
+    # Update
+    updated = await terminal.put_terminal_snippet(
+        created.id,
+        terminal.TerminalSnippetRequest(title="Check updated", cmd="uname -a", scope="host"),
+        admin,
+    )
+    assert updated.title == "Check updated"
+    assert updated.scope == "host"
+    assert audit_events[-1][1]["action"] == "update"
+    assert "uname" not in str(audit_events[-1][1])
+
+    # Update missing -> 404; invalid id -> 400
+    with pytest.raises(HTTPException) as exc_nf:
+        await terminal.put_terminal_snippet(
+            "missing123",
+            terminal.TerminalSnippetRequest(title="X", cmd="id", scope="both"),
+            admin,
+        )
+    assert exc_nf.value.status_code == 404
+    with pytest.raises(HTTPException) as exc_bad_id:
+        await terminal.put_terminal_snippet(
+            "../bad",
+            terminal.TerminalSnippetRequest(title="X", cmd="id", scope="both"),
+            admin,
+        )
+    assert exc_bad_id.value.status_code == 400
+
+    # Delete
+    deleted = await terminal.delete_terminal_snippet(created.id, admin)
+    assert deleted.deleted is True
+    assert deleted.id == created.id
+    assert audit_events[-1][1]["action"] == "delete"
+
+    # Delete missing -> 404; invalid id -> 400
+    with pytest.raises(HTTPException) as exc_del_nf:
+        await terminal.delete_terminal_snippet(created.id, admin)
+    assert exc_del_nf.value.status_code == 404
+    with pytest.raises(HTTPException) as exc_del_bad:
+        await terminal.delete_terminal_snippet("bad/id", admin)
+    assert exc_del_bad.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_docker_terminal_shell_and_user_validation_and_exec_payload(monkeypatch: pytest.MonkeyPatch):
+    from backend.api import docker as docker_api
+    from backend.services import docker_terminal, terminal_gate
+
+    # Validation unit checks
+    assert docker_terminal.validate_container_shell(None) == "/bin/sh"
+    assert docker_terminal.validate_container_shell("") == "/bin/sh"
+    for sh in ("/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh"):
+        assert docker_terminal.validate_container_shell(sh) == sh
+    for bad_sh in ("/bin/rm", "/usr/bin/python3", "/bin/sh -c id", "bash"):
+        with pytest.raises(ValueError, match="Unsupported container shell"):
+            docker_terminal.validate_container_shell(bad_sh)
+
+    assert docker_terminal.validate_container_user(None) == ""
+    assert docker_terminal.validate_container_user("") == ""
+    assert docker_terminal.validate_container_user("root") == "root"
+    assert docker_terminal.validate_container_user("1000:1000") == "1000:1000"
+    assert docker_terminal.validate_container_user("app.user_1-2") == "app.user_1-2"
+    for bad_user in ("root;id", "user name", "a" * 65, "../root"):
+        with pytest.raises(ValueError, match="Invalid container user"):
+            docker_terminal.validate_container_user(bad_user)
+
+    # _docker_create_exec includes User only when non-empty
+    captured_reqs: list[bytes] = []
+
+    class FakeReader:
+        async def read(self, _n: int = 4096) -> bytes:
+            return b'HTTP/1.1 201 Created\r\n\r\n{"Id":"exec-123"}'
+
+    class FakeWriter:
+        def write(self, data: bytes) -> None:
+            captured_reqs.append(data)
+
+        async def drain(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+        async def wait_closed(self) -> None:
+            return None
+
+    async def fake_open_unix(_path: str):
+        return FakeReader(), FakeWriter()
+
+    monkeypatch.setattr(docker_terminal.asyncio, "open_unix_connection", fake_open_unix)
+    eid1 = await docker_terminal._docker_create_exec("abc123", "/bin/ash", user="")
+    assert eid1 == "exec-123"
+    assert b'"Cmd": ["/bin/ash"]' in captured_reqs[-1]
+    assert b'"User"' not in captured_reqs[-1]
+
+    eid2 = await docker_terminal._docker_create_exec("abc123", "/bin/zsh", user="1000:1000")
+    assert eid2 == "exec-123"
+    assert b'"Cmd": ["/bin/zsh"]' in captured_reqs[-1]
+    assert b'"User": "1000:1000"' in captured_reqs[-1]
+
+    # websocket_docker_terminal rejects invalid shell & invalid user BEFORE accept with 1008
+    admin = _principal("containers:exec", "containers:manage")
+
+    async def fake_auth(_ws: Any, _scopes: Any = ()) -> Any:
+        return admin
+
+    monkeypatch.setattr(docker_api, "_authenticate_ws", fake_auth)
+    monkeypatch.setattr(terminal_gate, "needs_permit", lambda cid, p: (False, []))
+
+    ws_bad_shell = FakeWebSocket(query_params={"shell": "/bin/evil"})
+    await docker_api.websocket_docker_terminal(ws_bad_shell, "abc123")  # type: ignore[arg-type]
+    assert ws_bad_shell.accepted is False
+    assert ws_bad_shell.closed == [(1008, "Unsupported container shell")]
+
+    ws_bad_user = FakeWebSocket(query_params={"shell": "/bin/sh", "user": "root;rm"})
+    await docker_api.websocket_docker_terminal(ws_bad_user, "abc123")  # type: ignore[arg-type]
+    assert ws_bad_user.accepted is False
+    assert ws_bad_user.closed == [(1008, "Invalid container user")]
+
+    # Valid shell + user passes through, logs shell & user in security event, and streams
+    logged: list[dict[str, Any]] = []
+    streamed: list[tuple[str, str, str]] = []
+
+    import backend.users_db as users_db
+
+    monkeypatch.setattr(users_db, "log_security_event", lambda ev, st, **kw: logged.append({"ev": ev, **kw}))
+
+    async def fake_stream(ws: Any, cid: str, shell: str = "/bin/sh", user: str = "") -> None:
+        streamed.append((cid, shell, user))
+
+    monkeypatch.setattr(docker_terminal, "stream_container_terminal", fake_stream)
+    ws_ok = FakeWebSocket(query_params={"shell": "/bin/bash", "user": "1000:1000"})
+    await docker_api.websocket_docker_terminal(ws_ok, "abc123")  # type: ignore[arg-type]
+    assert ws_ok.accepted is True
+    assert streamed == [("abc123", "/bin/bash", "1000:1000")]
+    assert logged[-1]["ev"] == "container.terminal"
+    assert logged[-1]["details"] == {"container": "abc123", "shell": "/bin/bash", "user": "1000:1000"}
+
+
+@pytest.mark.asyncio
+async def test_stream_container_terminal_fallback_preserves_user(monkeypatch: pytest.MonkeyPatch):
+    from backend.services import docker_terminal
+
+    # Socket missing -> sends error and closes 1011
+    monkeypatch.setattr(docker_terminal.os.path, "exists", lambda _p: False)
+    ws_nosock = FakeWebSocket()
+    sent_text: list[str] = []
+
+    async def send_text_nosock(t: str) -> None:
+        sent_text.append(t)
+
+    ws_nosock.send_text = send_text_nosock  # type: ignore[attr-defined]
+    await docker_terminal.stream_container_terminal(ws_nosock, "abc123", shell="/bin/zsh", user="1000:1000")  # type: ignore[arg-type]
+    assert ws_nosock.closed == [(1011, "Docker socket unavailable")]
+
+    # Fallback from /bin/zsh to /bin/sh preserves user
+    monkeypatch.setattr(docker_terminal.os.path, "exists", lambda _p: True)
+    calls: list[tuple[str, str, str]] = []
+
+    async def fake_create_exec(cid: str, shell: str = "/bin/sh", user: str = "") -> str | None:
+        calls.append((cid, shell, user))
+        return None
+
+    monkeypatch.setattr(docker_terminal, "_docker_create_exec", fake_create_exec)
+    ws_fb = FakeWebSocket()
+    ws_fb.send_text = send_text_nosock  # type: ignore[attr-defined]
+    await docker_terminal.stream_container_terminal(ws_fb, "abc123", shell="/bin/zsh", user="1000:1000")  # type: ignore[arg-type]
+    assert calls == [("abc123", "/bin/zsh", "1000:1000"), ("abc123", "/bin/sh", "1000:1000")]
+    assert ws_fb.closed == [(1011, "Exec creation failed")]

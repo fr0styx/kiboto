@@ -12,6 +12,7 @@
  */
 
 const MAX_REPLAY_BYTES = 512 * 1024;
+const CURSOR_STYLES = new Set(['block', 'bar', 'underline']);
 
 const THEME = {
   background: '#030712',
@@ -66,11 +67,30 @@ function toBytes(data) {
   return null;
 }
 
+function normalizeCursorStyle(style) {
+  return CURSOR_STYLES.has(style) ? style : 'block';
+}
+
 export class TerminalView {
-  constructor(host, { onData = null, onResize = null, fontSize = 12, theme = {} } = {}) {
+  constructor(
+    host,
+    {
+      onData = null,
+      onResize = null,
+      onSelectionChange = null,
+      onBell = null,
+      fontSize = 12,
+      cursorStyle = 'block',
+      theme = {},
+    } = {}
+  ) {
     this.host = host;
     this.onData = onData;
     this.onResize = onResize;
+    this.onSelectionChange = onSelectionChange;
+    this.onBell = onBell;
+    this._cursorStyle = normalizeCursorStyle(cursorStyle);
+    this._themeOverride = theme && typeof theme === 'object' ? { ...theme } : {};
     this.term = null;
     this.fit = null;
     this._chunks = [];
@@ -94,7 +114,7 @@ export class TerminalView {
     host.appendChild(this.pre);
 
     this.ready = loadXterm()
-      .then((mods) => this._attachXterm(mods, fontSize, theme))
+      .then((mods) => this._attachXterm(mods, fontSize, this._themeOverride))
       .catch(() => false);
   }
 
@@ -104,6 +124,7 @@ export class TerminalView {
     try {
       term = new Terminal({
         cursorBlink: true,
+        cursorStyle: this._cursorStyle,
         scrollback: 5000,
         fontSize,
         fontFamily: '"JetBrains Mono", "Fira Code", Menlo, Consolas, "DejaVu Sans Mono", monospace',
@@ -132,6 +153,8 @@ export class TerminalView {
     term.onData((d) => this.onData?.(d));
     term.onBinary((d) => this.onData?.(d));
     term.onResize(({ cols, rows }) => this.onResize?.(cols, rows));
+    term.onSelectionChange?.(() => this.onSelectionChange?.(this.selection()));
+    term.onBell?.(() => this.onBell?.());
     for (const chunk of this._chunks) term.write(chunk);
     this.refit();
     if (typeof ResizeObserver !== 'undefined') {
@@ -201,6 +224,78 @@ export class TerminalView {
     const cols = Math.max(40, Math.floor((this.host.clientWidth || 600) / 7.5));
     const rows = Math.max(10, Math.floor((this.host.clientHeight || 300) / 18));
     return { cols, rows };
+  }
+
+  selection() {
+    if (this.term) return this.term.getSelection?.() || '';
+    if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && this.pre && this.pre.contains(sel.anchorNode)) {
+        return sel.toString() || '';
+      }
+    }
+    return '';
+  }
+
+  setTheme(theme = {}) {
+    this._themeOverride = theme && typeof theme === 'object' ? { ...theme } : {};
+    if (this.term?.options) {
+      this.term.options.theme = { ...THEME, ...this._themeOverride };
+    }
+  }
+
+  setCursorStyle(style) {
+    this._cursorStyle = normalizeCursorStyle(style);
+    if (this.term?.options) {
+      this.term.options.cursorStyle = this._cursorStyle;
+    }
+  }
+
+  findMatches(query, { caseSensitive = false } = {}) {
+    const q = String(query || '');
+    if (!q) return [];
+    const needle = caseSensitive ? q : q.toLowerCase();
+    const matches = [];
+    const scanLine = (lineIdx, rawLine) => {
+      const hay = caseSensitive ? rawLine : rawLine.toLowerCase();
+      let pos = 0;
+      while (pos <= hay.length - needle.length) {
+        const idx = hay.indexOf(needle, pos);
+        if (idx === -1) break;
+        matches.push({ line: lineIdx, col: idx, length: needle.length });
+        pos = idx + Math.max(1, needle.length);
+      }
+    };
+    const buf = this.term?.buffer?.active;
+    if (buf && typeof buf.getLine === 'function') {
+      for (let i = 0; i < buf.length; i++) {
+        scanLine(i, buf.getLine(i)?.translateToString(true) ?? '');
+      }
+      return matches;
+    }
+    const lines = String(this.pre?.textContent || '').split('\n');
+    for (let i = 0; i < lines.length; i++) scanLine(i, lines[i]);
+    return matches;
+  }
+
+  highlightMatch(match) {
+    if (!match || typeof match.line !== 'number') {
+      this.clearSearch();
+      return;
+    }
+    if (this.term) {
+      this.term.scrollToLine?.(match.line);
+      this.term.select?.(match.col, match.line, match.length);
+      return;
+    }
+    if (this.pre && this.pre.scrollHeight > 0) {
+      const total = Math.max(1, String(this.pre.textContent || '').split('\n').length);
+      this.pre.scrollTop = Math.floor((match.line / total) * this.pre.scrollHeight);
+    }
+  }
+
+  clearSearch() {
+    this.term?.clearSelection?.();
   }
 
   text() {

@@ -1203,6 +1203,18 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         await websocket.close(code=1008, reason="Unauthorized")
         return
     from backend.services import terminal_gate
+    from backend.services.docker_terminal import (
+        stream_container_terminal,
+        validate_container_shell,
+        validate_container_user,
+    )
+
+    try:
+        shell = validate_container_shell(websocket.query_params.get("shell"))
+        user = validate_container_user(websocket.query_params.get("user"))
+    except ValueError as exc:
+        await websocket.close(code=1008, reason=str(exc))
+        return
 
     # an app with host powers, or anyone's but an administrator's (it shows the app's passwords,
     # A11-QA-5): only with the permit an administrator's password gave (SEC-3)
@@ -1215,7 +1227,6 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         return
 
     await websocket.accept()
-    from backend.services.docker_terminal import stream_container_terminal
     from backend.users_db import log_security_event
 
     await asyncio.to_thread(
@@ -1225,11 +1236,10 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         actor_id=principal.user_id,
         actor_username=principal.username,
         actor_ip=client_ip(websocket),
-        details={"container": container_id},
+        details={"container": container_id, "shell": shell, "user": user},
     )
 
-    shell = websocket.query_params.get("shell") or "/bin/sh"
-    await stream_container_terminal(websocket, container_id, shell=shell)
+    await stream_container_terminal(websocket, container_id, shell=shell, user=user)
 
 
 @router.delete(
