@@ -7,6 +7,7 @@ the person to confirm it first (the "security.advisor_fix" confirmation).
 
 from __future__ import annotations
 
+import inspect
 import json
 from collections.abc import Callable
 from typing import Any
@@ -353,13 +354,64 @@ FINDERS: tuple[Callable[[], dict[str, Any] | None], ...] = (
     _snapshots_finding,
 )
 
-FIXES: dict[str, Callable[[], str]] = {
+
+def admin_mfa_roles() -> list[str]:
+    """Existing administrator role IDs in users_db (always superadmin; admin only if defined)."""
+    from backend.users_db import get_role
+
+    roles = ["superadmin"]
+    if get_role("admin"):
+        roles.append("admin")
+    return sorted(roles)
+
+
+def _fix_mfa_policy_admins(principal: Any = None) -> str:
+    """Require two-factor sign-in for existing administrator roles.
+
+    Refuses with ValueError if the calling administrator lacks TOTP, passkey, or passwordless OIDC.
+    """
+    from backend.services import mfa_policy, passkeys
+    from backend.users_db import get_user_by_id, log_security_event
+
+    target_roles = set(admin_mfa_roles())
+    if principal is not None:
+        uid = getattr(principal, "user_id", "") or ""
+        me = get_user_by_id(uid) if uid else None
+        role = (me.get("role_id") if me else getattr(principal, "role_id", "")) or ""
+        if role in target_roles:
+            has_totp = bool(me and me.get("mfa_enabled"))
+            has_passkey = bool(me and passkeys.has_passkeys(me["id"]))
+            has_oidc = bool(me and me.get("idp_type") == "oidc" and not me.get("password_hash"))
+            if not (has_totp or has_passkey or has_oidc):
+                raise ValueError(
+                    "Turn on two-factor authentication, a passkey, or passwordless OIDC for your own account first."
+                )
+
+    current = set(mfa_policy.required_roles())
+    updated = sorted(current | target_roles)
+    mfa_policy.set_required_roles(updated)
+    if principal is not None:
+        try:
+            log_security_event(
+                "security.mfa_policy.update",
+                "success",
+                actor_id=getattr(principal, "user_id", None),
+                actor_username=getattr(principal, "username", None),
+                details={"required_roles": updated, "via": "security_advisor_fix"},
+            )
+        except Exception as e:
+            logger.debug("[SecurityAdvisor] Failed logging mfa_policy_admins fix: %s", e)
+    return "Two-factor sign-in is now required for administrators."
+
+
+FIXES: dict[str, Callable[..., str]] = {
     "share_access_family": _fix_share_access_family,
     "nfs_open_exports": _fix_nfs_open_exports,
     "smb_guest_access": _fix_smb_guest,
     "auditor_reads_everything": _fix_auditor,
     "ai_search_family": _fix_ai_search_family,
     "snapshots_off": _fix_snapshots_off,
+    "mfa_policy_admins": _fix_mfa_policy_admins,
 }
 
 
@@ -381,8 +433,11 @@ def findings() -> list[dict[str, Any]]:
     return out
 
 
-def apply_fix(fix_id: str) -> str:
+def apply_fix(fix_id: str, principal: Any = None) -> str:
     fix = FIXES.get(fix_id)
     if fix is None:
         raise KeyError(fix_id)
+    sig = inspect.signature(fix)
+    if "principal" in sig.parameters:
+        return fix(principal=principal)
     return fix()

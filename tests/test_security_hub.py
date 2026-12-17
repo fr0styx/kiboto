@@ -412,3 +412,546 @@ def test_summary_and_badge_degrade_gracefully_on_service_errors(monkeypatch: pyt
     assert body["network"]["listening_ports"]["supported"] is False
     assert body["hardware"]["host"]["tpm_present"] is False
     assert body["overview"]["alerts"] == []
+
+
+# ==============================================================================
+# Wave 2 Security Hub Upgrades — Features 1 through 6
+# ==============================================================================
+
+
+def test_feature1_remediation_action_url_and_mfa_policy_fix(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import backend.config as cfg
+    from backend.api import system as system_api
+    from backend.services import mfa_policy, passkeys, safe_defaults_advisor, security_advisor
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(security_advisor, "is_using_default_password", lambda: True)
+    monkeypatch.setattr(security_advisor, "reachable_from_outside", lambda now=None: True)
+    monkeypatch.setattr(security_advisor, "exposed_ai_runtimes", lambda: ["ollama:11434"])
+
+    posture = security_advisor.evaluate_security_posture(None)
+    by_id = {c["id"]: c for c in posture["checks"]}
+    assert by_id["default_password"]["remediation"]
+    assert by_id["default_password"]["action_url"] == "#action:open-setup-wizard"
+    assert by_id["https_transport"]["remediation"]
+    assert by_id["ai_runtime_exposure"]["remediation"]
+
+    saved_roles: list[list[str]] = []
+    monkeypatch.setattr(mfa_policy, "required_roles", lambda: [])
+    monkeypatch.setattr(mfa_policy, "set_required_roles", lambda roles: saved_roles.append(list(roles)) or list(roles))
+    monkeypatch.setattr(passkeys, "has_passkeys", lambda uid: False)
+
+    # Default Kiboto install has superadmin role only (no 'admin' role): never poisons mfa_policy.json
+    monkeypatch.setattr("backend.users_db.get_role", lambda r: {"id": "superadmin"} if r == "superadmin" else None)
+
+    # Superadmin without TOTP / passkey / passwordless OIDC is refused with ValueError
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_id",
+        lambda uid: {
+            "id": uid,
+            "role_id": "superadmin",
+            "mfa_enabled": False,
+            "idp_type": "local",
+            "password_hash": "h",
+        },
+    )
+    p_no_mfa = _principal("system:config", username="alice", role="superadmin")
+    with pytest.raises(ValueError):
+        safe_defaults_advisor.apply_fix("mfa_policy_admins", principal=p_no_mfa)
+
+    # OIDC admin WITH a local password_hash is still refused (matches mfa_policy.py:67)
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_id",
+        lambda uid: {
+            "id": uid,
+            "role_id": "superadmin",
+            "mfa_enabled": False,
+            "idp_type": "oidc",
+            "password_hash": "h",
+        },
+    )
+    with pytest.raises(ValueError):
+        safe_defaults_advisor.apply_fix("mfa_policy_admins", principal=p_no_mfa)
+
+    # Passwordless OIDC superadmin succeeds and writes only existing role ['superadmin']
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_id",
+        lambda uid: {"id": uid, "role_id": "superadmin", "mfa_enabled": False, "idp_type": "oidc", "password_hash": ""},
+    )
+    msg = safe_defaults_advisor.apply_fix("mfa_policy_admins", principal=p_no_mfa)
+    assert "administrators" in msg.lower()
+    assert saved_roles[-1] == ["superadmin"]
+
+    # System API route passes principal and maps ValueError -> 400
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_id",
+        lambda uid: {
+            "id": uid,
+            "role_id": "superadmin",
+            "mfa_enabled": False,
+            "idp_type": "local",
+            "password_hash": "h",
+        },
+    )
+    app = FastAPI()
+    app.include_router(system_api.router, prefix="/api")
+    app.dependency_overrides[get_current_principal] = lambda: p_no_mfa
+    # Override route dependencies cleanly
+    for route in system_api.router.routes:
+        if getattr(route, "path", "") == "/system/security-posture/fix/{fix_id}":
+            for d in getattr(route, "dependencies", []):
+                if getattr(d, "dependency", None) is not None and d.dependency is not get_current_principal:
+                    app.dependency_overrides[d.dependency] = lambda: None
+    c = TestClient(app)
+    r400 = c.post("/api/system/security-posture/fix/mfa_policy_admins")
+    assert r400.status_code == 400
+
+
+def test_feature2_baseline_profiles_and_snooze_policy(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import backend.config as cfg
+    from backend.services import mfa_policy, ransomware_guard, security_advisor, security_policy
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(security_advisor, "is_using_default_password", lambda: False)
+    monkeypatch.setattr(security_advisor, "reachable_from_outside", lambda now=None: False)
+    monkeypatch.setattr(security_advisor, "exposed_ai_runtimes", lambda: [])
+    monkeypatch.setattr(
+        "backend.users_db.list_users",
+        lambda: [{"id": "u1", "username": "admin", "role_id": "superadmin", "status": "active", "mfa_enabled": True}],
+    )
+    monkeypatch.setattr(ransomware_guard, "get_guard", lambda: SimpleNamespace(status=lambda: {"enabled": False}))
+    monkeypatch.setattr(mfa_policy, "required_roles", lambda: [])
+
+    # Home baseline: LAN HTTP, default admin, redundancy cost 0; strict checks absent
+    home = security_advisor.evaluate_security_posture(None)
+    assert home["baseline"] == "home"
+    home_by_id = {c["id"]: c for c in home["checks"]}
+    assert home_by_id["https_transport"]["penalty"] == 0
+    assert home_by_id["sec_default_admin"]["penalty"] == 0
+    assert home_by_id["sec_superadmin_redundancy"]["penalty"] == 0
+    assert "ransomware_guard_off" not in home_by_id
+
+    # Switch to strict via API
+    logged: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        security_hub.users_db,
+        "log_security_event",
+        lambda ev, st, **_kw: logged.append((ev, st)),
+    )
+    client = _make_client(_principal("system:config"))
+    r = client.put("/api/security-hub/policy", json={"baseline": "strict"})
+    assert r.status_code == 200
+    assert r.json()["baseline"] == "strict"
+
+    strict = security_advisor.evaluate_security_posture(None)
+    assert strict["baseline"] == "strict"
+    s_by_id = {c["id"]: c for c in strict["checks"]}
+    assert s_by_id["https_transport"]["penalty"] == 15
+    assert s_by_id["sec_default_admin"]["penalty"] == 10
+    assert s_by_id["sec_superadmin_redundancy"]["penalty"] == 5
+    assert s_by_id["ransomware_guard_off"]["penalty"] == 15
+    assert s_by_id["mfa_policy_unrequired"]["penalty"] == 10
+    assert s_by_id["mfa_policy_unrequired"]["fix"] == "mfa_policy_admins"
+
+    # Snoozing default_password is always refused with HTTP 400
+    r_bad = client.post("/api/security-hub/checks/default_password/snooze", json={"days": 7, "reason": "later"})
+    assert r_bad.status_code == 400
+
+    # Snooze ransomware_guard_off: zeroes penalty & decrements issues
+    before_issues = len(strict["issues"])
+    before_score = strict["score"]
+    r_sn = client.post(
+        "/api/security-hub/checks/ransomware_guard_off/snooze",
+        json={"days": 30, "reason": "Using ZFS replication"},
+    )
+    assert r_sn.status_code == 200
+    after = security_advisor.evaluate_security_posture(None)
+    a_by_id = {c["id"]: c for c in after["checks"]}
+    assert a_by_id["ransomware_guard_off"]["suppressed"] is True
+    assert a_by_id["ransomware_guard_off"]["penalty"] == 0
+    assert after["suppressed_count"] == 1
+    assert len(after["issues"]) == before_issues - 1
+    assert after["score"] == min(100, before_score + 15)
+
+    # Expired suppression is pruned automatically
+    pruned = security_policy.load_policy(now=time.time() + 40 * 86400)
+    assert "ransomware_guard_off" not in pruned["suppressions"]
+
+    # Unsnooze via API
+    r_un = client.delete("/api/security-hub/checks/ransomware_guard_off/snooze")
+    assert r_un.status_code == 200
+    assert r_un.json()["removed"] is True
+    assert any(ev == "security.policy.updated" for ev, _ in logged)
+    assert any(ev == "security.check.snoozed" for ev, _ in logged)
+    assert any(ev == "security.check.unsnoozed" for ev, _ in logged)
+
+
+def test_feature3_history_ring_buffer_schedule_and_degraded_alert(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    import backend.config as cfg
+    from backend.services import security_alerts, security_policy, security_posture_history
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    assert "security.posture.degraded" in security_alerts.ALERT_EVENTS
+
+    # Same-day unchanged snapshot deduplicates unless force=True
+    t0 = 1734400000.0
+    security_posture_history.record_snapshot(
+        score=92, grade="A", status="ok", attention_count=0, issues_count=0, force=False, now=t0
+    )
+    security_posture_history.record_snapshot(
+        score=92, grade="A", status="ok", attention_count=0, issues_count=0, force=False, now=t0 + 60
+    )
+    assert len(security_posture_history.load_history(90)) == 1
+    security_posture_history.record_snapshot(
+        score=92, grade="A", status="ok", attention_count=0, issues_count=0, force=True, now=t0 + 120
+    )
+    assert len(security_posture_history.load_history(90)) == 2
+
+    # Ring buffer caps at 90 entries
+    for i in range(95):
+        security_posture_history.record_snapshot(
+            score=50 + (i % 40), grade="C", status="warn", attention_count=1, issues_count=1, force=True, now=t0 + i
+        )
+    assert len(security_posture_history.load_history(90)) == 90
+
+    # Scheduled check emits security.posture.degraded when score drops
+    degraded_events: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "backend.users_db.log_security_event",
+        lambda ev, st, **kw: degraded_events.append({"ev": ev, "st": st, **kw}),
+    )
+    security_policy.update_schedule(enabled=True, interval_hours=6, notify_on_drop=True)
+    security_policy.record_schedule_run(95, ran_at=t0)
+    monkeypatch.setattr(
+        "backend.services.security_advisor.evaluate_security_posture",
+        lambda _req=None: {
+            "score": 70,
+            "grade": "C",
+            "status": "warning",
+            "baseline": "home",
+            "issues": [{"id": "x", "severity": "high"}],
+        },
+    )
+    # Not due yet
+    assert security_posture_history.run_scheduled_check_once(now=t0 + 3600) is None
+    # Due after 6h -> records and emits degraded event
+    snap = security_posture_history.run_scheduled_check_once(now=t0 + 6 * 3600 + 10)
+    assert snap is not None
+    assert snap["score"] == 70
+    assert any(e["ev"] == "security.posture.degraded" for e in degraded_events)
+
+    # Daemon exits immediately in test mode
+    security_posture_history.posture_schedule_daemon()
+    # And runs one iteration cleanly when test_mode is False and stop_event stops it
+    monkeypatch.setattr(security_posture_history, "test_mode", lambda: False)
+    stop_ev = threading.Event()
+    calls: list[int] = []
+
+    def _fake_beat(_name: str) -> None:
+        calls.append(1)
+        stop_ev.set()
+
+    monkeypatch.setattr("backend.services.supervisor.beat", _fake_beat)
+    security_posture_history.posture_schedule_daemon(stop_event=stop_ev)
+    assert len(calls) == 1
+
+    # API routes: POST /scan and PUT /schedule
+    _stub_all_green(monkeypatch)
+    monkeypatch.setattr(security_hub.users_db, "log_security_event", lambda *_a, **_kw: None)
+    client = _make_client(_principal("system:config"))
+    r_sched = client.put(
+        "/api/security-hub/schedule", json={"enabled": True, "interval_hours": 12, "notify_on_drop": False}
+    )
+    assert r_sched.status_code == 200
+    assert r_sched.json()["schedule"]["interval_hours"] == 12
+    assert r_sched.json()["schedule"]["notify_on_drop"] is False
+
+    r_scan = client.post("/api/security-hub/scan")
+    assert r_scan.status_code == 200
+    assert r_scan.json()["snapshot"]["trigger"] == "manual"
+    assert len(r_scan.json()["overview"]["history"]) >= 1
+
+
+def test_feature4_ip_policy_allowlist_and_ransomware_test_alert(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import backend.config as cfg
+    from backend import ip_block
+    from backend.api import security as security_api
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(ip_block, "STORE", str(tmp_path / "ip_blocks.json"))
+    monkeypatch.setattr(ip_block, "POLICY_STORE", str(tmp_path / "ip_block_policy.json"))
+    ip_block._reset_for_tests()
+    import dataclasses
+
+    monkeypatch.setattr(cfg, "SETTINGS", dataclasses.replace(cfg.SETTINGS, trusted_ips=("10.99.0.0/24",)))
+    monkeypatch.setattr(ip_block, "_bridge", lambda _ip: False)
+    monkeypatch.setattr(ip_block, "_relay", lambda _ip: False)
+
+    app = FastAPI()
+    app.include_router(security_api.router, prefix="/api")
+    app.dependency_overrides[get_current_principal] = lambda: _principal("system:config")
+    client = TestClient(app)
+
+    # Policy GET/PUT + enforcement in record_auth_failure
+    r = client.put(
+        "/api/security/ip-block-policy",
+        json={"auto_block_enabled": True, "fail_limit": 3, "fail_window_minutes": 10, "block_hours": 0.5},
+    )
+    assert r.status_code == 200
+    assert r.json()["fail_limit"] == 3
+    assert client.get("/api/security/ip-block-policy").json()["block_hours"] == 0.5
+
+    assert ip_block.record_auth_failure("203.0.113.44") is False
+    assert ip_block.record_auth_failure("203.0.113.44") is False
+    assert ip_block.record_auth_failure("203.0.113.44") is True
+    assert ip_block.is_blocked("203.0.113.44") is True
+
+    # Auto-block disabled stops blocking
+    client.put("/api/security/ip-block-policy", json={"auto_block_enabled": False})
+    for _ in range(5):
+        assert ip_block.record_auth_failure("203.0.113.45") is False
+
+    # Allowlist rejects wildcards 0.0.0.0/0 and ::/0 with 400
+    assert client.post("/api/security/ip-allowlist", json={"cidr": "0.0.0.0/0"}).status_code == 400
+    assert client.post("/api/security/ip-allowlist", json={"cidr": "::/0"}).status_code == 400
+
+    # Add CIDR allowlist entry, verify _trusted() protects it, and DELETE supports CIDR with slash
+    r_add = client.post("/api/security/ip-allowlist", json={"cidr": "198.51.100.0/24", "note": "Office"})
+    assert r_add.status_code == 200
+    assert ip_block._trusted("198.51.100.77") is True
+    assert ip_block.block("198.51.100.77", "test") is False
+
+    entries = client.get("/api/security/ip-allowlist").json()["entries"]
+    assert any(e["cidr"] == "10.99.0.0/24" and e["readonly"] is True for e in entries)
+    assert any(e["cidr"] == "198.51.100.0/24" and e["readonly"] is False for e in entries)
+
+    # Reloading from disk after cache reset exercises _normalize_policy & mtime cache
+    ip_block._reset_for_tests()
+    assert ip_block.get_policy()["fail_limit"] == 3
+    assert any(e["cidr"] == "198.51.100.0/24" for e in ip_block.list_allowlist())
+
+    # Cannot delete env-only entry; missing entry returns 404
+    assert client.delete("/api/security/ip-allowlist/10.99.0.0/24").status_code == 400
+    assert client.delete("/api/security/ip-allowlist/198.51.100.99/32").status_code == 404
+    # Can delete user entry
+    assert client.delete("/api/security/ip-allowlist/198.51.100.0/24").status_code == 200
+    assert ip_block._trusted("198.51.100.77") is False
+
+    # Ransomware test alert sends notification without freezing shares
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "backend.services.notifications.send_notification",
+        lambda title, msg, **kw: sent.append({"title": title, "msg": msg, **kw}) or {"ok": True},
+    )
+    r_test = client.post("/api/security/ransomware/test-alert")
+    assert r_test.status_code == 200
+    assert r_test.json()["sent"] is True
+    assert len(sent) == 1
+    assert "no shares were frozen" in sent[0]["msg"].lower()
+
+
+def test_feature5_active_sessions_masking_and_role_hierarchy(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import hashlib
+
+    from backend import users_db
+
+    db_file = str(tmp_path / "users.db")
+    monkeypatch.setattr(users_db, "USERS_DB_PATH", db_file)
+    monkeypatch.setattr("backend.config.USERS_DB_PATH", db_file)
+    users_db.init_users_db(db_file)
+
+    super_u = users_db.create_user("owner1", "Owner One", "StrongPass!1234", role_id="superadmin", db_path=db_file)
+    admin_u = users_db.create_user("mod1", "Mod One", "StrongPass!1234", role_id="admin", db_path=db_file)
+    member_u = users_db.create_user("kid1", "Kid One", "StrongPass!1234", role_id="kid", db_path=db_file)
+
+    tok_super = users_db.create_user_session(
+        super_u["id"], "owner1", ip="192.168.1.2", user_agent="Chrome/120 Macintosh", db_path=db_file
+    )
+    tok_admin_1 = users_db.create_user_session(
+        admin_u["id"], "mod1", ip="192.168.1.3", user_agent="Firefox/120 Linux", db_path=db_file
+    )
+    tok_admin_2 = users_db.create_user_session(
+        admin_u["id"], "mod1", ip="192.168.1.4", user_agent="Safari/17 iPhone", db_path=db_file
+    )
+    tok_member = users_db.create_user_session(
+        member_u["id"], "kid1", ip="192.168.1.5", user_agent="Chrome/120 Windows", db_path=db_file
+    )
+
+    id_super = hashlib.sha256(tok_super.encode()).hexdigest()[:12]
+    id_admin_1 = hashlib.sha256(tok_admin_1.encode()).hexdigest()[:12]
+    id_admin_2 = hashlib.sha256(tok_admin_2.encode()).hexdigest()[:12]
+    id_member = hashlib.sha256(tok_member.encode()).hexdigest()[:12]
+
+    # list_all_active_sessions NEVER exposes full session_id_hash or raw token
+    active = users_db.list_all_active_sessions(limit=50, db_path=db_file)
+    assert len(active) == 4
+    for row in active:
+        assert len(row["id"]) == 12
+        assert "session_id_hash" not in row
+        assert tok_super not in str(row)
+
+    _stub_all_green(monkeypatch)
+    monkeypatch.setattr(security_hub.users_db, "log_security_event", lambda *_a, **_kw: None)
+    monkeypatch.setattr(security_hub, "extract_token", lambda _req: tok_admin_1)
+
+    # API token with system:config ONLY and role_id='superadmin' MUST get 403 on session revocation
+    p_narrow_token = AuthenticatedPrincipal(
+        {
+            "user_id": admin_u["id"],
+            "username": "mod1",
+            "role_id": "superadmin",
+            "scopes": ["system:config"],
+            "is_api_token": True,
+        }
+    )
+    narrow_client = _make_client(p_narrow_token)
+    assert narrow_client.delete(f"/api/security-hub/sessions/{id_super}").status_code == 403
+    assert narrow_client.delete(f"/api/security-hub/sessions/{id_member}").status_code == 403
+    assert narrow_client.delete(f"/api/security-hub/sessions/{id_admin_2}").status_code == 403
+
+    p_admin = AuthenticatedPrincipal(
+        {
+            "user_id": admin_u["id"],
+            "username": "mod1",
+            "role_id": "admin",
+            "scopes": ["system:config", "users:write", "shares:*", "system:view", "ai:knowledge:read"],
+        }
+    )
+    client = _make_client(p_admin)
+
+    # Summary enriches device, is_current, can_revoke
+    sess_list = client.get("/api/security-hub/summary").json()["network"]["active_sessions"]
+    by_id = {s["id"]: s for s in sess_list}
+    assert by_id[id_admin_1]["is_current"] is True
+    assert by_id[id_admin_1]["can_revoke"] is False
+    assert by_id[id_super]["can_revoke"] is False
+    assert by_id[id_member]["can_revoke"] is True
+    assert by_id[id_member]["device"] == "Chrome on Windows"
+
+    # Refuses invalid session id (400) & current session (400)
+    assert client.delete("/api/security-hub/sessions/not-hex").status_code == 400
+    assert client.delete(f"/api/security-hub/sessions/{id_admin_1}").status_code == 400
+    # Refuses revoking superadmin as admin (403)
+    assert client.delete(f"/api/security-hub/sessions/{id_super}").status_code == 403
+    # Allows revoking member session (200)
+    assert client.delete(f"/api/security-hub/sessions/{id_member}").status_code == 200
+    assert users_db.find_session_by_prefix(id_member, db_path=db_file) is None
+
+    # Revoke other sessions for self (interactive person session)
+    assert client.post("/api/security-hub/sessions/revoke-others").status_code == 200
+    assert users_db.find_session_by_prefix(id_admin_2, db_path=db_file) is None
+    assert users_db.find_session_by_prefix(id_admin_1, db_path=db_file) is not None
+
+    # API token is refused on revoke-others (403)
+    p_tok = AuthenticatedPrincipal(
+        {
+            "user_id": admin_u["id"],
+            "username": "mod1",
+            "role_id": "admin",
+            "scopes": ["system:config"],
+            "is_api_token": True,
+        }
+    )
+    assert _make_client(p_tok).post("/api/security-hub/sessions/revoke-others").status_code == 403
+
+
+def test_feature6_share_safe_report_export_json_and_markdown(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import backend.config as cfg
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    _stub_all_green(monkeypatch)
+    monkeypatch.setattr(security_hub.user_spaces, "homes_root", lambda: "/mnt/homes")
+    monkeypatch.setattr(
+        security_hub.users_db,
+        "query_security_audit_logs",
+        lambda _limit=80: [
+            {
+                "id": 1,
+                "event_type": "auth.lockout",
+                "status": "blocked",
+                "actor_username": "alice",
+                "actor_ip": "203.0.113.5",
+                "timestamp": time.time(),
+                "details": {"path": "/mnt/homes/alice/private/tax.pdf", "session_id_hash": "deadbeef" * 8},
+            }
+        ],
+    )
+    logged: list[str] = []
+    monkeypatch.setattr(security_hub.users_db, "log_security_event", lambda ev, *_a, **_kw: logged.append(ev))
+
+    client = _make_client(_principal("system:config"))
+    assert client.get("/api/security-hub/report?format=xml").status_code == 400
+
+    r_json = client.get("/api/security-hub/report?format=json")
+    assert r_json.status_code == 200
+    assert r_json.headers["cache-control"] == "no-store"
+    assert r_json.headers["x-content-type-options"] == "nosniff"
+    assert "kiboto-security-report-" in r_json.headers["content-disposition"]
+    body = r_json.json()
+    assert body["schema"] == "kiboto.security_report.v1"
+    raw_text = r_json.text
+    assert "tax.pdf" not in raw_text
+    assert "deadbeef" not in raw_text
+
+    r_md = client.get("/api/security-hub/report?format=md")
+    assert r_md.status_code == 200
+    assert r_md.headers["cache-control"] == "no-store"
+    assert r_md.headers["x-content-type-options"] == "nosniff"
+    assert "# Kiboto Security Audit Report" in r_md.text
+    assert logged.count("security.report.exported") == 2
+
+
+def test_review_regressions_policy_cap_unsnooze_validation_and_label_masking(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    import backend.config as cfg
+    from backend.services import security_policy
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(security_policy, "MAX_SUPPRESSIONS", 2)
+    logged: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(
+        security_hub.users_db,
+        "log_security_event",
+        lambda ev, _st, **kw: logged.append((ev, kw)),
+    )
+
+    client = _make_client(_principal("system:config"))
+    assert client.post("/api/security-hub/checks/check_one/snooze", json={"days": 7}).status_code == 200
+    assert client.post("/api/security-hub/checks/check_two/snooze", json={"days": 7}).status_code == 200
+    # 3rd distinct suppression hits cap -> HTTP 400 with static detail
+    r_cap = client.post("/api/security-hub/checks/check_three/snooze", json={"days": 7})
+    assert r_cap.status_code == 400
+    assert "limit" in r_cap.json()["detail"].lower()
+
+    # Invalid check_id on DELETE returns 400 and does NOT write to audit log
+    logged.clear()
+    r_inv = client.delete("/api/security-hub/checks/bad!id%20name/snooze")
+    assert r_inv.status_code == 400
+    assert logged == []
+
+    # Share-safe report masks home paths inside ransomware event labels too
+    _stub_all_green(monkeypatch)
+    monkeypatch.setattr(security_hub.user_spaces, "homes_root", lambda: "/mnt/homes")
+    monkeypatch.setattr(
+        security_hub,
+        "_collect_guard_state_events",
+        lambda: [
+            {
+                "id": "state-1",
+                "event_type": "guard_frozen",
+                "status": "critical",
+                "actor_username": "",
+                "actor_ip": "",
+                "timestamp": time.time(),
+                "label": "Canary touched at /mnt/homes/alice/secret-diary.docx",
+                "level": "critical",
+                "details": {},
+            }
+        ],
+    )
+    r_rep = client.get("/api/security-hub/report?format=json")
+    assert r_rep.status_code == 200
+    assert "secret-diary.docx" not in r_rep.text

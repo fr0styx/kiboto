@@ -1,31 +1,46 @@
-"""Standalone Security Hub app aggregation endpoints (Wave 2).
+"""Standalone Security Hub app aggregation and action endpoints (Wave 2 + Upgrades).
 
-Aggregates read-only posture, advisor checks, alerts, OS security updates,
-ransomware guard state, ClamAV malware scanner/quarantine, firewall rules,
-blocked IPs, listening ports, failed sign-ins, hardware security (TPM 2.0,
-Secure Boot, CPU crypto), and container vulnerability scan status without
-waking sleeping disks or importing sibling API modules.
+Aggregates posture, advisor checks, baseline policy, score history, scheduled checks,
+alerts, OS security updates, ransomware guard state, ClamAV malware scanner/quarantine,
+firewall rules, IP block policy/allowlist/blocks, listening ports, active sessions,
+failed sign-ins, hardware security (TPM 2.0, Secure Boot, CPU crypto), container
+vulnerability scans, and share-safe audit report exports without waking sleeping disks
+or importing sibling API modules.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+import re
 import sqlite3
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
 
 from backend import state as app_state
 from backend import users_db
-from backend.auth import require_scope
+from backend.auth import (
+    AuthenticatedPrincipal,
+    client_ip,
+    counter_ip,
+    extract_token,
+    get_current_principal,
+    has_scope,
+    require_scope,
+)
 from backend.ignored_errors import ignored
 from backend.services import (
+    activity_timeline,
     app_scan,
     firewall,
     host_security_hw,
     ip_block,
+    known_devices,
     listening_ports,
     malware_scan,
     mfa_policy,
@@ -33,7 +48,10 @@ from backend.services import (
     secure_boot,
     security_advisor,
     security_alerts,
+    security_policy,
+    security_posture_history,
     security_updates,
+    user_spaces,
 )
 
 router = APIRouter(prefix="/security-hub", tags=["Security"])
@@ -51,6 +69,30 @@ _APP_SCAN_ISSUE_IDS = frozenset({"sec-issue-app-scan", "sec-issue-app-weaknesses
 _GUARD_EVENT_KEYS = frozenset({"guard_frozen", "guard_lifted"})
 _MAX_EVENTS = 15
 _MAX_PORTS = 100
+_SESSION_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+_POLICY_ERROR_DETAILS: dict[str, str] = {
+    "invalid_baseline": "Unsupported security baseline.",
+    "invalid_check_id": "Invalid check id.",
+    "unsuppressible_check": "The default administrator password check cannot be snoozed.",
+    "invalid_snooze_days": "Snooze duration must be between 1 and 365 days.",
+    "suppression_limit": "Snoozed check limit reached.",
+    "invalid_interval": "Check interval must be between 1 and 720 hours.",
+}
+
+
+class PolicyUpdateIn(BaseModel):
+    baseline: Literal["home", "strict"]
+
+
+class SnoozeCheckIn(BaseModel):
+    reason: str = Field(default="", max_length=240)
+    days: int | None = Field(default=None, ge=1, le=365)
+
+
+class ScheduleUpdateIn(BaseModel):
+    enabled: bool | None = None
+    interval_hours: int | None = Field(default=None, ge=1, le=720)
+    notify_on_drop: bool | None = None
 
 
 def _safe(label: str, default: Any, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
@@ -66,6 +108,8 @@ def _default_advisor() -> dict[str, Any]:
         "score": 100,
         "grade": "A",
         "status": "secure",
+        "baseline": "home",
+        "suppressed_count": 0,
         "checks": [],
         "issues": [],
         "evaluated_at": time.time(),
@@ -143,6 +187,25 @@ def _default_updates() -> dict[str, Any]:
         "kernel_without_zfs": "",
         "failed": False,
         "from_copy": False,
+    }
+
+
+def _default_schedule() -> dict[str, Any]:
+    return {
+        "enabled": False,
+        "interval_hours": 24,
+        "notify_on_drop": True,
+        "last_run_at": None,
+        "last_score": None,
+    }
+
+
+def _default_ip_block_policy() -> dict[str, Any]:
+    return {
+        "auto_block_enabled": True,
+        "fail_limit": ip_block.FAIL_LIMIT,
+        "fail_window_minutes": ip_block.FAIL_WINDOW_S // 60,
+        "block_hours": round(ip_block.FAIL_BLOCK_S / 3600.0, 2),
     }
 
 
@@ -297,6 +360,88 @@ def _collect_firewall() -> dict[str, Any]:
     }
 
 
+def _current_session_prefix(request: Request | None) -> str:
+    if request is None:
+        return ""
+    raw = extract_token(request)
+    if not raw:
+        return ""
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def _role_within_scopes(caller_scopes: list[str], target_role_id: str) -> bool:
+    """Scope-based role hierarchy check (never trusts role_id alone)."""
+    if has_scope(caller_scopes, "*"):
+        return True
+    if target_role_id == "superadmin":
+        return False
+    role = _safe("session.get_role", None, users_db.get_role, target_role_id) if target_role_id else None
+    if not role:
+        return False
+    try:
+        role_scopes = json.loads(role.get("scopes_json") or "[]")
+    except ValueError:
+        return False
+    return isinstance(role_scopes, list) and all(has_scope(caller_scopes, str(s)) for s in role_scopes)
+
+
+def _can_revoke_session(
+    principal: AuthenticatedPrincipal | None,
+    target_user_id: str,
+    target_role_id: str,
+    is_current: bool,
+) -> bool:
+    if is_current or principal is None:
+        return False
+    if principal.user_id and target_user_id == principal.user_id:
+        # Own other session: allow interactive person sessions or callers holding users:write
+        if not principal.is_api_token and not principal.is_system:
+            return True
+        return principal.has_scope("users:write")
+    # Another user's session: strictly scope-gated (never trusts principal.role_id alone)
+    if not principal.has_scope("users:write"):
+        return False
+    return _role_within_scopes(list(principal.scopes or []), str(target_role_id or ""))
+
+
+def _collect_active_sessions(request: Request | None, principal: AuthenticatedPrincipal | None) -> list[dict[str, Any]]:
+    cur_prefix = _current_session_prefix(request)
+    rows = users_db.list_all_active_sessions(limit=50)
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        sid = str(row.get("id") or "")[:12]
+        is_current = bool(cur_prefix and sid == cur_prefix)
+        out.append(
+            {
+                "id": sid,
+                "user_id": str(row.get("user_id") or ""),
+                "username": str(row.get("username") or ""),
+                "role_id": str(row.get("role_id") or "share_user"),
+                "device": known_devices.describe(str(row.get("user_agent") or "")),
+                "ip_address": str(row.get("ip_address") or ""),
+                "created_at": float(row.get("created_at") or 0.0),
+                "expires_at": float(row.get("expires_at") or 0.0),
+                "last_active_at": float(row.get("last_active_at") or 0.0),
+                "is_remembered": bool(row.get("is_remembered")),
+                "is_current": is_current,
+                "can_revoke": _can_revoke_session(
+                    principal,
+                    str(row.get("user_id") or ""),
+                    str(row.get("role_id") or ""),
+                    is_current,
+                ),
+            }
+        )
+    return out
+
+
+def _caller_ip_of(request: Request | None) -> str:
+    if request is None:
+        return ""
+    ip = str(client_ip(request) or "").strip()
+    return "" if ip in ("", "unknown", "testclient") else ip
+
+
 def _collect_badge(request: Request | None) -> dict[str, Any]:
     advisor = _safe("badge.advisor", _default_advisor(), security_advisor.evaluate_security_posture, request)
     rg_status = _safe("badge.ransomware", _default_ransomware(), lambda: ransomware_guard.get_guard().status())
@@ -314,12 +459,16 @@ def _collect_badge(request: Request | None) -> dict[str, Any]:
     )
 
 
-def _collect_summary(request: Request | None) -> dict[str, Any]:
+def _collect_summary(request: Request | None, principal: AuthenticatedPrincipal | None = None) -> dict[str, Any]:
     advisor = _safe("summary.advisor", _default_advisor(), security_advisor.evaluate_security_posture, request)
     rg_status = _safe("summary.ransomware", _default_ransomware(), lambda: ransomware_guard.get_guard().status())
     mw_status = _safe("summary.malware", _default_malware(), malware_scan.status)
     fw = _collect_firewall()
     blocks = _safe("summary.ip_blocks", [], ip_block.list_blocks)
+    ip_policy = _safe("summary.ip_block_policy", _default_ip_block_policy(), ip_block.get_policy)
+    ip_allowlist = _safe("summary.ip_allowlist", [], ip_block.list_allowlist)
+    caller_ip = _safe("summary.caller_ip", "", _caller_ip_of, request)
+    active_sessions = _safe("summary.active_sessions", [], _collect_active_sessions, request, principal)
     ports_raw = _safe("summary.ports", _default_ports(), listening_ports.list_ports)
     ports = {
         "supported": bool(ports_raw.get("supported")),
@@ -341,6 +490,8 @@ def _collect_summary(request: Request | None) -> dict[str, Any]:
     exposed_ai = _safe("summary.exposed_ai", [], security_advisor.exposed_ai_runtimes)
     logs = _safe("summary.audit_logs", [], users_db.query_security_audit_logs, 80)
     guard_state_events = _safe("summary.guard_state_events", [], _collect_guard_state_events)
+    history = _safe("summary.history", [], security_posture_history.load_history, 30)
+    schedule = _safe("summary.schedule", _default_schedule(), security_policy.get_schedule)
 
     alerts, ransomware_events, failed_signins = _partition_events(list(logs or []), guard_state_events)
     quarantine_count = len(list(mw_status.get("quarantine") or []))
@@ -362,6 +513,8 @@ def _collect_summary(request: Request | None) -> dict[str, Any]:
             "alerts": alerts,
             "updates": updates,
             "mfa_required_roles": list(mfa_roles or []),
+            "history": list(history or []),
+            "schedule": dict(schedule or _default_schedule()),
         },
         "ransomware": {
             "guard": rg_status,
@@ -373,8 +526,12 @@ def _collect_summary(request: Request | None) -> dict[str, Any]:
         "network": {
             "firewall": fw,
             "ip_blocks": list(blocks or []),
+            "ip_block_policy": dict(ip_policy or _default_ip_block_policy()),
+            "ip_allowlist": list(ip_allowlist or []),
+            "caller_ip": caller_ip,
             "listening_ports": ports,
             "failed_signins": failed_signins,
+            "active_sessions": active_sessions,
         },
         "hardware": {
             "host": hw,
@@ -385,6 +542,152 @@ def _collect_summary(request: Request | None) -> dict[str, Any]:
     }
 
 
+def _strip_sensitive_fields(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        blocked_keys = {"session_id_hash", "raw_token", "password_hash", "totp_secret", "token_hash"}
+        return {k: _strip_sensitive_fields(v) for k, v in obj.items() if k not in blocked_keys}
+    if isinstance(obj, list):
+        return [_strip_sensitive_fields(v) for v in obj]
+    return obj
+
+
+def _build_share_safe_report(summary: dict[str, Any], generated_at: float) -> dict[str, Any]:
+    homes = _safe("report.homes_root", "", user_spaces.homes_root)
+    ov = dict(summary.get("overview") or {})
+    rg = dict(summary.get("ransomware") or {})
+    mw = dict(summary.get("malware") or {})
+    net = dict(summary.get("network") or {})
+    hw = dict(summary.get("hardware") or {})
+
+    def _mask_events(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        masked = activity_timeline.mask_security_details(rows, homes)
+        return [
+            {**r, "label": activity_timeline.mask_text(str(r.get("label") or ""), homes)} if isinstance(r, dict) else r
+            for r in masked
+        ]
+
+    masked_alerts = _mask_events(list(ov.get("alerts") or []))
+    masked_rg_events = _mask_events(list(rg.get("events") or []))
+    masked_failed = _mask_events(list(net.get("failed_signins") or []))
+
+    scanner = dict(mw.get("scanner") or {})
+    quarantine_safe = [
+        {
+            "id": str(q.get("id") or ""),
+            "name": str(q.get("name") or ""),
+            "threat": str(q.get("threat") or ""),
+            "at": q.get("at"),
+        }
+        for q in (scanner.get("quarantine") or [])
+        if isinstance(q, dict)
+    ]
+    scanner["quarantine"] = quarantine_safe
+
+    sessions_safe = [
+        {
+            "id": str(s.get("id") or "")[:12],
+            "username": str(s.get("username") or ""),
+            "role_id": str(s.get("role_id") or ""),
+            "device": str(s.get("device") or ""),
+            "ip_address": str(s.get("ip_address") or ""),
+            "last_active_at": s.get("last_active_at"),
+            "is_current": bool(s.get("is_current")),
+        }
+        for s in (net.get("active_sessions") or [])
+        if isinstance(s, dict)
+    ]
+
+    advisor = dict(ov.get("advisor") or {})
+    report = {
+        "schema": "kiboto.security_report.v1",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(generated_at)),
+        "generated_ts": generated_at,
+        "baseline": str(advisor.get("baseline") or "home"),
+        "posture": dict(summary.get("posture") or {}),
+        "advisor": advisor,
+        "history": list(ov.get("history") or []),
+        "schedule": dict(ov.get("schedule") or {}),
+        "updates": dict(ov.get("updates") or {}),
+        "mfa_required_roles": list(ov.get("mfa_required_roles") or []),
+        "alerts": masked_alerts,
+        "ransomware": {"guard": dict(rg.get("guard") or {}), "events": masked_rg_events},
+        "malware": {"scanner": scanner},
+        "network": {
+            "firewall": {k: v for k, v in dict(net.get("firewall") or {}).items() if k != "rules"},
+            "ip_block_policy": dict(net.get("ip_block_policy") or {}),
+            "ip_allowlist": list(net.get("ip_allowlist") or []),
+            "ip_blocks": list(net.get("ip_blocks") or []),
+            "listening_ports": dict(net.get("listening_ports") or {}),
+            "failed_signins": masked_failed,
+            "active_sessions": sessions_safe,
+        },
+        "hardware": hw,
+    }
+    return _strip_sensitive_fields(report)
+
+
+def _render_markdown_report(report: dict[str, Any]) -> str:
+    posture = report.get("posture") or {}
+    advisor = report.get("advisor") or {}
+    checks = list(advisor.get("checks") or [])
+    failed = [c for c in checks if not c.get("passed") and not c.get("suppressed")]
+    suppressed = [c for c in checks if c.get("suppressed")]
+    passed = [c for c in checks if c.get("passed")]
+    rg = (report.get("ransomware") or {}).get("guard") or {}
+    mw = (report.get("malware") or {}).get("scanner") or {}
+    net = report.get("network") or {}
+    fw = net.get("firewall") or {}
+    hw = (report.get("hardware") or {}).get("host") or {}
+
+    lines = [
+        "# Kiboto Security Audit Report",
+        "",
+        f"- **Generated (UTC):** {report.get('generated_at', '')}",
+        f"- **Baseline profile:** {report.get('baseline', 'home')}",
+        f"- **Posture score:** {posture.get('score', 0)} ({posture.get('grade', '')}) — {posture.get('status', '')}",
+        f"- **Attention items:** {posture.get('attention_count', 0)}",
+        "",
+        "## Security Advisor Findings",
+        "",
+    ]
+    if failed:
+        for c in failed:
+            lines.append(
+                f"- **[{str(c.get('severity', 'warn')).upper()}] {c.get('name', c.get('id', ''))}**: {c.get('details', '')}"
+            )
+            if c.get("remediation"):
+                lines.append(f"  - Remediation: {c['remediation']}")
+    else:
+        lines.append("- No active findings.")
+
+    if suppressed:
+        lines.extend(["", "## Snoozed / Accepted Risk Checks", ""])
+        for c in suppressed:
+            sup = c.get("suppression") or {}
+            reason = sup.get("reason") or "No reason given"
+            lines.append(f"- **{c.get('name', c.get('id', ''))}**: {reason}")
+
+    lines.extend(
+        [
+            "",
+            f"## Passed Checks ({len(passed)})",
+            "",
+            *(f"- {c.get('name', c.get('id', ''))}" for c in passed),
+            "",
+            "## Protections Summary",
+            "",
+            f"- **Ransomware Guard:** {'Frozen' if rg.get('frozen') else ('Enabled' if rg.get('enabled') else 'Off')} (canaries: {rg.get('canary_count', 0)})",
+            f"- **ClamAV Scanner:** {'Enabled' if mw.get('enabled') else 'Off'} (quarantined: {len(mw.get('quarantine') or [])})",
+            f"- **Host Firewall:** {'Enabled' if fw.get('enabled') else 'Off'}",
+            f"- **Blocked IPs:** {len(net.get('ip_blocks') or [])} | **Allowlist entries:** {len(net.get('ip_allowlist') or [])}",
+            f"- **Active sessions:** {len(net.get('active_sessions') or [])}",
+            f"- **TPM 2.0:** {'Present' if hw.get('tpm_present') else 'Not detected'} | **Secure Boot:** {(report.get('hardware') or {}).get('secure_boot_status', 'off')}",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
 @router.get("/badge", dependencies=_ADMIN_ONLY)
 async def get_security_hub_badge(request: Request) -> dict[str, Any]:
     """Lightweight posture summary for the admin topbar Security alert badge."""
@@ -392,6 +695,251 @@ async def get_security_hub_badge(request: Request) -> dict[str, Any]:
 
 
 @router.get("/summary", dependencies=_ADMIN_ONLY)
-async def get_security_hub_summary(request: Request) -> dict[str, Any]:
+async def get_security_hub_summary(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
     """Full 5-tab Security Hub summary (Overview, Ransomware, Malware, Network, Hardware)."""
-    return await asyncio.to_thread(_collect_summary, request)
+    return await asyncio.to_thread(_collect_summary, request, principal)
+
+
+@router.put("/policy", dependencies=_ADMIN_ONLY)
+async def put_security_hub_policy(
+    req: PolicyUpdateIn,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Switch the Security Advisor baseline profile ('home' vs 'strict')."""
+    try:
+        policy = await asyncio.to_thread(security_policy.set_baseline, req.baseline)
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Unsupported security baseline.")
+        ) from None
+    users_db.log_security_event(
+        "security.policy.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={"baseline": policy["baseline"]},
+    )
+    return {"status": "ok", "baseline": policy["baseline"], "policy": policy}
+
+
+@router.post("/checks/{check_id}/snooze", dependencies=_ADMIN_ONLY)
+async def post_snooze_check(
+    check_id: str,
+    req: SnoozeCheckIn,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Snooze or accept risk for a non-critical advisor check (never allows default_password)."""
+    try:
+        entry = await asyncio.to_thread(
+            security_policy.snooze_check,
+            check_id,
+            reason=req.reason,
+            days=req.days,
+            by=principal.username,
+        )
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Cannot snooze this check.")
+        ) from None
+    users_db.log_security_event(
+        "security.check.snoozed",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={"check_id": check_id, "days": req.days, "reason": entry["reason"]},
+    )
+    return {"status": "ok", "check_id": check_id, "suppression": entry}
+
+
+@router.delete("/checks/{check_id}/snooze", dependencies=_ADMIN_ONLY)
+async def delete_snooze_check(
+    check_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Resume a previously snoozed / risk-accepted check."""
+    try:
+        clean_id = security_policy.validate_check_id(check_id)
+        removed = await asyncio.to_thread(security_policy.unsnooze_check, clean_id)
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Invalid check id.")) from None
+    users_db.log_security_event(
+        "security.check.unsnoozed",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={"check_id": clean_id, "removed": removed},
+    )
+    return {"status": "ok", "check_id": clean_id, "removed": removed}
+
+
+@router.post("/scan", dependencies=_ADMIN_ONLY)
+async def post_security_hub_scan(
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Run an on-demand posture check and append a snapshot to posture history."""
+    summary = await asyncio.to_thread(_collect_summary, request, principal)
+    posture = summary["posture"]
+    advisor = summary["overview"]["advisor"]
+    snap = await asyncio.to_thread(
+        security_posture_history.record_snapshot,
+        score=int(posture.get("score", 100)),
+        grade=str(posture.get("grade", "A")),
+        status=str(posture.get("status", "ok")),
+        attention_count=int(posture.get("attention_count", 0)),
+        issues_count=int(posture.get("issues_count", 0)),
+        baseline=str(advisor.get("baseline") or "home"),
+        trigger="manual",
+        force=True,
+    )
+    summary["overview"]["history"] = await asyncio.to_thread(security_posture_history.load_history, 30)
+    users_db.log_security_event(
+        "security.posture.scanned",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={"score": snap["score"], "grade": snap["grade"], "baseline": snap["baseline"]},
+    )
+    return {"status": "ok", "snapshot": snap, "posture": posture, "overview": summary["overview"]}
+
+
+@router.put("/schedule", dependencies=_ADMIN_ONLY)
+async def put_security_hub_schedule(
+    req: ScheduleUpdateIn,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Configure periodic background posture checks and score-drop notifications."""
+    try:
+        sched = await asyncio.to_thread(
+            security_policy.update_schedule,
+            enabled=req.enabled,
+            interval_hours=req.interval_hours,
+            notify_on_drop=req.notify_on_drop,
+        )
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Invalid schedule settings.")
+        ) from None
+    users_db.log_security_event(
+        "security.schedule.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={
+            "enabled": sched["enabled"],
+            "interval_hours": sched["interval_hours"],
+            "notify_on_drop": sched["notify_on_drop"],
+        },
+    )
+    return {"status": "ok", "schedule": sched}
+
+
+@router.delete("/sessions/{session_id}", dependencies=_ADMIN_ONLY)
+async def delete_security_hub_session(
+    session_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Sign out another active session by its masked 12-char id prefix."""
+    sid = str(session_id or "").strip().lower()
+    if not _SESSION_ID_RE.fullmatch(sid):
+        raise HTTPException(status_code=400, detail="Invalid session id.")
+    cur_prefix = _current_session_prefix(request)
+    if cur_prefix and sid == cur_prefix:
+        raise HTTPException(status_code=400, detail="Cannot sign out your current session here.")
+
+    target = await asyncio.to_thread(users_db.find_session_by_prefix, sid)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    if not _can_revoke_session(principal, target["user_id"], target["role_id"], False):
+        raise HTTPException(status_code=403, detail="You do not have permission to sign out this session.")
+
+    await asyncio.to_thread(users_db.revoke_session_by_prefix, sid)
+    users_db.log_security_event(
+        "auth.session.revoked",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={
+            "target": target["username"],
+            "session": sid,
+            "device": known_devices.describe(str(target.get("user_agent") or "")),
+        },
+    )
+    return {"status": "ok", "session_id": sid}
+
+
+@router.post("/sessions/revoke-others", dependencies=_ADMIN_ONLY)
+async def post_revoke_other_sessions(
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Sign out all other sessions belonging to the signed-in admin (interactive person session only)."""
+    raw_token = extract_token(request)
+    if principal.is_api_token or principal.is_system or not raw_token or not principal.user_id:
+        raise HTTPException(status_code=403, detail="This action requires an interactive user session.")
+
+    await asyncio.to_thread(users_db.revoke_all_sessions_for_user, principal.user_id, except_token=raw_token)
+    users_db.log_security_event(
+        "auth.sessions.revoked_others",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={"scope": "self_other_sessions"},
+    )
+    return {"status": "ok"}
+
+
+@router.get("/report", dependencies=_ADMIN_ONLY)
+async def get_security_hub_report(
+    request: Request,
+    format: str = Query(default="json"),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Export a share-safe Security Audit Report in JSON or Markdown format."""
+    fmt = str(format or "json").strip().lower()
+    if fmt not in ("json", "md"):
+        raise HTTPException(status_code=400, detail="Unsupported report format. Use 'json' or 'md'.")
+
+    now = time.time()
+    summary = await asyncio.to_thread(_collect_summary, request, principal)
+    report = await asyncio.to_thread(_build_share_safe_report, summary, now)
+    users_db.log_security_event(
+        "security.report.exported",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=counter_ip(request),
+        details={"format": fmt},
+    )
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    headers = {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f'attachment; filename="kiboto-security-report-{day}.{fmt}"',
+    }
+    if fmt == "md":
+        return Response(
+            content=_render_markdown_report(report),
+            media_type="text/markdown; charset=utf-8",
+            headers=headers,
+        )
+    return Response(
+        content=json.dumps(report, indent=2, sort_keys=True),
+        media_type="application/json; charset=utf-8",
+        headers=headers,
+    )

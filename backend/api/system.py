@@ -2373,7 +2373,7 @@ async def system_security_fix(fix_id: str, principal: AuthenticatedPrincipal = D
     if fix_id not in FIXES:
         raise HTTPException(status_code=404, detail="Unknown fix")
     try:
-        message = await asyncio.to_thread(apply_fix, fix_id)
+        message = await asyncio.to_thread(apply_fix, fix_id, principal=principal)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     who = getattr(principal, "username", None) or "admin"

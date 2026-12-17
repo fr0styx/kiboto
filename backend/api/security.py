@@ -2,6 +2,7 @@
 
 import ipaddress
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -37,6 +38,18 @@ class BlockRequest(BaseModel):
     hours: float | None = Field(default=None, ge=0.1, le=24 * 365)
 
 
+class IpBlockPolicyIn(BaseModel):
+    auto_block_enabled: bool | None = None
+    fail_limit: int | None = Field(default=None, ge=3, le=100)
+    fail_window_minutes: int | None = Field(default=None, ge=1, le=1440)
+    block_hours: float | None = Field(default=None, ge=0.25, le=8760)
+
+
+class AllowlistEntryIn(BaseModel):
+    cidr: str = Field(..., min_length=1, max_length=64)
+    note: str = Field(default="", max_length=120)
+
+
 @router.get("/ransomware", dependencies=[Depends(require_scope("system:config"))])
 def ransomware_status() -> dict[str, Any]:
     return get_guard().status()
@@ -50,6 +63,31 @@ def ransomware_settings(req: GuardSettings) -> dict[str, Any]:
 @router.post("/ransomware/unfreeze", dependencies=[Depends(require_scope("system:config"))])
 def ransomware_unfreeze(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     return get_guard().unfreeze(by=principal.username)
+
+
+@router.post("/ransomware/test-alert", dependencies=[Depends(require_scope("system:config"))])
+def ransomware_test_alert(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Send a non-destructive Ransomware Guard test alert (never freezes shares or touches disks)."""
+    from backend.services.notifications import send_notification
+    from backend.users_db import log_security_event
+
+    msg = f"Test alert sent by {principal.username}. No shares were frozen and no disks or files were touched."
+    res = send_notification(
+        "Kiboto Ransomware Guard test alert",
+        msg,
+        level="warning",
+        event_type="security",
+        dedup_key=f"ransomware-test-{int(time.time())}",
+        record=True,
+    )
+    log_security_event(
+        "ransomware.test_alert",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        details={"test": True},
+    )
+    return {"status": "ok", "sent": True, "result": res}
 
 
 @router.get("/ip-blocks", dependencies=[Depends(require_scope("system:config"))])
@@ -124,6 +162,97 @@ def remove_ip_block(ip: str) -> dict[str, Any]:
     if not ip_block.unblock(ip):
         raise HTTPException(status_code=404, detail="Not blocked")
     return {"status": "ok"}
+
+
+@router.get("/ip-block-policy", dependencies=[Depends(require_scope("system:config"))])
+def get_ip_block_policy() -> dict[str, Any]:
+    return ip_block.get_policy()
+
+
+_IP_POLICY_ERROR_DETAILS: dict[str, str] = {
+    "empty_cidr": "Enter an IP address or CIDR range.",
+    "invalid_cidr": "Not a valid IP address or CIDR range.",
+    "wildcard_cidr": "Wildcard networks (0.0.0.0/0 or ::/0) are not allowed.",
+    "invalid_fail_limit": "Failed attempts limit must be between 3 and 100.",
+    "invalid_window": "Time window must be between 1 and 1440 minutes.",
+    "invalid_block_hours": "Block duration must be between 0.25 and 8760 hours.",
+    "allowlist_limit": "Allowlist limit reached (100 entries).",
+    "env_readonly": "Environment trusted IP entries (KIBOTO_TRUSTED_IPS) cannot be removed here.",
+}
+
+
+@router.put("/ip-block-policy", dependencies=[Depends(require_scope("system:config"))])
+def put_ip_block_policy(
+    req: IpBlockPolicyIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    from backend.users_db import log_security_event
+
+    try:
+        updated = ip_block.update_policy(**req.model_dump())
+    except ip_block.IpPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_IP_POLICY_ERROR_DETAILS.get(e.code, "Invalid IP block policy.")
+        ) from None
+    log_security_event(
+        "security.ip_block_policy.updated",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        details=updated,
+    )
+    return updated
+
+
+@router.get("/ip-allowlist", dependencies=[Depends(require_scope("system:config"))])
+def get_ip_allowlist() -> dict[str, Any]:
+    return {"entries": ip_block.list_allowlist()}
+
+
+@router.post("/ip-allowlist", dependencies=[Depends(require_scope("system:config"))])
+def post_ip_allowlist(
+    req: AllowlistEntryIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    from backend.users_db import log_security_event
+
+    try:
+        entry = ip_block.add_allowlist(req.cidr, note=req.note, added_by=principal.username)
+    except ip_block.IpPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_IP_POLICY_ERROR_DETAILS.get(e.code, "Invalid allowlist entry.")
+        ) from None
+    log_security_event(
+        "security.ip_allowlist.added",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        details={"cidr": entry["cidr"], "note": entry["note"]},
+    )
+    return {"status": "ok", "entry": entry, "entries": ip_block.list_allowlist()}
+
+
+@router.delete("/ip-allowlist/{cidr:path}", dependencies=[Depends(require_scope("system:config"))])
+def delete_ip_allowlist(
+    cidr: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    from backend.users_db import log_security_event
+
+    try:
+        norm_cidr = ip_block.normalize_cidr(cidr)
+        removed = ip_block.remove_allowlist(norm_cidr)
+    except ip_block.IpPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_IP_POLICY_ERROR_DETAILS.get(e.code, "Invalid allowlist entry.")
+        ) from None
+    if not removed:
+        raise HTTPException(status_code=404, detail="Allowlist entry not found")
+    log_security_event(
+        "security.ip_allowlist.removed",
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        details={"cidr": norm_cidr},
+    )
+    return {"status": "ok", "entries": ip_block.list_allowlist()}
 
 
 @router.post(

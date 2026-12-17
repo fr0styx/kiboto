@@ -10,6 +10,7 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
+const apiRequest = vi.fn();
 const showToast = vi.fn();
 const showDangerConfirm = vi.fn((_title, _msg, onConfirm) => onConfirm?.());
 const applyWindowSnap = vi.fn((win) => {
@@ -24,7 +25,7 @@ let mockCanOpen = true;
 let mockUser = { role_id: 'admin', scopes: ['system:config'] };
 
 vi.mock('../api.js', () => ({
-  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, request: apiRequest },
 }));
 vi.mock('../toast.js', () => ({ showToast, showDangerConfirm }));
 vi.mock('../components/dock.js', () => ({
@@ -729,5 +730,394 @@ describe('security-app', () => {
     expect(win.querySelector('#sechub-win-title')?.textContent).toBe('Sicherheit');
     expect(win.querySelector('#sechub-tab-overview .sechub-tab-label')?.textContent).toBe('Übersicht');
     expect(win.querySelector('#sechub-tab-network .sechub-tab-label')?.textContent).toBe('Netzwerk & Zugriff');
+  });
+
+  it('supports guided remediation, deep links, passed fold, baseline switch, snooze/resume, sparkline, scan, schedule, and export', async () => {
+    const summary = sampleSummary();
+    summary.overview.advisor = {
+      score: 70,
+      grade: 'C',
+      status: 'warning',
+      baseline: 'home',
+      suppressed_count: 1,
+      checks: [
+        {
+          id: 'https',
+          name: 'HTTPS enabled',
+          category: 'Network',
+          passed: true,
+          penalty: 0,
+          severity: 'info',
+          details: 'TLS active on port 443',
+        },
+        {
+          id: 'smb_guest_access',
+          name: 'SMB Guest Access',
+          category: 'Storage & Shares',
+          passed: false,
+          penalty: 20,
+          severity: 'high',
+          details: 'Guest share open',
+          remediation: 'Disable guest access on SMB shares.',
+          fix: 'smb_guest_access',
+          fix_label: 'Make them private',
+          action_url: '#action:open-storage-shares',
+        },
+        {
+          id: 'admin_mfa',
+          name: 'Admin 2FA',
+          category: 'Authentication',
+          passed: false,
+          penalty: 15,
+          severity: 'high',
+          details: 'Admin accounts lack 2FA',
+          remediation: 'Enable 2FA in My Account.',
+          action_url: '#action:open-users-mfa',
+        },
+        {
+          id: 'stale_api_tokens',
+          name: 'API Token Hygiene',
+          category: 'Credentials',
+          passed: false,
+          suppressed: true,
+          suppression: { reason: 'Legacy script', until: 1735000000, by: 'admin', at: 1734400000 },
+          penalty: 0,
+          severity: 'low',
+          details: '1 stale token',
+        },
+      ],
+      issues: [{ id: 'sec-issue-smb-guest', severity: 'high', title: 'SMB guest' }],
+      evaluated_at: 1734400000,
+    };
+    summary.overview.history = [
+      { ts: 1734300000, day: '2026-12-16', score: 65, grade: 'C', status: 'warn' },
+      { ts: 1734400000, day: '2026-12-17', score: 70, grade: 'C', status: 'warn' },
+    ];
+    summary.overview.schedule = {
+      enabled: false,
+      interval_hours: 24,
+      notify_on_drop: true,
+      last_run_at: 1734350000,
+    };
+
+    apiGet.mockResolvedValue(summary);
+    apiPost.mockResolvedValue({ status: 'ok' });
+    apiPut.mockResolvedValue({ status: 'ok' });
+    apiDelete.mockResolvedValue({ status: 'ok' });
+    apiRequest.mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'content-disposition': 'attachment; filename="kiboto-security-report-2026-12-17.json"' }),
+      blob: async () => new Blob(['{}'], { type: 'application/json' }),
+    });
+    const origCreateObjectURL = window.URL.createObjectURL;
+    const origRevokeObjectURL = window.URL.revokeObjectURL;
+    window.URL.createObjectURL = vi.fn(() => 'blob:mock-report');
+    window.URL.revokeObjectURL = vi.fn();
+
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+
+    // Real remediation text, passed fold inside <details>, sparkline SVG with role="img", and suppressed check
+    expect(win.textContent).toContain('Disable guest access on SMB shares.');
+    expect(win.querySelector('.sechub-details')?.textContent).toContain('Passed checks (1)');
+    expect(win.querySelector('svg.sechub-sparkline[role="img"]')).not.toBeNull();
+    expect(win.textContent).toContain('+5');
+    expect(win.textContent).toContain('Legacy script');
+
+    // Deep link #action:open-users-mfa opens account pane
+    win.querySelector('[data-sh-action-url="#action:open-users-mfa"]').click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-account');
+
+    // Direct one-click Fix now button posts to security-posture/fix/{id}
+    win.querySelector('[data-sh-fix="smb_guest_access"]').click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/system/security-posture/fix/smb_guest_access', {})
+    );
+    await waitIdle(win);
+
+    // Baseline switch Home -> Strict
+    win.querySelector('[data-sh-baseline="strict"]').click();
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledWith('/api/security-hub/policy', { baseline: 'strict' }));
+    await waitIdle(win);
+
+    // Inline snooze drawer -> 30 days + reason
+    win.querySelector('[data-sh-snooze-toggle="admin_mfa"]').click();
+    win.querySelector('[data-sh-snooze-days="30"]').click();
+    const reasonInput = win.querySelector('[data-sh-snooze-reason]');
+    reasonInput.value = 'Rolling out passkeys';
+    reasonInput.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('[data-sh-snooze-submit="admin_mfa"]').click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/security-hub/checks/admin_mfa/snooze', {
+        days: 30,
+        reason: 'Rolling out passkeys',
+      })
+    );
+    await waitIdle(win);
+
+    // Resume suppressed check
+    win.querySelector('[data-sh-unsnooze="stale_api_tokens"]').click();
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/security-hub/checks/stale_api_tokens/snooze'));
+    await waitIdle(win);
+
+    // Run check topbar button & Export JSON / Markdown
+    win.querySelector('[data-sh-act="run-scan"]').click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/security-hub/scan', {}));
+    await waitIdle(win);
+
+    win.querySelector('[data-sh-act="export-json"]').click();
+    await vi.waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith('/api/security-hub/report?format=json', { method: 'GET' })
+    );
+    expect(window.URL.revokeObjectURL).not.toHaveBeenCalled();
+    await waitIdle(win);
+
+    win.querySelector('[data-sh-act="export-md"]').click();
+    await vi.waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith('/api/security-hub/report?format=md', { method: 'GET' })
+    );
+    await waitIdle(win);
+    window.URL.createObjectURL = origCreateObjectURL;
+    window.URL.revokeObjectURL = origRevokeObjectURL;
+
+    // Scheduled checks form submit
+    const schedForm = win.querySelector('#sechub-schedule-form');
+    schedForm.querySelector('input[name="enabled"]').checked = true;
+    schedForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/security-hub/schedule', {
+        enabled: true,
+        interval_hours: 24,
+        notify_on_drop: true,
+      })
+    );
+    await waitIdle(win);
+
+    const axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+  });
+
+  it('wires IP policy, allowlist, blocklist search/filter, active sessions, and ransomware threshold/test-alert controls', async () => {
+    const summary = sampleSummary();
+    mockUser = { id: 'u-admin', username: 'admin', role_id: 'admin', scopes: ['system:config'] };
+    summary.network.ip_block_policy = {
+      auto_block_enabled: true,
+      fail_limit: 10,
+      fail_window_minutes: 15,
+      block_hours: 2,
+    };
+    summary.network.caller_ip = '192.168.1.50';
+    summary.network.ip_allowlist = [
+      { cidr: '10.99.0.0/24', note: 'KIBOTO_TRUSTED_IPS', source: 'env', readonly: true },
+      { cidr: '198.51.100.0/24', note: 'Office', source: 'user', readonly: false },
+    ];
+    summary.network.ip_blocks = [
+      { ip: '203.0.113.5', reason: 'Temp brute force', since: 1734399000, until: 1734403000 },
+      { ip: '203.0.113.9', reason: 'Permanent ban', since: 1734399000, until: null },
+    ];
+    summary.network.active_sessions = [
+      {
+        id: '111111111111',
+        user_id: 'u-admin',
+        username: 'admin',
+        role_id: 'admin',
+        device: 'Chrome on Mac',
+        ip_address: '192.168.1.50',
+        last_active_at: 1734400000,
+        is_current: true,
+        can_revoke: false,
+      },
+      {
+        id: '222222222222',
+        user_id: 'u-admin',
+        username: 'admin',
+        role_id: 'admin',
+        device: 'Safari on iPhone',
+        ip_address: '192.168.1.51',
+        last_active_at: 1734399000,
+        is_current: false,
+        can_revoke: true,
+      },
+      {
+        id: '333333333333',
+        user_id: 'u-kid',
+        username: 'kid1',
+        role_id: 'kid',
+        device: 'Firefox on Linux',
+        ip_address: '192.168.1.52',
+        last_active_at: 1734398000,
+        is_current: false,
+        can_revoke: true,
+      },
+    ];
+
+    apiGet.mockResolvedValue(summary);
+    apiPost.mockResolvedValue({ status: 'ok' });
+    apiPut.mockResolvedValue({ status: 'ok' });
+    apiDelete.mockResolvedValue({ status: 'ok' });
+
+    await openSecurityApp({ tab: 'network' });
+    const win = document.getElementById(WIN_ID);
+
+    // Env allowlist entry has disabled Remove button with title
+    const envRm = win.querySelector('[data-sh-allowlist-remove="10.99.0.0/24"]');
+    expect(envRm?.hasAttribute('disabled')).toBe(true);
+    expect(envRm?.getAttribute('title')).toBeTruthy();
+
+    // Allow my IP helper
+    win.querySelector('[data-sh-allow-my-ip="192.168.1.50"]').click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/security/ip-allowlist', { cidr: '192.168.1.50', note: 'Admin IP' })
+    );
+    await waitIdle(win);
+
+    // Remove user allowlist entry
+    win.querySelector('[data-sh-allowlist-remove="198.51.100.0/24"]').click();
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/security/ip-allowlist/198.51.100.0%2F24'));
+    await waitIdle(win);
+
+    // Save IP auto-block policy
+    win.querySelector('#sechub-ip-policy-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/security/ip-block-policy', {
+        auto_block_enabled: true,
+        fail_limit: 10,
+        fail_window_minutes: 15,
+        block_hours: 2,
+      })
+    );
+    await waitIdle(win);
+
+    // Blocklist filter (Permanent only) & search
+    win.querySelector('[data-sh-block-filter="perm"]').click();
+    expect(win.textContent).toContain('203.0.113.9');
+    expect(win.textContent).not.toContain('203.0.113.5');
+    win.querySelector('[data-sh-block-filter="all"]').click();
+    const search = win.querySelector('#sechub-block-search');
+    search.value = 'Temp brute';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.textContent).toContain('203.0.113.5');
+    expect(win.textContent).not.toContain('203.0.113.9');
+
+    // Active sessions: sign out another user (uses showDangerConfirm) & revoke other self sessions
+    win.querySelector('[data-sh-revoke-session="333333333333"]').click();
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/security-hub/sessions/333333333333'));
+    await waitIdle(win);
+
+    win.querySelector('[data-sh-act="revoke-other-sessions"]').click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/security-hub/sessions/revoke-others', {}));
+    await waitIdle(win);
+
+    let axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+
+    // Ransomware tab: Send test alert + Tune thresholds form
+    win.querySelector('#sechub-tab-ransomware').click();
+    win.querySelector('[data-sh-act="rg-test-alert"]').click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/security/ransomware/test-alert', {}));
+    await waitIdle(win);
+
+    win
+      .querySelector('#sechub-rg-thresholds-form')
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/security/ransomware', {
+        rename_delete_limit: 25,
+        suspicious_limit: 3,
+      })
+    );
+    await waitIdle(win);
+
+    axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+  });
+
+  it('preserves blocklist search input DOM identity and open disclosures, routes #action:open-apps-updates to openContainersManager, and renders https:// action_url as external links', async () => {
+    const summary = sampleSummary();
+    summary.ransomware.guard.frozen = false;
+    summary.malware.scanner.quarantine = [];
+    summary.overview.updates.failed = false;
+    summary.overview.updates.restart_needed = false;
+    summary.network.firewall.trial = null;
+    summary.hardware.secure_boot_status = 'on';
+    summary.hardware.app_scan.apps = [];
+    summary.overview.advisor = {
+      score: 75,
+      grade: 'B',
+      status: 'good',
+      baseline: 'strict',
+      suppressed_count: 0,
+      checks: [
+        {
+          id: 'https_transport',
+          name: 'HTTPS Transport Encryption',
+          category: 'Network',
+          passed: false,
+          penalty: 15,
+          severity: 'high',
+          details: 'Plain HTTP active',
+          remediation: 'Enable HTTPS.',
+          action_url:
+            'https://github.com/fr0styx/kiboto/blob/main/docs/REVERSE_PROXY.md#3b-https-at-home-without-a-proxy',
+        },
+        {
+          id: 'app_scan',
+          name: 'Known weaknesses in app images',
+          category: 'Apps',
+          passed: false,
+          penalty: 5,
+          severity: 'medium',
+          details: '1 app needs update',
+          remediation: 'Update affected apps.',
+          action_url: '#action:open-apps-updates',
+        },
+      ],
+      issues: [{ id: 'sec-issue-https-transport', severity: 'high', title: 'HTTP' }],
+      evaluated_at: 1734400000,
+    };
+    summary.network.ip_blocks = [
+      { ip: '203.0.113.5', reason: 'Temp brute force', since: 1734399000, until: 1734403000 },
+      { ip: '203.0.113.9', reason: 'Permanent ban', since: 1734399000, until: null },
+    ];
+
+    window.openContainersManager = vi.fn();
+    apiGet.mockResolvedValue(summary);
+
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+
+    // External https:// action_url renders real <a target="_blank" rel="noopener noreferrer"> in Verdict Banner & Needs
+    const verdictLink = win.querySelector('#sechub-hero a.sechub-btn.is-primary');
+    expect(verdictLink?.getAttribute('href')).toContain('REVERSE_PROXY.md');
+    expect(verdictLink?.getAttribute('target')).toBe('_blank');
+    expect(verdictLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    const needLink = win.querySelector('.sechub-need a.sechub-btn');
+    expect(needLink?.getAttribute('href')).toContain('REVERSE_PROXY.md');
+
+    // #action:open-apps-updates invokes window.openContainersManager({ view: 'updates' })
+    win.querySelector('[data-sh-action-url="#action:open-apps-updates"]').click();
+    expect(window.openContainersManager).toHaveBeenCalledWith({ view: 'updates' });
+    delete window.openContainersManager;
+
+    // Network tab: blocklist search & filter update ONLY #sechub-blocks-list, preserving input identity & open <details>
+    win.querySelector('#sechub-tab-network').click();
+    const fwDetails = win.querySelector('.sechub-details');
+    fwDetails.open = true;
+    const policyFailInput = win.querySelector('#sechub-ip-policy-form input[name="fail_limit"]');
+    policyFailInput.value = '42';
+
+    const searchInput = win.querySelector('#sechub-block-search');
+    searchInput.value = 'Permanent';
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#sechub-block-search')).toBe(searchInput);
+    expect(fwDetails.open).toBe(true);
+    expect(win.querySelector('#sechub-ip-policy-form input[name="fail_limit"]').value).toBe('42');
+    expect(win.querySelector('#sechub-blocks-list')?.textContent).toContain('203.0.113.9');
+    expect(win.querySelector('#sechub-blocks-list')?.textContent).not.toContain('203.0.113.5');
+
+    // Segmented block filter also preserves DOM identity
+    win.querySelector('[data-sh-block-filter="temp"]').click();
+    expect(win.querySelector('#sechub-block-search')).toBe(searchInput);
+    expect(fwDetails.open).toBe(true);
   });
 });
