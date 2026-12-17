@@ -1,6 +1,6 @@
 /* Bring photos home (NFEAT-3; filescv-e, the board FilesImport): one dialog in three steps (photo-import.js) */
 #modal-photo-import { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1200; pointer-events: none; }
-#modal-photo-import .phi-window { pointer-events: auto; width: min(400px, calc(100vw - 24px)); height: auto; min-width: 0; min-height: 0; max-height: calc(100vh - 24px); resize: none; padding: 18px; gap: 14px; border-radius: 16px; overflow-y: auto; }
+#modal-photo-import .phi-window { pointer-events: auto; width: min(400px, calc(100vw - 24px)); height: auto; min-width: 0; min-height: 0; max-height: calc(100dvh - 24px); resize: none; padding: 18px; gap: 14px; border-radius: 16px; overflow-y: auto; }
 .phi-ic { width: 18px; height: 18px; flex-shrink: 0; }
 .phi-ic-sm { width: 13px; height: 13px; }
 .phi-head { display: flex; align-items: flex-start; gap: 12px; }

@@ -547,24 +547,71 @@ function stepBack(page) {
 }
 
 const DIALOGS =
-  '#confirm-toast-modal, [role="dialog"][aria-modal="true"], [role="alertdialog"], .smart-modal-window[role="dialog"]';
+  'dialog[open], #confirm-toast-modal, [role="dialog"][aria-modal="true"], [role="alertdialog"], .smart-modal-window[role="dialog"]';
 let backEntry = false;
 let ignorePop = false;
+/** @type {(() => void) | null} */
+let _unsubEdgeSwipe = null;
+let _edgeSwipeGen = 0;
+
+const openNativeDialogs = () =>
+  /** @type {HTMLDialogElement[]} */ (
+    [...document.querySelectorAll('dialog[open]')].filter(
+      (el) =>
+        !el.hasAttribute('data-closing') && !el.matches(PAGE_SELECTOR) && !el.querySelector(PAGE_SELECTOR) && isOpen(el)
+    )
+  );
+
+function closeNativeDialog(dlg) {
+  const ev = new Event('cancel', { cancelable: true });
+  dlg.dispatchEvent(ev);
+  if (ev.defaultPrevented) return;
+  dlg.close?.();
+  if (dlg.hasAttribute('open')) {
+    dlg.removeAttribute('open');
+    dlg.dispatchEvent(new Event('close'));
+  }
+}
+
+function openBottomSheet() {
+  const el = document.getElementById('mobile-bottom-sheet');
+  return el &&
+    !el.hasAttribute('data-closing') &&
+    (el.classList.contains('open') || (el.style.display && el.style.display !== 'none'))
+    ? el
+    : null;
+}
+
+function closeBottomSheet(sheet) {
+  const btn = /** @type {HTMLElement | null} */ (
+    sheet.querySelector('#sheet-cancel-btn') || document.getElementById('mobile-sheet-backdrop')
+  );
+  if (btn) btn.click();
+  else {
+    sheet.classList.remove('open');
+    sheet.style.display = 'none';
+  }
+}
 
 function openDialogs() {
-  return Array.from(document.querySelectorAll(DIALOGS)).filter((el) => {
-    if (el.matches(PAGE_SELECTOR) || el.querySelector(PAGE_SELECTOR)) return false;
+  return [...document.querySelectorAll(DIALOGS)].filter((el) => {
+    if (
+      el.id === 'mobile-bottom-sheet' ||
+      el.tagName === 'DIALOG' ||
+      el.matches(PAGE_SELECTOR) ||
+      el.querySelector(PAGE_SELECTOR)
+    )
+      return false;
     return typeof el.checkVisibility === 'function'
       ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && isOpen(el)
       : isOpen(el);
   });
 }
 
-function dialogOpen() {
-  return openDialogs().length > 0;
-}
+const dialogLayerCount = () => openNativeDialogs().length + (openBottomSheet() ? 1 : 0) + openDialogs().length;
+const dialogOpen = () => dialogLayerCount() > 0;
 
-const CLOSE_BUTTON = '.win-btn.close-btn, .close-btn, .modal-close-btn, .modal-close, [data-close]';
+const CLOSE_BUTTON = '.win-btn.close-btn, .close-btn, .modal-close-btn, .modal-close, [data-close], [data-sheet-x]';
 
 function stackZ(el) {
   for (let n = el; n && n !== document.body; n = n.parentElement) {
@@ -575,6 +622,10 @@ function stackZ(el) {
 }
 
 function closeTopDialog() {
+  const nd = openNativeDialogs();
+  if (nd.length) return void closeNativeDialog(nd[nd.length - 1]);
+  const sh = openBottomSheet();
+  if (sh) return void closeBottomSheet(sh);
   const before = openDialogs();
   const top = before.reduce((a, d) => (stackZ(d) >= stackZ(a) ? d : a), before[0]);
   (top || document).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -585,36 +636,42 @@ function closeTopDialog() {
 
 const DIALOG_WAIT_MS = 400;
 
-function afterDialogCloses(before, done, waited = 0) {
-  const after = openDialogs();
-  if (after.some((d) => !before.includes(d))) return;
-  if (after.length < before.length) done();
-  else if (waited < DIALOG_WAIT_MS) setTimeout(() => afterDialogCloses(before, done, waited + 50), 50);
+function afterDialogCloses(beforeCount, done, waited = 0) {
+  const nowCount = dialogLayerCount();
+  if (nowCount > beforeCount) return;
+  if (nowCount < beforeCount) done();
+  else if (waited < DIALOG_WAIT_MS) setTimeout(() => afterDialogCloses(beforeCount, done, waited + 50), 50);
 }
 
 function tabTapped(id, tries = 5, label = '') {
-  const before = openDialogs();
-  if (!before.length) {
-    openTab(id, label);
-    return;
-  }
+  const beforeCount = dialogLayerCount();
+  if (!beforeCount) return void openTab(id, label);
   if (tries <= 0) return;
   closeTopDialog();
   schedule();
-  afterDialogCloses(before, () => tabTapped(id, tries - 1, label));
+  if (!dialogLayerCount()) openTab(id, label);
+  else afterDialogCloses(beforeCount, () => tabTapped(id, tries - 1, label));
 }
 
-function hardwarePanelOpen() {
-  return document.body.classList.contains('hwd-is-open');
-}
+const hardwarePanelOpen = () =>
+  document.body.classList.contains('hwd-is-open') ||
+  Boolean(document.getElementById('hw-drawer')?.classList.contains('open'));
 
-function followBackEntry(page) {
-  if (page && !backEntry) {
+const hasDismissibleLayer = () =>
+  Boolean(
+    dialogOpen() ||
+    hardwarePanelOpen() ||
+    topPage() ||
+    (document.body.classList.contains('phone-shell') && launcherView !== 'home')
+  );
+
+function followBackEntry(active) {
+  if (active && !backEntry) {
     const { pathname, search, hash } = window.location;
     if (hash.startsWith('#/')) history.replaceState(history.state, '', pathname + search);
     history.pushState({ zettPhonePage: true }, '', pathname + search + hash);
     backEntry = true;
-  } else if (!page && backEntry) {
+  } else if (!active && backEntry) {
     backEntry = false;
     if (history.state?.zettPhonePage) {
       ignorePop = true;
@@ -623,32 +680,39 @@ function followBackEntry(page) {
   }
 }
 
-function handleBackAction() {
+export function handleBackAction() {
   navGen += 1;
   navTarget = 'launcher';
   awaitingPage = 0;
   hideLoadingShell();
-  if (dialogOpen()) {
-    closeTopDialog();
-    schedule();
-    return;
-  }
-  const page = topPage();
-  const override = activeHeaderOverride(page);
-  if (override?.onBack) {
-    const handled = override.onBack();
-    if (handled !== false) {
-      schedule();
-      return;
+  const nd = openNativeDialogs();
+  if (nd.length) return (closeNativeDialog(nd[nd.length - 1]), schedule(), true);
+  const sh = openBottomSheet();
+  if (sh) return (closeBottomSheet(sh), schedule(), true);
+  if (hardwarePanelOpen()) {
+    const hw = document.getElementById('hw-drawer');
+    /** @type {HTMLElement | null} */ (hw?.querySelector('.hwd-close'))?.click();
+    if (hardwarePanelOpen()) {
+      closeHardwarePanel();
+      document.body.classList.remove('hwd-is-open');
+      hw?.classList.remove('open');
+      document.getElementById('hw-drawer-backdrop')?.classList.remove('open');
     }
+    return (schedule(), true);
   }
-  if (stepBack(page)) {
-    schedule();
-    return;
+  if (openDialogs().length) return (closeTopDialog(), schedule(), true);
+  const page = topPage();
+  if (page) {
+    const override = activeHeaderOverride(page);
+    if ((override?.onBack && override.onBack() !== false) || stepBack(page)) return (schedule(), true);
+    closePage(page);
+    if (topPage() === page) page.style.display = 'none';
+    return (schedule(), true);
   }
-  closePage(page);
-  if (page && topPage() === page) page.style.display = 'none';
+  if (document.body.classList.contains('phone-shell') && launcherView !== 'home')
+    return (showView('home'), schedule(), true);
   schedule();
+  return false;
 }
 
 export function onPhoneBack() {
@@ -659,9 +723,24 @@ export function onPhoneBack() {
   if (!backTracking()) return;
   backEntry = false;
   handleBackAction();
+  if (hasDismissibleLayer()) followBackEntry(true);
 }
 
-const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, ${DIALOGS}, #phone-shell`;
+function startEdgeSwipeBack() {
+  const gen = ++_edgeSwipeGen;
+  import('../phone-gestures.js')
+    .then((m) => {
+      if (gen !== _edgeSwipeGen || !document.body.classList.contains('phone-shell')) return;
+      _unsubEdgeSwipe?.();
+      _unsubEdgeSwipe = m.installEdgeSwipeBack({
+        canBack: hasDismissibleLayer,
+        onBack: () => (triggerHaptic('light'), handleBackAction()),
+      });
+    })
+    .catch(() => {});
+}
+
+const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, dialog, ${DIALOGS}, #mobile-bottom-sheet, #hw-drawer, #phone-shell`;
 let _lastHwdOpen = false;
 
 function nodeRelevant(node) {
@@ -702,7 +781,7 @@ function sync() {
   const wasPageOpen = document.body.classList.contains('phone-page-open');
   const tabs = isShell ? document.querySelectorAll('#phone-tabs [data-phone-tab]') : null;
 
-  followBackEntry(page || hwdOpen);
+  followBackEntry(hasDismissibleLayer());
   if (!isShell) return;
 
   if (page !== _lastTopPage) {
@@ -742,11 +821,13 @@ function sync() {
 }
 
 let pending = false;
+let pendingRaf = 0;
 function schedule() {
   if (pending) return;
   pending = true;
-  (window.requestAnimationFrame || ((fn) => setTimeout(fn, 16)))(() => {
+  pendingRaf = (window.requestAnimationFrame || ((fn) => setTimeout(fn, 16)))(() => {
     pending = false;
+    pendingRaf = 0;
     if (backTracking()) sync();
   });
 }
@@ -818,7 +899,10 @@ export function setCompactBack(on) {
   compactBack = on;
   if (on) {
     window.addEventListener('popstate', onPhoneBack);
-    unwatchCompact = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
+    unwatchCompact = watchDom({
+      attributes: ['style', 'class', 'hidden', 'aria-hidden', 'open'],
+      onRecords: onDomRecords,
+    });
     schedule();
   } else {
     if (!document.body.classList.contains('phone-shell')) window.removeEventListener('popstate', onPhoneBack);
@@ -1052,21 +1136,29 @@ export function enablePhoneShell(on) {
     awaitTimer = 0;
     _headerOverride = null;
     _lastTopPage = null;
+    if (pendingRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pendingRaf);
+    pending = false;
+    pendingRaf = 0;
     hideLoadingShell();
     followTopBar(null);
     unmountTopAppBar();
     shell?.remove();
+    _edgeSwipeGen += 1;
+    _unsubEdgeSwipe?.();
+    _unsubEdgeSwipe = null;
     unwatch?.();
     unwatch = null;
     document.body.classList.remove('phone-page-open', 'phone-own-tabs');
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;
+    ignorePop = false;
     if (wasPhone) /** @type {any} */ (window).DockManager?.render?.();
     return;
   }
   if (shell) return;
   bindPhoneEvents();
   window.addEventListener('popstate', onPhoneBack);
+  startEdgeSwipeBack();
   launcherView = 'home';
   shell = document.createElement('div');
   shell.id = 'phone-shell';
@@ -1122,7 +1214,7 @@ export function enablePhoneShell(on) {
       tabTapped(tab.dataset.phoneTab, 5, tab.textContent?.trim() || '');
     } else if (tile?.dataset.phoneOpen) openRouteNow(tile.dataset.phoneOpen, tile.textContent?.trim() || '');
   });
-  unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
+  unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden', 'open'], onRecords: onDomRecords });
   sync();
   refreshHealth(true);
 }

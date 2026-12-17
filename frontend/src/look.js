@@ -236,13 +236,14 @@ export function applyLook(
   }
   // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
   paintAccent(l.accent, dark, doc);
+  const themeHex = PAGE[l.theme][dark ? 0 : 1];
   const meta = doc?.querySelector?.('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', PAGE[l.theme][dark ? 0 : 1]);
+  if (meta) meta.setAttribute('content', themeHex);
   doc?.querySelector?.('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
   doc?.documentElement?.classList.remove('kb-light-first');
-  // the next load paints in this mode from its first frame (index.html's first script)
+  // the next load paints in this mode & theme hex from its first frame (index.html's first script)
   try {
-    _storage()?.setItem(PAINTED_KEY, dark ? 'dark' : `light ${PAGE[l.theme][1]}`);
+    _storage()?.setItem(PAINTED_KEY, `${dark ? 'dark' : 'light'} ${themeHex}`);
   } catch {}
   return dark ? 'dark' : 'light';
 }

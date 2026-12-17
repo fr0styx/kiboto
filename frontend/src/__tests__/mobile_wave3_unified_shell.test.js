@@ -485,7 +485,7 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(stackedCss).toContain('body:not(.phone-shell) #management-modal-overlay .management-window-header {');
     expect(tabletCss).toContain('body.mobile-mode:not(.phone-shell) .os-window-header {');
     expect(stackedCss).not.toContain('top: 48px !important;');
-    expect(startPhoneCss).toContain('inset: 52px 0 calc(60px + env(safe-area-inset-bottom, 0px)) 0;');
+    expect(startPhoneCss).toContain('inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);');
     expect(jobsCss).toContain('bottom: calc(61px + env(safe-area-inset-bottom, 0px));');
     expect(ergoCss).toContain('.file-manager-window:not(.fm-at-home-win) .fm-mobile-fab {');
     expect(phoneCss).toContain(':root body.phone-shell #console-window');

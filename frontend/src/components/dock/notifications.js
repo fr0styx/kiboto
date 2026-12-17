@@ -2,7 +2,7 @@
 // Part of dock.js, split out by ARC-5.
 
 import { eventPlace, eventView, eventWhen, needsALook } from '../../event-view.js';
-import { setAppBadge } from '../../pwa.js';
+import { setAppBadge } from '../../pwa-badge.js';
 import { api } from '../../api.js';
 import { state } from '../../state.js';
 import { t } from '../../i18n.js';

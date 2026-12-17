@@ -20,7 +20,6 @@
   right: 0;
   width: 520px;
   max-width: 95vw;
-  height: 100vh;
   height: 100dvh;
   box-sizing: border-box;
   display: flex;
@@ -161,7 +160,7 @@ body.hwd-is-open #os-dock-container {
   width: 100%;
   max-width: none;
   height: 100%;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0;
+  padding: calc(12px + var(--sat)) calc(16px + var(--sar)) 0 calc(16px + var(--sal));
   z-index: 10065;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -174,7 +173,7 @@ body.hwd-is-open #os-dock-container {
   background: rgba(var(--kb-scrim-rgb), 0.65);
 }
 :root body.phone-shell .hwd-body {
-  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(28px + var(--sab));
   overscroll-behavior: contain;
 }
 :root body.phone-shell .hwd-close {

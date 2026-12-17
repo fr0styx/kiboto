@@ -97,7 +97,7 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
   it('applies layout/style/paint containment and tightened transitions with no transition: all', () => {
     expect(combined).toContain('contain: layout style paint;');
     expect(perfCss).toContain('#notif-center-panel');
-    expect(sheetCss).toContain('transition: transform 190ms cubic-bezier(0.2, 0.9, 0.3, 1);');
+    expect(sheetCss).toContain('transition: transform 190ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 190ms ease-out;');
     expect(sheetCss).toContain('contain: layout style paint;');
     expect(hwdCss).toContain('transition: transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1);');
     for (const css of [phoneCss, touchCss, sheetCss, hwdCss, startPhoneCss]) {
@@ -516,7 +516,7 @@ describe('Wave 2 Sheets, Videos passive listener, Dock phone fast-path & Window 
     vi.restoreAllMocks();
   });
 
-  it('showBottomSheet uses double-rAF with preventScroll focus and 150ms exit under normal motion', () => {
+  it('showBottomSheet uses double-rAF with preventScroll focus and 200ms exit under normal motion', () => {
     vi.useFakeTimers();
     const restoreMM = mockMatchMedia(() => false);
     const rafs = [];
@@ -547,7 +547,7 @@ describe('Wave 2 Sheets, Videos passive listener, Dock phone fast-path & Window 
 
       document.getElementById('sheet-cancel-btn').click();
       expect(sheet.style.display).toBe('flex');
-      vi.advanceTimersByTime(149);
+      vi.advanceTimersByTime(199);
       expect(sheet.style.display).toBe('flex');
       vi.advanceTimersByTime(1);
       expect(sheet.style.display).toBe('none');

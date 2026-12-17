@@ -1,7 +1,7 @@
 /* Front screen (front-screen-app.js, frontcv-a): the app's window, built to the FrontScreen board. Loads with the
    app, never with the page. Tokens only: the window follows Appearance's glass, its cards sit on it. */
 
-.fsapp { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 300px; display: none; flex-direction: column; overflow: hidden; }
+.fsapp { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100dvh - 120px); min-width: 320px; min-height: 300px; display: none; flex-direction: column; overflow: hidden; }
 .fsapp-title-ic { width: 14px; height: 14px; }
 .fsapp-svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fsapp [hidden] { display: none; }
