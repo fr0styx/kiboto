@@ -377,6 +377,36 @@
               </div>
             </details>
           </div>
+          <!-- Kib desktop mascot: 12 visual skins, 7 calendar seasonal outfits & desktop toggle (kib-look-card.js) -->
+          <section id="mgmt-pane-kib-look" class="look-card kib-look-card" aria-labelledby="kib-look-h">
+            <div class="kib-look-head">
+              <h3 class="look-card-h" id="kib-look-h" data-i18n="kiblook.title">Kib</h3>
+              <label class="kib-look-toggle" for="look-kib-buddy">
+                <span data-i18n="kiblook.show_desktop">Show Kib on desktop</span>
+                <input class="sth-switch" type="checkbox" id="look-kib-buddy" role="switch" checked>
+              </label>
+            </div>
+            <div class="kib-look-filters" role="group" aria-label="Kib style category" data-i18n-aria-label="kiblook.filter_label">
+              <button type="button" class="kib-look-filter active" data-kib-filter="all" aria-pressed="true" data-i18n="kiblook.filter_all">All</button>
+              <button type="button" class="kib-look-filter" data-kib-filter="2d" aria-pressed="false" data-i18n="kiblook.filter_2d">2D Sharp</button>
+              <button type="button" class="kib-look-filter" data-kib-filter="3d" aria-pressed="false" data-i18n="kiblook.filter_3d">3D Tactile</button>
+            </div>
+            <div id="look-kib-styles" class="kib-look-grid" role="radiogroup" aria-labelledby="kib-look-h"></div>
+            <div class="kib-look-season-row">
+              <label class="look-row-text" for="look-kib-season" data-i18n="kiblook.season_label">Seasonal outfits</label>
+              <select id="look-kib-season" class="kib-look-season-select">
+                <option value="auto" data-i18n="kiblook.season_auto">Auto by date</option>
+                <option value="off" data-i18n="kiblook.season_off">Off</option>
+                <option value="winter" data-i18n="kiblook.season_winter">Winter</option>
+                <option value="newyear" data-i18n="kiblook.season_newyear">New Year</option>
+                <option value="valentine" data-i18n="kiblook.season_valentine">Valentine</option>
+                <option value="spring" data-i18n="kiblook.season_spring">Spring</option>
+                <option value="summer" data-i18n="kiblook.season_summer">Summer</option>
+                <option value="halloween" data-i18n="kiblook.season_halloween">Halloween</option>
+                <option value="autumn" data-i18n="kiblook.season_autumn">Autumn</option>
+              </select>
+            </div>
+          </section>
           </div>
           <!-- Colours: mode, True black, the five themes, tint, the accent and Match my wallpaper (look.js) -->
           <div class="look-col">

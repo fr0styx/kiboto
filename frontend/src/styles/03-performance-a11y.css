@@ -37,7 +37,8 @@
 [data-performance-mode="eco"] .kb-start,
 [data-performance-mode="eco"] .desktop-widget,
 [data-performance-mode="eco"] .suite-navbar,
-[data-performance-mode="eco"] .os-dock {
+[data-performance-mode="eco"] .os-dock,
+[data-performance-mode="eco"] .kib-buddy {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background: rgb(var(--win-tint, 18, 31, 33)) !important; /* Solid means not see-through at all */

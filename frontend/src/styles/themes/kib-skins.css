@@ -1,0 +1,138 @@
+/* Palette custom properties for the 12 Kib desktop mascot skins and 7 seasonal outfits.
+   Loaded lazily by components/kib-buddy-skins.js (0 bytes on first load). */
+:root {
+  /* #1 Neo-Flat Pop (default) */
+  --kib-nf-drop: #07191c;
+  --kib-nf-case: #0f8a7d;
+  --kib-nf-case-hi: #1ea899;
+  --kib-nf-ink: #07191c;
+  --kib-nf-visor: #0b181b;
+  --kib-nf-eye: #4ef0d8;
+  --kib-nf-led: #f6b44c;
+
+  /* #2 Monoline CAD */
+  --kib-cad-stroke: #5ce6d3;
+  --kib-cad-fill: rgba(11, 24, 27, 0.56);
+  --kib-cad-led: #f6b44c;
+
+  /* #3 Pure Visor */
+  --kib-pv-frame: #20d4bc;
+  --kib-pv-visor: #081316;
+  --kib-pv-eye: #67f7e2;
+  --kib-pv-led: #f6b44c;
+
+  /* #4 Swiss Flat */
+  --kib-sw-case: #0d7e73;
+  --kib-sw-stroke: #082e2b;
+  --kib-sw-visor: #0e1c1e;
+  --kib-sw-eye: #4fd8c4;
+  --kib-sw-led: #f6b44c;
+
+  /* #5 Pixel OLED */
+  --kib-px-case: #102427;
+  --kib-px-border: #25b9a6;
+  --kib-px-visor: #050d0f;
+  --kib-px-eye: #49f2d8;
+  --kib-px-led: #ffb74d;
+
+  /* #6 Ink & Paper */
+  --kib-ip-bg: #f1f5f4;
+  --kib-ip-ink: #0b1619;
+  --kib-ip-bar: #0e8b7d;
+  --kib-ip-dot: #f09e24;
+
+  /* #7 Anodized Glass (3D) */
+  --kib-an-top: #37d2be;
+  --kib-an-mid: #0c8075;
+  --kib-an-bot: #074b46;
+  --kib-an-rim: rgba(176, 252, 244, 0.72);
+  --kib-an-visor: #081518;
+  --kib-an-gloss: rgba(255, 255, 255, 0.24);
+  --kib-an-eye: #5cf2dc;
+
+  /* #8 Liquid Glass (3D) */
+  --kib-lg-1: rgba(200, 252, 246, 0.78);
+  --kib-lg-2: rgba(45, 198, 180, 0.44);
+  --kib-lg-3: rgba(16, 110, 108, 0.58);
+  --kib-lg-edge: rgba(255, 255, 255, 0.88);
+  --kib-lg-core: #0a181c;
+  --kib-lg-eye: #74f8e8;
+
+  /* #9 Matte Ceramic (3D) */
+  --kib-mc-top: #f7f4ec;
+  --kib-mc-mid: #e6e0d3;
+  --kib-mc-bot: #c8c0b0;
+  --kib-mc-edge: #9d9483;
+  --kib-mc-visor: #1d2224;
+  --kib-mc-eye: #72e7d5;
+  --kib-mc-led: #ef8f1c;
+
+  /* #10 Obsidian Carbon (3D) */
+  --kib-ob-top: #394248;
+  --kib-ob-mid: #1c2226;
+  --kib-ob-bot: #0d1114;
+  --kib-ob-rim: rgba(140, 165, 178, 0.58);
+  --kib-ob-visor: #05080a;
+  --kib-ob-eye: #29e8ff;
+  --kib-ob-led: #f6b44c;
+
+  /* #11 Soft Vinyl (3D) */
+  --kib-sv-top: #50e6d2;
+  --kib-sv-mid: #14a695;
+  --kib-sv-bot: #0b6d63;
+  --kib-sv-sheen: rgba(255, 255, 255, 0.48);
+  --kib-sv-visor: #0c1d20;
+  --kib-sv-eye: #82faea;
+  --kib-sv-led: #ffca64;
+
+  /* #12 Holo Prism (3D) */
+  --kib-hp-1: #36e2d4;
+  --kib-hp-2: #8c7bff;
+  --kib-hp-3: #f8a859;
+  --kib-hp-rim: rgba(255, 255, 255, 0.74);
+  --kib-hp-visor: #0c1220;
+  --kib-hp-eye: #7cf8ef;
+
+  /* Seasonal props */
+  --kib-santa-red: #d9383a;
+  --kib-santa-shade: #a62226;
+  --kib-santa-trim: #f8fafc;
+  --kib-snow: #e0f7ff;
+  --kib-ny-hat: #3b4fe0;
+  --kib-ny-gold: #ffd24d;
+  --kib-ny-cyan: #57f2e5;
+  --kib-val-heart: #ff5b8a;
+  --kib-val-glow: #ff8fb1;
+  --kib-sakura: #ffb3cb;
+  --kib-sakura-deep: #f47aa3;
+  --kib-sakura-core: #ffe066;
+  --kib-shade-frame: #0f161a;
+  --kib-shade-lens: #182a30;
+  --kib-shade-glint: rgba(255, 255, 255, 0.65);
+  --kib-witch-hat: #291c3a;
+  --kib-witch-rim: #432b61;
+  --kib-witch-band: #f59e0b;
+  --kib-witch-eye: #ffaa2b;
+  --kib-maple-1: #e66127;
+  --kib-maple-2: #f49b2c;
+  --kib-maple-stem: #7c3416;
+  --kib-ring: #33cdb8;
+  --kib-pip: #f6b44c;
+  --kib-pip-ring: #0a1416;
+}
+
+body.theme-light {
+  --kib-cad-stroke: #0b6f64;
+  --kib-cad-fill: rgba(255, 255, 255, 0.78);
+  --kib-cad-led: #c97a08;
+  --kib-ip-bg: #101d20;
+  --kib-ip-ink: #f4f8f7;
+  --kib-ip-bar: #2ad4be;
+  --kib-ip-dot: #f6b44c;
+  --kib-lg-1: rgba(255, 255, 255, 0.92);
+  --kib-lg-2: rgba(28, 172, 156, 0.34);
+  --kib-lg-3: rgba(10, 118, 108, 0.45);
+  --kib-lg-edge: rgba(255, 255, 255, 0.96);
+  --kib-snow: #7dd3fc;
+  --kib-pip-ring: #ffffff;
+}

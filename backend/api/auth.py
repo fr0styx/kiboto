@@ -1352,6 +1352,31 @@ class KibPrefs(BaseModel):
     immich_search: bool = Field(
         default=True, description="Photo searches in Kib also show the person's own Immich photos when connected."
     )
+    style: Literal[
+        "neo-flat",
+        "monoline-cad",
+        "pure-visor",
+        "swiss-flat",
+        "pixel-oled",
+        "ink-paper",
+        "anodized-glass",
+        "liquid-glass",
+        "matte-ceramic",
+        "obsidian-carbon",
+        "soft-vinyl",
+        "holo-prism",
+    ] = Field(default="neo-flat", description="Visual style of Kib on the desktop.")
+    season: Literal[
+        "auto",
+        "off",
+        "winter",
+        "newyear",
+        "valentine",
+        "spring",
+        "summer",
+        "halloween",
+        "autumn",
+    ] = Field(default="auto", description="Seasonal outfit mode for Kib on the desktop.")
 
     @field_validator("skip")
     @classmethod

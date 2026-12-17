@@ -56,6 +56,7 @@ function drawLook(root) {
   set('look-next-zone', clockPrefs().timeZone || browserZone());
   const sum = () => set('look-sum', lookSummary(root));
   sum();
+  import('../kib-look-card.js').then((m) => m.initKibLookCard(root)).catch(() => {});
   const sec = $(root, 'mgmt-sec-wallpaper');
   if (sec && !sec.dataset.lookSum) {
     sec.dataset.lookSum = '1';

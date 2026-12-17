@@ -4,6 +4,7 @@
 // row: Settings' old Kib pane, taken in with its handlers, so no setting is lost and old search links
 // still land there.
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
@@ -31,6 +32,8 @@ export const KIB_DEFAULTS = {
   own_files: true,
   skip: [],
   immich_search: true,
+  style: 'neo-flat',
+  season: 'auto',
 };
 
 /** "90 days", "1 year". */
@@ -54,6 +57,8 @@ export async function saveMyKib(change) {
     if (u) u.preferences = { ...(u.preferences || {}), kib: k };
     document.getElementById('kib-window')?.classList.toggle('no-sources', k.sources === false);
     document.getElementById('kib-buddy')?.toggleAttribute('hidden', k.buddy === false);
+    KibotoEventBus.emit('boot:shown', { name: 'nokib', shown: k.buddy === false });
+    KibotoEventBus.emit('kib:look-changed', { style: k.style, season: k.season, buddy: k.buddy !== false });
   };
   keep(next);
   try {
@@ -148,7 +153,10 @@ export function forMeCardsHtml(p, sees, chats) {
       'spark',
       t('kibs2.desktop', 'Kib on the desktop'),
       `${switchRow('kibs-buddy', t('kibs2.buddy', 'Kib’s little helper'), t('kibs2.buddy_2', 'The spark in the corner with tips'), p.buddy)}
-       ${switchRow('kibs-start', t('kibs2.start', 'Ask Kib from Start search'), t('kibs2.start_2', 'A question in search goes to Kib'), p.start_search)}`
+       ${switchRow('kibs-start', t('kibs2.start', 'Ask Kib from Start search'), t('kibs2.start_2', 'A question in search goes to Kib'), p.start_search)}
+       <div class="kibs-btns">
+         <button type="button" class="kibs-btn" data-kibs="customize-kib">${ki('palette', 15)}<span>${esc(t('kibs2.customize', 'Customize Kib →'))}</span></button>
+       </div>`
     ),
   ].join('');
 }
@@ -494,6 +502,10 @@ function bindPage(box, { may }) {
   on('[data-kibs="delete-all"]', 'click', () => import('./management/ai.js').then((m) => m.clearAllAiConversations()));
   on('#kibs-find', 'input', (e) => findSetting(box, /** @type {HTMLInputElement} */ (e.target).value));
   on('[data-kibs="experts"]', 'click', () => showExperts(box));
+  on('[data-kibs="customize-kib"]', 'click', () => {
+    /** @type {any} */ (window).openManagementSection?.('settings/you/look');
+    KibotoEventBus.emit('kib:focus-look');
+  });
   box
     .querySelectorAll('[data-kibset]')
     .forEach((b) =>

@@ -68,6 +68,7 @@ function topRowHtml() {
           <button type="button" role="menuitem" class="is-danger" data-kibw-menu="delete">${esc(t('kibc.delete_chat', 'Delete this chat'))}</button>
         </div>
       </div>
+      ${iconBtn('customize', ki('palette', 18), 'kibw.customize', 'Customize Kib')}
       ${iconBtn('settings', ki('gear', 18), 'setb.kib_settings', 'Kib settings', ' aria-pressed="false"').replace('class="kibw-ico"', 'class="kibw-ico kibw-gear"')}
     </div>`;
 }
@@ -133,6 +134,10 @@ function bindWindow(win) {
   on('close', () => hide(win, 'close'));
   on('max', () => win.classList.toggle('is-maximized'));
   const gear = () => (win.classList.contains('is-settings') ? closeKibSettings() : showKibSettings());
+  on('customize', () => {
+    /** @type {any} */ (window).openManagementSection?.('settings/you/look');
+    KibotoEventBus.emit('kib:focus-look');
+  });
   on('settings', gear);
   on('phone-settings', gear);
   win
