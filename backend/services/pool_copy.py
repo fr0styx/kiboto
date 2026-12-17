@@ -580,6 +580,7 @@ def restore(key: str, typed_recovery_key: str, user_id: str = "", password: str 
     first_run.clear()  # the settings coming back have their own people and passwords
     if os.path.exists(config.initial_password_file()):
         os.remove(config.initial_password_file())
+    config.clear_default_password_cache()
     mark_adopted(note.get("install", ""))
     logger.warning(
         "[PoolCopy] The settings of %s (from pool %s) are staged; they apply at the next start",

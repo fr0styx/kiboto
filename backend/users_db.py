@@ -426,11 +426,14 @@ def _forget_first_time_password() -> None:
             except OSError as e:
                 logger.warning("A step after the first sign-in failed: %s", e)
     if not os.path.exists(path):
+        config.clear_default_password_cache()
         return
     try:
         os.remove(path)
     except OSError as e:
         logger.warning(f"Could not remove the first-time password file: {e}")
+    else:
+        config.clear_default_password_cache()
 
 
 def default_home(username: str) -> str:
