@@ -48,6 +48,8 @@ export const ROUTES = {
   ask: () => /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat'), // Kib's own window (AI decision 1)
   // the virtual machines window: the one place the desktop icon, the dock and the phone tile open
   vms: () => KibotoEventBus.emit('app:open', { id: 'vm' }),
+  // a machine's page with "Why it stopped" over it, where the alert that it stopped leads (#/vms/why/<id>)
+  'vms/why': (id = '') => tool(import('./components/vm-manager.js'), (m) => m.openVmWhyStopped(id)),
   // Security, where older alerts about sign-ins, tokens and the guard lead; a page of Settings has its own
   // address, #/settings/<group>/<page> (settings-nav.js), and the Overview is #/settings/overview
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),
@@ -120,6 +122,7 @@ const ARG_RE = {
   monitor: /^(overview|history|processes|storage|connections)$/,
   'apps/app': /./,
   sync: /^(overview|cloud|devices|conflicts)$/,
+  'vms/why': /./,
 };
 
 // a page of Settings (setui-a): #/settings/storage/drives, or a group alone, #/settings/storage

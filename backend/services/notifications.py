@@ -479,6 +479,7 @@ def send_notification(
     text: dict[str, Any] | None = None,
     record: bool = True,
     deliver: bool = True,
+    url: str = "/",
 ) -> dict[str, Any]:
     """
     Dispatch a notification to all configured channels with rate limiting and deduplication.
@@ -488,7 +489,8 @@ def send_notification(
 
     Every alert is also an entry in the event log (SET-13), whatever channels are set up: a
     caller that writes its own entry for the same thing turns `record` off. With `deliver` off,
-    only the entry is written (a job whose own "notify" is off still shows in the log).
+    only the entry is written (a job whose own "notify" is off still shows in the log). `url` is
+    where a tap on a phone's push leads (a page's own address, "/#/vms/why/<id>").
     """
     if isinstance(title, dict):
         d = title
@@ -501,6 +503,7 @@ def send_notification(
         record = bool(d.get("record", True))
         deliver = bool(d.get("deliver", True))
         camera = str(d.get("camera") or "")
+        url = str(d.get("url") or "/")
     else:
         camera = ""
     cfg = load_notification_config()
@@ -577,7 +580,7 @@ def send_notification(
         _queue_for_digest(str(title), str(message), level, event_type, now)
         return {"dispatched": False, "reason": "digest"}
 
-    res = _dispatch_shared(cfg, str(title), str(message), level, push_on, kind=event_type)
+    res = _dispatch_shared(cfg, str(title), str(message), level, push_on, kind=event_type, url=url)
     if res["dispatched"]:
         if dedup_key:
             _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
@@ -636,17 +639,17 @@ def _record_in_log(
 
 
 def _dispatch_shared(
-    cfg: dict[str, Any], title: str, message: str, level: str, push_on: bool, kind: str = ""
+    cfg: dict[str, Any], title: str, message: str, level: str, push_on: bool, kind: str = "", url: str = "/"
 ) -> dict[str, Any]:
     """Phones, Unraid, ntfy, webhooks and Apprise: {dispatched, channels}. `kind` lets each person's
-    own choices (notif_prefs) decide whose phone gets the push."""
+    own choices (notif_prefs) decide whose phone gets the push; `url` is where a tap on it leads."""
     results: dict[str, bool] = {}
 
     if push_on:
         try:
             from backend.services import web_push
 
-            sent = web_push.notify(str(title), str(message), level=level, kind=kind)
+            sent = web_push.notify(str(title), str(message), level=level, url=url, kind=kind)
             results["push"] = any(200 <= s < 300 for s in sent.values())
         except Exception:
             logger.warning("[Notify] Push dispatch failed", exc_info=True)

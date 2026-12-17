@@ -21,6 +21,7 @@ import { vtpmBadgeHtml } from './shared.js';
 import { loadVmDashboard } from '../vm-manager.js';
 import { formatFixed } from '../../format.js';
 import { editExtraHtml, bindEditExtra, editExtraPayload } from './edit-extra.js';
+import { bindCpuLayout, cpuLayoutHtml, cpuLayoutPayload } from './cpu-layout.js';
 import { sectionize } from './edit-sections.js';
 import { openWhyStopped } from './why-stopped.js';
 
@@ -319,6 +320,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           <div id="vm-edit-overcommit-warning" style="display: ${(targetVm.vcpus || 2) > hostThreads ? 'block' : 'none'}; margin-top: 8px; font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: color-mix(in srgb, var(--kb-text-warn) 15%, transparent); color: var(--kb-text-warn); border: 1px solid color-mix(in srgb, var(--kb-text-warn) 30%, transparent);">
             ${ico('⚠️')} ${t('vmd.over_threads', 'More cores than the host has threads: busy moments may slow the VM down.')}
           </div>
+          ${cpuLayoutHtml(targetVm, vmState.telemetry?.cpu_capacity?.host_threads || 0)}
         </div>
 
         <!-- ISO Attach / Detach & Boot Order -->
@@ -568,6 +570,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
     if (cancelBtn) cancelBtn.onclick = close;
 
     bindEditExtra(modal);
+    bindCpuLayout(modal, targetVm); // sockets × cores × threads and the cores it runs on (For experts)
     // Minimize handler
     if (minBtn) {
       minBtn.onclick = (e) => {
@@ -1044,6 +1047,11 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           showToast(t('toast.vm_name_is_required', 'VM Name is required'), 'error');
           return;
         }
+        const cpu = cpuLayoutPayload(modal, targetVm);
+        if (cpu.problem) {
+          showToast(cpu.problem, 'error');
+          return;
+        }
 
         const payload = {
           name: newName,
@@ -1062,6 +1070,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           host_shares: hostShares,
           secondary_disks: secondaryDisks,
           ...editExtraPayload(modal), // network, Secure Boot, disk bus, start order (VM rebuild)
+          ...cpu.fields,
         };
 
         try {

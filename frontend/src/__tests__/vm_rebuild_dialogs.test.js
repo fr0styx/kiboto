@@ -194,6 +194,31 @@ describe('the create wizard (VM rebuild)', () => {
     expect(vmState.reload).toHaveBeenCalled();
   });
 
+  it('says the warning a start of the new machine answers with (vmgap: Windows 11 without its TPM)', async () => {
+    const serve = api.post.getMockImplementation();
+    api.post.mockImplementation(async (url, body) =>
+      url === '/api/vms/vm-new/action'
+        ? {
+            status: 'ok',
+            state: 'running',
+            warnings: [{ text_key: 'srv.vmx_tpm_missing', params: { name: 'Windows 11' }, text: 'No TPM.' }],
+          }
+        : serve(url, body)
+    );
+    openVmCreateWizard();
+    await flush();
+    click('[data-choice="windows"]');
+    click('[data-wiz="next"]');
+    click('[data-wiz="next"]');
+    click('[data-wiz="next"]');
+    click('[data-wiz="create"]');
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('without a TPM'), 'warning'));
+    expect(showToast).toHaveBeenCalledWith(
+      'Windows 11 starts without a TPM: swtpm is not installed. Windows 11 Setup will refuse to install.',
+      'warning'
+    );
+  });
+
   it('makes Home Assistant from its ready-made disk with the Zigbee stick ticked', async () => {
     openVmCreateWizard();
     await flush();

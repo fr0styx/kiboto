@@ -174,7 +174,7 @@ describe('the card and its menus (VM rebuild)', () => {
       'serial',
       'all',
     ]);
-    expect(connectItems(running).find((i) => i.cmd === 'ssh').hint).toBe(sshCommand('10.0.0.5')); // shown = copied
+    expect(connectItems(running).find((i) => i.cmd === 'ssh').hint).toBe(sshCommand(running)); // shown = copied
   });
 
   it('keeps "⋯" short: power, copies and Delete; the rest is on the machine page (VM redesign)', () => {

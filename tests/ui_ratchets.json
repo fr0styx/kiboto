@@ -212,7 +212,7 @@
  "frontend/src/components/management/ai.js": {
   "buttons": 0,
   "globals": 2,
-  "styles": 25,
+  "styles": 24,
   "templates": 10
  },
  "frontend/src/components/management/backup.js": {

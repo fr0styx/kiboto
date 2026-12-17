@@ -355,9 +355,11 @@ def ended_unasked(vm: dict[str, Any], rc: int | None, asked: bool) -> bool:
     if asked or rc is None or rc == 0 or rc == -signal.SIGTERM:
         return False
     name = str(vm.get("name") or vm.get("id") or "")
+    vm_id = str(vm.get("id") or "")
     try:
         from backend.services.notifications import alert_text, send_notification
 
+        # the entry and a phone's tap open that machine's page with "Why it stopped" (#/vms/why/<id>)
         send_notification(
             title=f"{name} stopped by itself",
             message=(
@@ -368,7 +370,8 @@ def ended_unasked(vm: dict[str, Any], rc: int | None, asked: bool) -> bool:
             level="warning",
             event_type="vm",
             dedup_key=f"vm-ended-{vm.get('id')}-{time.strftime('%Y-%m-%d')}",
-            text=alert_text("vm_stopped", name=name),
+            text=alert_text("vm_stopped", name=name, vm_id=vm_id),
+            url=f"/#/vms/why/{vm_id}" if vm_id else "/",
         )
     except (OSError, RuntimeError, ValueError):
         logger.warning("[VM-%s] The alert that it stopped could not be sent", vm.get("id"), exc_info=True)

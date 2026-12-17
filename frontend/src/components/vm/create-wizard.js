@@ -23,6 +23,7 @@ import {
   networkChoiceWords,
   networkUnusableWords,
   refusalText,
+  startWarnings,
 } from './words.js';
 import {
   CHOICE_IDS,
@@ -688,7 +689,8 @@ async function startWhenMade(s, id, jobId, say) {
   }
   say(t('vmx.starting', 'Starting…'));
   try {
-    await api.post(`/api/vms/${encodeURIComponent(id)}/action`, { action: 'start' });
+    const res = await api.post(`/api/vms/${encodeURIComponent(id)}/action`, { action: 'start' });
+    for (const warning of startWarnings(res)) showToast(warning, 'warning'); // as a start from its tile says
   } catch (err) {
     notStarted(refusalText(err));
   }

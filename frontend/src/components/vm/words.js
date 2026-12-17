@@ -236,6 +236,15 @@ export function tpmWarning(vm) {
     : '';
 }
 
+/** What a start went ahead with but says (the server's warnings: Windows 11 without the TPM it asks
+ *  for), each in words, in the server's text_key when it sent one. [] when there is none. */
+export function startWarnings(res) {
+  const list = Array.isArray(res?.warnings) ? res.warnings : [];
+  return list
+    .map((w) => (w && typeof w === 'object' ? keyText(w.text_key, w.params, String(w.text || '')) : String(w || '')))
+    .filter(Boolean);
+}
+
 /** "2 running · 1 stopped · 1 need a look" for the window's header. */
 export function summaryWords(vms) {
   const list = Array.isArray(vms) ? vms : [];

@@ -17,6 +17,9 @@ from typing import Any
 KEYS = (
     "vcpus",
     "ram_gb",
+    "sockets",
+    "cores",
+    "threads",
     "machine",
     "firmware",
     "secure_boot",

@@ -654,6 +654,8 @@ Storage: media pools get their screens. Add a pool now offers "Media pool: drive
 
 Storage: Remove pool for media pools. Kiboto stops using the drives as one pool and erases nothing: each drive keeps its files and can be used on its own. It asks for the pool's name and your password, and waits while a protection run is going, while shared folders or apps use the pool, or while files of it are open.
 
+Virtual Machines shows four things the server already did: a warning when a machine starts without what it asks for (Windows 11 without its TPM), from every way to start it; the alert that a machine stopped by itself opens that machine's page with Why it stopped, on a phone too; a For experts fold under a machine's processors for sockets × cores × threads and the cores it runs on, both from its next start; and Keep its disks when deleting a machine, off by default. The SSH command names the user a cloud image was made with.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

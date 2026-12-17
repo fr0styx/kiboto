@@ -498,7 +498,7 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
     words.textContent = options.tick.label;
     label.append(box, ' ', words);
     const note = document.createElement('p');
-    note.className = 'cfd-tick-note';
+    note.className = options.tick.calm ? 'cfd-tick-note is-calm' : 'cfd-tick-note'; // calm: ticking it keeps something
     note.setAttribute('aria-live', 'polite');
     wrap.append(label, note);
     (card.querySelector('#confirm-toast-type') || msgEl).after(wrap);
