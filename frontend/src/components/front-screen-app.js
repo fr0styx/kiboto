@@ -952,7 +952,10 @@ export function openFrontScreenApp(opts = {}) {
   }
   fitScreen(win);
   load();
-  if (state.latestStats) /** @type {any} */ (window).updateLcdPages?.(state.latestStats);
+  if (state.latestStats) {
+    /** @type {any} */ (window).applyStats?.(state.latestStats, { force: true });
+    /** @type {any} */ (window).updateLcdPages?.(state.latestStats);
+  }
   return win;
 }
 

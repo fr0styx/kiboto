@@ -1545,3 +1545,19 @@
   }
 }
 
+/* Moved from 24-tablet-bottom-sheet.css so 601-768px compact viewports also style #notif-center-panel */
+body.mobile-mode:not(.phone-shell) #notif-center-panel {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: 64px !important;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 64px) !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  width: 94vw !important;
+  max-width: 420px !important;
+  height: auto !important;
+  max-height: calc(100dvh - 120px) !important;
+  border-radius: 14px !important;
+  resize: none !important;
+}

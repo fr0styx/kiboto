@@ -341,6 +341,10 @@ export function startSSE() {
   };
 
   _sse.onerror = () => {
+    if (_sseFallbackTimer) {
+      clearTimeout(_sseFallbackTimer);
+      _sseFallbackTimer = null;
+    }
     _sseRetryCount++;
     if (_sse) {
       _sse.close();
@@ -530,7 +534,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initJobsCentre();
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  initRouter(textsReady);
   initPhoneShell();
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
@@ -564,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
     globals: ['openContainersManager', 'openContainersWindow'],
     openGlobal: 'openContainersManager',
   });
+  initRouter(textsReady);
   if (!phoneBoot) {
     initDesktopContextMenu();
     import('./components/kib-buddy.js').then((m) => m.initKibBuddy()).catch(() => {}); // Kib's face in a desktop corner
@@ -652,7 +656,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 60000);
 
   KibotoEventBus.on('auth:login', () => {
-    loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)
+    const langReady = loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)
     ensureDashboardClicks();
     ensureWidgets();
     if (!isPhone()) {
@@ -664,6 +668,10 @@ document.addEventListener('DOMContentLoaded', () => {
     checkSecurityBadge();
     DockManager.render();
     restoreOpenWindowsState();
-    if (window.location.hash) openRoute(window.location.hash);
+    if (window.location.hash) {
+      Promise.resolve(langReady).finally(() => {
+        if (window.location.hash) openRoute(window.location.hash);
+      });
+    }
   });
 });

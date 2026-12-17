@@ -167,7 +167,7 @@ export function loadWallpapers(opts = {}) {
         const pane = await import('./wallpaper-pane.js');
         pane.showWallpaperList(_currentFiles, data.active, data.version, data);
       }
-      applyWallpaperChoice(data);
+      applyWallpaperChoice(data, opts);
     } catch (err) {
       console.warn('Could not load wallpapers', err);
     }

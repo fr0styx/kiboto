@@ -18,7 +18,7 @@ import { t } from '../i18n.js';
 import { ROUTES } from '../router.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { watchDom } from '../dom-watch.js';
-import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, isPhone, isTablet } from '../device.js';
+import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, TABLET_SHELL_QUERY, isPhone, shellKind } from '../device.js';
 import { api } from '../api.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn: it was part of
 // every first page load, on a desktop too (SET-12)
@@ -697,12 +697,15 @@ export function initPhoneShell() {
   const cq = window.matchMedia ? window.matchMedia(COMPACT_QUERY) : null;
   // a phone turned sideways keeps the shell, so turning it back finds the same page (OS10-UI-4)
   const sq = window.matchMedia ? window.matchMedia(SHORT_TOUCH_QUERY) : null;
+  const tq = window.matchMedia ? window.matchMedia(TABLET_SHELL_QUERY) : null;
   const apply = () => {
     const signedIn = !document.documentElement.classList.contains('auth-required');
     const phoneViewport = isPhone();
-    const shellKind = phoneViewport ? 'phone' : isTablet() ? 'tablet' : 'desktop';
-    if (document.documentElement.dataset.shell !== shellKind) document.documentElement.dataset.shell = shellKind;
-    document.documentElement.classList.toggle('phone-preboot', phoneViewport);
+    const kind = shellKind();
+    if (document.documentElement.dataset.shell !== kind) document.documentElement.dataset.shell = kind;
+    if (document.documentElement.classList.contains('phone-preboot') !== phoneViewport) {
+      document.documentElement.classList.toggle('phone-preboot', phoneViewport);
+    }
     const phone = phoneViewport && signedIn;
     enablePhoneShell(phone);
     setCompactBack(Boolean(cq && cq.matches) && !phone && signedIn);
@@ -713,8 +716,15 @@ export function initPhoneShell() {
   mq?.addEventListener?.('change', apply);
   cq?.addEventListener?.('change', apply);
   sq?.addEventListener?.('change', apply);
-  // signing in or out switches the shell at once (the desktop never shows in between)
-  new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  tq?.addEventListener?.('change', apply);
+  // signing in or out switches the shell at once (react only to auth-required, not phone-preboot/phone-checked)
+  let lastAuthRequired = document.documentElement.classList.contains('auth-required');
+  new MutationObserver(() => {
+    const authRequired = document.documentElement.classList.contains('auth-required');
+    if (authRequired === lastAuthRequired) return;
+    lastAuthRequired = authRequired;
+    apply();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   KibotoEventBus.on('stats:updated', (stats) => {
     if (!document.body.classList.contains('phone-shell')) return;
     updateStatus(stats);

@@ -24,10 +24,11 @@ export async function initSsoLogin(win = window) {
     const q = params.toString();
     win.history.replaceState(null, '', win.location.pathname + (q ? `?${q}` : ''));
   }
-  if (!btn) return;
+  if (!btn) return true;
   try {
     const res = await fetch('/api/auth/oidc/config', { credentials: 'same-origin' });
-    const cfg = res.ok ? await res.json() : { enabled: false };
+    if (!res.ok) return false;
+    const cfg = await res.json();
     if (cfg.enabled) {
       btn.textContent = t('login.sso_btn', 'Sign in with {label}', { label: cfg.label || 'SSO' });
       btn.hidden = false;
@@ -35,8 +36,10 @@ export async function initSsoLogin(win = window) {
         win.location.href = '/api/auth/oidc/login';
       };
     }
+    return true;
   } catch (e) {
     console.warn('SSO config unavailable', e);
+    return false;
   }
 }
 

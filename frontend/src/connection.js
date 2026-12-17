@@ -12,7 +12,8 @@ export const PROBE_TIMEOUT_MS = 4000;
 
 let _probeTimer = null;
 let _probeStep = 0;
-let _probeInFlight = false;
+let _probeCtrl = null;
+let _probeSeq = 0;
 let _offline = false;
 
 function banner() {
@@ -40,6 +41,15 @@ function clearProbeTimer() {
   }
 }
 
+function abortInFlightProbe() {
+  _probeSeq += 1;
+  if (_probeCtrl) {
+    const ctrl = _probeCtrl;
+    _probeCtrl = null;
+    ctrl.abort();
+  }
+}
+
 function scheduleProbe() {
   clearProbeTimer();
   if (!_offline) return;
@@ -51,11 +61,14 @@ function scheduleProbe() {
   }, delay);
 }
 
-async function probeHealthNow() {
-  if (!_offline || _probeInFlight) return;
+async function probeHealthNow({ restart = false } = {}) {
+  if (!_offline) return;
   if (typeof document !== 'undefined' && document.hidden) return;
-  _probeInFlight = true;
+  if (_probeCtrl && !restart) return;
+  if (restart) abortInFlightProbe();
+  const seq = ++_probeSeq;
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  _probeCtrl = ctrl;
   const timeout = ctrl ? setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS) : null;
   let reached = false;
   try {
@@ -63,20 +76,26 @@ async function probeHealthNow() {
       cache: 'no-store',
       ...(ctrl ? { signal: ctrl.signal } : {}),
     });
-    if (res && (res.status === 200 || res.status === 503)) {
+    if (seq === _probeSeq && res && (res.status === 200 || res.status === 503)) {
       reached = true;
       reportOnline();
     }
   } catch (e) {
-    /* still offline or timed out */
+    /* still offline, aborted, or timed out */
   } finally {
     if (timeout) clearTimeout(timeout);
-    _probeInFlight = false;
+    if (seq === _probeSeq && _probeCtrl === ctrl) _probeCtrl = null;
   }
-  if (!reached && _offline) {
+  if (seq === _probeSeq && !reached && _offline) {
     _probeStep = Math.min(_probeStep + 1, PROBE_BACKOFF_MS.length - 1);
     scheduleProbe();
   }
+}
+
+function restartProbeNow() {
+  _probeStep = 0;
+  clearProbeTimer();
+  probeHealthNow({ restart: true });
 }
 
 export function reportOffline() {
@@ -91,17 +110,13 @@ export function reportOffline() {
     btn.type = 'button';
     btn.className = 'btn-pill-toggle is-small kb-offline-retry';
     btn.textContent = t('net.retry_now', 'Retry now');
-    btn.addEventListener('click', () => {
-      _probeStep = 0;
-      clearProbeTimer();
-      probeHealthNow();
-    });
+    btn.addEventListener('click', restartProbeNow);
     el.appendChild(msg);
     el.appendChild(document.createTextNode(' '));
     el.appendChild(btn);
     el.hidden = false;
   }
-  if (!_probeTimer && !_probeInFlight) {
+  if (!_probeTimer && !_probeCtrl) {
     scheduleProbe();
   }
 }
@@ -111,6 +126,7 @@ export function reportOnline() {
   _offline = false;
   _probeStep = 0;
   clearProbeTimer();
+  abortInFlightProbe();
   const el = document.getElementById(BANNER_ID);
   if (el) el.hidden = true;
   try {
@@ -125,9 +141,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('offline', reportOffline);
   window.addEventListener('online', () => {
     if (_offline) {
-      _probeStep = 0;
-      clearProbeTimer();
-      probeHealthNow();
+      restartProbeNow();
     } else {
       window.fetch('/api/health', { cache: 'no-store' }).then(reportOnline, () => {});
     }
@@ -138,10 +152,9 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearProbeTimer();
+      abortInFlightProbe();
     } else if (_offline) {
-      _probeStep = 0;
-      clearProbeTimer();
-      probeHealthNow();
+      restartProbeNow();
     }
   });
 }

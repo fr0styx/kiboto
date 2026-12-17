@@ -8,13 +8,15 @@ describe('Batch 2.3a (r558): media-gated mobile CSS, dialog focus restore, skip-
     const globalCss = fs.readFileSync('frontend/src/style.css', 'utf8');
     const lazyCss = fs.readFileSync('frontend/src/styles/responsive-lazy.css', 'utf8');
     const tabletCss = fs.readFileSync('frontend/src/styles/tablet-lazy.css', 'utf8');
+    const stackedCss = fs.readFileSync('frontend/src/styles/stacked-mode-lazy.css', 'utf8');
     for (const sheet of ['23-mobile-stacked.css', 'mobile-bottom-sheet.css', '61-touch.css']) {
       expect(globalCss).not.toContain(sheet);
       expect(lazyCss).toContain(sheet);
     }
     expect(globalCss).not.toContain('24-tablet-bottom-sheet.css');
     expect(lazyCss).not.toContain('24-tablet-bottom-sheet.css');
-    expect(tabletCss).toContain('24-tablet-bottom-sheet.css');
+    expect(stackedCss).toContain('24-tablet-bottom-sheet.css');
+    expect(tabletCss).toContain('@media (min-width: 769px) and (max-width: 1024px)');
     expect(RESPONSIVE_QUERY).toContain('1024px');
 
     let changeCb = null;

@@ -54,13 +54,22 @@ export function isTouch() {
 
 export const RESPONSIVE_QUERY = '(max-width: 1024px), (pointer: coarse)';
 export const TABLET_QUERY = `(min-width: ${COMPACT_MAX + 1}px) and (max-width: ${TABLET_MAX}px)`;
+export const TABLET_SHELL_QUERY = `(max-width: ${TABLET_MAX}px)`;
 let _responsiveCssPromise = null;
 let _tabletCssPromise = null;
+let _stackedModeCssPromise = null;
 let _responsiveWatchInstalled = false;
 
 /** A tablet viewport (769-1024 px) that is not a phone turned sideways. */
 export function isTablet() {
   return matches(TABLET_QUERY) && !isShortTouch();
+}
+
+/** Unified shell classification matching index.html pre-boot: phone, tablet (601-1024px), or desktop. */
+export function shellKind() {
+  if (isPhone()) return 'phone';
+  if (matches(TABLET_SHELL_QUERY)) return 'tablet';
+  return 'desktop';
 }
 
 /** Load mobile/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active.
@@ -88,6 +97,19 @@ export function ensureTabletStyles() {
     }
   );
   return _tabletCssPromise;
+}
+
+/** Load body.mobile-mode stacked overrides for >768px viewports & landscape phones. */
+export function ensureStackedModeStyles() {
+  if (_stackedModeCssPromise) return _stackedModeCssPromise;
+  _stackedModeCssPromise = import('./styles/stacked-mode-lazy.css').then(
+    () => true,
+    () => {
+      _stackedModeCssPromise = null;
+      return false;
+    }
+  );
+  return _stackedModeCssPromise;
 }
 
 /** Watch viewport & pointer changes so desktop loads zero mobile CSS and phones load zero tablet CSS. */

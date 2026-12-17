@@ -66,6 +66,7 @@ const PRUNE_EVERY_MS = 30 * 1000;
 const PRUNE_EVERY_PUTS = 20;
 let _lastPruneAt = Date.now();
 let _putsSincePrune = 0;
+let _pruneInFlight = null;
 
 function isImmutableStaticAsset(pathname) {
   return (
@@ -86,18 +87,22 @@ async function dropOldAssets(cache, keep = ASSETS_KEPT) {
   await Promise.all(assets.slice(0, Math.max(0, assets.length - keep)).map((r) => cache.delete(r)));
 }
 
-/** Debounced cache pruning: at most once per 30 s or every 20 asset puts (plus once on activate). */
+/** Debounced cache pruning: at most once per 30 s or every 20 asset puts (plus once on activate), never concurrent. */
 async function maybeDropOldAssets(cache, now = Date.now()) {
   _putsSincePrune += 1;
+  if (_pruneInFlight) return false;
   if (_putsSincePrune < PRUNE_EVERY_PUTS && now - _lastPruneAt < PRUNE_EVERY_MS) return false;
   _putsSincePrune = 0;
   _lastPruneAt = now;
-  await dropOldAssets(cache);
+  _pruneInFlight = dropOldAssets(cache).finally(() => {
+    _pruneInFlight = null;
+  });
+  await _pruneInFlight;
   return true;
 }
 
 /** The cached copy at once when there is one; the network's copy replaces it for next time. */
-async function fromShellCache(req, pathname) {
+async function fromShellCache(event, req, pathname) {
   const cache = await caches.open(SHELL_CACHE);
   const hit = await cache.match(req);
   if (hit && !revalidates(pathname)) return hit;
@@ -109,30 +114,50 @@ async function fromShellCache(req, pathname) {
     return res;
   });
   if (hit) {
-    fresh.catch(() => {}); // offline: the cached copy stands
+    const bg = fresh.catch(() => {}); // offline: the cached copy stands
+    if (event && event.waitUntil) event.waitUntil(bg);
     return hit;
   }
   return fresh;
 }
 
-/** Navigation with Navigation Preload and a 6 s timeout before falling back to the offline page. */
+/** Navigation with Navigation Preload raced against a 6 s timeout before falling back to the offline page. */
 async function navigateWithTimeout(event, req, timeoutMs = NAV_TIMEOUT_MS) {
-  try {
-    const preloaded = event.preloadResponse ? await event.preloadResponse : null;
-    if (preloaded) return preloaded;
-  } catch (e) {
-    /* preload unavailable: fall through to fetch */
-  }
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  let onReqAbort = null;
+  if (ctrl && req && req.signal) {
+    if (req.signal.aborted) ctrl.abort();
+    else {
+      onReqAbort = () => ctrl.abort();
+      req.signal.addEventListener('abort', onReqAbort, { once: true });
+    }
+  }
+  let timer = null;
+  const timedOut = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      if (ctrl) ctrl.abort();
+      reject(new Error('navigation timeout'));
+    }, timeoutMs);
+  });
   try {
-    return await fetch(req, ctrl ? { signal: ctrl.signal } : undefined);
+    if (event && event.preloadResponse) {
+      try {
+        const preloaded = await Promise.race([event.preloadResponse, timedOut]);
+        if (preloaded) return preloaded;
+      } catch (e) {
+        if (ctrl && ctrl.signal.aborted) throw e;
+        /* preload unavailable: fall through to fetch */
+      }
+    }
+    if (ctrl && ctrl.signal.aborted) throw new Error('navigation aborted');
+    return await Promise.race([fetch(req, ctrl ? { signal: ctrl.signal } : undefined), timedOut]);
   } catch (e) {
     return new Response(offlinePage(req.headers.get('accept-language') || self.navigator?.language), {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   } finally {
     if (timer) clearTimeout(timer);
+    if (onReqAbort && req && req.signal) req.signal.removeEventListener('abort', onReqAbort);
   }
 }
 
@@ -168,7 +193,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.method === 'GET' && isImmutableStaticAsset(url.pathname)) {
-    event.respondWith(fromShellCache(req, url.pathname));
+    event.respondWith(fromShellCache(event, req, url.pathname));
     return;
   }
   if (req.mode === 'navigate') {

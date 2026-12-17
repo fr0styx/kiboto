@@ -20,6 +20,7 @@ const LAZY = [
   'containers-lazy.css',
   'responsive-lazy.css',
   'tablet-lazy.css',
+  'stacked-mode-lazy.css',
 ];
 
 export function readStyleCss() {

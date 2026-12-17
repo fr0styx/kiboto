@@ -35,6 +35,9 @@ function ensureSsoLogin() {
   _ssoLoaded = true;
   import('./sso.js')
     .then((m) => m.initSsoLogin())
+    .then((ok) => {
+      if (ok === false) _ssoLoaded = false;
+    })
     .catch(() => {
       _ssoLoaded = false;
     }); // M6
