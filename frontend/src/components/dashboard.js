@@ -842,9 +842,10 @@ export function applyStats(raw, { force = false } = {}) {
       if (typeof window.__updateManagementTelemetry === 'function') window.__updateManagementTelemetry(s); // set when Mission Control loads (FE-02)
       KibotoEventBus.emit('stats_tick', s);
       const drawerOpen = document.body.classList.contains('drawer-is-open');
+      const hwdOpen = document.body.classList.contains('hwd-is-open');
       const hwPaneEl = document.getElementById('mgmt-sec-hardware');
       const hwPaneOpen = Boolean(hwPaneEl && hwPaneEl.style.display !== 'none' && !hwPaneEl.hidden);
-      if (consoleVisible || drawerOpen || hwPaneOpen) {
+      if (consoleVisible || drawerOpen || hwdOpen || hwPaneOpen) {
         updateRowTelemetryBadges(s);
         updateFanCurveWorkstation(s);
       }
