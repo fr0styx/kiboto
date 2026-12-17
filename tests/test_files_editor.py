@@ -418,6 +418,17 @@ async def test_editor_check_dos_recursion_format_caps_and_hardening(sandbox: Pat
     res_dt = await editor.fs_editor_check(editor.EditorCheckRequest(content=deep_toml, language="toml"))
     assert res_dt.valid is False
 
+    # Deterministic MAX_PARSE_DEPTH (256) rejections independent of sys.getrecursionlimit()
+    res_j260 = await editor.fs_editor_check(editor.EditorCheckRequest(content="[" * 260 + "]" * 260, language="json"))
+    assert res_j260.valid is False
+    assert "depth" in (res_j260.error or "").lower()
+
+    res_t260 = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="a = " + "[" * 260 + "]" * 260, language="toml")
+    )
+    assert res_t260.valid is False
+    assert "depth" in (res_t260.error or "").lower()
+
     # Simulate RecursionError inside XML parser as well
     with monkeypatch.context() as mp:
         mp.setattr(editor.ET, "fromstring", lambda _s: (_ for _ in ()).throw(RecursionError("deep xml")))

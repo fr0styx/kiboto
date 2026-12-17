@@ -53,6 +53,7 @@ WRITE = Depends(require_scope(*WRITE_SCOPES))
 MAX_EDITOR_BYTES = 2 * 1024 * 1024  # 2 MiB ceiling for browser text editing
 MAX_YAML_ALIASES = 100
 MAX_FORMAT_DEPTH = 128
+MAX_PARSE_DEPTH = 256
 
 EncodingName = Literal["utf-8", "utf-8-sig", "cp1252", "iso-8859-1", "utf-16-le", "utf-16-be"]
 SUPPORTED_ENCODINGS: tuple[EncodingName, ...] = (
@@ -184,19 +185,30 @@ class _YamlAliasLimitError(yaml.YAMLError):
     """Raised when a YAML payload exceeds the safe alias expansion ceiling."""
 
 
+class _YamlDepthLimitError(yaml.YAMLError):
+    """Raised when a YAML payload exceeds the safe nesting depth ceiling."""
+
+
 class _BoundedSafeLoader(yaml.SafeLoader):
-    """SafeLoader that caps alias expansions against billion-laughs DoS."""
+    """SafeLoader that caps alias expansions and nesting depth against DoS."""
 
     def __init__(self, stream: str) -> None:
         super().__init__(stream)
         self._alias_count = 0
+        self._depth = 0
 
     def compose_node(self, parent: Any, index: Any) -> Any:
         if self.check_event(yaml.AliasEvent):
             self._alias_count += 1
             if self._alias_count > MAX_YAML_ALIASES:
                 raise _YamlAliasLimitError(f"Too many YAML aliases (limit {MAX_YAML_ALIASES}).")
-        return super().compose_node(parent, index)
+        self._depth += 1
+        if self._depth > MAX_PARSE_DEPTH:
+            raise _YamlDepthLimitError("Nesting depth exceeds safe limit.")
+        try:
+            return super().compose_node(parent, index)
+        finally:
+            self._depth -= 1
 
 
 def detect_language(name: str) -> str:
@@ -521,6 +533,8 @@ def _check_json(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorC
         parsed = json.loads(content)
     except json.JSONDecodeError as exc:
         return EditorCheckResponse(valid=False, error=exc.msg, line=exc.lineno, col=exc.colno)
+    if _json_depth_exceeds(parsed, limit=MAX_PARSE_DEPTH):
+        return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
     formatted: str | None = None
     if do_format:
         if _json_depth_exceeds(parsed):
@@ -536,6 +550,8 @@ def _check_yaml(content: str) -> EditorCheckResponse:
         list(yaml.load_all(content, Loader=_BoundedSafeLoader))
     except _YamlAliasLimitError:
         return EditorCheckResponse(valid=False, error=f"Too many YAML aliases (limit {MAX_YAML_ALIASES}).")
+    except _YamlDepthLimitError:
+        return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
     except yaml.YAMLError as exc:
         line: int | None = None
         col: int | None = None
@@ -551,12 +567,14 @@ def _check_yaml(content: str) -> EditorCheckResponse:
 
 def _check_toml(content: str) -> EditorCheckResponse:
     try:
-        tomllib.loads(content)
+        parsed = tomllib.loads(content)
     except tomllib.TOMLDecodeError as exc:
         match = _TOML_POS_RE.search(str(exc))
         line = int(match.group(1)) if match else None
         col = int(match.group(2)) if match else None
         return EditorCheckResponse(valid=False, error="Invalid TOML syntax.", line=line, col=col)
+    if _json_depth_exceeds(parsed, limit=MAX_PARSE_DEPTH):
+        return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
     return EditorCheckResponse(valid=True)
 
 
