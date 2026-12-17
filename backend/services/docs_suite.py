@@ -2,12 +2,13 @@
 
 Supports three native zero-RAM document formats stored directly in user shares:
   - Document (.kdoc.md, .md, .markdown, .txt): structured Markdown rich document
-  - Spreadsheet (.ksheet.json, .csv, .tsv): grid + safe client-side formulas
-  - Presentation (.kdeck.md): slide deck separated by standalone --- lines
+  - Spreadsheet (.ksheet.json, .csv, .tsv): multi-sheet v2 workbook or flat grid + safe client-side formulas
+  - Presentation (.kdeck.md): slide deck separated by standalone --- lines with optional theme directive
 
 Storage & spindown invariants:
   - Per-user recent list lives on the system disk (DATA_DIR / "docs_recent.json") written via
-    atomic_write_json, so Docs Home and /status NEVER stat pool/share paths or wake sleeping HDDs.
+    atomic_write_json, so Docs Home, /status, /templates, and DELETE /recent NEVER stat pool/share
+    paths or wake sleeping HDDs.
   - All share file I/O enforces resolve_within, per-user path access, symlink refusal (O_NOFOLLOW),
     remote_guard reachability, optimistic ETag (mtime_ns:size) concurrency, and Kiboto OS
     ownership preservation (owned.like_folder / owned.like_before).
@@ -28,7 +29,7 @@ import secrets
 import stat
 import threading
 import time
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from fastapi import HTTPException
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -50,11 +51,16 @@ from backend.services.path_access import (
 )
 
 DocKind = Literal["doc", "sheet", "deck"]
+DeckTheme = Literal["default", "lagoon", "midnight", "paper", "slate"]
+CellNumFormat = Literal["auto", "currency", "percent", "fixed2"]
+CellAlign = Literal["left", "center", "right"]
 
 MAX_DOC_BYTES = 2 * 1024 * 1024  # 2 MiB ceiling for native office files
 MAX_RECENT_PER_USER = 30
 MAX_SHEET_ROWS = 5000
 MAX_SHEET_COLS = 100
+MAX_SHEETS_PER_BOOK = 20
+MAX_TOTAL_SHEET_CELLS = 100_000
 DEFAULT_SHEET_ROWS = 12
 DEFAULT_SHEET_COLS = 6
 
@@ -71,7 +77,92 @@ DEFAULT_EXT: dict[DocKind, str] = {
     "deck": ".kdeck.md",
 }
 
+DECK_THEMES: tuple[DeckTheme, ...] = ("default", "lagoon", "midnight", "paper", "slate")
+ALLOWED_CELL_NUM_FORMATS: tuple[CellNumFormat, ...] = ("auto", "currency", "percent", "fixed2")
+ALLOWED_CELL_ALIGNS: tuple[CellAlign, ...] = ("left", "center", "right")
+
+_CELL_KEY_RE = re.compile(r"^(\d+):(\d+)$")
+_DECK_THEME_RE = re.compile(r"^\s*<!--\s*kdeck:theme=([a-z0-9_-]+)\s*-->\s*(?:\n|$)", re.IGNORECASE)
+
 HEAVY_OFFICE_EXTS = [".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"]
+
+
+class TemplateMeta(TypedDict):
+    id: str
+    kind: DocKind
+    title: str
+    description: str
+
+
+# Static allowlisted template registry (zero disk I/O).
+TEMPLATES: dict[DocKind, tuple[TemplateMeta, ...]] = {
+    "doc": (
+        {
+            "id": "blank",
+            "kind": "doc",
+            "title": "Blank document",
+            "description": "Empty page ready for writing.",
+        },
+        {
+            "id": "meeting_notes",
+            "kind": "doc",
+            "title": "Meeting notes",
+            "description": "Date, attendees, agenda, decisions, and action checklist.",
+        },
+        {
+            "id": "project_brief",
+            "kind": "doc",
+            "title": "Project brief",
+            "description": "Overview, goals, milestone table, and key risks callout.",
+        },
+        {
+            "id": "memo",
+            "kind": "doc",
+            "title": "Memo",
+            "description": "Concise header block, summary, details, and next steps.",
+        },
+    ),
+    "sheet": (
+        {
+            "id": "blank",
+            "kind": "sheet",
+            "title": "Blank spreadsheet",
+            "description": "Clean 12x6 formula-ready grid.",
+        },
+        {
+            "id": "household_budget",
+            "kind": "sheet",
+            "title": "Household budget",
+            "description": "Planned vs actual monthly budget with summary tab and formulas.",
+        },
+        {
+            "id": "expense_invoice",
+            "kind": "sheet",
+            "title": "Expense & invoice",
+            "description": "Itemized expenses with subtotal, tax rate, and grand total.",
+        },
+    ),
+    "deck": (
+        {
+            "id": "blank",
+            "kind": "deck",
+            "title": "Blank presentation",
+            "description": "Single clean title slide.",
+        },
+        {
+            "id": "project_update",
+            "kind": "deck",
+            "title": "Project update",
+            "description": "Status highlights, two-column progress, metrics, and next steps.",
+        },
+        {
+            "id": "pitch_deck",
+            "kind": "deck",
+            "title": "Pitch deck",
+            "description": "Lagoon-themed problem, solution, traction, and roadmap slides.",
+        },
+    ),
+}
 
 # Overridable in tests so recent-doc persistence stays isolated from system DATA_DIR.
 RECENT_FILE: str | None = None
@@ -107,6 +198,51 @@ def is_supported_name(name: str) -> bool:
     return any(low.endswith(ext) for ext in ALL_SUPPORTED_EXTS)
 
 
+def list_templates(kind: DocKind | None = None) -> list[TemplateMeta]:
+    """Returns static starter template metadata with zero disk I/O."""
+    if kind is not None:
+        return [TemplateMeta(**item) for item in TEMPLATES.get(kind, ())]
+    out: list[TemplateMeta] = []
+    for k in ("doc", "sheet", "deck"):
+        out.extend(TemplateMeta(**item) for item in TEMPLATES[k])
+    return out
+
+
+def validate_template_id(kind: DocKind, template_id: str | None) -> str | None:
+    """Validates an optional template_id against the allowlisted registry for `kind`."""
+    if template_id is None:
+        return None
+    cleaned = str(template_id).strip().lower()
+    if not cleaned:
+        return None
+    allowed = {item["id"] for item in TEMPLATES.get(kind, ())}
+    if cleaned not in allowed:
+        raise HTTPException(status_code=400, detail="Unknown template for this document type.")
+    return cleaned
+
+
+def _format_hint_from_name(name: str) -> str:
+    low = os.path.basename(name or "").lower()
+    if low.endswith(".csv"):
+        return "csv"
+    if low.endswith(".tsv"):
+        return "tsv"
+    if low.endswith(".txt"):
+        return "txt"
+    if low.endswith(".md") and not low.endswith((".kdoc.md", ".kdeck.md")):
+        return "md"
+    return ""
+
+
+def _sheet_subformat(name: str) -> Literal["ksheet", "csv", "tsv"]:
+    low = os.path.basename(name or "").lower()
+    if low.endswith(".csv"):
+        return "csv"
+    if low.endswith(".tsv"):
+        return "tsv"
+    return "ksheet"
+
+
 def ensure_extension(name: str, kind: DocKind, format_hint: str = "") -> str:
     """Sanitizes a new document filename and ensures it carries a matching extension."""
     cleaned = str(name or "").strip()
@@ -116,16 +252,28 @@ def ensure_extension(name: str, kind: DocKind, format_hint: str = "") -> str:
         raise HTTPException(status_code=400, detail="Document name cannot start with a dot.")
     low = cleaned.lower()
     if kind == "deck":
-        return cleaned if low.endswith(".kdeck.md") else f"{cleaned}.kdeck.md"
-    if kind == "sheet":
+        if low.endswith(SHEET_EXTS) or (low.endswith(DOC_EXTS) and not low.endswith(DECK_EXTS)):
+            raise HTTPException(status_code=400, detail="File extension does not match document type.")
+        result = cleaned if low.endswith(".kdeck.md") else f"{cleaned}.kdeck.md"
+    elif kind == "sheet":
+        if low.endswith(DECK_EXTS) or low.endswith(DOC_EXTS):
+            raise HTTPException(status_code=400, detail="File extension does not match document type.")
         if low.endswith(SHEET_EXTS):
-            return cleaned
-        ext = ".csv" if format_hint == "csv" else (".tsv" if format_hint == "tsv" else ".ksheet.json")
-        return f"{cleaned}{ext}"
-    if low.endswith(DOC_EXTS):
-        return cleaned
-    ext = ".md" if format_hint == "md" else (".txt" if format_hint == "txt" else ".kdoc.md")
-    return f"{cleaned}{ext}"
+            result = cleaned
+        else:
+            ext = ".csv" if format_hint == "csv" else (".tsv" if format_hint == "tsv" else ".ksheet.json")
+            result = f"{cleaned}{ext}"
+    else:
+        if low.endswith(DECK_EXTS) or low.endswith(SHEET_EXTS):
+            raise HTTPException(status_code=400, detail="File extension does not match document type.")
+        if low.endswith(DOC_EXTS):
+            result = cleaned
+        else:
+            ext = ".md" if format_hint == "md" else (".txt" if format_hint == "txt" else ".kdoc.md")
+            result = f"{cleaned}{ext}"
+    if detect_kind(result) != kind:
+        raise HTTPException(status_code=400, detail="File extension does not match document type.")
+    return result
 
 
 def _title_from_name(name: str) -> str:
@@ -137,53 +285,267 @@ def _title_from_name(name: str) -> str:
     return base.replace("-", " ").replace("_", " ").strip() or "Untitled"
 
 
-def starter_content(kind: DocKind, name: str, *, blank: bool = False) -> str:
-    """Generates clean initial content for a newly created document, spreadsheet, or presentation."""
-    title = _title_from_name(name)
+def _doc_template_content(title: str, name: str, *, template_id: str | None, blank: bool) -> str:
     low = name.lower()
-    if kind == "sheet":
-        if blank:
-            rows = [["" for _ in range(DEFAULT_SHEET_COLS)] for _ in range(DEFAULT_SHEET_ROWS)]
-        else:
-            rows = [
-                ["Item", "Quantity", "Unit Price", "Total", "", ""],
-                ["Sample item", "2", "15", "=B2*C2", "", ""],
-                ["", "", "Grand Total", "=SUM(D2:D2)", "", ""],
-            ]
-        return serialize_sheet(rows, name)
-    if kind == "deck":
-        if blank:
-            return f"# {title}\n"
+    if template_id == "blank" or (template_id is None and blank) or low.endswith(".txt"):
+        return f"{title}\n" if low.endswith(".txt") else f"# {title}\n\n"
+    if template_id == "meeting_notes":
         return (
             f"# {title}\n\n"
-            "Subtitle or presenter notes\n\n"
+            "**Date:** YYYY-MM-DD  \n"
+            "**Attendees:** Name 1, Name 2\n\n"
+            "## Agenda\n\n"
+            "1. Review progress since last check-in\n"
+            "2. Discuss open decisions\n"
+            "3. Confirm next milestones\n\n"
+            "## Key Decisions\n\n"
+            "- Capture agreed outcomes here.\n\n"
+            "## Action Items\n\n"
+            "- [ ] Follow up on open questions\n"
+            "- [ ] Share summary notes with the team\n"
+            "- [x] Schedule kickoff meeting\n"
+        )
+    if template_id == "project_brief":
+        return (
+            f"# {title}\n\n"
+            "## Overview\n\n"
+            "Summarize the goal, scope, and expected outcome in two or three sentences.\n\n"
+            "## Milestones\n\n"
+            "| Phase | Owner | Target | Status |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Discovery | Team | Week 1 | In progress |\n"
+            "| Build | Engineering | Week 3 | Planned |\n"
+            "| Launch | Operations | Week 4 | Planned |\n\n"
+            "> [!IMPORTANT]\n"
+            "> Document key dependencies, constraints, and rollout risks here.\n\n"
+            "## Launch Checklist\n\n"
+            "- [ ] Finalize design review\n"
+            "- [ ] Complete verification tests\n"
+        )
+    if template_id == "memo":
+        return (
+            f"# {title}\n\n"
+            "**To:** Team  \n"
+            "**From:** Author  \n"
+            "**Subject:** Summary update\n\n"
             "---\n\n"
-            "## Key Highlights\n\n"
-            "- First point\n"
-            "- Second point\n"
-            "- Third point\n\n"
+            "## Executive Summary\n\n"
+            "State the recommendation or key update clearly upfront.\n\n"
+            "## Background\n\n"
+            "Provide concise context and supporting data.\n\n"
+            "## Next Steps\n\n"
+            "- [ ] Confirm feedback by Friday\n"
+            "- [ ] Proceed with implementation\n"
+        )
+    return f"# {title}\n\nWrite your notes, lists, tables, or callouts here.\n"
+
+
+def _sheet_template_content(name: str, *, template_id: str | None, blank: bool) -> str:
+    low = name.lower()
+    if template_id == "blank" or (template_id is None and blank):
+        rows = [["" for _ in range(DEFAULT_SHEET_COLS)] for _ in range(DEFAULT_SHEET_ROWS)]
+        return serialize_sheet(rows, name)
+    if template_id == "household_budget":
+        monthly_rows = [
+            ["Category", "Planned", "Actual", "Difference"],
+            ["Housing", "1800", "1800", "=B2-C2"],
+            ["Groceries", "650", "590", "=B3-C3"],
+            ["Utilities", "240", "215", "=B4-C4"],
+            ["Transport", "200", "180", "=B5-C5"],
+            ["Savings", "500", "500", "=B6-C6"],
+            ["Total", "=SUM(B2:B6)", "=SUM(C2:C6)", "=SUM(D2:D6)"],
+        ]
+        if low.endswith(".ksheet.json"):
+            summary_rows = [
+                ["Metric", "Value"],
+                ["Total Planned", "=Monthly!B7"],
+                ["Total Actual", "=Monthly!C7"],
+                ["Remaining", "=Monthly!D7"],
+                ["Savings Rate", "=Monthly!C6/Monthly!C7"],
+            ]
+            sheets = [
+                {
+                    "name": "Monthly",
+                    "rows": monthly_rows,
+                    "freeze_header": True,
+                    "formats": {
+                        "0:0": {"bold": True},
+                        "0:1": {"bold": True, "align": "right"},
+                        "0:2": {"bold": True, "align": "right"},
+                        "0:3": {"bold": True, "align": "right"},
+                        "6:0": {"bold": True},
+                        "6:1": {"bold": True, "num": "currency"},
+                        "6:2": {"bold": True, "num": "currency"},
+                        "6:3": {"bold": True, "num": "currency"},
+                    },
+                },
+                {
+                    "name": "Summary",
+                    "rows": summary_rows,
+                    "freeze_header": True,
+                    "formats": {
+                        "0:0": {"bold": True},
+                        "0:1": {"bold": True, "align": "right"},
+                        "1:1": {"num": "currency"},
+                        "2:1": {"num": "currency"},
+                        "3:1": {"num": "currency", "bold": True},
+                        "4:1": {"num": "percent"},
+                    },
+                },
+            ]
+            return serialize_sheet(monthly_rows, name, sheets=sheets, active_sheet=0)
+        return serialize_sheet(monthly_rows, name)
+    if template_id == "expense_invoice":
+        rows = [
+            ["Description", "Qty", "Rate", "Amount"],
+            ["Consulting hours", "8", "125", "=B2*C2"],
+            ["Hardware components", "2", "180", "=B3*C3"],
+            ["Shipping", "1", "25", "=B4*C4"],
+            ["", "", "Subtotal", "=SUM(D2:D4)"],
+            ["", "", "Tax (10%)", "=ROUND(D5*0.10, 2)"],
+            ["", "", "Total Due", "=D5+D6"],
+        ]
+        if low.endswith(".ksheet.json"):
+            sheets = [
+                {
+                    "name": "Invoice",
+                    "rows": rows,
+                    "freeze_header": True,
+                    "formats": {
+                        "0:0": {"bold": True},
+                        "0:1": {"bold": True, "align": "right"},
+                        "0:2": {"bold": True, "align": "right"},
+                        "0:3": {"bold": True, "align": "right"},
+                        "4:2": {"bold": True},
+                        "4:3": {"num": "currency"},
+                        "5:3": {"num": "currency"},
+                        "6:2": {"bold": True},
+                        "6:3": {"bold": True, "num": "currency"},
+                    },
+                }
+            ]
+            return serialize_sheet(rows, name, sheets=sheets, active_sheet=0)
+        return serialize_sheet(rows, name)
+    rows = [
+        ["Item", "Quantity", "Unit Price", "Total", "", ""],
+        ["Sample item", "2", "15", "=B2*C2", "", ""],
+        ["", "", "Grand Total", "=SUM(D2:D2)", "", ""],
+    ]
+    return serialize_sheet(rows, name)
+
+
+def _deck_template_content(title: str, *, template_id: str | None, blank: bool) -> str:
+    if template_id == "blank" or (template_id is None and blank):
+        return f"# {title}\n"
+    if template_id == "project_update":
+        return (
+            f"# {title}\n\n"
+            "Quarterly status update\n\n"
+            "???\n"
+            "Welcome everyone and frame the key highlights for this cycle.\n\n"
+            "---\n\n"
+            "## Progress Overview\n\n"
+            ":::col\n"
+            "### Completed\n"
+            "- Core rollout finished\n"
+            "- Reliability checks green\n"
+            ":::col\n"
+            "### In Progress\n"
+            "- Documentation polish\n"
+            "- Performance tuning\n"
+            ":::\n\n"
+            "???\n"
+            "Call out completed milestones on the left and active work on the right.\n\n"
+            "---\n\n"
+            "## Key Metrics\n\n"
+            "| Metric | Target | Current |\n"
+            "| --- | --- | --- |\n"
+            "| Uptime | 99.9% | 99.95% |\n"
+            "| Response time | < 200 ms | 140 ms |\n\n"
             "---\n\n"
             "## Next Steps\n\n"
-            "1. Review draft\n"
-            "2. Share with household\n"
+            "1. Complete final review\n"
+            "2. Publish release notes\n"
         )
-    if blank or low.endswith(".txt"):
-        return f"{title}\n" if low.endswith(".txt") else f"# {title}\n\n"
-    return f"# {title}\n\nWrite your notes, lists, tables, or callouts here.\n"
+    if template_id == "pitch_deck":
+        return (
+            "<!-- kdeck:theme=lagoon -->\n\n"
+            f"# {title}\n\n"
+            "A clear, focused story for your audience\n\n"
+            "???\n"
+            "Introduce the vision in one crisp sentence.\n\n"
+            "---\n\n"
+            "## The Problem\n\n"
+            "- Current workflows are slow and fragmented\n"
+            "- Teams lose context across tools\n\n"
+            "---\n\n"
+            "## Our Solution\n\n"
+            ":::col\n"
+            "### Fast & Local\n"
+            "- Zero cloud lock-in\n"
+            "- Instant startup\n"
+            ":::col\n"
+            "### Built for Teams\n"
+            "- Clean shared storage\n"
+            "- Version history included\n"
+            ":::\n\n"
+            "---\n\n"
+            "## Key Highlight\n\n"
+            "> 10x faster everyday collaboration with zero idle overhead.\n\n"
+            "---\n\n"
+            "## Roadmap & Ask\n\n"
+            "1. Expand pilot adoption\n"
+            "2. Ship next milestone\n"
+        )
+    return (
+        f"# {title}\n\n"
+        "Subtitle or presenter notes\n\n"
+        "---\n\n"
+        "## Key Highlights\n\n"
+        "- First point\n"
+        "- Second point\n"
+        "- Third point\n\n"
+        "---\n\n"
+        "## Next Steps\n\n"
+        "1. Review draft\n"
+        "2. Share with household\n"
+    )
+
+
+def starter_content(
+    kind: DocKind,
+    name: str,
+    *,
+    blank: bool = False,
+    template_id: str | None = None,
+) -> str:
+    """Generates clean initial content for a newly created document, spreadsheet, or presentation."""
+    validated_tpl = validate_template_id(kind, template_id)
+    title = _title_from_name(name)
+    if kind == "sheet":
+        return _sheet_template_content(name, template_id=validated_tpl, blank=blank)
+    if kind == "deck":
+        return _deck_template_content(title, template_id=validated_tpl, blank=blank)
+    return _doc_template_content(title, name, template_id=validated_tpl, blank=blank)
 
 
 def normalize_sheet_rows(rows: list[list[Any]]) -> list[list[str]]:
     """Normalizes sheet rows into a bounded rectangular grid of strings."""
     if len(rows) > MAX_SHEET_ROWS:
         raise ApiError(413, f"Spreadsheet exceeds maximum of {MAX_SHEET_ROWS} rows.", "sheet_too_large")
-    max_cols = max((len(r) for r in rows if isinstance(r, list)), default=0)
+    list_rows = [r for r in rows if isinstance(r, list)]
+    max_cols = max((len(r) for r in list_rows), default=0)
     if max_cols > MAX_SHEET_COLS:
         raise ApiError(413, f"Spreadsheet exceeds maximum of {MAX_SHEET_COLS} columns.", "sheet_too_large")
     cols = max(max_cols, 1)
+    if len(list_rows) * cols > MAX_TOTAL_SHEET_CELLS:
+        raise ApiError(
+            413,
+            f"Spreadsheet exceeds maximum of {MAX_TOTAL_SHEET_CELLS} total cells.",
+            "sheet_too_large",
+        )
     out: list[list[str]] = []
-    for r in rows:
-        if not isinstance(r, list):
-            continue
+    for r in list_rows:
         cells = ["" if v is None else str(v) for v in r[:cols]]
         if len(cells) < cols:
             cells.extend([""] * (cols - len(cells)))
@@ -193,18 +555,133 @@ def normalize_sheet_rows(rows: list[list[Any]]) -> list[list[str]]:
     return out
 
 
+def normalize_cell_formats(raw_formats: Any, row_count: int, col_count: int) -> dict[str, dict[str, Any]]:
+    """Sanitizes per-cell formatting metadata against the allowlisted schema and grid bounds."""
+    if not isinstance(raw_formats, dict):
+        return {}
+    clean: dict[str, dict[str, Any]] = {}
+    for key, val in raw_formats.items():
+        if not isinstance(key, str) or not isinstance(val, dict):
+            continue
+        match = _CELL_KEY_RE.match(key.strip())
+        if not match:
+            continue
+        r = int(match.group(1))
+        c = int(match.group(2))
+        if r < 0 or c < 0 or r >= row_count or c >= col_count:
+            continue
+        entry: dict[str, Any] = {}
+        num = val.get("num")
+        if isinstance(num, str) and num in ALLOWED_CELL_NUM_FORMATS and num != "auto":
+            entry["num"] = num
+        if val.get("bold") is True:
+            entry["bold"] = True
+        align = val.get("align")
+        if isinstance(align, str) and align in ALLOWED_CELL_ALIGNS:
+            entry["align"] = align
+        if entry:
+            clean[f"{r}:{c}"] = entry
+    return clean
+
+
+def _normalize_sheet_name(raw_name: Any, fallback: str) -> str:
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(raw_name or "")).strip()
+    cleaned = cleaned[:64].strip()
+    return cleaned or fallback
+
+
+def normalize_sheets_book(
+    raw_sheets: list[Any],
+    active_sheet: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Validates and normalizes a multi-sheet workbook with total cell and tab bounds."""
+    if not isinstance(raw_sheets, list) or not raw_sheets:
+        raise ApiError(400, "Spreadsheet workbook must contain at least one sheet.", "invalid_sheet")
+    if len(raw_sheets) > MAX_SHEETS_PER_BOOK:
+        raise ApiError(
+            413,
+            f"Spreadsheet exceeds maximum of {MAX_SHEETS_PER_BOOK} sheets.",
+            "sheet_too_large",
+        )
+    normalized: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    total_cells = 0
+    for idx, entry in enumerate(raw_sheets):
+        if not isinstance(entry, dict):
+            raise ApiError(400, "Each sheet must be an object.", "invalid_sheet")
+        raw_rows = entry.get("rows")
+        if not isinstance(raw_rows, list):
+            raise ApiError(400, "Each sheet must contain a rows array.", "invalid_sheet")
+        rows = normalize_sheet_rows(raw_rows)
+        row_count = len(rows)
+        col_count = len(rows[0]) if rows else 0
+        total_cells += row_count * col_count
+        if total_cells > MAX_TOTAL_SHEET_CELLS:
+            raise ApiError(
+                413,
+                f"Spreadsheet workbook exceeds maximum of {MAX_TOTAL_SHEET_CELLS} total cells.",
+                "sheet_too_large",
+            )
+        base_name = _normalize_sheet_name(entry.get("name"), f"Sheet {idx + 1}")
+        cand = base_name
+        suffix = 2
+        while cand.lower() in seen_names:
+            cand = f"{base_name[:56]} ({suffix})"
+            suffix += 1
+        seen_names.add(cand.lower())
+        freeze_header = bool(entry.get("freeze_header", False))
+        formats = normalize_cell_formats(entry.get("formats"), row_count, col_count)
+        normalized.append(
+            {
+                "name": cand,
+                "rows": rows,
+                "freeze_header": freeze_header,
+                "formats": formats,
+            }
+        )
+    try:
+        active = int(active_sheet)
+    except (TypeError, ValueError):
+        active = 0
+    active = max(0, min(active, len(normalized) - 1))
+    return normalized, active
+
+
 def parse_sheet(content: str, name: str) -> dict[str, Any]:
-    """Parses .ksheet.json, .csv, or .tsv text into a normalized spreadsheet payload."""
+    """Parses .ksheet.json (v1 or v2 multi-sheet), .csv, or .tsv text into a normalized spreadsheet payload."""
     low = os.path.basename(name or "").lower()
     if low.endswith(".ksheet.json"):
         try:
             parsed = json.loads(content or "{}")
         except json.JSONDecodeError as exc:
             raise ApiError(400, f"Invalid spreadsheet JSON: {exc.msg}", "invalid_sheet") from None
-        if not isinstance(parsed, dict) or not isinstance(parsed.get("rows"), list):
-            raise ApiError(400, "Spreadsheet JSON must contain a rows array.", "invalid_sheet")
-        rows = normalize_sheet_rows(parsed["rows"])
-        return {"format": "ksheet", "delimiter": ",", "rows": rows}
+        if not isinstance(parsed, dict):
+            raise ApiError(400, "Spreadsheet JSON must be an object.", "invalid_sheet")
+        if isinstance(parsed.get("sheets"), list):
+            sheets, active_idx = normalize_sheets_book(parsed["sheets"], parsed.get("active_sheet", 0))
+            return {
+                "format": "ksheet",
+                "delimiter": ",",
+                "rows": sheets[active_idx]["rows"],
+                "sheets": sheets,
+                "active_sheet": active_idx,
+            }
+        if isinstance(parsed.get("rows"), list):
+            rows = normalize_sheet_rows(parsed["rows"])
+            sheet_tab = {
+                "name": "Sheet 1",
+                "rows": rows,
+                "freeze_header": bool(parsed.get("freeze_header", False)),
+                "formats": normalize_cell_formats(parsed.get("formats"), len(rows), len(rows[0]) if rows else 0),
+            }
+            return {
+                "format": "ksheet",
+                "delimiter": ",",
+                "rows": rows,
+                "sheets": [sheet_tab],
+                "active_sheet": 0,
+            }
+        raise ApiError(400, "Spreadsheet JSON must contain a rows or sheets array.", "invalid_sheet")
     delimiter = "\t" if low.endswith(".tsv") else ","
     reader = csv.reader(io.StringIO(content or ""), delimiter=delimiter)
     raw_rows: list[list[str]] = []
@@ -213,26 +690,33 @@ def parse_sheet(content: str, name: str) -> dict[str, Any]:
             raw_rows.append(row)
             if len(raw_rows) > MAX_SHEET_ROWS:
                 raise ApiError(413, f"Spreadsheet exceeds maximum of {MAX_SHEET_ROWS} rows.", "sheet_too_large")
-    except csv.Error as exc:
-        raise ApiError(400, f"Invalid spreadsheet CSV: {exc}", "invalid_sheet") from None
+    except csv.Error:
+        raise ApiError(400, "Invalid spreadsheet CSV format.", "invalid_sheet") from None
     rows = (
         normalize_sheet_rows(raw_rows)
         if raw_rows
         else [["" for _ in range(DEFAULT_SHEET_COLS)] for _ in range(DEFAULT_SHEET_ROWS)]
     )
     fmt = "tsv" if delimiter == "\t" else "csv"
-    return {"format": fmt, "delimiter": delimiter, "rows": rows}
+    return {
+        "format": fmt,
+        "delimiter": delimiter,
+        "rows": rows,
+        "sheets": [{"name": "Sheet 1", "rows": rows, "freeze_header": False, "formats": {}}],
+        "active_sheet": 0,
+    }
 
 
 _PURE_NUMBER_RE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)$")
 
 
 def safe_csv_cell(value: Any) -> str:
-    """Neutralizes CSV formula/DDE triggers while preserving pure finite signed numbers."""
+    """Neutralizes CSV formula/DDE triggers (including leading whitespace/newlines) while preserving finite numbers."""
     text = "" if value is None else str(value)
     if not text:
         return ""
-    if text[0] in ("=", "+", "-", "@", "\t", "\r"):
+    stripped = text.lstrip()
+    if text[0] in ("\t", "\r", "\n") or (stripped and stripped[0] in ("=", "+", "-", "@")):
         if text[0] in ("+", "-") and _PURE_NUMBER_RE.match(text) and math.isfinite(float(text)):
             return text
         return "'" + text
@@ -245,12 +729,28 @@ def serialize_sheet(
     *,
     delimiter: str | None = None,
     sanitize_formulas: bool = False,
+    sheets: list[dict[str, Any]] | None = None,
+    active_sheet: int = 0,
 ) -> str:
-    """Serializes a 2D sheet grid into .ksheet.json, .tsv, or RFC 4180 .csv text."""
-    norm = normalize_sheet_rows(rows)
+    """Serializes a 2D grid or v2 multi-sheet workbook into .ksheet.json, .tsv, or RFC 4180 .csv text."""
     low = os.path.basename(name or "").lower()
     if low.endswith(".ksheet.json") and delimiter is None:
+        if sheets is not None:
+            norm_sheets, active_idx = normalize_sheets_book(sheets, active_sheet)
+            payload: dict[str, Any] = {
+                "version": 2,
+                "active_sheet": active_idx,
+                "sheets": norm_sheets,
+            }
+            return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+        norm = normalize_sheet_rows(rows)
         return json.dumps({"version": 1, "rows": norm}, indent=2, ensure_ascii=False) + "\n"
+
+    grid_rows = rows
+    if sheets is not None:
+        norm_sheets, active_idx = normalize_sheets_book(sheets, active_sheet)
+        grid_rows = norm_sheets[active_idx]["rows"]
+    norm = normalize_sheet_rows(grid_rows)
     sep = delimiter if delimiter is not None else ("\t" if low.endswith(".tsv") else ",")
     out_rows = [[safe_csv_cell(c) for c in r] for r in norm] if sanitize_formulas else norm
     buf = io.StringIO()
@@ -262,9 +762,31 @@ def serialize_sheet(
     return result
 
 
+def extract_deck_theme(content: str) -> DeckTheme:
+    """Extracts an allowlisted deck theme from a leading `<!-- kdeck:theme=<id> -->` directive."""
+    text = (content or "").replace("\r\n", "\n").replace("\r", "\n")
+    match = _DECK_THEME_RE.match(text)
+    if match:
+        cand = match.group(1).strip().lower()
+        for theme in DECK_THEMES:
+            if cand == theme:
+                return theme
+    return "default"
+
+
+def strip_deck_theme_header(content: str) -> str:
+    """Strips an optional leading `<!-- kdeck:theme=<id> -->` header line before slide splitting."""
+    text = (content or "").replace("\r\n", "\n").replace("\r", "\n")
+    match = _DECK_THEME_RE.match(text)
+    if match:
+        return text[match.end() :].lstrip("\n")
+    return text
+
+
 def split_slides(content: str) -> list[str]:
     """Splits a Markdown deck into slides on standalone --- separators outside fenced code blocks."""
-    lines = (content or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    body = strip_deck_theme_header(content)
+    lines = body.split("\n")
     slides: list[str] = []
     cur: list[str] = []
     in_fence = False
@@ -397,7 +919,27 @@ def resolve_doc_path(raw_path: str, principal: AuthenticatedPrincipal, *, write:
     return parent, canonical, name
 
 
-def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os.stat_result | None) -> os.stat_result:
+_LINK_FALLBACK_ERRNOS = frozenset(
+    e
+    for e in (
+        errno.EPERM,
+        getattr(errno, "EOPNOTSUPP", errno.EPERM),
+        getattr(errno, "ENOTSUP", errno.EPERM),
+        errno.EXDEV,
+        errno.EMLINK,
+    )
+)
+
+
+def _atomic_write(
+    parent: str,
+    target: str,
+    raw: bytes,
+    mode: int,
+    before_st: os.stat_result | None,
+    *,
+    noclobber: bool = False,
+) -> os.stat_result:
     tmp_name = f".kiboto-doc-{secrets.token_hex(8)}.tmp"
     tmp_raw = child_path(parent, tmp_name)
     tmp_path = resolve_within(tmp_raw, ALLOWED_BROWSE_ROOTS)
@@ -418,7 +960,31 @@ def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os
         raise
     os.close(fd)
     try:
-        os.replace(tmp_path, target)
+        if noclobber:
+            try:
+                os.link(tmp_path, target)
+                os.unlink(tmp_path)
+            except FileExistsError:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+                raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+            except OSError as exc:
+                if exc.errno == errno.EEXIST:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                    raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+                if exc.errno in _LINK_FALLBACK_ERRNOS:
+                    if os.path.lexists(target):
+                        if os.path.exists(tmp_path):
+                            os.unlink(tmp_path)
+                        raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+                    os.replace(tmp_path, target)
+                else:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                    raise
+        else:
+            os.replace(tmp_path, target)
     except OSError:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
@@ -427,7 +993,7 @@ def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os
         owned.like_before(target, before_st)
     else:
         owned.like_folder(target)
-    return os.stat(target)
+    return os.lstat(target)
 
 
 def _versions_count(target: str) -> int:
@@ -445,6 +1011,19 @@ def _observe_write(path: str, principal: AuthenticatedPrincipal) -> None:
     get_guard().observe("write", path, user=getattr(principal, "username", "") or "", ip=CLIENT_IP_CTX.get())
 
 
+def _observe_rename(src_path: str, dst_path: str, principal: AuthenticatedPrincipal) -> None:
+    from backend.auth import CLIENT_IP_CTX
+    from backend.services.ransomware_guard import get_guard
+
+    get_guard().observe(
+        "rename",
+        src_path,
+        user=getattr(principal, "username", "") or "",
+        ip=CLIENT_IP_CTX.get(),
+        new_path=dst_path,
+    )
+
+
 def _read_recent_store() -> dict[str, list[dict[str, Any]]]:
     path = recent_file_path()
     if not os.path.isfile(path):
@@ -458,6 +1037,14 @@ def _read_recent_store() -> dict[str, list[dict[str, Any]]]:
     except (OSError, ValueError, TypeError, KeyError):
         ignored("docs_suite.recent.read")
     return {}
+
+
+def _write_recent_store(store: dict[str, list[dict[str, Any]]]) -> None:
+    try:
+        os.makedirs(os.path.dirname(recent_file_path()) or ".", exist_ok=True)
+        atomic_write_json(recent_file_path(), {"version": 1, "users": store})
+    except (OSError, ValueError, TypeError):
+        ignored("docs_suite.recent.write")
 
 
 def list_recent(principal: AuthenticatedPrincipal) -> list[dict[str, Any]]:
@@ -495,11 +1082,68 @@ def record_recent(
         items = [x for x in store.get(ukey, []) if isinstance(x, dict) and x.get("path") != path]
         items.insert(0, entry)
         store[ukey] = items[:MAX_RECENT_PER_USER]
-        try:
-            os.makedirs(os.path.dirname(recent_file_path()) or ".", exist_ok=True)
-            atomic_write_json(recent_file_path(), {"version": 1, "users": store})
-        except (OSError, ValueError, TypeError):
-            ignored("docs_suite.recent.write")
+        _write_recent_store(store)
+
+
+def remove_recent(principal: AuthenticatedPrincipal, path: str) -> bool:
+    """Removes a document path from the signed-in user's recent list (system disk only, zero HDD wakes)."""
+    ukey = user_key(principal)
+    target = str(path or "").strip()
+    if not ukey or not target:
+        return False
+    norm_target = os.path.normpath(target)
+    with _RECENT_LOCK:
+        store = _read_recent_store()
+        existing = store.get(ukey, [])
+        kept = [
+            x
+            for x in existing
+            if isinstance(x, dict)
+            and x.get("path") != target
+            and os.path.normpath(str(x.get("path") or "")) != norm_target
+        ]
+        removed = len(kept) < len(existing)
+        if removed:
+            store[ukey] = kept[:MAX_RECENT_PER_USER]
+            _write_recent_store(store)
+    return removed
+
+
+def _update_recent_path(
+    principal: AuthenticatedPrincipal,
+    old_path: str,
+    *,
+    new_path: str,
+    name: str,
+    kind: DocKind,
+    size: int,
+) -> None:
+    """Updates an existing recent entry after a rename (system disk only)."""
+    ukey = user_key(principal)
+    if not ukey:
+        return
+    entry = {
+        "path": new_path,
+        "name": name,
+        "kind": kind,
+        "size": int(size),
+        "updated_at": round(time.time(), 3),
+    }
+    with _RECENT_LOCK:
+        store = _read_recent_store()
+        items = [x for x in store.get(ukey, []) if isinstance(x, dict) and x.get("path") not in (old_path, new_path)]
+        items.insert(0, entry)
+        store[ukey] = items[:MAX_RECENT_PER_USER]
+        _write_recent_store(store)
+
+
+def _map_write_os_error(exc: OSError, action: str, name: str) -> HTTPException:
+    if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return HTTPException(status_code=403, detail="Permission denied or folder is read-only.")
+    if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+        return HTTPException(status_code=507, detail=f"Not enough free space to {action} document.")
+    logger.warning("[Docs] Failed to %s %s: %s", action, one_line(name), one_line(exc))
+    return HTTPException(status_code=500, detail=f"Unable to {action} document.")
 
 
 def create_document(
@@ -511,8 +1155,10 @@ def create_document(
     content: str | None = None,
     format_hint: str = "",
     blank: bool = False,
+    template_id: str | None = None,
 ) -> dict[str, Any]:
     """Creates a new document, spreadsheet, or presentation atomically inside a share folder."""
+    validated_tpl = validate_template_id(kind, template_id)
     filename = ensure_extension(name, kind, format_hint=format_hint)
     folder_clean = str(folder or "").strip()
     if not folder_clean or "\x00" in folder_clean:
@@ -521,19 +1167,14 @@ def create_document(
     parent, target, final_name = resolve_doc_path(raw_target, principal, write=True)
     if os.path.exists(target):
         raise ApiError(409, "A file with that name already exists.", "docs_exists")
-    text = starter_content(kind, final_name, blank=blank) if content is None else content
+    text = starter_content(kind, final_name, blank=blank, template_id=validated_tpl) if content is None else content
+    raw = _encode_utf8(text)
     if kind == "sheet":
         parse_sheet(text, final_name)
-    raw = _encode_utf8(text)
     try:
-        st = _atomic_write(parent, target, raw, 0o600, None)
+        st = _atomic_write(parent, target, raw, 0o600, None, noclobber=True)
     except OSError as exc:
-        if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
-            raise HTTPException(status_code=403, detail="Permission denied or folder is read-only.") from None
-        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
-            raise HTTPException(status_code=507, detail="Not enough free space to create document.") from None
-        logger.warning("[Docs] Failed to create %s: %s", one_line(final_name), one_line(exc))
-        raise HTTPException(status_code=500, detail="Unable to create document.") from None
+        raise _map_write_os_error(exc, "create", final_name) from None
     _observe_write(target, principal)
     record_recent(principal, path=target, name=final_name, kind=kind, size=st.st_size)
     return _build_doc_payload(target, final_name, kind, text, st, writable=True, versions_count=0)
@@ -551,12 +1192,32 @@ def open_document(path: str, principal: AuthenticatedPrincipal) -> dict[str, Any
     return _build_doc_payload(target, name, kind, text, st, writable=writable, versions_count=versions_count)
 
 
+def _prepare_save_text(
+    kind: DocKind,
+    name: str,
+    *,
+    content: str | None = None,
+    rows: list[list[Any]] | None = None,
+    sheets: list[dict[str, Any]] | None = None,
+    active_sheet: int | None = None,
+) -> tuple[str, bool]:
+    if kind == "sheet" and sheets is not None:
+        return serialize_sheet(rows or [], name, sheets=sheets, active_sheet=active_sheet or 0), False
+    if kind == "sheet" and rows is not None:
+        return serialize_sheet(rows, name), False
+    if content is not None:
+        return content, kind == "sheet"
+    raise HTTPException(status_code=400, detail="Either content, rows, or sheets must be provided.")
+
+
 def save_document(
     path: str,
     principal: AuthenticatedPrincipal,
     *,
     content: str | None = None,
     rows: list[list[Any]] | None = None,
+    sheets: list[dict[str, Any]] | None = None,
+    active_sheet: int | None = None,
     expected_etag: str | None = None,
     force: bool = False,
 ) -> tuple[dict[str, Any], bool]:
@@ -582,31 +1243,156 @@ def save_document(
             )
         mode = stat.S_IMODE(before_st.st_mode) or 0o600
 
-    if kind == "sheet" and rows is not None:
-        text = serialize_sheet(rows, name)
-    elif content is not None:
-        text = content
-    else:
-        raise HTTPException(status_code=400, detail="Either content or rows must be provided.")
-
+    text, needs_sheet_parse = _prepare_save_text(
+        kind,
+        name,
+        content=content,
+        rows=rows,
+        sheets=sheets,
+        active_sheet=active_sheet,
+    )
     raw = _encode_utf8(text)
-    if kind == "sheet" and rows is None:
+    if needs_sheet_parse:
         parse_sheet(text, name)
     try:
         st = _atomic_write(parent, target, raw, mode, before_st)
     except OSError as exc:
-        if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
-            raise HTTPException(status_code=403, detail="Permission denied or folder is read-only.") from None
-        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
-            raise HTTPException(status_code=507, detail="Not enough free space to save document.") from None
-        logger.warning("[Docs] Failed to save %s: %s", one_line(name), one_line(exc))
-        raise HTTPException(status_code=500, detail="Unable to save document.") from None
+        raise _map_write_os_error(exc, "save", name) from None
 
     _observe_write(target, principal)
     versions_count = _versions_count(target)
     record_recent(principal, path=target, name=name, kind=kind, size=st.st_size)
     payload = _build_doc_payload(target, name, kind, text, st, writable=True, versions_count=versions_count)
     return payload, exists
+
+
+def save_as_document(
+    folder: str,
+    name: str,
+    kind: DocKind,
+    principal: AuthenticatedPrincipal,
+    *,
+    content: str | None = None,
+    rows: list[list[Any]] | None = None,
+    sheets: list[dict[str, Any]] | None = None,
+    active_sheet: int | None = None,
+    format_hint: str = "",
+    overwrite: bool = False,
+) -> tuple[dict[str, Any], bool]:
+    """Saves a copy of a document to a destination folder and filename with collision protection."""
+    filename = ensure_extension(name, kind, format_hint=format_hint)
+    folder_clean = str(folder or "").strip()
+    if not folder_clean or "\x00" in folder_clean:
+        raise HTTPException(status_code=400, detail="Destination folder is required.")
+    raw_target = os.path.join(folder_clean, filename)
+    parent, target, final_name = resolve_doc_path(raw_target, principal, write=True)
+    exists = os.path.exists(target)
+    before_st: os.stat_result | None = None
+    mode = 0o600
+    if exists:
+        if not overwrite:
+            raise ApiError(409, "A file with that name already exists.", "docs_exists")
+        _, before_st = _safe_read_regular(target)
+        mode = stat.S_IMODE(before_st.st_mode) or 0o600
+
+    target_kind = detect_kind(final_name)
+    text, needs_sheet_parse = _prepare_save_text(
+        target_kind,
+        final_name,
+        content=content,
+        rows=rows,
+        sheets=sheets,
+        active_sheet=active_sheet,
+    )
+    raw = _encode_utf8(text)
+    if needs_sheet_parse:
+        parse_sheet(text, final_name)
+    try:
+        st = _atomic_write(parent, target, raw, mode, before_st, noclobber=not overwrite)
+    except OSError as exc:
+        raise _map_write_os_error(exc, "save", final_name) from None
+
+    _observe_write(target, principal)
+    versions_count = _versions_count(target)
+    record_recent(principal, path=target, name=final_name, kind=target_kind, size=st.st_size)
+    payload = _build_doc_payload(
+        target, final_name, target_kind, text, st, writable=True, versions_count=versions_count
+    )
+    return payload, exists
+
+
+def rename_document(
+    path: str,
+    new_name: str,
+    principal: AuthenticatedPrincipal,
+) -> tuple[dict[str, Any], str]:
+    """Renames a document in place without clobbering, validating name/kind/format and updating recents."""
+    src_parent, src_target, src_name = resolve_doc_path(path, principal, write=True)
+    raw, src_st = _safe_read_regular(src_target)
+    text = _decode_utf8(raw)
+    kind = detect_kind(src_name)
+    fmt_hint = _format_hint_from_name(src_name)
+    final_name = ensure_extension(new_name, kind, format_hint=fmt_hint)
+    if kind == "sheet" and _sheet_subformat(final_name) != _sheet_subformat(src_name):
+        raise HTTPException(status_code=400, detail="Cannot change spreadsheet format while renaming.")
+
+    dst_raw = os.path.join(src_parent, final_name)
+    _, dst_target, verified_name = resolve_doc_path(dst_raw, principal, write=True)
+    if dst_target == src_target:
+        versions_count = _versions_count(src_target)
+        payload = _build_doc_payload(
+            src_target, src_name, kind, text, src_st, writable=True, versions_count=versions_count
+        )
+        return payload, src_target
+
+    if os.path.lexists(dst_target):
+        raise ApiError(409, "A file with that name already exists.", "docs_exists")
+
+    try:
+        try:
+            os.link(src_target, dst_target)
+        except FileExistsError:
+            raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+        except OSError as link_exc:
+            if link_exc.errno == errno.EEXIST:
+                raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+            if link_exc.errno in _LINK_FALLBACK_ERRNOS:
+                if os.path.lexists(dst_target):
+                    raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+                os.rename(src_target, dst_target)
+            else:
+                raise
+        else:
+            try:
+                os.unlink(src_target)
+            except OSError:
+                if os.path.lexists(dst_target):
+                    try:
+                        os.unlink(dst_target)
+                    except OSError:
+                        ignored("docs_suite.rename.rollback")
+                raise
+    except ApiError:
+        raise
+    except OSError as exc:
+        raise _map_write_os_error(exc, "rename", verified_name) from None
+
+    st = os.lstat(dst_target)
+    new_kind = detect_kind(verified_name)
+    _observe_rename(src_target, dst_target, principal)
+    versions_count = _versions_count(dst_target)
+    _update_recent_path(
+        principal,
+        src_target,
+        new_path=dst_target,
+        name=verified_name,
+        kind=new_kind,
+        size=st.st_size,
+    )
+    payload = _build_doc_payload(
+        dst_target, verified_name, new_kind, text, st, writable=True, versions_count=versions_count
+    )
+    return payload, src_target
 
 
 def _build_doc_payload(
@@ -631,10 +1417,12 @@ def _build_doc_payload(
         "versions_count": versions_count,
         "sheet": None,
         "slides": None,
+        "deck_theme": None,
     }
     if kind == "sheet":
         out["sheet"] = parse_sheet(text, name)
     elif kind == "deck":
+        out["deck_theme"] = extract_deck_theme(text)
         out["slides"] = split_slides(text)
     return out
 

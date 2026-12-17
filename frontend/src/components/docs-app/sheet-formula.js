@@ -3,10 +3,13 @@
  * Zero eval() / zero new Function() — pure deterministic lexer + parser + cycle guard.
  *
  * Supported syntax:
- *   - Cell references: A1, $B$4, AA12
- *   - Ranges: A1:C10
- *   - Functions: SUM, AVG, AVERAGE, MIN, MAX, COUNT, COUNTA, IF, ROUND, ABS
- *   - Operators: +, -, *, /, unary +/-, =, <>, !=, <, <=, >, >=, parentheses (...)
+ *   - Cell references: A1, $B$4, AA12, Sheet2!A1, 'My Sheet'!B2
+ *   - Ranges: A1:C10, Sheet2!B2:B10, 'My Sheet'!A1:C5
+ *   - Functions: SUM, AVG, AVERAGE, MEDIAN, MIN, MAX, COUNT, COUNTA, SUMIF, COUNTIF,
+ *                IF, IFERROR, AND, OR, NOT, CONCAT, CONCATENATE,
+ *                LEN, UPPER, LOWER, TRIM, LEFT, RIGHT,
+ *                ROUND, ROUNDUP, ROUNDDOWN, ABS, INT, MOD, SQRT, POWER
+ *   - Operators: +, -, *, /, unary +/-, & (concat), =, <>, !=, <, <=, >, >=, parentheses (...)
  *   - Literals: numbers (12, 3.14) and double-quoted strings ("Yes")
  */
 
@@ -67,7 +70,7 @@ class FormulaError extends Error {
 }
 
 /**
- * @typedef {{ type: 'num' | 'str' | 'ident' | 'op' | 'lparen' | 'rparen' | 'comma' | 'colon' | 'eof', value: string }} Token
+ * @typedef {{ type: 'num' | 'str' | 'qstr' | 'ident' | 'op' | 'lparen' | 'rparen' | 'comma' | 'colon' | 'bang' | 'eof', value: string }} Token
  */
 
 /**
@@ -88,7 +91,7 @@ function tokenize(src) {
       continue;
     }
     if ((ch >= '0' && ch <= '9') || (ch === '.' && i + 1 < len && src[i + 1] >= '0' && src[i + 1] <= '9')) {
-      let start = i;
+      const start = i;
       let seenDot = false;
       while (i < len) {
         const c = src[i];
@@ -126,6 +129,28 @@ function tokenize(src) {
       tokens.push({ type: 'str', value: buf });
       continue;
     }
+    if (ch === "'") {
+      i += 1;
+      let buf = '';
+      let closed = false;
+      while (i < len) {
+        if (src[i] === "'") {
+          if (src[i + 1] === "'") {
+            buf += "'";
+            i += 2;
+            continue;
+          }
+          i += 1;
+          closed = true;
+          break;
+        }
+        buf += src[i];
+        i += 1;
+      }
+      if (!closed) throw new FormulaError('#ERROR!');
+      tokens.push({ type: 'qstr', value: buf });
+      continue;
+    }
     if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch === '$') {
       const start = i;
       while (i < len && /[A-Za-z0-9_$]/.test(src[i])) i += 1;
@@ -138,7 +163,7 @@ function tokenize(src) {
       i += 2;
       continue;
     }
-    if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '=' || ch === '<' || ch === '>') {
+    if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '=' || ch === '<' || ch === '>' || ch === '&') {
       tokens.push({ type: 'op', value: ch });
       i += 1;
       continue;
@@ -160,6 +185,11 @@ function tokenize(src) {
     }
     if (ch === ':') {
       tokens.push({ type: 'colon', value: ':' });
+      i += 1;
+      continue;
+    }
+    if (ch === '!') {
+      tokens.push({ type: 'bang', value: '!' });
       i += 1;
       continue;
     }
@@ -200,7 +230,20 @@ function toNumber(v) {
 }
 
 /**
- * Checks whether a value is truthy for IF().
+ * Tries to parse a value as a finite number, returning null if non-numeric.
+ * @param {number | string} v
+ * @returns {number | null}
+ */
+function tryNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v ?? '').trim();
+  if (s === '' || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Checks whether a value is truthy for IF()/AND()/OR()/NOT().
  * @param {number | string} v
  * @returns {boolean}
  */
@@ -214,7 +257,58 @@ function isTruthy(v) {
 }
 
 /**
+ * Matches a cell value against SUMIF/COUNTIF criteria (supports >, >=, <, <=, <>, !=, = or exact match).
+ * @param {number | string} cellVal
+ * @param {number | string} criteria
+ * @returns {boolean}
+ */
+function matchesCriteria(cellVal, criteria) {
+  if (typeof criteria === 'number') {
+    const n = tryNumber(cellVal);
+    return n !== null && n === criteria;
+  }
+  const raw = String(criteria ?? '').trim();
+  const opMatch = /^(<=|>=|<>|!=|=|<|>)(.*)$/.exec(raw);
+  if (opMatch) {
+    const op = opMatch[1];
+    const rhsRaw = opMatch[2].trim();
+    const rhsNum = tryNumber(rhsRaw);
+    const lhsNum = tryNumber(cellVal);
+    if (rhsNum !== null) {
+      if (lhsNum === null) return op === '<>' || op === '!=';
+      if (op === '=') return lhsNum === rhsNum;
+      if (op === '<>' || op === '!=') return lhsNum !== rhsNum;
+      if (op === '<') return lhsNum < rhsNum;
+      if (op === '<=') return lhsNum <= rhsNum;
+      if (op === '>') return lhsNum > rhsNum;
+      if (op === '>=') return lhsNum >= rhsNum;
+    }
+    const lhsStr = String(cellVal ?? '').toLowerCase();
+    const rhsStr = rhsRaw.toLowerCase();
+    if (op === '=') return lhsStr === rhsStr;
+    if (op === '<>' || op === '!=') return lhsStr !== rhsStr;
+    if (op === '<') return lhsStr < rhsStr;
+    if (op === '<=') return lhsStr <= rhsStr;
+    if (op === '>') return lhsStr > rhsStr;
+    if (op === '>=') return lhsStr >= rhsStr;
+    return false;
+  }
+  const critNum = tryNumber(raw);
+  const cellNum = tryNumber(cellVal);
+  if (critNum !== null && cellNum !== null) return cellNum === critNum;
+  return (
+    String(cellVal ?? '')
+      .trim()
+      .toLowerCase() === raw.toLowerCase()
+  );
+}
+
+/**
  * @typedef {{ raw: string, display: string, value: number | string, isFormula: boolean, error?: string }} EvaluatedCell
+ * @typedef {{
+ *   sheetKey?: string,
+ *   sheetLookup?: (sheetName: string) => { key: string, rows: string[][] } | null,
+ * }} FormulaOptions
  */
 
 /**
@@ -225,10 +319,12 @@ function isTruthy(v) {
  * @param {Map<string, EvaluatedCell>} [cache]
  * @param {Set<string>} [visiting]
  * @param {number} [depth]
+ * @param {FormulaOptions | null} [options]
  * @returns {EvaluatedCell}
  */
-export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting = new Set(), depth = 0) {
-  const key = `${rowIdx}:${colIdx}`;
+export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting = new Set(), depth = 0, options = null) {
+  const sheetKey = options?.sheetKey ?? '';
+  const key = `${sheetKey}:${rowIdx}:${colIdx}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
@@ -287,17 +383,35 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
       }
     };
 
-    /** @param {string} refStr */
-    const readCellValue = (refStr) => {
+    /**
+     * Resolves a sheet name to `{ rows, options }` for evaluation.
+     * @param {string | null} sheetName
+     */
+    const resolveTargetSheet = (sheetName) => {
+      if (sheetName === null) {
+        return { targetRows: rows, targetOpts: options };
+      }
+      if (!options?.sheetLookup) throw new FormulaError('#REF!');
+      const found = options.sheetLookup(sheetName);
+      if (!found || !Array.isArray(found.rows)) throw new FormulaError('#REF!');
+      return {
+        targetRows: found.rows,
+        targetOpts: { sheetKey: found.key, sheetLookup: options.sheetLookup },
+      };
+    };
+
+    /** @param {string} refStr @param {string | null} [sheetName] */
+    const readCellValue = (refStr, sheetName = null) => {
       const coord = parseCellRef(refStr);
-      if (!coord) throw new FormulaError('#NAME?');
-      const target = evaluateCell(rows, coord.row, coord.col, cache, visiting, depth + 1);
+      if (!coord) throw new FormulaError(sheetName !== null ? '#REF!' : '#NAME?');
+      const { targetRows, targetOpts } = resolveTargetSheet(sheetName);
+      const target = evaluateCell(targetRows, coord.row, coord.col, cache, visiting, depth + 1, targetOpts);
       if (target.error) throw new FormulaError(target.error);
       return target.value;
     };
 
-    /** @param {string} startRef @param {string} endRef */
-    const readRangeValues = (startRef, endRef) => {
+    /** @param {string} startRef @param {string} endRef @param {string | null} [sheetName] */
+    const readRangeValues = (startRef, endRef, sheetName = null) => {
       const a = parseCellRef(startRef);
       const b = parseCellRef(endRef);
       if (!a || !b) throw new FormulaError('#REF!');
@@ -306,11 +420,12 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
       const c0 = Math.min(a.col, b.col);
       const c1 = Math.max(a.col, b.col);
       if ((r1 - r0 + 1) * (c1 - c0 + 1) > MAX_RANGE_CELLS) throw new FormulaError('#RANGE!');
+      const { targetRows, targetOpts } = resolveTargetSheet(sheetName);
       /** @type {Array<number | string>} */
       const vals = [];
       for (let r = r0; r <= r1; r += 1) {
         for (let c = c0; c <= c1; c += 1) {
-          const target = evaluateCell(rows, r, c, cache, visiting, depth + 1);
+          const target = evaluateCell(targetRows, r, c, cache, visiting, depth + 1, targetOpts);
           if (target.error) throw new FormulaError(target.error);
           vals.push(target.value);
         }
@@ -320,11 +435,27 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
 
     /** @returns {Array<number | string>} */
     const parseArgValues = () => {
+      // Cross-sheet range: Sheet2!A1:B10 or 'My Sheet'!A1:B10
+      if (
+        (peek().type === 'ident' || peek().type === 'qstr') &&
+        tokens[pos + 1]?.type === 'bang' &&
+        tokens[pos + 2]?.type === 'ident' &&
+        tokens[pos + 3]?.type === 'colon' &&
+        tokens[pos + 4]?.type === 'ident'
+      ) {
+        const sheetName = consume().value;
+        consume(); // '!'
+        const start = consume().value;
+        consume(); // ':'
+        const end = consume().value;
+        return readRangeValues(start, end, sheetName);
+      }
+      // Same-sheet range: A1:B10
       if (peek().type === 'ident' && tokens[pos + 1]?.type === 'colon' && tokens[pos + 2]?.type === 'ident') {
         const start = consume().value;
         consume(); // ':'
         const end = consume().value;
-        return readRangeValues(start, end);
+        return readRangeValues(start, end, null);
       }
       return [parseComparison()];
     };
@@ -361,6 +492,37 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
         return elseVal;
       }
 
+      if (upper === 'IFERROR') {
+        if (peek().type === 'rparen') throw new FormulaError('#VALUE!');
+        const startPos = pos;
+        let failed = false;
+        /** @type {number | string} */
+        let firstVal = 0;
+        try {
+          firstVal = parseComparison();
+        } catch (err) {
+          if (err instanceof FormulaError) {
+            failed = true;
+            pos = startPos;
+            skipArg();
+          } else {
+            throw err;
+          }
+        }
+        if (peek().type !== 'comma') throw new FormulaError('#VALUE!');
+        consume(); // ','
+        if (!failed) {
+          skipArg();
+          if (peek().type !== 'rparen') throw new FormulaError('#VALUE!');
+          consume(); // ')'
+          return firstVal;
+        }
+        const fallbackVal = parseComparison();
+        if (peek().type !== 'rparen') throw new FormulaError('#VALUE!');
+        consume(); // ')'
+        return fallbackVal;
+      }
+
       /** @type {Array<Array<number | string>>} */
       const argGroups = [];
       if (peek().type !== 'rparen') {
@@ -377,12 +539,8 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
       /** @type {number[]} */
       const nums = [];
       for (const v of flat) {
-        if (typeof v === 'number' && Number.isFinite(v)) {
-          nums.push(v);
-        } else if (typeof v === 'string' && v.trim() !== '' && /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v.trim())) {
-          const parsed = Number(v.trim());
-          if (Number.isFinite(parsed)) nums.push(parsed);
-        }
+        const parsed = tryNumber(v);
+        if (parsed !== null) nums.push(parsed);
       }
 
       if (upper === 'SUM') {
@@ -392,13 +550,27 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
         if (!nums.length) throw new FormulaError('#DIV/0!');
         return nums.reduce((acc, n) => acc + n, 0) / nums.length;
       }
+      if (upper === 'MEDIAN') {
+        if (!nums.length) throw new FormulaError('#NUM!');
+        const sorted = nums.slice().sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
       if (upper === 'MIN') {
         if (!nums.length) return 0;
-        return Math.min(...nums);
+        let lo = nums[0];
+        for (let idx = 1; idx < nums.length; idx += 1) {
+          if (nums[idx] < lo) lo = nums[idx];
+        }
+        return lo;
       }
       if (upper === 'MAX') {
         if (!nums.length) return 0;
-        return Math.max(...nums);
+        let hi = nums[0];
+        for (let idx = 1; idx < nums.length; idx += 1) {
+          if (nums[idx] > hi) hi = nums[idx];
+        }
+        return hi;
       }
       if (upper === 'COUNT') {
         return nums.length;
@@ -406,16 +578,115 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
       if (upper === 'COUNTA') {
         return flat.filter((v) => String(v ?? '').trim() !== '').length;
       }
+      if (upper === 'COUNTIF') {
+        if (argGroups.length !== 2) throw new FormulaError('#VALUE!');
+        const rangeVals = argGroups[0];
+        const crit = argGroups[1][0] ?? '';
+        let count = 0;
+        for (const v of rangeVals) {
+          if (matchesCriteria(v, crit)) count += 1;
+        }
+        return count;
+      }
+      if (upper === 'SUMIF') {
+        if (argGroups.length < 2 || argGroups.length > 3) throw new FormulaError('#VALUE!');
+        const rangeVals = argGroups[0];
+        const crit = argGroups[1][0] ?? '';
+        const sumVals = argGroups.length === 3 ? argGroups[2] : rangeVals;
+        let total = 0;
+        for (let idx = 0; idx < rangeVals.length; idx += 1) {
+          if (matchesCriteria(rangeVals[idx], crit)) {
+            const n = tryNumber(sumVals[idx] ?? '');
+            if (n !== null) total += n;
+          }
+        }
+        return total;
+      }
+      if (upper === 'CONCAT' || upper === 'CONCATENATE') {
+        return flat.map((v) => String(v ?? '')).join('');
+      }
+      if (upper === 'AND') {
+        if (!flat.length) throw new FormulaError('#VALUE!');
+        return flat.every((v) => isTruthy(v)) ? 1 : 0;
+      }
+      if (upper === 'OR') {
+        if (!flat.length) throw new FormulaError('#VALUE!');
+        return flat.some((v) => isTruthy(v)) ? 1 : 0;
+      }
+      if (upper === 'NOT') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        return isTruthy(argGroups[0][0] ?? 0) ? 0 : 1;
+      }
+      if (upper === 'LEN') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        return String(argGroups[0][0] ?? '').length;
+      }
+      if (upper === 'UPPER') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        return String(argGroups[0][0] ?? '').toUpperCase();
+      }
+      if (upper === 'LOWER') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        return String(argGroups[0][0] ?? '').toLowerCase();
+      }
+      if (upper === 'TRIM') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        return String(argGroups[0][0] ?? '')
+          .trim()
+          .replace(/\s+/g, ' ');
+      }
+      if (upper === 'LEFT') {
+        if (argGroups.length < 1 || argGroups.length > 2) throw new FormulaError('#VALUE!');
+        const str = String(argGroups[0][0] ?? '');
+        const n = argGroups[1] ? Math.trunc(toNumber(argGroups[1][0] ?? 1)) : 1;
+        if (n < 0) throw new FormulaError('#VALUE!');
+        return str.slice(0, n);
+      }
+      if (upper === 'RIGHT') {
+        if (argGroups.length < 1 || argGroups.length > 2) throw new FormulaError('#VALUE!');
+        const str = String(argGroups[0][0] ?? '');
+        const n = argGroups[1] ? Math.trunc(toNumber(argGroups[1][0] ?? 1)) : 1;
+        if (n < 0) throw new FormulaError('#VALUE!');
+        return n === 0 ? '' : str.slice(-n);
+      }
       if (upper === 'ABS') {
         if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
         return Math.abs(toNumber(argGroups[0][0] ?? 0));
       }
-      if (upper === 'ROUND') {
+      if (upper === 'INT') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        return Math.floor(toNumber(argGroups[0][0] ?? 0));
+      }
+      if (upper === 'MOD') {
+        if (argGroups.length !== 2) throw new FormulaError('#VALUE!');
+        const dividend = toNumber(argGroups[0][0] ?? 0);
+        const divisor = toNumber(argGroups[1][0] ?? 0);
+        if (divisor === 0) throw new FormulaError('#DIV/0!');
+        return dividend - divisor * Math.floor(dividend / divisor);
+      }
+      if (upper === 'SQRT') {
+        if (argGroups.length !== 1) throw new FormulaError('#VALUE!');
+        const n = toNumber(argGroups[0][0] ?? 0);
+        if (n < 0) throw new FormulaError('#NUM!');
+        return Math.sqrt(n);
+      }
+      if (upper === 'POWER') {
+        if (argGroups.length !== 2) throw new FormulaError('#VALUE!');
+        const base = toNumber(argGroups[0][0] ?? 0);
+        const exp = toNumber(argGroups[1][0] ?? 0);
+        const out = Math.pow(base, exp);
+        if (!Number.isFinite(out)) throw new FormulaError('#NUM!');
+        return out;
+      }
+      if (upper === 'ROUND' || upper === 'ROUNDUP' || upper === 'ROUNDDOWN') {
         if (argGroups.length < 1 || argGroups.length > 2) throw new FormulaError('#VALUE!');
         const val = toNumber(argGroups[0][0] ?? 0);
         const digits = argGroups[1] ? Math.max(0, Math.min(10, Math.trunc(toNumber(argGroups[1][0] ?? 0)))) : 0;
         const factor = 10 ** digits;
-        return Math.round(val * factor) / factor;
+        if (upper === 'ROUND') return Math.round(val * factor) / factor;
+        const sign = val < 0 ? -1 : 1;
+        if (upper === 'ROUNDUP') return (sign * Math.ceil(Math.abs(val) * factor - 1e-12)) / factor;
+        return (sign * Math.floor(Math.abs(val) * factor + 1e-12)) / factor;
       }
       throw new FormulaError('#NAME?');
     };
@@ -449,15 +720,29 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
         consume();
         return inner;
       }
+      if (tok.type === 'qstr') {
+        consume();
+        if (peek().type !== 'bang') throw new FormulaError('#ERROR!');
+        consume(); // '!'
+        if (peek().type !== 'ident') throw new FormulaError('#REF!');
+        const cellTok = consume();
+        return readCellValue(cellTok.value, tok.value);
+      }
       if (tok.type === 'ident') {
         consume();
+        if (peek().type === 'bang') {
+          consume(); // '!'
+          if (peek().type !== 'ident') throw new FormulaError('#REF!');
+          const cellTok = consume();
+          return readCellValue(cellTok.value, tok.value);
+        }
         if (peek().type === 'lparen') {
           return parseFunctionCall(tok.value);
         }
         const upper = tok.value.toUpperCase();
         if (upper === 'TRUE') return 1;
         if (upper === 'FALSE') return 0;
-        return readCellValue(tok.value);
+        return readCellValue(tok.value, null);
       }
       throw new FormulaError('#ERROR!');
     };
@@ -514,8 +799,19 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
     };
 
     /** @returns {number | string} */
-    const parseComparison = () => {
+    const parseConcat = () => {
       let left = parseAddSub();
+      while (peek().type === 'op' && peek().value === '&') {
+        consume();
+        const right = parseAddSub();
+        left = String(left ?? '') + String(right ?? '');
+      }
+      return left;
+    };
+
+    /** @returns {number | string} */
+    const parseComparison = () => {
+      let left = parseConcat();
       while (
         peek().type === 'op' &&
         (peek().value === '=' ||
@@ -527,7 +823,7 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
           peek().value === '>=')
       ) {
         const op = consume().value;
-        const right = parseAddSub();
+        const right = parseConcat();
         const bothNum =
           (typeof left === 'number' ||
             (typeof left === 'string' && left.trim() !== '' && Number.isFinite(Number(left)))) &&
@@ -566,12 +862,13 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
 /**
  * Evaluates all cells in a 2D spreadsheet grid.
  * @param {string[][]} rows
+ * @param {FormulaOptions | null} [options]
  * @returns {EvaluatedCell[][]}
  */
-export function evaluateSheet(rows) {
+export function evaluateSheet(rows, options = null) {
   const safeRows = Array.isArray(rows) ? rows : [];
   const cache = new Map();
   return safeRows.map((row, r) =>
-    (Array.isArray(row) ? row : []).map((_cell, c) => evaluateCell(safeRows, r, c, cache))
+    (Array.isArray(row) ? row : []).map((_cell, c) => evaluateCell(safeRows, r, c, cache, new Set(), 0, options))
   );
 }

@@ -1,7 +1,8 @@
 /**
- * Built-in native Docs hybrid office suite app (Canvas Revamp).
- * Zero-RAM native Documents (.kdoc.md/.md/.txt), Formula Spreadsheets (.ksheet.json/.csv/.tsv),
- * and Markdown Slide Presentations (.kdeck.md), plus optional Collabora/OnlyOffice detection.
+ * Built-in native Docs hybrid office suite app (Canvas Revamp + Power Suite).
+ * Zero-RAM native Documents (.kdoc.md/.md/.txt), Multi-sheet Formula Spreadsheets
+ * (.ksheet.json/.csv/.tsv), and Themed Markdown Slide Presentations (.kdeck.md),
+ * plus starter templates, in-app file lifecycle, snapshot restore, undo/redo, and session drafts.
  * 100% lazy-loaded on first open (0 B first-load budget).
  */
 import { ApiError, api } from '../../api.js';
@@ -25,11 +26,33 @@ export const DOCK_ID = 'docs';
 export const ICON = '#i-docs';
 
 const SUPPORTED_EXTS = ['.kdoc.md', '.kdeck.md', '.ksheet.json', '.md', '.markdown', '.txt', '.csv', '.tsv'];
+const MAX_HISTORY = 50;
+const MAX_SHEETS = 20;
+const MAX_DRAFT_BYTES = 256 * 1024;
+const DRAFT_DEBOUNCE_MS = 1500;
+const DECK_THEMES = /** @type {const} */ (['default', 'lagoon', 'midnight', 'paper', 'slate']);
+const DECK_THEME_RE = /^\s*<!--\s*kdeck:theme=([a-z0-9_-]+)\s*-->\s*(?:\n|$)/i;
+
+/** @type {Array<{ id: string, kind: 'doc' | 'sheet' | 'deck', title?: string, description?: string }>} */
+const FALLBACK_TEMPLATES = [
+  { id: 'blank', kind: 'doc' },
+  { id: 'meeting_notes', kind: 'doc' },
+  { id: 'project_brief', kind: 'doc' },
+  { id: 'memo', kind: 'doc' },
+  { id: 'blank', kind: 'sheet' },
+  { id: 'household_budget', kind: 'sheet' },
+  { id: 'expense_invoice', kind: 'sheet' },
+  { id: 'blank', kind: 'deck' },
+  { id: 'project_update', kind: 'deck' },
+  { id: 'pitch_deck', kind: 'deck' },
+];
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('docapp.title', 'Docs');
 
 /**
+ * @typedef {{ num?: 'auto' | 'currency' | 'percent' | 'fixed2', bold?: boolean, align?: 'left' | 'center' | 'right' }} CellFormat
+ * @typedef {{ name: string, rows: string[][], freeze_header: boolean, formats: Record<string, CellFormat> }} SheetTab
  * @typedef {{
  *   path: string,
  *   name: string,
@@ -40,9 +63,23 @@ const appTitle = () => t('docapp.title', 'Docs');
  *   etag: string,
  *   writable: boolean,
  *   versions_count: number,
- *   sheet: { format: string, delimiter: string, rows: string[][] } | null,
+ *   sheet: { format: string, delimiter: string, rows: string[][], sheets?: SheetTab[], active_sheet?: number } | null,
  *   slides: string[] | null,
+ *   deck_theme?: 'default' | 'lagoon' | 'midnight' | 'paper' | 'slate' | null,
  * }} OpenDoc
+ * @typedef {{
+ *   kind: 'doc',
+ *   content: string,
+ * } | {
+ *   kind: 'sheet',
+ *   activeSheetIdx: number,
+ *   sheets: SheetTab[],
+ * } | {
+ *   kind: 'deck',
+ *   slideIdx: number,
+ *   deckTheme: 'default' | 'lagoon' | 'midnight' | 'paper' | 'slate',
+ *   slides: string[],
+ * }} HistorySnapshot
  */
 
 /** @type {'home' | 'editor'} */
@@ -57,6 +94,9 @@ let _conflict = false;
 
 /** @type {Array<{ path: string, name: string, kind: 'doc' | 'sheet' | 'deck', size?: number, updated_at?: number }>} */
 let _recent = [];
+/** @type {Array<{ id: string, kind: 'doc' | 'sheet' | 'deck', title?: string, description?: string }>} */
+let _templates = [];
+let _templatesLoaded = false;
 /** @type {{ installed: boolean, running: boolean, engine: string | null, label: string, container_name: string, app_center_id: string, supported_heavy_formats: string[] } | null} */
 let _engine = null;
 
@@ -72,7 +112,7 @@ let _drawerOpen = false;
 let _inspectorOpen = false;
 
 // Home panels
-/** @type {null | { kind: 'doc' | 'sheet' | 'deck', folder: string, name: string, formatHint: string, blank: boolean }} */
+/** @type {null | { kind: 'doc' | 'sheet' | 'deck', folder: string, name: string, formatHint: string, blank: boolean, templateId: string }} */
 let _createForm = null;
 let _pickerOpen = false;
 /** @type {'open' | 'folder'} */
@@ -87,25 +127,66 @@ let _pickerLoading = false;
 // Document editor state
 /** @type {'edit' | 'split' | 'preview'} */
 let _docMode = 'split';
+let _findOpen = false;
+let _findQuery = '';
+let _replaceQuery = '';
+let _findCaseSensitive = false;
+let _findMatchIdx = 0;
 
 // Spreadsheet editor state
+/** @type {SheetTab[]} */
+let _sheets = [];
+let _activeSheetIdx = 0;
 /** @type {string[][]} */
 let _sheetRows = [];
 let _selRow = 0;
 let _selCol = 0;
 let _editingCell = false;
+let _preEditCellVal = '';
+let _preEditDirty = false;
+let _moveCellCaretEnd = false;
+/** @type {number | null} */
+let _sheetTabRenameIdx = null;
+let _sheetTabRenameVal = '';
 
 // Presentation editor state
 /** @type {string[]} */
 let _slides = [''];
 let _slideIdx = 0;
+/** @type {'default' | 'lagoon' | 'midnight' | 'paper' | 'slate'} */
+let _deckTheme = 'default';
+let _notesOpen = false;
 let _presenting = false;
+let _presElapsedSec = 0;
+let _presTimerPaused = false;
+/** @type {ReturnType<typeof setInterval> | null} */
+let _presTimerId = null;
 
-// Earlier versions state
+// Inspector file actions & earlier versions state
 let _versionsOpen = false;
 let _versionsLoading = false;
+let _versionsCanCopy = false;
+let _versionsCanReplace = false;
 /** @type {Array<{ id: string, label?: string, created?: number, mtime?: number, size?: number }>} */
 let _versions = [];
+let _renameOpen = false;
+let _renameValue = '';
+let _saveAsOpen = false;
+let _saveAsName = '';
+let _saveAsFolder = '';
+
+// Undo/Redo history & session draft recovery
+/** @type {HistorySnapshot[]} */
+let _undoStack = [];
+/** @type {HistorySnapshot[]} */
+let _redoStack = [];
+let _lastTypingSnapAt = 0;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _draftTimerId = null;
+/** @type {any} */
+let _pendingDraft = null;
+/** @type {(() => void) | null} */
+let _printCleanup = null;
 
 /** @type {Array<() => void>} */
 let _sideScrollStops = [];
@@ -113,6 +194,30 @@ let _sideScrollStops = [];
 function clearSideScrollers() {
   for (const stop of _sideScrollStops) stop();
   _sideScrollStops = [];
+}
+
+function clearPresenterTimer() {
+  if (_presTimerId !== null) {
+    clearInterval(_presTimerId);
+    _presTimerId = null;
+  }
+}
+
+function clearDraftTimer() {
+  if (_draftTimerId !== null) {
+    clearTimeout(_draftTimerId);
+    _draftTimerId = null;
+  }
+}
+
+function cleanupPrintRoot() {
+  if (_printCleanup) {
+    const fn = _printCleanup;
+    _printCleanup = null;
+    fn();
+  }
+  document.body.classList.remove('docapp-printing');
+  document.getElementById('docapp-print-root')?.remove();
 }
 
 /**
@@ -135,7 +240,53 @@ function safeLinkUrl(url) {
 }
 
 /**
- * Formats inline Markdown safely (bold, italic, inline code, links).
+ * Extracts deterministic heading outline entries from Markdown, ignoring fenced code blocks.
+ * @param {string} markdown
+ * @returns {Array<{ id: string, level: number, text: string, line: number }>}
+ */
+export function extractDocOutline(markdown) {
+  const lines = String(markdown || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  /** @type {Array<{ id: string, level: number, text: string, line: number }>} */
+  const headings = [];
+  let inFence = false;
+  let fence = '';
+  let idx = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim();
+    if (!inFence && (trimmed.startsWith('```') || trimmed.startsWith('~~~'))) {
+      inFence = true;
+      fence = trimmed.slice(0, 3);
+      continue;
+    }
+    if (inFence) {
+      if (trimmed.startsWith(fence)) {
+        inFence = false;
+        fence = '';
+      }
+      continue;
+    }
+    const h = /^(#{1,6})\s+(.*)$/.exec(lines[i]);
+    if (h) {
+      const plain = h[2]
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[*_`~]/g, '')
+        .trim();
+      headings.push({
+        id: `docapp-h-${idx}`,
+        level: h[1].length,
+        text: plain || h[2].trim(),
+        line: i,
+      });
+      idx += 1;
+    }
+  }
+  return headings;
+}
+
+/**
+ * Formats inline Markdown safely (bold, italic, strikethrough, inline code, links).
  * Input is escaped before applying inline formatting tags.
  * @param {string} rawText
  * @returns {string}
@@ -143,6 +294,7 @@ function safeLinkUrl(url) {
 function renderInlineMd(rawText) {
   let out = escapeHtml(rawText);
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, href) => {
@@ -154,14 +306,19 @@ function renderInlineMd(rawText) {
 }
 
 /**
- * Safe XSS-escaped Markdown renderer with headings, lists, blockquotes, callouts, tables, and fenced code.
+ * Safe XSS-escaped Markdown renderer with headings, deterministic anchors, interactive checklists,
+ * strikethrough, lists, blockquotes, callouts, tables, two-column `:::col` blocks, and fenced code.
  * @param {string} text
+ * @param {{ readOnly?: boolean, headingCounter?: { idx: number }, lineOffset?: number }} [opts]
  * @returns {string}
  */
-export function renderDocMarkdown(text) {
+export function renderDocMarkdown(text, opts = {}) {
   const lines = String(text || '')
     .replace(/\r\n?/g, '\n')
     .split('\n');
+  const readOnly = Boolean(opts?.readOnly);
+  const headingCounter = opts?.headingCounter || { idx: 0 };
+  const lineOffset = Number(opts?.lineOffset) || 0;
   /** @type {string[]} */
   const out = [];
   /** @type {string[]} */
@@ -170,6 +327,7 @@ export function renderDocMarkdown(text) {
   let listType = null;
   /** @type {string[] | null} */
   let codeLines = null;
+  let codeFence = '';
 
   const flushPara = () => {
     if (para.length) {
@@ -187,19 +345,66 @@ export function renderDocMarkdown(text) {
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
+    const trimmed = line.trim();
     if (codeLines !== null) {
-      if (/^```/.test(line.trim())) {
+      if (trimmed.startsWith(codeFence)) {
         out.push(`<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
         codeLines = null;
+        codeFence = '';
       } else {
         codeLines.push(line);
       }
       continue;
     }
-    if (/^```/.test(line.trim())) {
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
       flushPara();
       flushList();
       codeLines = [];
+      codeFence = trimmed.slice(0, 3);
+      continue;
+    }
+
+    // Two-column container: :::col ... :::col ... :::
+    if (trimmed === ':::col') {
+      flushPara();
+      flushList();
+      /** @type {Array<{ startLine: number, lines: string[] }>} */
+      const cols = [{ startLine: lineOffset + i + 1, lines: [] }];
+      let j = i + 1;
+      let innerFence = '';
+      while (j < lines.length) {
+        const lt = lines[j].trim();
+        if (!innerFence && (lt.startsWith('```') || lt.startsWith('~~~'))) {
+          innerFence = lt.slice(0, 3);
+          cols[cols.length - 1].lines.push(lines[j]);
+          j += 1;
+          continue;
+        }
+        if (innerFence) {
+          if (lt.startsWith(innerFence)) innerFence = '';
+          cols[cols.length - 1].lines.push(lines[j]);
+          j += 1;
+          continue;
+        }
+        if (lt === ':::col') {
+          cols.push({ startLine: lineOffset + j + 1, lines: [] });
+          j += 1;
+          continue;
+        }
+        if (lt === ':::') {
+          break;
+        }
+        cols[cols.length - 1].lines.push(lines[j]);
+        j += 1;
+      }
+      i = j;
+      const colHtml = cols
+        .map(
+          (col) =>
+            `<div class="docapp-col">${renderDocMarkdown(col.lines.join('\n'), { readOnly, headingCounter, lineOffset: col.startLine })}</div>`
+        )
+        .join('');
+      out.push(`<div class="docapp-cols">${colHtml}</div>`);
       continue;
     }
 
@@ -234,7 +439,11 @@ export function renderDocMarkdown(text) {
       flushPara();
       flushList();
       const lvl = h[1].length;
-      out.push(`<h${lvl}>${renderInlineMd(h[2])}</h${lvl}>`);
+      const hIdx = headingCounter.idx;
+      headingCounter.idx += 1;
+      out.push(
+        `<h${lvl} id="docapp-h-${hIdx}" data-docapp-heading-line="${lineOffset + i}">${renderInlineMd(h[2])}</h${lvl}>`
+      );
       continue;
     }
 
@@ -263,6 +472,23 @@ export function renderDocMarkdown(text) {
       continue;
     }
 
+    const task = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
+    if (task) {
+      flushPara();
+      if (listType !== 'ul') {
+        flushList();
+        out.push('<ul class="docapp-task-list">');
+        listType = 'ul';
+      }
+      const checked = task[1].toLowerCase() === 'x';
+      const itemText = task[2];
+      const disAttr = readOnly ? ` disabled title="${escapeHtml(t('docapp.read_only', 'Read-only'))}"` : '';
+      out.push(
+        `<li class="docapp-task-item${checked ? ' is-checked' : ''}"><label class="docapp-task-label"><input type="checkbox" class="docapp-task-cb" data-docapp-task-line="${lineOffset + i}"${checked ? ' checked' : ''}${disAttr}><span>${renderInlineMd(itemText)}</span></label></li>`
+      );
+      continue;
+    }
+
     const ul = /^\s*[-*+]\s+(.*)$/.exec(line);
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
     if (ul || ol) {
@@ -284,12 +510,12 @@ export function renderDocMarkdown(text) {
       continue;
     }
 
-    if (!line.trim()) {
+    if (!trimmed) {
       flushPara();
       flushList();
     } else {
       flushList();
-      para.push(line.trim());
+      para.push(trimmed);
     }
   }
   if (codeLines !== null) {
@@ -301,14 +527,33 @@ export function renderDocMarkdown(text) {
 }
 
 /**
+ * Extracts an allowlisted deck theme from a leading `<!-- kdeck:theme=<id> -->` comment.
+ * @param {string} md
+ * @returns {'default' | 'lagoon' | 'midnight' | 'paper' | 'slate'}
+ */
+export function extractDeckTheme(md) {
+  const norm = String(md || '').replace(/\r\n?/g, '\n');
+  const m = DECK_THEME_RE.exec(norm);
+  if (m) {
+    const cand = m[1].toLowerCase();
+    if (DECK_THEMES.includes(/** @type {any} */ (cand))) {
+      return /** @type {'default' | 'lagoon' | 'midnight' | 'paper' | 'slate'} */ (cand);
+    }
+  }
+  return 'default';
+}
+
+/**
  * Splits a Markdown presentation into slides on standalone `---` lines outside fenced code blocks.
+ * Strips an optional leading `<!-- kdeck:theme=<id> -->` directive.
  * @param {string} md
  * @returns {string[]}
  */
 export function splitDeckSlides(md) {
-  const lines = String(md || '')
-    .replace(/\r\n?/g, '\n')
-    .split('\n');
+  let norm = String(md || '').replace(/\r\n?/g, '\n');
+  const m = DECK_THEME_RE.exec(norm);
+  if (m) norm = norm.slice(m[0].length).replace(/^\n+/, '');
+  const lines = norm.split('\n');
   /** @type {string[]} */
   const slides = [];
   /** @type {string[]} */
@@ -380,14 +625,114 @@ function splitSlideNotes(md) {
   return { body: String(md || ''), notes: '' };
 }
 
-function joinDeckSlides(slides) {
-  return (slides.length ? slides : ['']).join('\n\n---\n\n');
+/**
+ * Joins slide body and speaker notes back into a single slide string.
+ * @param {string} body
+ * @param {string} notes
+ */
+function combineSlideNotes(body, notes) {
+  const cleanBody = String(body || '').replace(/\n+$/, '');
+  const cleanNotes = String(notes || '').trim();
+  if (!cleanNotes) return cleanBody;
+  return `${cleanBody}\n\n???\n${cleanNotes}`;
+}
+
+/**
+ * Joins slides (and optional non-default deck theme header) into full deck Markdown.
+ * @param {string[]} slides
+ * @param {'default' | 'lagoon' | 'midnight' | 'paper' | 'slate'} [theme]
+ */
+function joinDeckSlides(slides, theme = 'default') {
+  const body = (slides.length ? slides : ['']).join('\n\n---\n\n');
+  if (theme && theme !== 'default' && DECK_THEMES.includes(theme)) {
+    return `<!-- kdeck:theme=${theme} -->\n\n${body}`;
+  }
+  return body;
+}
+
+/**
+ * Safe RFC 4180 CSV/TSV parser supporting quoted fields, escaped quotes, and embedded newlines.
+ * @param {string} text
+ * @param {string} [delimiter]
+ * @returns {string[][]}
+ */
+export function parseCsvText(text, delimiter = ',') {
+  const MAX_ROWS = 5000;
+  const MAX_COLS = 100;
+  const src = String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+  /** @type {string[][]} */
+  const rows = [];
+  /** @type {string[]} */
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < src.length && rows.length < MAX_ROWS; i += 1) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && field === '') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      if (row.length < MAX_COLS) row.push(field);
+      field = '';
+    } else if (ch === '\n') {
+      if (row.length < MAX_COLS) row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (rows.length < MAX_ROWS && (field !== '' || row.length > 0)) {
+    if (row.length < MAX_COLS) row.push(field);
+    rows.push(row);
+  }
+  // Drop trailing blank line produced by trailing newline
+  if (rows.length > 1 && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') {
+    rows.pop();
+  }
+  let maxCols = 1;
+  for (let r = 0; r < rows.length; r += 1) {
+    if (rows[r].length > maxCols) maxCols = rows[r].length;
+  }
+  if (maxCols > MAX_COLS) maxCols = MAX_COLS;
+  return rows.map((r) => {
+    const out = r.slice(0, maxCols);
+    while (out.length < maxCols) out.push('');
+    return out;
+  });
 }
 
 function countWords(text) {
   const cleaned = String(text || '').trim();
   if (!cleaned) return 0;
   return cleaned.split(/\s+/).filter(Boolean).length;
+}
+
+function readingTimeMinutes(words) {
+  if (!words || words <= 0) return 0;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+function formatTimerMMSS(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
 }
 
 function kindLabel(kind) {
@@ -401,7 +746,7 @@ function slideTitleExcerpt(md, idx) {
   const first = String(body || '')
     .split('\n')
     .map((l) => l.replace(/^#+\s*/, '').trim())
-    .find(Boolean);
+    .find((l) => l && l !== ':::col' && l !== ':::');
   return first || t('docapp.slide_n', 'Slide {n}', { n: formatNumber(idx + 1) });
 }
 
@@ -426,7 +771,358 @@ function isNumericDisplay(val) {
 }
 
 /**
- * Clean inline SVG icon helpers (zero emoji, zero external assets).
+ * Deep-clones spreadsheet tabs for undo/redo snapshots and draft serialization.
+ * @param {SheetTab[]} tabs
+ * @returns {SheetTab[]}
+ */
+function cloneSheets(tabs) {
+  return tabs.map((tab) => ({
+    name: String(tab.name || 'Sheet 1'),
+    rows: (Array.isArray(tab.rows) ? tab.rows : [['']]).map((r) =>
+      Array.isArray(r) ? r.map((c) => String(c ?? '')) : ['']
+    ),
+    freeze_header: Boolean(tab.freeze_header),
+    formats: Object.fromEntries(Object.entries(tab.formats || {}).map(([k, v]) => [k, { ...(v || {}) }])),
+  }));
+}
+
+/** @returns {SheetTab} */
+function activeSheet() {
+  if (!_sheets.length) {
+    _sheets = [
+      {
+        name: 'Sheet 1',
+        rows: Array.from({ length: 10 }, () => Array.from({ length: 6 }, () => '')),
+        freeze_header: false,
+        formats: {},
+      },
+    ];
+    _activeSheetIdx = 0;
+  }
+  _activeSheetIdx = Math.max(0, Math.min(_activeSheetIdx, _sheets.length - 1));
+  _sheetRows = _sheets[_activeSheetIdx].rows;
+  return _sheets[_activeSheetIdx];
+}
+
+function isMultiSheetBook() {
+  if (!_doc || _doc.kind !== 'sheet') return false;
+  return _doc.sheet?.format === 'ksheet' || _doc.name.toLowerCase().endsWith('.ksheet.json');
+}
+
+function evaluateActiveSheet() {
+  const cur = activeSheet();
+  const sheetLookup = (name) => {
+    const low = String(name || '')
+      .trim()
+      .toLowerCase();
+    const idx = _sheets.findIndex((s) => s.name.trim().toLowerCase() === low);
+    if (idx < 0) return null;
+    return { key: String(idx), rows: _sheets[idx].rows };
+  };
+  return evaluateSheet(cur.rows, { sheetKey: String(_activeSheetIdx), sheetLookup });
+}
+
+/**
+ * Formats an evaluated cell value according to its allowlisted CellFormat.
+ * @param {{ display: string, value: number | string, error?: string }} ev
+ * @param {CellFormat | undefined} fmt
+ */
+function formatCellDisplay(ev, fmt) {
+  if (!ev || ev.error || ev.display === '') return ev?.display || '';
+  const numFmt = fmt?.num;
+  if (!numFmt || numFmt === 'auto') return ev.display;
+  const num = typeof ev.value === 'number' ? ev.value : Number(String(ev.display).trim());
+  if (!Number.isFinite(num)) return ev.display;
+  if (numFmt === 'currency') {
+    return formatNumber(num, {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+  if (numFmt === 'percent') {
+    return formatNumber(num, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
+  if (numFmt === 'fixed2') {
+    return formatNumber(num, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return ev.display;
+}
+
+// ---- Undo / Redo & Session Draft Recovery ----
+
+/** @returns {HistorySnapshot | null} */
+function captureSnapshot() {
+  if (!_doc) return null;
+  if (_doc.kind === 'sheet') {
+    return { kind: 'sheet', activeSheetIdx: _activeSheetIdx, sheets: cloneSheets(_sheets) };
+  }
+  if (_doc.kind === 'deck') {
+    return { kind: 'deck', slideIdx: _slideIdx, deckTheme: _deckTheme, slides: _slides.slice() };
+  }
+  return { kind: 'doc', content: String(_doc.content || '') };
+}
+
+/** @param {HistorySnapshot} snap */
+function applySnapshot(snap) {
+  if (!_doc || !snap) return;
+  if (snap.kind === 'doc' && _doc.kind === 'doc') {
+    _doc.content = snap.content;
+  } else if (snap.kind === 'sheet' && _doc.kind === 'sheet') {
+    _sheets = cloneSheets(snap.sheets);
+    _activeSheetIdx = Math.max(0, Math.min(snap.activeSheetIdx, _sheets.length - 1));
+    _sheetRows = _sheets[_activeSheetIdx].rows;
+    _selRow = Math.min(_selRow, Math.max(0, _sheetRows.length - 1));
+    _selCol = Math.min(_selCol, Math.max(0, (_sheetRows[0]?.length || 1) - 1));
+    _editingCell = false;
+  } else if (snap.kind === 'deck' && _doc.kind === 'deck') {
+    _slides = snap.slides.length ? snap.slides.slice() : [''];
+    _slideIdx = Math.max(0, Math.min(snap.slideIdx, _slides.length - 1));
+    _deckTheme = snap.deckTheme || 'default';
+  }
+}
+
+/** @param {HistorySnapshot | null} [explicitSnap] */
+function pushUndo(explicitSnap = null) {
+  const snap = explicitSnap || captureSnapshot();
+  if (!snap) return;
+  _undoStack.push(snap);
+  if (_undoStack.length > MAX_HISTORY) _undoStack.shift();
+  _redoStack = [];
+}
+
+function maybePushTypingUndo() {
+  const now = Date.now();
+  if (now - _lastTypingSnapAt > 800 || !_undoStack.length) {
+    pushUndo();
+  }
+  _lastTypingSnapAt = now;
+}
+
+function undoEdit() {
+  if (!_doc || !_doc.writable || !_undoStack.length) return;
+  const current = captureSnapshot();
+  const prev = _undoStack.pop();
+  if (!prev) return;
+  if (current) {
+    _redoStack.push(current);
+    if (_redoStack.length > MAX_HISTORY) _redoStack.shift();
+  }
+  applySnapshot(prev);
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function redoEdit() {
+  if (!_doc || !_doc.writable || !_redoStack.length) return;
+  const current = captureSnapshot();
+  const next = _redoStack.pop();
+  if (!next) return;
+  if (current) {
+    _undoStack.push(current);
+    if (_undoStack.length > MAX_HISTORY) _undoStack.shift();
+  }
+  applySnapshot(next);
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function draftStorageKey(path) {
+  const user = currentUser();
+  const who = String(user?.username || user?.user_id || 'user');
+  return `kiboto:docs:draft:${who}:${path}`;
+}
+
+function clearStoredDraft(path) {
+  clearDraftTimer();
+  if (!path) return;
+  try {
+    window.sessionStorage?.removeItem(draftStorageKey(path));
+  } catch {
+    // sessionStorage unavailable
+  }
+}
+
+function readStoredDraft(path) {
+  if (!path) return null;
+  try {
+    const rawStr = window.sessionStorage?.getItem(draftStorageKey(path));
+    if (!rawStr || rawStr.length > MAX_DRAFT_BYTES) return null;
+    const parsed = JSON.parse(rawStr);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDraftNow() {
+  clearDraftTimer();
+  if (!_doc || !_dirty || !_doc.writable) return;
+  try {
+    const payload =
+      _doc.kind === 'sheet'
+        ? {
+            kind: 'sheet',
+            etag: _doc.etag,
+            savedAt: Date.now(),
+            activeSheetIdx: _activeSheetIdx,
+            sheets: _sheets,
+          }
+        : _doc.kind === 'deck'
+          ? {
+              kind: 'deck',
+              etag: _doc.etag,
+              savedAt: Date.now(),
+              deckTheme: _deckTheme,
+              slides: _slides,
+            }
+          : {
+              kind: 'doc',
+              etag: _doc.etag,
+              savedAt: Date.now(),
+              content: _doc.content,
+            };
+    const encoded = JSON.stringify(payload);
+    if (encoded.length <= MAX_DRAFT_BYTES) {
+      window.sessionStorage?.setItem(draftStorageKey(_doc.path), encoded);
+    }
+  } catch {
+    // Ignore quota or private-mode errors
+  }
+}
+
+function scheduleDraftSave() {
+  if (!_doc || !_dirty || !_doc.writable) return;
+  clearDraftTimer();
+  _draftTimerId = setTimeout(() => {
+    writeStoredDraftNow();
+  }, DRAFT_DEBOUNCE_MS);
+}
+
+function draftDiffersFromLoaded(draft) {
+  if (!draft || !_doc || draft.kind !== _doc.kind) return false;
+  if (_doc.kind === 'doc') {
+    return typeof draft.content === 'string' && draft.content !== _doc.content;
+  }
+  if (_doc.kind === 'deck') {
+    if (!Array.isArray(draft.slides)) return false;
+    return joinDeckSlides(draft.slides, draft.deckTheme || 'default') !== joinDeckSlides(_slides, _deckTheme);
+  }
+  if (_doc.kind === 'sheet') {
+    if (!Array.isArray(draft.sheets) || !draft.sheets.length) return false;
+    return JSON.stringify(draft.sheets) !== JSON.stringify(_sheets);
+  }
+  return false;
+}
+
+// ---- Find & Replace Helpers ----
+
+function activeFindText() {
+  if (!_doc) return '';
+  if (_doc.kind === 'doc') return String(_doc.content || '');
+  if (_doc.kind === 'deck') return String(_slides[_slideIdx] || '');
+  return '';
+}
+
+/** @returns {number[]} */
+function computeFindMatches() {
+  if (!_findQuery) return [];
+  const hay = activeFindText();
+  const needle = _findCaseSensitive ? _findQuery : _findQuery.toLowerCase();
+  const src = _findCaseSensitive ? hay : hay.toLowerCase();
+  /** @type {number[]} */
+  const positions = [];
+  let pos = 0;
+  while (pos <= src.length - needle.length) {
+    const idx = src.indexOf(needle, pos);
+    if (idx < 0) break;
+    positions.push(idx);
+    pos = idx + Math.max(1, needle.length);
+  }
+  return positions;
+}
+
+function selectFindMatchInEditor(offset, len) {
+  const taId = _doc?.kind === 'deck' ? 'docapp-slide-textarea' : 'docapp-doc-textarea';
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById(taId));
+  if (!ta) return;
+  ta.focus();
+  ta.setSelectionRange(offset, offset + len);
+}
+
+function jumpFindMatch(delta, { focusEditor = true } = {}) {
+  const matches = computeFindMatches();
+  if (!matches.length) return;
+  _findMatchIdx = (((_findMatchIdx + delta) % matches.length) + matches.length) % matches.length;
+  updateFindCountDom();
+  if (focusEditor) {
+    selectFindMatchInEditor(matches[_findMatchIdx], _findQuery.length);
+  }
+}
+
+function replaceCurrentMatch() {
+  if (!_doc || !_doc.writable || !_findQuery) return;
+  const matches = computeFindMatches();
+  if (!matches.length) return;
+  const idx = Math.max(0, Math.min(_findMatchIdx, matches.length - 1));
+  const pos = matches[idx];
+  const src = activeFindText();
+  pushUndo();
+  const next = src.slice(0, pos) + _replaceQuery + src.slice(pos + _findQuery.length);
+  if (_doc.kind === 'doc') _doc.content = next;
+  else if (_doc.kind === 'deck') _slides[_slideIdx] = next;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function replaceAllMatches() {
+  if (!_doc || !_doc.writable || !_findQuery) return;
+  const matches = computeFindMatches();
+  if (!matches.length) return;
+  const src = activeFindText();
+  pushUndo();
+  let out = '';
+  let last = 0;
+  for (const pos of matches) {
+    out += src.slice(last, pos) + _replaceQuery;
+    last = pos + _findQuery.length;
+  }
+  out += src.slice(last);
+  if (_doc.kind === 'doc') _doc.content = out;
+  else if (_doc.kind === 'deck') _slides[_slideIdx] = out;
+  _findMatchIdx = 0;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function updateFindCountDom() {
+  const countEl = document.getElementById('docapp-find-count');
+  if (!countEl) return;
+  const matches = computeFindMatches();
+  if (!_findQuery) {
+    countEl.textContent = '';
+    return;
+  }
+  if (!matches.length) {
+    countEl.textContent = t('docapp.find_none', 'No matches');
+    return;
+  }
+  const cur = Math.max(0, Math.min(_findMatchIdx, matches.length - 1)) + 1;
+  countEl.textContent = t('docapp.find_count', '{cur} of {total}', {
+    cur: formatNumber(cur),
+    total: formatNumber(matches.length),
+  });
+}
+
+// ---- Clean inline SVG icon helpers (zero emoji, zero external assets) ----
+
+/**
  * @param {string} name
  * @param {string} [extraClass]
  */
@@ -524,6 +1220,9 @@ function tileWireframe(kind) {
 
 function resetState() {
   clearSideScrollers();
+  clearPresenterTimer();
+  clearDraftTimer();
+  cleanupPrintRoot();
   _view = 'home';
   _doc = null;
   _dirty = false;
@@ -532,6 +1231,8 @@ function resetState() {
   _errorMsg = '';
   _conflict = false;
   _recent = [];
+  _templates = [];
+  _templatesLoaded = false;
   _engine = null;
   _navFilter = 'all';
   _searchQuery = '';
@@ -548,16 +1249,43 @@ function resetState() {
   _pickerEntries = [];
   _pickerLoading = false;
   _docMode = 'split';
+  _findOpen = false;
+  _findQuery = '';
+  _replaceQuery = '';
+  _findCaseSensitive = false;
+  _findMatchIdx = 0;
+  _sheets = [];
+  _activeSheetIdx = 0;
   _sheetRows = [];
   _selRow = 0;
   _selCol = 0;
   _editingCell = false;
+  _preEditCellVal = '';
+  _preEditDirty = false;
+  _moveCellCaretEnd = false;
+  _sheetTabRenameIdx = null;
+  _sheetTabRenameVal = '';
   _slides = [''];
   _slideIdx = 0;
+  _deckTheme = 'default';
+  _notesOpen = false;
   _presenting = false;
+  _presElapsedSec = 0;
+  _presTimerPaused = false;
   _versionsOpen = false;
   _versionsLoading = false;
+  _versionsCanCopy = false;
+  _versionsCanReplace = false;
   _versions = [];
+  _renameOpen = false;
+  _renameValue = '';
+  _saveAsOpen = false;
+  _saveAsName = '';
+  _saveAsFolder = '';
+  _undoStack = [];
+  _redoStack = [];
+  _lastTypingSnapAt = 0;
+  _pendingDraft = null;
 }
 
 function isOpen() {
@@ -589,12 +1317,16 @@ export function closeDocsApp(force = false) {
     showDangerConfirm(
       t('docapp.unsaved_title', 'Discard unsaved changes?'),
       t('docapp.unsaved_msg', 'You have unsaved edits in "{name}". Continue without saving?', { name: _doc.name }),
-      () => closeDocsApp(true),
+      () => {
+        if (_doc) clearStoredDraft(_doc.path);
+        closeDocsApp(true);
+      },
       () => {},
       { confirmText: t('docapp.discard_btn', 'Discard') }
     );
     return;
   }
+  if (_doc && !_dirty) clearStoredDraft(_doc.path);
   resetState();
   hideWindow(win, 'close');
 }
@@ -667,6 +1399,8 @@ function showWindow() {
 }
 
 function loadDocIntoState(payload) {
+  clearPresenterTimer();
+  clearDraftTimer();
   _doc = payload;
   _view = 'editor';
   _dirty = false;
@@ -674,18 +1408,46 @@ function loadDocIntoState(payload) {
   _errorMsg = '';
   _versionsOpen = false;
   _versions = [];
+  _versionsCanCopy = false;
+  _versionsCanReplace = false;
   _presenting = false;
+  _presElapsedSec = 0;
+  _presTimerPaused = false;
   _newMenuOpen = false;
   _drawerOpen = false;
   _sidebarCollapsed = true;
   _inspectorOpen = false;
+  _findOpen = false;
+  _findQuery = '';
+  _replaceQuery = '';
+  _findMatchIdx = 0;
+  _renameOpen = false;
+  _renameValue = payload.name || '';
+  _saveAsOpen = false;
+  _saveAsName = payload.name || '';
+  _saveAsFolder = parentFolderLabel(payload.path);
+  _sheetTabRenameIdx = null;
+  _sheetTabRenameVal = '';
+  _undoStack = [];
+  _redoStack = [];
+  _lastTypingSnapAt = 0;
+  _pendingDraft = null;
 
   if (payload.kind === 'sheet') {
-    const rawRows = payload.sheet?.rows;
-    _sheetRows =
-      Array.isArray(rawRows) && rawRows.length
-        ? rawRows.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '')) : ['']))
-        : Array.from({ length: 10 }, () => Array.from({ length: 6 }, () => ''));
+    const rawSheets = payload.sheet?.sheets;
+    if (Array.isArray(rawSheets) && rawSheets.length) {
+      _sheets = cloneSheets(rawSheets);
+      _activeSheetIdx = Math.max(0, Math.min(Number(payload.sheet?.active_sheet) || 0, _sheets.length - 1));
+    } else {
+      const rawRows = payload.sheet?.rows;
+      const rows =
+        Array.isArray(rawRows) && rawRows.length
+          ? rawRows.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '')) : ['']))
+          : Array.from({ length: 10 }, () => Array.from({ length: 6 }, () => ''));
+      _sheets = [{ name: 'Sheet 1', rows, freeze_header: false, formats: {} }];
+      _activeSheetIdx = 0;
+    }
+    _sheetRows = _sheets[_activeSheetIdx].rows;
     _selRow = 0;
     _selCol = 0;
     _editingCell = false;
@@ -693,7 +1455,35 @@ function loadDocIntoState(payload) {
     const rawSlides = payload.slides;
     _slides = Array.isArray(rawSlides) && rawSlides.length ? rawSlides.slice() : splitDeckSlides(payload.content);
     _slideIdx = 0;
+    _deckTheme =
+      payload.deck_theme && DECK_THEMES.includes(payload.deck_theme)
+        ? payload.deck_theme
+        : extractDeckTheme(payload.content);
+    _notesOpen = false;
   }
+
+  // Check for recoverable session draft
+  if (payload.writable) {
+    const stored = readStoredDraft(payload.path);
+    if (stored && draftDiffersFromLoaded(stored)) {
+      _pendingDraft = stored;
+    }
+  }
+}
+
+async function ensureTemplatesLoaded() {
+  if (_templatesLoaded) return;
+  _templatesLoaded = true;
+  try {
+    const res = await api.get('/api/docs/templates');
+    if (Array.isArray(res?.items) && res.items.length) {
+      _templates = res.items;
+      return;
+    }
+  } catch {
+    // Fallback to static defaults when endpoint unavailable
+  }
+  _templates = FALLBACK_TEMPLATES.slice();
 }
 
 async function fetchHomeData() {
@@ -740,26 +1530,55 @@ async function saveActiveDoc(force = false) {
   _errorMsg = '';
   renderAll();
   try {
-    const body =
-      _doc.kind === 'sheet'
-        ? { path: _doc.path, rows: _sheetRows, expected_etag: _doc.etag, force }
+    let body;
+    if (_doc.kind === 'sheet') {
+      const cur = activeSheet();
+      body = isMultiSheetBook()
+        ? {
+            path: _doc.path,
+            rows: cur.rows,
+            sheets: _sheets,
+            active_sheet: _activeSheetIdx,
+            expected_etag: _doc.etag,
+            force,
+          }
         : {
             path: _doc.path,
-            content: _doc.kind === 'deck' ? joinDeckSlides(_slides) : _doc.content,
+            rows: cur.rows,
             expected_etag: _doc.etag,
             force,
           };
+    } else {
+      body = {
+        path: _doc.path,
+        content: _doc.kind === 'deck' ? joinDeckSlides(_slides, _deckTheme) : _doc.content,
+        expected_etag: _doc.etag,
+        force,
+      };
+    }
     const saved = await api.put('/api/docs/save', body);
     if (!isOpen()) return;
+    clearStoredDraft(_doc.path);
     _doc = saved;
-    if (saved.kind === 'sheet' && saved.sheet?.rows) {
-      _sheetRows = saved.sheet.rows.map((r) => r.slice());
+    if (saved.kind === 'sheet' && saved.sheet) {
+      if (Array.isArray(saved.sheet.sheets) && saved.sheet.sheets.length) {
+        _sheets = cloneSheets(saved.sheet.sheets);
+        _activeSheetIdx = Math.max(0, Math.min(Number(saved.sheet.active_sheet) || 0, _sheets.length - 1));
+      } else if (Array.isArray(saved.sheet.rows)) {
+        _sheets = [
+          { name: 'Sheet 1', rows: saved.sheet.rows.map((r) => r.slice()), freeze_header: false, formats: {} },
+        ];
+        _activeSheetIdx = 0;
+      }
+      _sheetRows = _sheets[_activeSheetIdx].rows;
     } else if (saved.kind === 'deck' && Array.isArray(saved.slides)) {
       _slides = saved.slides.slice();
       _slideIdx = Math.min(_slideIdx, Math.max(0, _slides.length - 1));
+      _deckTheme = saved.deck_theme || _deckTheme;
     }
     _dirty = false;
     _conflict = false;
+    _pendingDraft = null;
     showToast(t('docapp.saved_toast', 'Saved {name}', { name: saved.name }), 'success');
   } catch (err) {
     if (!isOpen()) return;
@@ -788,13 +1607,18 @@ async function submitCreateForm() {
   _errorMsg = '';
   renderAll();
   try {
-    const created = await api.post('/api/docs/create', {
+    /** @type {Record<string, any>} */
+    const reqBody = {
       folder,
       name,
       kind: _createForm.kind,
       format_hint: _createForm.formatHint,
-      blank: _createForm.blank,
-    });
+      blank: _createForm.templateId === 'blank' || _createForm.blank,
+    };
+    if (_createForm.templateId) {
+      reqBody.template_id = _createForm.templateId;
+    }
+    const created = await api.post('/api/docs/create', reqBody);
     if (!isOpen()) return;
     _createForm = null;
     _pickerOpen = false;
@@ -806,6 +1630,115 @@ async function submitCreateForm() {
   } finally {
     _saving = false;
     if (isOpen()) renderAll();
+  }
+}
+
+async function submitRename() {
+  if (!_doc || !_doc.writable || _saving) return;
+  const nextName = _renameValue.trim();
+  if (!nextName) return;
+  _saving = true;
+  _errorMsg = '';
+  renderAll();
+  try {
+    const oldPath = _doc.path;
+    const renamed = await api.post('/api/docs/rename', {
+      path: oldPath,
+      new_name: nextName,
+    });
+    if (!isOpen()) return;
+    clearStoredDraft(oldPath);
+    const wasDirty = _dirty;
+    _doc = {
+      ...renamed,
+      content: _doc.kind === 'doc' && wasDirty ? _doc.content : renamed.content,
+    };
+    _renameOpen = false;
+    _renameValue = renamed.name;
+    _saveAsName = renamed.name;
+    _saveAsFolder = parentFolderLabel(renamed.path);
+    if (wasDirty) scheduleDraftSave();
+    showToast(t('docapp.renamed_toast', 'Renamed to {name}', { name: renamed.name }), 'success');
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('docapp.rename_failed', 'Could not rename document.');
+  } finally {
+    _saving = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function submitSaveAs(overwrite = false) {
+  if (!_doc || _saving) return;
+  const folder = _saveAsFolder.trim();
+  const name = _saveAsName.trim();
+  if (!folder || !name) {
+    _errorMsg = t('docapp.create_missing', 'Enter both a folder path and a document name.');
+    renderAll();
+    return;
+  }
+  _saving = true;
+  _errorMsg = '';
+  renderAll();
+  try {
+    /** @type {Record<string, any>} */
+    const body = {
+      folder,
+      name,
+      kind: _doc.kind,
+      overwrite,
+    };
+    if (_doc.kind === 'sheet') {
+      const cur = activeSheet();
+      body.rows = cur.rows;
+      if (name.toLowerCase().endsWith('.ksheet.json') || !/\.(csv|tsv)$/i.test(name)) {
+        body.sheets = _sheets;
+        body.active_sheet = _activeSheetIdx;
+      }
+    } else {
+      body.content = _doc.kind === 'deck' ? joinDeckSlides(_slides, _deckTheme) : _doc.content;
+    }
+    const saved = await api.post('/api/docs/save-as', body);
+    if (!isOpen()) return;
+    clearStoredDraft(_doc.path);
+    loadDocIntoState(saved);
+    showToast(t('docapp.saved_as_toast', 'Saved copy as {name}', { name: saved.name }), 'success');
+  } catch (err) {
+    if (!isOpen()) return;
+    if (err instanceof ApiError && err.status === 409 && !overwrite) {
+      _saving = false;
+      renderAll();
+      showDangerConfirm(
+        t('docapp.save_as_overwrite_title', 'Overwrite existing file?'),
+        t(
+          'docapp.save_as_overwrite_msg',
+          '"{name}" already exists in this folder. Replace it with the current document?',
+          { name }
+        ),
+        () => void submitSaveAs(true),
+        () => {},
+        { confirmText: t('docapp.overwrite', 'Overwrite') }
+      );
+      return;
+    }
+    _errorMsg = (err && err.message) || t('docapp.save_as_failed', 'Could not save a copy.');
+  } finally {
+    _saving = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function removeRecentEntry(path) {
+  if (!path) return;
+  try {
+    await api.delete(`/api/docs/recent?path=${encodeURIComponent(path)}`);
+    if (!isOpen()) return;
+    _recent = _recent.filter((item) => item.path !== path);
+    renderAll();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('docapp.load_failed', 'Could not load Docs home.');
+    renderAll();
   }
 }
 
@@ -895,13 +1828,19 @@ async function browsePickerPath(path) {
 async function exportActiveSheetCsv() {
   if (!_doc || _doc.kind !== 'sheet') return;
   try {
-    const evaluated = evaluateSheet(_sheetRows);
+    const cur = activeSheet();
+    const evaluated = evaluateActiveSheet();
     const exportRows = evaluated.map((r) => r.map((c) => c.display));
-    const res = await api.post('/api/docs/export-csv', {
+    /** @type {Record<string, any>} */
+    const body = {
       name: _doc.name,
       rows: exportRows,
       delimiter: ',',
-    });
+    };
+    if (isMultiSheetBook() && _sheets.length > 1) {
+      body.sheet_name = cur.name;
+    }
+    const res = await api.post('/api/docs/export-csv', body);
     const blob = new Blob([res.csv || ''], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -920,7 +1859,7 @@ async function exportActiveSheetCsv() {
 
 function exportActiveDocHtml() {
   if (!_doc || _doc.kind !== 'doc') return;
-  const bodyHtml = renderDocMarkdown(_doc.content);
+  const bodyHtml = renderDocMarkdown(_doc.content, { readOnly: true });
   const title = escapeHtml(_doc.name);
   const docHtml = `${'<' + '!doctype html>'}
 <html lang="en">
@@ -941,6 +1880,44 @@ function exportActiveDocHtml() {
   showToast(t('docapp.exported_html', 'Exported HTML document'), 'success');
 }
 
+function printActiveDoc() {
+  if (!_doc || _doc.kind !== 'doc') return;
+  cleanupPrintRoot();
+  const root = document.createElement('div');
+  root.id = 'docapp-print-root';
+  root.className = 'docapp-print-root docapp-prose';
+  root.innerHTML = renderDocMarkdown(_doc.content, { readOnly: true });
+  document.body.appendChild(root);
+  document.body.classList.add('docapp-printing');
+
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let fallbackTimer = null;
+  const onAfterPrint = () => {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    window.removeEventListener('afterprint', onAfterPrint);
+    _printCleanup = null;
+    document.body.classList.remove('docapp-printing');
+    root.remove();
+  };
+  fallbackTimer = setTimeout(onAfterPrint, 60000);
+  _printCleanup = () => {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    window.removeEventListener('afterprint', onAfterPrint);
+  };
+  window.addEventListener('afterprint', onAfterPrint, { once: true });
+  try {
+    window.print?.();
+  } catch {
+    onAfterPrint();
+  }
+}
+
 async function loadVersionsList() {
   if (!_doc) return;
   _versionsLoading = true;
@@ -949,13 +1926,44 @@ async function loadVersionsList() {
     const res = await api.get(`/api/fs/versions?path=${encodeURIComponent(_doc.path)}`);
     if (!isOpen()) return;
     _versions = Array.isArray(res?.versions) ? res.versions : [];
+    _versionsCanCopy = res?.can_copy === true;
+    _versionsCanReplace = res?.can_replace === true;
   } catch (err) {
     if (!isOpen()) return;
     _versions = [];
+    _versionsCanCopy = false;
+    _versionsCanReplace = false;
     _errorMsg = (err && err.message) || t('docapp.versions_failed', 'Could not load earlier versions.');
   } finally {
     _versionsLoading = false;
     if (isOpen()) renderAll();
+  }
+}
+
+async function restoreSnapshotVersion(versionId, overwrite) {
+  if (!_doc || !versionId) return;
+  try {
+    const res = await api.post('/api/fs/versions/restore', {
+      path: _doc.path,
+      version: versionId,
+      overwrite,
+    });
+    if (!isOpen()) return;
+    if (overwrite) {
+      clearStoredDraft(_doc.path);
+      const docName = _doc.name;
+      await openFilePath(_doc.path);
+      showToast(t('docapp.restore_replace_toast', 'Restored {name} to earlier version', { name: docName }), 'success');
+    } else {
+      const file = String(res?.path || '')
+        .split('/')
+        .pop();
+      showToast(t('docapp.restore_copy_toast', 'Restored copy as {name}', { name: file || _doc.name }), 'success');
+    }
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('docapp.restore_failed', 'Could not restore version.');
+    renderAll();
   }
 }
 
@@ -990,17 +1998,22 @@ function applyDocFormat(fmt) {
   let insert;
   if (fmt === 'h1') insert = `\n# ${sel || 'Heading 1'}\n`;
   else if (fmt === 'h2') insert = `\n## ${sel || 'Heading 2'}\n`;
+  else if (fmt === 'h3') insert = `\n### ${sel || 'Heading 3'}\n`;
   else if (fmt === 'bold') insert = `**${sel || 'bold text'}**`;
   else if (fmt === 'italic') insert = `*${sel || 'italic text'}*`;
   else if (fmt === 'list') insert = `\n- ${sel || 'List item'}\n`;
+  else if (fmt === 'checklist') insert = `\n- [ ] ${sel || 'Task item'}\n`;
+  else if (fmt === 'code') insert = `\n\`\`\`\n${sel || 'code'}\n\`\`\`\n`;
   else if (fmt === 'quote') insert = `\n> ${sel || 'Quoted text'}\n`;
   else if (fmt === 'callout') insert = `\n> [!NOTE]\n> ${sel || 'Key detail here.'}\n`;
   else if (fmt === 'table') insert = `\n| Column 1 | Column 2 |\n| --- | --- |\n| Value 1 | Value 2 |\n`;
   else if (fmt === 'link') insert = `[${sel || 'Link text'}](https://example.com)`;
   else return;
 
+  pushUndo();
   _doc.content = text.slice(0, start) + insert + text.slice(end);
   _dirty = true;
+  scheduleDraftSave();
   renderAll();
   const nextTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-doc-textarea'));
   if (nextTa) {
@@ -1009,6 +2022,366 @@ function applyDocFormat(fmt) {
     nextTa.setSelectionRange(pos, pos);
   }
 }
+
+function toggleTaskLine(lineIdx) {
+  if (!_doc || _doc.kind !== 'doc' || !_doc.writable) return;
+  const lines = String(_doc.content || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  if (lineIdx < 0 || lineIdx >= lines.length) return;
+  const line = lines[lineIdx];
+  const m = /^(\s*[-*+]\s+\[)([ xX])(\]\s+.*)$/.exec(line);
+  if (!m) return;
+  pushUndo();
+  const nextState = m[2].toLowerCase() === 'x' ? ' ' : 'x';
+  lines[lineIdx] = `${m[1]}${nextState}${m[3]}`;
+  _doc.content = lines.join('\n');
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function jumpToHeading(headingId, lineIdx) {
+  const targetEl = document.getElementById(headingId);
+  if (targetEl) {
+    targetEl.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-doc-textarea'));
+  if (ta && _doc?.kind === 'doc') {
+    const lines = String(_doc.content || '')
+      .replace(/\r\n?/g, '\n')
+      .split('\n');
+    let offset = 0;
+    for (let i = 0; i < Math.min(lineIdx, lines.length); i += 1) {
+      offset += lines[i].length + 1;
+    }
+    ta.focus();
+    ta.setSelectionRange(offset, offset);
+  }
+}
+
+// ---- Spreadsheet Power Actions ----
+
+function toggleSelectedCellBold() {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
+  const cur = activeSheet();
+  const key = `${_selRow}:${_selCol}`;
+  pushUndo();
+  const prev = cur.formats[key] || {};
+  const next = { ...prev, bold: !prev.bold };
+  if (!next.bold) delete next.bold;
+  if (Object.keys(next).length) cur.formats[key] = next;
+  else delete cur.formats[key];
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function setSelectedCellNumFormat(fmtVal) {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
+  const cur = activeSheet();
+  const key = `${_selRow}:${_selCol}`;
+  pushUndo();
+  const prev = cur.formats[key] || {};
+  const next = { ...prev };
+  if (fmtVal === 'currency' || fmtVal === 'percent' || fmtVal === 'fixed2') {
+    next.num = fmtVal;
+  } else {
+    delete next.num;
+  }
+  if (Object.keys(next).length) cur.formats[key] = next;
+  else delete cur.formats[key];
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function cycleSelectedCellAlign() {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
+  const cur = activeSheet();
+  const key = `${_selRow}:${_selCol}`;
+  pushUndo();
+  const prev = cur.formats[key] || {};
+  /** @type {Array<'left' | 'center' | 'right' | undefined>} */
+  const order = [undefined, 'left', 'center', 'right'];
+  const nextAlign = order[(order.indexOf(prev.align) + 1) % order.length];
+  const next = { ...prev };
+  if (nextAlign) next.align = nextAlign;
+  else delete next.align;
+  if (Object.keys(next).length) cur.formats[key] = next;
+  else delete cur.formats[key];
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function toggleFreezeHeader() {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
+  const cur = activeSheet();
+  pushUndo();
+  cur.freeze_header = !cur.freeze_header;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function sortActiveSheetByCol(ascending) {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
+  const cur = activeSheet();
+  const startRow = cur.freeze_header ? 1 : 0;
+  if (cur.rows.length - startRow <= 1) return;
+  pushUndo();
+  const evaluated = evaluateActiveSheet();
+  const indexed = cur.rows.slice(startRow).map((row, offset) => {
+    const origIdx = startRow + offset;
+    const ev = evaluated[origIdx]?.[_selCol];
+    return { origIdx, row, sortVal: ev ? ev.value : (row[_selCol] ?? '') };
+  });
+  indexed.sort((a, b) => {
+    const aEmpty = String(a.sortVal ?? '').trim() === '';
+    const bEmpty = String(b.sortVal ?? '').trim() === '';
+    if (aEmpty && bEmpty) return 0;
+    if (aEmpty) return 1;
+    if (bEmpty) return -1;
+    const aNum = typeof a.sortVal === 'number' ? a.sortVal : Number(String(a.sortVal).trim());
+    const bNum = typeof b.sortVal === 'number' ? b.sortVal : Number(String(b.sortVal).trim());
+    let cmp;
+    if (Number.isFinite(aNum) && Number.isFinite(bNum)) {
+      cmp = aNum - bNum;
+    } else {
+      cmp = String(a.sortVal).localeCompare(String(b.sortVal), undefined, { numeric: true, sensitivity: 'base' });
+    }
+    return ascending ? cmp : -cmp;
+  });
+
+  // Remap cell formats so every moved cell keeps its formatting
+  /** @type {Record<string, CellFormat>} */
+  const remapped = {};
+  if (cur.freeze_header) {
+    for (const [k, v] of Object.entries(cur.formats)) {
+      const [rStr] = k.split(':');
+      if (parseInt(rStr, 10) === 0) remapped[k] = v;
+    }
+  }
+  const origToNew = new Map();
+  indexed.forEach((entry, idx) => {
+    origToNew.set(entry.origIdx, startRow + idx);
+  });
+  for (const [k, v] of Object.entries(cur.formats)) {
+    const [rStr, cStr] = k.split(':');
+    const r = parseInt(rStr, 10);
+    if (r >= startRow && origToNew.has(r)) {
+      remapped[`${origToNew.get(r)}:${cStr}`] = v;
+    }
+  }
+
+  cur.rows = [...cur.rows.slice(0, startRow), ...indexed.map((e) => e.row)];
+  cur.formats = remapped;
+  _sheetRows = cur.rows;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function remapFormatsAfterRowDelete(formats, deletedRow) {
+  /** @type {Record<string, CellFormat>} */
+  const next = {};
+  for (const [k, v] of Object.entries(formats || {})) {
+    const [rStr, cStr] = k.split(':');
+    const r = parseInt(rStr, 10);
+    if (r === deletedRow) continue;
+    next[`${r > deletedRow ? r - 1 : r}:${cStr}`] = v;
+  }
+  return next;
+}
+
+function remapFormatsAfterColDelete(formats, deletedCol) {
+  /** @type {Record<string, CellFormat>} */
+  const next = {};
+  for (const [k, v] of Object.entries(formats || {})) {
+    const [rStr, cStr] = k.split(':');
+    const c = parseInt(cStr, 10);
+    if (c === deletedCol) continue;
+    next[`${rStr}:${c > deletedCol ? c - 1 : c}`] = v;
+  }
+  return next;
+}
+
+function importCsvIntoActiveSheet(text, fileName = '') {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable) return;
+  const delim = fileName.toLowerCase().endsWith('.tsv') ? '\t' : ',';
+  const parsed = parseCsvText(text, delim);
+  if (!parsed.length) {
+    showToast(t('docapp.import_csv_empty', 'The selected CSV file is empty.'), 'error');
+    return;
+  }
+  pushUndo();
+  const cur = activeSheet();
+  cur.rows = parsed;
+  cur.formats = {};
+  _sheetRows = cur.rows;
+  _selRow = 0;
+  _selCol = 0;
+  _editingCell = false;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+  showToast(
+    t('docapp.imported_csv', 'Imported {rows, plural, one {# row} other {# rows}} from CSV', { rows: parsed.length }),
+    'success'
+  );
+}
+
+function addSheetTab() {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable || !isMultiSheetBook() || _sheets.length >= MAX_SHEETS) return;
+  pushUndo();
+  let n = _sheets.length + 1;
+  let candidate = t('docapp.sheet_default_name', 'Sheet {n}', { n: formatNumber(n) });
+  while (_sheets.some((s) => s.name.toLowerCase() === candidate.toLowerCase())) {
+    n += 1;
+    candidate = t('docapp.sheet_default_name', 'Sheet {n}', { n: formatNumber(n) });
+  }
+  _sheets.push({
+    name: candidate,
+    rows: Array.from({ length: 12 }, () => Array.from({ length: 6 }, () => '')),
+    freeze_header: false,
+    formats: {},
+  });
+  _activeSheetIdx = _sheets.length - 1;
+  _sheetRows = _sheets[_activeSheetIdx].rows;
+  _selRow = 0;
+  _selCol = 0;
+  _editingCell = false;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function duplicateSheetTab() {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable || !isMultiSheetBook() || _sheets.length >= MAX_SHEETS) return;
+  const cur = activeSheet();
+  pushUndo();
+  let suffix = 2;
+  let name = `${cur.name} (${suffix})`;
+  while (_sheets.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
+    suffix += 1;
+    name = `${cur.name} (${suffix})`;
+  }
+  const copy = cloneSheets([cur])[0];
+  copy.name = name.slice(0, 64);
+  _sheets.splice(_activeSheetIdx + 1, 0, copy);
+  _activeSheetIdx += 1;
+  _sheetRows = _sheets[_activeSheetIdx].rows;
+  _selRow = 0;
+  _selCol = 0;
+  _editingCell = false;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function deleteActiveSheetTab() {
+  if (!_doc || _doc.kind !== 'sheet' || !_doc.writable || !isMultiSheetBook() || _sheets.length <= 1) return;
+  pushUndo();
+  _sheets.splice(_activeSheetIdx, 1);
+  _activeSheetIdx = Math.min(_activeSheetIdx, _sheets.length - 1);
+  _sheetRows = _sheets[_activeSheetIdx].rows;
+  _selRow = 0;
+  _selCol = 0;
+  _editingCell = false;
+  _sheetTabRenameIdx = null;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function commitSheetTabRename() {
+  if (_sheetTabRenameIdx === null) return;
+  const idx = _sheetTabRenameIdx;
+  const trimmed = _sheetTabRenameVal.trim().slice(0, 64);
+  _sheetTabRenameIdx = null;
+  if (!trimmed || !_sheets[idx] || _sheets[idx].name === trimmed) {
+    renderAll();
+    return;
+  }
+  if (_sheets.some((s, i) => i !== idx && s.name.toLowerCase() === trimmed.toLowerCase())) {
+    renderAll();
+    return;
+  }
+  pushUndo();
+  _sheets[idx].name = trimmed;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+// ---- Presentation Studio Helpers ----
+
+function insertSlideLayoutPreset(preset) {
+  if (!_doc || _doc.kind !== 'deck' || !_doc.writable || !preset) return;
+  let md;
+  if (preset === 'title') {
+    md = `# ${t('docapp.layout_title', 'Title Slide')}\n\nSubtitle or presenter name`;
+  } else if (preset === 'bullets') {
+    md = `## ${t('docapp.layout_bullets', 'Bullets')}\n\n- Key takeaway 1\n- Key takeaway 2\n- Key takeaway 3`;
+  } else if (preset === 'two_col') {
+    md = `## ${t('docapp.layout_two_col', 'Two Columns')}\n\n:::col\n### Left column\n- Point A\n- Point B\n:::col\n### Right column\n- Point C\n- Point D\n:::`;
+  } else if (preset === 'quote') {
+    md = `## ${t('docapp.layout_quote', 'Quote / Metric')}\n\n> "A concise highlight or standout metric belongs here."`;
+  } else if (preset === 'table') {
+    md = `## ${t('docapp.layout_table', 'Comparison Table')}\n\n| Option | Strength | Tradeoff |\n| --- | --- | --- |\n| Option A | Fast setup | Limited scope |\n| Option B | Full scale | Longer rollout |`;
+  } else {
+    return;
+  }
+  pushUndo();
+  _slides.splice(_slideIdx + 1, 0, md);
+  _slideIdx += 1;
+  _dirty = true;
+  scheduleDraftSave();
+  renderAll();
+}
+
+function startPresenterTimer() {
+  clearPresenterTimer();
+  _presElapsedSec = 0;
+  _presTimerPaused = false;
+  _presTimerId = setInterval(() => {
+    if (!_presenting) {
+      clearPresenterTimer();
+      return;
+    }
+    if (_presTimerPaused) return;
+    _presElapsedSec += 1;
+    const el = document.getElementById('docapp-pres-timer');
+    if (el) el.textContent = formatTimerMMSS(_presElapsedSec);
+  }, 1000);
+}
+
+function exitPresenterFullscreen() {
+  try {
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      Promise.resolve(document.exitFullscreen()).catch(() => {});
+    }
+  } catch {
+    // Fullscreen API unsupported or blocked
+  }
+}
+
+function togglePresenterFullscreen() {
+  const pres = document.getElementById('docapp-presenter');
+  if (!pres) return;
+  try {
+    if (document.fullscreenElement) {
+      exitPresenterFullscreen();
+    } else if (typeof pres.requestFullscreen === 'function') {
+      Promise.resolve(pres.requestFullscreen()).catch(() => {});
+    }
+  } catch {
+    // Fullscreen API unsupported or blocked
+  }
+}
+
+// ---- Rendering ----
 
 function filteredRecentItems() {
   const q = _searchQuery.trim().toLowerCase();
@@ -1211,9 +2584,18 @@ function renderSidebar() {
   `;
 }
 
+function localizedTemplateTitle(tpl) {
+  return t(`docapp.tpl_${tpl.id}_title`, tpl.title || tpl.id);
+}
+
+function localizedTemplateDesc(tpl) {
+  return t(`docapp.tpl_${tpl.id}_desc`, tpl.description || '');
+}
+
 function renderCreatePanel() {
   if (!_createForm) return raw('');
   const f = _createForm;
+  const tplPool = (_templates.length ? _templates : FALLBACK_TEMPLATES).filter((tpl) => tpl.kind === f.kind);
   const fmtOptions =
     f.kind === 'sheet'
       ? html`
@@ -1237,6 +2619,39 @@ function renderCreatePanel() {
           ${t('docapp.cancel', 'Cancel')}
         </button>
       </div>
+      ${
+        tplPool.length
+          ? html`
+            <div class="docapp-tpl-group">
+              <div class="docapp-label">${t('docapp.templates_label', 'Starter template')}</div>
+              <div class="docapp-template-strip" role="group" aria-label="${t('docapp.templates_label', 'Starter template')}">
+                <button
+                  type="button"
+                  class="docapp-tpl-card ${!f.templateId ? 'is-selected' : ''}"
+                  data-docapp-tpl=""
+                  aria-pressed="${!f.templateId ? 'true' : 'false'}"
+                >
+                  <span class="docapp-tpl-title">${t('docapp.tpl_default_title', 'Standard')}</span>
+                  <span class="docapp-tpl-desc">${t('docapp.tpl_default_desc', 'Ready-to-edit starter layout.')}</span>
+                </button>
+                ${tplPool.map(
+                  (tpl) => html`
+                    <button
+                      type="button"
+                      class="docapp-tpl-card ${f.templateId === tpl.id ? 'is-selected' : ''}"
+                      data-docapp-tpl="${tpl.id}"
+                      aria-pressed="${f.templateId === tpl.id ? 'true' : 'false'}"
+                    >
+                      <span class="docapp-tpl-title">${localizedTemplateTitle(tpl)}</span>
+                      <span class="docapp-tpl-desc">${localizedTemplateDesc(tpl)}</span>
+                    </button>
+                  `
+                )}
+              </div>
+            </div>
+          `
+          : raw('')
+      }
       <form id="docapp-create-form" class="docapp-form-row">
         <div class="docapp-field">
           <label class="docapp-label" for="docapp-new-name">${t('docapp.file_name', 'File name')}</label>
@@ -1425,20 +2840,31 @@ function renderLibraryItems() {
       <div class="docapp-list">
         ${items.map(
           (item) => html`
-            <button type="button" class="docapp-recent-row" data-docapp-open="${item.path}">
-              <span class="docapp-kind-icon is-${item.kind}" aria-hidden="true">
-                ${svgIcon(item.kind, 'docapp-svg-sm')}
-              </span>
-              <span class="docapp-recent-main">
-                <span class="docapp-recent-name">${item.name}</span>
-                <span class="docapp-recent-path">${item.path}</span>
-              </span>
-              <span class="docapp-badge">${kindLabel(item.kind)}</span>
-              <span class="docapp-recent-meta">${formatBytes(item.size || 0)}</span>
-              <span class="docapp-recent-meta">
-                ${item.updated_at ? formatDate(item.updated_at * 1000) : ''}
-              </span>
-            </button>
+            <div class="docapp-recent-item">
+              <button type="button" class="docapp-recent-row" data-docapp-open="${item.path}">
+                <span class="docapp-kind-icon is-${item.kind}" aria-hidden="true">
+                  ${svgIcon(item.kind, 'docapp-svg-sm')}
+                </span>
+                <span class="docapp-recent-main">
+                  <span class="docapp-recent-name">${item.name}</span>
+                  <span class="docapp-recent-path">${item.path}</span>
+                </span>
+                <span class="docapp-badge">${kindLabel(item.kind)}</span>
+                <span class="docapp-recent-meta">${formatBytes(item.size || 0)}</span>
+                <span class="docapp-recent-meta">
+                  ${item.updated_at ? formatDate(item.updated_at * 1000) : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                class="docapp-icon-btn docapp-recent-rm"
+                data-docapp-remove-recent="${item.path}"
+                aria-label="${t('docapp.remove_recent', 'Remove {name} from recent', { name: item.name })}"
+                title="${t('docapp.remove_recent', 'Remove {name} from recent', { name: item.name })}"
+              >
+                ${svgIcon('x', 'docapp-svg-sm')}
+              </button>
+            </div>
           `
         )}
       </div>
@@ -1453,16 +2879,27 @@ function renderLibraryItems() {
         const dateStr = item.updated_at ? formatDate(item.updated_at * 1000) : formatBytes(item.size || 0);
         const sub = [dateStr, folder].filter(Boolean).join(' · ');
         return html`
-          <button type="button" class="docapp-tile" data-docapp-open="${item.path}">
-            <span class="docapp-tile-preview is-${item.kind}" aria-hidden="true">
-              ${tileWireframe(item.kind)}
-              ${ext ? html`<span class="docapp-tile-ext">${ext}</span>` : raw('')}
-            </span>
-            <span class="docapp-tile-meta">
-              <span class="docapp-tile-name">${item.name}</span>
-              <span class="docapp-tile-sub">${sub}</span>
-            </span>
-          </button>
+          <div class="docapp-tile-card">
+            <button type="button" class="docapp-tile" data-docapp-open="${item.path}">
+              <span class="docapp-tile-preview is-${item.kind}" aria-hidden="true">
+                ${tileWireframe(item.kind)}
+                ${ext ? html`<span class="docapp-tile-ext">${ext}</span>` : raw('')}
+              </span>
+              <span class="docapp-tile-meta">
+                <span class="docapp-tile-name">${item.name}</span>
+                <span class="docapp-tile-sub">${sub}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="docapp-tile-rm"
+              data-docapp-remove-recent="${item.path}"
+              aria-label="${t('docapp.remove_recent', 'Remove {name} from recent', { name: item.name })}"
+              title="${t('docapp.remove_recent', 'Remove {name} from recent', { name: item.name })}"
+            >
+              ${svgIcon('x', 'docapp-svg-sm')}
+            </button>
+          </div>
         `;
       })}
     </div>
@@ -1587,6 +3024,128 @@ function renderHome() {
         </div>
         <div id="docapp-lib-content">${renderLibraryItems()}</div>
       </section>
+    </div>
+  `;
+}
+
+function renderUndoRedoButtons(ro) {
+  const undoDisabled = ro || !_undoStack.length;
+  const redoDisabled = ro || !_redoStack.length;
+  return html`
+    <button
+      type="button"
+      class="docapp-btn is-ghost"
+      data-docapp-act="undo"
+      title="${ro ? t('docapp.read_only', 'Read-only') : !_undoStack.length ? t('docapp.undo_empty', 'Nothing to undo') : t('docapp.undo', 'Undo')}"
+      ${undoDisabled ? raw('disabled') : raw('')}
+    >
+      ${t('docapp.undo', 'Undo')}
+    </button>
+    <button
+      type="button"
+      class="docapp-btn is-ghost"
+      data-docapp-act="redo"
+      title="${ro ? t('docapp.read_only', 'Read-only') : !_redoStack.length ? t('docapp.redo_empty', 'Nothing to redo') : t('docapp.redo', 'Redo')}"
+      ${redoDisabled ? raw('disabled') : raw('')}
+    >
+      ${t('docapp.redo', 'Redo')}
+    </button>
+  `;
+}
+
+function renderFindBar() {
+  if (!_findOpen || !_doc || (_doc.kind !== 'doc' && _doc.kind !== 'deck')) return raw('');
+  const ro = !_doc.writable;
+  const matches = computeFindMatches();
+  const countText = !_findQuery
+    ? ''
+    : !matches.length
+      ? t('docapp.find_none', 'No matches')
+      : t('docapp.find_count', '{cur} of {total}', {
+          cur: formatNumber(Math.max(0, Math.min(_findMatchIdx, matches.length - 1)) + 1),
+          total: formatNumber(matches.length),
+        });
+  const replaceDisabled = ro || !matches.length;
+  const replaceTitle = ro
+    ? t('docapp.read_only', 'Read-only')
+    : !matches.length
+      ? t('docapp.find_no_matches', 'No matches to replace')
+      : t('docapp.replace_one', 'Replace');
+
+  return html`
+    <div class="docapp-find-bar" role="region" aria-label="${t('docapp.find_bar_label', 'Find and replace')}">
+      <input
+        id="docapp-find-input"
+        class="docapp-input docapp-find-input"
+        type="text"
+        value="${_findQuery}"
+        placeholder="${t('docapp.find_placeholder', 'Find text...')}"
+        aria-label="${t('docapp.find_placeholder', 'Find text...')}"
+      />
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${_findCaseSensitive ? 'is-active' : ''}"
+        data-docapp-find="case"
+        aria-pressed="${_findCaseSensitive ? 'true' : 'false'}"
+        title="${t('docapp.find_case', 'Match case')}"
+      >
+        ${t('docapp.find_case_short', 'Aa')}
+      </button>
+      <span class="docapp-find-count" id="docapp-find-count">${countText}</span>
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-find="prev"
+        title="${!matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match')}"
+        ${!matches.length ? raw('disabled') : raw('')}
+      >
+        ←
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-find="next"
+        title="${!matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match')}"
+        ${!matches.length ? raw('disabled') : raw('')}
+      >
+        →
+      </button>
+      <input
+        id="docapp-replace-input"
+        class="docapp-input docapp-find-input"
+        type="text"
+        value="${_replaceQuery}"
+        placeholder="${t('docapp.replace_placeholder', 'Replace with...')}"
+        aria-label="${t('docapp.replace_placeholder', 'Replace with...')}"
+        ${ro ? raw('readonly') : raw('')}
+      />
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-find="replace"
+        title="${replaceTitle}"
+        ${replaceDisabled ? raw('disabled') : raw('')}
+      >
+        ${t('docapp.replace_one', 'Replace')}
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-find="replace-all"
+        title="${replaceTitle}"
+        ${replaceDisabled ? raw('disabled') : raw('')}
+      >
+        ${t('docapp.replace_all', 'Replace all')}
+      </button>
+      <button
+        type="button"
+        class="docapp-icon-btn"
+        data-docapp-find="close"
+        aria-label="${t('docapp.close', 'Close')}"
+        title="${t('docapp.close', 'Close')}"
+      >
+        ${svgIcon('x', 'docapp-svg-sm')}
+      </button>
     </div>
   `;
 }
@@ -1731,8 +3290,11 @@ function renderStudioBar() {
 
 function renderInspector() {
   if (!_inspectorOpen || !_doc) return raw('');
+  const ro = !_doc.writable;
   const eng = _engine;
   const engName = eng?.label || eng?.engine || 'Collabora';
+  const outline = _doc.kind === 'doc' ? extractDocOutline(_doc.content) : [];
+
   return html`
     <aside class="docapp-inspector" aria-label="${t('docapp.inspector_title', 'Inspector')}">
       <div class="docapp-insp-head">
@@ -1747,6 +3309,36 @@ function renderInspector() {
         </button>
       </div>
 
+      ${
+        _doc.kind === 'doc'
+          ? html`
+            <div class="docapp-insp-sec" id="docapp-insp-outline" role="region" aria-label="${t('docapp.outline_title', 'Document outline')}">
+              <h3 class="docapp-insp-sec-title">${t('docapp.outline_title', 'Document outline')}</h3>
+              ${
+                outline.length
+                  ? html`
+                    <nav class="docapp-outline-list" aria-label="${t('docapp.outline_title', 'Document outline')}">
+                      ${outline.map(
+                        (h) => html`
+                          <button
+                            type="button"
+                            class="docapp-outline-item is-lvl-${h.level}"
+                            data-docapp-jump-heading="${h.id}"
+                            data-docapp-jump-line="${h.line}"
+                          >
+                            ${h.text}
+                          </button>
+                        `
+                      )}
+                    </nav>
+                  `
+                  : html`<p class="docapp-insp-note">${t('docapp.outline_empty', 'Add Markdown headings (#, ##, ###) to build an outline.')}</p>`
+              }
+            </div>
+          `
+          : raw('')
+      }
+
       <div class="docapp-insp-sec">
         <div class="docapp-insp-kv">
           <span class="docapp-insp-k">${t('docapp.inspector_location', 'Location')}</span>
@@ -1760,6 +3352,90 @@ function renderInspector() {
           <span class="docapp-insp-k">${t('docapp.inspector_size', 'Size')}</span>
           <span class="docapp-insp-v">${formatBytes(_doc.size || 0)}</span>
         </div>
+      </div>
+
+      <div class="docapp-insp-sec">
+        <h3 class="docapp-insp-sec-title">${t('docapp.inspector_file_actions', 'File actions')}</h3>
+        <div class="docapp-insp-actions">
+          <button
+            type="button"
+            class="docapp-btn"
+            data-docapp-act="toggle-rename"
+            title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.rename_btn', 'Rename')}"
+            ${ro ? raw('disabled') : raw('')}
+          >
+            ${t('docapp.rename_btn', 'Rename')}
+          </button>
+          <button type="button" class="docapp-btn" data-docapp-act="toggle-saveas">
+            ${t('docapp.save_as_btn', 'Save as')}
+          </button>
+        </div>
+        ${
+          _renameOpen && !ro
+            ? html`
+              <form id="docapp-rename-form" class="docapp-insp-form">
+                <label class="docapp-label" for="docapp-rename-input">${t('docapp.rename_label', 'New file name')}</label>
+                <input
+                  id="docapp-rename-input"
+                  class="docapp-input"
+                  type="text"
+                  value="${_renameValue}"
+                  required
+                />
+                <div class="docapp-insp-form-row">
+                  <button
+                    type="submit"
+                    class="docapp-btn is-primary"
+                    title="${_saving ? t('docapp.saving', 'Saving...') : t('docapp.rename_apply', 'Apply rename')}"
+                    ${_saving ? raw('disabled') : raw('')}
+                  >
+                    ${t('docapp.rename_apply', 'Apply rename')}
+                  </button>
+                  <button type="button" class="docapp-btn is-ghost" data-docapp-act="toggle-rename">
+                    ${t('docapp.cancel', 'Cancel')}
+                  </button>
+                </div>
+              </form>
+            `
+            : raw('')
+        }
+        ${
+          _saveAsOpen
+            ? html`
+              <form id="docapp-saveas-form" class="docapp-insp-form">
+                <label class="docapp-label" for="docapp-saveas-name">${t('docapp.file_name', 'File name')}</label>
+                <input
+                  id="docapp-saveas-name"
+                  class="docapp-input"
+                  type="text"
+                  value="${_saveAsName}"
+                  required
+                />
+                <label class="docapp-label" for="docapp-saveas-folder">${t('docapp.save_folder', 'Folder path')}</label>
+                <input
+                  id="docapp-saveas-folder"
+                  class="docapp-input"
+                  type="text"
+                  value="${_saveAsFolder}"
+                  required
+                />
+                <div class="docapp-insp-form-row">
+                  <button
+                    type="submit"
+                    class="docapp-btn is-primary"
+                    title="${_saving ? t('docapp.saving', 'Saving...') : t('docapp.save_as_apply', 'Save copy')}"
+                    ${_saving ? raw('disabled') : raw('')}
+                  >
+                    ${t('docapp.save_as_apply', 'Save copy')}
+                  </button>
+                  <button type="button" class="docapp-btn is-ghost" data-docapp-act="toggle-saveas">
+                    ${t('docapp.cancel', 'Cancel')}
+                  </button>
+                </div>
+              </form>
+            `
+            : raw('')
+        }
       </div>
 
       <div class="docapp-insp-sec">
@@ -1793,10 +3469,30 @@ function renderInspector() {
                     );
                     return html`
                       <div class="docapp-version-row">
-                        <span>${label} · ${formatBytes(v.size || 0)}</span>
-                        <a class="docapp-version-dl" href="${dlUrl}" target="_blank" rel="noopener noreferrer">
-                          ${t('docapp.download_version', 'Download copy')}
-                        </a>
+                        <div class="docapp-version-meta">${label} · ${formatBytes(v.size || 0)}</div>
+                        <div class="docapp-version-acts">
+                          <a class="docapp-version-dl" href="${dlUrl}" target="_blank" rel="noopener noreferrer">
+                            ${t('docapp.download_version', 'Download copy')}
+                          </a>
+                          ${
+                            _versionsCanCopy
+                              ? html`
+                                <button type="button" class="docapp-btn is-ghost" data-docapp-ver-copy="${v.id}">
+                                  ${t('docapp.restore_copy', 'Restore copy')}
+                                </button>
+                              `
+                              : raw('')
+                          }
+                          ${
+                            _versionsCanReplace
+                              ? html`
+                                <button type="button" class="docapp-btn is-ghost is-danger" data-docapp-ver-replace="${v.id}">
+                                  ${t('docapp.restore_replace', 'Replace')}
+                                </button>
+                              `
+                              : raw('')
+                          }
+                        </div>
                       </div>
                     `;
                   })}
@@ -1810,9 +3506,14 @@ function renderInspector() {
         <div class="docapp-insp-actions">
           ${
             _doc.kind === 'doc'
-              ? html`<button type="button" class="docapp-btn" data-docapp-act="export-html">
-                ${t('docapp.export_html', 'Export HTML')}
-              </button>`
+              ? html`
+                <button type="button" class="docapp-btn" data-docapp-act="export-html">
+                  ${t('docapp.export_html', 'Export HTML')}
+                </button>
+                <button type="button" class="docapp-btn" data-docapp-act="print-doc">
+                  ${t('docapp.print_pdf', 'Print / PDF')}
+                </button>
+              `
               : raw('')
           }
           ${
@@ -1837,17 +3538,26 @@ function renderInspector() {
   `;
 }
 
+function formatDocCountsText(content) {
+  const words = countWords(content);
+  const chars = (content || '').length;
+  const mins = readingTimeMinutes(words);
+  const base = `${t('docapp.word_count', '{n, plural, one {# word} other {# words}}', { n: words })} · ${t('docapp.char_count', '{n, plural, one {# character} other {# characters}}', { n: chars })}`;
+  return mins > 0 ? `${base} · ${t('docapp.read_time', '~{n} min read', { n: formatNumber(mins) })}` : base;
+}
+
 function renderDocWorkspace() {
   if (!_doc) return raw('');
   const ro = !_doc.writable;
-  const words = countWords(_doc.content);
-  const chars = (_doc.content || '').length;
   const fmtBtns = [
     ['h1', t('docapp.fmt_h1', 'H1')],
     ['h2', t('docapp.fmt_h2', 'H2')],
+    ['h3', t('docapp.fmt_h3', 'H3')],
     ['bold', t('docapp.fmt_bold', 'Bold')],
     ['italic', t('docapp.fmt_italic', 'Italic')],
     ['list', t('docapp.fmt_list', 'List')],
+    ['checklist', t('docapp.fmt_checklist', 'Checklist')],
+    ['code', t('docapp.fmt_code', 'Code')],
     ['quote', t('docapp.fmt_quote', 'Quote')],
     ['callout', t('docapp.fmt_callout', 'Callout')],
     ['table', t('docapp.fmt_table', 'Table')],
@@ -1855,6 +3565,7 @@ function renderDocWorkspace() {
   ];
   return html`
     <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.doc_toolbar', 'Document formatting')}">
+      ${renderUndoRedoButtons(ro)}
       ${fmtBtns.map(
         ([code, label]) => html`
           <button
@@ -1869,10 +3580,31 @@ function renderDocWorkspace() {
         `
       )}
       <span class="docapp-spacer"></span>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${_findOpen ? 'is-active' : ''}"
+        data-docapp-act="toggle-find"
+        aria-pressed="${_findOpen ? 'true' : 'false'}"
+      >
+        ${t('docapp.find_btn', 'Find')}
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${_inspectorOpen ? 'is-active' : ''}"
+        data-docapp-act="toggle-outline"
+        aria-pressed="${_inspectorOpen ? 'true' : 'false'}"
+      >
+        ${t('docapp.outline_btn', 'Outline')}
+      </button>
+      <button type="button" class="docapp-btn is-ghost" data-docapp-act="print-doc">
+        ${t('docapp.print_pdf', 'Print / PDF')}
+      </button>
       <button type="button" class="docapp-btn" data-docapp-act="export-html">
         ${t('docapp.export_html', 'Export HTML')}
       </button>
     </div>
+
+    ${renderFindBar()}
 
     <div class="docapp-doc-canvas">
       <div class="docapp-doc-body ${_docMode === 'split' ? 'is-split' : ''}">
@@ -1895,7 +3627,7 @@ function renderDocWorkspace() {
             ? html`
               <div class="docapp-doc-sheet">
                 <div class="docapp-preview-pane docapp-prose" aria-label="${t('docapp.doc_preview_label', 'Document preview')}">
-                  ${raw(renderDocMarkdown(_doc.content))}
+                  ${raw(renderDocMarkdown(_doc.content, { readOnly: ro }))}
                 </div>
               </div>
             `
@@ -1905,7 +3637,7 @@ function renderDocWorkspace() {
     </div>
 
     <div class="docapp-statusbar">
-      <span id="docapp-doc-counts">${t('docapp.word_count', '{n, plural, one {# word} other {# words}}', { n: words })} · ${t('docapp.char_count', '{n, plural, one {# character} other {# characters}}', { n: chars })}</span>
+      <span id="docapp-doc-counts">${formatDocCountsText(_doc.content)}</span>
       <span class="docapp-statusbar-path">${_doc.path}</span>
     </div>
   `;
@@ -1914,15 +3646,28 @@ function renderDocWorkspace() {
 function renderSheetWorkspace() {
   if (!_doc) return raw('');
   const ro = !_doc.writable;
-  const rows = _sheetRows.length ? _sheetRows : [['']];
+  const cur = activeSheet();
+  const rows = cur.rows.length ? cur.rows : [['']];
   const colCount = Math.max(1, ...rows.map((r) => r.length));
-  const evaluated = evaluateSheet(rows);
+  const evaluated = evaluateActiveSheet();
   const selAddr = `${colIndexToLetter(_selCol)}${_selRow + 1}`;
   const selRaw = rows[_selRow]?.[_selCol] ?? '';
   const selEval = evaluated[_selRow]?.[_selCol];
+  const selFmt = cur.formats[`${_selRow}:${_selCol}`] || {};
+  const selNumFmt = selFmt.num || 'auto';
+  const selAlignLabel =
+    selFmt.align === 'left'
+      ? t('docapp.align_left', 'Align left')
+      : selFmt.align === 'center'
+        ? t('docapp.align_center', 'Align center')
+        : selFmt.align === 'right'
+          ? t('docapp.align_right', 'Align right')
+          : t('docapp.align_btn', 'Align');
+  const multi = isMultiSheetBook();
 
   return html`
     <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.sheet_toolbar', 'Spreadsheet tools')}">
+      ${renderUndoRedoButtons(ro)}
       <button
         type="button"
         class="docapp-btn is-ghost"
@@ -1959,7 +3704,81 @@ function renderSheetWorkspace() {
       >
         ${t('docapp.del_col', '- Column')}
       </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${selFmt.bold ? 'is-active' : ''}"
+        data-docapp-sheet-fmt="bold"
+        aria-pressed="${selFmt.bold ? 'true' : 'false'}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.fmt_bold', 'Bold')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        <strong>${t('docapp.fmt_bold_short', 'B')}</strong>
+      </button>
+      <select
+        id="docapp-cell-numfmt"
+        class="docapp-select docapp-tool-select"
+        aria-label="${t('docapp.numfmt_label', 'Number format')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.numfmt_label', 'Number format')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        <option value="auto" ${selNumFmt === 'auto' ? raw('selected') : raw('')}>${t('docapp.numfmt_auto', 'Auto')}</option>
+        <option value="currency" ${selNumFmt === 'currency' ? raw('selected') : raw('')}>${t('docapp.numfmt_currency', 'Currency')}</option>
+        <option value="percent" ${selNumFmt === 'percent' ? raw('selected') : raw('')}>${t('docapp.numfmt_percent', 'Percent')}</option>
+        <option value="fixed2" ${selNumFmt === 'fixed2' ? raw('selected') : raw('')}>${t('docapp.numfmt_fixed2', '2 Decimals')}</option>
+      </select>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${selFmt.align ? 'is-active' : ''}"
+        data-docapp-sheet-fmt="align"
+        title="${ro ? t('docapp.read_only', 'Read-only') : selAlignLabel}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        ${selAlignLabel}
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${cur.freeze_header ? 'is-active' : ''}"
+        data-docapp-sheet="freeze"
+        aria-pressed="${cur.freeze_header ? 'true' : 'false'}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.freeze_row1', 'Freeze Row 1')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        ${t('docapp.freeze_row1', 'Freeze Row 1')}
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-sheet="sort-asc"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.sort_asc', 'Sort A→Z')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        ${t('docapp.sort_asc', 'Sort A→Z')}
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-sheet="sort-desc"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.sort_desc', 'Sort Z→A')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        ${t('docapp.sort_desc', 'Sort Z→A')}
+      </button>
       <span class="docapp-spacer"></span>
+      <input
+        id="docapp-csv-file-input"
+        type="file"
+        accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        hidden
+      />
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-sheet="import-csv"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.import_csv', 'Import CSV')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        ${t('docapp.import_csv', 'Import CSV')}
+      </button>
       <button type="button" class="docapp-btn" data-docapp-act="export-csv">
         ${t('docapp.export_csv', 'Export CSV')}
       </button>
@@ -1978,7 +3797,7 @@ function renderSheetWorkspace() {
         ${ro ? raw('readonly') : raw('')}
       />
       <span class="docapp-fx-val" id="docapp-fx-val">
-        ${selEval && selEval.isFormula ? `= ${selEval.display}` : ''}
+        ${selEval && selEval.isFormula ? `= ${formatCellDisplay(selEval, selFmt)}` : ''}
       </span>
     </div>
 
@@ -1990,7 +3809,7 @@ function renderSheetWorkspace() {
         tabindex="0"
         aria-label="${t('docapp.sheet_grid_label', 'Spreadsheet grid')}"
       >
-        <table class="docapp-sheet-table">
+        <table class="docapp-sheet-table ${cur.freeze_header ? 'is-frozen-header' : ''}">
           <thead>
             <tr>
               <th scope="col" class="docapp-corner">
@@ -2002,11 +3821,13 @@ function renderSheetWorkspace() {
           <tbody>
             ${rows.map(
               (row, r) => html`
-                <tr>
+                <tr class="${cur.freeze_header && r === 0 ? 'docapp-frozen-row' : ''}">
                   <th scope="row" class="docapp-row-head">${formatNumber(r + 1)}</th>
                   ${Array.from({ length: colCount }, (_, c) => {
                     const isSel = r === _selRow && c === _selCol;
-                    const ev = evaluated[r]?.[c] || { display: '', isFormula: false, error: '' };
+                    const ev = evaluated[r]?.[c] || { display: '', value: '', isFormula: false, error: '' };
+                    const cellFmt = cur.formats[`${r}:${c}`];
+                    const shown = formatCellDisplay(ev, cellFmt);
                     const cellAddr = `${colIndexToLetter(c)}${r + 1}`;
                     if (isSel && _editingCell && !ro) {
                       return html`
@@ -2028,7 +3849,9 @@ function renderSheetWorkspace() {
                       isSel ? 'is-selected' : '',
                       ev.isFormula ? 'is-formula' : '',
                       ev.error ? 'is-err' : '',
-                      isNumericDisplay(ev.display) ? 'is-num' : '',
+                      !cellFmt?.align && isNumericDisplay(ev.display) ? 'is-num' : '',
+                      cellFmt?.bold ? 'is-bold' : '',
+                      cellFmt?.align ? `is-align-${cellFmt.align}` : '',
                     ]
                       .filter(Boolean)
                       .join(' ');
@@ -2038,9 +3861,9 @@ function renderSheetWorkspace() {
                           type="button"
                           class="${btnCls}"
                           data-docapp-cell="${r}:${c}"
-                          aria-label="${cellAddr}: ${ev.display || t('docapp.empty_cell', 'empty')}"
+                          aria-label="${cellAddr}: ${shown || t('docapp.empty_cell', 'empty')}"
                         >
-                          ${ev.display}
+                          ${shown}
                         </button>
                       </td>
                     `;
@@ -2052,6 +3875,78 @@ function renderSheetWorkspace() {
         </table>
       </div>
     </div>
+
+    ${
+      multi
+        ? html`
+          <div class="docapp-sheet-tabbar" role="region" aria-label="${t('docapp.sheet_tabs_label', 'Sheets')}">
+            <div class="docapp-sheet-tabs" role="tablist" aria-label="${t('docapp.sheet_tabs_label', 'Sheets')}">
+              ${_sheets.map((tab, i) =>
+                _sheetTabRenameIdx === i
+                  ? html`
+                    <input
+                      id="docapp-sheet-tab-rename"
+                      class="docapp-input docapp-tab-rename-input"
+                      type="text"
+                      value="${_sheetTabRenameVal}"
+                      aria-label="${t('docapp.sheet_name_label', 'Sheet name')}"
+                    />
+                  `
+                  : html`
+                    <button
+                      type="button"
+                      role="tab"
+                      class="docapp-sheet-tab ${i === _activeSheetIdx ? 'is-active' : ''}"
+                      data-docapp-sheet-tab="${i}"
+                      aria-selected="${i === _activeSheetIdx ? 'true' : 'false'}"
+                    >
+                      ${tab.name}
+                    </button>
+                  `
+              )}
+            </div>
+            <div class="docapp-sheet-tab-acts">
+              <button
+                type="button"
+                class="docapp-btn is-ghost"
+                data-docapp-sheet="add-tab"
+                title="${ro ? t('docapp.read_only', 'Read-only') : _sheets.length >= MAX_SHEETS ? t('docapp.sheet_limit_reached', 'Maximum of 20 sheets reached') : t('docapp.add_sheet', '+ Sheet')}"
+                ${ro || _sheets.length >= MAX_SHEETS ? raw('disabled') : raw('')}
+              >
+                ${t('docapp.add_sheet', '+ Sheet')}
+              </button>
+              <button
+                type="button"
+                class="docapp-btn is-ghost"
+                data-docapp-sheet="rename-tab"
+                title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.rename_sheet', 'Rename')}"
+                ${ro ? raw('disabled') : raw('')}
+              >
+                ${t('docapp.rename_sheet', 'Rename')}
+              </button>
+              <button
+                type="button"
+                class="docapp-btn is-ghost"
+                data-docapp-sheet="dup-tab"
+                title="${ro ? t('docapp.read_only', 'Read-only') : _sheets.length >= MAX_SHEETS ? t('docapp.sheet_limit_reached', 'Maximum of 20 sheets reached') : t('docapp.dup_sheet', 'Duplicate')}"
+                ${ro || _sheets.length >= MAX_SHEETS ? raw('disabled') : raw('')}
+              >
+                ${t('docapp.dup_sheet', 'Duplicate')}
+              </button>
+              <button
+                type="button"
+                class="docapp-btn is-ghost is-danger"
+                data-docapp-sheet="del-tab"
+                title="${ro ? t('docapp.read_only', 'Read-only') : _sheets.length <= 1 ? t('docapp.cannot_del_last_sheet', 'Cannot delete the only sheet') : t('docapp.del_sheet', 'Delete')}"
+                ${ro || _sheets.length <= 1 ? raw('disabled') : raw('')}
+              >
+                ${t('docapp.del_sheet', 'Delete')}
+              </button>
+            </div>
+          </div>
+        `
+        : raw('')
+    }
 
     <div class="docapp-statusbar">
       <span>${t('docapp.sheet_dims', '{rows, plural, one {# row} other {# rows}} × {cols, plural, one {# column} other {# columns}}', { rows: rows.length, cols: colCount })}</span>
@@ -2065,10 +3960,11 @@ function renderDeckWorkspace() {
   const ro = !_doc.writable;
   const total = _slides.length;
   const curSlide = _slides[_slideIdx] ?? '';
-  const { body: slideBody } = splitSlideNotes(curSlide);
+  const { body: slideBody, notes: slideNotes } = splitSlideNotes(curSlide);
 
   return html`
     <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.deck_toolbar', 'Presentation controls')}">
+      ${renderUndoRedoButtons(ro)}
       <button
         type="button"
         class="docapp-btn is-ghost"
@@ -2078,6 +3974,33 @@ function renderDeckWorkspace() {
       >
         ${t('docapp.add_slide', '+ Slide')}
       </button>
+      <select
+        id="docapp-slide-layout"
+        class="docapp-select docapp-tool-select"
+        aria-label="${t('docapp.layout_label', 'Slide layout')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.layout_label', 'Slide layout')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        <option value="">${t('docapp.layout_insert', '+ Layout')}</option>
+        <option value="title">${t('docapp.layout_title', 'Title Slide')}</option>
+        <option value="bullets">${t('docapp.layout_bullets', 'Bullets')}</option>
+        <option value="two_col">${t('docapp.layout_two_col', 'Two Columns')}</option>
+        <option value="quote">${t('docapp.layout_quote', 'Quote / Metric')}</option>
+        <option value="table">${t('docapp.layout_table', 'Comparison Table')}</option>
+      </select>
+      <select
+        id="docapp-deck-theme"
+        class="docapp-select docapp-tool-select"
+        aria-label="${t('docapp.deck_theme_label', 'Deck theme')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.deck_theme_label', 'Deck theme')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        <option value="default" ${_deckTheme === 'default' ? raw('selected') : raw('')}>${t('docapp.theme_default', 'Default')}</option>
+        <option value="lagoon" ${_deckTheme === 'lagoon' ? raw('selected') : raw('')}>${t('docapp.theme_lagoon', 'Lagoon')}</option>
+        <option value="midnight" ${_deckTheme === 'midnight' ? raw('selected') : raw('')}>${t('docapp.theme_midnight', 'Midnight')}</option>
+        <option value="paper" ${_deckTheme === 'paper' ? raw('selected') : raw('')}>${t('docapp.theme_paper', 'Paper')}</option>
+        <option value="slate" ${_deckTheme === 'slate' ? raw('selected') : raw('')}>${t('docapp.theme_slate', 'Slate')}</option>
+      </select>
       <button
         type="button"
         class="docapp-btn is-ghost"
@@ -2115,10 +4038,28 @@ function renderDeckWorkspace() {
         ${t('docapp.delete_slide', 'Delete')}
       </button>
       <span class="docapp-spacer"></span>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${_findOpen ? 'is-active' : ''}"
+        data-docapp-act="toggle-find"
+        aria-pressed="${_findOpen ? 'true' : 'false'}"
+      >
+        ${t('docapp.find_btn', 'Find')}
+      </button>
+      <button
+        type="button"
+        class="docapp-btn is-ghost ${_notesOpen ? 'is-active' : ''}"
+        data-docapp-deck="toggle-notes"
+        aria-pressed="${_notesOpen ? 'true' : 'false'}"
+      >
+        ${t('docapp.notes_toggle', 'Notes')}
+      </button>
       <span class="docapp-pill is-neutral">
         ${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}
       </span>
     </div>
+
+    ${renderFindBar()}
 
     <div class="docapp-deck-body">
       <aside class="docapp-slide-strip" aria-label="${t('docapp.slides_list', 'Slides')}">
@@ -2143,13 +4084,32 @@ function renderDeckWorkspace() {
           aria-label="${t('docapp.slide_editor_label', 'Slide Markdown editor')}"
           ${ro ? raw('readonly') : raw('')}
         >${curSlide}</textarea>
-        <div class="docapp-deck-hint">
-          ${t('docapp.speaker_notes_empty', 'Add speaker notes after a ??? line on any slide.')}
-        </div>
+        ${
+          _notesOpen
+            ? html`
+              <div class="docapp-notes-drawer">
+                <label class="docapp-label" for="docapp-slide-notes">${t('docapp.speaker_notes', 'Speaker notes')}</label>
+                <textarea
+                  id="docapp-slide-notes"
+                  class="docapp-notes-textarea"
+                  placeholder="${t('docapp.notes_placeholder', 'Write speaker notes for this slide...')}"
+                  ${ro ? raw('readonly') : raw('')}
+                >${slideNotes}</textarea>
+              </div>
+            `
+            : html`
+              <div class="docapp-deck-hint">
+                ${t('docapp.speaker_notes_empty', 'Add speaker notes after a ??? line on any slide.')}
+              </div>
+            `
+        }
       </div>
       <div class="docapp-slide-stage-wrap">
-        <div class="docapp-slide-canvas docapp-prose" aria-label="${t('docapp.slide_preview_label', 'Slide preview')}">
-          ${raw(renderDocMarkdown(slideBody))}
+        <div
+          class="docapp-slide-canvas docapp-prose is-theme-${_deckTheme}"
+          aria-label="${t('docapp.slide_preview_label', 'Slide preview')}"
+        >
+          ${raw(renderDocMarkdown(slideBody, { readOnly: true }))}
         </div>
       </div>
     </div>
@@ -2166,6 +4126,8 @@ function renderPresenterOverlay() {
   const total = _slides.length;
   const curSlide = _slides[_slideIdx] ?? '';
   const { body, notes } = splitSlideNotes(curSlide);
+  const hasNext = _slideIdx < total - 1;
+  const nextBody = hasNext ? splitSlideNotes(_slides[_slideIdx + 1] ?? '').body : '';
 
   return html`
     <div
@@ -2176,8 +4138,28 @@ function renderPresenterOverlay() {
       aria-modal="true"
       aria-label="${t('docapp.presenter_title', 'Presenter view')}"
     >
+      <progress
+        class="docapp-pres-progress"
+        value="${_slideIdx + 1}"
+        max="${total}"
+        aria-label="${t('docapp.pres_progress_label', 'Presentation progress')}"
+      ></progress>
       <div class="docapp-presenter-stage">
-        <div class="docapp-presenter-slide docapp-prose">${raw(renderDocMarkdown(body))}</div>
+        <div class="docapp-presenter-main-row">
+          <div class="docapp-presenter-slide docapp-prose is-theme-${_deckTheme}">
+            ${raw(renderDocMarkdown(body, { readOnly: true }))}
+          </div>
+          <div class="docapp-presenter-next" aria-label="${t('docapp.pres_next_preview', 'Next slide')}">
+            <span class="docapp-presenter-notes-label">${t('docapp.pres_next_preview', 'Next slide')}</span>
+            <div class="docapp-presenter-next-slide docapp-prose is-theme-${_deckTheme}">
+              ${
+                hasNext
+                  ? raw(renderDocMarkdown(nextBody, { readOnly: true }))
+                  : html`<p class="docapp-insp-note">${t('docapp.pres_end', 'End of presentation')}</p>`
+              }
+            </div>
+          </div>
+        </div>
         <div class="docapp-presenter-notes" aria-label="${t('docapp.speaker_notes', 'Speaker notes')}">
           <span class="docapp-presenter-notes-label">${t('docapp.speaker_notes', 'Speaker notes')}</span>
           <p class="docapp-presenter-notes-body">
@@ -2186,19 +4168,33 @@ function renderPresenterOverlay() {
         </div>
       </div>
       <div class="docapp-presenter-bar">
-        <button
-          type="button"
-          class="docapp-btn"
-          data-docapp-pres="prev"
-          title="${_slideIdx <= 0 ? t('docapp.already_first', 'Already first slide') : t('docapp.prev_slide', 'Previous')}"
-          ${_slideIdx <= 0 ? raw('disabled') : raw('')}
-        >
-          ${t('docapp.prev_slide', 'Previous')}
-        </button>
-        <span class="docapp-pres-counter" id="docapp-pres-counter">
-          ${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}
-        </span>
         <div class="docapp-studio-actions">
+          <button
+            type="button"
+            class="docapp-btn"
+            data-docapp-pres="prev"
+            title="${_slideIdx <= 0 ? t('docapp.already_first', 'Already first slide') : t('docapp.prev_slide', 'Previous')}"
+            ${_slideIdx <= 0 ? raw('disabled') : raw('')}
+          >
+            ${t('docapp.prev_slide', 'Previous')}
+          </button>
+          <span class="docapp-pres-counter" id="docapp-pres-counter">
+            ${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}
+          </span>
+        </div>
+        <div class="docapp-pres-timer-wrap">
+          <span class="docapp-pres-timer" id="docapp-pres-timer">${formatTimerMMSS(_presElapsedSec)}</span>
+          <button type="button" class="docapp-btn is-ghost" data-docapp-pres="toggle-timer">
+            ${_presTimerPaused ? t('docapp.pres_timer_resume', 'Resume') : t('docapp.pres_timer_pause', 'Pause')}
+          </button>
+          <button type="button" class="docapp-btn is-ghost" data-docapp-pres="reset-timer">
+            ${t('docapp.pres_timer_reset', 'Reset')}
+          </button>
+        </div>
+        <div class="docapp-studio-actions">
+          <button type="button" class="docapp-btn is-ghost" data-docapp-pres="fullscreen">
+            ${t('docapp.pres_fullscreen', 'Fullscreen')}
+          </button>
           <button
             type="button"
             class="docapp-btn"
@@ -2220,7 +4216,7 @@ function renderPresenterOverlay() {
 function attachSideScrollers(shell) {
   clearSideScrollers();
   const scrollers = shell.querySelectorAll(
-    '.docapp-chips-row, .docapp-subtoolbar, #docapp-sheet-wrap, .docapp-slide-strip'
+    '.docapp-chips-row, .docapp-template-strip, .docapp-subtoolbar, #docapp-sheet-wrap, .docapp-sheet-tabs, .docapp-slide-strip'
   );
   for (const el of scrollers) {
     _sideScrollStops.push(watchSideScroll(el));
@@ -2237,6 +4233,22 @@ function renderAll() {
   }
 
   const banners = html`
+    ${
+      _pendingDraft && _view === 'editor' && _doc
+        ? html`
+          <div class="docapp-banner docapp-banner-info" role="status">
+            <span>${t('docapp.draft_found', 'An unsaved draft from this session was found for this document.')}</span>
+            <span class="docapp-spacer"></span>
+            <button type="button" class="docapp-btn is-primary" data-docapp-act="restore-draft">
+              ${t('docapp.draft_restore', 'Restore draft')}
+            </button>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-act="discard-draft">
+              ${t('docapp.draft_discard', 'Discard draft')}
+            </button>
+          </div>
+        `
+        : raw('')
+    }
     ${
       _conflict
         ? html`
@@ -2318,7 +4330,21 @@ function renderAll() {
       pres.focus();
     }
   } else if (_editingCell) {
-    /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-active-cell'))?.focus();
+    const cellInp = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-active-cell'));
+    if (cellInp) {
+      cellInp.focus();
+      if (_moveCellCaretEnd) {
+        _moveCellCaretEnd = false;
+        const endPos = cellInp.value.length;
+        cellInp.setSelectionRange(endPos, endPos);
+      }
+    }
+  } else if (_sheetTabRenameIdx !== null) {
+    const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-sheet-tab-rename'));
+    if (inp) {
+      inp.focus();
+      inp.select();
+    }
   }
 }
 
@@ -2333,6 +4359,27 @@ function syncDirtyUi(win) {
         ? t('docapp.no_changes', 'No unsaved changes')
         : t('docapp.save_shortcut', 'Save (Ctrl+S)');
   }
+  const undoBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-act="undo"]'));
+  if (undoBtn && _doc) {
+    const ro = !_doc.writable;
+    undoBtn.disabled = ro || !_undoStack.length;
+    undoBtn.title = ro
+      ? t('docapp.read_only', 'Read-only')
+      : !_undoStack.length
+        ? t('docapp.undo_empty', 'Nothing to undo')
+        : t('docapp.undo', 'Undo');
+  }
+  const redoBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-act="redo"]'));
+  if (redoBtn && _doc) {
+    const ro = !_doc.writable;
+    redoBtn.disabled = ro || !_redoStack.length;
+    redoBtn.title = ro
+      ? t('docapp.read_only', 'Read-only')
+      : !_redoStack.length
+        ? t('docapp.redo_empty', 'Nothing to redo')
+        : t('docapp.redo', 'Redo');
+  }
+
   const unsavedBadge = document.getElementById('docapp-unsaved-badge');
   if (unsavedBadge) unsavedBadge.hidden = !_dirty;
 
@@ -2342,39 +4389,45 @@ function syncDirtyUi(win) {
   if (_doc?.kind === 'doc') {
     const countsEl = document.getElementById('docapp-doc-counts');
     if (countsEl) {
-      const words = countWords(_doc.content);
-      const chars = (_doc.content || '').length;
-      countsEl.textContent = `${t('docapp.word_count', '{n, plural, one {# word} other {# words}}', { n: words })} · ${t('docapp.char_count', '{n, plural, one {# character} other {# characters}}', { n: chars })}`;
+      countsEl.textContent = formatDocCountsText(_doc.content);
     }
   } else if (_doc?.kind === 'deck') {
     const activeExcerpt = win.querySelector('.docapp-slide-thumb.is-active .docapp-slide-excerpt');
     if (activeExcerpt) activeExcerpt.textContent = slideTitleExcerpt(_slides[_slideIdx] ?? '', _slideIdx);
   } else if (_doc?.kind === 'sheet') {
-    const evaluated = evaluateSheet(_sheetRows);
+    const cur = activeSheet();
+    const evaluated = evaluateActiveSheet();
     const ev = evaluated[_selRow]?.[_selCol];
+    const fmt = cur.formats[`${_selRow}:${_selCol}`];
     const fxVal = document.getElementById('docapp-fx-val');
-    if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${ev.display}` : '';
+    if (fxVal) fxVal.textContent = ev && ev.isFormula ? `= ${formatCellDisplay(ev, fmt)}` : '';
   }
+
+  if (_findOpen) updateFindCountDom();
+  if (_dirty) scheduleDraftSave();
 }
 
 function refreshSheetGridInPlace() {
   const wrap = document.getElementById('docapp-sheet-wrap');
   if (!wrap || !_doc || _doc.kind !== 'sheet') return;
-  const rows = _sheetRows.length ? _sheetRows : [['']];
+  const cur = activeSheet();
+  const rows = cur.rows.length ? cur.rows : [['']];
   const colCount = Math.max(1, ...rows.map((r) => r.length));
-  const evaluated = evaluateSheet(rows);
+  const evaluated = evaluateActiveSheet();
   const buttons = wrap.querySelectorAll('[data-docapp-cell]');
   for (const btn of buttons) {
     const [rStr, cStr] = (btn.getAttribute('data-docapp-cell') || '0:0').split(':');
     const r = parseInt(rStr, 10) || 0;
     const c = parseInt(cStr, 10) || 0;
     if (r >= rows.length || c >= colCount) continue;
-    const ev = evaluated[r]?.[c] || { display: '', isFormula: false, error: '' };
-    btn.textContent = ev.display;
+    const ev = evaluated[r]?.[c] || { display: '', value: '', isFormula: false, error: '' };
+    const fmt = cur.formats[`${r}:${c}`];
+    const shown = formatCellDisplay(ev, fmt);
+    btn.textContent = shown;
     btn.classList.toggle('is-formula', Boolean(ev.isFormula));
     btn.classList.toggle('is-err', Boolean(ev.error));
-    btn.classList.toggle('is-num', isNumericDisplay(ev.display));
-    btn.setAttribute('aria-label', `${colIndexToLetter(c)}${r + 1}: ${ev.display || t('docapp.empty_cell', 'empty')}`);
+    btn.classList.toggle('is-num', !fmt?.align && isNumericDisplay(ev.display));
+    btn.setAttribute('aria-label', `${colIndexToLetter(c)}${r + 1}: ${shown || t('docapp.empty_cell', 'empty')}`);
   }
 }
 
@@ -2383,12 +4436,19 @@ function goHome(force = false) {
     showDangerConfirm(
       t('docapp.unsaved_title', 'Discard unsaved changes?'),
       t('docapp.unsaved_msg', 'You have unsaved edits in "{name}". Continue without saving?', { name: _doc.name }),
-      () => goHome(true),
+      () => {
+        if (_doc) clearStoredDraft(_doc.path);
+        goHome(true);
+      },
       () => {},
       { confirmText: t('docapp.discard_btn', 'Discard') }
     );
     return;
   }
+  if (_doc && !_dirty) clearStoredDraft(_doc.path);
+  clearPresenterTimer();
+  clearDraftTimer();
+  cleanupPrintRoot();
   _doc = null;
   _dirty = false;
   _conflict = false;
@@ -2396,6 +4456,8 @@ function goHome(force = false) {
   _presenting = false;
   _versionsOpen = false;
   _inspectorOpen = false;
+  _findOpen = false;
+  _pendingDraft = null;
   _sidebarCollapsed = false;
   _drawerOpen = false;
   _view = 'home';
@@ -2403,12 +4465,14 @@ function goHome(force = false) {
 }
 
 function updateSheetCell(r, c, value) {
-  while (_sheetRows.length <= r) _sheetRows.push([]);
-  const colCount = Math.max(c + 1, ..._sheetRows.map((row) => row.length));
-  for (const row of _sheetRows) {
+  const cur = activeSheet();
+  while (cur.rows.length <= r) cur.rows.push([]);
+  const colCount = Math.max(c + 1, ...cur.rows.map((row) => row.length));
+  for (const row of cur.rows) {
     while (row.length < colCount) row.push('');
   }
-  _sheetRows[r][c] = String(value ?? '');
+  cur.rows[r][c] = String(value ?? '');
+  _sheetRows = cur.rows;
   _dirty = true;
 }
 
@@ -2418,6 +4482,7 @@ function confirmDiscardIfDirty(onProceed) {
       t('docapp.unsaved_title', 'Discard unsaved changes?'),
       t('docapp.unsaved_msg', 'You have unsaved edits in "{name}". Continue without saving?', { name: _doc.name }),
       () => {
+        if (_doc) clearStoredDraft(_doc.path);
         _dirty = false;
         onProceed();
       },
@@ -2430,6 +4495,10 @@ function confirmDiscardIfDirty(onProceed) {
 }
 
 function exitEditorToHomeState() {
+  clearPresenterTimer();
+  clearDraftTimer();
+  cleanupPrintRoot();
+  if (_doc && !_dirty) clearStoredDraft(_doc.path);
   _doc = null;
   _dirty = false;
   _conflict = false;
@@ -2437,13 +4506,15 @@ function exitEditorToHomeState() {
   _presenting = false;
   _versionsOpen = false;
   _inspectorOpen = false;
+  _findOpen = false;
+  _pendingDraft = null;
   _sidebarCollapsed = false;
   _drawerOpen = false;
   _view = 'home';
 }
 
 function startCreate(kind) {
-  const applyCreate = () => {
+  const applyCreate = async () => {
     const defaultFolder = _pickerPath || _pickerRoots[0]?.path || '';
     const defaultFmt = kind === 'sheet' ? 'ksheet' : kind === 'deck' ? 'kdeck' : 'kdoc';
     if (_view !== 'home') exitEditorToHomeState();
@@ -2453,14 +4524,22 @@ function startCreate(kind) {
       name: '',
       formatHint: defaultFmt,
       blank: false,
+      templateId: '',
     };
     _newMenuOpen = false;
     _drawerOpen = false;
     renderAll();
+    await ensureTemplatesLoaded();
+    if (isOpen() && _createForm) renderAll();
     /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-new-name'))?.focus();
   };
-  if (_view !== 'home') confirmDiscardIfDirty(applyCreate);
-  else applyCreate();
+  if (_view !== 'home') confirmDiscardIfDirty(() => void applyCreate());
+  else void applyCreate();
+}
+
+function focusSelectedSheetCell(win) {
+  const btn = /** @type {HTMLElement | null} */ (win.querySelector(`[data-docapp-cell="${_selRow}:${_selCol}"]`));
+  btn?.focus();
 }
 
 function bindEvents(win) {
@@ -2477,6 +4556,22 @@ function bindEvents(win) {
         if (win.dataset.snapped) restoreWindowSnap(win, DOCK_ID);
         else applyWindowSnap(win, 'maximize', DOCK_ID);
       }
+      return;
+    }
+
+    const rmRecentEl = target.closest('[data-docapp-remove-recent]');
+    if (rmRecentEl) {
+      e.stopPropagation();
+      const p = rmRecentEl.getAttribute('data-docapp-remove-recent') || '';
+      if (p) await removeRecentEntry(p);
+      return;
+    }
+
+    const tplEl = target.closest('[data-docapp-tpl]');
+    if (tplEl && _createForm) {
+      _createForm.templateId = tplEl.getAttribute('data-docapp-tpl') || '';
+      _createForm.blank = _createForm.templateId === 'blank';
+      renderAll();
       return;
     }
 
@@ -2546,6 +4641,36 @@ function bindEvents(win) {
       return;
     }
 
+    const findEl = target.closest('[data-docapp-find]');
+    if (findEl) {
+      const fAct = findEl.getAttribute('data-docapp-find');
+      if (fAct === 'case') {
+        _findCaseSensitive = !_findCaseSensitive;
+        _findMatchIdx = 0;
+        renderAll();
+      } else if (fAct === 'prev') {
+        jumpFindMatch(-1);
+      } else if (fAct === 'next') {
+        jumpFindMatch(1);
+      } else if (fAct === 'replace') {
+        replaceCurrentMatch();
+      } else if (fAct === 'replace-all') {
+        replaceAllMatches();
+      } else if (fAct === 'close') {
+        _findOpen = false;
+        renderAll();
+      }
+      return;
+    }
+
+    const jumpEl = target.closest('[data-docapp-jump-heading]');
+    if (jumpEl) {
+      const hId = jumpEl.getAttribute('data-docapp-jump-heading') || '';
+      const lineIdx = parseInt(jumpEl.getAttribute('data-docapp-jump-line') || '0', 10) || 0;
+      jumpToHeading(hId, lineIdx);
+      return;
+    }
+
     const docModeEl = target.closest('[data-docapp-docmode]');
     if (docModeEl) {
       _docMode = /** @type {'edit' | 'split' | 'preview'} */ (docModeEl.getAttribute('data-docapp-docmode') || 'split');
@@ -2559,6 +4684,8 @@ function bindEvents(win) {
       const r = parseInt(rStr, 10) || 0;
       const c = parseInt(cStr, 10) || 0;
       if (_selRow === r && _selCol === c && _doc?.writable) {
+        _preEditCellVal = activeSheet().rows[r]?.[c] ?? '';
+        _preEditDirty = _dirty;
         _editingCell = true;
       } else {
         _selRow = r;
@@ -2569,25 +4696,86 @@ function bindEvents(win) {
       return;
     }
 
+    const sheetTabEl = target.closest('[data-docapp-sheet-tab]');
+    if (sheetTabEl) {
+      const idx = parseInt(sheetTabEl.getAttribute('data-docapp-sheet-tab') || '0', 10);
+      if (!Number.isNaN(idx) && idx >= 0 && idx < _sheets.length) {
+        _activeSheetIdx = idx;
+        _sheetRows = _sheets[_activeSheetIdx].rows;
+        _selRow = 0;
+        _selCol = 0;
+        _editingCell = false;
+        _sheetTabRenameIdx = null;
+        renderAll();
+      }
+      return;
+    }
+
+    const sheetFmtEl = target.closest('[data-docapp-sheet-fmt]');
+    if (sheetFmtEl && _doc?.writable) {
+      const sf = sheetFmtEl.getAttribute('data-docapp-sheet-fmt');
+      if (sf === 'bold') toggleSelectedCellBold();
+      else if (sf === 'align') cycleSelectedCellAlign();
+      return;
+    }
+
     const sheetActEl = target.closest('[data-docapp-sheet]');
     if (sheetActEl && _doc?.writable) {
       const sAct = sheetActEl.getAttribute('data-docapp-sheet');
-      const cols = Math.max(1, ..._sheetRows.map((r) => r.length));
+      const cur = activeSheet();
+      const cols = Math.max(1, ...cur.rows.map((r) => r.length));
       if (sAct === 'add-row') {
-        _sheetRows.push(Array.from({ length: cols }, () => ''));
+        pushUndo();
+        cur.rows.push(Array.from({ length: cols }, () => ''));
         _dirty = true;
-      } else if (sAct === 'del-row' && _sheetRows.length > 1) {
-        _sheetRows.splice(_selRow, 1);
-        _selRow = Math.min(_selRow, _sheetRows.length - 1);
+        scheduleDraftSave();
+      } else if (sAct === 'del-row' && cur.rows.length > 1) {
+        pushUndo();
+        cur.rows.splice(_selRow, 1);
+        cur.formats = remapFormatsAfterRowDelete(cur.formats, _selRow);
+        _selRow = Math.min(_selRow, cur.rows.length - 1);
         _dirty = true;
+        scheduleDraftSave();
       } else if (sAct === 'add-col') {
-        for (const r of _sheetRows) r.push('');
+        pushUndo();
+        for (const r of cur.rows) r.push('');
         _dirty = true;
+        scheduleDraftSave();
       } else if (sAct === 'del-col' && cols > 1) {
-        for (const r of _sheetRows) r.splice(_selCol, 1);
+        pushUndo();
+        for (const r of cur.rows) r.splice(_selCol, 1);
+        cur.formats = remapFormatsAfterColDelete(cur.formats, _selCol);
         _selCol = Math.min(_selCol, cols - 2);
         _dirty = true;
+        scheduleDraftSave();
+      } else if (sAct === 'freeze') {
+        toggleFreezeHeader();
+        return;
+      } else if (sAct === 'sort-asc') {
+        sortActiveSheetByCol(true);
+        return;
+      } else if (sAct === 'sort-desc') {
+        sortActiveSheetByCol(false);
+        return;
+      } else if (sAct === 'import-csv') {
+        /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-csv-file-input'))?.click();
+        return;
+      } else if (sAct === 'add-tab') {
+        addSheetTab();
+        return;
+      } else if (sAct === 'rename-tab') {
+        _sheetTabRenameIdx = _activeSheetIdx;
+        _sheetTabRenameVal = cur.name;
+        renderAll();
+        return;
+      } else if (sAct === 'dup-tab') {
+        duplicateSheetTab();
+        return;
+      } else if (sAct === 'del-tab') {
+        deleteActiveSheetTab();
+        return;
       }
+      _sheetRows = cur.rows;
       _editingCell = false;
       renderAll();
       return;
@@ -2608,34 +4796,50 @@ function bindEvents(win) {
       const dAct = deckActEl.getAttribute('data-docapp-deck');
       if (dAct === 'present') {
         _presenting = true;
+        startPresenterTimer();
+        renderAll();
+        return;
+      }
+      if (dAct === 'toggle-notes') {
+        _notesOpen = !_notesOpen;
         renderAll();
         return;
       }
       if (!_doc?.writable) return;
       if (dAct === 'add') {
+        pushUndo();
         _slides.splice(_slideIdx + 1, 0, `## ${t('docapp.new_slide_heading', 'New Slide')}\n\n- `);
         _slideIdx += 1;
         _dirty = true;
+        scheduleDraftSave();
       } else if (dAct === 'duplicate') {
+        pushUndo();
         _slides.splice(_slideIdx + 1, 0, _slides[_slideIdx] || '');
         _slideIdx += 1;
         _dirty = true;
+        scheduleDraftSave();
       } else if (dAct === 'up' && _slideIdx > 0) {
+        pushUndo();
         const tmp = _slides[_slideIdx - 1];
         _slides[_slideIdx - 1] = _slides[_slideIdx];
         _slides[_slideIdx] = tmp;
         _slideIdx -= 1;
         _dirty = true;
+        scheduleDraftSave();
       } else if (dAct === 'down' && _slideIdx < _slides.length - 1) {
+        pushUndo();
         const tmp = _slides[_slideIdx + 1];
         _slides[_slideIdx + 1] = _slides[_slideIdx];
         _slides[_slideIdx] = tmp;
         _slideIdx += 1;
         _dirty = true;
+        scheduleDraftSave();
       } else if (dAct === 'delete' && _slides.length > 1) {
+        pushUndo();
         _slides.splice(_slideIdx, 1);
         _slideIdx = Math.min(_slideIdx, _slides.length - 1);
         _dirty = true;
+        scheduleDraftSave();
       }
       renderAll();
       return;
@@ -2647,9 +4851,42 @@ function bindEvents(win) {
       const exiting = pAct === 'exit';
       if (pAct === 'prev' && _slideIdx > 0) _slideIdx -= 1;
       else if (pAct === 'next' && _slideIdx < _slides.length - 1) _slideIdx += 1;
-      else if (exiting) _presenting = false;
+      else if (pAct === 'toggle-timer') _presTimerPaused = !_presTimerPaused;
+      else if (pAct === 'reset-timer') _presElapsedSec = 0;
+      else if (pAct === 'fullscreen') {
+        togglePresenterFullscreen();
+        return;
+      } else if (exiting) {
+        _presenting = false;
+        clearPresenterTimer();
+        exitPresenterFullscreen();
+      }
       renderAll();
       if (exiting) /** @type {HTMLElement | null} */ (win.querySelector('[data-docapp-deck="present"]'))?.focus();
+      return;
+    }
+
+    const verCopyEl = target.closest('[data-docapp-ver-copy]');
+    if (verCopyEl) {
+      const vid = verCopyEl.getAttribute('data-docapp-ver-copy') || '';
+      await restoreSnapshotVersion(vid, false);
+      return;
+    }
+
+    const verRepEl = target.closest('[data-docapp-ver-replace]');
+    if (verRepEl && _doc) {
+      const vid = verRepEl.getAttribute('data-docapp-ver-replace') || '';
+      showDangerConfirm(
+        t('docapp.restore_replace_title', 'Replace with earlier version?'),
+        t(
+          'docapp.restore_replace_msg',
+          'Replace "{name}" with this earlier snapshot? Unsaved edits will be discarded.',
+          { name: _doc.name }
+        ),
+        () => void restoreSnapshotVersion(vid, true),
+        () => {},
+        { confirmText: t('docapp.restore_replace', 'Replace') }
+      );
       return;
     }
 
@@ -2660,7 +4897,56 @@ function bindEvents(win) {
     else if (act === 'save') await saveActiveDoc(false);
     else if (act === 'force-save') await saveActiveDoc(true);
     else if (act === 'reload' && _doc) await openFilePath(_doc.path);
-    else if (act === 'open-picker') {
+    else if (act === 'undo') undoEdit();
+    else if (act === 'redo') redoEdit();
+    else if (act === 'toggle-find') {
+      _findOpen = !_findOpen;
+      renderAll();
+      if (_findOpen) /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-find-input'))?.focus();
+    } else if (act === 'toggle-outline') {
+      _inspectorOpen = !_inspectorOpen;
+      renderAll();
+    } else if (act === 'print-doc') {
+      printActiveDoc();
+    } else if (act === 'toggle-rename' && _doc?.writable) {
+      _renameOpen = !_renameOpen;
+      if (_renameOpen) {
+        _renameValue = _doc.name;
+        _saveAsOpen = false;
+      }
+      renderAll();
+      if (_renameOpen) /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-rename-input'))?.focus();
+    } else if (act === 'toggle-saveas' && _doc) {
+      _saveAsOpen = !_saveAsOpen;
+      if (_saveAsOpen) {
+        _saveAsName = _doc.name;
+        _saveAsFolder = parentFolderLabel(_doc.path);
+        _renameOpen = false;
+      }
+      renderAll();
+      if (_saveAsOpen) /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-saveas-name'))?.focus();
+    } else if (act === 'restore-draft' && _pendingDraft && _doc) {
+      pushUndo();
+      if (_pendingDraft.kind === 'doc' && typeof _pendingDraft.content === 'string') {
+        _doc.content = _pendingDraft.content;
+      } else if (_pendingDraft.kind === 'sheet' && Array.isArray(_pendingDraft.sheets) && _pendingDraft.sheets.length) {
+        _sheets = cloneSheets(_pendingDraft.sheets);
+        _activeSheetIdx = Math.max(0, Math.min(Number(_pendingDraft.activeSheetIdx) || 0, _sheets.length - 1));
+        _sheetRows = _sheets[_activeSheetIdx].rows;
+      } else if (_pendingDraft.kind === 'deck' && Array.isArray(_pendingDraft.slides) && _pendingDraft.slides.length) {
+        _slides = _pendingDraft.slides.slice();
+        _slideIdx = Math.min(_slideIdx, _slides.length - 1);
+        _deckTheme = _pendingDraft.deckTheme || _deckTheme;
+      }
+      _pendingDraft = null;
+      _dirty = true;
+      renderAll();
+      showToast(t('docapp.draft_restored_toast', 'Restored session draft'), 'success');
+    } else if (act === 'discard-draft' && _doc) {
+      clearStoredDraft(_doc.path);
+      _pendingDraft = null;
+      renderAll();
+    } else if (act === 'open-picker') {
       const goOpenPicker = async () => {
         if (_view !== 'home') exitEditorToHomeState();
         await openFilesPicker('open');
@@ -2710,6 +4996,12 @@ function bindEvents(win) {
     if (form?.id === 'docapp-create-form') {
       e.preventDefault();
       await submitCreateForm();
+    } else if (form?.id === 'docapp-rename-form') {
+      e.preventDefault();
+      await submitRename();
+    } else if (form?.id === 'docapp-saveas-form') {
+      e.preventDefault();
+      await submitSaveAs(false);
     }
   });
 
@@ -2726,24 +5018,86 @@ function bindEvents(win) {
       _createForm.name = el.value;
     } else if (el.id === 'docapp-new-folder' && _createForm) {
       _createForm.folder = el.value;
+    } else if (el.id === 'docapp-rename-input') {
+      _renameValue = el.value;
+    } else if (el.id === 'docapp-saveas-name') {
+      _saveAsName = el.value;
+    } else if (el.id === 'docapp-saveas-folder') {
+      _saveAsFolder = el.value;
+    } else if (el.id === 'docapp-sheet-tab-rename') {
+      _sheetTabRenameVal = el.value;
+    } else if (el.id === 'docapp-find-input') {
+      _findQuery = el.value;
+      _findMatchIdx = 0;
+      updateFindCountDom();
+      const matches = computeFindMatches();
+      const ro = !_doc?.writable;
+      const dis = ro || !matches.length;
+      const repTitle = ro
+        ? t('docapp.read_only', 'Read-only')
+        : !matches.length
+          ? t('docapp.find_no_matches', 'No matches to replace')
+          : t('docapp.replace_one', 'Replace');
+      const repAllTitle = ro
+        ? t('docapp.read_only', 'Read-only')
+        : !matches.length
+          ? t('docapp.find_no_matches', 'No matches to replace')
+          : t('docapp.replace_all', 'Replace all');
+      const repBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace"]'));
+      if (repBtn) {
+        repBtn.disabled = dis;
+        repBtn.title = repTitle;
+      }
+      const repAllBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace-all"]'));
+      if (repAllBtn) {
+        repAllBtn.disabled = dis;
+        repAllBtn.title = repAllTitle;
+      }
+      const prevBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="prev"]'));
+      if (prevBtn) {
+        prevBtn.disabled = !matches.length;
+        prevBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match');
+      }
+      const nextBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="next"]'));
+      if (nextBtn) {
+        nextBtn.disabled = !matches.length;
+        nextBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match');
+      }
+    } else if (el.id === 'docapp-replace-input') {
+      _replaceQuery = el.value;
     } else if (el.id === 'docapp-doc-textarea' && _doc) {
+      maybePushTypingUndo();
       _doc.content = el.value;
       _dirty = true;
       const preview = win.querySelector('.docapp-preview-pane');
-      if (preview) preview.innerHTML = renderDocMarkdown(_doc.content);
+      if (preview) preview.innerHTML = renderDocMarkdown(_doc.content, { readOnly: !_doc.writable });
       syncDirtyUi(win);
     } else if (el.id === 'docapp-slide-textarea' && _doc) {
+      maybePushTypingUndo();
       _slides[_slideIdx] = el.value;
       _dirty = true;
-      const { body } = splitSlideNotes(el.value);
+      const { body, notes } = splitSlideNotes(el.value);
       const canvas = win.querySelector('.docapp-slide-canvas');
-      if (canvas) canvas.innerHTML = renderDocMarkdown(body);
+      if (canvas) canvas.innerHTML = renderDocMarkdown(body, { readOnly: true });
+      const notesTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-slide-notes'));
+      if (notesTa && notesTa.value !== notes) notesTa.value = notes;
+      syncDirtyUi(win);
+    } else if (el.id === 'docapp-slide-notes' && _doc?.writable) {
+      maybePushTypingUndo();
+      const { body } = splitSlideNotes(_slides[_slideIdx] ?? '');
+      const combined = combineSlideNotes(body, el.value);
+      _slides[_slideIdx] = combined;
+      _dirty = true;
+      const slideTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('docapp-slide-textarea'));
+      if (slideTa && slideTa.value !== combined) slideTa.value = combined;
       syncDirtyUi(win);
     } else if (el.id === 'docapp-fx-input' && _doc?.writable) {
+      maybePushTypingUndo();
       updateSheetCell(_selRow, _selCol, el.value);
       syncDirtyUi(win);
       refreshSheetGridInPlace();
     } else if (el.id === 'docapp-active-cell' && _doc?.writable) {
+      maybePushTypingUndo();
       const r = parseInt(el.getAttribute('data-cell-r') || '0', 10) || 0;
       const c = parseInt(el.getAttribute('data-cell-c') || '0', 10) || 0;
       updateSheetCell(r, c, el.value);
@@ -2754,13 +5108,45 @@ function bindEvents(win) {
   win.addEventListener('change', (e) => {
     const el = /** @type {HTMLSelectElement | HTMLInputElement | null} */ (e.target);
     if (!el) return;
+    if (el.hasAttribute('data-docapp-task-line')) {
+      const lineIdx = parseInt(el.getAttribute('data-docapp-task-line') || '-1', 10);
+      if (lineIdx >= 0) toggleTaskLine(lineIdx);
+      return;
+    }
     if (el.id === 'docapp-new-format' && _createForm) {
       _createForm.formatHint = el.value;
+    } else if (el.id === 'docapp-cell-numfmt') {
+      setSelectedCellNumFormat(el.value);
+    } else if (el.id === 'docapp-slide-layout') {
+      const val = el.value;
+      el.value = '';
+      if (val) insertSlideLayoutPreset(val);
+    } else if (el.id === 'docapp-deck-theme' && _doc?.writable) {
+      const next = el.value;
+      if (DECK_THEMES.includes(/** @type {any} */ (next))) {
+        pushUndo();
+        _deckTheme = /** @type {'default' | 'lagoon' | 'midnight' | 'paper' | 'slate'} */ (next);
+        _dirty = true;
+        scheduleDraftSave();
+        renderAll();
+      }
+    } else if (el.id === 'docapp-csv-file-input') {
+      const file = /** @type {HTMLInputElement} */ (el).files?.[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          importCsvIntoActiveSheet(String(reader.result || ''), file.name);
+        };
+        reader.readAsText(file);
+        el.value = '';
+      }
     } else if (el.id === 'docapp-fx-input') {
       refreshSheetGridInPlace();
     } else if (el.id === 'docapp-active-cell') {
       _editingCell = false;
       renderAll();
+    } else if (el.id === 'docapp-sheet-tab-rename') {
+      commitSheetTabRename();
     }
   });
 
@@ -2791,6 +5177,8 @@ function bindEvents(win) {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         _presenting = false;
+        clearPresenterTimer();
+        exitPresenterFullscreen();
         renderAll();
         /** @type {HTMLElement | null} */ (win.querySelector('[data-docapp-deck="present"]'))?.focus();
       }
@@ -2798,26 +5186,172 @@ function bindEvents(win) {
     }
 
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 's') {
+    const keyLow = e.key.toLowerCase();
+    if (mod && keyLow === 's') {
       e.preventDefault();
       if (_view === 'editor' && _doc?.writable) saveActiveDoc(false);
       return;
     }
-
+    if (
+      mod &&
+      (keyLow === 'f' || keyLow === 'h') &&
+      _view === 'editor' &&
+      (_doc?.kind === 'doc' || _doc?.kind === 'deck')
+    ) {
+      e.preventDefault();
+      _findOpen = true;
+      renderAll();
+      const targetId = keyLow === 'h' ? 'docapp-replace-input' : 'docapp-find-input';
+      /** @type {HTMLInputElement | null} */ (document.getElementById(targetId))?.focus();
+      return;
+    }
     const target = /** @type {HTMLElement | null} */ (e.target);
+    const inNativeInput =
+      target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || Boolean(target?.isContentEditable);
+    if (!inNativeInput && mod && keyLow === 'z' && _view === 'editor' && _doc?.writable) {
+      e.preventDefault();
+      if (e.shiftKey) redoEdit();
+      else undoEdit();
+      return;
+    }
+    if (!inNativeInput && e.ctrlKey && !e.metaKey && keyLow === 'y' && _view === 'editor' && _doc?.writable) {
+      e.preventDefault();
+      redoEdit();
+      return;
+    }
+
+    if (target?.id === 'docapp-find-input' || target?.id === 'docapp-replace-input') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        _findOpen = false;
+        renderAll();
+      } else if (e.key === 'Enter' && target.id === 'docapp-find-input') {
+        e.preventDefault();
+        jumpFindMatch(e.shiftKey ? -1 : 1, { focusEditor: false });
+      }
+      return;
+    }
+
+    if (target?.id === 'docapp-sheet-tab-rename') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitSheetTabRename();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        _sheetTabRenameIdx = null;
+        renderAll();
+      }
+      return;
+    }
+
     if (target?.id === 'docapp-fx-input' && e.key === 'Enter') {
       e.preventDefault();
       _editingCell = false;
       renderAll();
-    } else if (target?.id === 'docapp-active-cell') {
+      return;
+    }
+
+    if (target?.id === 'docapp-active-cell') {
+      const cur = activeSheet();
+      const cols = Math.max(1, ...cur.rows.map((r) => r.length));
       if (e.key === 'Enter') {
         e.preventDefault();
         _editingCell = false;
-        _selRow = Math.min(_sheetRows.length - 1, _selRow + 1);
+        _selRow = Math.min(cur.rows.length - 1, _selRow + 1);
         renderAll();
-      } else if (e.key === 'Escape') {
+        focusSelectedSheetCell(win);
+      } else if (e.key === 'Tab') {
         e.preventDefault();
         _editingCell = false;
+        if (e.shiftKey) {
+          if (_selCol > 0) _selCol -= 1;
+          else if (_selRow > 0) {
+            _selRow -= 1;
+            _selCol = cols - 1;
+          }
+        } else if (_selCol < cols - 1) {
+          _selCol += 1;
+        } else if (_selRow < cur.rows.length - 1) {
+          _selRow += 1;
+          _selCol = 0;
+        }
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        const curSheet = activeSheet();
+        if (curSheet.rows[_selRow]) curSheet.rows[_selRow][_selCol] = _preEditCellVal;
+        _dirty = _preEditDirty;
+        _editingCell = false;
+        renderAll();
+        focusSelectedSheetCell(win);
+      }
+      return;
+    }
+
+    // Keyboard grid navigation inside spreadsheet wrap / cells
+    if (_view === 'editor' && _doc?.kind === 'sheet' && !_editingCell && target?.closest('#docapp-sheet-wrap')) {
+      const cur = activeSheet();
+      const rowCount = cur.rows.length;
+      const colCount = Math.max(1, ...cur.rows.map((r) => r.length));
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        _selRow = Math.min(rowCount - 1, _selRow + 1);
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        _selRow = Math.max(0, _selRow - 1);
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        _selCol = Math.min(colCount - 1, _selCol + 1);
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        _selCol = Math.max(0, _selCol - 1);
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (_selCol > 0) _selCol -= 1;
+          else if (_selRow > 0) {
+            _selRow -= 1;
+            _selCol = colCount - 1;
+          }
+        } else if (_selCol < colCount - 1) {
+          _selCol += 1;
+        } else if (_selRow < rowCount - 1) {
+          _selRow += 1;
+          _selCol = 0;
+        }
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if ((e.key === 'Enter' || e.key === 'F2') && _doc.writable) {
+        e.preventDefault();
+        _preEditCellVal = cur.rows[_selRow]?.[_selCol] ?? '';
+        _preEditDirty = _dirty;
+        _editingCell = true;
+        renderAll();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && _doc.writable) {
+        e.preventDefault();
+        pushUndo();
+        updateSheetCell(_selRow, _selCol, '');
+        scheduleDraftSave();
+        renderAll();
+        focusSelectedSheetCell(win);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && _doc.writable) {
+        e.preventDefault();
+        _preEditCellVal = cur.rows[_selRow]?.[_selCol] ?? '';
+        _preEditDirty = _dirty;
+        pushUndo();
+        updateSheetCell(_selRow, _selCol, e.key);
+        _editingCell = true;
+        _moveCellCaretEnd = true;
+        scheduleDraftSave();
         renderAll();
       }
     }
