@@ -135,7 +135,7 @@ export function drawKept(doc = document) {
     if (ask) ask.hidden = false;
     if (city) city.hidden = true;
   }
-  const { hide, tall, on, me, words, apps } = readHints();
+  const { hide, tall, on, me, words, apps, ai } = readHints();
   // the app widgets drawn last time keep their room from the first frame (app-widgets.js fills them)
   const box = $('desktop-widgets-container');
   for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
@@ -174,6 +174,8 @@ export function drawKept(doc = document) {
   if (me?.n && name) name.textContent = me.n;
   if (me?.l && initial) initial.textContent = me.l;
   if (me?.c && initial?.parentElement) initial.parentElement.dataset.avatarColor = me.c;
+  const aiText = $('topbar-ai-accel-text');
+  if (typeof ai === 'string' && ai && aiText) aiText.textContent = ai;
   let lang = '';
   try {
     lang = store()?.getItem('kiboto_language') || '';
@@ -193,6 +195,7 @@ KibotoEventBus.on('boot:shown', (/** @type {{name: string, shown: boolean}} */ e
 KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => noteTall(e.id, e.px));
 KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
+KibotoEventBus.on('boot:ai', (/** @type {string} */ label) => write({ ai: label || undefined }));
 if (typeof window !== 'undefined') {
   window.addEventListener('kiboto:lang-changed', (e) => noteWords(/** @type {CustomEvent} */ (e).detail?.lang));
 }

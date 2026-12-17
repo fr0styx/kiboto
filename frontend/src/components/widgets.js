@@ -2209,9 +2209,99 @@ export function initWidgets() {
     _weatherInterval = setInterval(() => fetchWeather(), 20 * 60 * 1000);
   }
 
+  _aiHwHint = '';
+  const updateTopbarAiPill = (stats) => {
+    if (!stats || (!stats.npu && !stats.gpu)) return;
+    const npu = stats.npu || {};
+    const gpu = stats.gpu || {};
+    const hwLabel =
+      npu.present && gpu.present
+        ? t('wai.both_ready', 'NPU + GPU')
+        : npu.present
+          ? 'NPU'
+          : gpu.present
+            ? t('bench.gpu', 'GPU')
+            : 'CPU';
+    if (hwLabel !== _aiHwHint) {
+      _aiHwHint = hwLabel;
+      KibotoEventBus.emit('boot:ai', hwLabel);
+    }
+    const topText = document.getElementById('topbar-ai-accel-text');
+    const topDot = document.getElementById('topbar-ai-accel-dot');
+    if (!topText && !topDot) return;
+
+    const reindex = stats.reindex_status;
+    if (reindex && reindex.status === 'running' && reindex.total > 0 && reindex.completed < reindex.total) {
+      const pct = reindex.percentage ?? Math.round((reindex.completed / reindex.total) * 100);
+      const etaSec = reindex.eta_sec || 0;
+      let etaShort = '';
+      if (etaSec > 0) {
+        if (etaSec < 60) etaShort = ` • ${Math.round(etaSec)}s`;
+        else if (etaSec < 3600) etaShort = ` • ${Math.floor(etaSec / 60)}m`;
+        else etaShort = ` • ${Math.floor(etaSec / 3600)}h ${Math.round((etaSec % 3600) / 60)}m`;
+      }
+      if (topText) {
+        delete topText.dataset.aiDetailed;
+        topText.dataset.aiReindexing = '1';
+        topText.textContent = t('wai.reindexing', 'Re-indexing {pct}%{eta}', { pct, eta: etaShort });
+      }
+      if (topDot) {
+        // light mode draws the dot in the theme's fill without a glow (57-light-surfaces.css)
+        topDot.style.background = 'var(--kb-ai-dot, var(--brand))';
+        topDot.style.boxShadow = 'var(--kb-ai-glow, 0 0 6px var(--brand))';
+      }
+      return;
+    }
+
+    if (!topText) return;
+    if (topText.dataset.aiReindexing) {
+      delete topText.dataset.aiReindexing;
+      delete topText.dataset.aiDetailed;
+    }
+    if (topText.dataset.aiDetailed) return;
+
+    const nUtil = typeof npu.util_pct === 'number' ? Math.min(100, Math.max(0, Math.round(npu.util_pct))) : 0;
+    const gUtil = typeof gpu.util_pct === 'number' ? Math.min(100, Math.max(0, Math.round(gpu.util_pct))) : 0;
+
+    let label = 'CPU';
+    let dotBg = 'var(--muted)';
+    let dotShadow = 'none';
+    if (nUtil > 0 && gUtil > 0) {
+      label = t('wai.dual', 'DUAL RUN');
+      dotBg = 'var(--kb-ai-dot, var(--brand))';
+      dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--brand))';
+    } else if (nUtil > 0 || (stats.ai_active && stats.ai_accelerator === 'npu')) {
+      label = t('wai.npu', 'NPU RUN');
+      dotBg = 'var(--kb-ai-dot, var(--brand))';
+      dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--brand))';
+    } else if (gUtil > 0 || (stats.ai_active && (stats.ai_accelerator === 'gpu' || stats.ai_accelerator === 'arc'))) {
+      label = t('wai.gpu', 'GPU RUN');
+      dotBg = 'var(--kb-text-ai)';
+      dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--kb-text-ai))';
+    } else if (npu.present && gpu.present) {
+      label = t('wai.both_ready', 'NPU + GPU');
+      dotBg = 'var(--kb-ai-dot, var(--ok2))';
+      dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--ok2))';
+    } else if (npu.present) {
+      label = 'NPU';
+      dotBg = 'var(--kb-ai-dot, var(--brand))';
+      dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--brand))';
+    } else if (gpu.present) {
+      label = t('bench.gpu', 'GPU');
+      dotBg = 'var(--kb-text-ai)';
+      dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--kb-text-ai))';
+    }
+    topText.textContent = label;
+    if (topDot) {
+      topDot.style.background = dotBg;
+      topDot.style.boxShadow = dotShadow;
+    }
+  };
+
   const onStats = (stats) => {
     if (!stats) return;
     if (widgetsObscured()) return;
+    updateTopbarAiPill(stats);
     const container = document.getElementById('desktop-widgets-container');
     if (
       container &&
@@ -2553,28 +2643,22 @@ export function initWidgets() {
       const wReindexEta = document.getElementById('w-ai-reindex-eta');
       const wReindexPct = document.getElementById('w-ai-reindex-pct');
       const wReindexBar = document.getElementById('w-ai-reindex-bar');
-      const topText = document.getElementById('topbar-ai-accel-text');
-      const topDot = document.getElementById('topbar-ai-accel-dot');
 
       const reindex = stats.reindex_status;
       if (reindex && reindex.status === 'running' && reindex.total > 0 && reindex.completed < reindex.total) {
         const pct = reindex.percentage ?? Math.round((reindex.completed / reindex.total) * 100);
         const etaSec = reindex.eta_sec || 0;
         let etaText = 'ETA: --';
-        let etaShort = '';
         if (etaSec > 0) {
           if (etaSec < 60) {
             etaText = `ETA: ${Math.round(etaSec)}s`;
-            etaShort = ` • ${Math.round(etaSec)}s`;
           } else if (etaSec < 3600) {
             const mins = Math.floor(etaSec / 60);
             etaText = `ETA: ${mins}m`;
-            etaShort = ` • ${mins}m`;
           } else {
             const hrs = Math.floor(etaSec / 3600);
             const mins = Math.round((etaSec % 3600) / 60);
             etaText = `ETA: ${hrs}h ${mins}m`;
-            etaShort = ` • ${hrs}h ${mins}m`;
           }
         }
 
@@ -2595,14 +2679,6 @@ export function initWidgets() {
             });
           }
         }
-        if (topText) {
-          topText.textContent = t('wai.reindexing', 'Re-indexing {pct}%{eta}', { pct, eta: etaShort });
-        }
-        if (topDot) {
-          // light mode draws the dot in the theme's fill without a glow (57-light-surfaces.css)
-          topDot.style.background = 'var(--kb-ai-dot, #33cdb8)';
-          topDot.style.boxShadow = 'var(--kb-ai-glow, 0 0 6px #33cdb8)';
-        }
       } else if (wReindexStrip) {
         wReindexStrip.style.display = 'none';
       }
@@ -2617,6 +2693,7 @@ export function initWidgets() {
   };
   KibotoEventBus.on('stats:updated', drawStats);
   _activeDrawStats = drawStats;
+  _activeTopbarAiUpdate = updateTopbarAiPill;
   if (!_resumeHooksInstalled && typeof document !== 'undefined') {
     _resumeHooksInstalled = true;
     const refreshVisible = () => {
@@ -2624,8 +2701,26 @@ export function initWidgets() {
       if (_config?.widgets?.clock !== false) updateClock();
       if (state.latestStats && _activeDrawStats) _activeDrawStats(state.latestStats);
     };
+    const onLangChanged = () => {
+      _aiHwHint = '';
+      const topText = document.getElementById('topbar-ai-accel-text');
+      if (topText) delete topText.dataset.aiDetailed;
+      if (state.latestStats && _activeTopbarAiUpdate) _activeTopbarAiUpdate(state.latestStats);
+    };
+    const resetTopbarAi = (clearText) => {
+      _aiHwHint = '';
+      const topText = document.getElementById('topbar-ai-accel-text');
+      if (topText) {
+        delete topText.dataset.aiDetailed;
+        delete topText.dataset.aiReindexing;
+        if (clearText) topText.textContent = '—';
+      }
+    };
     document.addEventListener('visibilitychange', refreshVisible);
     KibotoEventBus.on('phone:home-visible', refreshVisible);
+    if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', onLangChanged);
+    KibotoEventBus.on('auth:logout', () => resetTopbarAi(true));
+    KibotoEventBus.on('session:user', () => resetTopbarAi(false));
   }
   // this module loads after the page: the first numbers may have come before it listened, and are sent
   // again only when they change, so the ones already here are drawn now; without any yet, the ones
@@ -2639,6 +2734,8 @@ export function initWidgets() {
 
 let _resumeHooksInstalled = false;
 let _activeDrawStats = null;
+let _activeTopbarAiUpdate = null;
+let _aiHwHint = '';
 
 // The numbers the widgets read, kept in this tab only (sessionStorage) for the person signed in, so a
 // refresh shows them at once; at most 10 minutes old, and forgotten at every sign-in and sign-out and

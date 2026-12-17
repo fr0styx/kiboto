@@ -58,7 +58,9 @@
   gap: 12px;
 }
 .suite-pill {
+  font-family: inherit;
   font-size: var(--kb-fs-xs);
+  line-height: normal;
   color: var(--muted);
   background: var(--lt-b-101d1fff, #101d1f);
   padding: 5px 12px;
