@@ -132,17 +132,6 @@ export function initDockSystem() {
 
   // a pinned Front screen is the app (front-screen-app.js), registered when it opens like other apps
   const consoleOverlay = document.getElementById('console-modal-overlay');
-  DockManager.render();
-
-  window.addEventListener('kiboto:lang-changed', () => {
-    if (DockManager.windows['console']) {
-      DockManager.windows['console'].title = t('front.title', 'Front Panel');
-    }
-    if (DockManager.windows['management']) {
-      DockManager.windows['management'].title = t('dock.management', 'Settings');
-    }
-    DockManager.render();
-  });
   // the apps the person pinned, from their account, after the dock was drawn
   KibotoEventBus.on('desktop-prefs:applied', (d) => {
     if ((d?.keys || []).includes(DOCK_PINNED_KEY)) DockManager.render();

@@ -22,6 +22,7 @@ import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState } from './
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
+import { readBootDockHints } from '../../boot-hints.js';
 
 let _saveQueued = false;
 let _saveIdle = 0;
@@ -1032,13 +1033,17 @@ export const DockManager = {
     const isFmAppId = (wId) =>
       wId === 'fm' || (typeof wId === 'string' && (wId.startsWith('fm-') || wId.startsWith('file-manager-window')));
 
-    // Collect all open FM windows
-    const fmWindows = Object.entries(this.windows)
+    const bootHints = readBootDockHints();
+    const allWins = bootHints ? { ...bootHints.windows, ...this.windows } : this.windows;
+    const activeWinId = this.activeId || bootHints?.focusedId || null;
+
+    // Collect all open FM windows (including Frame-0 pre-hydration hints)
+    const fmWindows = Object.entries(allWins)
       .filter(([k, v]) => isFmAppId(k) && !v.closed)
       .map(([k, v]) => ({ id: k, ...v }));
     const fmRunning = fmWindows.length > 0;
 
-    const runningIds = Object.keys(this.windows).filter((id) => !this.windows[id].closed);
+    const runningIds = Object.keys(allWins).filter((id) => !allWins[id].closed);
     const displayedIds = [...pinned]; // nothing pinned hides behind a switch (setui-a)
 
     // If any FM window is running and 'fm' isn't already in displayedIds, add 'fm'
@@ -1075,7 +1080,7 @@ export const DockManager = {
         let cls = 'dock-item';
         if (!isRunning) cls += ' pinned-closed';
         else if (fmWindows.every((w) => w.minimized)) cls += ' minimized';
-        const isFmActive = isFmAppId(this.activeId) && isRunning && fmWindows.some((w) => !w.minimized);
+        const isFmActive = isFmAppId(activeWinId) && isRunning && fmWindows.some((w) => !w.minimized);
         if (isFmActive) cls += ' active-window';
         item.className = cls;
         item.setAttribute('aria-label', win.title);
@@ -1152,19 +1157,20 @@ export const DockManager = {
         return;
       }
 
-      const isRunning = !!(this.windows[id] && !this.windows[id].closed);
+      const isRealRunning = !!(this.windows[id] && !this.windows[id].closed);
+      const entry = allWins[id];
+      const isRunning = !!(entry && !entry.closed);
       const isPinned = this.isPinned(id);
       // a closed pin is drawn only when it opens again from closed (a container's details, a dialog: not)
-      const win =
-        this.windows[id] ||
-        (KNOWN_APPS[id] && canPin(id)
-          ? {
-              icon: KNOWN_APPS[id].icon,
-              title: KNOWN_APPS[id].getTitle(),
-              minimized: true,
-              closed: true,
-            }
-          : null);
+      const win = entry
+        ? {
+            ...entry,
+            icon: entry.icon || KNOWN_APPS[id]?.icon || '#i-globe',
+            title: entry.title || KNOWN_APPS[id]?.getTitle?.() || id,
+          }
+        : KNOWN_APPS[id] && canPin(id)
+          ? { icon: KNOWN_APPS[id].icon, title: KNOWN_APPS[id].getTitle(), minimized: true, closed: true }
+          : null;
 
       if (!win) return;
 
@@ -1173,7 +1179,7 @@ export const DockManager = {
       let cls = 'dock-item';
       if (!isRunning) cls += ' pinned-closed';
       else if (win.minimized) cls += ' minimized';
-      if (this.activeId === id && isRunning && !win.minimized) cls += ' active-window';
+      if (activeWinId === id && isRunning && !win.minimized) cls += ' active-window';
       item.className = cls;
       item.setAttribute('aria-label', win.title);
       item.dataset.windowId = id;
@@ -1201,7 +1207,7 @@ export const DockManager = {
       item.addEventListener('blur', hideDockTooltip);
       item.addEventListener('click', () => {
         hideDockTooltip();
-        if (!isRunning) {
+        if (!isRealRunning) {
           if (KNOWN_APPS[id]?.launch) {
             KNOWN_APPS[id].launch();
             KibotoEventBus.emit('app:launched', { id }); // Start's Recent, when the person turned it on
