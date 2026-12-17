@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axe from 'axe-core';
 
-const { apiGet, apiPut, showToast, currentUserMock } = vi.hoisted(() => ({
+const { apiGet, apiPost, apiPut, showToast, currentUserMock } = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  apiPost: vi.fn(),
   apiPut: vi.fn(),
   showToast: vi.fn(),
   currentUserMock: vi.fn(() => /** @type {any} */ ({ username: 'sam' })),
@@ -20,6 +21,7 @@ vi.mock('../api.js', () => {
     ApiError,
     api: {
       get: apiGet,
+      post: apiPost,
       put: apiPut,
     },
   };
@@ -49,13 +51,23 @@ vi.mock('../signed-url.js', () => ({
 }));
 
 import {
+  LANG_LABELS,
+  applyIndent,
+  computeAutoIndent,
   computeLineDiff,
   copyPathFor,
+  diffStats,
+  encodingLabel,
+  expandReplacement,
   findAllMatches,
   highlightCode,
   isEditableName,
   isMarkdownFile,
   languageLabel,
+  lineColToOffset,
+  parseLineColInput,
+  searchMatches,
+  validateJsonClient,
 } from '../components/editor-app/editor-formats.js';
 import { ApiError } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -117,6 +129,59 @@ describe('editor-formats', () => {
     expect(copyPathFor('/shares/docs/notes.md', 2)).toBe('/shares/docs/notes (copy 2).md');
     expect(copyPathFor('/shares/docs/Dockerfile')).toBe('/shares/docs/Dockerfile (copy)');
   });
+
+  it('validates JSON locally, maps line/col offsets, computes diff stats, searches regex/whole-word, and indents blocks', () => {
+    expect(Object.keys(LANG_LABELS).length).toBe(17);
+    expect(encodingLabel('utf-8-sig')).toBe('UTF-8 BOM');
+    expect(encodingLabel('cp1252')).toBe('Windows-1252');
+
+    expect(validateJsonClient('{"ok": true}')).toEqual({ valid: true, error: null, line: null, col: null });
+    const badJson = validateJsonClient('{\n  "a": }');
+    expect(badJson.valid).toBe(false);
+    expect(badJson.line).toBeGreaterThanOrEqual(1);
+
+    expect(lineColToOffset('abc\ndef\nghi', 1, 1)).toBe(0);
+    expect(lineColToOffset('abc\ndef\nghi', 2, 3)).toBe(6);
+    expect(lineColToOffset('abc\ndef', 99, 99)).toBe(7);
+    expect(parseLineColInput('42')).toEqual({ line: 42, col: 1 });
+    expect(parseLineColInput('42:10')).toEqual({ line: 42, col: 10 });
+    expect(parseLineColInput('0')).toBeNull();
+    expect(parseLineColInput('abc')).toBeNull();
+
+    const diff = computeLineDiff('a\nb\nc', 'a\nb2\nc\nd');
+    expect(diffStats(diff)).toEqual({ added: 2, removed: 1 });
+
+    // Whole word and regex search with capture expansion and zero-length guard
+    const ww = searchMatches('cat scatter cat', 'cat', { wholeWord: true });
+    expect(ww.error).toBeNull();
+    expect(ww.matches.map((m) => m.start)).toEqual([0, 12]);
+
+    const rx = searchMatches('v1=10 v2=20', '(v\\d)=([0-9]+)', { regex: true });
+    expect(rx.error).toBeNull();
+    expect(rx.matches.length).toBe(2);
+    expect(expandReplacement('$1:$2 ($& $$)', rx.matches[0], true)).toBe('v1:10 (v1=10 $)');
+
+    // Zero-length regex must not hang
+    const zero = searchMatches('ab', '^|a*', { regex: true });
+    expect(zero.error).toBeNull();
+    expect(zero.matches.length).toBeGreaterThan(0);
+
+    // Invalid regex and >256 char regex fail safely
+    expect(searchMatches('abc', '[unclosed', { regex: true }).error).toBeTruthy();
+    expect(searchMatches('abc', 'a'.repeat(257), { regex: true }).error).toBeTruthy();
+
+    // Multi-line indent/outdent and Enter auto-indent
+    const ind = applyIndent('one\ntwo\nthree', 0, 7, { unit: '  ' });
+    expect(ind.value).toBe('  one\n  two\nthree');
+    const out = applyIndent(ind.value, ind.start, ind.end, { outdent: true, unit: '  ' });
+    expect(out.value).toBe('one\ntwo\nthree');
+    expect(applyIndent('a', 1, 1, { unit: '\t' }).value).toBe('a\t');
+
+    expect(computeAutoIndent('services:', 9, 'yaml', '  ')).toBe('  ');
+    expect(computeAutoIndent('  items: [', 10, 'yaml', '  ')).toBe('    ');
+    expect(computeAutoIndent('if (ok) {', 9, 'javascript', '    ')).toBe('    ');
+    expect(computeAutoIndent('Note:', 5, 'plaintext', '  ')).toBe('');
+  });
 });
 
 describe('editor-app UI', () => {
@@ -124,6 +189,7 @@ describe('editor-app UI', () => {
     document.body.innerHTML = '';
     document.body.classList.remove('phone-shell', 'mobile-mode');
     apiGet.mockReset();
+    apiPost.mockReset();
     apiPut.mockReset();
     showToast.mockReset();
     currentUserMock.mockReset();
@@ -191,6 +257,7 @@ describe('editor-app UI', () => {
       force: false,
       create_only: false,
       eol: 'lf',
+      encoding: 'utf-8',
     });
     expect(showToast).toHaveBeenCalled();
   });
@@ -535,5 +602,357 @@ describe('editor-app UI', () => {
       .querySelector('[data-ed-act="close-inspector"]')
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(phoneInspector.hidden).toBe(true);
+  });
+
+  it('validates JSON locally, formats via /api/fs/editor/check, and runs debounced YAML checks without recreating textarea', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/app.json',
+      name: 'app.json',
+      content: '{"a":1}',
+      size: 7,
+      mtime_ns: 100,
+      etag: 'etag-j1',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'json',
+    });
+    await openEditorApp({ path: '/shares/conf/app.json' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    expect(win.querySelector('#ed-info-validation')?.textContent).toBe('Valid');
+
+    // Introduce invalid JSON -> statusbar error pill appears, Format disabled with title, click jumps preserving textarea
+    ta.value = '{\n  "a": }';
+    ta.dispatchEvent(new Event('input'));
+    const errPill = /** @type {HTMLButtonElement | null} */ (
+      win.querySelector('#ed-statusbar [data-ed-act="jump-validation-error"]')
+    );
+    expect(errPill).toBeTruthy();
+    const fmtBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ed-act="format-doc"]'));
+    expect(fmtBtn?.disabled).toBe(true);
+    expect(fmtBtn?.title).toBeTruthy();
+
+    errPill?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('#ed-textarea')).toBe(ta);
+
+    // Fix JSON and format in-place
+    ta.value = '{"b":2,"a":1}';
+    ta.dispatchEvent(new Event('input'));
+    expect(win.querySelector('#ed-info-validation')?.textContent).toBe('Valid');
+    apiPost.mockResolvedValueOnce({ valid: true, formatted: '{\n  "b": 2,\n  "a": 1\n}\n' });
+    win.querySelector('[data-ed-act="format-doc"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    expect(apiPost).toHaveBeenCalledWith('/api/fs/editor/check', {
+      content: '{"b":2,"a":1}',
+      language: 'json',
+      format: true,
+      indent: 2,
+    });
+    expect(win.querySelector('#ed-textarea')).toBe(ta);
+    expect(ta.value).toBe('{\n  "b": 2,\n  "a": 1\n}\n');
+
+    // Debounced YAML check (450 ms)
+    vi.useFakeTimers();
+    try {
+      apiGet.mockResolvedValueOnce({
+        path: '/shares/conf/svc.yaml',
+        name: 'svc.yaml',
+        content: 'a: [1\n',
+        size: 6,
+        mtime_ns: 100,
+        etag: 'etag-y2',
+        eol: 'lf',
+        encoding: 'utf-8',
+        writable: true,
+        language: 'yaml',
+      });
+      apiPost.mockResolvedValueOnce({ valid: false, error: 'expected ]', line: 1, col: 6 });
+      await openEditorApp({ path: '/shares/conf/svc.yaml' });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(apiPost).toHaveBeenLastCalledWith('/api/fs/editor/check', {
+        content: 'a: [1\n',
+        language: 'yaml',
+        format: false,
+      });
+      expect(win.querySelector('#ed-statusbar [data-ed-act="jump-validation-error"]')?.textContent).toContain('Ln 1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('supports Go to Line via Ctrl+G and statusbar button without recreating textarea', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/docs/lines.txt',
+      name: 'lines.txt',
+      content: 'first line\nsecond line\nthird line',
+      size: 33,
+      mtime_ns: 100,
+      etag: 'etag-l1',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'plaintext',
+    });
+    await openEditorApp({ path: '/shares/docs/lines.txt' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    expect(win.querySelector('.ed-shortcuts-card')?.textContent).toContain('G');
+
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true }));
+    const input = /** @type {HTMLInputElement} */ (win.querySelector('#ed-path-input'));
+    expect(input).toBeTruthy();
+    input.value = '2:5';
+    win.querySelector('#ed-path-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(win.querySelector('#ed-textarea')).toBe(ta);
+    expect(ta.selectionStart).toBe(15);
+    expect(win.querySelector('[data-ed-act="goto-line"]')?.textContent).toContain('Ln 2, Col 5');
+  });
+
+  it('supports Diff vs. Saved with zero snapshots, Revert confirm banner, and Conflict Compare with disk', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/settings.ini',
+      name: 'settings.ini',
+      content: 'A=1\nB=2\n',
+      size: 8,
+      mtime_ns: 100,
+      etag: 'etag-s1',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'ini',
+    });
+    await openEditorApp({ path: '/shares/conf/settings.ini' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+
+    // Revert is disabled when clean with a helpful title
+    const revertBtnClean = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ed-act="request-revert"]'));
+    expect(revertBtnClean.disabled).toBe(true);
+    expect(revertBtnClean.title).toBeTruthy();
+
+    ta.value = 'A=1\nB=99\nC=3\n';
+    ta.dispatchEvent(new Event('input'));
+
+    // Compare versions with zero snapshots still shows Last saved version + stats
+    apiGet.mockResolvedValueOnce({ versions: [] });
+    win.querySelector('[data-ed-act="toggle-diff"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('.ed-diff-stats')).toBeTruthy());
+    expect(win.querySelector('#ed-version-select')?.textContent).toContain('Last saved version');
+    expect(win.querySelector('.ed-diff-stats')?.textContent).toContain('+2');
+    expect(win.querySelector('.ed-diff-stats')?.textContent).toContain('−1');
+    win.querySelector('[data-ed-act="toggle-diff"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    // Trigger 409 conflict and click Compare with disk (preserves unsaved content)
+    apiPut.mockRejectedValueOnce(new ApiError(409, 'Conflict', 'editor_conflict'));
+    win.querySelector('[data-ed-act="save"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-ed-act="compare-disk"]')).toBeTruthy());
+
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/settings.ini',
+      name: 'settings.ini',
+      content: 'A=disk\nB=2\n',
+      size: 11,
+      mtime_ns: 200,
+      etag: 'etag-disk',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'ini',
+    });
+    win.querySelector('[data-ed-act="compare-disk"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('.ed-diff-body')?.textContent).toContain('A=disk'));
+    win.querySelector('[data-ed-act="toggle-diff"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const taAfterDiff = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    expect(taAfterDiff.value).toBe('A=1\nB=99\nC=3\n');
+
+    // Revert with inline confirm banner restores saved content without recreating textarea
+    win.querySelector('[data-ed-act="request-revert"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('[data-ed-act="confirm-revert"]')).toBeTruthy();
+    win.querySelector('[data-ed-act="confirm-revert"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('#ed-textarea')).toBe(taAfterDiff);
+    expect(taAfterDiff.value).toBe('A=1\nB=2\n');
+    expect(win.querySelector('.ed-state-pill.is-saved')).toBeTruthy();
+  });
+
+  it('supports Regex & Whole-Word Find/Replace, selection prefill, and Enter cycling preserving textarea', async () => {
+    await openEditorApp({ newFile: true });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    ta.value = 'item1=10 item2=20 item10=30';
+    ta.dispatchEvent(new Event('input'));
+    ta.setSelectionRange(0, 5);
+
+    // Ctrl+F prefills single-line selection
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    const findIn = /** @type {HTMLInputElement} */ (win.querySelector('#ed-find-input'));
+    expect(findIn.value).toBe('item1');
+    expect(win.querySelector('#ed-textarea')).toBe(ta);
+
+    // Whole-word toggle matches only 'item1' and not 'item10'
+    win.querySelector('[data-ed-act="find-word"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('#ed-find-count')?.textContent).toContain('1 of 1');
+    win.querySelector('[data-ed-act="find-word"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    // Regex mode with invalid pattern disables buttons with title
+    win.querySelector('[data-ed-act="find-regex"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const findIn2 = /** @type {HTMLInputElement} */ (win.querySelector('#ed-find-input'));
+    findIn2.value = '[broken';
+    findIn2.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(findIn2.classList.contains('is-error')).toBe(true);
+    const nextBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ed-act="find-next"]'));
+    expect(nextBtn.disabled).toBe(true);
+    expect(nextBtn.title).toBeTruthy();
+
+    // Valid regex + $1 capture replacement via Enter in #ed-replace-input
+    findIn2.value = '(item\\d+)=([0-9]+)';
+    findIn2.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#ed-find-count')?.textContent).toContain('1 of 3');
+    findIn2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(win.querySelector('#ed-find-count')?.textContent).toContain('2 of 3');
+
+    const replIn = /** @type {HTMLInputElement} */ (win.querySelector('#ed-replace-input'));
+    replIn.value = '$1:$2';
+    replIn.dispatchEvent(new Event('input', { bubbles: true }));
+    replIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(win.querySelector('#ed-textarea')).toBe(ta);
+    expect(ta.value).toBe('item1=10 item2:20 item10=30');
+  });
+
+  it('supports encoding selector & reopen (including read-only reopen) and language/indent/size prefs per user', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/docs/legacy.txt',
+      name: 'legacy.txt',
+      content: 'café',
+      size: 4,
+      mtime_ns: 100,
+      etag: 'etag-ro',
+      eol: 'lf',
+      encoding: 'cp1252',
+      writable: false,
+      language: 'plaintext',
+    });
+    await openEditorApp({ path: '/shares/docs/legacy.txt' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    expect(win.querySelector('#ed-statusbar')?.textContent).toContain('Windows-1252');
+
+    // On read-only file: changing #ed-encoding-select does NOT mark dirty, and Reopen calls API with ?encoding=
+    const encSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ed-encoding-select'));
+    encSel.value = 'iso-8859-1';
+    encSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('.ed-state-pill.is-ro')).toBeTruthy();
+
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/docs/legacy.txt',
+      name: 'legacy.txt',
+      content: 'café-latin1',
+      size: 11,
+      mtime_ns: 100,
+      etag: 'etag-ro',
+      eol: 'lf',
+      encoding: 'iso-8859-1',
+      writable: false,
+      language: 'plaintext',
+    });
+    win.querySelector('[data-ed-act="reopen-encoding"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    expect(apiGet.mock.calls[1][0]).toContain('encoding=iso-8859-1');
+
+    // Language override toggles Markdown preview button without recreating #ed-textarea
+    const ta2 = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    const langSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ed-lang-select'));
+    langSel.value = 'markdown';
+    langSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('#ed-textarea')).toBe(ta2);
+    expect(win.querySelector('[data-ed-act="cycle-preview"]')).toBeTruthy();
+
+    // Indent & text size prefs update data attributes in place and persist per-user
+    const ws = /** @type {HTMLElement} */ (win.querySelector('#ed-workspace'));
+    const indSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ed-indent-select'));
+    indSel.value = 'spaces-4';
+    indSel.dispatchEvent(new Event('change', { bubbles: true }));
+    const sizeSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ed-size-select'));
+    sizeSel.value = 'lg';
+    sizeSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(win.querySelector('#ed-textarea')).toBe(ta2);
+    expect(ws.getAttribute('data-tab-size')).toBe('4');
+    expect(ws.getAttribute('data-ed-size')).toBe('lg');
+    expect(window.localStorage.getItem('kiboto_editor_prefs_v1:sam')).toContain('spaces-4');
+
+    // Switching user resets prefs to that user's defaults (no leakage)
+    currentUserMock.mockReturnValue({ username: 'alex' });
+    KibotoEventBus.emit('session:user', { username: 'alex' });
+    expect(ws.getAttribute('data-tab-size')).toBe('2');
+    expect(ws.getAttribute('data-ed-size')).toBe('md');
+
+    // Accessibility check with all new controls present
+    const a11yUpgraded = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(a11yUpgraded.violations).toEqual([]);
+  });
+
+  it('handles writable encoding save, Tab/Shift+Tab multi-line indent, Enter auto-indent, and statusbar indent cycle', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/deploy.yaml',
+      name: 'deploy.yaml',
+      content: 'services:',
+      size: 9,
+      mtime_ns: 100,
+      etag: 'etag-d1',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'yaml',
+    });
+    await openEditorApp({ path: '/shares/conf/deploy.yaml' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+
+    // Enter after ':' in YAML auto-indents by 2 spaces
+    ta.setSelectionRange(9, 9);
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('services:\n  ');
+
+    // Multi-line Tab & Shift+Tab block indent
+    ta.value = 'one\ntwo';
+    ta.dispatchEvent(new Event('input'));
+    ta.setSelectionRange(0, 7);
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('  one\n  two');
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(ta.value).toBe('one\ntwo');
+
+    // Statusbar indent cycle button updates data-tab-size without recreating textarea
+    const ws = /** @type {HTMLElement} */ (win.querySelector('#ed-workspace'));
+    win.querySelector('[data-ed-act="cycle-indent"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(ws.getAttribute('data-tab-size')).toBe('4');
+    expect(win.querySelector('[data-ed-act="cycle-indent"]')?.textContent).toBe('Spaces: 4');
+    win.querySelector('[data-ed-act="cycle-indent"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('[data-ed-act="cycle-indent"]')?.textContent).toBe('Tabs');
+    expect(win.querySelector('#ed-textarea')).toBe(ta);
+
+    // Writable encoding change marks dirty and sends chosen encoding on Save
+    const encSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ed-encoding-select'));
+    encSel.value = 'utf-8-sig';
+    encSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('.ed-state-pill.is-dirty')).toBeTruthy();
+
+    apiPut.mockResolvedValueOnce({
+      status: 'ok',
+      path: '/shares/conf/deploy.yaml',
+      name: 'deploy.yaml',
+      size: 10,
+      mtime_ns: 200,
+      etag: 'etag-d2',
+      eol: 'lf',
+      encoding: 'utf-8-sig',
+      language: 'yaml',
+    });
+    win.querySelector('[data-ed-act="save"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1));
+    expect(apiPut.mock.calls[0][1].encoding).toBe('utf-8-sig');
+    expect(win.querySelector('#ed-statusbar')?.textContent).toContain('UTF-8 BOM');
   });
 });

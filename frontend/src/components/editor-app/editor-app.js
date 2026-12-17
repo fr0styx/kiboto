@@ -15,12 +15,24 @@ import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { renderMarkdown } from '../viewer-kit.js';
 import {
+  CHECKABLE_LANGS,
+  ENCODING_LABELS,
+  FORMATTABLE_LANGS,
+  LANG_LABELS,
+  applyIndent,
+  computeAutoIndent,
   computeLineDiff,
   copyPathFor,
-  findAllMatches,
+  diffStats,
+  encodingLabel,
+  expandReplacement,
   highlightCode,
   isMarkdownFile,
   languageLabel,
+  lineColToOffset,
+  parseLineColInput,
+  searchMatches,
+  validateJsonClient,
 } from './editor-formats.js';
 import '../../styles/editor-lazy.css';
 
@@ -32,7 +44,11 @@ export const ICON = '#i-editor';
 const MAX_VERSION_DIFF_BYTES = 2 * 1024 * 1024;
 const MAX_COPY_ATTEMPTS = 20;
 const RECENT_STORAGE_PREFIX = 'kiboto_editor_recent_v1:';
+const PREFS_STORAGE_PREFIX = 'kiboto_editor_prefs_v1:';
 const MAX_RECENT_FILES = 6;
+const VALIDATION_DEBOUNCE_MS = 450;
+const VERSION_SAVED = '__saved__';
+const VERSION_DISK = '__disk__';
 
 const IC_CHECK = '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
 const IC_SHIELD =
@@ -47,6 +63,15 @@ const IC_PLUS =
 
 /**
  * @typedef {{
+ *   state: 'valid' | 'invalid' | 'checking',
+ *   error: string,
+ *   line: number | null,
+ *   col: number | null,
+ * }} EditorValidation
+ */
+
+/**
+ * @typedef {{
  *   id: string,
  *   path: string,
  *   name: string,
@@ -55,6 +80,8 @@ const IC_PLUS =
  *   size: number,
  *   mtimeMs: number | null,
  *   encoding: string,
+ *   savedEncoding: string,
+ *   reopenEncoding: string,
  *   etag: string | null,
  *   eol: 'lf' | 'crlf',
  *   savedEol: 'lf' | 'crlf',
@@ -66,15 +93,22 @@ const IC_PLUS =
  *   error: string,
  *   conflict: boolean,
  *   pendingSaveAs: string,
+ *   pendingRevert: boolean,
  *   previewMode: 'edit' | 'split' | 'preview',
  *   diffMode: boolean,
  *   versions: Array<{ id: string, label?: string, created?: string, mtime?: number, size?: number }>,
  *   selectedVersion: string,
  *   diffOldText: string | null,
+ *   validation: EditorValidation | null,
+ *   validationSeq: number,
  * }} EditorTab
  */
 
 /** @typedef {{ path: string, name: string, ts: number }} RecentEntry */
+/** @typedef {{ wordWrap: boolean, indent: 'spaces-2' | 'spaces-4' | 'tabs', fontSize: 'sm' | 'md' | 'lg' }} EditorPrefs */
+
+/** @type {EditorPrefs} */
+const DEFAULT_PREFS = { wordWrap: false, indent: 'spaces-2', fontSize: 'md' };
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ed.title', 'Editor');
@@ -100,6 +134,52 @@ function activeUsername(user = currentUser?.()) {
 
 function recentStorageKey(username = activeUsername()) {
   return username ? `${RECENT_STORAGE_PREFIX}${encodeURIComponent(username)}` : '';
+}
+
+function prefsStorageKey(username = activeUsername()) {
+  return username ? `${PREFS_STORAGE_PREFIX}${encodeURIComponent(username)}` : '';
+}
+
+function normalizeEncoding(enc) {
+  const key = String(enc || 'utf-8')
+    .trim()
+    .toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ENCODING_LABELS, key) ? key : 'utf-8';
+}
+
+/** @returns {EditorPrefs} */
+function normalizePrefs(rawPrefs) {
+  const p = rawPrefs && typeof rawPrefs === 'object' ? rawPrefs : {};
+  const indent = p.indent === 'spaces-4' || p.indent === 'tabs' ? p.indent : 'spaces-2';
+  const fontSize = p.fontSize === 'sm' || p.fontSize === 'lg' ? p.fontSize : 'md';
+  return {
+    wordWrap: Boolean(p.wordWrap),
+    indent,
+    fontSize,
+  };
+}
+
+/** @returns {EditorPrefs} */
+function loadPrefsFor(username) {
+  const key = prefsStorageKey(username);
+  if (!key) return { ...DEFAULT_PREFS };
+  try {
+    const rawVal = window.localStorage?.getItem(key);
+    if (!rawVal) return { ...DEFAULT_PREFS };
+    return normalizePrefs(JSON.parse(rawVal));
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+function savePrefsFor(username, prefs) {
+  const key = prefsStorageKey(username);
+  if (!key) return;
+  try {
+    window.localStorage?.setItem(key, JSON.stringify(normalizePrefs(prefs)));
+  } catch {
+    // Ignore storage quota / private-mode restrictions.
+  }
 }
 
 /** @returns {RecentEntry[]} */
@@ -142,42 +222,75 @@ function utf8Bytes(text) {
 
 /** @param {EditorTab} tab */
 function isTabDirty(tab) {
-  return tab.content !== tab.savedContent || tab.eol !== tab.savedEol;
+  return tab.content !== tab.savedContent || tab.eol !== tab.savedEol || tab.encoding !== tab.savedEncoding;
 }
 
 /** @type {EditorTab[]} */
 let _tabs = [];
 let _activeId = '';
 let _nextSeq = 1;
-let _wordWrap = false;
+let _recentUser = activeUsername();
+/** @type {EditorPrefs} */
+let _prefs = _recentUser ? loadPrefsFor(_recentUser) : { ...DEFAULT_PREFS };
+let _wordWrap = _prefs.wordWrap;
 let _findOpen = false;
 let _findQuery = '';
 let _replaceText = '';
 let _findCase = false;
+let _findWholeWord = false;
+let _findRegex = false;
 let _findIndex = 0;
 let _inspectorOpen = defaultInspectorOpen();
-let _recentUser = activeUsername();
 /** @type {RecentEntry[]} */
 let _recentFiles = _recentUser ? loadRecentFilesFor(_recentUser) : [];
-/** @type {null | { mode: 'save-as' | 'open', value: string, tabId: string }} */
+/** @type {null | { mode: 'save-as' | 'open' | 'goto', value: string, tabId: string }} */
 let _pathPrompt = null;
 /** @type {null | { kind: 'tab' | 'window', tabId?: string }} */
 let _pendingClose = null;
 /** @type {null | (() => void)} */
 let _stopSideScroll = null;
+/** @type {Map<string, ReturnType<typeof setTimeout>>} */
+const _validationTimers = new Map();
 
-function syncRecentUser(user = currentUser?.()) {
+function indentUnit() {
+  if (_prefs.indent === 'tabs') return '\t';
+  if (_prefs.indent === 'spaces-4') return '    ';
+  return '  ';
+}
+
+function indentLabel(mode = _prefs.indent) {
+  if (mode === 'tabs') return t('ed.indent_tabs', 'Tabs');
+  if (mode === 'spaces-4') return t('ed.indent_four', 'Spaces: 4');
+  return t('ed.indent_two', 'Spaces: 2');
+}
+
+function applyWorkspacePrefs(ws = document.getElementById('ed-workspace')) {
+  if (!ws) return;
+  ws.classList.toggle('ed-wrap', _wordWrap);
+  ws.setAttribute('data-tab-size', _prefs.indent === 'spaces-2' ? '2' : '4');
+  ws.setAttribute('data-ed-size', _prefs.fontSize);
+}
+
+function persistPrefs() {
+  syncUserStorage();
+  if (!_recentUser) return;
+  savePrefsFor(_recentUser, _prefs);
+}
+
+function syncUserStorage(user = currentUser?.()) {
   const nextUser = activeUsername(user);
   if (nextUser !== _recentUser) {
     _recentUser = nextUser;
     _recentFiles = nextUser ? loadRecentFilesFor(nextUser) : [];
+    _prefs = nextUser ? loadPrefsFor(nextUser) : { ...DEFAULT_PREFS };
+    _wordWrap = _prefs.wordWrap;
     return true;
   }
   return false;
 }
 
 function recordRecentFile(filePath, name) {
-  syncRecentUser();
+  syncUserStorage();
   if (!_recentUser) return;
   const cleaned = String(filePath || '').trim();
   if (!cleaned) return;
@@ -190,14 +303,33 @@ function recordRecentFile(filePath, name) {
 }
 
 KibotoEventBus.on?.('session:user', (user) => {
-  const changed = syncRecentUser(user);
+  const changed = syncUserStorage(user);
   if (!changed) return;
   const win = document.getElementById(WIN_ID);
   if (!win) return;
+  applyWorkspacePrefs();
   const tab = activeTab();
-  if (tab) renderInspector(tab);
-  else renderWorkspace(null);
+  renderHeaderActions(tab);
+  if (tab) {
+    renderInspector(tab);
+    updateStatusbar(tab);
+  } else {
+    renderWorkspace(null);
+  }
 });
+
+function clearValidationTimer(tabId) {
+  const timer = _validationTimers.get(tabId);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    _validationTimers.delete(tabId);
+  }
+}
+
+function clearAllValidationTimers() {
+  for (const timer of _validationTimers.values()) clearTimeout(timer);
+  _validationTimers.clear();
+}
 
 function dismissInspectorIfOverlay(win = document.getElementById(WIN_ID)) {
   if (_inspectorOpen && isInspectorOverlayMode(win)) {
@@ -223,7 +355,9 @@ function makeUntitledTab(name = '') {
     savedContent: '',
     size: 0,
     mtimeMs: null,
-    encoding: 'UTF-8',
+    encoding: 'utf-8',
+    savedEncoding: 'utf-8',
+    reopenEncoding: 'utf-8',
     etag: null,
     eol: /** @type {'lf' | 'crlf'} */ ('lf'),
     savedEol: /** @type {'lf' | 'crlf'} */ ('lf'),
@@ -235,11 +369,14 @@ function makeUntitledTab(name = '') {
     error: '',
     conflict: false,
     pendingSaveAs: '',
+    pendingRevert: false,
     previewMode: /** @type {'edit' | 'split' | 'preview'} */ ('edit'),
     diffMode: false,
     versions: [],
     selectedVersion: '',
     diffOldText: null,
+    validation: null,
+    validationSeq: 0,
   };
 }
 
@@ -262,6 +399,7 @@ export function closeEditorApp(force = false) {
     renderAll();
     return;
   }
+  clearAllValidationTimers();
   _pendingClose = null;
   _pathPrompt = null;
   _tabs = [];
@@ -369,6 +507,156 @@ function renderBreadcrumb(filePath) {
   return parts.join(' › ');
 }
 
+function validationDetailText(v) {
+  if (!v) return '';
+  if (v.line != null) {
+    return t('ed.syntax_err_detail', 'Ln {line}, Col {col}: {msg}', {
+      line: v.line,
+      col: v.col ?? 1,
+      msg: v.error || t('ed.syntax_error', 'Syntax error'),
+    });
+  }
+  return v.error || t('ed.syntax_error', 'Syntax error');
+}
+
+function renderValidationFactContent(tab) {
+  const v = tab.validation;
+  if (!v || v.state === 'checking') {
+    return html`<dd class="ed-fact-val" id="ed-info-validation">${t('ed.syntax_checking', 'Checking…')}</dd>`;
+  }
+  if (v.state === 'valid') {
+    return html`<dd class="ed-fact-val is-ok" id="ed-info-validation">${t('ed.syntax_valid', 'Valid')}</dd>`;
+  }
+  const detail = validationDetailText(v);
+  return html`<dd class="ed-fact-val" id="ed-info-validation"><button type="button" class="ed-syntax-err-btn" data-ed-act="jump-validation-error" title="${detail}">${detail}</button></dd>`;
+}
+
+function updateValidationViews(tab) {
+  if (!tab || activeTab()?.id !== tab.id) return;
+  const valEl = document.getElementById('ed-info-validation');
+  if (valEl) {
+    const v = tab.validation;
+    if (!v || v.state === 'checking') {
+      valEl.className = 'ed-fact-val';
+      valEl.textContent = t('ed.syntax_checking', 'Checking…');
+    } else if (v.state === 'valid') {
+      valEl.className = 'ed-fact-val is-ok';
+      valEl.textContent = t('ed.syntax_valid', 'Valid');
+    } else {
+      const detail = validationDetailText(v);
+      valEl.className = 'ed-fact-val';
+      valEl.innerHTML = html`<button type="button" class="ed-syntax-err-btn" data-ed-act="jump-validation-error" title="${detail}">${detail}</button>`;
+    }
+  }
+  const fmtBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="format-doc"]'));
+  if (fmtBtn) {
+    const disabled = !tab.writable || tab.loading || tab.saving || tab.validation?.state === 'invalid';
+    fmtBtn.disabled = disabled;
+    fmtBtn.title = !tab.writable
+      ? t('ed.read_only', 'Read-only')
+      : tab.validation?.state === 'invalid'
+        ? t('ed.format_invalid', 'Fix syntax errors before formatting')
+        : t('ed.format', 'Format');
+  }
+  updateStatusbar(tab);
+}
+
+/** @param {EditorTab | null} tab */
+function scheduleValidation(tab) {
+  if (!tab) return;
+  clearValidationTimer(tab.id);
+  if (tab.loading || !CHECKABLE_LANGS.has(tab.language)) {
+    tab.validation = null;
+    return;
+  }
+  if (tab.language === 'json') {
+    const res = validateJsonClient(tab.content);
+    tab.validation = res.valid
+      ? { state: 'valid', error: '', line: null, col: null }
+      : { state: 'invalid', error: res.error || '', line: res.line, col: res.col };
+    updateValidationViews(tab);
+    return;
+  }
+  const seq = ++tab.validationSeq;
+  const snapshot = tab.content;
+  const lang = tab.language;
+  tab.validation = { state: 'checking', error: '', line: null, col: null };
+  updateValidationViews(tab);
+  const timer = setTimeout(async () => {
+    _validationTimers.delete(tab.id);
+    if (!_tabs.includes(tab) || tab.validationSeq !== seq || tab.content !== snapshot || tab.language !== lang) {
+      return;
+    }
+    if (typeof api.post !== 'function') {
+      tab.validation = null;
+      return;
+    }
+    try {
+      const res = await api.post('/api/fs/editor/check', {
+        content: snapshot,
+        language: lang,
+        format: false,
+      });
+      if (!_tabs.includes(tab) || tab.validationSeq !== seq || tab.content !== snapshot || tab.language !== lang) {
+        return;
+      }
+      if (res && typeof res.valid === 'boolean') {
+        tab.validation = res.valid
+          ? { state: 'valid', error: '', line: null, col: null }
+          : {
+              state: 'invalid',
+              error: String(res.error || ''),
+              line: typeof res.line === 'number' ? res.line : null,
+              col: typeof res.col === 'number' ? res.col : null,
+            };
+      } else {
+        tab.validation = null;
+      }
+      updateValidationViews(tab);
+    } catch {
+      if (_tabs.includes(tab) && tab.validationSeq === seq) {
+        tab.validation = null;
+        updateValidationViews(tab);
+      }
+    }
+  }, VALIDATION_DEBOUNCE_MS);
+  _validationTimers.set(tab.id, timer);
+}
+
+async function formatActiveTab(tab) {
+  if (!tab || !tab.writable || tab.loading || tab.saving || !FORMATTABLE_LANGS.has(tab.language)) return;
+  if (tab.validation?.state === 'invalid') return;
+  const indent = _prefs.indent === 'spaces-4' ? 4 : 2;
+  try {
+    const res = await api.post('/api/fs/editor/check', {
+      content: tab.content,
+      language: tab.language,
+      format: true,
+      indent,
+    });
+    if (res?.valid && typeof res.formatted === 'string') {
+      tab.content = res.formatted;
+      tab.size = utf8Bytes(tab.content);
+      tab.dirty = isTabDirty(tab);
+      tab.validation = { state: 'valid', error: '', line: null, col: null };
+      applyInPlaceContentEdit(tab);
+      renderInspector(tab);
+      showToast(t('ed.formatted_toast', 'Formatted {name}', { name: tab.name }), 'success');
+    } else if (res && res.valid === false) {
+      tab.validation = {
+        state: 'invalid',
+        error: String(res.error || ''),
+        line: typeof res.line === 'number' ? res.line : null,
+        col: typeof res.col === 'number' ? res.col : null,
+      };
+      updateValidationViews(tab);
+    }
+  } catch (err) {
+    tab.error = (err && err.message) || t('ed.syntax_error', 'Syntax error');
+    renderBanners(tab);
+  }
+}
+
 function updateCodeLayers(tab) {
   const win = document.getElementById(WIN_ID);
   if (!win || !tab) return;
@@ -392,6 +680,16 @@ function updateInspectorMetrics(tab) {
   if (linesEl) {
     const lines = tab.content.split('\n').length;
     linesEl.textContent = t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines });
+  }
+  const revertBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="request-revert"]'));
+  if (revertBtn) {
+    const disabled = !tab.path || !tab.dirty || tab.loading || tab.saving;
+    revertBtn.disabled = disabled;
+    revertBtn.title = !tab.path
+      ? t('ed.revert_untitled', 'File has not been saved yet')
+      : !tab.dirty
+        ? t('ed.revert_clean', 'No unsaved changes to revert')
+        : t('ed.revert', 'Revert');
   }
 }
 
@@ -424,14 +722,26 @@ function updateStatusbar(tab, ta = null) {
           ? t('ed.loaded_disk', 'Loaded from disk')
           : t('ed.not_saved_yet', 'Not saved to a folder yet');
   const pathText = tab.path || t('ed.not_saved_yet', 'Not saved to a folder yet');
+  const syntaxPill =
+    tab.validation?.state === 'invalid'
+      ? html`<span class="ed-status-sep" aria-hidden="true">·</span>
+          <button type="button" class="ed-status-btn is-error" data-ed-act="jump-validation-error" title="${validationDetailText(tab.validation)}">${
+            tab.validation.line != null
+              ? t('ed.syntax_error_ln', 'Syntax error (Ln {line})', { line: tab.validation.line })
+              : t('ed.syntax_error', 'Syntax error')
+          }</button>`
+      : raw('');
   bar.innerHTML = html`
     <span class="${statusClass}">${raw(statusIcon)}<span>${stateLabel}</span></span>
+    ${syntaxPill}
     <span class="ed-status-sep" aria-hidden="true">·</span>
-    <span class="ed-status-meta">${tab.encoding || 'UTF-8'}</span>
+    <span class="ed-status-meta">${encodingLabel(tab.encoding)}</span>
     <span class="ed-status-sep" aria-hidden="true">·</span>
-    <button type="button" class="ed-status-btn" data-ed-act="toggle-eol" title="${t('ed.line_endings', 'Line endings')}" ${tab.writable ? raw('') : raw('disabled')}>${tab.eol.toUpperCase()}</button>
+    <button type="button" class="ed-status-btn" data-ed-act="toggle-eol" title="${tab.writable ? t('ed.line_endings', 'Line endings') : t('ed.read_only', 'Read-only')}" ${tab.writable ? raw('') : raw('disabled')}>${tab.eol.toUpperCase()}</button>
     <span class="ed-status-sep" aria-hidden="true">·</span>
-    <span class="ed-status-meta">${t('ed.ln_col', 'Ln {line}, Col {col}', { line, col })}</span>
+    <button type="button" class="ed-status-btn" data-ed-act="cycle-indent" title="${t('ed.indent_mode', 'Indentation')}">${indentLabel(_prefs.indent)}</button>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
+    <button type="button" class="ed-status-btn" data-ed-act="goto-line" title="${t('ed.goto_line', 'Go to line…')}">${t('ed.ln_col', 'Ln {line}, Col {col}', { line, col })}</button>
     <span class="ed-status-sep" aria-hidden="true">·</span>
     <span class="ed-status-meta">${t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines })}</span>
     <span class="ed-status-sep" aria-hidden="true">·</span>
@@ -543,13 +853,19 @@ function renderPrompt() {
     slot.innerHTML = '';
     return;
   }
+  const isGoto = _pathPrompt.mode === 'goto';
   const isSave = _pathPrompt.mode === 'save-as';
-  const label = isSave ? t('ed.save_as_path', 'Save file to path:') : t('ed.open_path_label', 'Open file path:');
-  const btn = isSave ? t('ed.save', 'Save') : t('ed.open_btn', 'Open');
+  const label = isGoto
+    ? t('ed.goto_line_label', 'Go to line (line or line:col):')
+    : isSave
+      ? t('ed.save_as_path', 'Save file to path:')
+      : t('ed.open_path_label', 'Open file path:');
+  const btn = isGoto ? t('ed.go', 'Go') : isSave ? t('ed.save', 'Save') : t('ed.open_btn', 'Open');
+  const placeholder = isGoto ? '42:10' : '/path/to/file.md';
   slot.innerHTML = html`<form class="ed-save-dialog" id="ed-path-form">
     <div class="ed-save-row">
       <label class="ed-save-label" for="ed-path-input">${label}</label>
-      <input id="ed-path-input" class="ed-save-input" type="text" value="${_pathPrompt.value}" placeholder="/path/to/file.md" data-sample required />
+      <input id="ed-path-input" class="ed-save-input" type="text" value="${_pathPrompt.value}" placeholder="${placeholder}" data-sample required />
       ${raw(uiButton({ label: btn, variant: 'primary', type: 'submit' }))}
       ${raw(uiButton({ label: t('ed.cancel', 'Cancel'), extra: { 'data-ed-act': 'cancel-prompt' } }))}
     </div>
@@ -578,6 +894,15 @@ function renderBanners(tab) {
       </span>
     </div>`);
   }
+  if (tab?.pendingRevert) {
+    parts.push(html`<div class="ed-banner is-warn" role="alert">
+      <span class="ed-banner-msg">${t('ed.revert_confirm_msg', 'Discard unsaved changes and restore the last saved version?')}</span>
+      <span class="ed-banner-actions">
+        ${raw(uiButton({ label: t('ed.revert_confirm', 'Revert changes'), variant: 'danger', extra: { 'data-ed-act': 'confirm-revert' } }))}
+        ${raw(uiButton({ label: t('ed.keep_editing', 'Keep editing'), extra: { 'data-ed-act': 'cancel-revert' } }))}
+      </span>
+    </div>`);
+  }
   if (tab?.pendingSaveAs) {
     const destName = tab.pendingSaveAs.split('/').pop() || tab.pendingSaveAs;
     parts.push(html`<div class="ed-banner is-warn" role="alert">
@@ -592,6 +917,7 @@ function renderBanners(tab) {
     parts.push(html`<div class="ed-banner is-warn" role="alert">
       <span class="ed-banner-msg">${t('ed.conflict_msg', 'This file changed on disk since you opened it.')}</span>
       <span class="ed-banner-actions">
+        ${raw(uiButton({ label: t('ed.compare_disk', 'Compare with disk'), extra: { 'data-ed-act': 'compare-disk' } }))}
         ${raw(uiButton({ label: t('ed.reload_disk', 'Reload from disk'), extra: { 'data-ed-act': 'reload' } }))}
         ${raw(uiButton({ label: t('ed.save_copy', 'Save as copy'), extra: { 'data-ed-act': 'save-copy' } }))}
         ${raw(uiButton({ label: t('ed.overwrite', 'Overwrite'), variant: 'danger', extra: { 'data-ed-act': 'force-save' } }))}
@@ -609,6 +935,23 @@ function renderBanners(tab) {
   slot.innerHTML = parts.join('');
 }
 
+function activeFindResult(tab) {
+  return searchMatches(tab ? tab.content : '', _findQuery, {
+    caseSensitive: _findCase,
+    wholeWord: _findWholeWord,
+    regex: _findRegex,
+  });
+}
+
+function findCountLabel(res) {
+  if (!_findQuery) return '';
+  if (res.error) return t('ed.regex_invalid', 'Invalid regex');
+  if (!res.matches.length) return t('ed.find_none', 'No matches');
+  const cur = Math.min(_findIndex + 1, res.matches.length);
+  if (res.capped) return t('ed.find_capped', '{cur} of {total}+', { cur, total: res.matches.length });
+  return t('ed.find_of', '{cur} of {total}', { cur, total: res.matches.length });
+}
+
 function renderFindbar(tab) {
   const slot = document.getElementById('ed-find-slot');
   if (!slot) return;
@@ -616,21 +959,33 @@ function renderFindbar(tab) {
     slot.innerHTML = '';
     return;
   }
-  const matches = findAllMatches(tab.content, _findQuery, _findCase);
-  const countText = _findQuery
-    ? matches.length
-      ? t('ed.find_of', '{cur} of {total}', { cur: Math.min(_findIndex + 1, matches.length), total: matches.length })
-      : t('ed.find_none', 'No matches')
-    : '';
+  const res = activeFindResult(tab);
+  const hasErr = Boolean(res.error);
+  const countText = findCountLabel(res);
+  const navDisabled = hasErr;
+  const navTitle = hasErr ? String(res.error) : '';
+  const replaceDisabled = !tab.writable || hasErr;
+  const replaceOneTitle = !tab.writable
+    ? t('ed.read_only', 'Read-only')
+    : hasErr
+      ? String(res.error)
+      : t('ed.replace', 'Replace');
+  const replaceAllTitle = !tab.writable
+    ? t('ed.read_only', 'Read-only')
+    : hasErr
+      ? String(res.error)
+      : t('ed.replace_all', 'Replace all');
   slot.innerHTML = html`<div class="ed-findbar" role="search">
-    <input id="ed-find-input" class="ed-find-input" type="search" value="${_findQuery}" placeholder="${t('ed.find_ph', 'Find…')}" aria-label="${t('ed.find_ph', 'Find…')}" />
+    <input id="ed-find-input" class="ed-find-input${hasErr ? ' is-error' : ''}" type="search" value="${_findQuery}" placeholder="${t('ed.find_ph', 'Find…')}" aria-label="${t('ed.find_ph', 'Find…')}" ${hasErr ? raw('aria-invalid="true"') : raw('')} />
     <input id="ed-replace-input" class="ed-find-input" type="text" value="${_replaceText}" placeholder="${t('ed.replace_ph', 'Replace with…')}" aria-label="${t('ed.replace_ph', 'Replace with…')}" ${tab.writable ? raw('') : raw('disabled')} />
     ${raw(uiButton({ label: t('ed.case_btn', 'Aa'), small: true, extra: { 'data-ed-act': 'find-case', 'aria-pressed': _findCase ? 'true' : 'false', title: t('ed.match_case', 'Match case') } }))}
-    <span class="ed-find-count" id="ed-find-count">${countText}</span>
-    ${raw(uiButton({ label: t('ed.prev', 'Prev'), small: true, extra: { 'data-ed-act': 'find-prev' } }))}
-    ${raw(uiButton({ label: t('ed.next', 'Next'), small: true, extra: { 'data-ed-act': 'find-next' } }))}
-    ${raw(uiButton({ label: t('ed.replace', 'Replace'), small: true, extra: { 'data-ed-act': 'replace-one', title: tab.writable ? t('ed.replace', 'Replace') : t('ed.read_only', 'Read-only'), disabled: !tab.writable } }))}
-    ${raw(uiButton({ label: t('ed.replace_all', 'Replace all'), small: true, extra: { 'data-ed-act': 'replace-all', title: tab.writable ? t('ed.replace_all', 'Replace all') : t('ed.read_only', 'Read-only'), disabled: !tab.writable } }))}
+    ${raw(uiButton({ label: t('ed.word_btn', 'W'), small: true, extra: { 'data-ed-act': 'find-word', 'aria-pressed': _findWholeWord ? 'true' : 'false', title: t('ed.match_word', 'Whole word') } }))}
+    ${raw(uiButton({ label: t('ed.regex_btn', '.*'), small: true, extra: { 'data-ed-act': 'find-regex', 'aria-pressed': _findRegex ? 'true' : 'false', title: t('ed.use_regex', 'Regular expression') } }))}
+    <span class="ed-find-count${hasErr ? ' is-error' : ''}" id="ed-find-count" title="${navTitle}">${countText}</span>
+    ${raw(uiButton({ label: t('ed.prev', 'Prev'), small: true, extra: { 'data-ed-act': 'find-prev', title: navTitle || t('ed.prev', 'Prev'), disabled: navDisabled } }))}
+    ${raw(uiButton({ label: t('ed.next', 'Next'), small: true, extra: { 'data-ed-act': 'find-next', title: navTitle || t('ed.next', 'Next'), disabled: navDisabled } }))}
+    ${raw(uiButton({ label: t('ed.replace', 'Replace'), small: true, extra: { 'data-ed-act': 'replace-one', title: replaceOneTitle, disabled: replaceDisabled } }))}
+    ${raw(uiButton({ label: t('ed.replace_all', 'Replace all'), small: true, extra: { 'data-ed-act': 'replace-all', title: replaceAllTitle, disabled: replaceDisabled } }))}
     <button type="button" class="ed-find-close" data-ed-act="close-find" aria-label="${t('ed.close_find', 'Close find')}">×</button>
   </div>`;
 }
@@ -676,6 +1031,39 @@ function renderInspector(tab) {
     ? t('ed.save_safe_note', 'Saves safely without overwriting if another device changed this file.')
     : t('ed.ro_note', 'This file is read-only. Use Save as… to keep a copy elsewhere.');
   const pathDisplay = tab.path ? renderBreadcrumb(tab.path) : t('ed.not_saved_yet', 'Not saved to a folder yet');
+  const langOptions = Object.entries(LANG_LABELS)
+    .map(
+      ([slug, label]) =>
+        html`<option value="${slug}" ${tab.language === slug ? raw('selected') : raw('')}>${label}</option>`
+    )
+    .join('');
+  const activeEnc = tab.writable ? tab.encoding : tab.reopenEncoding || tab.encoding;
+  const encOptions = Object.entries(ENCODING_LABELS)
+    .map(
+      ([slug, label]) =>
+        html`<option value="${slug}" ${activeEnc === slug ? raw('selected') : raw('')}>${label}</option>`
+    )
+    .join('');
+  const encSelectDisabled = !tab.writable && !tab.path;
+  const encSelectTitle = !tab.writable
+    ? tab.path
+      ? t('ed.encoding_ro_hint', 'Read-only: choose an encoding and click Reopen to view it differently')
+      : t('ed.read_only', 'Read-only')
+    : t('ed.encoding', 'Encoding');
+  const canReopen = Boolean(tab.path && !tab.loading && !tab.saving);
+  const canFormat = Boolean(tab.writable && !tab.loading && !tab.saving && tab.validation?.state !== 'invalid');
+  const formatTitle = !tab.writable
+    ? t('ed.read_only', 'Read-only')
+    : tab.validation?.state === 'invalid'
+      ? t('ed.format_invalid', 'Fix syntax errors before formatting')
+      : t('ed.format', 'Format');
+  const canRevert = Boolean(tab.path && tab.dirty && !tab.loading && !tab.saving);
+  const revertTitle = !tab.path
+    ? t('ed.revert_untitled', 'File has not been saved yet')
+    : !tab.dirty
+      ? t('ed.revert_clean', 'No unsaved changes to revert')
+      : t('ed.revert', 'Revert');
+
   aside.innerHTML = html`
     <div class="ed-sheet-head">
       <button type="button" class="ed-sheet-back" data-ed-act="close-inspector">${raw(IC_BACK)}<span>${t('ed.back_to_file', 'Back to file')}</span></button>
@@ -689,12 +1077,41 @@ function renderInspector(tab) {
       </div>
       <dl class="ed-facts">
         <div class="ed-fact-row">
-          <dt class="ed-fact-label">${t('ed.language', 'Format')}</dt>
-          <dd class="ed-fact-val">${languageLabel(tab.language)}</dd>
+          <dt class="ed-fact-label"><label for="ed-lang-select">${t('ed.language', 'Format')}</label></dt>
+          <dd class="ed-fact-val">
+            <select id="ed-lang-select" class="ed-select">${raw(langOptions)}</select>
+          </dd>
         </div>
+        ${
+          CHECKABLE_LANGS.has(tab.language)
+            ? html`<div class="ed-fact-row">
+                <dt class="ed-fact-label">${t('ed.validation', 'Syntax')}</dt>
+                ${renderValidationFactContent(tab)}
+              </div>`
+            : raw('')
+        }
         <div class="ed-fact-row">
-          <dt class="ed-fact-label">${t('ed.encoding', 'Encoding')}</dt>
-          <dd class="ed-fact-val is-mono">${tab.encoding || 'UTF-8'}</dd>
+          <dt class="ed-fact-label"><label for="ed-encoding-select">${t('ed.encoding', 'Encoding')}</label></dt>
+          <dd class="ed-fact-val">
+            <span class="ed-fact-control">
+              <select id="ed-encoding-select" class="ed-select" title="${encSelectTitle}" ${encSelectDisabled ? raw('disabled') : raw('')}>${raw(encOptions)}</select>
+              ${
+                tab.path
+                  ? raw(
+                      uiButton({
+                        label: t('ed.reopen', 'Reopen'),
+                        small: true,
+                        extra: {
+                          'data-ed-act': 'reopen-encoding',
+                          title: t('ed.reopen_encoding_title', 'Reopen file from disk using this encoding'),
+                          disabled: !canReopen,
+                        },
+                      })
+                    )
+                  : raw('')
+              }
+            </span>
+          </dd>
         </div>
         <div class="ed-fact-row">
           <dt class="ed-fact-label"><label for="ed-eol-select">${t('ed.line_endings', 'Line endings')}</label></dt>
@@ -702,6 +1119,26 @@ function renderInspector(tab) {
             <select id="ed-eol-select" class="ed-select" ${tab.writable ? raw('') : raw('disabled')}>
               <option value="lf" ${tab.eol === 'lf' ? raw('selected') : raw('')}>${t('ed.eol_lf', 'LF (Unix / macOS)')}</option>
               <option value="crlf" ${tab.eol === 'crlf' ? raw('selected') : raw('')}>${t('ed.eol_crlf', 'CRLF (Windows)')}</option>
+            </select>
+          </dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label"><label for="ed-indent-select">${t('ed.indent_mode', 'Indentation')}</label></dt>
+          <dd class="ed-fact-val">
+            <select id="ed-indent-select" class="ed-select">
+              <option value="spaces-2" ${_prefs.indent === 'spaces-2' ? raw('selected') : raw('')}>${t('ed.indent_two', 'Spaces: 2')}</option>
+              <option value="spaces-4" ${_prefs.indent === 'spaces-4' ? raw('selected') : raw('')}>${t('ed.indent_four', 'Spaces: 4')}</option>
+              <option value="tabs" ${_prefs.indent === 'tabs' ? raw('selected') : raw('')}>${t('ed.indent_tabs', 'Tabs')}</option>
+            </select>
+          </dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label"><label for="ed-size-select">${t('ed.text_size', 'Text size')}</label></dt>
+          <dd class="ed-fact-val">
+            <select id="ed-size-select" class="ed-select">
+              <option value="sm" ${_prefs.fontSize === 'sm' ? raw('selected') : raw('')}>${t('ed.size_sm', 'Small')}</option>
+              <option value="md" ${_prefs.fontSize === 'md' ? raw('selected') : raw('')}>${t('ed.size_md', 'Default')}</option>
+              <option value="lg" ${_prefs.fontSize === 'lg' ? raw('selected') : raw('')}>${t('ed.size_lg', 'Large')}</option>
             </select>
           </dd>
         </div>
@@ -738,6 +1175,30 @@ function renderInspector(tab) {
           })
         )}
         ${
+          FORMATTABLE_LANGS.has(tab.language)
+            ? raw(
+                uiButton({
+                  label: t('ed.format', 'Format'),
+                  extra: {
+                    'data-ed-act': 'format-doc',
+                    title: formatTitle,
+                    disabled: !canFormat,
+                  },
+                })
+              )
+            : raw('')
+        }
+        ${raw(
+          uiButton({
+            label: t('ed.revert', 'Revert'),
+            extra: {
+              'data-ed-act': 'request-revert',
+              title: revertTitle,
+              disabled: !canRevert,
+            },
+          })
+        )}
+        ${
           tab.path
             ? html`${raw(
                 uiButton({
@@ -764,6 +1225,7 @@ function renderInspector(tab) {
         <li><span>${t('ed.save', 'Save')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ S</kbd></li>
         <li><span>${t('ed.find', 'Find')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ F</kbd></li>
         <li><span>${t('ed.replace', 'Replace')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ H</kbd></li>
+        <li><span>${t('ed.sc_goto_line', 'Go to line')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ G</kbd></li>
         <li><span>${t('ed.sc_indent', 'Indent')}</span><kbd class="ed-kbd" data-sample>Tab</kbd></li>
       </ul>
     </section>
@@ -788,12 +1250,15 @@ function renderDiffView(tab) {
     )
     .join('');
   let body;
+  let statsHtml = raw('');
   if (!tab.versions.length) {
     body = html`<div class="ed-empty"><p class="ed-empty-sub">${t('ed.no_versions', 'No earlier snapshots or versions found for this file.')}</p></div>`;
   } else if (tab.diffOldText === null) {
     body = html`<div class="ed-empty"><p class="ed-empty-sub">${t('ed.loading_version', 'Loading earlier version…')}</p></div>`;
   } else {
     const rows = computeLineDiff(tab.diffOldText, tab.content);
+    const stats = diffStats(rows);
+    statsHtml = html`<span class="ed-diff-stats"><span class="ed-diff-stat-add">+${stats.added}</span><span class="ed-diff-stat-sep" aria-hidden="true">/</span><span class="ed-diff-stat-del">−${stats.removed}</span></span>`;
     body = rows
       .map((r) => {
         const cls = r.kind === 'add' ? ' is-add' : r.kind === 'del' ? ' is-del' : '';
@@ -806,6 +1271,7 @@ function renderDiffView(tab) {
     <div class="ed-diff-bar">
       <label class="ed-diff-label" for="ed-version-select">${t('ed.compare_with', 'Compare current buffer against:')}</label>
       <select id="ed-version-select" class="ed-diff-select" ${tab.versions.length ? raw('') : raw('disabled')}>${raw(options)}</select>
+      ${statsHtml}
       ${raw(uiButton({ label: t('ed.back_to_editor', 'Back to editor'), small: true, extra: { 'data-ed-act': 'toggle-diff' } }))}
     </div>
     <div class="ed-diff-body">${raw(body)}</div>
@@ -816,7 +1282,7 @@ function renderWorkspace(tab) {
   const ws = document.getElementById('ed-workspace');
   const shell = document.getElementById('ed-shell');
   if (!ws) return;
-  ws.classList.toggle('ed-wrap', _wordWrap);
+  applyWorkspacePrefs(ws);
   shell?.classList.toggle('is-empty', !tab);
   if (!tab) {
     const recentBlock = _recentFiles.length
@@ -886,6 +1352,7 @@ function renderWorkspace(tab) {
       renderHeaderActions(tab);
       updateCodeLayers(tab);
       updateInspectorMetrics(tab);
+      scheduleValidation(tab);
       if (_findOpen) refreshFindCount(tab);
     });
     ta.addEventListener('scroll', () => {
@@ -900,20 +1367,25 @@ function renderWorkspace(tab) {
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Tab' && tab.writable) {
         e.preventDefault();
+        const res = applyIndent(ta.value, ta.selectionStart, ta.selectionEnd, {
+          outdent: e.shiftKey,
+          unit: indentUnit(),
+        });
+        if (res.value !== ta.value || res.start !== ta.selectionStart || res.end !== ta.selectionEnd) {
+          ta.value = res.value;
+          ta.selectionStart = res.start;
+          ta.selectionEnd = res.end;
+          ta.dispatchEvent(new Event('input'));
+        }
+      } else if (e.key === 'Enter' && tab.writable && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const start = ta.selectionStart;
         const end = ta.selectionEnd;
-        const val = ta.value;
-        if (e.shiftKey) {
-          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
-          if (val.slice(lineStart, lineStart + 2) === '  ') {
-            ta.value = val.slice(0, lineStart) + val.slice(lineStart + 2);
-            ta.selectionStart = Math.max(lineStart, start - 2);
-            ta.selectionEnd = Math.max(lineStart, end - 2);
-            ta.dispatchEvent(new Event('input'));
-          }
-        } else {
-          ta.value = `${val.slice(0, start)}  ${val.slice(end)}`;
-          ta.selectionStart = ta.selectionEnd = start + 2;
+        const indent = computeAutoIndent(ta.value, start, tab.language, indentUnit());
+        if (indent.length > 0) {
+          e.preventDefault();
+          const val = ta.value;
+          ta.value = `${val.slice(0, start)}\n${indent}${val.slice(end)}`;
+          ta.selectionStart = ta.selectionEnd = start + 1 + indent.length;
           ta.dispatchEvent(new Event('input'));
         }
       }
@@ -933,29 +1405,92 @@ function renderAll() {
   updateStatusbar(tab);
 }
 
-function refreshFindCount(tab) {
-  const el = document.getElementById('ed-find-count');
-  if (!el || !tab) return;
-  const matches = findAllMatches(tab.content, _findQuery, _findCase);
-  el.textContent = _findQuery
-    ? matches.length
-      ? t('ed.find_of', '{cur} of {total}', { cur: Math.min(_findIndex + 1, matches.length), total: matches.length })
-      : t('ed.find_none', 'No matches')
-    : '';
+function jumpToLineCol(tab, line, col = 1) {
+  if (!tab || tab.loading) return;
+  if (tab.diffMode || tab.previewMode === 'preview') {
+    tab.diffMode = false;
+    if (tab.previewMode === 'preview') tab.previewMode = 'edit';
+    renderAll();
+  }
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+  const hl = document.getElementById('ed-highlight');
+  const gutter = document.getElementById('ed-gutter');
+  if (!ta) return;
+  const offset = lineColToOffset(tab.content, line, col);
+  ta.focus();
+  ta.setSelectionRange(offset, offset);
+  const totalLines = tab.content.split('\n').length;
+  const clampedLine = Math.max(1, Math.min(totalLines, Math.floor(Number(line) || 1)));
+  const computedLh =
+    typeof window.getComputedStyle === 'function' ? parseFloat(window.getComputedStyle(ta).lineHeight) : NaN;
+  const lineHeight = Number.isFinite(computedLh) && computedLh > 0 ? computedLh : 20;
+  const targetTop = Math.max(0, (clampedLine - 1) * lineHeight - Math.floor((ta.clientHeight || 0) / 3));
+  ta.scrollTop = targetTop;
+  if (hl) {
+    hl.scrollTop = ta.scrollTop;
+    hl.scrollLeft = ta.scrollLeft;
+  }
+  if (gutter) gutter.scrollTop = ta.scrollTop;
+  updateStatusbar(tab, ta);
 }
 
-function jumpToMatch(tab, delta = 0) {
+function refreshFindCount(tab) {
+  const countEl = document.getElementById('ed-find-count');
+  if (!countEl || !tab) return;
+  const res = activeFindResult(tab);
+  const hasErr = Boolean(res.error);
+  countEl.textContent = findCountLabel(res);
+  countEl.classList.toggle('is-error', hasErr);
+  countEl.title = hasErr ? String(res.error) : '';
+
+  const findInput = document.getElementById('ed-find-input');
+  if (findInput) {
+    findInput.classList.toggle('is-error', hasErr);
+    if (hasErr) findInput.setAttribute('aria-invalid', 'true');
+    else findInput.removeAttribute('aria-invalid');
+  }
+  const prevBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="find-prev"]'));
+  if (prevBtn) {
+    prevBtn.disabled = hasErr;
+    prevBtn.title = hasErr ? String(res.error) : t('ed.prev', 'Prev');
+  }
+  const nextBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="find-next"]'));
+  if (nextBtn) {
+    nextBtn.disabled = hasErr;
+    nextBtn.title = hasErr ? String(res.error) : t('ed.next', 'Next');
+  }
+  const replOne = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="replace-one"]'));
+  if (replOne) {
+    replOne.disabled = !tab.writable || hasErr;
+    replOne.title = !tab.writable
+      ? t('ed.read_only', 'Read-only')
+      : hasErr
+        ? String(res.error)
+        : t('ed.replace', 'Replace');
+  }
+  const replAll = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="replace-all"]'));
+  if (replAll) {
+    replAll.disabled = !tab.writable || hasErr;
+    replAll.title = !tab.writable
+      ? t('ed.read_only', 'Read-only')
+      : hasErr
+        ? String(res.error)
+        : t('ed.replace_all', 'Replace all');
+  }
+}
+
+function jumpToMatch(tab, delta = 0, opts = { focusEditor: true }) {
   if (!tab || !_findQuery) return;
-  const matches = findAllMatches(tab.content, _findQuery, _findCase);
-  if (!matches.length) {
+  const res = activeFindResult(tab);
+  if (res.error || !res.matches.length) {
     refreshFindCount(tab);
     return;
   }
-  _findIndex = (_findIndex + delta + matches.length) % matches.length;
-  const hit = matches[_findIndex];
+  _findIndex = (_findIndex + delta + res.matches.length) % res.matches.length;
+  const hit = res.matches[_findIndex];
   const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
   if (ta) {
-    ta.focus();
+    if (opts.focusEditor !== false) ta.focus();
     ta.setSelectionRange(hit.start, hit.end);
     updateStatusbar(tab, ta);
   }
@@ -978,26 +1513,28 @@ function applyInPlaceContentEdit(tab) {
   refreshFindCount(tab);
 }
 
-function replaceCurrent(tab) {
+function replaceCurrent(tab, opts = { focusEditor: true }) {
   if (!tab || !tab.writable || !_findQuery) return;
-  const matches = findAllMatches(tab.content, _findQuery, _findCase);
-  if (!matches.length) return;
-  const hit = matches[_findIndex % matches.length];
-  tab.content = tab.content.slice(0, hit.start) + _replaceText + tab.content.slice(hit.end);
+  const res = activeFindResult(tab);
+  if (res.error || !res.matches.length) return;
+  const hit = res.matches[_findIndex % res.matches.length];
+  const replacement = expandReplacement(_replaceText, hit, _findRegex);
+  tab.content = tab.content.slice(0, hit.start) + replacement + tab.content.slice(hit.end);
   tab.size = utf8Bytes(tab.content);
   tab.dirty = isTabDirty(tab);
   applyInPlaceContentEdit(tab);
-  jumpToMatch(tab, 0);
+  scheduleValidation(tab);
+  jumpToMatch(tab, 0, opts);
 }
 
 function replaceAllMatches(tab) {
   if (!tab || !tab.writable || !_findQuery) return;
-  const matches = findAllMatches(tab.content, _findQuery, _findCase);
-  if (!matches.length) return;
+  const res = activeFindResult(tab);
+  if (res.error || !res.matches.length) return;
   let out = '';
   let last = 0;
-  for (const m of matches) {
-    out += tab.content.slice(last, m.start) + _replaceText;
+  for (const m of res.matches) {
+    out += tab.content.slice(last, m.start) + expandReplacement(_replaceText, m, _findRegex);
     last = m.end;
   }
   out += tab.content.slice(last);
@@ -1006,8 +1543,9 @@ function replaceAllMatches(tab) {
   tab.dirty = isTabDirty(tab);
   _findIndex = 0;
   applyInPlaceContentEdit(tab);
+  scheduleValidation(tab);
   showToast(
-    t('ed.replaced_n', 'Replaced {count, plural, one {# match} other {# matches}}', { count: matches.length }),
+    t('ed.replaced_n', 'Replaced {count, plural, one {# match} other {# matches}}', { count: res.matches.length }),
     'success'
   );
 }
@@ -1044,7 +1582,9 @@ export async function loadFileIntoEditor(filePath) {
     tab.savedContent = tab.content;
     tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
     tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : null;
-    tab.encoding = String(res.encoding || 'utf-8').toUpperCase();
+    tab.encoding = normalizeEncoding(res.encoding);
+    tab.savedEncoding = tab.encoding;
+    tab.reopenEncoding = tab.encoding;
     tab.etag = res.etag || null;
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
     tab.savedEol = tab.eol;
@@ -1053,6 +1593,7 @@ export async function loadFileIntoEditor(filePath) {
     tab.dirty = false;
     tab.conflict = false;
     tab.pendingSaveAs = '';
+    tab.pendingRevert = false;
     tab.error = '';
     recordRecentFile(tab.path, tab.name);
   } catch (err) {
@@ -1061,6 +1602,7 @@ export async function loadFileIntoEditor(filePath) {
   } finally {
     tab.loading = false;
     renderAll();
+    if (!tab.error) scheduleValidation(tab);
   }
   return tab;
 }
@@ -1089,6 +1631,7 @@ export async function saveTab(tab, opts = {}) {
       force: Boolean(opts.force),
       create_only: createOnly,
       eol: tab.eol,
+      encoding: tab.encoding,
     });
     tab.path = res.path || targetPath;
     tab.name = res.name || targetPath.split('/').pop() || tab.name;
@@ -1097,11 +1640,15 @@ export async function saveTab(tab, opts = {}) {
     tab.etag = res.etag || tab.etag;
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
     tab.savedEol = tab.eol;
+    tab.encoding = normalizeEncoding(res.encoding || tab.encoding);
+    tab.savedEncoding = tab.encoding;
+    tab.reopenEncoding = tab.encoding;
     tab.language = res.language || tab.language;
     tab.savedContent = tab.content;
     tab.dirty = false;
     tab.conflict = false;
     tab.pendingSaveAs = '';
+    tab.pendingRevert = false;
     tab.error = '';
     tab.writable = true;
     recordRecentFile(tab.path, tab.name);
@@ -1144,20 +1691,24 @@ async function saveAsCopy(tab) {
   return false;
 }
 
-async function reloadTab(tab) {
+async function reloadTab(tab, explicitEncoding = '') {
   if (!tab || !tab.path) return;
   tab.loading = true;
   tab.conflict = false;
   tab.pendingSaveAs = '';
+  tab.pendingRevert = false;
   tab.error = '';
   renderAll();
   try {
-    const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(tab.path)}`);
+    const encParam = explicitEncoding ? `&encoding=${encodeURIComponent(explicitEncoding)}` : '';
+    const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(tab.path)}${encParam}`);
     tab.content = res.content ?? '';
     tab.savedContent = tab.content;
     tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
     tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : tab.mtimeMs;
-    tab.encoding = String(res.encoding || 'utf-8').toUpperCase();
+    tab.encoding = normalizeEncoding(res.encoding || explicitEncoding || 'utf-8');
+    tab.savedEncoding = tab.encoding;
+    tab.reopenEncoding = tab.encoding;
     tab.etag = res.etag || null;
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
     tab.savedEol = tab.eol;
@@ -1169,40 +1720,78 @@ async function reloadTab(tab) {
   } finally {
     tab.loading = false;
     renderAll();
+    if (!tab.error) scheduleValidation(tab);
   }
 }
 
 async function openVersionsDiff(tab) {
-  if (!tab || !tab.path) return;
+  if (!tab || (!tab.path && !tab.dirty)) return;
   tab.diffMode = !tab.diffMode;
   if (!tab.diffMode) {
     renderAll();
     return;
   }
-  tab.diffOldText = null;
+  const synthetic = tab.dirty ? [{ id: VERSION_SAVED, label: t('ed.diff_saved', 'Last saved version') }] : [];
+  tab.versions = [...synthetic];
+  tab.selectedVersion = synthetic.length ? VERSION_SAVED : '';
+  tab.diffOldText = synthetic.length ? tab.savedContent : null;
   renderAll();
+  if (!tab.path) return;
   try {
     const data = await api.get(`/api/fs/versions?path=${encodeURIComponent(tab.path)}`);
-    tab.versions = Array.isArray(data?.versions) ? data.versions : [];
+    const snapshots = Array.isArray(data?.versions) ? data.versions : [];
+    tab.versions = [...synthetic, ...snapshots];
     if (tab.versions.length) {
-      tab.selectedVersion = tab.versions[0].id;
-      await loadVersionText(tab, tab.selectedVersion);
+      if (!tab.selectedVersion) {
+        tab.selectedVersion = tab.versions[0].id;
+        await loadVersionText(tab, tab.selectedVersion);
+      } else {
+        renderAll();
+      }
     } else {
       renderAll();
     }
   } catch (err) {
-    tab.versions = [];
-    tab.error = (err && err.message) || t('ed.versions_failed', 'Could not load earlier versions.');
+    tab.versions = [...synthetic];
+    if (!synthetic.length) {
+      tab.error = (err && err.message) || t('ed.versions_failed', 'Could not load earlier versions.');
+    }
     renderAll();
   }
 }
 
+async function compareWithDisk(tab) {
+  if (!tab || !tab.path) return;
+  const synthetic = [{ id: VERSION_DISK, label: t('ed.diff_disk', 'Current file on disk') }];
+  if (tab.dirty) {
+    synthetic.push({ id: VERSION_SAVED, label: t('ed.diff_saved', 'Last saved version') });
+  }
+  tab.diffMode = true;
+  tab.versions = synthetic;
+  tab.selectedVersion = VERSION_DISK;
+  tab.diffOldText = null;
+  renderAll();
+  await loadVersionText(tab, VERSION_DISK);
+}
+
 async function loadVersionText(tab, versionId) {
-  if (!tab || !tab.path || !versionId) return;
+  if (!tab || !versionId) return;
   tab.selectedVersion = versionId;
+  if (versionId === VERSION_SAVED) {
+    tab.diffOldText = tab.savedContent;
+    renderAll();
+    return;
+  }
+  if (!tab.path) return;
   tab.diffOldText = null;
   renderAll();
   try {
+    if (versionId === VERSION_DISK) {
+      const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(tab.path)}`);
+      tab.diffOldText = String(res?.content ?? '').replace(/\r\n/g, '\n');
+      renderAll();
+      return;
+    }
     const url = signedUrl(
       `/api/fs/versions/download?path=${encodeURIComponent(tab.path)}&version=${encodeURIComponent(versionId)}`,
       SHORT_URL_SECS
@@ -1235,6 +1824,7 @@ function closeTab(tabId, force = false) {
     renderAll();
     return;
   }
+  clearValidationTimer(tabId);
   _tabs.splice(idx, 1);
   if (_activeId === tabId) {
     const next = _tabs[Math.min(idx, _tabs.length - 1)];
@@ -1242,6 +1832,18 @@ function closeTab(tabId, force = false) {
   }
   _pendingClose = null;
   renderAll();
+}
+
+function openGotoPrompt(tab, win = document.getElementById(WIN_ID)) {
+  if (!tab || tab.loading) return;
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+  const { line, col } = cursorPosition(ta);
+  _pathPrompt = { mode: 'goto', value: `${line}:${col}`, tabId: tab.id };
+  if (dismissInspectorIfOverlay(win)) {
+    renderHeaderActions(tab);
+    renderInspector(tab);
+  }
+  renderPrompt();
 }
 
 function wireEvents(win) {
@@ -1297,6 +1899,16 @@ function wireEvents(win) {
         renderInspector(tab);
       }
       renderPrompt();
+    } else if (act === 'goto-line' && tab) {
+      openGotoPrompt(tab, win);
+    } else if (act === 'jump-validation-error' && tab?.validation?.state === 'invalid') {
+      if (dismissInspectorIfOverlay(win)) {
+        renderHeaderActions(tab);
+        renderInspector(tab);
+      }
+      jumpToLineCol(tab, tab.validation.line ?? 1, tab.validation.col ?? 1);
+    } else if (act === 'format-doc' && tab) {
+      await formatActiveTab(tab);
     } else if (act === 'save' && tab) {
       if (dismissInspectorIfOverlay(win)) renderInspector(tab);
       await saveTab(tab);
@@ -1310,6 +1922,7 @@ function wireEvents(win) {
     } else if (act === 'cancel-prompt') {
       _pathPrompt = null;
       renderPrompt();
+      document.getElementById('ed-textarea')?.focus();
     } else if (act === 'confirm-save-as-overwrite' && tab?.pendingSaveAs) {
       const dest = tab.pendingSaveAs;
       tab.pendingSaveAs = '';
@@ -1317,6 +1930,35 @@ function wireEvents(win) {
     } else if (act === 'cancel-save-as-overwrite' && tab) {
       tab.pendingSaveAs = '';
       renderBanners(tab);
+    } else if (act === 'request-revert' && tab && tab.path && tab.dirty) {
+      tab.pendingRevert = true;
+      if (dismissInspectorIfOverlay(win)) {
+        renderHeaderActions(tab);
+        renderInspector(tab);
+      }
+      renderBanners(tab);
+    } else if (act === 'confirm-revert' && tab && tab.path) {
+      tab.content = tab.savedContent;
+      tab.eol = tab.savedEol;
+      tab.encoding = tab.savedEncoding;
+      tab.reopenEncoding = tab.savedEncoding;
+      tab.size = utf8Bytes(tab.content);
+      tab.dirty = false;
+      tab.pendingRevert = false;
+      applyInPlaceContentEdit(tab);
+      renderBanners(tab);
+      renderInspector(tab);
+      scheduleValidation(tab);
+      showToast(t('ed.reverted_toast', 'Reverted to saved version'), 'success');
+    } else if (act === 'cancel-revert' && tab) {
+      tab.pendingRevert = false;
+      renderBanners(tab);
+    } else if (act === 'compare-disk' && tab) {
+      dismissInspectorIfOverlay(win);
+      await compareWithDisk(tab);
+    } else if (act === 'reopen-encoding' && tab && tab.path) {
+      dismissInspectorIfOverlay(win);
+      await reloadTab(tab, tab.reopenEncoding || tab.encoding);
     } else if (act === 'toggle-find') {
       _findOpen = !_findOpen;
       if (_findOpen && dismissInspectorIfOverlay(win)) renderInspector(tab);
@@ -1333,6 +1975,14 @@ function wireEvents(win) {
       _findCase = !_findCase;
       _findIndex = 0;
       renderFindbar(tab);
+    } else if (act === 'find-word') {
+      _findWholeWord = !_findWholeWord;
+      _findIndex = 0;
+      renderFindbar(tab);
+    } else if (act === 'find-regex') {
+      _findRegex = !_findRegex;
+      _findIndex = 0;
+      renderFindbar(tab);
     } else if (act === 'find-prev') {
       jumpToMatch(tab, -1);
     } else if (act === 'find-next') {
@@ -1343,8 +1993,17 @@ function wireEvents(win) {
       replaceAllMatches(tab);
     } else if (act === 'toggle-wrap') {
       _wordWrap = !_wordWrap;
-      document.getElementById('ed-workspace')?.classList.toggle('ed-wrap', _wordWrap);
+      _prefs = { ..._prefs, wordWrap: _wordWrap };
+      persistPrefs();
+      applyWorkspacePrefs();
       renderHeaderActions(tab);
+    } else if (act === 'cycle-indent') {
+      const next = _prefs.indent === 'spaces-2' ? 'spaces-4' : _prefs.indent === 'spaces-4' ? 'tabs' : 'spaces-2';
+      _prefs = { ..._prefs, indent: next };
+      persistPrefs();
+      applyWorkspacePrefs();
+      updateStatusbar(tab);
+      renderInspector(tab);
     } else if (act === 'toggle-inspector') {
       _inspectorOpen = !_inspectorOpen;
       renderHeaderActions(tab);
@@ -1402,7 +2061,11 @@ function wireEvents(win) {
     _pathPrompt = null;
     renderPrompt();
     if (!val) return;
-    if (prompt.mode === 'open') {
+    if (prompt.mode === 'goto') {
+      const parsed = parseLineColInput(val);
+      const tab = _tabs.find((x) => x.id === prompt.tabId) || activeTab();
+      if (parsed && tab) jumpToLineCol(tab, parsed.line, parsed.col);
+    } else if (prompt.mode === 'open') {
       await loadFileIntoEditor(val);
     } else {
       const tab = _tabs.find((x) => x.id === prompt.tabId) || activeTab();
@@ -1438,11 +2101,58 @@ function wireEvents(win) {
         updateStatusbar(tab);
         renderInspector(tab);
       }
+    } else if (el.id === 'ed-encoding-select' && tab) {
+      const nextEnc = normalizeEncoding(el.value);
+      tab.reopenEncoding = nextEnc;
+      if (tab.writable && tab.encoding !== nextEnc) {
+        tab.encoding = nextEnc;
+        tab.dirty = isTabDirty(tab);
+        renderTabs();
+        renderHeaderActions(tab);
+        updateStatusbar(tab);
+        renderInspector(tab);
+      }
+    } else if (el.id === 'ed-lang-select' && tab) {
+      const nextLang = Object.prototype.hasOwnProperty.call(LANG_LABELS, el.value) ? el.value : 'plaintext';
+      if (tab.language !== nextLang) {
+        const wasPreview = tab.previewMode !== 'edit';
+        tab.language = nextLang;
+        if (wasPreview && !isMarkdownFile(tab.name, tab.language)) {
+          tab.previewMode = 'edit';
+          renderWorkspace(tab);
+        } else {
+          updateCodeLayers(tab);
+        }
+        renderHeaderActions(tab);
+        renderInspector(tab);
+        scheduleValidation(tab);
+      }
+    } else if (el.id === 'ed-indent-select') {
+      const next = el.value === 'spaces-4' || el.value === 'tabs' ? el.value : 'spaces-2';
+      _prefs = { ..._prefs, indent: next };
+      persistPrefs();
+      applyWorkspacePrefs();
+      updateStatusbar(tab);
+    } else if (el.id === 'ed-size-select') {
+      const next = el.value === 'sm' || el.value === 'lg' ? el.value : 'md';
+      _prefs = { ..._prefs, fontSize: next };
+      persistPrefs();
+      applyWorkspacePrefs();
     }
   });
 
   win.addEventListener('keydown', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
+    if (target?.id === 'ed-find-input' && e.key === 'Enter') {
+      e.preventDefault();
+      jumpToMatch(activeTab(), e.shiftKey ? -1 : 1, { focusEditor: false });
+      return;
+    }
+    if (target?.id === 'ed-replace-input' && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      replaceCurrent(activeTab(), { focusEditor: false });
+      return;
+    }
     if (target?.closest?.('#ed-tabs') && target.matches?.('[data-ed-tab]')) {
       const idx = _tabs.findIndex((x) => x.id === target.getAttribute('data-ed-tab'));
       if (idx !== -1 && _tabs.length > 1) {
@@ -1469,14 +2179,32 @@ function wireEvents(win) {
         if (dismissInspectorIfOverlay(win)) renderInspector(tab);
         saveTab(tab);
       }
+    } else if (mod && e.key.toLowerCase() === 'g') {
+      e.preventDefault();
+      if (tab) openGotoPrompt(tab, win);
     } else if (mod && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
       e.preventDefault();
+      const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+      if (ta && ta.selectionStart !== ta.selectionEnd) {
+        const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+        if (sel && !sel.includes('\n') && sel.length <= 200) {
+          _findQuery = sel;
+          _findIndex = 0;
+        }
+      }
       _findOpen = true;
       if (dismissInspectorIfOverlay(win)) renderInspector(tab);
       renderFindbar(tab);
       renderHeaderActions(tab);
       const targetId = e.key.toLowerCase() === 'h' ? 'ed-replace-input' : 'ed-find-input';
-      document.getElementById(targetId)?.focus();
+      const focusEl = /** @type {HTMLInputElement | null} */ (document.getElementById(targetId));
+      focusEl?.focus();
+      focusEl?.select?.();
+    } else if (e.key === 'Escape' && _pathPrompt) {
+      e.preventDefault();
+      _pathPrompt = null;
+      renderPrompt();
+      document.getElementById('ed-textarea')?.focus();
     } else if (e.key === 'Escape' && _inspectorOpen && isInspectorOverlayMode(win)) {
       e.preventDefault();
       _inspectorOpen = false;
@@ -1498,7 +2226,7 @@ function wireEvents(win) {
  * @param {{ path?: string, newFile?: boolean } | string | null} [opts]
  */
 export async function openEditorApp(opts = null) {
-  syncRecentUser();
+  syncUserStorage();
   showWindow();
   const path = typeof opts === 'string' ? opts : opts?.path || '';
   if (path) {
@@ -1514,17 +2242,21 @@ export async function openEditorApp(opts = null) {
 }
 
 export function _resetEditorForTesting() {
+  clearAllValidationTimers();
   _tabs = [];
   _activeId = '';
   _nextSeq = 1;
+  _recentUser = activeUsername();
+  _prefs = { ...DEFAULT_PREFS };
   _wordWrap = false;
   _findOpen = false;
   _findQuery = '';
   _replaceText = '';
   _findCase = false;
+  _findWholeWord = false;
+  _findRegex = false;
   _findIndex = 0;
   _inspectorOpen = defaultInspectorOpen();
-  _recentUser = activeUsername();
   _recentFiles = [];
   try {
     const ls = window.localStorage;
@@ -1532,7 +2264,7 @@ export function _resetEditorForTesting() {
       const toRemove = [];
       for (let i = 0; i < ls.length; i += 1) {
         const k = ls.key(i);
-        if (k && k.startsWith(RECENT_STORAGE_PREFIX)) toRemove.push(k);
+        if (k && (k.startsWith(RECENT_STORAGE_PREFIX) || k.startsWith(PREFS_STORAGE_PREFIX))) toRemove.push(k);
       }
       for (const k of toRemove) ls.removeItem(k);
     }

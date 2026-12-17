@@ -206,3 +206,195 @@ async def test_maps_eacces_and_enospc_on_save(sandbox: Path, monkeypatch: pytest
     with pytest.raises(HTTPException) as exc_full:
         await editor.fs_editor_save(editor.EditorSaveRequest(path=str(target), content="x"), admin)
     assert exc_full.value.status_code == 507
+
+
+@pytest.mark.asyncio
+async def test_encoding_autodetect_reopen_and_save(sandbox: Path):
+    admin = _principal("*")
+
+    # UTF-8 with BOM
+    bom_file = sandbox / "bom.txt"
+    bom_file.write_bytes(b"\xef\xbb\xbfhello\n")
+    res_bom = await editor.fs_editor_read(str(bom_file), admin)
+    assert res_bom.encoding == "utf-8-sig"
+    assert res_bom.content == "hello\n"
+
+    # UTF-16 LE with BOM and CRLF
+    u16le = sandbox / "u16le.txt"
+    u16le.write_bytes(b"\xff\xfe" + "café\r\nok\r\n".encode("utf-16-le"))
+    res_le = await editor.fs_editor_read(str(u16le), admin)
+    assert res_le.encoding == "utf-16-le"
+    assert res_le.eol == "crlf"
+    assert res_le.content == "café\nok\n"
+    # Save without explicit encoding preserves utf-16-le + crlf + BOM
+    saved_le = await editor.fs_editor_save(
+        editor.EditorSaveRequest(path=str(u16le), content="café\nupdated\n", expected_etag=res_le.etag),
+        admin,
+    )
+    assert saved_le.encoding == "utf-16-le"
+    assert saved_le.eol == "crlf"
+    assert u16le.read_bytes() == b"\xff\xfe" + "café\r\nupdated\r\n".encode("utf-16-le")
+
+    # UTF-16 BE with BOM
+    u16be = sandbox / "u16be.txt"
+    u16be.write_bytes(b"\xfe\xff" + "hello\n".encode("utf-16-be"))
+    res_be = await editor.fs_editor_read(str(u16be), admin)
+    assert res_be.encoding == "utf-16-be"
+    assert res_be.content == "hello\n"
+    saved_be = await editor.fs_editor_save(
+        editor.EditorSaveRequest(path=str(u16be), content="world\n", expected_etag=res_be.etag, encoding="utf-16-be"),
+        admin,
+    )
+    assert saved_be.encoding == "utf-16-be"
+    assert u16be.read_bytes() == b"\xfe\xff" + "world\n".encode("utf-16-be")
+
+    # Windows-1252 fallback (C0 < 1%)
+    win_file = sandbox / "legacy.txt"
+    win_file.write_bytes("Price: 5 € — café\n".encode("cp1252"))
+    res_cp = await editor.fs_editor_read(str(win_file), admin)
+    assert res_cp.encoding == "cp1252"
+    assert "5 €" in res_cp.content
+
+    # Explicit reopen with iso-8859-1
+    res_latin = await editor.fs_editor_read(str(win_file), admin, encoding="iso-8859-1")
+    assert res_latin.encoding == "iso-8859-1"
+
+    # Reject non-UTF8 with >= 1% C0 control bytes as binary
+    noisy = sandbox / "noisy.bin"
+    noisy.write_bytes(b"\x80" + b"\x01\x02" * 5 + b"a" * 20)
+    with pytest.raises(ApiError) as exc_c0:
+        await editor.fs_editor_read(str(noisy), admin)
+    assert exc_c0.value.status_code == 415
+    assert exc_c0.value.error == "binary_file"
+
+    # Explicit non-UTF16 encoding still rejects NUL bytes
+    nul_file = sandbox / "nul.bin"
+    nul_file.write_bytes(b"abc\x00def")
+    with pytest.raises(ApiError) as exc_nul:
+        await editor.fs_editor_read(str(nul_file), admin, encoding="iso-8859-1")
+    assert exc_nul.value.status_code == 415
+
+    # Explicit UTF-8 fails on invalid cp1252 bytes
+    with pytest.raises(ApiError) as exc_dec:
+        await editor.fs_editor_read(str(win_file), admin, encoding="utf-8")
+    assert exc_dec.value.status_code == 415
+
+    # Save with unencodable character in cp1252 returns 422 encoding_error
+    with pytest.raises(ApiError) as exc_enc:
+        await editor.fs_editor_save(
+            editor.EditorSaveRequest(
+                path=str(sandbox / "out.txt"),
+                content="emoji 😀",
+                encoding="cp1252",
+            ),
+            admin,
+        )
+    assert exc_enc.value.status_code == 422
+    assert exc_enc.value.error == "encoding_error"
+
+    # Verify new file preserves 0o600 mode
+    new_f = sandbox / "secret-mode.txt"
+    await editor.fs_editor_save(
+        editor.EditorSaveRequest(path=str(new_f), content="ok\n", encoding="utf-8-sig"),
+        admin,
+    )
+    assert (new_f.stat().st_mode & 0o777) == 0o600
+    assert new_f.read_bytes() == b"\xef\xbb\xbfok\n"
+
+
+@pytest.mark.asyncio
+async def test_editor_check_all_languages_format_and_security():
+    # JSON valid + format (2 and 4 spaces) + invalid with line/col
+    ok_json = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content='{"b":1,"a":"café"}', language="json", format=True, indent=2)
+    )
+    assert ok_json.valid is True
+    assert ok_json.formatted == '{\n  "b": 1,\n  "a": "café"\n}\n'
+
+    ok_json4 = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content='{"x":1}', language="json", format=True, indent=4)
+    )
+    assert ok_json4.formatted == '{\n    "x": 1\n}\n'
+
+    bad_json = await editor.fs_editor_check(editor.EditorCheckRequest(content='{\n  "a": 1,\n}', language="json"))
+    assert bad_json.valid is False
+    assert bad_json.line == 2
+    assert bad_json.col is not None
+
+    # YAML valid (multi-doc), never auto-formats, invalid with line/col, alias bomb rejected
+    ok_yaml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="# comment\na: 1\n---\nb: 2\n", language="yaml", format=True)
+    )
+    assert ok_yaml.valid is True
+    assert ok_yaml.formatted is None
+
+    bad_yaml = await editor.fs_editor_check(editor.EditorCheckRequest(content="a: [1, 2\nb: 3\n", language="yaml"))
+    assert bad_yaml.valid is False
+    assert bad_yaml.line is not None
+    assert bad_yaml.col is not None
+
+    bomb = "a: &a [1]\nb: [" + ", ".join(["*a"] * (editor.MAX_YAML_ALIASES + 5)) + "]\n"
+    bomb_res = await editor.fs_editor_check(editor.EditorCheckRequest(content=bomb, language="yaml"))
+    assert bomb_res.valid is False
+    assert "alias" in (bomb_res.error or "").lower()
+
+    # TOML valid + invalid with line/col parsed
+    ok_toml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="[server]\nport = 8080\n", language="toml")
+    )
+    assert ok_toml.valid is True
+    assert ok_toml.formatted is None
+
+    bad_toml = await editor.fs_editor_check(editor.EditorCheckRequest(content="[server]\nport = \n", language="toml"))
+    assert bad_toml.valid is False
+    assert bad_toml.line == 2
+    assert bad_toml.col is not None
+
+    # XML valid + format + invalid + DOCTYPE/ENTITY rejection
+    ok_xml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="<root><child>hi</child></root>", language="xml", format=True, indent=2)
+    )
+    assert ok_xml.valid is True
+    assert ok_xml.formatted == "<root>\n  <child>hi</child>\n</root>\n"
+
+    bad_xml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="<root>\n  <unclosed>\n</root>", language="xml")
+    )
+    assert bad_xml.valid is False
+    assert bad_xml.line is not None
+
+    xxe_xml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(
+            content='<?xml version="1.0"?>\n<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><r/>',
+            language="xml",
+        )
+    )
+    assert xxe_xml.valid is False
+    assert xxe_xml.line == 2
+    assert "DOCTYPE" in (xxe_xml.error or "")
+
+    # INI valid (standard + headerless .env), invalid with adjusted line numbers
+    ok_ini = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="[app]\nhost = localhost\n", language="ini")
+    )
+    assert ok_ini.valid is True
+
+    ok_env = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content="# comment\nFOO=bar\nBAZ=123\n", language="ini")
+    )
+    assert ok_env.valid is True
+
+    bad_env = await editor.fs_editor_check(editor.EditorCheckRequest(content="FOO=bar\nBROKEN LINE\n", language="ini"))
+    assert bad_env.valid is False
+    assert bad_env.line == 2
+
+    dup_ini = await editor.fs_editor_check(editor.EditorCheckRequest(content="[s]\nk = 1\nk = 2\n", language="ini"))
+    assert dup_ini.valid is False
+    assert dup_ini.line == 3
+
+    # Oversized payload returns 413
+    with pytest.raises(ApiError) as exc_big:
+        await editor.fs_editor_check(
+            editor.EditorCheckRequest(content="a" * (editor.MAX_EDITOR_BYTES + 1), language="ini")
+        )
+    assert exc_big.value.status_code == 413
