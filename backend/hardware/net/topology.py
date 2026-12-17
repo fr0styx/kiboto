@@ -367,6 +367,13 @@ def get_network_topology() -> dict[str, Any]:
     }
 
 
+def _iface_operstate(name: str) -> str:
+    """Reads sysfs `operstate` for an interface without spawning subprocesses."""
+    iface_dir = os.path.join(common.HOST_SYS, "class/net", os.path.basename(name))
+    state = common._read_file(os.path.join(iface_dir, "operstate"), "").strip().lower()
+    return state or "unknown"
+
+
 def _link_speed_mbps(name: str, depth: int = 0) -> int:
     """The negotiated link speed of an interface in Mbit/s, 0 when it is down or the driver does not
     say. A bond reports its own (the sum of its active ports in 802.3ad); a bridge has none, so its
@@ -447,6 +454,7 @@ def read_network_rates():
         prev_ifaces[iface_name] = {"time": now, "rx": cur_rx, "tx": cur_tx}
 
         is_physical = iface_name.startswith(("eth", "en"))
+        iface_speed = _link_speed_mbps(iface_name)
         interfaces_info[iface_name] = {
             "rx": fmt_speed(rx_rate),
             "tx": fmt_speed(tx_rate),
@@ -457,6 +465,8 @@ def read_network_rates():
             "is_physical": is_physical,
             "is_bond": iface_name.startswith("bond"),
             "is_bridge": iface_name.startswith("br"),
+            "operstate": _iface_operstate(iface_name),
+            "link_speed_mbps": iface_speed or None,
         }
 
         if iface_name.startswith("bond") or is_physical and iface_name not in bond_slaves:

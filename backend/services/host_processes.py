@@ -1,20 +1,24 @@
 """Read-only Linux top CPU & memory process inspector (`/proc`).
 
-Reads `/proc/<pid>/stat`, `/proc/<pid>/status`, and `/proc/<pid>/cmdline` directly using
-`resolve_within` containment (no subprocesses, never wakes disks). Returns top processes
-sorted by resident memory (RSS) or cumulative CPU time so administrators can spot runaway
-services, transcoders, or containers instantly.
+Reads `/proc/<pid>/stat`, `/proc/<pid>/status`, `/proc/<pid>/cmdline`, and `/proc/<pid>/cgroup`
+directly using `resolve_within` containment (no subprocesses, never wakes disks). Computes live
+per-process CPU % deltas across polls and returns top processes sorted by resident memory (RSS)
+or live CPU % (falling back to cumulative CPU time on the initial cold sample).
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
+import threading
+import time
 from typing import Any
 
 from backend.fsutil import resolve_within
 
 _PROC_ROOT = "/proc"
+_MIN_DELTA_SECS = 0.2
 _STATE_NAMES = {
     "R": "running",
     "S": "sleeping",
@@ -23,6 +27,14 @@ _STATE_NAMES = {
     "T": "stopped",
     "I": "idle",
 }
+
+_PREV_LOCK = threading.Lock()
+_PREV_TICKS: dict[tuple[int, int], tuple[float, int]] = {}
+
+_CGROUP_CID_RE = re.compile(
+    r"(?:docker[-/]|containerd[-/]|cri-containerd[-/]|libpod[-/]|podman[-/]|kubepods[^/\n]*/(?:[^/\n]*/)*)([0-9a-f]{64})(?:\.scope)?",
+    re.IGNORECASE,
+)
 
 
 def _read_proc_file(proc_dir: str, rel: str) -> str:
@@ -50,17 +62,21 @@ def _parse_stat_line(raw: str) -> dict[str, Any] | None:
         return None
     state_code = rest[0]
     try:
+        ppid = int(rest[1])
         utime = int(rest[11])
         stime = int(rest[12])
         threads = int(rest[17])
+        starttime = int(rest[19])
         rss_pages = int(rest[21])
     except ValueError:
         return None
     return {
         "name": comm,
         "state": _STATE_NAMES.get(state_code, state_code),
+        "ppid": max(0, ppid),
         "cpu_ticks": max(0, utime + stime),
         "threads": max(1, threads),
+        "starttime": max(0, starttime),
         "rss_pages": max(0, rss_pages),
     }
 
@@ -74,6 +90,34 @@ def _parse_vmrss_bytes(status_raw: str) -> int | None:
                     return max(0, int(parts[1]) * 1024)
                 except ValueError:
                     return None
+    return None
+
+
+def _parse_status_extras(status_raw: str) -> tuple[int, int | None]:
+    """Extracts `(vm_swap_bytes, uid)` from `/proc/<pid>/status`."""
+    vm_swap = 0
+    uid: int | None = None
+    for line in (status_raw or "").splitlines():
+        if line.startswith("VmSwap:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                with contextlib.suppress(ValueError):
+                    vm_swap = max(0, int(parts[1]) * 1024)
+        elif line.startswith("Uid:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                with contextlib.suppress(ValueError):
+                    uid = max(0, int(parts[1]))
+    return vm_swap, uid
+
+
+def _parse_container_id(cgroup_raw: str) -> str | None:
+    """Extracts a 12-char short container ID from `/proc/<pid>/cgroup`, or None."""
+    if not cgroup_raw:
+        return None
+    match = _CGROUP_CID_RE.search(cgroup_raw)
+    if match:
+        return match.group(1)[:12].lower()
     return None
 
 
@@ -91,7 +135,7 @@ def collect(
     sort_by: str = "memory",
     limit: int = 30,
 ) -> dict[str, Any]:
-    """Scans `/proc/<pid>` and returns top processes by memory or CPU time."""
+    """Scans `/proc/<pid>` and returns top processes by memory or live CPU %."""
     cap = max(5, min(100, int(limit)))
     mode = "cpu" if str(sort_by or "").lower() == "cpu" else "memory"
 
@@ -115,7 +159,9 @@ def collect(
     with contextlib.suppress(OSError, ValueError):
         page_size = max(512, int(os.sysconf("SC_PAGE_SIZE")))
 
+    now = time.monotonic()
     rows: list[dict[str, Any]] = []
+    seen_keys: set[tuple[int, int]] = set()
     running = 0
     zombies = 0
 
@@ -136,23 +182,63 @@ def collect(
         rss_bytes = _parse_vmrss_bytes(status_raw)
         if rss_bytes is None:
             rss_bytes = parsed["rss_pages"] * page_size
+        vm_swap_bytes, uid = _parse_status_extras(status_raw)
         cmdline_raw = _read_proc_file(real_root, f"{entry}/cmdline")
-        cpu_seconds = round(parsed["cpu_ticks"] / float(clk_tck), 1)
+        cgroup_raw = _read_proc_file(real_root, f"{entry}/cgroup")
+        container_id = _parse_container_id(cgroup_raw)
+        cpu_ticks = int(parsed["cpu_ticks"])
+        cpu_seconds = round(cpu_ticks / float(clk_tck), 1)
+        key = (pid, int(parsed["starttime"]))
+        seen_keys.add(key)
 
         rows.append(
             {
                 "pid": pid,
+                "ppid": int(parsed["ppid"]),
                 "name": parsed["name"],
                 "command": _clean_cmdline(cmdline_raw, parsed["name"]),
                 "state": parsed["state"],
                 "threads": parsed["threads"],
                 "rss_bytes": int(rss_bytes),
+                "vm_swap_bytes": int(vm_swap_bytes),
+                "uid": uid,
                 "cpu_seconds": cpu_seconds,
+                "cpu_percent": None,
+                "container_id": container_id,
+                "_key": key,
+                "_ticks": cpu_ticks,
             }
         )
 
+    with _PREV_LOCK:
+        for row in rows:
+            key = row.pop("_key")
+            ticks = row.pop("_ticks")
+            prev = _PREV_TICKS.get(key)
+            if prev is None:
+                _PREV_TICKS[key] = (now, ticks)
+                row["cpu_percent"] = None
+            else:
+                prev_ts, prev_ticks = prev
+                dt = now - prev_ts
+                if dt >= _MIN_DELTA_SECS:
+                    d_ticks = max(0, ticks - prev_ticks)
+                    row["cpu_percent"] = round((d_ticks / float(clk_tck)) / dt * 100.0, 1)
+                    _PREV_TICKS[key] = (now, ticks)
+                else:
+                    row["cpu_percent"] = None
+        for gone in set(_PREV_TICKS) - seen_keys:
+            _PREV_TICKS.pop(gone, None)
+
     if mode == "cpu":
-        rows.sort(key=lambda r: (-float(r["cpu_seconds"]), -int(r["rss_bytes"]), int(r["pid"])))
+        rows.sort(
+            key=lambda r: (
+                -(float(r["cpu_percent"]) if r["cpu_percent"] is not None else -1.0),
+                -float(r["cpu_seconds"]),
+                -int(r["rss_bytes"]),
+                int(r["pid"]),
+            )
+        )
     else:
         rows.sort(key=lambda r: (-int(r["rss_bytes"]), -float(r["cpu_seconds"]), int(r["pid"])))
 

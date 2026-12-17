@@ -1,8 +1,8 @@
 """System Monitor API: unified zero-wake live telemetry snapshot for the built-in Monitor app.
 
 Admits adults and admins (`system:view`); excludes kids and guests. Never wakes sleeping
-drives: all disk I/O, ZFS ARC, and PSI pressure readings come strictly from kernel in-memory
-`/proc` files.
+drives: all disk I/O, ZFS ARC, CPU breakdown, network counters, socket states, and PSI
+pressure readings come strictly from kernel in-memory `/proc` and `/sys` files.
 """
 
 from __future__ import annotations
@@ -14,10 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend import runtime
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.hardware import disk_io
+from backend.hardware import cpu as hw_cpu
+from backend.hardware import disk_io, docker_stats
+from backend.hardware import network as hw_network
 from backend.hardware.pal import zfs_arc
 from backend.hardware.pal_storage import get_storage_platform
-from backend.services import resource_pressure
+from backend.services import net_sockets, resource_pressure
 from backend.services.stats_collector import collect
 from backend.state import Z_STATE
 
@@ -82,11 +84,16 @@ async def get_monitor_summary(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     sample_io: bool = Query(default=True, description="Include live /proc/diskstats I/O sample"),
 ) -> dict[str, Any]:
-    """Returns live Monitor summary: capabilities, stats snapshot, PSI pressure, disk I/O, and ZFS ARC."""
+    """Returns live Monitor summary: capabilities, stats snapshot, CPU breakdown, PSI pressure, disk I/O, and ZFS ARC."""
     _ensure_monitor_role(principal)
     is_observer, capabilities = _capabilities(principal)
+    if _sees_apps(principal):
+        docker_stats.note_container_demand()
     stats = _filtered_stats(principal)
-    pressure = await asyncio.to_thread(resource_pressure.collect)
+    pressure, cpu_breakdown = await asyncio.gather(
+        asyncio.to_thread(resource_pressure.collect),
+        asyncio.to_thread(hw_cpu.read_cpu_breakdown),
+    )
     if sample_io:
         disks_io, arc = await asyncio.to_thread(_read_storage_io, 0.25)
     else:
@@ -104,6 +111,7 @@ async def get_monitor_summary(
         "is_observer_mode": is_observer,
         "capabilities": capabilities,
         "stats": stats,
+        "cpu_breakdown": cpu_breakdown,
         "pressure": pressure,
         "disks_io": disks_io,
         "zfs_arc": arc,
@@ -118,3 +126,25 @@ async def get_monitor_storage_io(
     _ensure_monitor_role(principal)
     disks_io, arc = await asyncio.to_thread(_read_storage_io, 0.25)
     return {"disks_io": disks_io, "zfs_arc": arc}
+
+
+@router.get("/network", dependencies=[Depends(require_scope("system:view"))])
+async def get_monitor_network(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Returns zero-wake per-interface network rates/link states and kernel TCP/UDP socket health."""
+    _ensure_monitor_role(principal)
+    net_rates, sockets = await asyncio.gather(
+        asyncio.to_thread(hw_network.read_network_rates),
+        asyncio.to_thread(net_sockets.collect),
+    )
+    raw_ifaces = net_rates.get("interfaces") if isinstance(net_rates, dict) else {}
+    interfaces = [{"name": name, **info} for name, info in sorted((raw_ifaces or {}).items()) if isinstance(info, dict)]
+    return {
+        "iface": net_rates.get("iface", "combined") if isinstance(net_rates, dict) else "combined",
+        "link_speed_mbps": net_rates.get("link_speed_mbps") if isinstance(net_rates, dict) else None,
+        "rx_rate": float(net_rates.get("rx_rate", 0.0) or 0.0) if isinstance(net_rates, dict) else 0.0,
+        "tx_rate": float(net_rates.get("tx_rate", 0.0) or 0.0) if isinstance(net_rates, dict) else 0.0,
+        "interfaces": interfaces,
+        "sockets": sockets,
+    }
