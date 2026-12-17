@@ -872,6 +872,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   };
 
   const onCancelClick = () => {
+    if (closed) return;
     cleanup();
     if (onCancel) onCancel();
   };

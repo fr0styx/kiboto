@@ -315,6 +315,7 @@ let _peopleReq = 0;
 export function renderLayer() {
   const layer = $('[data-calx-layer]');
   if (!layer) return;
+  const focusSel = layer.contains(document.activeElement) ? activeSelector() : '';
   if (state.layer === 'editor' && E.draft.form) layer.innerHTML = String(E.drawerHtml(state));
   else if (state.layer === 'deleted') layer.innerHTML = String(deletedHtml());
   else if (state.menu) layer.innerHTML = String(menuHtml());
@@ -325,6 +326,7 @@ export function renderLayer() {
     menu.style.setProperty('--top', `${menu.dataset.top}px`);
     menu.style.setProperty('--left', `${menu.dataset.left}px`);
   }
+  if (focusSel) /** @type {HTMLElement | null} */ (layer.querySelector(focusSel))?.focus();
 }
 
 /* ---------- doing ---------- */
