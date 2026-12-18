@@ -16,7 +16,7 @@ import pytest
 
 from tests.test_e2e_a11y import BASE
 from tests.test_e2e_integration import is_server_reachable
-from tests.test_e2e_keyboard_german import PASSWORD, _browser, _sign_in_with_keyboard
+from tests.test_e2e_keyboard_german import PASSWORD, _browser, _english_again, _sign_in_with_keyboard
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POOL = os.environ.get("KIBOTO_E2E_MEDIA_DIR") or os.environ.get("POOL_PATH", "")
@@ -795,6 +795,7 @@ def test_german_shows_no_english(width, height):
             left = sorted({t for t in texts if t in english and t not in data_names})
             if left:
                 found[name] = left
+        _english_again(page)
         browser.close()
     assert not found, f"English left on German screens at {width} px:\n" + json.dumps(
         found, indent=1, ensure_ascii=False

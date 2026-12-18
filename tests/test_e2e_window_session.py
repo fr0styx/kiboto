@@ -22,7 +22,7 @@ from tests.test_e2e_a11y import BASE
 from tests.test_e2e_integration import is_server_reachable
 from tests.test_e2e_journeys import POOL, _close_wizard, _delete_user, _post
 from tests.test_e2e_keyboard_german import PASSWORD, _browser
-from tests.test_e2e_reload import _sign_in
+from tests.test_e2e_reload import PUT_LANGUAGE, _sign_in
 
 pytestmark = pytest.mark.skipif(
     not is_server_reachable(BASE) and os.environ.get("KIBOTO_E2E_REQUIRED") != "1",
@@ -160,6 +160,10 @@ def _wait_desktop_ready(page, timeout=30000):
 def _sign_in_desktop(page):
     """Signs in as admin, clears first-run overlays, and lands on a settled desktop."""
     _sign_in(page)
+    # the account keeps its language and puts it on every page: a German test before this one
+    # would otherwise turn these pages German as they load, moving what is drawn (null forgets it)
+    page.evaluate(PUT_LANGUAGE, None)
+    page.evaluate("() => localStorage.removeItem('kiboto_language')")
     page.reload(wait_until="domcontentloaded")
     _close_wizard(page)
     page.evaluate("() => localStorage.setItem('kiboto_getting_started_hidden', '1')")
