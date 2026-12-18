@@ -21,6 +21,9 @@ def _disk_standby(path: str) -> bool:
         return False
 
 
+disk_standby = _disk_standby
+
+
 def asleep_by_words(path: str) -> bool:
     """Whether a path inside the browsable folders is on a sleeping disk, told from its words alone
     (Unraid's shares and disks, the pools' records): nothing on any disk is looked at. Resolving
