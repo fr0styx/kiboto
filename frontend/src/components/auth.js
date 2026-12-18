@@ -558,22 +558,16 @@ async function doLogin() {
 export function finishSignIn(data) {
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
-  if (_isLocked) {
+  const wasLocked = _isLocked;
+  if (wasLocked) {
     // a passkey as the unlock's second step: a new session, which is not locked
     _unlockStep = false;
     clearLockState();
     sayLock('unlocked');
-    KibotoEventBus.emit('auth:unlocked');
   }
   if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
-  if (data.user?.id != null) {
-    try {
-      localStorage.setItem('kiboto_desktop_owner', String(data.user.id));
-    } catch {
-      /* storage unavailable */
-    }
-  }
   if (data.user) setCurrentUser(data.user);
+  if (wasLocked) KibotoEventBus.emit('auth:unlocked');
   if (data.previous_signin)
     import('./last-signin.js').then((m) => m.sayLastSignIn(data.previous_signin)).catch(() => {});
   if (data.shares_note)

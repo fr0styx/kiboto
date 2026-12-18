@@ -14,6 +14,13 @@ let _currentUser = null;
 
 export function setCurrentUser(user) {
   _currentUser = user;
+  if (user?.id != null) {
+    try {
+      localStorage.setItem('kiboto_desktop_owner', String(user.id));
+    } catch {
+      /* storage unavailable */
+    }
+  }
   // their dock, widgets and the rest, before anything reads them for this person
   if (followAccountDesktop(user).includes('kiboto_language')) followLanguage();
   updateUserInterfaceElements();
@@ -25,6 +32,7 @@ export function setCurrentUser(user) {
 }
 
 setSessionUserProvider(() => _currentUser?.username || null);
+setAuthProfileReady(null, () => fetchCurrentProfile());
 
 /** The language the person chose, from their account (another browser or address). */
 function followLanguage() {

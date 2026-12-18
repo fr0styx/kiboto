@@ -1,7 +1,7 @@
 // Lazy-loaded window session hydration, Web Locks tabId dedup, and lossless v1/v2 -> v3 migration.
 
 import { KibotoEventBus } from './event-bus.js';
-import { canOpen, currentUser, getAuthProfileReady } from './route-access.js';
+import { canOpen, currentUser, getAuthProfileReady, refetchAuthProfile } from './route-access.js';
 
 const DATA_BOUND = {
   'container-inspector': 'containerData',
@@ -33,13 +33,19 @@ function armRecoveryListeners(ctx) {
     clearRecoveryListeners();
     ctx.restoreOpenWindowsState();
   };
+  const onOnline = () => {
+    clearRecoveryListeners();
+    refetchAuthProfile();
+    ctx.restoreOpenWindowsState();
+  };
   if (typeof window !== 'undefined') {
-    window.addEventListener('online', trigger, { once: true });
-    _recoveryCleanups.push(() => window.removeEventListener('online', trigger));
+    window.addEventListener('online', onOnline, { once: true });
+    _recoveryCleanups.push(() => window.removeEventListener('online', onOnline));
   }
   const offUnlocked = KibotoEventBus.on?.('auth:unlocked', trigger);
   if (typeof offUnlocked === 'function') _recoveryCleanups.push(offUnlocked);
-  const offLogin = KibotoEventBus.on?.('auth:login', trigger);
+  // main.js already triggers restoreOpenWindowsState() on auth:login; disarm recovery listeners here.
+  const offLogin = KibotoEventBus.on?.('auth:login', clearRecoveryListeners);
   if (typeof offLogin === 'function') _recoveryCleanups.push(offLogin);
 }
 
@@ -55,10 +61,15 @@ function makeTabId() {
  * Deduplicates `tabId` across Duplicate Tab via Web Locks (`navigator.locks`).
  * If another open tab already holds `kiboto-tab:<tabId>`, mints a fresh `tabId`.
  */
-export function claimTabLock(initialTabId, { locksApi = null, onClaim = null, onReleaser = null, ws = null } = {}) {
+export function claimTabLock(
+  initialTabId,
+  { locksApi = null, onClaim = null, onReleaser = null, lockedTabId = '', onReleaseExisting = null, ws = null } = {}
+) {
   const locks = locksApi || (typeof navigator !== 'undefined' ? navigator.locks : null);
   const candidate = initialTabId || ws?.tabId || makeTabId();
   onClaim?.(candidate);
+  if (lockedTabId && candidate === lockedTabId) return Promise.resolve(candidate);
+  if (lockedTabId && candidate !== lockedTabId) onReleaseExisting?.();
   if (!locks || typeof locks.request !== 'function') return Promise.resolve(candidate);
 
   const acquire = (id, resolve) =>
@@ -68,7 +79,7 @@ export function claimTabLock(initialTabId, { locksApi = null, onClaim = null, on
           onClaim?.(id);
           resolve?.(id);
           return new Promise((release) => {
-            onReleaser?.(release);
+            onReleaser?.(release, id);
           });
         }
         const fresh = makeTabId();
@@ -316,7 +327,10 @@ function unpackCtx(raw) {
     restoreOpenWindowsState,
     setHashes: (v) => setState('h', v),
     setTabId: (v) => setState('t', v),
-    setLockRel: (v) => setState('r', v),
+    setLockRel: (rel, id) => setState('r', rel ? { rel, id } : null),
+    getLockedTabId: () => String(setState('l') || ''),
+    releaseLock: () => setState('r', null),
+    isCurrentGen: () => (raw.gen == null ? true : Boolean(setState('g', raw.gen))),
     ws: {
       ...raw.ws,
       appIdOf,
@@ -341,7 +355,14 @@ export async function hydrateWindowSession(rawCtx) {
     } catch {
       /* ignore */
     }
-    await claimTabLock(ws.tabId, { onClaim: ctx.setTabId, onReleaser: ctx.setLockRel, ws });
+    await claimTabLock(ws.tabId, {
+      onClaim: ctx.setTabId,
+      onReleaser: ctx.setLockRel,
+      lockedTabId: ctx.getLockedTabId?.() || '',
+      onReleaseExisting: ctx.releaseLock,
+      ws,
+    });
+    if (ctx.isCurrentGen && !ctx.isCurrentGen()) return { status: 'superseded', restoredIds: [], prunedIds: [] };
     ws.teardownShells();
     ctx.setWindowRestorationComplete(true);
     return { status: 'empty', restoredIds: [], prunedIds: [] };
@@ -362,9 +383,16 @@ export async function hydrateWindowSession(rawCtx) {
   const trackedPromise = getAuthProfileReady();
   const authTracked = Boolean(trackedPromise);
   const authPromise = trackedPromise || Promise.resolve(currentUser());
-  const lockPromise = claimTabLock(session.tabId, { onClaim: ctx.setTabId, onReleaser: ctx.setLockRel, ws });
+  const lockPromise = claimTabLock(session.tabId, {
+    onClaim: ctx.setTabId,
+    onReleaser: ctx.setLockRel,
+    lockedTabId: ctx.getLockedTabId?.() || '',
+    onReleaseExisting: ctx.releaseLock,
+    ws,
+  });
 
   const [profile, claimedTabId] = await Promise.all([authPromise, lockPromise, ...chunkPrefetches]);
+  if (ctx.isCurrentGen && !ctx.isCurrentGen()) return { status: 'superseded', restoredIds: [], prunedIds: [] };
   session.tabId = claimedTabId;
 
   const locked =
@@ -439,6 +467,7 @@ export async function hydrateWindowSession(rawCtx) {
   if (session.focusedId && restoredIds.includes(session.focusedId)) {
     const focusId = session.focusedId;
     setTimeout(() => {
+      if (ctx.isCurrentGen && !ctx.isCurrentGen()) return;
       const activeWin = ctx.DockManager.windows[focusId];
       if (activeWin && activeWin.el && !activeWin.minimized) {
         const el = activeWin.el;
@@ -464,6 +493,7 @@ export async function hydrateWindowSession(rawCtx) {
   ctx.setWindowRestorationComplete(true);
 
   setTimeout(() => {
+    if (ctx.isCurrentGen && !ctx.isCurrentGen()) return;
     ws.flush({ passive: true });
   }, 200);
 

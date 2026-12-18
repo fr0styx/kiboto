@@ -74,8 +74,15 @@ const appOf = (id) => (isFm(canon(id)) ? 'fm' : canon(id));
 
 const _instId = uid('inst');
 let _tabId = '';
+let _lockedTabId = '';
+let _hydrateGen = 0;
 /** @type {(() => void) | null} */
 let _relLock = null;
+const releaseLock = () => {
+  _relLock?.();
+  _relLock = null;
+  _lockedTabId = '';
+};
 /** @type {'BOOT_SHELLS' | 'HYDRATING' | 'SETTLED'} */
 let _phase = 'BOOT_SHELLS';
 let isWindowRestorationComplete = false;
@@ -109,7 +116,12 @@ function mergeGeom(rawId, patch, ts = Date.now(), ls) {
   const at = Number.isFinite(+ts) ? +ts : Date.now();
   if (prev && +(prev.updatedAt || 0) > at) return prev;
   const snapped = patch.snapped !== undefined ? String(patch.snapped || '') : String(prev?.snapped || '');
-  const maximized = patch.maximized !== undefined ? !!patch.maximized : snapped === 'maximize' || !!prev?.maximized;
+  const maximized =
+    patch.maximized !== undefined
+      ? !!patch.maximized
+      : patch.snapped !== undefined
+        ? snapped === 'maximize'
+        : !!prev?.maximized;
   const src = patch.preferredRect || patch;
   const inc = {};
   for (const k of ['left', 'top', 'width', 'height']) {
@@ -456,9 +468,9 @@ export const windowSession = {
   },
   getMirroredHashes: () => ({ ..._hashes }),
   resetForTesting: () => {
+    _hydrateGen += 1;
     dropPending();
-    _relLock?.();
-    _relLock = null;
+    releaseLock();
     _tabId = '';
     _phase = 'BOOT_SHELLS';
     isWindowRestorationComplete = _dirty = false;
@@ -468,6 +480,7 @@ export const windowSession = {
 };
 
 export function restoreOpenWindowsState() {
+  const gen = ++_hydrateGen;
   if (
     state.isLcdDirect ||
     isDirect('mode=lcd', 'lcd-direct') ||
@@ -483,34 +496,44 @@ export function restoreOpenWindowsState() {
   isWindowRestorationComplete = false;
   return (_ready = import('../../window-session.js')
     .then((m) =>
-      m.hydrateWindowSession({
-        dock: DockManager,
-        apps: KNOWN_APPS,
-        ws: windowSession,
-        fns: [
-          openConsoleWindow,
-          bringToFront,
-          prefetchKnownApp,
-          prefetchWindow,
-          isMine,
-          ownerName,
-          loadSavedWindowBounds,
-          holdRestore,
-          dropPending,
-          setWindowRestorationComplete,
-          restoreOpenWindowsState,
-          (k, v) =>
-            k === 'h'
-              ? (_hashes = v && typeof v === 'object' ? { ...v } : {})
-              : k === 't'
-                ? (_tabId = v)
-                : (_relLock = v),
-          (id) => appById(appOf(id))?.route || '',
-          ownerId,
-        ],
-      })
+      gen !== _hydrateGen
+        ? { status: 'superseded', restoredIds: [], prunedIds: [] }
+        : m.hydrateWindowSession({
+            dock: DockManager,
+            apps: KNOWN_APPS,
+            ws: windowSession,
+            gen,
+            fns: [
+              openConsoleWindow,
+              bringToFront,
+              prefetchKnownApp,
+              prefetchWindow,
+              isMine,
+              ownerName,
+              loadSavedWindowBounds,
+              holdRestore,
+              dropPending,
+              setWindowRestorationComplete,
+              restoreOpenWindowsState,
+              (k, v) =>
+                k === 'h'
+                  ? (_hashes = v && typeof v === 'object' ? { ...v } : {})
+                  : k === 't'
+                    ? (_tabId = v)
+                    : k === 'l'
+                      ? _lockedTabId
+                      : k === 'g'
+                        ? v === _hydrateGen
+                        : v
+                          ? ((_relLock = v.rel), (_lockedTabId = v.id))
+                          : releaseLock(),
+              (id) => appById(appOf(id))?.route || '',
+              ownerId,
+            ],
+          })
     )
     .catch((err) => {
+      if (gen !== _hydrateGen) return { status: 'superseded', restoredIds: [], prunedIds: [] };
       console.warn('restore windows', err);
       teardownShells();
       setWindowRestorationComplete(true);
@@ -521,8 +544,7 @@ export function restoreOpenWindowsState() {
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     flush({ passive: true });
-    _relLock?.();
-    _relLock = null;
+    releaseLock();
   });
 }
 if (typeof document !== 'undefined') {
@@ -532,6 +554,7 @@ if (typeof document !== 'undefined') {
 }
 
 const wipeAll = () => {
+  _hydrateGen += 1;
   dropPending();
   teardownShells();
   clearSession({ includeSeed: true, scrub: true });
@@ -541,6 +564,7 @@ const wipeAll = () => {
 KibotoEventBus.on?.('auth:logout', wipeAll);
 KibotoEventBus.on?.('auth:required', teardownShells);
 KibotoEventBus.on?.('auth:session-locked', teardownShells);
+KibotoEventBus.on?.('auth:locked', teardownShells);
 KibotoEventBus.on?.('session:user', (user) => {
   if (!user) return;
   const tab = readTab();

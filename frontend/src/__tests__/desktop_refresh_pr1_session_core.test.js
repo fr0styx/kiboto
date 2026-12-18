@@ -36,7 +36,7 @@ import { claimTabLock, migrateLegacySession } from '../window-session.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { getAuthProfileReady, hideUnusable, setAuthProfileReady } from '../route-access.js';
 import { sayLock } from '../components/lock-sync.js';
-import { finishSignIn, initAuth } from '../components/auth.js';
+import { finishSignIn, initAuth, lockDesktop } from '../components/auth.js';
 import { auth } from '../api.js';
 import { fetchCurrentProfile, setCurrentUser } from '../components/session.js';
 import { lazyWindow } from '../lazy-windows.js';
@@ -744,5 +744,189 @@ describe('PR 1: Critical app restore, maximize & guard fixes', () => {
     openContactsApp();
     expect(document.getElementById('terminal-app-window')).toBeNull();
     expect(document.getElementById('contacts-app-window')).toBeNull();
+  });
+});
+
+describe('PR 1: Adversarial review blocker regressions', () => {
+  beforeEach(() => {
+    resetStorage();
+    document.body.innerHTML =
+      '<div id="os-dock-container"><div id="os-dock"></div></div><div id="login-overlay" style="display:none"></div><div id="lock-overlay" style="display:none"></div>';
+    document.documentElement.className = '';
+    DockManager.windows = {};
+    DockManager.activeId = null;
+    windowSession.resetForTesting();
+    setUser(null);
+    setAuthProfileReady(null);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    windowSession.resetForTesting();
+    setAuthProfileReady(null);
+    setUser(null);
+  });
+
+  it('clears maximized when unmaximizing via { snapped: "" } so subsequent floating drags update preferredRect', () => {
+    windowSession.mergeWinGeom('editor', { left: 100, top: 80, width: 800, height: 500 }, 1000);
+    const maxRec = windowSession.mergeWinGeom('editor', { snapped: 'maximize' }, 2000);
+    expect(maxRec.maximized).toBe(true);
+    expect(maxRec.snapped).toBe('maximize');
+    expect(maxRec.preferredRect).toEqual({ left: 100, top: 80, width: 800, height: 500 });
+
+    // Unsnap/unmaximize with only { snapped: '' } (no explicit maximized key)
+    const unsnapped = windowSession.mergeWinGeom('editor', { snapped: '' }, 3000);
+    expect(unsnapped.snapped).toBe('');
+    expect(unsnapped.maximized).toBe(false);
+    expect(unsnapped.preferredRect).toEqual({ left: 100, top: 80, width: 800, height: 500 });
+
+    // Subsequent floating drag MUST update preferredRect
+    const dragged = windowSession.mergeWinGeom('editor', { left: 260, top: 140 }, 4000);
+    expect(dragged.maximized).toBe(false);
+    expect(dragged.preferredRect).toEqual({ left: 260, top: 140, width: 800, height: 500 });
+  });
+
+  it('avoids Web Lock self-contention on re-hydration and releases prior lock on tabId change', async () => {
+    const held = new Set();
+    const request = vi.fn((name, _opts, cb) => {
+      if (held.has(name)) return Promise.resolve(cb(null));
+      held.add(name);
+      return Promise.resolve(cb({ name }));
+    });
+    let currentLocked = '';
+    let releaseFn = null;
+    const onReleaser = (rel, id) => {
+      releaseFn = () => {
+        held.delete(`kiboto-tab:${id}`);
+        rel();
+      };
+      currentLocked = id;
+    };
+
+    const first = await claimTabLock('tab-self', { locksApi: { request }, onReleaser, lockedTabId: currentLocked });
+    expect(first).toBe('tab-self');
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Second claim for same already-locked tabId MUST return immediately without re-requesting Web Lock
+    const second = await claimTabLock('tab-self', { locksApi: { request }, onReleaser, lockedTabId: currentLocked });
+    expect(second).toBe('tab-self');
+    expect(request).toHaveBeenCalledTimes(1);
+
+    // Claiming a different tabId releases the old lock first
+    const switched = await claimTabLock('tab-next', {
+      locksApi: { request },
+      onReleaser,
+      lockedTabId: currentLocked,
+      onReleaseExisting: () => {
+        releaseFn?.();
+        currentLocked = '';
+      },
+    });
+    expect(switched).toBe('tab-next');
+    expect(held.has('kiboto-tab:tab-self')).toBe(false);
+    expect(held.has('kiboto-tab:tab-next')).toBe(true);
+  });
+
+  it('deduplicates concurrent restoreOpenWindowsState() runs via monotonic generation guard', async () => {
+    const launchNotes = vi.fn();
+    const origNotes = KNOWN_APPS.notes;
+    KNOWN_APPS.notes = { ...origNotes, launch: launchNotes };
+
+    windowSession.writeTabSession({
+      v: 3,
+      tabId: 'tab-gen',
+      whoId: '10',
+      who: 'alice',
+      openApps: ['notes'],
+      zOrder: ['notes'],
+      focusedId: 'notes',
+      windows: { notes: { id: 'notes', appId: 'notes', minimized: false } },
+    });
+
+    /** @type {((u: any) => void) | null} */
+    let resolveFirst = null;
+    setAuthProfileReady(
+      new Promise((r) => {
+        resolveFirst = r;
+      })
+    );
+
+    try {
+      const run1 = restoreOpenWindowsState();
+      const alice = { id: 10, username: 'alice', is_admin: true, scopes: ['*'] };
+      setAuthProfileReady(Promise.resolve(alice));
+      const run2 = restoreOpenWindowsState();
+      resolveFirst?.(alice);
+
+      const [r1, r2] = await Promise.all([run1, run2]);
+      expect(r1.status).toBe('superseded');
+      expect(r2.status).toBe('settled');
+      expect(launchNotes).toHaveBeenCalledTimes(1);
+    } finally {
+      KNOWN_APPS.notes = origNotes;
+    }
+  });
+
+  it('re-fetches profile on online recovery after 503 instead of reusing stale Promise.resolve(null)', async () => {
+    const launchNotes = vi.fn();
+    const origNotes = KNOWN_APPS.notes;
+    KNOWN_APPS.notes = { ...origNotes, launch: launchNotes };
+
+    windowSession.writeTabSession({
+      v: 3,
+      tabId: 'tab-online',
+      whoId: '15',
+      who: 'eve',
+      openApps: ['notes'],
+      zOrder: ['notes'],
+      focusedId: 'notes',
+      windows: { notes: { id: 'notes', appId: 'notes', minimized: false } },
+    });
+
+    const fetchSpy = vi.spyOn(window, 'fetch');
+    fetchSpy.mockResolvedValueOnce(new Response('service unavailable', { status: 503 }));
+    await fetchCurrentProfile();
+    expect(await getAuthProfileReady()).toBeNull();
+
+    try {
+      const deferred = await restoreOpenWindowsState();
+      expect(deferred.status).toBe('deferred');
+      expect(launchNotes).not.toHaveBeenCalled();
+
+      // Network recovers -> online event must trigger fresh fetchCurrentProfile()
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 15, username: 'eve', is_admin: true, scopes: ['*'] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      window.dispatchEvent(new Event('online'));
+      await new Promise((r) => setTimeout(r, 40));
+      const settled = await windowSession.ready;
+      expect(settled.status).toBe('settled');
+      expect(launchNotes).toHaveBeenCalledTimes(1);
+    } finally {
+      KNOWN_APPS.notes = origNotes;
+    }
+  });
+
+  it('stamps kiboto_desktop_owner via setCurrentUser (covering 2FA) and emits auth:unlocked AFTER updating authProfileReady', async () => {
+    setCurrentUser({ id: 77, username: 'mfauser', is_admin: true });
+    expect(localStorage.getItem(OWNER_KEY)).toBe('77');
+
+    // Lock desktop with stale session_locked profile in authProfileReady
+    lockDesktop({ tellServer: false });
+    setAuthProfileReady(Promise.resolve({ id: 77, username: 'mfauser', session_locked: true }));
+
+    let profileSeenAtUnlock = null;
+    const off = KibotoEventBus.on('auth:unlocked', async () => {
+      profileSeenAtUnlock = await getAuthProfileReady();
+    });
+
+    finishSignIn({ token: 'tok-mfa', user: { id: 77, username: 'mfauser', is_admin: true } });
+    await new Promise((r) => setTimeout(r, 10));
+    off();
+    expect(profileSeenAtUnlock).toMatchObject({ id: 77, username: 'mfauser' });
+    expect(profileSeenAtUnlock?.session_locked).toBeUndefined();
   });
 });
