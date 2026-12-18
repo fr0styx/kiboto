@@ -13,6 +13,7 @@
     "fresh",
     "hidden",
     "limit",
+    "no_wake",
     "offset",
     "order",
     "path",
@@ -735,6 +736,7 @@
    "params": [
     "hdr",
     "max_dim",
+    "no_wake",
     "path",
     "principal",
     "request",
@@ -3336,7 +3338,7 @@
    "async": "(token: str, request: starlette.requests.Request, info: bool = False)"
   },
   "browse": {
-   "async": "(request: starlette.requests.Request, path: str = '', dirs_only: str = '0', limit: int | None = None, offset: int = 0, sort: Optional[Literal['name', 'size', 'mtime', 'kind', 'type']] = None, order: Literal['asc', 'desc'] = 'asc', hidden: Optional[Literal['0', '1']] = None, fresh: str = '0', principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "async": "(request: starlette.requests.Request, path: str = '', dirs_only: str = '0', limit: int | None = None, offset: int = 0, sort: Optional[Literal['name', 'size', 'mtime', 'kind', 'type']] = None, order: Literal['asc', 'desc'] = 'asc', hidden: Optional[Literal['0', '1']] = None, fresh: str = '0', no_wake: bool = False, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "create_share_link": {
    "async": "(req: CreateShareLinkRequest, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
@@ -3399,7 +3401,7 @@
    "async": "(path: str, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_preview_image": {
-   "async": "(path: str, request: starlette.requests.Request, thumb: int | None = None, max_dim: int | None = None, v: str | None = None, wake: int | None = None, hdr: int | None = None, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "async": "(path: str, request: starlette.requests.Request, thumb: int | None = None, max_dim: int | None = None, v: str | None = None, wake: int | None = None, hdr: int | None = None, no_wake: bool = False, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_remove_favorite": {
    "function": "(path: str, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"

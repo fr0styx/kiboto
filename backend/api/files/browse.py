@@ -28,11 +28,13 @@ from backend.models.schemas import MkdirRequest
 from backend.services import remote_meta
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, _is_files_admin, check_user_path_access
 from backend.services.standby_paths import (
-    _disk_standby,
     asleep_by_words,
+    disk_standby,
     folder_asleep,
     raise_drive_asleep,
 )
+
+_disk_standby = disk_standby
 
 FLASH_CONFIG = "/boot/config"  # Unraid's flash drive keeps its settings here
 
