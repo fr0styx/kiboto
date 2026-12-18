@@ -84,3 +84,4 @@ body.theme-oled:not(.theme-light) :is(.drawer-card, .network-card, .mgmt-app-car
 /* A light look's first frame (index.html marks <html> before any style or body is there): the page
    colour of Lagoon light under everything until the look is applied */
 html.kb-light-first { color-scheme: light; background: #f2f5f5; }
+html.kb-oled-first { background: #000; }

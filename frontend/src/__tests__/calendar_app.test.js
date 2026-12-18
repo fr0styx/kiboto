@@ -277,7 +277,7 @@ beforeEach(() => {
   api.delete.mockResolvedValue({});
   dockMgr = {
     windows: {},
-    register: vi.fn((id) => (dockMgr.windows[id] = {})),
+    register: vi.fn((id, el) => (dockMgr.windows[id] = { el })),
     restore: vi.fn(),
     minimize: vi.fn(),
     unregister: vi.fn(),

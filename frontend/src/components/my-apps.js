@@ -118,7 +118,7 @@ function ensureWindow() {
   win.querySelector('[data-maw="min"]')?.addEventListener('click', () => hide(win, 'min'));
   win.querySelector('[data-maw="close"]')?.addEventListener('click', () => hide(win, 'close'));
   win.addEventListener('click', (e) => onAction(/** @type {Element} */ (e.target)));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), 'myapps');
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }
@@ -207,7 +207,7 @@ export async function openMyApps() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.myapps) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
+    if (!dm.windows?.myapps?.el) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
     dm.restore('myapps');
   }
   win.classList.remove('window-minimized');

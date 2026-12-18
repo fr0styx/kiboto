@@ -667,3 +667,11 @@ body.phone-shell .vmx-backdrop.is-sheet { padding-bottom: var(--phone-page-botto
 }
 
 body.phone-shell #vm-manager-window .vmx-top .vmx-title { display: none; }
+
+/* Wave 5: Ensure >=44px touch targets for VM detail controls, range chips, and create chips on phone */
+@media (max-width: 768px) {
+  .vmov-range-btn, .vmcr-chip, .vmset-select { min-height: 44px; }
+  .vmx-page-head .vmx-page-x { width: 44px; min-width: 44px; height: 44px; }
+}
+:is(body.phone-shell, body.mobile-mode) :is(.vmov-range-btn, .vmcr-chip, .vmset-select) { min-height: 44px; }
+:is(body.phone-shell, body.mobile-mode) .vmx-page-head .vmx-page-x { width: 44px; min-width: 44px; height: 44px; }

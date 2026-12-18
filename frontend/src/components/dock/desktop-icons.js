@@ -234,41 +234,24 @@ export function initDraggableDesktopIcons() {
 
   const sortByName = () => {
     if (isCompact()) return;
-    const icons = getAllIconElements();
-    let items = icons.map(({ id, el }) => {
-      const nameEl = el.querySelector('.icon-text');
-      const name = (nameEl ? nameEl.innerText || nameEl.textContent : '') || id;
-      return { id, el, name: String(name || '').trim() };
-    });
-    // Keep Mission Control anchored first, Containers second, Virtual Machines third, sort others alphabetically
-    items.sort((a, b) => {
-      if (a.id === 'management-desktop-icon') return -1;
-      if (b.id === 'management-desktop-icon') return 1;
-      if (a.id === 'containers-desktop-icon') return -1;
-      if (b.id === 'containers-desktop-icon') return 1;
-      if (a.id === 'vm-desktop-icon') return -1;
-      if (b.id === 'vm-desktop-icon') return 1;
-      return a.name.localeCompare(b.name);
-    });
-    // down the grid's columns, a new column when the next row would reach the dock
     const maxH = typeof window !== 'undefined' ? window.innerHeight - bottomClearance() : 700;
-    let col = 0;
-    let row = 0;
-    items.forEach((item) => {
-      if (row > 0 && rowTop(row) + ICON_H > maxH) {
-        col += 1;
-        row = 0;
-      }
-      const left = colLeft(col);
-      const top = rowTop(row);
-      item.el.style.left = `${left}px`;
-      item.el.style.top = `${top}px`;
-      savedPositions[item.id] = { left, top };
-      row += 1;
-    });
-    persist();
-    KibotoEventBus.emit('desktop-prefs:changed');
-    hideMenu();
+    import('./icon-key-move.js')
+      .then((m) =>
+        m.sortDesktopIconsByName({
+          icons: getAllIconElements(),
+          maxH,
+          colLeft,
+          rowTop,
+          ICON_H,
+          savedPositions,
+          persist,
+          onDone: () => {
+            KibotoEventBus.emit('desktop-prefs:changed');
+            hideMenu();
+          },
+        })
+      )
+      .catch(() => {});
   };
   window.sortDesktopIcons = sortByName;
   window.openAddDesktopShortcutModal = openAddDesktopShortcutModal;
@@ -308,13 +291,9 @@ export function initDraggableDesktopIcons() {
   document.body.addEventListener('contextmenu', (e) => {
     if (typeof (/** @type {HTMLElement} */ (e.target)?.closest) !== 'function') return;
     if (
-      /** @type {HTMLElement} */ (e.target).closest('.smart-modal-window') ||
-      /** @type {HTMLElement} */ (e.target).closest('.os-window') ||
-      /** @type {HTMLElement} */ (e.target).closest('#console-window') ||
-      /** @type {HTMLElement} */ (e.target).closest('.os-context-menu') ||
-      /** @type {HTMLElement} */ (e.target).closest('#os-dock-container') ||
-      /** @type {HTMLElement} */ (e.target).closest('.suite-navbar') ||
-      /** @type {HTMLElement} */ (e.target).closest('.slide-drawer')
+      /** @type {HTMLElement} */ (e.target).closest(
+        '.smart-modal-window, .os-window, #console-window, .os-context-menu, #os-dock-container, .suite-navbar, .slide-drawer'
+      )
     ) {
       return;
     }
@@ -325,13 +304,17 @@ export function initDraggableDesktopIcons() {
       // Ensure the background desktop context menu is closed
       window.hideDesktopContextMenu?.();
 
-      let iconAppId = null;
-      if (iconEl.id === 'management-desktop-icon') iconAppId = 'management';
-      else if (iconEl.id === 'containers-desktop-icon') iconAppId = 'containers';
-      else if (iconEl.id === 'vm-desktop-icon') iconAppId = 'vm';
-      else if (iconEl.id === 'fm-desktop-icon' || iconEl.id === 'rb-desktop-icon') iconAppId = 'fm';
-      else if (iconEl.id === 'dh-desktop-icon') iconAppId = 'drive-health';
-      else if (iconEl.dataset.app) iconAppId = iconEl.dataset.app; // Photos, Videos
+      const iconAppId =
+        {
+          'management-desktop-icon': 'management',
+          'containers-desktop-icon': 'containers',
+          'vm-desktop-icon': 'vm',
+          'fm-desktop-icon': 'fm',
+          'rb-desktop-icon': 'fm',
+          'dh-desktop-icon': 'drive-health',
+        }[iconEl.id] ||
+        iconEl.dataset.app ||
+        null;
 
       const openLabel = t('dock.open_app', 'Open');
       const nameEl = iconEl.querySelector('.icon-text');
@@ -775,49 +758,10 @@ export function initDraggableDesktopIcons() {
    * "Move" in the icon's menu (OS10-UI-16): the arrow keys move the icon one grid step, Enter puts it there,
    * Escape puts it back.
    */
-  const moveIconWithKeys = (el, id) => {
-    const from = standsAt(el);
-    el.classList.add('dragging');
-    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
-    el.focus();
-    const steps = {
-      ArrowLeft: [-PITCH_X, 0],
-      ArrowRight: [PITCH_X, 0],
-      ArrowUp: [0, -PITCH_Y],
-      ArrowDown: [0, PITCH_Y],
-    };
-    const done = () => {
-      el.classList.remove('dragging');
-      el.removeEventListener('keydown', onKey, true);
-      el.removeEventListener('blur', onBlur);
-    };
-    const onBlur = () => {
-      el.style.left = `${from.left}px`;
-      el.style.top = `${from.top}px`;
-      done();
-    };
-    const onKey = (e) => {
-      const step = steps[e.key];
-      if (step) {
-        const at = standsAt(el);
-        const max = maxSpot(el);
-        el.style.left = `${Math.max(ORIGIN_X, Math.min(max.left, at.left + step[0]))}px`;
-        el.style.top = `${Math.max(ORIGIN_Y, Math.min(max.top, at.top + step[1]))}px`;
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        done();
-        settleIcon(el, id);
-      } else if (e.key === 'Escape') {
-        onBlur();
-      } else {
-        if (e.key === 'Tab') onBlur(); // leaving the icon puts it back
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation(); // not the desktop's own keys, and Enter does not open the app
-    };
-    el.addEventListener('keydown', onKey, true);
-    el.addEventListener('blur', onBlur);
-  };
+  const moveIconWithKeys = (el, id) =>
+    import('./icon-key-move.js')
+      .then((m) => m.moveIconWithKeys(el, id, { standsAt, maxSpot, settleIcon, ORIGIN_X, ORIGIN_Y, PITCH_X, PITCH_Y }))
+      .catch(() => {});
 
   const LONG_PRESS_MS = 450;
 

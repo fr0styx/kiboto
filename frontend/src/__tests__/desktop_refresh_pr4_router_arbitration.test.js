@@ -29,6 +29,7 @@ import {
 import { KibotoEventBus } from '../event-bus.js';
 import { api } from '../api.js';
 import { DockManager } from '../components/dock.js';
+import { saveOpenWindowsState, setWindowRestorationComplete, windowSession } from '../components/dock/window-state.js';
 import * as cm from '../components/containers-manager.js';
 import * as appsStore from '../components/apps-store.js';
 
@@ -536,7 +537,9 @@ describe('PR 4: Server-Pref Quarantine (account-desktop-prefs.js)', () => {
   it('emits dock:geometry-changed after desktop-prefs:applied when any kiboto_dock_* key changes', () => {
     const order = [];
     const offApplied = KibotoEventBus.on('desktop-prefs:applied', (d) => order.push(['applied', d]));
-    const offGeom = KibotoEventBus.on('dock:geometry-changed', (d) => order.push(['geom', d]));
+    const offGeom = KibotoEventBus.on('dock:geometry-changed', (d) => {
+      if (d?.source === 'desktop-prefs') order.push(['geom', d]);
+    });
     try {
       followAccountDesktop(
         {
@@ -650,7 +653,8 @@ describe('PR 4: Server-Pref Quarantine (account-desktop-prefs.js)', () => {
     expect(store.getItem('kiboto_fm_last_path')).toBe('/mnt/user/live-local');
     await vi.advanceTimersByTimeAsync(10000);
     expect(await flushDesktopPrefs()).toBe(false);
-    expect(fetchMock).not.toHaveBeenCalled();
+    const prefPuts = fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/auth/me/preferences'));
+    expect(prefPuts).toEqual([]);
   });
 
   it('applies FM prefs normally when no FM windows are open and drops previous user FM prefs on account switch', () => {
@@ -710,5 +714,51 @@ describe('PR 4: auth:login arbitration & management minimize/close integration',
     };
     expect(openRoute('#/files?path=%2Fmedia')).toBe(false);
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe('PR 4 Seam A: route-hash.js <-> window-state.js mirroredHashes sync across window flushes', () => {
+  afterEach(() => {
+    windowSession.resetForTesting();
+    DockManager.windows = {};
+  });
+
+  it('preserves mirroredHashes.management in kiboto_tab_session_v3 when another window opens or drags', () => {
+    windowSession.resetForTesting();
+    setWindowRestorationComplete(true);
+    /** @type {any} */ (window).DockManager = DockManager;
+    DockManager.windows = {
+      management: {
+        el: document.createElement('div'),
+        title: 'Settings',
+        icon: '#i-management',
+        minimized: false,
+        closed: false,
+      },
+    };
+
+    // Initial flush establishes kiboto_tab_session_v3
+    saveOpenWindowsState();
+    expect(mirrorRouteHash('management', '#/settings/storage')).toBe(true);
+    expect(windowSession.readTabSession()?.mirroredHashes).toEqual({ management: '#/settings/storage' });
+
+    // Another window opens/drags and flushes window state -> mirroredHashes.management MUST survive!
+    DockManager.windows.notes = {
+      el: document.createElement('div'),
+      title: 'Notes',
+      icon: '#i-notes',
+      minimized: false,
+      closed: false,
+    };
+    saveOpenWindowsState();
+    windowSession.flush({ passive: true });
+    expect(windowSession.readTabSession()?.mirroredHashes).toEqual({ management: '#/settings/storage' });
+    expect(getMirroredHashes()).toEqual({ management: '#/settings/storage' });
+
+    // Clearing Settings hash removes it from BOTH sessionStorage and windowSession._hashes so later flushes stay clean
+    expect(clearWindowRouteHash('management', null)).toBe(true);
+    saveOpenWindowsState();
+    expect(windowSession.readTabSession()?.mirroredHashes).toEqual({});
+    expect(windowSession.getMirroredHashes()).toEqual({});
   });
 });

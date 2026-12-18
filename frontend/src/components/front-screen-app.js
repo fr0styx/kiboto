@@ -921,7 +921,7 @@ function ensureWindow() {
     if (/** @type {HTMLDetailsElement} */ (e.target).open) movePanes('screen', win);
   });
   wireDrag(win);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   const onStats = () => {
     if (!_win || _win.classList.contains('window-minimized')) return;

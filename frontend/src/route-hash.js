@@ -71,6 +71,7 @@ export function mirrorRouteHash(winId, hash, win = window) {
   const map = getMirroredHashes();
   map[winId] = hash;
   writeMirroredHashes(map);
+  /** @type {any} */ (win)?.DockManager?.windowSession?.setMirroredHash?.(winId, hash);
   const loc = win?.location;
   if (!loc || loc.hash === hash) return false;
   const prev = win.history?.state && typeof win.history.state === 'object' ? win.history.state : null;
@@ -124,6 +125,7 @@ export function clearWindowRouteHash(winId, remainingTopWinId = undefined, win =
   const prevHash = map[winId] || '';
   delete map[winId];
   writeMirroredHashes(map);
+  /** @type {any} */ (win)?.DockManager?.windowSession?.setMirroredHash?.(winId, '');
   const loc = win?.location;
   if (!loc || !hashMatchesWin(winId, loc.hash, prevHash, win.history?.state)) return false;
   const prev = win.history?.state && typeof win.history.state === 'object' ? win.history.state : null;

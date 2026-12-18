@@ -1,451 +1,645 @@
-// Where windows were: saved bounds and the open-windows list, restored after a reload.
-// Part of dock.js, split out by ARC-5.
+// TabSessionV3 synchronous core: Tier-1/Tier-2 storage, per-app LWW geometry,
+// pagehide/visibilitychange flush, and lazy hydration trigger.
 
 import { state } from '../../state.js';
-import { KNOWN_APPS } from './apps.js';
+import { appById, canonicalAppId } from '../../app-registry.js';
+import { KNOWN_APPS, prefetchKnownApp } from './apps.js';
 import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { getSnapGeometry } from './snap.js';
-import { bringToFront } from './window-drag.js';
+import { applyDeterministicZIndex, bringToFront, syncActiveWindowZIndex } from './window-drag.js';
 import { isCompact } from '../../device.js';
+import { clearAllWindowShells, finishWindowHydrating, removeWindowShell } from '../../boot-hints.js';
 import { KibotoEventBus } from '../../event-bus.js';
+import { prefetchWindow } from '../../lazy-windows.js';
+import { currentUser } from '../../route-access.js';
 import { forgetWindows, isMine, ownerName } from './whose-windows.js';
 
-const WIN_BOUNDS_KEY = 'kiboto_window_bounds_v2'; // gitleaks:allow (a storage key name)
-export const OPEN_WINDOWS_KEY = 'kiboto_open_windows_v1'; // gitleaks:allow (a storage key name)
+const BOUNDS_KEY = 'kiboto_window_bounds_v2'; // gitleaks:allow
+export const OPEN_WINDOWS_KEY = 'kiboto_open_windows_v1'; // gitleaks:allow
+export const TAB_SESSION_KEY = 'kiboto_tab_session_v3'; // gitleaks:allow
+export const WIN_SEED_KEY = 'kiboto_win_seed_v3'; // gitleaks:allow
+export const WIN_GEOM_KEY = 'kiboto_win_geom_v3'; // gitleaks:allow
+export const OWNER_KEY = 'kiboto_desktop_owner'; // gitleaks:allow
+
+const ALIAS = {
+  'file-manager': 'fm',
+  'containers-manager': 'containers',
+  'vm-manager': 'vm',
+  fsapp: 'console',
+  'jobs-app': 'jobs',
+  'app-deploy-modal': 'app-deploy',
+  'my-apps': 'myapps',
+  'notif-center-panel': 'notif',
+  'notif-center': 'notif',
+  'smart-modal': 'smart',
+};
+const PAIR = { fm: 'file-manager', smart: 'smart-modal', 'app-deploy': 'app-deploy-modal' };
+const pairOf = (c) => `${PAIR[c] || c}-window`;
+const TRANS = new Set(['vm', 'containers', 'kib', 'security-hub', 'drive-health']);
+
+const st = (s, ov) => {
+  if (ov) return ov;
+  try {
+    return s ? sessionStorage : localStorage;
+  } catch {
+    return null;
+  }
+};
+const jg = (store, k, fb = null) => {
+  try {
+    return JSON.parse(store?.getItem(k) || 'null') ?? fb;
+  } catch {
+    return fb;
+  }
+};
+const js = (store, k, v) => {
+  try {
+    return (store?.setItem(k, JSON.stringify(v)), true);
+  } catch {
+    return false;
+  }
+};
+const uid = (p) =>
+  `${p}-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6)}`;
+const isFm = (id) => id === 'fm' || /^fm-\d+$/.test(String(id));
+const canon = (raw) => {
+  if (!raw) return '';
+  const s = String(raw);
+  const m = /^file-manager-window-(\d+)$/.exec(s);
+  if (m) return `fm-${m[1]}`;
+  const b = s.endsWith('-window') ? s.slice(0, -7) : s;
+  return Object.hasOwn(ALIAS, b) ? ALIAS[b] : b === 'smart' ? 'smart' : canonicalAppId(b);
+};
+const appOf = (id) => (isFm(canon(id)) ? 'fm' : canon(id));
+
+const _instId = uid('inst');
+let _tabId = '';
+let _lockedTabId = '';
+let _hydrateGen = 0;
+/** @type {(() => void) | null} */
+let _relLock = null;
+const releaseLock = () => {
+  _relLock?.();
+  _relLock = null;
+  _lockedTabId = '';
+};
+/** @type {'BOOT_SHELLS' | 'HYDRATING' | 'SETTLED'} */
+let _phase = 'BOOT_SHELLS';
+let isWindowRestorationComplete = false;
+let _dirty = false;
+/** @type {Record<string, string>} */
+let _hashes = {};
+/** @type {Promise<any>} */
+let _ready = Promise.resolve({ status: 'idle' });
+
+const ownerId = (ls) => {
+  const u = currentUser();
+  return u?.id != null ? String(u.id) : st(0, ls)?.getItem(OWNER_KEY) || '';
+};
+const readV3 = (s, k, ov) => {
+  const v = jg(st(s, ov), k);
+  return v?.v === 3 && v.windows ? v : null;
+};
+const readTab = (ss) => readV3(1, TAB_SESSION_KEY, ss);
+const writeTab = (s, ss) => js(st(1, ss), TAB_SESSION_KEY, s);
+const readSeed = (ls) => readV3(0, WIN_SEED_KEY, ls);
+const writeSeed = ({ mirroredHashes: _, ...seed }, ls) => js(st(0, ls), WIN_SEED_KEY, seed);
+const readGeom = (ls) => jg(st(0, ls), WIN_GEOM_KEY, {});
+const tabId = (ss) => (_tabId ||= readTab(ss)?.tabId || uid('tab'));
+
+function mergeGeom(rawId, patch, ts = Date.now(), ls) {
+  const cid = canon(rawId);
+  const store = st(0, ls);
+  if (!cid || !patch || !store) return null;
+  const all = readGeom(store);
+  const prev = all[cid];
+  const at = Number.isFinite(+ts) ? +ts : Date.now();
+  if (prev && +(prev.updatedAt || 0) > at) return prev;
+  const snapped = patch.snapped !== undefined ? String(patch.snapped || '') : String(prev?.snapped || '');
+  const maximized =
+    patch.maximized !== undefined
+      ? !!patch.maximized
+      : patch.snapped !== undefined
+        ? snapped === 'maximize'
+        : !!prev?.maximized;
+  const src = patch.preferredRect || patch;
+  const inc = {};
+  for (const k of ['left', 'top', 'width', 'height']) {
+    if (src?.[k] != null && Number.isFinite(+src[k])) inc[k] = Math.round(+src[k]);
+  }
+  let preferredRect = prev?.preferredRect ? { ...prev.preferredRect } : null;
+  if (Object.keys(inc).length && (patch.preferredRect || (!snapped && !maximized) || !preferredRect)) {
+    preferredRect = { ...(preferredRect || {}), ...inc };
+  }
+  return ((all[cid] = { preferredRect, snapped, maximized, updatedAt: at }), js(store, WIN_GEOM_KEY, all), all[cid]);
+}
+
+function teardownShells() {
+  if (typeof document === 'undefined') return;
+  clearAllWindowShells(document);
+  document.querySelectorAll('.kb-window-shell').forEach((e) => e.remove());
+  finishWindowHydrating(document);
+}
+
+function clearSession({ includeSeed = false, scrub = false, ss = null, ls = null } = {}) {
+  _hashes = {};
+  _dirty = false;
+  try {
+    const s1 = st(1, ss);
+    const s0 = st(0, ls);
+    s1?.removeItem(TAB_SESSION_KEY);
+    s1?.removeItem('kiboto_mirrored_hashes_v1');
+    if (includeSeed) {
+      s0?.removeItem(WIN_SEED_KEY);
+      s0?.removeItem(OPEN_WINDOWS_KEY);
+    }
+    if (scrub) {
+      for (const [store, pfx] of [
+        [s1, ['kiboto:docs:draft:', 'kiboto:editor:draft:']],
+        [s0, ['kiboto_editor_recent_v1:']],
+      ]) {
+        if (store) for (const k of Object.keys(store)) if (pfx.some((p) => k.startsWith(p))) store.removeItem(k);
+      }
+    }
+  } catch {}
+}
 
 export function loadSavedWindowBounds() {
-  try {
-    return JSON.parse(localStorage.getItem(WIN_BOUNDS_KEY) || '{}');
-  } catch {
-    return {};
-  }
+  return jg(st(0), BOUNDS_KEY, {});
 }
 
 export function saveWindowBounds(id, bounds) {
   if (!id || isCompact()) return;
+  const cid = canon(id);
+  if (!cid) return;
+  const ts = Date.now();
   try {
+    mergeGeom(cid, bounds, ts);
     const all = loadSavedWindowBounds();
-    all[id] = { ...(all[id] || {}), ...bounds };
-    if (id === 'fm') all['file-manager-window'] = all[id];
-    if (id === 'file-manager-window') all['fm'] = all[id];
-    if (id === 'management') all['management-window'] = all[id];
-    if (id === 'management-window') all['management'] = all[id];
-    if (id === 'console') all['console-window'] = all[id];
-    if (id === 'console-window') all['console'] = all[id];
-    if (id === 'smart') all['smart-modal-window'] = all[id];
-    if (id === 'smart-modal-window') all['smart'] = all[id];
-    if (id === 'container-inspector') all['container-inspector-window'] = all[id];
-    if (id === 'container-inspector-window') all['container-inspector'] = all[id];
-    localStorage.setItem(WIN_BOUNDS_KEY, JSON.stringify(all));
+    const merged = { ...(all[cid] || all[id] || {}), ...bounds, updatedAt: ts };
+    all[cid] = all[pairOf(cid)] = merged;
+    if (id !== cid) all[id] = merged;
+    js(st(0), BOUNDS_KEY, all);
+    if (isWindowRestorationComplete) _dirty = true;
   } catch (e) {
-    console.warn('Failed to save window bounds', e);
+    console.warn('save bounds', e);
   }
 }
 
 export function clearMobileInlineBounds(el) {
-  if (!el || !el.style) return;
-  el.style.removeProperty('top');
-  el.style.removeProperty('left');
-  el.style.removeProperty('right');
-  el.style.removeProperty('bottom');
-  el.style.removeProperty('width');
-  el.style.removeProperty('height');
-  el.style.removeProperty('margin');
-  if (el.style.transform && el.style.transform !== 'translateX(-50%)') {
-    el.style.removeProperty('transform');
-  }
+  if (!el?.style) return;
+  for (const p of ['top', 'left', 'right', 'bottom', 'width', 'height', 'margin']) el.style.removeProperty(p);
+  if (el.style.transform && el.style.transform !== 'translateX(-50%)') el.style.removeProperty('transform');
 }
 
-let _wasNarrowScreen = typeof window !== 'undefined' && isCompact();
+let _wasNarrow = typeof window !== 'undefined' && isCompact();
+const eachOpenWin = (fn) =>
+  document.querySelectorAll('.os-window').forEach((n) => {
+    const w = /** @type {HTMLElement} */ (n);
+    if (!w.dataset.snapped && !w.classList.contains('maximized') && getComputedStyle(w).display !== 'none') fn(w);
+  });
 
-// Phone layout clears window positions. When the screen widens past it (a narrow browser
-// window made wider, a tablet turned), put open windows back where they were saved, or at
-// least below the navigation bar.
 export function restoreWindowsAfterWiden() {
   const narrow = isCompact();
-  const widened = _wasNarrowScreen && !narrow;
-  _wasNarrowScreen = narrow;
-  if (!widened) {
-    if (!narrow) clampWindowsIntoView();
-    return;
-  }
-  const bar = document.querySelector('.suite-navbar, #suite-navbar');
+  const widened = _wasNarrow && !narrow;
+  _wasNarrow = narrow;
+  if (!widened) return void (!narrow && clampWindowsIntoView());
+  const bar = document.querySelector('.suite-navbar,#suite-navbar');
   const barBottom = bar ? Math.round(bar.getBoundingClientRect().bottom) : 48;
-  document.querySelectorAll('.os-window').forEach((win) => {
-    if (win.dataset.snapped || win.classList.contains('maximized') || getComputedStyle(win).display === 'none') return;
-    if (!win.style.top) applySavedBounds(win, win.dataset.windowId || win.id);
-    const r = win.getBoundingClientRect();
-    if (r.width === 0 || (r.top >= barBottom && r.left >= 0)) return;
-    win.style.left = `${Math.max(24, Math.round((window.innerWidth - r.width) / 2))}px`;
-    win.style.top = `${barBottom + 8}px`;
+  eachOpenWin((w) => {
+    if (!w.style.top) applySavedBounds(w, w.dataset.windowId || w.id);
+    const r = w.getBoundingClientRect();
+    if (r.width && (r.top < barBottom || r.left < 0)) {
+      w.style.left = `${Math.max(24, Math.round((window.innerWidth - r.width) / 2))}px`;
+      w.style.top = `${barBottom + 8}px`;
+    }
   });
 }
 
-/** A browser made narrower or shorter left windows past its edge, out of reach: each comes back in
- *  far enough to grab its title bar (OS9-UI-23j). */
 export function clampWindowsIntoView(grab = 80) {
-  document.querySelectorAll('.os-window').forEach((node) => {
-    const win = /** @type {HTMLElement} */ (node);
-    if (win.dataset.snapped || win.classList.contains('maximized') || getComputedStyle(win).display === 'none') return;
-    const r = win.getBoundingClientRect();
-    if (r.width === 0) return;
-    if (r.left > window.innerWidth - grab) win.style.left = `${Math.max(0, Math.round(window.innerWidth - r.width))}px`;
-    if (r.top > window.innerHeight - grab) win.style.top = `${Math.max(0, Math.round(window.innerHeight - grab))}px`;
+  eachOpenWin((w) => {
+    const r = w.getBoundingClientRect();
+    if (!r.width) return;
+    if (r.left > window.innerWidth - grab) w.style.left = `${Math.max(0, Math.round(window.innerWidth - r.width))}px`;
+    if (r.top > window.innerHeight - grab) w.style.top = `${Math.max(0, Math.round(window.innerHeight - grab))}px`;
   });
 }
+
+const setBox = (s, l, t, w, h) => ((s.left = l), (s.top = t), (s.width = w), (s.height = h));
 
 export function applySavedBounds(dragEl, winId) {
   if (!dragEl || dragEl.id === 'global-toast-container') return;
-  if (isCompact()) {
-    clearMobileInlineBounds(dragEl);
-    return;
-  }
-  const id = winId || dragEl.id || dragEl.dataset.windowId;
-  if (!id) return;
-  const all = loadSavedWindowBounds();
-  const saved =
-    all[id] ||
-    (id === 'file-manager-window' ? all['fm'] : id === 'fm' ? all['file-manager-window'] : null) ||
-    (id === 'management-window' ? all['management'] : id === 'management' ? all['management-window'] : null) ||
-    (id === 'console-window' ? all['console'] : id === 'console' ? all['console-window'] : null) ||
-    (id === 'smart-modal-window' ? all['smart'] : id === 'smart' ? all['smart-modal-window'] : null) ||
-    (id === 'container-inspector-window'
-      ? all['container-inspector']
-      : id === 'container-inspector'
-        ? all['container-inspector-window']
-        : null) ||
-    (id === 'app-deploy-modal-window'
-      ? all['app-deploy']
-      : id === 'app-deploy'
-        ? all['app-deploy-modal-window']
-        : null);
-  if (!saved || saved.left == null || saved.top == null) return;
+  if (isCompact()) return void clearMobileInlineBounds(dragEl);
+  const raw = winId || dragEl.dataset?.windowId || dragEl.id;
+  const cid = canon(raw);
+  if (!cid) return;
+  const g = readGeom()[cid];
+  const leg = loadSavedWindowBounds();
+  const legRec = leg[cid] || leg[raw] || leg[pairOf(cid)];
+  const pref = g?.preferredRect || legRec?.preferredRect || null;
+  const sv = g ? { ...(g.preferredRect || {}), snapped: g.snapped || '', maximized: !!g.maximized } : legRec;
+  if (!sv || (sv.left == null && !sv.snapped && !sv.maximized)) return;
 
-  const targetW = saved.width || dragEl.offsetWidth || 500;
-  const targetH = saved.height || dragEl.offsetHeight || 400;
-  const maxL = Math.max(24, window.innerWidth - targetW - 10);
-  const maxT = Math.max(48, window.innerHeight - targetH - 70);
-  const clampedLeft = Math.max(24, Math.min(maxL, saved.left));
-  const clampedTop = Math.max(48, Math.min(maxT, saved.top));
+  const [vw, vh] = [window.innerWidth || 1440, window.innerHeight || 900];
+  const s = dragEl.style;
+  s.position = 'fixed';
+  s.left = `${Math.max(24, Math.min(Math.max(24, vw - (sv.width || dragEl.offsetWidth || 500) - 10), Math.round(sv.left ?? 24)))}px`;
+  s.top = `${Math.max(48, Math.min(Math.max(48, vh - (sv.height || dragEl.offsetHeight || 400) - 70), Math.round(sv.top ?? 48)))}px`;
+  s.transform = 'none';
 
-  dragEl.style.position = 'fixed';
-  dragEl.style.left = `${clampedLeft}px`;
-  dragEl.style.top = `${clampedTop}px`;
-  dragEl.style.transform = 'none';
-
-  if (
-    id === 'console' ||
-    id === 'console-window' ||
-    dragEl.id === 'console-window' ||
-    id === 'copy-toast' ||
-    dragEl.id === 'copy-toast'
-  ) {
-    dragEl.style.removeProperty('width');
-    dragEl.style.removeProperty('height');
-    if (saved && (saved.width || saved.height)) {
-      delete saved.width;
-      delete saved.height;
-      try {
-        localStorage.setItem(WIN_BOUNDS_KEY, JSON.stringify(all));
-      } catch (_) {}
-    }
+  // Only legacy fixed-aspect LCD (#console-window) & copy-toast strip size; Front Panel (#fsapp-window) keeps saved size.
+  if (dragEl.id === 'console-window' || cid === 'copy-toast' || dragEl.id === 'copy-toast') {
+    s.removeProperty('width');
+    s.removeProperty('height');
   } else {
-    if (saved.width) {
-      dragEl.style.width = `${Math.min(window.innerWidth - 20, Math.max(320, saved.width))}px`;
-    }
-    if (saved.height) {
-      dragEl.style.height = `${Math.min(window.innerHeight - 80, Math.max(200, saved.height))}px`;
-    }
+    if (sv.width) s.width = `${Math.min(vw - 20, Math.max(320, Math.round(sv.width)))}px`;
+    if (sv.height) s.height = `${Math.min(vh - 80, Math.max(200, Math.round(sv.height)))}px`;
   }
-  if (saved.snapped) {
-    dragEl.dataset.snapped = saved.snapped;
-    if (saved.snapped === 'maximize') {
-      dragEl.style.left = '8px';
-      dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(100vw - 16px)';
-      dragEl.style.height = 'calc(100vh - 48px - 76px)';
-    } else if (saved.snapped === 'left') {
-      dragEl.style.left = '8px';
-      dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(50vw - 12px)';
-      dragEl.style.height = 'calc(100vh - 48px - 76px)';
-    } else if (saved.snapped === 'right') {
-      dragEl.style.left = 'calc(50vw + 4px)';
-      dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(50vw - 12px)';
-      dragEl.style.height = 'calc(100vh - 48px - 76px)';
-    } else {
-      const geom = getSnapGeometry(saved.snapped);
-      if (geom) {
-        dragEl.style.left = `${geom.left}px`;
-        dragEl.style.top = `${geom.top}px`;
-        dragEl.style.width = `${geom.width}px`;
-        dragEl.style.height = `${geom.height}px`;
+
+  if (pref && typeof pref === 'object') {
+    dragEl.dataset.preferredRect = JSON.stringify(pref);
+    if (pref.width) dragEl._preSnapWidth = `${Math.round(pref.width)}px`;
+    if (pref.height) dragEl._preSnapHeight = `${Math.round(pref.height)}px`;
+  }
+
+  const snap = sv.maximized ? 'maximize' : sv.snapped;
+  if (!snap) return;
+  dragEl.dataset.snapped = snap;
+  const gm = getSnapGeometry(snap);
+  if (gm) setBox(s, `${gm.left}px`, `${gm.top}px`, `${gm.width}px`, `${gm.height}px`);
+}
+
+const RESTORE_INNER_SEL =
+  '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window';
+const innerWinElOf = (el) => (el?.matches?.(RESTORE_INNER_SEL) ? el : el?.querySelector?.(RESTORE_INNER_SEL) || el);
+
+const pending = new Map();
+const holdRestore = (id, entry, minimize = !!entry.minimized, meta = null) => {
+  const c = canon(id);
+  clearTimeout(pending.get(c)?.timer);
+  const targetZ = meta?.targetZ ?? entry?.targetZ ?? null;
+  const isFocused = Boolean(meta?.isFocused ?? entry?.isFocused);
+  const focusedId = meta?.focusedId ? canon(meta.focusedId) : entry?.focusedId ? canon(entry.focusedId) : '';
+  pending.set(c, {
+    entry,
+    minimize,
+    targetZ,
+    isFocused,
+    focusedId,
+    timer: setTimeout(() => pending.delete(c), 20000),
+  });
+};
+const dropPending = () => (pending.forEach((h) => clearTimeout(h.timer)), pending.clear());
+
+export function restoredWindowOpened(id) {
+  const c = canon(id);
+  if (typeof document !== 'undefined') {
+    removeWindowShell(c, document);
+    if (id !== c) removeWindowShell(id, document);
+  }
+  const held = pending.get(c) || pending.get(id);
+  if (!held) return;
+  clearTimeout(held.timer);
+  pending.delete(c);
+  pending.delete(id);
+
+  const k = DockManager.windows[id] ? id : c;
+  const w = DockManager.windows[k];
+  if (w?.el && c !== 'notif') {
+    const winEl = innerWinElOf(w.el);
+    if (winEl && held.targetZ != null && Number.isFinite(held.targetZ)) {
+      applyDeterministicZIndex(winEl, held.targetZ);
+    }
+    if (held.isFocused && winEl) {
+      document.querySelectorAll('.active-window').forEach((n) => {
+        if (n !== winEl && !n.classList.contains('dock-item')) n.classList.remove('active-window');
+      });
+      winEl.classList.add('active-window');
+      DockManager.setActiveId?.(k);
+    } else if (held.focusedId && winEl) {
+      winEl.classList.remove('active-window');
+      const focWin = DockManager.windows[held.focusedId];
+      if (focWin?.el && !focWin.minimized) {
+        const focEl = innerWinElOf(focWin.el);
+        if (focEl) focEl.classList.add('active-window');
+        DockManager.setActiveId?.(held.focusedId);
       }
     }
   }
-}
 
-let isWindowRestorationComplete = true;
-
-// A window reopened after a reload whose code still loads (a lazy chunk, the language) is not in the
-// dock yet: a save meanwhile (another window opening, the page hiding) keeps its entry, so a second
-// reload or a chunk that fails to load does not lose it. It leaves this list when it opens, or after
-// PENDING_MS.
-const PENDING_MS = 20000;
-/** @type {Map<string, {entry: any, minimize: boolean, timer: any}>} */
-const pendingRestore = new Map();
-
-function holdRestore(id, entry, minimize = Boolean(entry.minimized)) {
-  clearTimeout(pendingRestore.get(id)?.timer);
-  const timer = setTimeout(() => pendingRestore.delete(id), PENDING_MS);
-  pendingRestore.set(id, { entry, minimize, timer });
-}
-
-function dropPendingRestores() {
-  pendingRestore.forEach((held) => clearTimeout(held.timer));
-  pendingRestore.clear();
-}
-
-/** DockManager tells this when a window opens: a reopened one is no longer waited for, and one saved
- *  minimised goes back to the dock once its opener has finished showing it. */
-export function restoredWindowOpened(id) {
-  const held = pendingRestore.get(id);
-  if (!held) return;
-  clearTimeout(held.timer);
-  pendingRestore.delete(id);
   if (!held.minimize) return;
   setTimeout(() => {
-    const win = DockManager.windows[id];
-    if (win && !win.closed && !win.minimized) DockManager.minimize(id);
+    const mk = DockManager.windows[id] ? id : c;
+    const mw = DockManager.windows[mk];
+    if (mw && !mw.closed && !mw.minimized) DockManager.minimize(mk);
   }, 60);
 }
 
-// Windows that show one thing come back with it: the field of the saved entry that carries it
-const DATA_BOUND = { 'container-inspector': 'containerData', 'vm-console': 'vmData', 'vm-rdp': 'vmData' };
+const bindDockSession = () => {
+  if (DockManager && !DockManager.windowSession) DockManager.windowSession = windowSession;
+};
 
 export function setWindowRestorationComplete(val = true) {
+  bindDockSession();
   isWindowRestorationComplete = !!val;
+  _phase = isWindowRestorationComplete ? 'SETTLED' : 'BOOT_SHELLS';
+}
+
+function extraOf(cid, el) {
+  if (cid === 'management') {
+    const hub = document.getElementById('management-hub-view');
+    const det = document.getElementById('management-detail-container');
+    const card =
+      det?.style.display !== 'none' && (!hub || hub.style.display === 'none')
+        ? [...document.querySelectorAll('.mgmt-detail-card')].find((c) => {
+            const d = /** @type {HTMLElement} */ (c).style.display;
+            return d && d !== 'none';
+          })
+        : null;
+    return {
+      activePane: card
+        ? /** @type {HTMLElement | null} */ (card.querySelector('.mgmt-inner-tab.active'))?.dataset.tabTarget || card.id
+        : 'hub',
+    };
+  }
+  if (isFm(cid)) {
+    const p = el?.dataset?.fmPath || el?.querySelector?.('.fm-path-input')?.value;
+    return p ? { activePath: p } : {};
+  }
+  if (cid === 'vm-console' || cid === 'vm-rdp') {
+    const vmId = el?._vmId || el?.dataset?.vmId;
+    return vmId ? { vmData: { vmId, vmName: el._vmName || el.dataset?.vmName || '' } } : {};
+  }
+  if (cid === 'container-inspector') {
+    const tid = document.getElementById('ci-header-id')?.textContent?.trim();
+    return tid && tid !== '--'
+      ? { containerData: { cid: tid, cname: document.getElementById('ci-header-title')?.textContent?.trim() || '' } }
+      : {};
+  }
+  return {};
+}
+
+const isDirect = (mode, cls) =>
+  (typeof window !== 'undefined' && window.location.search.includes(mode)) || document.body?.classList?.contains(cls);
+
+function flush({ passive = false } = {}) {
+  bindDockSession();
+  if (
+    !isWindowRestorationComplete ||
+    state.isVmConsoleDirect ||
+    isDirect('mode=vm-console', 'vm-console-direct') ||
+    isCompact()
+  )
+    return;
+  try {
+    const now = Date.now();
+    const geom = readGeom();
+    const v3W = {};
+    const openApps = [];
+    const zList = [];
+
+    const put = (cid, win, extra, pend = null) => {
+      const g = geom[cid];
+      const el = win?.el;
+      const snapped = String(el?.dataset?.snapped || pend?.snapped || g?.snapped || '');
+      const maximized = Boolean(
+        el?.classList?.contains('maximized') || snapped === 'maximize' || pend?.maximized || g?.maximized
+      );
+      const aId = appOf(cid);
+      v3W[cid] = {
+        id: cid,
+        appId: aId,
+        title: String(win?.title || pend?.title || ''),
+        icon: String(win?.icon || pend?.icon || ''),
+        chrome:
+          cid === 'management'
+            ? 'mgmt'
+            : cid === 'console' && el?.id === 'console-window'
+              ? 'console'
+              : TRANS.has(aId)
+                ? 'transparent'
+                : 'std',
+        preferredRect: g?.preferredRect ? { ...g.preferredRect } : pend?.preferredRect || null,
+        snapped,
+        maximized,
+        minimized: Boolean(win ? win.minimized : pend?.minimized),
+        customTitle: Boolean(win?.customTitle || pend?.customTitle),
+        hasUnsavedDraft: Boolean(win?.hasUnsavedDraft || pend?.hasUnsavedDraft),
+        state: pend
+          ? pend.state || pend
+          : Object.keys(extra).length
+            ? extra
+            : win?.lazyStub && win?.state
+              ? win.state
+              : undefined,
+        updatedAt: +(g?.updatedAt || pend?.updatedAt || now),
+      };
+      openApps.push(cid);
+      if (cid !== 'notif')
+        zList.push([cid, parseInt(el?.style?.zIndex || el?.parentElement?.style?.zIndex || '0', 10) || 0]);
+    };
+
+    for (const [rawId, win] of Object.entries(DockManager?.windows || {})) {
+      if (win && !win.closed && !win.transient) {
+        const cid = canon(rawId);
+        if (cid) put(cid, win, extraOf(cid, win.el));
+      }
+    }
+    pending.forEach((h, cid) => !v3W[cid] && put(cid, null, {}, h.entry));
+    const np = document.getElementById('notif-center-panel');
+    if (np?.style.display && np.style.display !== 'none')
+      put('notif', { title: '', icon: '#i-bell', minimized: false }, {});
+
+    zList.sort((a, b) => a[1] - b[1]);
+    const focusedId = DockManager.activeId ? canon(DockManager.activeId) : null;
+    const zOrder = zList.map((x) => x[0]);
+    if (focusedId && focusedId !== 'notif' && zOrder.includes(focusedId)) {
+      zOrder.splice(zOrder.indexOf(focusedId), 1);
+      zOrder.push(focusedId);
+    }
+
+    const session = {
+      v: 3,
+      tabId: tabId(),
+      whoId: ownerId(),
+      who: ownerName(),
+      viewport: { w: window.innerWidth || 1440, h: window.innerHeight || 900 },
+      openApps,
+      zOrder,
+      focusedId,
+      mirroredHashes: { ...(readTab()?.mirroredHashes || jg(st(1), 'kiboto_mirrored_hashes_v1') || {}), ..._hashes },
+      windows: v3W,
+      updatedAt: now,
+    };
+    writeTab(session);
+    if (!passive || _dirty) {
+      writeSeed(session);
+      const legW = {};
+      for (const [k, v] of Object.entries(v3W)) legW[k] = { minimized: v.minimized, open: true, ...(v.state || {}) };
+      js(st(0), OPEN_WINDOWS_KEY, { activeId: focusedId, who: ownerName(), windows: legW });
+      _dirty = false;
+    }
+  } catch (e) {
+    console.warn('save windows', e);
+  }
 }
 
 export function saveOpenWindowsState() {
   if (!isWindowRestorationComplete) return;
-  if (
-    state.isVmConsoleDirect ||
-    (typeof window !== 'undefined' && window.location.search.includes('mode=vm-console')) ||
-    (typeof document !== 'undefined' && document.body && document.body.classList.contains('vm-console-direct'))
-  )
-    return;
-  if (isCompact()) return;
-  try {
-    const stateObj = {
-      activeId: DockManager.activeId,
-      who: ownerName(), // SET-12: the list is one person's, not the browser's
-      windows: {},
-    };
+  _dirty = true;
+  flush({ passive: false });
+}
 
-    if (DockManager && DockManager.windows) {
-      Object.keys(DockManager.windows).forEach((id) => {
-        const win = DockManager.windows[id];
-        if (win && !win.closed && !win.transient) {
-          stateObj.windows[id] = {
-            minimized: !!win.minimized,
-            open: true,
-          };
-          if (id === 'management') {
-            const hubView = document.getElementById('management-hub-view');
-            const detailContainer = document.getElementById('management-detail-container');
-            const isDetailVisible =
-              detailContainer &&
-              detailContainer.style.display !== 'none' &&
-              (!hubView || hubView.style.display === 'none');
-            if (isDetailVisible) {
-              const visibleCard = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
-                (c) => c.style.display === 'block' || (c.style.display !== 'none' && c.style.display !== '')
-              );
-              if (visibleCard) {
-                const activeTab = visibleCard.querySelector('.mgmt-inner-tab.active');
-                stateObj.windows[id].activePane =
-                  activeTab && activeTab.dataset.tabTarget ? activeTab.dataset.tabTarget : visibleCard.id;
-              } else {
-                stateObj.windows[id].activePane = 'hub';
-              }
-            } else {
-              stateObj.windows[id].activePane = 'hub';
-            }
-          } else if (isFmWindowId(id)) {
-            // every File Explorer window keeps its own folder
-            const path = win.el?.dataset?.fmPath || win.el?.querySelector?.('.fm-path-input')?.value;
-            if (path) stateObj.windows[id].activePath = path;
-          } else if (id === 'vm-console' || id === 'vm-rdp') {
-            // the virtual machine whose screen it shows (vm/console.js, vm/remote-desktop.js)
-            const vmId = win.el?._vmId || win.el?.dataset?.vmId;
-            if (vmId) stateObj.windows[id].vmData = { vmId, vmName: win.el._vmName || win.el.dataset?.vmName || '' };
-          } else if (id === 'container-inspector') {
-            const titleId = document.getElementById('ci-header-id');
-            const titleName = document.getElementById('ci-header-title');
-            if (titleId && titleId.textContent && titleId.textContent !== '--') {
-              stateObj.windows[id].containerData = {
-                cid: titleId.textContent.trim(),
-                cname: titleName ? titleName.textContent.trim() : '',
-              };
-            }
-          }
-        }
-      });
+export const windowSession = {
+  get ready() {
+    return _ready;
+  },
+  get phase() {
+    return _phase;
+  },
+  get tabId() {
+    return tabId();
+  },
+  get instanceId() {
+    return _instId;
+  },
+  canonicalWindowId: canon,
+  readTabSession: readTab,
+  writeTabSession: writeTab,
+  readWinSeed: readSeed,
+  readWinGeom: readGeom,
+  mergeWinGeom: mergeGeom,
+  flush,
+  clear: clearSession,
+  teardownShells,
+  removeShell: (id) => (typeof document !== 'undefined' ? removeWindowShell(id, document) : undefined),
+  isSettled: () => isWindowRestorationComplete && _phase === 'SETTLED',
+  isDirty: () => _dirty,
+  markDirty: () => {
+    if (isWindowRestorationComplete) _dirty = true;
+  },
+  setMirroredHash: (id, h) => {
+    const c = canon(id);
+    if (!c) return;
+    if (h) _hashes[c] = String(h);
+    else {
+      delete _hashes[c];
+      const cur = readTab();
+      if (cur?.mirroredHashes && c in cur.mirroredHashes) {
+        delete cur.mirroredHashes[c];
+        writeTab(cur);
+      }
     }
-    pendingRestore.forEach((held, id) => {
-      if (!stateObj.windows[id]) stateObj.windows[id] = held.entry; // still loading
-    });
-
-    const notifPanel = document.getElementById('notif-center-panel');
-    if (notifPanel && notifPanel.style.display !== 'none' && notifPanel.style.display !== '') {
-      stateObj.windows['notif'] = {
-        open: true,
-        minimized: false,
-      };
-    }
-
-    localStorage.setItem(OPEN_WINDOWS_KEY, JSON.stringify(stateObj));
-  } catch (e) {
-    console.warn('Failed to save open windows state', e);
-  }
-}
-
-/** "fm" (the first File Explorer window) or "fm-2", "fm-3", … */
-function isFmWindowId(id) {
-  return id === 'fm' || /^fm-\d+$/.test(String(id));
-}
-
-/** Brings one File Explorer window back with its own folder, number and place; every window
- *  comes back, not only the first. */
-function restoreFmWindow(id, entry) {
-  const opts = { dockId: id, minimized: Boolean(entry.minimized), restoring: true };
-  if (typeof window.openNewFileManagerWindow === 'function') {
-    window.openNewFileManagerWindow(entry.activePath || null, opts);
-  } else if (id === 'fm' && KNOWN_APPS['fm']?.launch) {
-    KNOWN_APPS['fm'].launch(entry.activePath);
-  }
-}
+  },
+  getMirroredHashes: () => ({
+    ...(readTab()?.mirroredHashes || jg(st(1), 'kiboto_mirrored_hashes_v1') || {}),
+    ..._hashes,
+  }),
+  resetForTesting: () => {
+    _hydrateGen += 1;
+    dropPending();
+    releaseLock();
+    _tabId = '';
+    _phase = 'BOOT_SHELLS';
+    isWindowRestorationComplete = _dirty = false;
+    _hashes = {};
+    _ready = Promise.resolve({ status: 'idle' });
+  },
+};
 
 export function restoreOpenWindowsState() {
+  bindDockSession();
+  const gen = ++_hydrateGen;
   if (
     state.isLcdDirect ||
-    (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||
-    (typeof document !== 'undefined' && document.body && document.body.classList.contains('lcd-direct')) ||
+    isDirect('mode=lcd', 'lcd-direct') ||
     state.isVmConsoleDirect ||
-    (typeof window !== 'undefined' && window.location.search.includes('mode=vm-console')) ||
-    (typeof document !== 'undefined' && document.body && document.body.classList.contains('vm-console-direct')) ||
+    isDirect('mode=vm-console', 'vm-console-direct') ||
     isCompact()
   ) {
-    isWindowRestorationComplete = true;
-    return;
+    teardownShells();
+    setWindowRestorationComplete(true);
+    return (_ready = Promise.resolve({ status: 'skipped' }));
   }
-  try {
-    const raw = localStorage.getItem(OPEN_WINDOWS_KEY);
-    if (!raw) return;
-    const stateObj = JSON.parse(raw);
-    if (!stateObj || !stateObj.windows) return;
-    if (!isMine(stateObj)) {
-      localStorage.removeItem(OPEN_WINDOWS_KEY); // another person's windows
-      return;
-    }
-
-    const windowIds = Object.keys(stateObj.windows);
-    if (windowIds.length === 0) return;
-
-    windowIds.forEach((id) => {
-      const entry = stateObj.windows[id];
-      if (!entry || !entry.open) return;
-
-      if (id === 'notif') {
-        const notifPanel = document.getElementById('notif-center-panel');
-        if (notifPanel && (notifPanel.style.display === 'none' || notifPanel.style.display === '')) {
-          if (window.toggleNotificationCenter) {
-            window.toggleNotificationCenter();
-          }
-        }
-      } else if (id === 'management') {
-        holdRestore(id, entry); // a window saved minimised is minimised once it opens
-        if (KNOWN_APPS['management']?.launch) {
-          KNOWN_APPS['management'].launch(entry.activePane === 'hub' ? null : entry.activePane);
-        } else if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow(entry.activePane === 'hub' ? null : entry.activePane);
-        }
-      } else if (isFmWindowId(id)) {
-        holdRestore(id, entry, false); // File Explorer minimises its own window
-        restoreFmWindow(id, entry);
-      } else if (id === 'console') {
-        holdRestore(id, entry);
-        if (KNOWN_APPS['console']?.launch) {
-          KNOWN_APPS['console'].launch();
-        } else {
-          openConsoleWindow();
-        }
-      } else if (id === 'smart' || id === 'diagnostics') {
-        // the diagnostics pop-up of a reading (it was saved as 'smart'): it needs its reading, so it
-        // does not come back, and it never opens Drive Health in its place
-      } else if (DATA_BOUND[id]) {
-        // the container or machine it showed; launch loads the window's module first
-        if (!entry[DATA_BOUND[id]]) return;
-        holdRestore(id, entry);
-        KNOWN_APPS[id]?.launch?.(entry[DATA_BOUND[id]]);
-      } else if (KNOWN_APPS[id] && typeof KNOWN_APPS[id].launch === 'function') {
-        holdRestore(id, entry);
-        KNOWN_APPS[id].launch(entry.activePane);
-      }
-    });
-
-    if (stateObj.activeId) {
-      setTimeout(() => {
-        const activeWin = DockManager.windows[stateObj.activeId];
-        if (activeWin && activeWin.el && !activeWin.minimized) {
-          const el = activeWin.el;
-          const winEl =
-            el.classList.contains('smart-modal-window') ||
-            el.classList.contains('chassis-front-panel') ||
-            el.classList.contains('os-window') ||
-            el.classList.contains('file-manager-window') ||
-            el.classList.contains('mgmt-app-window') ||
-            el.classList.contains('container-inspector-window')
-              ? el
-              : el.querySelector(
-                  '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window'
-                ) || el;
-          bringToFront(winEl);
-          DockManager.activeId = stateObj.activeId;
-          DockManager.render();
-        }
-      }, 120);
-    }
-  } catch (e) {
-    console.warn('Failed to restore open windows', e);
-  } finally {
-    isWindowRestorationComplete = true;
-    setTimeout(() => {
-      saveOpenWindowsState();
-    }, 200);
-  }
+  _phase = 'HYDRATING';
+  isWindowRestorationComplete = false;
+  return (_ready = import('../../window-session.js')
+    .then((m) =>
+      gen !== _hydrateGen
+        ? { status: 'superseded', restoredIds: [], prunedIds: [] }
+        : m.hydrateWindowSession({
+            dock: DockManager,
+            apps: KNOWN_APPS,
+            ws: windowSession,
+            gen,
+            fns: [
+              openConsoleWindow,
+              bringToFront,
+              prefetchKnownApp,
+              prefetchWindow,
+              isMine,
+              ownerName,
+              loadSavedWindowBounds,
+              holdRestore,
+              dropPending,
+              setWindowRestorationComplete,
+              restoreOpenWindowsState,
+              (k, v) =>
+                k === 'h'
+                  ? (_hashes = v && typeof v === 'object' ? { ...v } : {})
+                  : k === 't'
+                    ? (_tabId = v)
+                    : k === 'l'
+                      ? _lockedTabId
+                      : k === 'g'
+                        ? v === _hydrateGen
+                        : v
+                          ? ((_relLock = v.rel), (_lockedTabId = v.id))
+                          : releaseLock(),
+              (id) => appById(appOf(id))?.route || '',
+              ownerId,
+              applyDeterministicZIndex,
+              syncActiveWindowZIndex,
+            ],
+          })
+    )
+    .catch((err) => {
+      if (gen !== _hydrateGen) return { status: 'superseded', restoredIds: [], prunedIds: [] };
+      console.warn('restore windows', err);
+      teardownShells();
+      setWindowRestorationComplete(true);
+      return { status: 'error', error: err };
+    }));
 }
 
-/** The list as it was last stored, or null. */
-function storedWindows() {
-  try {
-    return JSON.parse(localStorage.getItem(OPEN_WINDOWS_KEY) || 'null');
-  } catch {
-    return null;
-  }
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    flush({ passive: true });
+    releaseLock();
+  });
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush({ passive: true });
+  });
 }
 
-// SET-12: signing out closes every window; a session that ran out leaves them open behind the
-// sign-in page, so the next person's sign-in closes what is not theirs
-KibotoEventBus.on?.('auth:logout', () => {
-  dropPendingRestores();
+const wipeAll = () => {
+  _hydrateGen += 1;
+  dropPending();
+  teardownShells();
+  clearSession({ includeSeed: true, scrub: true });
   forgetWindows(DockManager, OPEN_WINDOWS_KEY);
-});
+};
+
+KibotoEventBus.on?.('auth:logout', wipeAll);
+KibotoEventBus.on?.('auth:required', teardownShells);
+KibotoEventBus.on?.('auth:session-locked', teardownShells);
+KibotoEventBus.on?.('auth:locked', teardownShells);
 KibotoEventBus.on?.('session:user', (user) => {
-  if (!user || isMine(storedWindows())) return;
-  dropPendingRestores();
-  forgetWindows(DockManager, OPEN_WINDOWS_KEY);
+  if (!user) return;
+  const tab = readTab();
+  const uidStr = user.id != null ? String(user.id) : '';
+  if ((tab?.whoId && uidStr && String(tab.whoId) !== uidStr) || !isMine(jg(st(0), OPEN_WINDOWS_KEY))) wipeAll();
 });

@@ -44,6 +44,7 @@ import { installOf } from './app-installs.js';
 import { emptyStateHtml } from './empty-state.js';
 import { mirrorRouteHash } from '../route-hash.js';
 import '../styles/apps-store-lazy.css'; // the tabs, Discover and the app page (tokens only)
+import { attachFilterChipBar } from '../ui/mobile-primitives.js';
 
 export const TABS = ['discover', 'installed', 'updates', 'settings'];
 /** Each place's address: the router opens it (router.js), so a link or Back lands on the same place. */
@@ -288,6 +289,15 @@ export function actionOf(app, installedOf = installedIndex(_data.containers)) {
 export function renderCategories(win) {
   const nav = win && win.querySelector('#aps-cats');
   const chips = win && win.querySelector('#aps-chips');
+  if (chips && !chips.dataset.mpChips) {
+    chips.dataset.mpChips = '1';
+    attachFilterChipBar(/** @type {HTMLElement} */ (chips));
+  }
+  const phoneBar = win && win.querySelector('#aps-phonebar');
+  if (phoneBar && !phoneBar.dataset.mpChips) {
+    phoneBar.dataset.mpChips = '1';
+    attachFilterChipBar(/** @type {HTMLElement} */ (phoneBar));
+  }
   if (!nav && !chips) return;
   const counts = categoryCounts(_data.apps);
   counts[PICKS] = (_data.apps || []).filter(isPick).length; // "Kiboto picks" (mkt-p), once its source is on

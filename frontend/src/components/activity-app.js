@@ -128,7 +128,7 @@ function ensureWindow() {
   });
   // arrow keys, Home and End between the views, each tab naming its panel (OS10-UI-17e)
   wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.actapp-tabs')));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }
@@ -211,7 +211,7 @@ export function openActivityApp(opts = {}) {
   }
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, title());
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, ICON, title());
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeWindow; // the dock's own Close
     d.restore(DOCK_ID);
   }

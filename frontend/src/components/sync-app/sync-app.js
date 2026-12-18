@@ -11,13 +11,13 @@ import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
-import { watchSideScroll } from '../../side-scroll.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { uiField } from '../../ui/primitives.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { updateSyncTopbar } from '../sync-topbar.js';
 import '../../styles/sync-lazy.css';
+import { attachFilterChipBar, attachMobileCardTables } from '../../ui/mobile-primitives.js';
 
 await loadTexts('sync');
 
@@ -127,6 +127,8 @@ let _deviceSheetSeq = 0;
 let _testRemoteSeq = 0;
 /** @type {(() => void) | null} */
 let _stopSideScroll = null;
+/** @type {(() => void) | null} */
+let _stopCardTables = null;
 
 /**
  * @typedef {{
@@ -978,9 +980,25 @@ function renderRail(mode) {
 function renderOverviewTab() {
   const conflicts = Array.isArray(_overview?.conflicts) ? _overview.conflicts : [];
   const shownConflicts = conflicts.slice(0, 2);
+  const webdavUrl = fullWebdavUrl();
 
   return html`<div class="sy-canvas">
     <div class="sy-main">
+      <details class="sy-phone-webdav">
+        <summary class="sy-phone-webdav-sum">
+          <span>${t('sy.webdav_title', 'Phones & native file apps (WebDAV)')}</span>
+          <span class="sy-muted">${t('sy.copy_url', 'Copy URL')}</span>
+        </summary>
+        <div class="sy-phone-webdav-body">
+          <span class="sy-muted">${t('sy.rail_webdav_hint', 'Mount folders from Finder, Explorer, or mobile Files:')}</span>
+          <div class="sy-rail-copy">
+            <code class="sy-code" title="${webdavUrl}">${webdavUrl}</code>
+            <button type="button" class="sy-btn" data-sy-copy="${webdavUrl}">
+              ${t('sy.copy_url', 'Copy URL')}
+            </button>
+          </div>
+        </div>
+      </details>
       ${
         conflicts.length
           ? html`<section class="sy-needs-group">
@@ -1393,7 +1411,8 @@ function renderTabs() {
   })}`;
 
   if (!_stopSideScroll) {
-    _stopSideScroll = watchSideScroll(bar);
+    const chipBar = attachFilterChipBar(bar);
+    _stopSideScroll = () => chipBar.destroy();
   }
 }
 
@@ -2853,6 +2872,8 @@ export function closeSyncApp() {
   detachSheetEsc();
   _stopSideScroll?.();
   _stopSideScroll = null;
+  _stopCardTables?.();
+  _stopCardTables = null;
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -3240,7 +3261,14 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
+  const tablist = /** @type {HTMLElement | null} */ (win.querySelector('#sy-tablist'));
+  if (tablist) {
+    const chipBar = attachFilterChipBar(tablist);
+    _stopSideScroll = () => chipBar.destroy();
+  }
+  const bodyEl = /** @type {HTMLElement | null} */ (win.querySelector('#sy-body'));
+  if (bodyEl) _stopCardTables = attachMobileCardTables(bodyEl, 'table.kb-datatable');
   wireEvents(win);
   return win;
 }

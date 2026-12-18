@@ -150,6 +150,7 @@ describe('the sidebar entry of the open page', () => {
 describe('whose windows come back', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     KibotoEventBus.emit('session:user', null);
     DockManager.windows = {};
   });
@@ -190,7 +191,7 @@ describe('whose windows come back', () => {
     });
   });
 
-  it('the next person to sign in does not get the last person’s windows', () => {
+  it('the next person to sign in does not get the last person’s windows', async () => {
     const closed = vi.fn();
     DockManager.windows = { a: { onClose: closed } };
     localStorage.setItem(
@@ -207,7 +208,7 @@ describe('whose windows come back', () => {
       '{"who":"ana","windows":{"management":{"open":true,"activePane":"mgmt-pane-users"}}}'
     );
     window.openManagementWindow = vi.fn();
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     expect(window.openManagementWindow).not.toHaveBeenCalled();
     expect(localStorage.getItem(OPEN_WINDOWS_KEY)).toBeNull();
     localStorage.setItem(OPEN_WINDOWS_KEY, 'not json');

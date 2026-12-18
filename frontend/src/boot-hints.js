@@ -8,11 +8,26 @@
 // code that decides it, as before. Lazy modules report through the event bus (boot:*), so they need
 // not import this first-load module.
 import { KibotoEventBus } from './event-bus.js';
-import { isPhone } from './device.js';
+import { isCompact, isPhone } from './device.js';
+import { readDockPrefsFromStorage, resolveEffectiveRect } from './window-geometry.js';
 
 const STORE = 'kiboto_boot_hints'; // gitleaks:allow (a storage key name)
 const OWNER = 'kiboto_desktop_owner'; // gitleaks:allow (a storage key name)
+export const TAB_SESSION_KEY = 'kiboto_tab_session_v3'; // gitleaks:allow (a storage key name)
+export const WIN_SEED_KEY = 'kiboto_win_seed_v3'; // gitleaks:allow (a storage key name)
 const ID = /^[\w-]+$/;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _hydrateTimer = null;
+let _dockHintsDone = false;
+
+/** @returns {Storage | null} */
+function sessionStore() {
+  try {
+    return globalThis.sessionStorage || null;
+  } catch {
+    return null;
+  }
+}
 
 /** @returns {Storage | null} */
 function store() {
@@ -160,7 +175,14 @@ export function drawKept(doc = document) {
   const hw = $('hw-drawer-btn');
   const kib = $('kib-buddy');
   if (flags.includes('hw') && hw) hw.hidden = false;
-  if (flags.includes('ups')) $('topbar-ups-pill')?.classList.remove('hidden');
+  for (const [k, pid] of [
+    ['ups', 'topbar-ups-pill'],
+    ['unraid-array', 'unraid-array-pill'],
+    ['unraid-parity', 'unraid-parity-pill'],
+    ['unraid-mover', 'unraid-mover-pill'],
+  ]) {
+    if (flags.includes(k)) $(pid)?.classList.remove('hidden');
+  }
   if (flags.includes('sec')) {
     const secPill = $('topbar-security-pill');
     if (secPill) {
@@ -184,11 +206,194 @@ export function drawKept(doc = document) {
   }
   const select = /** @type {HTMLSelectElement | null} */ ($('suite-lang-select'));
   if (select && [...select.options].some((o) => o.value === lang)) select.value = lang;
-  if (!words || words.lang !== lang) return;
-  for (const el of doc.querySelectorAll(WORDED)) {
-    const word = words.t?.[el.getAttribute('data-i18n') || ''];
-    if (typeof word === 'string' && word && el.childElementCount === 0) el.textContent = word;
+  if (words && words.lang === lang) {
+    for (const el of doc.querySelectorAll(WORDED)) {
+      const word = words.t?.[el.getAttribute('data-i18n') || ''];
+      if (typeof word === 'string' && word && el.childElementCount === 0) el.textContent = word;
+    }
   }
+  drawWindowShells(doc);
+}
+
+function _get(s, k) {
+  try {
+    return s?.getItem(k) || '';
+  } catch {
+    return '';
+  }
+}
+
+function _readValidatedSession(doc) {
+  const root = doc?.documentElement;
+  if (
+    !root?.classList.contains('has-auth-session') ||
+    root.classList.contains('auth-required') ||
+    root.classList.contains('is-desktop-locked') ||
+    isPhone() ||
+    isCompact()
+  )
+    return null;
+  const b = doc.body?.classList;
+  const qs = typeof window !== 'undefined' ? window.location?.search || '' : '';
+  if (
+    b?.contains('lcd-direct') ||
+    b?.contains('vm-console-direct') ||
+    /(?:^|[?&])(?:mode=(?:lcd|vm-console)|lcd_token=)(?:&|$)/.test(qs)
+  )
+    return null;
+  const ls = store();
+  const ownerId = _get(ls, OWNER);
+  if (!ownerId) return null;
+  const ss = sessionStore();
+  const t1 = _get(ss, TAB_SESSION_KEY);
+  const raw = t1 || _get(ls, WIN_SEED_KEY);
+  if (!raw) return null;
+  let ses;
+  try {
+    ses = JSON.parse(raw);
+  } catch {
+    if (t1) {
+      try {
+        ss?.removeItem(TAB_SESSION_KEY);
+      } catch {}
+    }
+    return null;
+  }
+  if (!ses || typeof ses !== 'object' || ses.v !== 3) return null;
+  if (!ses.whoId || ses.whoId !== ownerId) {
+    try {
+      ss?.removeItem(TAB_SESSION_KEY);
+    } catch {}
+    return null;
+  }
+  return ses;
+}
+
+function _safeIcon(ic) {
+  if (typeof ic !== 'string' || !ic) return '';
+  if (/^(?:#i-|\/zi-sprite\.svg#)[\w-]+$/.test(ic)) return ic;
+  return ID.test(ic) ? `/zi-sprite.svg#${ic}` : '';
+}
+
+/** Paints inert Frame-0 window shells from TabSessionV3 (Tier 1 sessionStorage, fallback Tier 2 seed). */
+export function drawWindowShells(doc = document) {
+  clearAllWindowShells(doc);
+  _dockHintsDone = false;
+  const ses = _readValidatedSession(doc);
+  const wins = ses?.windows && typeof ses.windows === 'object' ? ses.windows : null;
+  const zOrder = Array.isArray(ses?.zOrder) ? ses.zOrder : [];
+  if (!wins || !zOrder.length || !doc.body) return 0;
+  const dockPrefs = readDockPrefsFromStorage(store());
+  const vp = {
+    w: (typeof window !== 'undefined' && window.innerWidth) || 1440,
+    h: (typeof window !== 'undefined' && window.innerHeight) || 900,
+  };
+  const mk = (/** @type {string} */ tag, /** @type {string} */ cls) => {
+    const n = doc.createElement(tag);
+    n.className = cls;
+    return n;
+  };
+  let mounted = 0;
+  zOrder.forEach((id, idx) => {
+    if (typeof id !== 'string' || id === 'notif' || !ID.test(id)) return;
+    const rec = wins[id];
+    if (!rec || typeof rec !== 'object' || rec.minimized) return;
+    const snapped = Boolean(rec.maximized || (typeof rec.snapped === 'string' && rec.snapped));
+    if (!snapped && !(Number(rec.preferredRect?.width) > 0 && Number(rec.preferredRect?.height) > 0)) return;
+    const r = resolveEffectiveRect(rec, vp, dockPrefs);
+    const chrome = rec.chrome === 'mgmt' || rec.chrome === 'transparent' ? rec.chrome : 'std';
+    const el = mk('div', `os-window kb-window-shell kb-shell-${chrome}${id === ses.focusedId ? ' active-window' : ''}`);
+    el.dataset.kbShell = '1';
+    el.dataset.windowId = id;
+    el.setAttribute('aria-hidden', 'true');
+    el.inert = true;
+    el.setAttribute('inert', '');
+    el.style.left = `${r.left}px`;
+    el.style.top = `${r.top}px`;
+    el.style.width = `${r.width}px`;
+    el.style.height = `${r.height}px`;
+    el.style.zIndex = String(1000 + idx);
+    const hdr = mk('div', 'os-window-header');
+    const tw = mk('div', 'os-window-title');
+    const href = _safeIcon(rec.icon);
+    if (href) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = doc.createElementNS(ns, 'svg');
+      svg.setAttribute('class', 'ic');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = doc.createElementNS(ns, 'use');
+      use.setAttribute('href', href);
+      svg.appendChild(use);
+      tw.appendChild(svg);
+    }
+    const lbl = doc.createElement('span');
+    lbl.textContent = String(rec.title || '');
+    tw.appendChild(lbl);
+    const ctrls = mk('div', 'os-window-controls');
+    for (const c of ['min-btn', 'max-btn', 'close-btn']) ctrls.appendChild(mk('span', `win-btn ${c}`));
+    hdr.append(tw, ctrls);
+    el.append(hdr, mk('div', 'kb-shell-body'));
+    doc.body.appendChild(el);
+    mounted++;
+  });
+  if (mounted) {
+    doc.documentElement.classList.add('kb-win-hydrating');
+    if (_hydrateTimer) clearTimeout(_hydrateTimer);
+    _hydrateTimer = setTimeout(() => {
+      clearAllWindowShells(doc);
+      finishWindowHydrating(doc);
+    }, 3000);
+  }
+  return mounted;
+}
+
+/** Removes a single pre-hydration window shell once its real window mounts. */
+export function removeWindowShell(id, doc = document) {
+  if (typeof id === 'string' && ID.test(id)) doc.querySelector(`[data-kb-shell="1"][data-window-id="${id}"]`)?.remove();
+}
+
+/** Removes all pre-hydration window shells from the document. */
+export function clearAllWindowShells(doc = document) {
+  doc.querySelectorAll('[data-kb-shell="1"]').forEach((el) => el.remove());
+}
+
+/** Ends the Frame-0 window hydration gate and cancels the 3 s failsafe timer. */
+export function finishWindowHydrating(doc = document) {
+  const wasActive =
+    !_dockHintsDone || Boolean(_hydrateTimer) || Boolean(doc?.documentElement?.classList?.contains('kb-win-hydrating'));
+  if (_hydrateTimer) {
+    clearTimeout(_hydrateTimer);
+    _hydrateTimer = null;
+  }
+  _dockHintsDone = true;
+  doc?.documentElement?.classList?.remove('kb-win-hydrating');
+  if (wasActive) KibotoEventBus.emit('boot:shells-done');
+}
+
+/** Pre-hydration dock running/minimized hints from TabSessionV3 for Frame-0 DockManager.render(). */
+export function readBootDockHints(doc = document) {
+  if (_dockHintsDone) return null;
+  const ses = _readValidatedSession(doc);
+  const wins = ses?.windows && typeof ses.windows === 'object' ? ses.windows : null;
+  if (!wins) return null;
+  const order = Array.isArray(ses.zOrder) ? ses.zOrder : [];
+  /** @type {Record<string, { icon: string, title: string, minimized: boolean, closed: boolean }>} */
+  const windows = {};
+  for (const id of [...order, ...Object.keys(wins)]) {
+    if (typeof id !== 'string' || id === 'notif' || !ID.test(id) || windows[id]) continue;
+    const rec = wins[id];
+    if (rec && typeof rec === 'object') {
+      windows[id] = {
+        icon: _safeIcon(rec.icon),
+        title: String(rec.title || ''),
+        minimized: Boolean(rec.minimized),
+        closed: false,
+      };
+    }
+  }
+  return Object.keys(windows).length
+    ? { windows, focusedId: typeof ses.focusedId === 'string' ? ses.focusedId : null }
+    : null;
 }
 
 KibotoEventBus.on('boot:shown', (/** @type {{name: string, shown: boolean}} */ e) => noteShown(e.name, e.shown));
@@ -196,6 +401,14 @@ KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => no
 KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
 KibotoEventBus.on('boot:ai', (/** @type {string} */ label) => write({ ai: label || undefined }));
+for (const ev of ['auth:logout', 'auth:required', 'auth:session-locked', 'auth:locked']) {
+  KibotoEventBus.on(ev, () => {
+    if (typeof document !== 'undefined') {
+      clearAllWindowShells(document);
+      finishWindowHydrating(document);
+    }
+  });
+}
 if (typeof window !== 'undefined') {
   window.addEventListener('kiboto:lang-changed', (e) => noteWords(/** @type {CustomEvent} */ (e).detail?.lang));
 }

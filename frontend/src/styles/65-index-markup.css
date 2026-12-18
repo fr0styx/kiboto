@@ -104,10 +104,17 @@
    widgets.js once the first numbers are drawn) nothing moves on its own: bars and dials take their
    first value at once, colours do not fade in, opening animations are at their end (instant refresh).
    The two ids inside :is() weigh as much as two ids, more than any element's own transition. */
-html.kb-booting :is(#kb-boot#kb-boot, *),
-html.kb-booting :is(#kb-boot#kb-boot, *)::before,
-html.kb-booting :is(#kb-boot#kb-boot, *)::after {
+:is(html.kb-booting, html.kb-win-hydrating) :is(#kb-boot#kb-boot, *),
+:is(html.kb-booting, html.kb-win-hydrating) :is(#kb-boot#kb-boot, *)::before,
+:is(html.kb-booting, html.kb-win-hydrating) :is(#kb-boot#kb-boot, *)::after {
   transition: none;
   animation-duration: 0s;
   animation-delay: 0s;
 }
+
+/* Pre-hydration window shells (boot-hints.js): match real window chrome at Frame 0 before chunks load */
+.kb-window-shell { pointer-events: none; resize: none; min-width: 0; min-height: 0; margin: 0; }
+.kb-window-shell .os-window-title > svg { width: 16px; height: 16px; flex: none; }
+.kb-shell-mgmt > .os-window-header { min-height: 52px; height: 52px; padding: 12px 18px; }
+.kb-shell-transparent > .os-window-header { background: transparent; border-bottom-color: var(--kb-line-8); }
+.kb-shell-body { flex: 1 1 auto; min-height: 0; }

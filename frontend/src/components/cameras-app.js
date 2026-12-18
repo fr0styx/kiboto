@@ -281,7 +281,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.addEventListener('click', onClick);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }
@@ -321,7 +321,7 @@ export async function openCamerasApp() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');
