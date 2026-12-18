@@ -1520,163 +1520,33 @@ body.theme-light .mon-status.is-crit {
   }
 }
 
-/* Phone & narrow viewports (390 x 844, mobile-mode, phone-shell): 44px touch targets, zero overflow */
+/* Phone & narrow viewports (44px targets & mobile card tables in mobile-primitives.css) */
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top { padding: 12px 14px 0; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top-row { flex-wrap: wrap; gap: var(--kb-space-2); }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top-actions { min-width: 0; max-width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-seg { flex-wrap: wrap; max-width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-meta-line { white-space: normal; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-content { padding: 12px 14px 18px; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window :is(.mon-experts > summary, .mon-cores-details > summary, .mon-proc-summary) { display: flex; align-items: center; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-search-wrap { max-width: none; width: 100%; min-height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window :is(.mon-ov-grid, .mon-charts-grid, .mon-strip-top) { grid-template-columns: minmax(0, 1fr); }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-verdict { flex-wrap: wrap; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window :is(.mon-verdict-cta, .mon-verdict-cta .btn-pill-toggle) { width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-psi-row { grid-template-columns: minmax(76px, 6.5em) minmax(0, 1fr) auto; gap: var(--kb-space-2); }
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-proc-cmd { max-width: 200px; }
+
 @media (max-width: 768px) {
-  .mon-top {
-    padding: 12px 14px 0;
-  }
-
-  .mon-top-row {
-    flex-wrap: wrap;
-    gap: var(--kb-space-2);
-  }
-
-  .mon-top-actions {
-    flex-wrap: wrap;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .mon-seg {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-
-  .mon-meta-line {
-    white-space: normal;
-  }
-
-  .mon-content {
-    padding: 12px 14px 18px;
-  }
-
-  .mon-tab {
-    min-height: 44px;
-    padding: 8px 12px 10px;
-  }
-
-  .mon-seg-btn,
-  .mon-chip-btn,
-  .mon-link,
-  .monitor-window .btn-pill-toggle {
-    min-height: 44px;
-  }
-
-  .mon-search-wrap {
-    max-width: none;
-    width: 100%;
-    min-height: 44px;
-  }
-
-  .mon-experts > summary,
-  .mon-cores-details > summary,
-  .mon-proc-summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-  }
-
-  .mon-ov-grid,
-  .mon-charts-grid,
-  .mon-strip-top {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mon-verdict {
-    flex-wrap: wrap;
-  }
-
-  .mon-verdict-cta {
-    width: 100%;
-  }
-
-  .mon-verdict-cta .btn-pill-toggle {
-    width: 100%;
-  }
-
-  .mon-psi-row {
-    grid-template-columns: minmax(76px, 6.5em) minmax(0, 1fr) auto;
-    gap: var(--kb-space-2);
-  }
-
-  .mon-proc-cmd {
-    max-width: 200px;
-  }
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top {
-  padding: 12px 14px 0;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top-row {
-  flex-wrap: wrap;
-  gap: var(--kb-space-2);
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-top-actions {
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-seg {
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-meta-line {
-  white-space: normal;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-content {
-  padding: 12px 14px 18px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-tab,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-seg-btn,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-chip-btn,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-link,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .btn-pill-toggle {
-  min-height: 44px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-experts > summary,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-cores-details > summary,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-proc-summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-search-wrap {
-  max-width: none;
-  width: 100%;
-  min-height: 44px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-ov-grid,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-charts-grid,
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-strip-top {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-verdict {
-  flex-wrap: wrap;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-verdict-cta {
-  width: 100%;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-verdict-cta .btn-pill-toggle {
-  width: 100%;
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-psi-row {
-  grid-template-columns: minmax(76px, 6.5em) minmax(0, 1fr) auto;
-  gap: var(--kb-space-2);
-}
-
-:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-proc-cmd {
-  max-width: 200px;
+  .mon-top { padding: 12px 14px 0; }
+  .mon-top-row { flex-wrap: wrap; gap: var(--kb-space-2); }
+  .mon-seg { flex-wrap: wrap; max-width: 100%; }
+  .mon-meta-line { white-space: normal; }
+  .mon-content { padding: 12px 14px 18px; }
+  .mon-tab { padding: 8px 12px 10px; }
+  .mon-search-wrap { max-width: none; width: 100%; min-height: 44px; }
+  .mon-experts > summary, .mon-cores-details > summary, .mon-proc-summary { display: flex; align-items: center; }
+  .mon-ov-grid, .mon-charts-grid, .mon-strip-top { grid-template-columns: minmax(0, 1fr); }
+  .mon-verdict { flex-wrap: wrap; }
+  .mon-verdict-cta, .mon-verdict-cta .btn-pill-toggle { width: 100%; }
+  .mon-psi-row { grid-template-columns: minmax(76px, 6.5em) minmax(0, 1fr) auto; gap: var(--kb-space-2); }
+  .mon-proc-cmd { max-width: 200px; }
 }
