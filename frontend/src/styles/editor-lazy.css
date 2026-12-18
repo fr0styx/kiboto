@@ -15,7 +15,7 @@
   container-name: edwin;
 }
 
-.editor-window[data-snapped] {
+.editor-window[data-snapped]:not([data-snapped='']) {
   max-width: none;
   max-height: none;
 }

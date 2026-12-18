@@ -1553,6 +1553,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
 .preset-btn-card:focus-visible,
 .snap-slot:focus-visible,
 .win-btn:focus-visible,
+.kb-window-shell .win-btn.kb-shell-focus,
 .profile-btn:focus-visible,
 .desktop-theme-preset:focus-visible,
 .mgmt-inner-tab:focus-visible,

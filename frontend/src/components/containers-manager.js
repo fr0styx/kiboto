@@ -153,6 +153,7 @@ let _cwSortDir = 'asc';
 let _cwCatalogApps = [];
 let _cwCatalogLoading = null;
 let _cwPendingPage = ''; // an app's page asked for before the catalog was read
+let _cwListDrawn = false; // the list has been drawn once from the server (and the person's folders)
 
 /** Whether the account may see every app (the App Center window); true while the account isn't known.
  *  Seeing the system (system:view, which a family member has) is not seeing the apps: the server
@@ -726,13 +727,21 @@ export function openContainersManager(opts = {}) {
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
   }
+  // "For the family" sits under the list: it shows once the list is drawn, not at the top of an
+  // empty list to jump down when the apps come (a refresh with Apps open moved it)
+  const family = /** @type {HTMLElement | null} */ (containersWindow.querySelector('#apps-family'));
+  if (family && !_cwListDrawn) family.hidden = true;
   startCwAutoRefresh();
-  loadContainersData();
+  const listed = loadContainersData();
   if (!_cwCatalogApps.length) setTimeout(prefetchCwCatalog, 2000); // logos, wiring; not needed for the first paint
   // folders, pins and the person's order; notes come with the same server (hidden without them)
-  loadLayout().then((ok) => {
+  const laidOut = loadLayout().then((ok) => {
     setNotesSupported(ok);
     if (ok) renderContainersWindowTable();
+  });
+  Promise.allSettled([listed, laidOut]).then(() => {
+    _cwListDrawn = true;
+    if (family) family.hidden = false;
   });
   if (canManageApps()) refreshAsks(); // requests for apps wait for whoever installs them
   if (opts.view === 'family') openFamily(containersWindow, opts.part); // from People's link rows (SET-19)
@@ -944,6 +953,7 @@ export function renderAppsSummary(failed = '') {
   renderInstalledHead(listed ? list : null);
   // a live region: the same words written again each tick were read out again each tick
   if (said.textContent !== shown) said.textContent = shown;
+  if (said.title !== shown) said.title = shown; // whole, where the line shortens it
   const btn = document.getElementById('cw-needs-look-btn');
   if (btn) btn.hidden = !count || _cwFilter === 'look';
 }

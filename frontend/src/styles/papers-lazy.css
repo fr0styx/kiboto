@@ -28,7 +28,7 @@ body.theme-light [data-ppr-tint='violet'] { --ppr-ink: var(--kb-text-ai); }
   container-name: pprwin;
 }
 
-.papers-window[data-snapped] {
+.papers-window[data-snapped]:not([data-snapped='']) {
   max-width: none;
   max-height: none;
 }

@@ -532,6 +532,9 @@ export async function hydrateWindowSession(rawCtx) {
   const syncZAndFocus = () => {
     if (ctx.isCurrentGen && !ctx.isCurrentGen()) return;
     if (!focusedCid || !restoredIds.includes(focusedCid)) return;
+    // a window opened since (by the address, or by the person) keeps the front
+    const nowActive = ctx.DockManager.activeId ? ws.canonicalWindowId(ctx.DockManager.activeId) : '';
+    if (nowActive && !targetZMap.has(nowActive)) return;
     const focusId = focusedCid;
     const innerSel =
       '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window';

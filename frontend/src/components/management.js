@@ -1491,10 +1491,13 @@ export function initManagement() {
 
     bringToFront(win);
     win.classList.remove('window-focus-pulse');
-    requestAnimationFrame(() => {
-      win.classList.add('window-focus-pulse');
-      setTimeout(() => win.classList.remove('window-focus-pulse'), 220);
-    });
+    // the pulse says "here it is" when it opens, not when a refresh brings it back where it was
+    if (DockManager.windowSession?.phase !== 'HYDRATING') {
+      requestAnimationFrame(() => {
+        win.classList.add('window-focus-pulse');
+        setTimeout(() => win.classList.remove('window-focus-pulse'), 220);
+      });
+    }
 
     if (_unbindMgmtTrap) {
       _unbindMgmtTrap();

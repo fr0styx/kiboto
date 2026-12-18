@@ -1513,6 +1513,8 @@ export class FileManagerWindow {
         el.blur();
       } catch (_) {}
     });
+    // a window brought back by a refresh leaves focus to the one that had it (window-focus.js)
+    if (isRestoring) return;
     this.ensureFocus();
     setTimeout(() => this.ensureFocus(), 40);
   }

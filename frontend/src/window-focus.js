@@ -240,6 +240,20 @@ function topWindowId(dock) {
   return best;
 }
 
+/**
+ * While a refresh brings the windows back, focus goes to the window that had it, not to each one
+ * as it comes (File Explorer, back first under Settings, took focus and its glow for a moment).
+ */
+function otherThanRestoredFocus(dock, id) {
+  const ws = dock?.windowSession;
+  if (ws?.phase !== 'HYDRATING') return false;
+  const ses = ws.readTabSession?.();
+  const canon = (x) => (typeof ws.canonicalWindowId === 'function' ? ws.canonicalWindowId(x) : x);
+  const cid = canon(id);
+  // a window the address opens (not one brought back) takes focus as it always did
+  return Boolean(ses?.focusedId && ses.windows?.[cid]) && cid !== canon(ses.focusedId);
+}
+
 export function installWindowFocus(dock) {
   if (!dock || dock.__focusInstalled) return;
   dock.__focusInstalled = true;
@@ -263,7 +277,7 @@ export function installWindowFocus(dock) {
     later(() => {
       const next = queuedFocus;
       queuedFocus = null;
-      if (next) focusWindow(winOf(next.d.windows?.[next.id]));
+      if (next && !otherThanRestoredFocus(next.d, next.id)) focusWindow(winOf(next.d.windows?.[next.id]));
     });
   };
   wrap('restore', (d, id) => {

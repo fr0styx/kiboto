@@ -438,7 +438,14 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 @media (min-width: 601px) {
   #containers-manager-window .aps-installed .containers-telemetry-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'top acts' 'filters filters' 'banner banner'; align-items: center; gap: 12px 16px; padding: 16px 20px 10px; border: 0; background: none; }
   #containers-manager-window .aps-installed .aps-inst-top { grid-area: top; }
-  #containers-manager-window .aps-installed .cwm-row { grid-area: acts; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
+  #containers-manager-window .aps-installed .cwm-row { grid-area: acts; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
+  /* the sentence about the apps stays on the buttons' line, shortened (whole in its title): a long
+     one (no Docker) wrapped the buttons under it once it came, and the list moved down by a line */
+  #containers-manager-window .aps-installed .cwm-row-2 { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
+  #containers-manager-window .aps-installed .cw-docker-status-chip { max-width: 100%; min-width: 0; }
+  #containers-manager-window .aps-installed #cw-stat-daemon { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #containers-manager-window .aps-installed .cw-needs-look-btn { flex: none; white-space: nowrap; }
+  #containers-manager-window .aps-installed .cwm-row > .cwm-row-3 { flex: none; flex-wrap: nowrap; }
   #containers-manager-window .aps-installed .cwm-row-4 { grid-area: filters; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 0; }
   #containers-manager-window .aps-installed .aps-inst-banner { grid-area: banner; }
   #containers-manager-window .aps-installed #cw-folder-bar { display: none; }

@@ -23,10 +23,13 @@ export function openConsoleWindow() {
       consoleModal.style.removeProperty('display');
       bringToFront(consoleModal);
       consoleModal.classList.remove('window-focus-pulse');
-      requestAnimationFrame(() => {
-        consoleModal.classList.add('window-focus-pulse');
-        setTimeout(() => consoleModal.classList.remove('window-focus-pulse'), 220);
-      });
+      // not when a refresh brings it back where it was
+      if (/** @type {any} */ (window).DockManager?.windowSession?.phase !== 'HYDRATING') {
+        requestAnimationFrame(() => {
+          consoleModal.classList.add('window-focus-pulse');
+          setTimeout(() => consoleModal.classList.remove('window-focus-pulse'), 220);
+        });
+      }
     }
     if (state.latestStats) {
       window.applyStats?.(state.latestStats, { force: true });
