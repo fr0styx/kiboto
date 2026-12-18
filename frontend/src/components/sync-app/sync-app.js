@@ -6,19 +6,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -3284,6 +3272,7 @@ export async function openSyncApp(opts = null) {
   const reqTab = typeof opts === 'string' ? opts : opts?.tab || opts?.view || '';
   if (reqTab) _activeTab = normalizeTab(reqTab);
   showWindow();
+  applyPendingAppState(DOCK_ID);
   renderAll();
   await loadOverview();
 }

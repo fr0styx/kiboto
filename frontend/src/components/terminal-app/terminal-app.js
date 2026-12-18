@@ -15,19 +15,7 @@ import { watchSideScroll } from '../../side-scroll.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
@@ -2347,6 +2335,8 @@ export async function openTerminalApp(opts = {}) {
     });
   } else if (opts?.host) {
     await openSessionTab({ kind: 'host' });
+  } else if (peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
   }
 }
 

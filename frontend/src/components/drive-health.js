@@ -1,17 +1,5 @@
 import '../styles/drive-health-lazy.css';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from './dock/app-state-registry.js';
 /**
  * Drive Health: every drive with one verdict, the reason in words and what to do, its
  * self-tests and, for whoever wants them, all the readings. It replaces the S.M.A.R.T. window:
@@ -952,6 +940,9 @@ export async function openDriveHealth(dev = null, view = '') {
     _view = 'settings'; // from Settings > Notifications: the drive settings that moved here
     await Promise.all([bays, loadDrives()]);
     await showSettings();
+  } else if (peekPendingAppState(DOCK_ID)) {
+    await bays;
+    await applyPendingAppState(DOCK_ID);
   } else {
     _view = 'home';
     await Promise.all([bays, loadDrives()]);

@@ -5,19 +5,7 @@
 // markup and code: the window takes them out of Settings' markup the first time it needs them, so
 // every handler the page code bound stays bound.
 import { ensureManagementDom, ensureManagementSection } from '../management-dom.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { api } from '../api.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -362,6 +350,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
     .then(markKibAccess)
     .catch(() => {}); // unknown: leave it as it is
   import('./kib-chat-look.js').then((m) => m.refreshChatLook(win)).catch(() => {});
+  applyPendingAppState('kib');
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   return win;
 }

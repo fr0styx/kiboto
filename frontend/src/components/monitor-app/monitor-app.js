@@ -8,19 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatFixed, formatNumber, formatTime } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -3045,6 +3033,7 @@ export async function openMonitorApp(opts = null) {
     pushSample(state.latestStats);
   }
 
+  if (!requestedTab) applyPendingAppState(DOCK_ID);
   syncProcTimer();
   renderBody();
 

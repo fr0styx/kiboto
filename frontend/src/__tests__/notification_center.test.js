@@ -520,7 +520,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     const parsed = JSON.parse(raw);
     expect(parsed.activeId).toBe('fm');
     expect(parsed.windows['fm']).toEqual({ minimized: false, open: true });
-    expect(parsed.windows['management']).toEqual({ minimized: true, open: true, activePane: 'hub' });
+    expect(parsed.windows['management']).toMatchObject({ minimized: true, open: true, activePane: 'hub' });
     expect(parsed.windows['notif']).toEqual({ minimized: false, open: true });
 
     // Simulate reload: clear in-memory state

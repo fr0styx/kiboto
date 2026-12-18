@@ -5,19 +5,7 @@
 // anyone else the cameras picked for them in this window's Settings (none by default). Alerts of what
 // Frigate sees are Settings › Notifications, and reach only people who may see that camera.
 import { api, signedUrl } from '../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
@@ -342,6 +330,7 @@ export async function openCamerasApp() {
   win.style.removeProperty('display');
   win.style.display = 'flex';
   bringToFront(win);
+  applyPendingAppState(DOCK_ID);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   await refresh();
   startLive();

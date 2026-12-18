@@ -7,19 +7,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -3892,6 +3880,7 @@ export async function openNotesApp() {
   if (!user || !canOpen('notes', user)) return;
   _phoneStep = isPhoneMode() ? 'nav' : 'list';
   showWindow();
+  applyPendingAppState(DOCK_ID);
   setPhoneStep(_phoneStep);
   await loadOverview();
 }

@@ -13,19 +13,7 @@ import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { showToast } from '../../toast.js';
 import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { renderMarkdown } from '../viewer-kit.js';
 import {
   CHECKABLE_LANGS,
@@ -1389,6 +1377,8 @@ function renderWorkspace(tab) {
       tab.content = ta.value;
       tab.size = utf8Bytes(tab.content);
       tab.dirty = isTabDirty(tab);
+      if (tab.dirty) writeEditorDraft(tab);
+      else clearEditorDraft(tab.path);
       renderTabs();
       renderHeaderActions(tab);
       updateCodeLayers(tab);
@@ -1994,6 +1984,25 @@ function openGotoPrompt(tab, win = document.getElementById(WIN_ID)) {
   renderPrompt();
 }
 
+async function activateEditorTab(tabId, win, { dismissOverlay = false, focusTab = false } = {}) {
+  _activeId = tabId;
+  _pendingClose = null;
+  if (dismissOverlay) dismissInspectorIfOverlay(win);
+  const next = activeTab();
+  if (next?.lazy && next.path) {
+    await fetchTabContent(next, {
+      noWake: false,
+      cursor: next._pendingCursor ?? null,
+      scrollTop: next._pendingScroll ?? null,
+    });
+  } else {
+    renderAll();
+  }
+  if (focusTab) {
+    /** @type {HTMLElement | null} */ (win?.querySelector?.(`[data-ed-tab="${_activeId}"]`))?.focus();
+  }
+}
+
 function wireEvents(win) {
   win.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
@@ -2023,19 +2032,7 @@ function wireEvents(win) {
     }
     const tabEl = target.closest('[data-ed-tab]');
     if (tabEl) {
-      _activeId = tabEl.getAttribute('data-ed-tab') || '';
-      _pendingClose = null;
-      dismissInspectorIfOverlay(win);
-      const next = activeTab();
-      if (next?.lazy && next.path) {
-        await fetchTabContent(next, {
-          noWake: false,
-          cursor: next._pendingCursor ?? null,
-          scrollTop: next._pendingScroll ?? null,
-        });
-      } else {
-        renderAll();
-      }
+      await activateEditorTab(tabEl.getAttribute('data-ed-tab') || '', win, { dismissOverlay: true });
       return;
     }
     const actEl = target.closest('[data-ed-act]');
@@ -2122,7 +2119,11 @@ function wireEvents(win) {
       await compareWithDisk(tab);
     } else if (act === 'wake-reopen' && tab && tab.path) {
       tab.asleep = false;
-      await reloadTab(tab);
+      await fetchTabContent(tab, {
+        noWake: false,
+        cursor: tab._pendingCursor ?? null,
+        scrollTop: tab._pendingScroll ?? null,
+      });
     } else if (act === 'reopen-encoding' && tab && tab.path) {
       dismissInspectorIfOverlay(win);
       await reloadTab(tab, tab.reopenEncoding || tab.encoding);
@@ -2331,10 +2332,7 @@ function wireEvents(win) {
         else if (e.key === 'End') nextIdx = _tabs.length - 1;
         if (nextIdx !== -1) {
           e.preventDefault();
-          _activeId = _tabs[nextIdx].id;
-          _pendingClose = null;
-          renderAll();
-          /** @type {HTMLElement | null} */ (win.querySelector(`[data-ed-tab="${_activeId}"]`))?.focus();
+          void activateEditorTab(_tabs[nextIdx].id, win, { focusTab: true });
           return;
         }
       }
@@ -2406,6 +2404,8 @@ export async function openEditorApp(opts = null) {
     _tabs.push(nt);
     _activeId = nt.id;
     renderAll();
+  } else if (peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
   } else {
     renderAll();
   }

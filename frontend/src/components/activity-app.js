@@ -9,19 +9,7 @@
  * time it opens, never with the page.
  */
 import { loadTexts, t } from '../i18n.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from './dock/app-state-registry.js';
 import { html } from '../html.js';
 import { setClockPrefs } from '../format.js';
 import { wireTablist } from './tab-a11y.js';
@@ -233,7 +221,11 @@ export function openActivityApp(opts = {}) {
   win.style.removeProperty('display');
   win.style.display = 'flex';
   bringToFront(win);
-  showView(win, opts?.view || '');
+  if (!opts?.view && !opts?.category && !opts?.span && peekPendingAppState(DOCK_ID)) {
+    applyPendingAppState(DOCK_ID);
+  } else {
+    showView(win, opts?.view || '');
+  }
   return win;
 }
 setStateHooks(DOCK_ID, {

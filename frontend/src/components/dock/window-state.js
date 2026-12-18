@@ -3,7 +3,6 @@
 
 import { state } from '../../state.js';
 import { KNOWN_APPS } from './apps.js';
-import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { getSnapGeometry } from './snap.js';
 import { bringToFront } from './window-drag.js';
@@ -237,7 +236,8 @@ export function saveOpenWindowsState() {
             minimized: !!win.minimized,
             open: true,
           };
-          const appSnap = /** @type {any} */ (DockManager)._appState?.collectAppState?.(id);
+          const dm = /** @type {any} */ (DockManager);
+          const appSnap = dm._appState?.collectAppState?.(id) || dm._pending?.[id];
           if (appSnap) stateObj.windows[id].state = appSnap;
           if (id === 'management') {
             stateObj.windows[id].activePane = appSnap?.pane || 'hub';
@@ -319,8 +319,7 @@ export function restoreOpenWindowsState() {
       if (!entry || !entry.open) return;
       if (entry.state && typeof entry.state === 'object') {
         const dm = /** @type {any} */ (DockManager);
-        if (dm._appState) dm._appState.applyAppState(id, entry.state, { restoring: true });
-        else (dm._pending || (dm._pending = {}))[id] = entry.state;
+        (dm._pending || (dm._pending = {}))[id] = entry.state;
       }
 
       if (id === 'notif') {
@@ -332,21 +331,13 @@ export function restoreOpenWindowsState() {
         }
       } else if (id === 'management') {
         holdRestore(id, entry); // a window saved minimised is minimised once it opens
-        if (KNOWN_APPS['management']?.launch) {
-          KNOWN_APPS['management'].launch(entry.activePane === 'hub' ? null : entry.activePane);
-        } else if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow(entry.activePane === 'hub' ? null : entry.activePane);
-        }
+        KNOWN_APPS.management.launch(entry.activePane === 'hub' ? null : entry.activePane);
       } else if (isFmWindowId(id)) {
         holdRestore(id, entry, false); // File Explorer minimises its own window
         restoreFmWindow(id, entry);
       } else if (id === 'console') {
         holdRestore(id, entry);
-        if (KNOWN_APPS['console']?.launch) {
-          KNOWN_APPS['console'].launch();
-        } else {
-          openConsoleWindow();
-        }
+        KNOWN_APPS.console.launch();
       } else if (id === 'smart' || id === 'diagnostics') {
         // the diagnostics pop-up of a reading (it was saved as 'smart'): it needs its reading, so it
         // does not come back, and it never opens Drive Health in its place

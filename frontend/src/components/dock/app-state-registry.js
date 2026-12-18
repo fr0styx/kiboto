@@ -1,5 +1,5 @@
 // Opt-in per-app state registry and logout-only draft scrubber (Desktop Refresh PR 5).
-// Kept 100% lazy (imported by lazy app chunks and dynamically on logout) so first-load Brotli is 0 B.
+// Imported by lazy app chunks so DockManager._appState attaches on first app load with 0 B first-load cost.
 
 import { KibotoEventBus } from '../../event-bus.js';
 
@@ -19,10 +19,9 @@ const FORBIDDEN_KEYS = new Set([
 const SCRUB_PREFIXES = ['kiboto:docs:draft:', 'kiboto:editor:draft:', 'kiboto_editor_recent_v1:'];
 
 /** @type {Map<string, { serializeState?: () => any, restoreState?: (snap: any, ctx: { restoring: boolean }) => any }>} */
-const _hooks =
-  /** @type {any} */ (globalThis).__kbStateHooks || (/** @type {any} */ (globalThis).__kbStateHooks = new Map());
+const _hooks = new Map();
 
-/** @type {Map<string, { snap: any, ctx: { restoring: boolean } }>} */
+/** @type {Map<string, { snap: any, ctx: { restoring: boolean }, deferred: boolean }>} */
 const _pending = new Map();
 
 /** @type {string} */
@@ -76,13 +75,38 @@ function scrubStorage(store) {
   return removed;
 }
 
+function isValidSnap(snap) {
+  return Boolean(snap && typeof snap === 'object' && !Array.isArray(snap) && snap.v === 1);
+}
+
+/** Pulls any snapshots stashed by window-state.js on DockManager._pending before this module loaded. */
+function drainDockPending(onlyId = '') {
+  const dm = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  const bag = dm?._pending;
+  if (!bag || typeof bag !== 'object') return;
+  if (onlyId) {
+    if (Object.prototype.hasOwnProperty.call(bag, onlyId)) {
+      const snap = bag[onlyId];
+      delete bag[onlyId];
+      if (isValidSnap(snap)) _pending.set(onlyId, { snap, ctx: { restoring: true }, deferred: true });
+    }
+    return;
+  }
+  delete dm._pending;
+  for (const [id, snap] of Object.entries(bag)) {
+    const key = String(id || '').trim();
+    if (key && isValidSnap(snap)) _pending.set(key, { snap, ctx: { restoring: true }, deferred: true });
+  }
+}
+
 /**
  * Registers opt-in serializeState/restoreState hooks for a window/app id.
- * If a restore snapshot was queued before this chunk loaded, applies it immediately.
+ * Deferred reload snapshots wait until the app's open*() calls applyPendingAppState(id).
  * @param {string} id
  * @param {{ serializeState?: () => any, restoreState?: (snap: any, ctx: { restoring: boolean }) => any }} hooks
  */
 export function setStateHooks(id, hooks) {
+  attachAppStateRegistry();
   const key = String(id || '').trim();
   if (!key || !hooks || typeof hooks !== 'object') return;
   _hooks.set(key, {
@@ -90,7 +114,7 @@ export function setStateHooks(id, hooks) {
     restoreState: typeof hooks.restoreState === 'function' ? hooks.restoreState : undefined,
   });
   const queued = _pending.get(key);
-  if (queued && typeof hooks.restoreState === 'function') {
+  if (queued && !queued.deferred && typeof hooks.restoreState === 'function') {
     _pending.delete(key);
     try {
       hooks.restoreState(queued.snap, queued.ctx);
@@ -109,6 +133,70 @@ export function unregisterStateHooks(id) {
   if (!key) return;
   _hooks.delete(key);
   _pending.delete(key);
+}
+
+/**
+ * Queues a reload snapshot to be consumed once the app's open*() creates and initializes its window.
+ * @param {string} id
+ * @param {any} snap
+ * @param {{ restoring?: boolean }} [ctx]
+ * @returns {boolean}
+ */
+export function queuePendingAppState(id, snap, ctx = { restoring: true }) {
+  const key = String(id || '').trim();
+  if (!key || !isValidSnap(snap)) return false;
+  const context = { restoring: true, ...(ctx && typeof ctx === 'object' ? ctx : {}) };
+  _pending.set(key, { snap, ctx: context, deferred: true });
+  return true;
+}
+
+/**
+ * Peeks at a queued reload snapshot without consuming it.
+ * @param {string} id
+ * @returns {{ snap: any, ctx: { restoring: boolean } } | null}
+ */
+export function peekPendingAppState(id) {
+  const key = String(id || '').trim();
+  if (!key) return null;
+  drainDockPending(key);
+  const entry = _pending.get(key);
+  return entry ? { snap: entry.snap, ctx: entry.ctx } : null;
+}
+
+/**
+ * Consumes and returns a queued reload snapshot without invoking restoreState().
+ * @param {string} id
+ * @returns {{ snap: any, ctx: { restoring: boolean } } | null}
+ */
+export function takePendingAppState(id) {
+  const key = String(id || '').trim();
+  if (!key) return null;
+  drainDockPending(key);
+  const entry = _pending.get(key);
+  if (!entry) return null;
+  _pending.delete(key);
+  return { snap: entry.snap, ctx: entry.ctx };
+}
+
+/**
+ * Consumes a queued reload snapshot for `id` and invokes its registered restoreState(snap, ctx).
+ * Safe to call inside open*() after the window DOM and base state are initialized.
+ * @param {string} id
+ * @returns {any}
+ */
+export function applyPendingAppState(id) {
+  const key = String(id || '').trim();
+  if (!key) return false;
+  const pending = takePendingAppState(key);
+  if (!pending) return false;
+  const hook = _hooks.get(key);
+  if (!hook?.restoreState) return false;
+  try {
+    return hook.restoreState(pending.snap, pending.ctx) ?? true;
+  } catch (err) {
+    console.warn(`Failed to restore pending app state for ${key}:`, err);
+    return false;
+  }
 }
 
 /**
@@ -137,8 +225,8 @@ export function collectAppState(id) {
 }
 
 /**
- * Applies a previously collected v:1 snapshot to an app, passing `{ restoring: true }`.
- * Queues the snapshot if the app chunk has not registered its hooks yet.
+ * Applies a previously collected v:1 snapshot immediately if hooks are registered,
+ * or queues it until the app registers its hooks.
  * @param {string} id
  * @param {any} snap
  * @param {{ restoring?: boolean }} [ctx]
@@ -146,11 +234,11 @@ export function collectAppState(id) {
  */
 export function applyAppState(id, snap, ctx = { restoring: true }) {
   const key = String(id || '').trim();
-  if (!key || !snap || typeof snap !== 'object' || Array.isArray(snap) || snap.v !== 1) return false;
+  if (!key || !isValidSnap(snap)) return false;
   const context = { restoring: true, ...(ctx && typeof ctx === 'object' ? ctx : {}) };
   const hook = _hooks.get(key);
   if (!hook?.restoreState) {
-    _pending.set(key, { snap, ctx: context });
+    _pending.set(key, { snap, ctx: context, deferred: false });
     return false;
   }
   try {
@@ -169,6 +257,8 @@ export function applyAppState(id, snap, ctx = { restoring: true }) {
  */
 export function clearUserDraftsAndRecents() {
   _pending.clear();
+  const dm = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
+  if (dm && dm._pending) dm._pending = null;
   let removed = 0;
   if (typeof window !== 'undefined') {
     removed += scrubStorage(window.sessionStorage);
@@ -177,24 +267,23 @@ export function clearUserDraftsAndRecents() {
   return removed;
 }
 
-/** Internal helper to attach registry onto DockManager and wire logout/user-switch listeners once. */
+/** Attaches registry onto DockManager and wires logout/user-switch listeners once. */
 export function attachAppStateRegistry() {
   if (typeof window !== 'undefined' && window.DockManager) {
-    window.DockManager.setStateHooks = setStateHooks;
-    window.DockManager._appState = {
+    const dm = /** @type {any} */ (window.DockManager);
+    dm.setStateHooks = setStateHooks;
+    dm._appState = {
       setStateHooks,
       unregisterStateHooks,
+      queuePendingAppState,
+      peekPendingAppState,
+      takePendingAppState,
+      applyPendingAppState,
       collectAppState,
       applyAppState,
       clearUserDraftsAndRecents,
     };
-    const pending = window.DockManager._pending;
-    if (pending && typeof pending === 'object') {
-      delete window.DockManager._pending;
-      for (const [id, snap] of Object.entries(pending)) {
-        applyAppState(id, snap, { restoring: true });
-      }
-    }
+    drainDockPending();
   }
   if (_wired) return;
   _wired = true;

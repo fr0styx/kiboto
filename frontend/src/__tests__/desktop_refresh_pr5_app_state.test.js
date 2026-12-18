@@ -257,12 +257,19 @@ describe('app-state-registry & logout-only draft scrubber', () => {
     clearMobileInlineBounds(fmEl);
     expect(fmEl.style.left).toBe('');
 
-    // Verify restoreOpenWindowsState queues entry.state
+    // Verify restoreOpenWindowsState defers entry.state into DockManager._pending until open*() consumes it
     const restoredSpy = vi.fn();
     registry.setStateHooks('management', { serializeState: () => ({ v: 1 }), restoreState: restoredSpy });
     DockManager.windows = {};
     window.openManagementWindow = vi.fn();
     restoreOpenWindowsState();
+    expect(restoredSpy).not.toHaveBeenCalled();
+    expect(/** @type {any} */ (DockManager)._pending?.management).toMatchObject({
+      v: 1,
+      pane: 'mgmt-pane-storage',
+      q: 'zfs',
+    });
+    registry.applyPendingAppState('management');
     expect(restoredSpy).toHaveBeenCalledWith(expect.objectContaining({ v: 1, pane: 'mgmt-pane-storage', q: 'zfs' }), {
       restoring: true,
     });
@@ -797,5 +804,178 @@ describe('All built-in apps register valid <= 2048 B v:1 state hooks (zero-wake)
     registry.applyAppState('jobs', { v: 1, view: 'finished', scope: 'mine' });
     expect(registry.collectAppState('jobs')).toMatchObject({ v: 1, view: 'finished', scope: 'mine' });
     jobsMod._resetJobsAppForTesting();
+  });
+});
+
+describe('PR 5 runtime regression tests (blockers 1-4)', () => {
+  it('(a) wires app-state-registry onto DockManager in real runtime paths without manual test setup', async () => {
+    delete (/** @type {any} */ (DockManager)._appState);
+    delete (/** @type {any} */ (DockManager).setStateHooks);
+    expect(/** @type {any} */ (DockManager)._appState).toBeUndefined();
+
+    const fmMod = await import('../components/file-manager.js');
+    apiMocks.get.mockResolvedValue({ current: '/mnt/user/Docs', roots: ['/mnt/user'], dirs: [], can_write: true });
+    const inst = fmMod.openNewFileManagerWindow('/mnt/user/Docs', { dockId: 'fm' });
+    expect(/** @type {any} */ (DockManager)._appState).toBeDefined();
+
+    saveOpenWindowsState();
+    const saved = JSON.parse(localStorage.getItem(OPEN_WINDOWS_KEY) || '{}');
+    expect(saved.windows.fm?.state).toMatchObject({ v: 1, path: '/mnt/user/Docs' });
+    inst.destroy();
+  });
+
+  it('(b) deferred restore survives open*() in docs, videos, photos, and activity without clobbering', async () => {
+    const docsMod = await import('../components/docs-app/docs-app.js');
+    const videosMod = await import('../components/videos/videos-app.js');
+    const photosMod = await import('../components/photos-app/photos-app.js');
+    const activityMod = await import('../components/activity-app.js');
+
+    // 1. Docs: pending editor path MUST open with no_wake=1 and NOT be clobbered to home
+    docsMod._resetDocsForTesting();
+    const docPath = '/mnt/user/Archive/spec.kdoc.md';
+    apiMocks.get.mockImplementation(async (url) => {
+      if (String(url).startsWith('/api/docs/open') && String(url).includes('no_wake=1')) {
+        throw makeAsleepError(docPath);
+      }
+      return { recent: [], templates: [] };
+    });
+    /** @type {any} */ (DockManager)._pending = {
+      docs: { v: 1, view: 'editor', path: docPath, docMode: 'preview' },
+    };
+    await docsMod.openDocsApp();
+    expect(document.querySelector('[data-docapp-asleep]')).not.toBeNull();
+    expect(
+      apiMocks.get.mock.calls.some(([u]) => String(u).includes('/api/docs/open') && String(u).includes('no_wake=1'))
+    ).toBe(true);
+    docsMod._resetDocsForTesting();
+
+    // 2. Videos (Cinema): pending settings view applies AFTER ensureHome() creates _home
+    apiMocks.get.mockResolvedValue({ sections: [], continue_watching: [], up_next: [], counts: {} });
+    /** @type {any} */ (DockManager)._pending = { videos: { v: 1, view: 'settings' } };
+    const vidWin = videosMod.openVideosApp();
+    expect(vidWin).toBeTruthy();
+    expect(registry.collectAppState('videos')).toEqual({ v: 1, view: 'settings' });
+    vidWin.remove();
+
+    // 3. Photos: pending albums view + folder survives S.overview prefs load
+    apiMocks.get.mockResolvedValue({
+      prefs: { start: 'library', folder: '/mnt/user/Other' },
+      counts: {},
+      albums: [],
+      items: [],
+    });
+    /** @type {any} */ (DockManager)._pending = {
+      photos: { v: 1, view: 'albums', folder: '/mnt/user/Photos/Vacation' },
+    };
+    await photosMod.openPhotos();
+    expect(registry.collectAppState('photos')).toEqual({
+      v: 1,
+      view: 'albums',
+      folder: '/mnt/user/Photos/Vacation',
+    });
+
+    // 4. Activity: pending mine/files/month filters survive ensureWindow()
+    apiMocks.get.mockResolvedValue({ items: [], total: 0 });
+    /** @type {any} */ (DockManager)._pending = {
+      activity: { v: 1, view: 'mine', category: 'files', span: 'month' },
+    };
+    const actWin = activityMod.openActivityApp();
+    expect(/** @type {any} */ (actWin)._actFilters).toEqual({ category: 'files', span: 'month' });
+    actWin.remove();
+  });
+
+  it('(c) Files minimized restore makes 0 loadPath calls and visible restore makes exactly 1 loadPath call', async () => {
+    const fmMod = await import('../components/file-manager.js');
+    apiMocks.get.mockImplementation(async (url) => {
+      if (String(url).includes('/api/browse')) {
+        return { current: '/mnt/user/Projects', roots: ['/mnt/user'], dirs: [], can_write: true };
+      }
+      return { roots: ['/mnt/user'] };
+    });
+
+    /** @type {any} */ (DockManager)._pending = {
+      fm: { v: 1, path: '/mnt/user/Projects', sort: 'mtime', order: 'desc', sc: 40 },
+    };
+    const minFm = fmMod.openNewFileManagerWindow('/mnt/user/Projects', {
+      dockId: 'fm',
+      minimized: true,
+      restoring: true,
+    });
+    expect(apiMocks.get.mock.calls.filter(([u]) => String(u).includes('/api/browse'))).toHaveLength(0);
+    expect(minFm.sortKey).toBe('mtime');
+    expect(minFm.sortDir).toBe('desc');
+    minFm.destroy();
+
+    apiMocks.get.mockClear();
+    /** @type {any} */ (DockManager)._pending = {
+      fm: { v: 1, path: '/mnt/user/Projects', sort: 'size', order: 'asc', sc: 12 },
+    };
+    const visFm = fmMod.openNewFileManagerWindow('/mnt/user/Projects', {
+      dockId: 'fm',
+      minimized: false,
+      restoring: true,
+    });
+    await visFm._opening;
+    const browseCalls = apiMocks.get.mock.calls.filter(([u]) => String(u).includes('/api/browse'));
+    expect(browseCalls).toHaveLength(1);
+    expect(String(browseCalls[0][0])).toContain('no_wake=1');
+    visFm.destroy();
+  });
+
+  it('(d) Editor #ed-textarea input writes draft, wake-reopen recovers draft + cursor, and keyboard tab switch loads lazy tab', async () => {
+    const edMod = await import('../components/editor-app/editor-app.js');
+    edMod._resetEditorForTesting?.();
+
+    const p0 = '/mnt/user/Archive/a.txt';
+    const p1 = '/mnt/user/Archive/b.txt';
+    apiMocks.get.mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.includes('a.txt') && u.includes('no_wake=1')) throw makeAsleepError(p0);
+      if (u.includes('a.txt')) return { path: p0, name: 'a.txt', content: 'saved-a', etag: 'et-a', writable: true };
+      if (u.includes('b.txt')) return { path: p1, name: 'b.txt', content: 'saved-b', etag: 'et-b', writable: true };
+      return { path: p0, name: 'a.txt', content: '', etag: 'e', writable: true };
+    });
+
+    await edMod.openEditorApp({ path: p0 });
+    const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+    expect(ta).not.toBeNull();
+    if (ta) {
+      ta.value = 'typed-unsaved-a';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const storedRaw = sessionStorage.getItem(`kiboto:editor:draft:alice:${p0}`);
+    expect(storedRaw).toBeTruthy();
+    expect(JSON.parse(storedRaw || '{}')).toMatchObject({ etag: 'et-a', content: 'typed-unsaved-a' });
+
+    edMod._resetEditorForTesting?.();
+    apiMocks.get.mockClear();
+    /** @type {any} */ (DockManager)._pending = {
+      editor: {
+        v: 1,
+        activePath: p0,
+        inspectorOpen: false,
+        tabs: [
+          { path: p0, name: 'a.txt', previewMode: 'edit', cursor: 5, sc: 0 },
+          { path: p1, name: 'b.txt', previewMode: 'edit', cursor: 2, sc: 0 },
+        ],
+      },
+    };
+    await edMod.openEditorApp();
+    await vi.waitFor(() => expect(document.querySelector(`[data-ed-asleep="${p0}"]`)).not.toBeNull());
+
+    /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-ed-act="wake-reopen"]'))?.click();
+    await vi.waitFor(() => {
+      const wokenTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+      expect(wokenTa?.value).toBe('typed-unsaved-a');
+      expect(wokenTa?.selectionStart).toBe(5);
+    });
+
+    const firstTab = /** @type {HTMLElement | null} */ (document.querySelector('[data-ed-tab]'));
+    expect(firstTab).not.toBeNull();
+    firstTab?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await vi.waitFor(() => {
+      const secondTa = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+      expect(secondTa?.value).toBe('saved-b');
+    });
   });
 });

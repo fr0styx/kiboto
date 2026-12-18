@@ -38,19 +38,7 @@ import {
   getThermalLevel,
 } from './chassis-visualizer.js';
 import { bringToFront, DockManager, makeDraggable, saveWindowBounds, saveOpenWindowsState } from './dock.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -1572,6 +1560,7 @@ export function initManagement() {
     if (window.DockManager) {
       window.DockManager.render();
     }
+    if (!sectionId && !paneId) applyPendingAppState('management');
   };
 
   let _openSecGen = 0;

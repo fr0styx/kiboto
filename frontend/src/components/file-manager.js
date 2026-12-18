@@ -12,24 +12,7 @@ import { signedUrl, SHORT_URL_SECS } from '../signed-url.js';
 import { escapeHtml } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
-const unregisterStateHooks = (id) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.unregisterStateHooks) dmObj.unregisterStateHooks(id);
-  else /** @type {any} */ (globalThis).__kbStateHooks?.delete(id);
-};
+import { setStateHooks, unregisterStateHooks, takePendingAppState } from './dock/app-state-registry.js';
 import { poolName } from './pool-names.js';
 import { fileKind, kindWord } from './file-kind.js';
 import {
@@ -1482,6 +1465,18 @@ export class FileManagerWindow {
       }
       window.DockManager.restore(this.dockId);
     }
+    const pending = takePendingAppState(this.dockId);
+    const restoreSnap = opts.state || pending?.snap || null;
+    const isRestoring = Boolean(opts.restoring || pending?.ctx?.restoring);
+    if (restoreSnap && typeof restoreSnap === 'object') {
+      if (typeof restoreSnap.sort === 'string') this.sortKey = restoreSnap.sort;
+      if (restoreSnap.order === 'asc' || restoreSnap.order === 'desc') this.sortDir = restoreSnap.order;
+      if (typeof restoreSnap.viewMode === 'string') this.viewMode = restoreSnap.viewMode;
+    }
+    const resolvedTarget = targetPath || restoreSnap?.path || this.currentPath;
+    const restoreScroll = Number.isFinite(restoreSnap?.sc) ? restoreSnap.sc : null;
+    this.currentPath = resolvedTarget;
+    if (this.windowEl) this.windowEl.dataset.fmPath = resolvedTarget;
     this._registerAppStateHooks();
     bringToFront(this.windowEl);
     this.markUsed();
@@ -1490,23 +1485,19 @@ export class FileManagerWindow {
     this.windowEl.style.removeProperty('display');
     this.windowEl.style.setProperty('display', 'flex', 'important');
     this.placeIfUnplaced();
-    const resolvedTarget = targetPath || this.currentPath;
     if (opts.minimized) {
       this._deferredLoad = {
         path: resolvedTarget,
-        restoring: Boolean(opts.restoring),
-        scrollTo: Number.isFinite(opts.state?.sc) ? opts.state.sc : null,
+        restoring: isRestoring,
+        scrollTo: restoreScroll,
       };
-      this.currentPath = resolvedTarget;
-      if (this.windowEl) this.windowEl.dataset.fmPath = resolvedTarget;
       this.minimize();
       return;
     }
     this._deferredLoad = null;
-    const restoreScroll = Number.isFinite(opts.state?.sc) ? opts.state.sc : null;
     this._opening =
-      opts.restoring || restoreScroll !== null
-        ? this.loadPath(resolvedTarget, false, false, { noWake: Boolean(opts.restoring), scrollTo: restoreScroll })
+      isRestoring || restoreScroll !== null
+        ? this.loadPath(resolvedTarget, false, false, { noWake: isRestoring, scrollTo: restoreScroll })
         : this.loadPath(resolvedTarget); // searchFiles waits for the folder
     if (this.sidebarTree) {
       this.sidebarTree.refresh();

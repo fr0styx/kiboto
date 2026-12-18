@@ -10,19 +10,7 @@
  * this window only draws. Loaded the first time it opens, never with the page.
  */
 import { api } from '../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
@@ -920,6 +908,7 @@ export function openJobsApp(opts = {}) {
   win.style.display = 'flex';
   bringToFront(win);
   showJobsView(opts.view || win.dataset.view || 'now', win);
+  if (!opts.view) applyPendingAppState(DOCK_ID);
   renderJobsApp(win);
   _comingAt = 0;
   loadTransfers();

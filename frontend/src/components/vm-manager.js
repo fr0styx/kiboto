@@ -9,19 +9,7 @@
  */
 
 import { api } from '../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -108,6 +96,7 @@ export function initVmManager() {
       window.DockManager.restore('vm');
     }
     KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
+    applyPendingAppState('vm');
     loadVmDashboard();
     resumePreview();
   };

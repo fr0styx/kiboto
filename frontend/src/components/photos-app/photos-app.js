@@ -7,19 +7,7 @@
 // mark, share, download or move to the bin (select.js). A photo opens in the picture viewer; one on
 // a sleeping drive asks first.
 import { html } from '../../html.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
@@ -918,8 +906,12 @@ export async function openPhotos(
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;
   const gone = hiddenViews(S.prefs);
   loadCounts(); // in the background: the sidebar's counts, and whether Things has any
-  await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
-  if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
+  if (!opts.view && !opts.folder && !opts.settings && peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
+  } else {
+    await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
+    if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
+  }
   return win;
 }
 setStateHooks(DOCK_ID, {

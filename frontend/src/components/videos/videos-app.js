@@ -9,19 +9,7 @@
  * fetched from the internet. Jellyfin is the app for that.
  */
 import { api } from '../../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -184,6 +172,7 @@ export function openVideosApp(/** @type {{settings?: boolean}} */ opts = {}) {
   const win = ensureHome();
   show(win, DOCK_ID, t('vapp.title', 'Cinema'), closeHome);
   if (opts.settings) _home?.settings();
+  else if (peekPendingAppState(DOCK_ID)) applyPendingAppState(DOCK_ID);
   else _home?.home();
   return win;
 }

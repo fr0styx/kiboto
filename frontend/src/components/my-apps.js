@@ -3,19 +3,7 @@
 // restart it, read its logs and update it. The server checks every one of those itself: this
 // window only shows what it was told. People who manage every app use the Apps window instead.
 import { api } from '../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
@@ -233,6 +221,7 @@ export async function openMyApps() {
     body.innerHTML = html`<p class="ma-empty">${t('myapps.loading', 'Reading…')}</p>`;
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   await refresh();
+  applyPendingAppState('myapps');
   return win;
 }
 

@@ -5,19 +5,7 @@
  */
 
 import { api } from '../api.js';
-const setStateHooks = (id, hooks) => {
-  const dmObj = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
-  if (dmObj?.setStateHooks) return void dmObj.setStateHooks(id, hooks);
-  const g = /** @type {any} */ (globalThis);
-  (g.__kbStateHooks || (g.__kbStateHooks = new Map())).set(id, hooks);
-  const snap = dmObj?._pending?.[id];
-  if (snap && hooks?.restoreState) {
-    delete dmObj._pending[id];
-    try {
-      hooks.restoreState(snap, { restoring: true });
-    } catch {}
-  }
-};
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { html } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { state } from '../state.js';
@@ -738,6 +726,7 @@ export function openContainersManager(opts = {}) {
   containersWindow.style.display = 'flex';
   bringToFront(containersWindow);
   KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
+  applyPendingAppState('containers');
   if (
     _cwContainersList.length === 0 &&
     Array.isArray(state.latestStats?.docker) &&
