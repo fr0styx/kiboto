@@ -97,10 +97,21 @@ export function initAuth() {
     if (_isLocked || document.documentElement.classList.contains('auth-required')) return;
     lockDesktop({ tellServer: false });
   });
-  // another tab of this browser locked or unlocked the same session: this one follows at once
+  // another tab of this browser locked, unlocked, or signed out of the same session: follow at once
   listenLockSync((what) => {
-    if (what === 'locked') KibotoEventBus.emit('auth:session-locked', { url: '' });
-    else if (_isLocked) checkUnlockedElsewhere();
+    if (what === 'locked') {
+      KibotoEventBus.emit('auth:session-locked', { url: '' });
+    } else if (what === 'logout') {
+      auth.clearToken();
+      setCurrentUser(null);
+      forgetLock();
+      showSignIn();
+      const lockOverlay = document.getElementById('lock-overlay');
+      if (lockOverlay) lockOverlay.style.display = 'none';
+      KibotoEventBus.emit('auth:logout');
+    } else if (_isLocked) {
+      checkUnlockedElsewhere();
+    }
   });
   // a tab that comes back to the front asks once whether the session was unlocked meanwhile
   const backInFront = () => {
@@ -547,15 +558,16 @@ async function doLogin() {
 export function finishSignIn(data) {
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
-  if (_isLocked) {
+  const wasLocked = _isLocked;
+  if (wasLocked) {
     // a passkey as the unlock's second step: a new session, which is not locked
     _unlockStep = false;
     clearLockState();
     sayLock('unlocked');
-    KibotoEventBus.emit('auth:unlocked');
   }
   if (data.token) auth.setToken(data.token, { pageKey: data.page_key });
   if (data.user) setCurrentUser(data.user);
+  if (wasLocked) KibotoEventBus.emit('auth:unlocked');
   if (data.previous_signin)
     import('./last-signin.js').then((m) => m.sayLastSignIn(data.previous_signin)).catch(() => {});
   if (data.shares_note)
@@ -1011,8 +1023,14 @@ async function endSession() {
   try {
     await window.fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
   } catch {}
+  try {
+    localStorage.removeItem('kiboto_desktop_owner');
+  } catch {
+    /* storage unavailable */
+  }
   auth.clearToken();
   setCurrentUser(null);
+  sayLock('logout');
 }
 
 function forgetLock() {

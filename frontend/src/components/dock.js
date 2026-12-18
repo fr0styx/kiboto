@@ -37,9 +37,9 @@ import {
 import { initStackedViewToggle } from './dock/stacked-view.js';
 import { KNOWN_APPS } from './dock/apps.js';
 import { updateStubTitlesOnLangChange } from './dock/minimized-stubs.js';
-import { getActiveWindowElement, restoreWindowSnap } from './dock/snap.js';
+import { applyWindowSnap, getActiveWindowElement, resolveCanonicalWindowId, restoreWindowSnap } from './dock/snap.js';
 import { initTopbarUserPill } from './dock/user-pill.js';
-import { bringToFront, makeDraggable } from './dock/window-drag.js';
+import { bringToFront, keyboardFocused, makeDraggable } from './dock/window-drag.js';
 import {
   clearMobileInlineBounds,
   loadSavedWindowBounds,
@@ -78,7 +78,9 @@ export {
   switchWorkspace,
 } from './dock/shortcuts.js';
 export function initSnapAssistFlyout() {
-  return import('./dock/snap-assist.js').then((m) => m.initSnapAssistFlyout());
+  return import('./dock/snap-assist.js').then((m) =>
+    m.initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolveCanonicalWindowId })
+  );
 }
 export {
   DOCK_MARGIN,
@@ -151,31 +153,31 @@ export function initDockSystem() {
     if ((d?.keys || []).includes(DOCK_PINNED_KEY)) DockManager.render();
   });
 
-  const bindTap = (id, fn) => {
-    const btn = document.getElementById(id);
-    if (!btn) return;
+  const bindTap = (id, fn, stopTouch = true) => {
+    const el = document.getElementById(id);
+    if (!el) return;
     const h = (e) => {
-      if (e?.type === 'touchend') {
+      if (stopTouch && e?.type === 'touchend') {
         e.preventDefault();
         e.stopPropagation();
       }
       fn(e);
     };
-    btn.addEventListener('click', h);
-    btn.addEventListener('touchend', h);
+    el.addEventListener('click', h);
+    el.addEventListener('touchend', h);
   };
   bindTap('console-min', () => DockManager.minimize('console'));
-  bindTap('console-max', toggleConsoleMaximize);
+  bindTap('console-max', toggleConsoleMaximize, false);
   bindTap('console-close', () => DockManager.closeWindow('console'));
 
   window.addEventListener('resize', () => {
-    const m = document.getElementById('console-window');
-    if (m?.dataset.maximized === 'true' && _isConsoleMaximized) {
+    const cm = document.getElementById('console-window');
+    if (cm?.dataset.maximized === 'true' && _isConsoleMaximized) {
       const scale = Math.max(
         1,
         Math.min(Math.max(320, window.innerWidth - 64) / 712, Math.max(200, window.innerHeight - 150) / 270)
       );
-      m.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+      cm.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     }
   });
 
@@ -240,22 +242,15 @@ export function initDockSystem() {
       const activeIdx = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
       if (activeIdx === -1) return;
 
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        const next = items[(activeIdx + 1) % items.length];
-        if (next) {
-          items[activeIdx].setAttribute('tabindex', '-1');
-          next.setAttribute('tabindex', '0');
-          next.focus();
-        }
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const prev = items[(activeIdx - 1 + items.length) % items.length];
-        if (prev) {
-          items[activeIdx].setAttribute('tabindex', '-1');
-          prev.setAttribute('tabindex', '0');
-          prev.focus();
-        }
+      const dir =
+        e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!dir) return;
+      e.preventDefault();
+      const target = items[(activeIdx + dir + items.length) % items.length];
+      if (target) {
+        items[activeIdx].setAttribute('tabindex', '-1');
+        target.setAttribute('tabindex', '0');
+        target.focus();
       }
     });
   }
@@ -298,13 +293,4 @@ Object.assign(window, {
   initWorkspaceSwitcher,
 });
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', () => {
-    saveOpenWindowsState();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      saveOpenWindowsState();
-    }
-  });
-}
+// Lifecycle persistence (pagehide + visibilitychange) is bound synchronously in dock/window-state.js.

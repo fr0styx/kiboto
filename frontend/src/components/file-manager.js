@@ -4661,12 +4661,12 @@ function windowFor(dockId = null) {
 export function openNewFileManagerWindow(path = null, opts = {}) {
   const from = getActiveFmInstance();
   const { inst, fresh } = windowFor(opts.dockId || null);
-  if (!fresh && inst.isOpen() && opts.restoring) return inst; // already back
+  if (!fresh && inst.isOpen() && opts.restoring) return inst; // already open
   let targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || FM_HOME;
   // its tabs and split, as they were, unless the person turned that off (Files' Settings, filesui-c)
   if (opts.restoring && filesChoices().reopen_tabs) targetPath = restoreTabs(inst) || targetPath;
   inst.currentPath = targetPath;
-  if (fresh && !inst.windowEl.style.left && !isCompact()) {
+  if (fresh && !opts.restoring && !inst.windowEl.style.left && !isCompact()) {
     // no place of its own yet: a little below and right of the others
     const count = Math.max(0, _fmInstances.size - 1);
     const maxLeft = Math.max(24, window.innerWidth - 680);

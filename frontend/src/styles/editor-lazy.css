@@ -1470,220 +1470,36 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   }
 }
 
-/* ---- Phone shell / Mobile mode parity (landscape phones & desktop Mobile Mode) ---- */
-
-:is(body.phone-shell, body.mobile-mode) .editor-window {
-  width: 100vw;
-  max-width: 100vw;
-  height: var(--kb-vvh, 100dvh);
-  max-height: var(--kb-vvh, 100dvh);
-  min-width: 0;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-header {
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-tabstrip {
-  flex: 1 0 100%;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-header-actions {
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-canvas {
-  padding: 10px 12px 12px;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-inspector {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  width: auto;
-  flex: none;
-  padding: 12px 14px 18px;
-  background: var(--bg);
-}
-
-:is(body.phone-shell, body.mobile-mode).theme-light .ed-inspector {
-  background: var(--role-n2);
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-sheet-head {
-  display: flex;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-shortcuts-card {
-  display: none;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-workspace {
-  flex-direction: column;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-preview-pane {
-  border-left: 0;
-  border-top: 1px solid var(--kb-line-10);
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-statusbar {
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  white-space: normal;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-status-path {
-  margin-left: 0;
-  max-width: 100%;
-  text-align: left;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-empty-card {
-  padding: 20px 16px;
-}
-
-:is(body.phone-shell, body.mobile-mode) .editor-window .btn-pill-toggle,
-:is(body.phone-shell, body.mobile-mode) .editor-window .btn-pill-toggle.is-small,
-:is(body.phone-shell, body.mobile-mode) .ed-tab,
-:is(body.phone-shell, body.mobile-mode) .ed-tab-add,
-:is(body.phone-shell, body.mobile-mode) .ed-tab-close,
-:is(body.phone-shell, body.mobile-mode) .ed-find-close,
-:is(body.phone-shell, body.mobile-mode) .ed-status-btn,
-:is(body.phone-shell, body.mobile-mode) .ed-status-path,
-:is(body.phone-shell, body.mobile-mode) .ed-crumb-btn,
-:is(body.phone-shell, body.mobile-mode) .ed-recent-item,
-:is(body.phone-shell, body.mobile-mode) .ed-select,
-:is(body.phone-shell, body.mobile-mode) .ed-find-input,
-:is(body.phone-shell, body.mobile-mode) .ed-save-input,
-:is(body.phone-shell, body.mobile-mode) .ed-diff-select,
-:is(body.phone-shell, body.mobile-mode) .ed-syntax-err-btn {
-  min-height: 44px;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-tab-add,
-:is(body.phone-shell, body.mobile-mode) .ed-tab-close,
-:is(body.phone-shell, body.mobile-mode) .ed-find-close {
-  width: 44px;
-  height: 44px;
-}
-
-:is(body.phone-shell, body.mobile-mode) .ed-status-btn,
-:is(body.phone-shell, body.mobile-mode) .editor-window .ed-findbar .btn-pill-toggle {
-  min-width: 44px;
-}
-
-/* ---- Phone (390 × 844) & coarse pointer touch ergonomics ---- */
+/* ---- Phone & compact layout (shared 44px targets & overflow bar in mobile-primitives.css) ---- */
+:is(body.phone-shell, body.mobile-mode) .ed-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+:is(body.phone-shell, body.mobile-mode) .ed-tabstrip { flex: 1 0 100%; }
+:is(body.phone-shell, body.mobile-mode) .ed-header-actions { flex: 1 0 100%; justify-content: flex-end; gap: 6px; }
+:is(body.phone-shell, body.mobile-mode) .ed-canvas { padding: 10px 12px 12px; }
+:is(body.phone-shell, body.mobile-mode) .ed-inspector { position: absolute; inset: 0; z-index: 20; width: auto; flex: none; padding: 12px 14px 18px; background: var(--bg); }
+:is(body.phone-shell, body.mobile-mode).theme-light .ed-inspector { background: var(--role-n2); }
+:is(body.phone-shell, body.mobile-mode) .ed-sheet-head { display: flex; }
+:is(body.phone-shell, body.mobile-mode) .ed-shortcuts-card { display: none; }
+:is(body.phone-shell, body.mobile-mode) .ed-workspace { flex-direction: column; }
+:is(body.phone-shell, body.mobile-mode) .ed-preview-pane { border-left: 0; border-top: 1px solid var(--kb-line-10); }
+:is(body.phone-shell, body.mobile-mode) .ed-statusbar { flex-wrap: wrap; gap: 4px 8px; white-space: normal; }
+:is(body.phone-shell, body.mobile-mode) .ed-status-path { margin-left: 0; max-width: 100%; text-align: left; }
+:is(body.phone-shell, body.mobile-mode) .ed-empty-card { padding: 20px 16px; }
+:is(body.phone-shell, body.mobile-mode) :is(.ed-tab-add, .ed-tab-close, .ed-find-close) { width: 44px; height: 44px; }
+:is(body.phone-shell, body.mobile-mode) :is(.ed-status-btn, .editor-window .ed-findbar .btn-pill-toggle) { min-width: 44px; }
 
 @media (max-width: 768px) {
-  .editor-window {
-    width: 100vw;
-    max-width: 100vw;
-    height: var(--kb-vvh, 100dvh);
-    max-height: var(--kb-vvh, 100dvh);
-    min-width: 0;
-  }
-
-  .ed-header {
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px;
-  }
-
-  .ed-tabstrip {
-    flex: 1 0 100%;
-  }
-
-  .ed-header-actions {
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .ed-canvas {
-    padding: 10px 12px 12px;
-  }
-
-  .ed-inspector {
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    width: auto;
-    flex: none;
-    padding: 12px 14px 18px;
-    background: var(--bg);
-  }
-
-  body.theme-light .ed-inspector {
-    background: var(--role-n2);
-  }
-
-  .ed-sheet-head {
-    display: flex;
-  }
-
-  .ed-shortcuts-card {
-    display: none;
-  }
-
-  .ed-workspace {
-    flex-direction: column;
-  }
-
-  .ed-preview-pane {
-    border-left: 0;
-    border-top: 1px solid var(--kb-line-10);
-  }
-
-  .ed-statusbar {
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    white-space: normal;
-  }
-
-  .ed-status-path {
-    margin-left: 0;
-    max-width: 100%;
-    text-align: left;
-  }
-
-  .ed-empty-card {
-    padding: 20px 16px;
-  }
-}
-
-@media (max-width: 768px), (pointer: coarse) {
-  .editor-window .btn-pill-toggle,
-  .editor-window .btn-pill-toggle.is-small,
-  .ed-tab,
-  .ed-tab-add,
-  .ed-tab-close,
-  .ed-find-close,
-  .ed-status-btn,
-  .ed-status-path,
-  .ed-crumb-btn,
-  .ed-recent-item,
-  .ed-select,
-  .ed-find-input,
-  .ed-save-input,
-  .ed-diff-select,
-  .ed-syntax-err-btn {
-    min-height: 44px;
-  }
-
-  .ed-tab-add,
-  .ed-tab-close,
-  .ed-find-close {
-    width: 44px;
-    height: 44px;
-  }
-
-  .ed-status-btn,
-  .editor-window .ed-findbar .btn-pill-toggle {
-    min-width: 44px;
-  }
+  .ed-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .ed-tabstrip { flex: 1 0 100%; }
+  .ed-canvas { padding: 10px 12px 12px; }
+  .ed-inspector { position: absolute; inset: 0; z-index: 20; width: auto; flex: none; padding: 12px 14px 18px; background: var(--bg); }
+  body.theme-light .ed-inspector { background: var(--role-n2); }
+  .ed-sheet-head { display: flex; }
+  .ed-shortcuts-card { display: none; }
+  .ed-workspace { flex-direction: column; }
+  .ed-preview-pane { border-left: 0; border-top: 1px solid var(--kb-line-10); }
+  .ed-statusbar { flex-wrap: wrap; gap: 4px 8px; white-space: normal; }
+  .ed-status-path { margin-left: 0; max-width: 100%; text-align: left; }
+  .ed-empty-card { padding: 20px 16px; }
+  .ed-tab-add, .ed-tab-close, .ed-find-close { width: 44px; height: 44px; }
+  .ed-status-btn, .editor-window .ed-findbar .btn-pill-toggle { min-width: 44px; }
 }

@@ -53,7 +53,34 @@ body.mobile-mode :is(.fm-bulk-copy-btn, .fm-bulk-label-btn), body.phone-shell :i
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   overflow-y: auto; user-select: text;
 }
-body.mobile-mode .fm-details-pane, body.phone-shell .fm-details-pane { display: none; }
+/* Wave 5: Details panel opens as a reachable bottom sheet on phone instead of display: none */
+:is(body.mobile-mode, body.phone-shell) .fm-3pane-layout > .fm-details-pane:not([hidden]) {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  width: 100%;
+  max-width: 100%;
+  max-height: 76dvh;
+  border-left: 0;
+  border-top: 1px solid var(--kb-line-14);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--kb-elev-4, 0 -10px 40px var(--kb-shade-40));
+  z-index: 10052;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--lt-b-0e1c1ef5, var(--card));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:is(body.mobile-mode, body.phone-shell) .fm-details-pane .fm-det-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+body.theme-light:is(.mobile-mode, .phone-shell) .fm-3pane-layout > .fm-details-pane:not([hidden]) {
+  background: var(--role-n0, var(--card));
+  border-top-color: var(--kb-stroke-2, var(--c-border));
+}
 .fm-det-close { position: sticky; top: 6px; align-self: flex-end; margin: 6px 6px -30px 0; z-index: 1; }
 .fm-det-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 .fm-det-head { display: flex; flex-direction: column; gap: 8px; }

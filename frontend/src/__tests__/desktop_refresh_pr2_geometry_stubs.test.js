@@ -17,6 +17,7 @@ import appsSrc from '../components/dock/apps.js?raw';
 import {
   DockManager,
   KNOWN_APPS,
+  activeWindowZIndex,
   applyDockSettings,
   applyDeterministicZIndex,
   applyWindowSnap,
@@ -35,12 +36,8 @@ import {
   toggleWindowMaximize,
 } from '../components/dock.js';
 import { clampAllWindowsIntoView, initWindowClamping } from '../components/dock/clamp-windows.js';
-import {
-  buildStubHoverPreview,
-  closeStubEntry,
-  isLazyStub,
-  updateStubTitlesOnLangChange,
-} from '../components/dock/minimized-stubs.js';
+import { closeStubEntry, isLazyStub, updateStubTitlesOnLangChange } from '../components/dock/minimized-stubs.js';
+import { buildStubHoverPreview } from '../components/dock/dock-hover-preview.js';
 import {
   initDockSettingsControls,
   initParabolicDockMagnification,
@@ -48,6 +45,14 @@ import {
 } from '../components/dock/dock-settings-controls.js';
 import { APP_VIEW_OPENERS } from '../components/dock/app-view-openers.js';
 import { moveIconWithKeys } from '../components/dock/icon-key-move.js';
+import {
+  TAB_SESSION_KEY,
+  WIN_GEOM_KEY,
+  applySavedBounds,
+  restoreOpenWindowsState,
+  saveOpenWindowsState,
+  windowSession,
+} from '../components/dock/window-state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { aboveWindows, placeIfUnplaced } from '../window-focus.js';
 
@@ -275,7 +280,8 @@ describe('PR 2.1: Unified Maximize / Snap, Dock-Inset Math & Canonical IDs', () 
 
     expect(el.dataset.snapped).toBe('left');
     expect(loadSavedWindowBounds()['monitor']?.snapped).toBe('left');
-    expect(loadSavedWindowBounds()['monitor-window']).toBeUndefined();
+    expect(windowSession.readWinGeom()['monitor']?.snapped).toBe('left');
+    expect(windowSession.readWinGeom()['monitor-window']).toBeUndefined();
   });
 
   it('verifies all 6 maximize handlers, 10 stub guards, and tablet CSS snap exemption are wired in source', () => {
@@ -718,7 +724,7 @@ describe('PR 2.4: Null-Safe DockManager.registerStub() & Minimized Stubs Lifecyc
 
     const fmBtn = document.querySelector('#os-dock [data-window-id="fm"]');
     expect(fmBtn).not.toBeNull();
-    DockManager.showTooltip(fmBtn, 'fm', 'Media Share', '#i-storage', true, false);
+    await DockManager.showTooltip(fmBtn, 'fm', 'Media Share', '#i-storage', true, false);
     const preview = document.getElementById('dock-tooltip-preview-content');
     const stubCard = preview.querySelector('.dock-preview-stub');
     expect(stubCard).not.toBeNull();
@@ -803,5 +809,230 @@ describe('PR 2.4: Null-Safe DockManager.registerStub() & Minimized Stubs Lifecyc
     icon.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     icon.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(icon.style.top).toBe('72px');
+  });
+});
+
+describe('Cross-PR Integration Seams A, B, and C (PR 1 + PR 2)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    DockManager.windows = {};
+    DockManager.activeId = null;
+    windowSession.resetForTesting();
+    setWindowRestorationComplete(false);
+    document.body.innerHTML = `<div id="os-dock-container"><div id="os-dock"></div></div>`;
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    applyDockSettings('bottom', false, 1.45, 'normal', false, false);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    windowSession.resetForTesting();
+    applyDockSettings('bottom', false, 1.45, 'normal', false, false);
+  });
+
+  it('Seam A: applySavedBounds projects snapped windows via live dock insets and stamps preferredRect for post-reload unsnap', () => {
+    applyDockSettings('left', false, 1.45, 'large', false, false);
+    const insets = getWorkspaceInsets();
+    expect(insets.left).toBe(96);
+
+    localStorage.setItem(
+      WIN_GEOM_KEY,
+      JSON.stringify({
+        notes: {
+          preferredRect: { left: 210, top: 130, width: 740, height: 510 },
+          snapped: 'maximize',
+          maximized: true,
+          updatedAt: Date.now(),
+        },
+      })
+    );
+
+    const win = document.createElement('div');
+    win.id = 'notes-window';
+    win.className = 'os-window';
+    win.dataset.windowId = 'notes';
+    document.body.appendChild(win);
+
+    applySavedBounds(win, 'notes');
+    const maxGeom = getSnapGeometry('maximize');
+    expect(win.style.left).toBe(`${maxGeom.left}px`);
+    expect(win.style.top).toBe(`${maxGeom.top}px`);
+    expect(win.style.width).toBe(`${maxGeom.width}px`);
+    expect(win.style.height).toBe(`${maxGeom.height}px`);
+    expect(win.style.width).not.toContain('calc(');
+    expect(JSON.parse(win.dataset.preferredRect || '{}')).toEqual({
+      left: 210,
+      top: 130,
+      width: 740,
+      height: 510,
+    });
+
+    // Un-snapping after reload restores the exact saved floating preferredRect
+    restoreWindowSnap(win, 'notes');
+    expect(win.dataset.snapped).toBe('');
+    expect(win.style.left).toBe('210px');
+    expect(win.style.top).toBe('130px');
+    expect(win.style.width).toBe('740px');
+    expect(win.style.height).toBe('510px');
+  });
+
+  it('Seam B: deterministic async z-order and .active-window focus survive out-of-order chunk arrival', async () => {
+    /** @type {Record<string, () => void>} */
+    const openers = {};
+    vi.spyOn(KNOWN_APPS.notes, 'launch').mockImplementation(() => {
+      openers.notes = () => {
+        const el = document.createElement('div');
+        el.id = 'notes-window';
+        el.className = 'os-window';
+        document.body.appendChild(el);
+        bringToFront(el); // simulates late chunk calling bringToFront
+        DockManager.register('notes', el, '#i-notes', 'Notes');
+      };
+    });
+    vi.spyOn(KNOWN_APPS.management, 'launch').mockImplementation(() => {
+      openers.management = () => {
+        const overlay = document.createElement('div');
+        overlay.id = 'management-modal-overlay';
+        overlay.className = 'smart-modal-backdrop';
+        const win = document.createElement('div');
+        win.id = 'management-window';
+        win.className = 'mgmt-app-window';
+        overlay.appendChild(win);
+        document.body.appendChild(overlay);
+        bringToFront(win);
+        DockManager.register('management', overlay, '#i-sliders', 'Mission Control');
+      };
+    });
+    vi.spyOn(KNOWN_APPS.terminal, 'launch').mockImplementation(() => {
+      openers.terminal = () => {
+        const el = document.createElement('div');
+        el.id = 'terminal-window';
+        el.className = 'os-window';
+        document.body.appendChild(el);
+        bringToFront(el);
+        DockManager.register('terminal', el, '#i-terminal', 'Terminal');
+      };
+    });
+
+    sessionStorage.setItem(
+      TAB_SESSION_KEY,
+      JSON.stringify({
+        v: 3,
+        tabId: 'tab-z-test',
+        who: '',
+        whoId: '',
+        openApps: ['notes', 'management', 'terminal'],
+        zOrder: ['notes', 'management', 'terminal'],
+        focusedId: 'terminal',
+        windows: {
+          notes: { id: 'notes', appId: 'notes', minimized: false },
+          management: { id: 'management', appId: 'management', minimized: false },
+          terminal: { id: 'terminal', appId: 'terminal', minimized: false },
+        },
+        updatedAt: Date.now(),
+      })
+    );
+
+    await restoreOpenWindowsState();
+
+    // Resolve chunks completely OUT OF ORDER: focused terminal first, then management, then bottom notes last!
+    openers.terminal();
+    openers.management();
+    openers.notes();
+
+    const notesZ = parseInt(document.getElementById('notes-window').style.zIndex, 10);
+    const mgmtZ = parseInt(document.getElementById('management-window').style.zIndex, 10);
+    const mgmtOverlayZ = parseInt(document.getElementById('management-modal-overlay').style.zIndex, 10);
+    const termZ = parseInt(document.getElementById('terminal-window').style.zIndex, 10);
+
+    expect(notesZ).toBe(1000);
+    expect(mgmtZ).toBe(1001);
+    expect(mgmtOverlayZ).toBe(1001);
+    expect(termZ).toBe(1002);
+    expect(activeWindowZIndex).toBeGreaterThanOrEqual(1002);
+
+    // .active-window stays strictly on focusedId ('terminal') even though 'notes' arrived last
+    expect(document.getElementById('terminal-window').classList.contains('active-window')).toBe(true);
+    expect(document.getElementById('notes-window').classList.contains('active-window')).toBe(false);
+    expect(document.getElementById('management-window').classList.contains('active-window')).toBe(false);
+    expect(DockManager.activeId).toBe('terminal');
+  });
+
+  it('Seam C: minimized windows register as lazy stubs on restore without loading chunks and preserve state across reload', async () => {
+    const photosLaunch = vi.spyOn(KNOWN_APPS.photos, 'launch').mockImplementation(() => {
+      const el = document.createElement('div');
+      el.id = 'photos-window';
+      el.className = 'os-window';
+      document.body.appendChild(el);
+      DockManager.register('photos', el, '#i-photo', 'Photos');
+    });
+    const fmOpen = vi.fn((path, opts) => {
+      const el = document.createElement('div');
+      el.id = `file-manager-window-${opts?.dockId || 'fm'}`;
+      el.className = 'file-manager-window';
+      document.body.appendChild(el);
+      DockManager.register(opts?.dockId || 'fm', el, '#i-folder', 'Files');
+    });
+    const prevFmOpen = window.openNewFileManagerWindow;
+    window.openNewFileManagerWindow = fmOpen;
+
+    try {
+      sessionStorage.setItem(
+        TAB_SESSION_KEY,
+        JSON.stringify({
+          v: 3,
+          tabId: 'tab-stub-test',
+          who: '',
+          whoId: '',
+          openApps: ['photos', 'fm-2'],
+          zOrder: ['photos', 'fm-2'],
+          focusedId: null,
+          windows: {
+            photos: { id: 'photos', appId: 'photos', title: 'Photos', icon: '#i-photo', minimized: true },
+            'fm-2': {
+              id: 'fm-2',
+              appId: 'fm',
+              title: 'Media',
+              customTitle: true,
+              icon: '#i-folder',
+              minimized: true,
+              state: { activePath: '/data/media' },
+            },
+          },
+          updatedAt: Date.now(),
+        })
+      );
+
+      await restoreOpenWindowsState();
+
+      // Zero background chunk launches on reload
+      expect(photosLaunch).not.toHaveBeenCalled();
+      expect(fmOpen).not.toHaveBeenCalled();
+      expect(DockManager.windows.photos?.lazyStub).toBe(true);
+      expect(DockManager.windows.photos?.el).toBeNull();
+      expect(DockManager.windows['fm-2']?.lazyStub).toBe(true);
+      expect(DockManager.windows['fm-2']?.state).toEqual({ activePath: '/data/media' });
+
+      // Saving session again before hydration preserves stub state losslessly
+      saveOpenWindowsState();
+      const persisted = JSON.parse(sessionStorage.getItem(TAB_SESSION_KEY) || '{}');
+      expect(persisted.windows['fm-2']?.minimized).toBe(true);
+      expect(persisted.windows['fm-2']?.state).toEqual({ activePath: '/data/media' });
+      expect(persisted.windows['fm-2']?.customTitle).toBe(true);
+
+      // Restoring stub hydrates it with its saved activePath
+      await DockManager.restore('fm-2');
+      expect(fmOpen).toHaveBeenCalledWith('/data/media', expect.objectContaining({ dockId: 'fm-2', restoring: true }));
+      expect(DockManager.windows['fm-2']?.lazyStub).toBe(false);
+      expect(DockManager.windows['fm-2']?.el).not.toBeNull();
+
+      await DockManager.restore('photos');
+      expect(photosLaunch).toHaveBeenCalledTimes(1);
+      expect(DockManager.windows.photos?.lazyStub).toBe(false);
+    } finally {
+      window.openNewFileManagerWindow = prevFmOpen;
+    }
   });
 });

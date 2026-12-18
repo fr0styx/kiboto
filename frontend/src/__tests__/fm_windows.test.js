@@ -13,7 +13,12 @@ import {
 import { api } from '../api.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { showDockItemContextMenu } from '../components/dock/apps.js';
-import { saveOpenWindowsState, restoreOpenWindowsState, OPEN_WINDOWS_KEY } from '../components/dock/window-state.js';
+import {
+  saveOpenWindowsState,
+  restoreOpenWindowsState,
+  setWindowRestorationComplete,
+  OPEN_WINDOWS_KEY,
+} from '../components/dock/window-state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { RecentWindows, concerns, freeSlot, slotOf, isFmDockId } from '../components/fm-windows.js';
 import { slotIds } from '../components/fm-window-template.js';
@@ -56,6 +61,8 @@ beforeEach(() => {
   DockManager.windows = {};
   DockManager.activeId = null;
   localStorage.clear();
+  sessionStorage.clear();
+  setWindowRestorationComplete(true);
   window._fmInitialized = false;
   delete document._fmDocKbBound;
   initFileManager();
@@ -262,17 +269,24 @@ describe('after a reload', () => {
     const stored = localStorage.getItem(OPEN_WINDOWS_KEY);
     closeAllFileManagerWindows();
     expect(one.isAlive()).toBe(false);
+    sessionStorage.clear();
     localStorage.setItem(OPEN_WINDOWS_KEY, stored);
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     await flush();
-    const first = document.getElementById('file-manager-window');
     const second = document.getElementById('file-manager-window-2');
-    expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(second.dataset.fmPath).toBe('/mnt/user/b/sub');
-    expect(first.dataset.fmPath).toBe('/mnt/user/a');
-    expect(DockManager.windows.fm.minimized).toBe(true);
     expect(DockManager.windows['fm-2'].minimized).toBe(false);
+    // Minimized window restores as a lazy stub until the user clicks to restore it
+    expect(DockManager.windows.fm.minimized).toBe(true);
+    expect(DockManager.windows.fm.lazyStub).toBe(true);
+    expect(document.getElementById('file-manager-window')).toBeNull();
+
+    await DockManager.restore('fm');
+    await flush();
+    const first = document.getElementById('file-manager-window');
+    expect(first).not.toBeNull();
+    expect(first.dataset.fmPath).toBe('/mnt/user/a');
   });
 
   it('each window keeps its own size and place, under its own dock id', async () => {

@@ -13,12 +13,13 @@ import { formatFixed, formatNumber, formatTime } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
-import { watchSideScroll, watchSideScrollIn } from '../../side-scroll.js';
+import { watchSideScrollIn } from '../../side-scroll.js';
 import { state } from '../../state.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/monitor-lazy.css';
+import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('monitor');
 
@@ -99,6 +100,14 @@ let _unwatchTabs = null;
 let _unwatchScroll = null;
 /** @type {ReturnType<typeof setInterval> | null} */
 let _procTimer = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
+/** @type {(() => void) | null} */
+let _stopCardTables = null;
+/** @type {(() => void) | null} */
+let _onVisibilityChange = null;
+/** @type {MutationObserver | null} */
+let _winStateObserver = null;
 
 /** @type {Map<string, { series: any[], unit: string, nullLabel: string, padL: number, plotW: number, maxLen: number }>} */
 let _chartRegistry = new Map();
@@ -175,11 +184,25 @@ function stopProcTimer() {
   }
 }
 
+function isMonitorActive() {
+  const win = document.getElementById(WIN_ID);
+  if (
+    !win ||
+    win.classList.contains('window-minimized') ||
+    win.hidden ||
+    win.hasAttribute('inert') ||
+    win.style.display === 'none'
+  ) {
+    return false;
+  }
+  return !(typeof document !== 'undefined' && document.hidden);
+}
+
 function syncProcTimer() {
   stopProcTimer();
-  if (isOpen() && _tab === 'processes' && !_paused) {
+  if (isOpen() && _tab === 'processes' && !_paused && isMonitorActive()) {
     _procTimer = setInterval(() => {
-      if (!isOpen() || _tab !== 'processes' || _paused || _loadingProcs) return;
+      if (!isOpen() || _tab !== 'processes' || _paused || _loadingProcs || !isMonitorActive()) return;
       void loadProcesses({ silent: true });
     }, PROC_POLL_MS);
   }
@@ -630,6 +653,7 @@ function renderTopActions() {
         label: _paused ? t('mon.resume', 'Resume') : t('mon.pause', 'Pause'),
         extra: {
           'data-mon-action': 'toggle-pause',
+          'data-mobile-overflow': '1',
           'aria-pressed': _paused ? 'true' : 'false',
           title: _paused
             ? t('mon.resume_title', 'Resume live telemetry updates')
@@ -642,6 +666,7 @@ function renderTopActions() {
         label: t('mon.export', 'Export'),
         extra: {
           'data-mon-action': 'export-snapshot',
+          'data-mobile-overflow': '1',
           disabled: exportDisabled,
           title: exportTitle,
         },
@@ -657,6 +682,7 @@ function renderTopActions() {
       })
     )}
   `;
+  _overflowBar?.sync();
   if (activeAction) {
     const nextFocus = host.querySelector(`[data-mon-action="${cssEscape(activeAction)}"]`);
     if (nextFocus instanceof HTMLButtonElement && !nextFocus.disabled) {
@@ -2930,8 +2956,42 @@ function buildWindow() {
     else applyWindowSnap(win, 'maximize', DOCK_ID);
   });
 
-  const tabsBar = win.querySelector('#mon-tabs-bar');
-  if (tabsBar) _unwatchTabs = watchSideScroll(tabsBar);
+  const tabsBar = /** @type {HTMLElement | null} */ (win.querySelector('#mon-tabs-bar'));
+  if (tabsBar) {
+    const chipBar = attachFilterChipBar(tabsBar);
+    _unwatchTabs = () => chipBar.destroy();
+  }
+  const topActions = /** @type {HTMLElement | null} */ (win.querySelector('#mon-top-actions'));
+  if (topActions) _overflowBar = attachMobileOverflowBar(topActions);
+  const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#mon-panel-root'));
+  if (panelRoot) _stopCardTables = attachMobileCardTables(panelRoot, 'table.kb-datatable');
+  if (typeof document !== 'undefined' && !_onVisibilityChange) {
+    _onVisibilityChange = () => {
+      if (!isOpen()) return;
+      syncProcTimer();
+      if (isMonitorActive() && _tab === 'processes' && !_paused && !_loadingProcs) {
+        void loadProcesses({ silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', _onVisibilityChange);
+  }
+  if (typeof MutationObserver !== 'undefined' && !_winStateObserver) {
+    let wasActive = isMonitorActive();
+    _winStateObserver = new MutationObserver(() => {
+      if (!isOpen()) return;
+      const nowActive = isMonitorActive();
+      if (nowActive === wasActive) return;
+      wasActive = nowActive;
+      syncProcTimer();
+      if (nowActive && _tab === 'processes' && !_paused && !_loadingProcs) {
+        void loadProcesses({ silent: true });
+      }
+    });
+    _winStateObserver.observe(win, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'inert'],
+    });
+  }
   _unwatchScroll = watchSideScrollIn(win);
 
   bindEvents(win);
@@ -2951,6 +3011,22 @@ export function closeMonitorApp() {
   if (_unwatchScroll) {
     _unwatchScroll();
     _unwatchScroll = null;
+  }
+  if (_overflowBar) {
+    _overflowBar.destroy();
+    _overflowBar = null;
+  }
+  if (_stopCardTables) {
+    _stopCardTables();
+    _stopCardTables = null;
+  }
+  if (_onVisibilityChange && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', _onVisibilityChange);
+    _onVisibilityChange = null;
+  }
+  if (_winStateObserver) {
+    _winStateObserver.disconnect();
+    _winStateObserver = null;
   }
   _summary = null;
   _liveStats = null;

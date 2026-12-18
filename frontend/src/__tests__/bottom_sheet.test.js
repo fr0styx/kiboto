@@ -157,9 +157,16 @@ describe('showBottomSheet - Mobile Bottom Sheet Component', () => {
     const sheet = document.getElementById('mobile-bottom-sheet');
     const handleBar = sheet.querySelector('.sheet-handle-bar');
 
-    handleBar.dispatchEvent(new MouseEvent('pointerdown', { clientY: 100, bubbles: true }));
-    handleBar.dispatchEvent(new MouseEvent('pointermove', { clientY: 140, bubbles: true }));
-    handleBar.dispatchEvent(new MouseEvent('pointerup', { clientY: 140, bubbles: true }));
+    vi.useFakeTimers();
+    try {
+      handleBar.dispatchEvent(new MouseEvent('pointerdown', { clientY: 100, bubbles: true }));
+      vi.advanceTimersByTime(250);
+      handleBar.dispatchEvent(new MouseEvent('pointermove', { clientY: 140, bubbles: true }));
+      vi.advanceTimersByTime(250);
+      handleBar.dispatchEvent(new MouseEvent('pointerup', { clientY: 140, bubbles: true }));
+    } finally {
+      vi.useRealTimers();
+    }
 
     expect(onCancel).not.toHaveBeenCalled();
     expect(sheet.style.display).toBe('flex');
