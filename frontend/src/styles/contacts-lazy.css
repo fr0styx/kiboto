@@ -17,7 +17,7 @@
   container-name: ctshell;
 }
 
-.contacts-window[data-snapped] {
+.contacts-window[data-snapped]:not([data-snapped='']) {
   max-width: none;
   max-height: none;
 }

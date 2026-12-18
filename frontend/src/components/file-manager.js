@@ -1450,6 +1450,9 @@ export class FileManagerWindow {
       });
       this.resizeObserver.observe(this.viewport);
     }
+    const pending = takePendingAppState(this.dockId);
+    const restoreSnap = opts.state || pending?.snap || null;
+    const isRestoring = Boolean(opts.restoring || pending?.ctx?.restoring);
     if (window.DockManager) {
       if (!window.DockManager.windows[this.dockId]?.el) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
@@ -1463,11 +1466,8 @@ export class FileManagerWindow {
           this._flushDeferredLoad();
         };
       }
-      window.DockManager.restore(this.dockId);
+      if (!isRestoring) window.DockManager.restore(this.dockId);
     }
-    const pending = takePendingAppState(this.dockId);
-    const restoreSnap = opts.state || pending?.snap || null;
-    const isRestoring = Boolean(opts.restoring || pending?.ctx?.restoring);
     if (restoreSnap && typeof restoreSnap === 'object') {
       if (typeof restoreSnap.sort === 'string') this.sortKey = restoreSnap.sort;
       if (restoreSnap.order === 'asc' || restoreSnap.order === 'desc') this.sortDir = restoreSnap.order;
@@ -1478,10 +1478,14 @@ export class FileManagerWindow {
     this.currentPath = resolvedTarget;
     if (this.windowEl) this.windowEl.dataset.fmPath = resolvedTarget;
     this._registerAppStateHooks();
-    bringToFront(this.windowEl);
-    this.markUsed();
+    if (!isRestoring) {
+      bringToFront(this.windowEl);
+      this.markUsed();
+      this.windowEl.classList.add('active-window');
+    } else if (!_activeFmInstance) {
+      _activeFmInstance = this;
+    }
     this.windowEl.classList.remove('window-minimized');
-    this.windowEl.classList.add('active-window');
     this.windowEl.style.removeProperty('display');
     this.windowEl.style.setProperty('display', 'flex', 'important');
     this.placeIfUnplaced();
@@ -1509,6 +1513,8 @@ export class FileManagerWindow {
         el.blur();
       } catch (_) {}
     });
+    // a window brought back by a refresh leaves focus to the one that had it (window-focus.js)
+    if (isRestoring) return;
     this.ensureFocus();
     setTimeout(() => this.ensureFocus(), 40);
   }

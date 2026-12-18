@@ -15,7 +15,7 @@
   container-name: docswin;
 }
 
-.docs-window[data-snapped] {
+.docs-window[data-snapped]:not([data-snapped='']) {
   max-width: none;
   max-height: none;
 }

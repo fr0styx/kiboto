@@ -1165,7 +1165,12 @@ export function initManagement() {
         placeholder.innerHTML = `<div class="kb-section-loading" role="status" aria-busy="true"><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span></div>`;
       }
       ensureManagementSection(targetId)
-        .then(() => showSection(targetId, desiredSubPane, subTabId))
+        .then(() => {
+          // Settings closed while the page loaded: drawing it now would put its address back in
+          // the address bar, and a reload would open Settings again
+          if (overlay && !overlay.classList.contains('open')) return;
+          showSection(targetId, desiredSubPane, subTabId);
+        })
         .catch(() => {
           const el = document.getElementById(targetId);
           if (!el) return;
@@ -1491,10 +1496,13 @@ export function initManagement() {
 
     bringToFront(win);
     win.classList.remove('window-focus-pulse');
-    requestAnimationFrame(() => {
-      win.classList.add('window-focus-pulse');
-      setTimeout(() => win.classList.remove('window-focus-pulse'), 220);
-    });
+    // the pulse says "here it is" when it opens, not when a refresh brings it back where it was
+    if (DockManager.windowSession?.phase !== 'HYDRATING') {
+      requestAnimationFrame(() => {
+        win.classList.add('window-focus-pulse');
+        setTimeout(() => win.classList.remove('window-focus-pulse'), 220);
+      });
+    }
 
     if (_unbindMgmtTrap) {
       _unbindMgmtTrap();

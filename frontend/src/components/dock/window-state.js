@@ -280,6 +280,46 @@ const RESTORE_INNER_SEL =
   '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window';
 const innerWinElOf = (el) => (el?.matches?.(RESTORE_INNER_SEL) ? el : el?.querySelector?.(RESTORE_INNER_SEL) || el);
 
+// The title bar as it is drawn (its icon, words and the control that has focus), for the shell
+// painted in a refresh's first frame (boot-hints.js): the dock's icon and name are not what the bar
+// shows (File Explorer: a folder and "Files — Home").
+const FACE_CLS = /^[a-z][\w-]{0,40}$/i;
+const FACE_STATE = /^(?:open|active|active-window|window-minimized|maximized|is-maximized|window-focus-pulse|kb-.*)$/;
+const FACE_SVG = ['viewBox', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'];
+const faceCls = (n) =>
+  Array.from(n?.classList || [])
+    .filter((c) => FACE_CLS.test(c) && !FACE_STATE.test(c))
+    .join(' ');
+function faceOf(el) {
+  const win = innerWinElOf(el);
+  const title = win?.querySelector?.('.os-window-title, .smart-modal-title');
+  if (!title) return undefined;
+  const parts = [];
+  for (const n of Array.from(title.children).slice(0, 4)) {
+    if (n.tagName.toLowerCase() === 'svg') {
+      const attrs = {};
+      for (const a of FACE_SVG) if (n.getAttribute(a)) attrs[a] = n.getAttribute(a);
+      const href = n.querySelector('use')?.getAttribute('href') || '';
+      const d = href ? [] : Array.from(n.querySelectorAll('path'), (p) => p.getAttribute('d') || '').slice(0, 4);
+      parts.push({ svg: 1, cls: faceCls(n), attrs, href, d });
+    } else if (n.tagName === 'SPAN' && !(/** @type {HTMLElement} */ (n).hidden)) {
+      parts.push({ cls: faceCls(n), text: (n.textContent || '').trim().slice(0, 120) });
+    }
+  }
+  const ctl = Array.from(win.querySelectorAll('.os-window-controls .win-btn')).slice(0, 4);
+  const at = /** @type {HTMLElement | null} */ (document.activeElement);
+  // the ring shows on focus from the keyboard (or a script), not from a click
+  const ring = (() => {
+    try {
+      return Boolean(at && ctl.includes(at) && at.matches(':focus-visible'));
+    } catch {
+      return false;
+    }
+  })();
+  const focus = ring && at ? ctl.indexOf(at) : -1;
+  return { cls: faceCls(win), parts, focus };
+}
+
 const pending = new Map();
 const holdRestore = (id, entry, minimize = !!entry.minimized, meta = null) => {
   const c = canon(id);
@@ -430,6 +470,7 @@ function flush({ passive = false } = {}) {
         snapped,
         maximized,
         minimized: Boolean(win ? win.minimized : pend?.minimized),
+        face: el ? faceOf(el) : pend?.face,
         customTitle: Boolean(win?.customTitle || pend?.customTitle),
         hasUnsavedDraft: Boolean(win?.hasUnsavedDraft || pend?.hasUnsavedDraft),
         state: (() => {
@@ -639,11 +680,15 @@ if (typeof document !== 'undefined') {
 }
 
 const wipeAll = () => {
+  const wasComplete = isWindowRestorationComplete;
   _hydrateGen += 1;
+  isWindowRestorationComplete = false;
+  _dirty = false;
   dropPending();
   teardownShells();
-  clearSession({ includeSeed: true, scrub: true });
   forgetWindows(DockManager, OPEN_WINDOWS_KEY);
+  clearSession({ includeSeed: true, scrub: true });
+  isWindowRestorationComplete = wasComplete;
 };
 
 KibotoEventBus.on?.('auth:logout', wipeAll);

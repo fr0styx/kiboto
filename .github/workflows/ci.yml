@@ -613,10 +613,13 @@ jobs:
               tests/test_e2e_keyboard_german.py::test_start_menu_by_keyboard
               tests/test_e2e_a11y.py::test_main_views_have_no_serious_accessibility_issues
               tests/test_e2e_reload.py::test_a_refresh_with_a_wallpaper_shows_it_from_the_first_frame
+              tests/test_e2e_window_session.py::test_two_tabs_isolated_on_hard_reload
+              tests/test_e2e_window_session.py::test_router_vs_session_arbitration
             idle: false
           - shard: "3 of 6"
             tests: >-
               tests/test_e2e_a11y.py::test_settings_in_the_light_theme_have_no_serious_accessibility_issues
+              tests/test_e2e_reload.py::test_a_hard_refresh_with_open_windows_keeps_them_in_place
             idle: false
           - shard: "4 of 6"
             tests: >-
@@ -630,6 +633,9 @@ jobs:
             tests: >-
               tests/test_e2e_a11y.py::test_settings_in_the_dark_theme_have_no_serious_accessibility_issues
               tests/test_e2e_journeys.py::test_german_shows_no_english
+              tests/test_e2e_window_session.py::test_hard_reload_preserves_multi_window_geometry_snap_minimize_zorder_and_state
+              tests/test_e2e_window_session.py::test_server_prefs_do_not_clobber_live_window_geometry
+              tests/test_e2e_window_session.py::test_logout_and_user_switch_clears_shells_and_session
             idle: false
           - shard: "6 of 6"
             tests: >-

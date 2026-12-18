@@ -84,7 +84,7 @@ body.theme-light .sy-sheet {
   flex-direction: column;
   overflow: hidden;
 }
-.sync-window[data-snapped] {
+.sync-window[data-snapped]:not([data-snapped='']) {
   max-width: none;
   max-height: none;
 }

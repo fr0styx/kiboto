@@ -6,6 +6,7 @@ headings whose text is cut off; overflows already known are in tests/german_over
 saves a screenshot of each view for a native speaker's review.
 """
 
+import contextlib
 import json
 import os
 
@@ -48,6 +49,25 @@ def _browser(p):
         )
     except Exception as e:
         _skip_or_fail(f"Playwright chromium not available: {e}")
+
+
+# The account keeps the language a page chose (desktop preferences) and puts it on every later
+# sign-in: a German test forgets it again (null), so the tests after it see the pages they expect
+ENGLISH_AGAIN = """async () => {
+  if (localStorage.getItem('kiboto_signed_in') !== '1') return;
+  const page = localStorage.getItem('kiboto_page_key') || '';
+  await fetch('/api/auth/me/preferences', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(page ? { 'X-Kiboto-Page': page } : {}) },
+    body: JSON.stringify({ desktop: { kiboto_language: null } }),
+  });
+}"""
+
+
+def _english_again(page):
+    with contextlib.suppress(Exception):
+        page.evaluate(ENGLISH_AGAIN)
 
 
 def _sign_in_with_keyboard(page):
@@ -217,6 +237,7 @@ def test_german_text_fits():
         page.evaluate("() => window.openSetupWizard && window.openSetupWizard(null, true)")
         page.wait_for_timeout(700)
         look("setup-wizard", "#setup-wizard-modal")
+        _english_again(page)
         browser.close()
 
     found = {k: v for k, v in found.items() if v}

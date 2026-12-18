@@ -16,7 +16,7 @@
   container-name: termwin;
 }
 
-.terminal-window[data-snapped] {
+.terminal-window[data-snapped]:not([data-snapped='']) {
   max-width: none;
   max-height: none;
 }

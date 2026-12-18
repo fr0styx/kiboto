@@ -114,7 +114,10 @@
 
 /* Pre-hydration window shells (boot-hints.js): match real window chrome at Frame 0 before chunks load */
 .kb-window-shell { pointer-events: none; resize: none; min-width: 0; min-height: 0; margin: 0; }
-.kb-window-shell .os-window-title > svg { width: 16px; height: 16px; flex: none; }
+.kb-window-shell .os-window-title > svg { flex: none; }
+.kb-window-shell .os-window-title > svg[class='ic'] { width: 16px; height: 16px; }
+/* File Explorer's folder after its name, as files-lazy.css draws it (not loaded in the first frame) */
+.kb-window-shell .os-window-title > .fmx-xs { margin-left: 6px; font-weight: normal; opacity: 0.75; font-size: var(--kb-fs-xs); }
 .kb-shell-mgmt > .os-window-header { min-height: 52px; height: 52px; padding: 12px 18px; }
 .kb-shell-transparent > .os-window-header { background: transparent; border-bottom-color: var(--kb-line-8); }
 .kb-shell-body { flex: 1 1 auto; min-height: 0; }

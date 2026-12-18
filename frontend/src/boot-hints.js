@@ -275,6 +275,56 @@ function _safeIcon(ic) {
   return ID.test(ic) ? `/zi-sprite.svg#${ic}` : '';
 }
 
+const CLS = /^[a-z][\w-]{0,40}$/i;
+const ATTR = /^[\w .,#%-]{1,40}$/;
+const PATH = /^[\d\s.,a-z+-]{1,600}$/i;
+const SVG_ATTRS = ['viewBox', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'];
+const _tokens = (/** @type {any} */ v) => (typeof v === 'string' ? v.split(' ').filter((c) => CLS.test(c)) : []);
+
+/** The title bar as the window drew it (window-state.js faceOf), checked again: words, class names,
+ *  a sprite icon or the plain path of an inline one. @param {any} f */
+function _face(f) {
+  if (!f || typeof f !== 'object' || !Array.isArray(f.parts) || f.parts.length > 4) return null;
+  const parts = f.parts
+    .filter((/** @type {any} */ p) => p && typeof p === 'object')
+    .map((/** @type {any} */ p) => ({
+      svg: p.svg ? 1 : 0,
+      cls: _tokens(p.cls).join(' '),
+      text: typeof p.text === 'string' ? p.text.slice(0, 120) : '',
+      href: p.href,
+      attrs: p.attrs && typeof p.attrs === 'object' ? p.attrs : {},
+      d: Array.isArray(p.d)
+        ? p.d.filter((/** @type {any} */ x) => typeof x === 'string' && PATH.test(x)).slice(0, 4)
+        : [],
+    }));
+  return { cls: _tokens(f.cls), parts, focus: Number.isInteger(f.focus) ? f.focus : -1 };
+}
+
+/** @param {Document} doc @param {any} part */
+function _icon(doc, part) {
+  const href = _safeIcon(part.href);
+  if (!href && !part.d?.length) return null;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = doc.createElementNS(ns, 'svg');
+  svg.setAttribute('class', part.cls || '');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const a of SVG_ATTRS) {
+    const v = part.attrs?.[a];
+    if (typeof v === 'string' && ATTR.test(v)) svg.setAttribute(a, v);
+  }
+  if (href) {
+    const use = doc.createElementNS(ns, 'use');
+    use.setAttribute('href', href);
+    svg.appendChild(use);
+  }
+  for (const d of href ? [] : part.d) {
+    const path = doc.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
 /** Paints inert Frame-0 window shells from TabSessionV3 (Tier 1 sessionStorage, fallback Tier 2 seed). */
 export function drawWindowShells(doc = document) {
   clearAllWindowShells(doc);
@@ -314,23 +364,24 @@ export function drawWindowShells(doc = document) {
     el.style.height = `${r.height}px`;
     el.style.zIndex = String(1000 + idx);
     const hdr = mk('div', 'os-window-header');
-    const tw = mk('div', 'os-window-title');
-    const href = _safeIcon(rec.icon);
-    if (href) {
-      const ns = 'http://www.w3.org/2000/svg';
-      const svg = doc.createElementNS(ns, 'svg');
-      svg.setAttribute('class', 'ic');
-      svg.setAttribute('aria-hidden', 'true');
-      const use = doc.createElementNS(ns, 'use');
-      use.setAttribute('href', href);
-      svg.appendChild(use);
-      tw.appendChild(svg);
+    const tw = mk('div', chrome === 'mgmt' ? 'os-window-title mgmt-header-title' : 'os-window-title');
+    const face = _face(rec.face);
+    if (face && chrome === 'std') el.classList.add(...face.cls);
+    for (const part of face?.parts || [{ svg: 1, cls: 'ic', href: rec.icon }, { text: rec.title }]) {
+      if (part.svg) {
+        const svg = _icon(doc, part);
+        if (svg) tw.appendChild(svg);
+        continue;
+      }
+      const lbl = doc.createElement('span');
+      if (part.cls) lbl.className = part.cls;
+      lbl.textContent = String(part.text || '');
+      tw.appendChild(lbl);
     }
-    const lbl = doc.createElement('span');
-    lbl.textContent = String(rec.title || '');
-    tw.appendChild(lbl);
     const ctrls = mk('div', 'os-window-controls');
-    for (const c of ['min-btn', 'max-btn', 'close-btn']) ctrls.appendChild(mk('span', `win-btn ${c}`));
+    ['min-btn', 'max-btn', 'close-btn'].forEach((c, i) =>
+      ctrls.appendChild(mk('span', `win-btn ${c}${face?.focus === i ? ' kb-shell-focus' : ''}`))
+    );
     hdr.append(tw, ctrls);
     el.append(hdr, mk('div', 'kb-shell-body'));
     doc.body.appendChild(el);

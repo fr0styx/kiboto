@@ -11,7 +11,8 @@
    opened 24 px from the left and 98 % of the screen wide, so its right edge with the close button
    was cut off; and the top bar was wider than the screen, with "Hardware settings" cut in half. */
 @media (min-width: 769px) and (max-width: 1100px) {
-  .os-window:not(.maximized):not([data-snapped]) {
+  .os-window:not(.maximized):not([data-snapped]),
+  .os-window:not(.maximized)[data-snapped=''] {
     max-width: calc(100vw - 48px) !important;
   }
   .suite-navbar #drawer-toggle-btn .btn-txt {
