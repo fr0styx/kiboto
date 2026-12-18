@@ -204,7 +204,7 @@ export function initContainerModal() {
   makeDraggable(win, header, 'container-inspector');
 
   // Register in DockManager (initially closed/minimized until container selected)
-  if (DockManager && !DockManager.windows['container-inspector']) {
+  if (DockManager && !DockManager.windows['container-inspector']?.el) {
     DockManager.register('container-inspector', overlay, '#i-chip', t('ci.title', 'Container details'), true);
   }
 
@@ -840,7 +840,7 @@ export async function openContainerInspector(cid, cname, initialTab = 'overview'
   bringToFront(win);
 
   if (DockManager) {
-    if (!DockManager.windows?.['container-inspector'])
+    if (!DockManager.windows?.['container-inspector']?.el)
       DockManager.register('container-inspector', overlay, '#i-chip', t('ci.title', 'Container details'), true);
     DockManager.restore('container-inspector');
   }

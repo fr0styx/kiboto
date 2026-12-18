@@ -1,7 +1,13 @@
 // Window keyboard shortcuts (and the retired workspace switcher's no-op API).
 // Part of dock.js, split out by ARC-5.
 
-import { applyWindowSnap, getActiveWindowElement, getSnapGeometry, restoreWindowSnap } from './snap.js';
+import {
+  applyWindowSnap,
+  getActiveWindowElement,
+  getSnapGeometry,
+  resolveCanonicalWindowId,
+  restoreWindowSnap,
+} from './snap.js';
 import { getOrCreateSnapGhost } from './window-drag.js';
 import { saveOpenWindowsState } from './window-state.js';
 import { aboveWindows } from '../../window-focus.js';
@@ -32,7 +38,7 @@ export function initWindowKeyboardShortcuts() {
         else if (e.key === 'ArrowUp') snapZone = 'maximize';
         else if (e.key === 'ArrowDown') {
           e.preventDefault();
-          restoreWindowSnap(activeWin);
+          restoreWindowSnap(activeWin, resolveCanonicalWindowId(activeWin));
           return;
         } else if (e.key === '1') snapZone = 'top-left';
         else if (e.key === '2') snapZone = 'top-right';
@@ -55,7 +61,7 @@ export function initWindowKeyboardShortcuts() {
               ghost.style.display = 'none';
             }, 180);
           }
-          const winId = activeWin.dataset.windowId || activeWin.id;
+          const winId = resolveCanonicalWindowId(activeWin);
           applyWindowSnap(activeWin, snapZone, winId);
           return;
         }

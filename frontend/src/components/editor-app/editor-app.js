@@ -13,6 +13,7 @@ import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { showToast } from '../../toast.js';
 import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { renderMarkdown } from '../viewer-kit.js';
 import {
   CHECKABLE_LANGS,
@@ -35,6 +36,7 @@ import {
   validateJsonClient,
 } from './editor-formats.js';
 import '../../styles/editor-lazy.css';
+import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('editor');
 
@@ -44,6 +46,9 @@ export const ICON = '#i-editor';
 const MAX_VERSION_DIFF_BYTES = 2 * 1024 * 1024;
 const MAX_COPY_ATTEMPTS = 20;
 const RECENT_STORAGE_PREFIX = 'kiboto_editor_recent_v1:';
+const EDITOR_DRAFT_PREFIX = 'kiboto:editor:draft:';
+const MAX_EDITOR_DRAFT_BYTES = 256 * 1024;
+const MAX_RESTORED_TABS = 10;
 const PREFS_STORAGE_PREFIX = 'kiboto_editor_prefs_v1:';
 const MAX_RECENT_FILES = 6;
 const VALIDATION_DEBOUNCE_MS = 450;
@@ -92,6 +97,10 @@ const IC_PLUS =
  *   loading: boolean,
  *   saving: boolean,
  *   error: string,
+ *   asleep: boolean,
+ *   lazy: boolean,
+ *   _pendingCursor?: number,
+ *   _pendingScroll?: number,
  *   conflict: boolean,
  *   pendingSaveAs: string,
  *   pendingRevert: boolean,
@@ -250,6 +259,8 @@ let _pathPrompt = null;
 let _pendingClose = null;
 /** @type {null | (() => void)} */
 let _stopSideScroll = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
 /** @type {Map<string, ReturnType<typeof setTimeout>>} */
 const _validationTimers = new Map();
 
@@ -369,6 +380,8 @@ function makeUntitledTab(name = '') {
     loading: false,
     saving: false,
     error: '',
+    asleep: false,
+    lazy: false,
     conflict: false,
     pendingSaveAs: '',
     pendingRevert: false,
@@ -408,6 +421,8 @@ export function closeEditorApp(force = false) {
   _activeId = '';
   _stopSideScroll?.();
   _stopSideScroll = null;
+  _overflowBar?.destroy();
+  _overflowBar = null;
   hideWindow(win, 'close');
   win.remove();
 }
@@ -457,10 +472,12 @@ function ensureWindow() {
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   _inspectorOpen = defaultInspectorOpen(win);
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tabsEl = win.querySelector('#ed-tabs');
   _stopSideScroll?.();
   _stopSideScroll = tabsEl ? watchSideScroll(tabsEl) : null;
+  const actionsEl = /** @type {HTMLElement | null} */ (win.querySelector('#ed-header-actions'));
+  _overflowBar = actionsEl ? attachMobileOverflowBar(actionsEl) : null;
   wireEvents(win);
   return win;
 }
@@ -472,10 +489,9 @@ function showWindow() {
   win.style.removeProperty('display');
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -645,6 +661,8 @@ async function formatActiveTab(tab) {
       tab.content = res.formatted;
       tab.size = utf8Bytes(tab.content);
       tab.dirty = isTabDirty(tab);
+      if (tab.dirty) writeEditorDraft(tab);
+      else clearEditorDraft(tab.path);
       tab.validation = { state: 'valid', error: '', line: null, col: null };
       applyInPlaceContentEdit(tab);
       if (activeTab()?.id === tab.id) renderInspector(tab);
@@ -813,9 +831,9 @@ function renderHeaderActions(tab) {
         : t('ed.preview_edit', 'Back to edit');
   el.innerHTML = html`
     ${renderStatePill(tab)}
-    ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', title: t('ed.open_file', 'Open file…') } }))}
-    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
-    ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
+    ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', 'data-mobile-overflow': '1', title: t('ed.open_file', 'Open file…') } }))}
+    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'data-mobile-overflow': '1', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
+    ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'data-mobile-overflow': '1', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
     ${
       md
         ? raw(
@@ -823,6 +841,7 @@ function renderHeaderActions(tab) {
               label: previewLabel,
               extra: {
                 'data-ed-act': 'cycle-preview',
+                'data-mobile-overflow': '1',
                 'data-next-mode': nextPreview,
                 'aria-pressed': tab.previewMode !== 'edit' ? 'true' : 'false',
               },
@@ -835,6 +854,7 @@ function renderHeaderActions(tab) {
         label: t('ed.inspector', 'Inspector'),
         extra: {
           'data-ed-act': 'toggle-inspector',
+          'data-mobile-overflow': '1',
           'aria-pressed': _inspectorOpen ? 'true' : 'false',
           'aria-expanded': _inspectorOpen ? 'true' : 'false',
         },
@@ -852,6 +872,7 @@ function renderHeaderActions(tab) {
       })
     )}
   `;
+  _overflowBar?.sync();
 }
 
 function renderPrompt() {
@@ -929,6 +950,14 @@ function renderBanners(tab) {
         ${raw(uiButton({ label: t('ed.reload_disk', 'Reload from disk'), extra: { 'data-ed-act': 'reload' } }))}
         ${raw(uiButton({ label: t('ed.save_copy', 'Save as copy'), extra: { 'data-ed-act': 'save-copy' } }))}
         ${raw(uiButton({ label: t('ed.overwrite', 'Overwrite'), variant: 'danger', extra: { 'data-ed-act': 'force-save' } }))}
+      </span>
+    </div>`);
+  }
+  if (tab?.asleep) {
+    parts.push(html`<div class="ed-banner is-warn" role="alert" data-ed-asleep="${tab.path}">
+      <span class="ed-banner-msg">${t('ed.drive_asleep', "This file's disk is asleep, so it wasn't opened automatically.")}</span>
+      <span class="ed-banner-actions">
+        ${raw(uiButton({ label: t('ed.wake_reopen', 'Wake & reopen'), variant: 'primary', extra: { 'data-ed-act': 'wake-reopen' } }))}
       </span>
     </div>`);
   }
@@ -1357,6 +1386,8 @@ function renderWorkspace(tab) {
       tab.content = ta.value;
       tab.size = utf8Bytes(tab.content);
       tab.dirty = isTabDirty(tab);
+      if (tab.dirty) writeEditorDraft(tab);
+      else clearEditorDraft(tab.path);
       renderTabs();
       renderHeaderActions(tab);
       updateCodeLayers(tab);
@@ -1577,24 +1608,58 @@ function replaceAllMatches(tab) {
   );
 }
 
-export async function loadFileIntoEditor(filePath) {
-  const cleaned = String(filePath || '').trim();
-  if (!cleaned) return null;
-  const existing = _tabs.find((x) => x.path === cleaned);
-  if (existing) {
-    _activeId = existing.id;
-    renderAll();
-    return existing;
+function editorDraftKey(filePath) {
+  const user = currentUser();
+  const who = String(user?.username || user?.user_id || 'user');
+  return `${EDITOR_DRAFT_PREFIX}${who}:${filePath}`;
+}
+
+function writeEditorDraft(tab) {
+  if (!tab?.path || !tab.dirty) return;
+  try {
+    const raw = JSON.stringify({ etag: tab.etag || null, content: tab.content, savedAt: Date.now() });
+    if (utf8Bytes(raw) > MAX_EDITOR_DRAFT_BYTES) return;
+    window.sessionStorage?.setItem(editorDraftKey(tab.path), raw);
+  } catch {
+    // sessionStorage unavailable
   }
-  const tab = makeUntitledTab(cleaned.split('/').pop() || cleaned);
-  tab.path = cleaned;
+}
+
+function readEditorDraft(filePath, etag) {
+  if (!filePath) return null;
+  try {
+    const raw = window.sessionStorage?.getItem(editorDraftKey(filePath));
+    if (!raw || utf8Bytes(raw) > MAX_EDITOR_DRAFT_BYTES) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.content !== 'string') return null;
+    if (etag && parsed.etag && parsed.etag !== etag) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearEditorDraft(filePath) {
+  if (!filePath) return;
+  try {
+    window.sessionStorage?.removeItem(editorDraftKey(filePath));
+  } catch {
+    // sessionStorage unavailable
+  }
+}
+
+async function fetchTabContent(tab, { noWake = false, explicitEncoding = '', cursor = null, scrollTop = null } = {}) {
+  if (!tab?.path) return tab;
   tab.loading = true;
-  _tabs.push(tab);
-  _activeId = tab.id;
+  tab.lazy = false;
+  tab.asleep = false;
+  tab.error = '';
   renderAll();
   try {
-    const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(cleaned)}`);
-    const canonPath = res.path || cleaned;
+    const encParam = explicitEncoding ? `&encoding=${encodeURIComponent(explicitEncoding)}` : '';
+    const nwParam = noWake ? '&no_wake=1' : '';
+    const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(tab.path)}${encParam}${nwParam}`);
+    const canonPath = res.path || tab.path;
     const dup = _tabs.find((x) => x.id !== tab.id && x.path === canonPath);
     if (dup) {
       _tabs = _tabs.filter((x) => x.id !== tab.id);
@@ -1604,12 +1669,12 @@ export async function loadFileIntoEditor(filePath) {
       return dup;
     }
     tab.path = canonPath;
-    tab.name = res.name || canonPath.split('/').pop() || cleaned;
+    tab.name = res.name || canonPath.split('/').pop() || tab.name;
     tab.content = res.content ?? '';
     tab.savedContent = tab.content;
     tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
-    tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : null;
-    tab.encoding = normalizeEncoding(res.encoding);
+    tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : tab.mtimeMs;
+    tab.encoding = normalizeEncoding(res.encoding || explicitEncoding || 'utf-8');
     tab.savedEncoding = tab.encoding;
     tab.reopenEncoding = tab.encoding;
     tab.etag = res.etag || null;
@@ -1618,21 +1683,61 @@ export async function loadFileIntoEditor(filePath) {
     tab.language = res.language || 'plaintext';
     tab.langOverride = false;
     tab.writable = Boolean(res.writable);
-    tab.dirty = false;
     tab.conflict = false;
     tab.pendingSaveAs = '';
     tab.pendingRevert = false;
     tab.error = '';
+    tab.asleep = false;
+    const draft = readEditorDraft(tab.path, tab.etag);
+    if (draft && draft.content !== tab.savedContent) {
+      tab.content = draft.content;
+      tab.size = utf8Bytes(tab.content);
+      tab.dirty = true;
+    } else {
+      tab.dirty = false;
+    }
     recordRecentFile(tab.path, tab.name);
   } catch (err) {
-    tab.error = (err && err.message) || t('ed.load_failed', 'Could not open this file.');
+    if (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep)) {
+      tab.asleep = true;
+      tab.error = '';
+    } else {
+      tab.error = (err && err.message) || t('ed.load_failed', 'Could not open this file.');
+    }
     tab.writable = false;
   } finally {
     tab.loading = false;
     renderAll();
-    if (!tab.error) scheduleValidation(tab);
+    if (!tab.error && !tab.asleep) {
+      scheduleValidation(tab);
+      const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+      if (ta) {
+        if (Number.isInteger(cursor) && cursor >= 0 && cursor <= ta.value.length) {
+          ta.selectionStart = cursor;
+          ta.selectionEnd = cursor;
+        }
+        if (Number.isFinite(scrollTop) && scrollTop > 0) ta.scrollTop = scrollTop;
+      }
+    }
   }
   return tab;
+}
+
+export async function loadFileIntoEditor(filePath, opts = {}) {
+  const cleaned = String(filePath || '').trim();
+  if (!cleaned) return null;
+  const existing = _tabs.find((x) => x.path === cleaned);
+  if (existing) {
+    _activeId = existing.id;
+    if (existing.lazy) return fetchTabContent(existing, opts);
+    renderAll();
+    return existing;
+  }
+  const tab = makeUntitledTab(cleaned.split('/').pop() || cleaned);
+  tab.path = cleaned;
+  _tabs.push(tab);
+  _activeId = tab.id;
+  return fetchTabContent(tab, opts);
 }
 
 export async function saveTab(tab, opts = {}) {
@@ -1679,6 +1784,7 @@ export async function saveTab(tab, opts = {}) {
     }
     tab.savedContent = tab.content;
     tab.dirty = false;
+    clearEditorDraft(tab.path);
     tab.conflict = false;
     if (opts.force) tab.diffMode = false;
     tab.pendingSaveAs = '';
@@ -1887,6 +1993,25 @@ function openGotoPrompt(tab, win = document.getElementById(WIN_ID)) {
   renderPrompt();
 }
 
+async function activateEditorTab(tabId, win, { dismissOverlay = false, focusTab = false } = {}) {
+  _activeId = tabId;
+  _pendingClose = null;
+  if (dismissOverlay) dismissInspectorIfOverlay(win);
+  const next = activeTab();
+  if (next?.lazy && next.path) {
+    await fetchTabContent(next, {
+      noWake: false,
+      cursor: next._pendingCursor ?? null,
+      scrollTop: next._pendingScroll ?? null,
+    });
+  } else {
+    renderAll();
+  }
+  if (focusTab) {
+    /** @type {HTMLElement | null} */ (win?.querySelector?.(`[data-ed-tab="${_activeId}"]`))?.focus();
+  }
+}
+
 function wireEvents(win) {
   win.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
@@ -1895,8 +2020,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-edw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeEditorApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeEditorApp();
       return;
     }
     const recentBtn = target.closest('[data-ed-open-recent]');
@@ -1916,10 +2043,7 @@ function wireEvents(win) {
     }
     const tabEl = target.closest('[data-ed-tab]');
     if (tabEl) {
-      _activeId = tabEl.getAttribute('data-ed-tab') || '';
-      _pendingClose = null;
-      dismissInspectorIfOverlay(win);
-      renderAll();
+      await activateEditorTab(tabEl.getAttribute('data-ed-tab') || '', win, { dismissOverlay: true });
       return;
     }
     const actEl = target.closest('[data-ed-act]');
@@ -1986,6 +2110,7 @@ function wireEvents(win) {
       tab.reopenEncoding = tab.savedEncoding;
       tab.size = utf8Bytes(tab.content);
       tab.dirty = false;
+      clearEditorDraft(tab.path);
       tab.diffMode = false;
       tab.pendingRevert = false;
       if (wasDiff) {
@@ -2003,6 +2128,13 @@ function wireEvents(win) {
     } else if (act === 'compare-disk' && tab) {
       dismissInspectorIfOverlay(win);
       await compareWithDisk(tab);
+    } else if (act === 'wake-reopen' && tab && tab.path) {
+      tab.asleep = false;
+      await fetchTabContent(tab, {
+        noWake: false,
+        cursor: tab._pendingCursor ?? null,
+        scrollTop: tab._pendingScroll ?? null,
+      });
     } else if (act === 'reopen-encoding' && tab && tab.path) {
       dismissInspectorIfOverlay(win);
       await reloadTab(tab, tab.reopenEncoding || tab.encoding);
@@ -2211,10 +2343,7 @@ function wireEvents(win) {
         else if (e.key === 'End') nextIdx = _tabs.length - 1;
         if (nextIdx !== -1) {
           e.preventDefault();
-          _activeId = _tabs[nextIdx].id;
-          _pendingClose = null;
-          renderAll();
-          /** @type {HTMLElement | null} */ (win.querySelector(`[data-ed-tab="${_activeId}"]`))?.focus();
+          void activateEditorTab(_tabs[nextIdx].id, win, { focusTab: true });
           return;
         }
       }
@@ -2286,6 +2415,8 @@ export async function openEditorApp(opts = null) {
     _tabs.push(nt);
     _activeId = nt.id;
     renderAll();
+  } else if (peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
   } else {
     renderAll();
   }
@@ -2327,3 +2458,62 @@ export function _resetEditorForTesting() {
   _stopSideScroll = null;
   document.getElementById(WIN_ID)?.remove();
 }
+
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+    const active = activeTab();
+    const tabs = _tabs
+      .filter((tb) => Boolean(tb.path))
+      .slice(0, MAX_RESTORED_TABS)
+      .map((tb) => {
+        const isAct = active && tb.id === active.id;
+        return {
+          path: tb.path,
+          name: tb.name,
+          previewMode: tb.previewMode || 'edit',
+          cursor: isAct && ta ? ta.selectionStart || 0 : tb._pendingCursor || 0,
+          sc: isAct && ta ? Math.round(ta.scrollTop || 0) : tb._pendingScroll || 0,
+        };
+      });
+    return {
+      v: 1,
+      tabs,
+      activePath: active?.path || tabs[0]?.path || '',
+      inspectorOpen: Boolean(_inspectorOpen),
+    };
+  },
+  restoreState: async (snap, ctx) => {
+    if (!snap || typeof snap !== 'object') return;
+    _inspectorOpen = Boolean(snap.inspectorOpen);
+    const list = Array.isArray(snap.tabs)
+      ? snap.tabs.filter((x) => x && typeof x.path === 'string' && x.path.trim()).slice(0, MAX_RESTORED_TABS)
+      : [];
+    if (!list.length) return;
+    showWindow();
+    _tabs = [];
+    let activeMeta = null;
+    for (const meta of list) {
+      const cleaned = meta.path.trim();
+      const tb = makeUntitledTab(meta.name || cleaned.split('/').pop() || cleaned);
+      tb.path = cleaned;
+      if (meta.previewMode === 'edit' || meta.previewMode === 'split' || meta.previewMode === 'preview') {
+        tb.previewMode = meta.previewMode;
+      }
+      tb._pendingCursor = Number.isInteger(meta.cursor) ? meta.cursor : 0;
+      tb._pendingScroll = Number.isFinite(meta.sc) ? meta.sc : 0;
+      tb.lazy = true;
+      _tabs.push(tb);
+      if (snap.activePath && cleaned === snap.activePath) activeMeta = tb;
+    }
+    const target = activeMeta || _tabs[0];
+    _activeId = target.id;
+    renderAll();
+    // Load ONLY the active tab (with no_wake=1 when restoring); inactive tabs stay lazy until clicked
+    await fetchTabContent(target, {
+      noWake: Boolean(ctx?.restoring),
+      cursor: target._pendingCursor,
+      scrollTop: target._pendingScroll,
+    });
+  },
+});

@@ -10,6 +10,7 @@
  * this window only draws. Loaded the first time it opens, never with the page.
  */
 import { api } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
@@ -883,7 +884,7 @@ function ensureWindow() {
   };
   // arrow keys, Home and End between the phone's tabs (each a click, so the view follows)
   wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.jobsapp-tabs')));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   _offTransfers = KibotoEventBus.on('transfers:changed', () => renderJobsApp());
   return win;
@@ -897,7 +898,7 @@ export function openJobsApp(opts = {}) {
   const win = ensureWindow();
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => hide(win, 'close');
     d.restore?.(DOCK_ID);
   }
@@ -907,6 +908,7 @@ export function openJobsApp(opts = {}) {
   win.style.display = 'flex';
   bringToFront(win);
   showJobsView(opts.view || win.dataset.view || 'now', win);
+  if (!opts.view) applyPendingAppState(DOCK_ID);
   renderJobsApp(win);
   _comingAt = 0;
   loadTransfers();
@@ -931,3 +933,18 @@ export function _resetJobsAppForTesting() {
   _asking = '';
   _going = null;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(_win?.dataset?.view || 'now'),
+    scope: String(_scope || 'everyone'),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (snap.scope === 'everyone' || snap.scope === 'mine') _scope = snap.scope;
+    if (_win) {
+      if (typeof snap.view === 'string' && snap.view) showJobsView(snap.view, _win);
+      renderJobsApp(_win);
+    }
+  },
+});

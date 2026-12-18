@@ -5,6 +5,7 @@
  */
 
 import { api } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { html } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { state } from '../state.js';
@@ -35,6 +36,7 @@ import { renderUpdates, updateLine, updatesHtml } from './apps-updates.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { clearWindowRouteHash, mirrorRouteHash } from '../route-hash.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { openAppMenu } from './app-menu.js';
 import { sourceItems } from './app-source-items.js';
@@ -95,7 +97,7 @@ import { bindRoving, rovingRows } from './apps-roving.js';
 import { checkSaid, updateAllSaid } from './app-updates-said.js';
 import '../styles/containers-lazy.css'; // the window's own sheet loads with this code (NUX-15)
 import '../styles/bundles-lazy.css';
-import { makeDraggable, bringToFront } from './dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from './dock.js';
 const openContainerInspector = (...args) =>
   import('./container-modal.js').then((m) => m.openContainerInspector(...args));
 const openContainerDeleteModal = (...args) =>
@@ -148,8 +150,6 @@ let _cwFilter = 'all';
 let _cwSearchQuery = '';
 let _cwSortCol = null;
 let _cwSortDir = 'asc';
-let _cwIsMax = false;
-let _cwPreMaxBounds = null;
 let _cwCatalogApps = [];
 let _cwCatalogLoading = null;
 let _cwPendingPage = ''; // an app's page asked for before the catalog was read
@@ -357,6 +357,7 @@ export function initContainersManager() {
         containersWindow.style.setProperty('display', 'none', 'important');
       }
       if (window.DockManager) window.DockManager.minimize('containers');
+      clearWindowRouteHash('containers');
     };
   }
 
@@ -366,42 +367,12 @@ export function initContainersManager() {
         e.preventDefault();
         e.stopPropagation();
       }
-      stopCwAutoRefresh();
-      // an app's page goes with the window: its log stream and terminal close (unsaved edits too)
-      if (containersWindow?.querySelector('#aps-inspect:not([hidden])')) pageModule().then((m) => m.closeAppPage(true));
-      if (containersWindow) {
-        containersWindow.classList.add('window-minimized');
-        containersWindow.classList.remove('open');
-        containersWindow.style.setProperty('display', 'none', 'important');
-      }
-      if (window.DockManager) window.DockManager.closeWindow('containers');
+      closeContainersManager();
     };
   }
 
   if (maxBtn) {
-    maxBtn.onclick = () => {
-      if (!_cwIsMax) {
-        _cwPreMaxBounds = {
-          left: containersWindow.style.left,
-          top: containersWindow.style.top,
-          width: containersWindow.style.width,
-          height: containersWindow.style.height,
-        };
-        containersWindow.style.left = '0px';
-        containersWindow.style.top = '36px';
-        containersWindow.style.width = '100vw';
-        containersWindow.style.height = 'calc(100vh - 36px - 72px)';
-        _cwIsMax = true;
-      } else {
-        if (_cwPreMaxBounds) {
-          containersWindow.style.left = _cwPreMaxBounds.left;
-          containersWindow.style.top = _cwPreMaxBounds.top;
-          containersWindow.style.width = _cwPreMaxBounds.width;
-          containersWindow.style.height = _cwPreMaxBounds.height;
-        }
-        _cwIsMax = false;
-      }
-    };
+    maxBtn.onclick = () => toggleWindowMaximize(containersWindow, 'containers');
   }
 
   // Quick Action Buttons
@@ -550,7 +521,7 @@ export function initContainersManager() {
 
   // Enable drag and bringToFront
   if (containersWindow) {
-    makeDraggable(containersWindow, containersWindow.querySelector('.os-window-header'));
+    makeDraggable(containersWindow, containersWindow.querySelector('.os-window-header'), 'containers');
     containersWindow.addEventListener('mousedown', () => bringToFront(containersWindow));
   }
 }
@@ -620,6 +591,8 @@ export function startCwAutoRefresh() {
     }
     if (!containersWindow) return;
     if (
+      containersWindow.hidden ||
+      containersWindow.hasAttribute('inert') ||
       containersWindow.style.display === 'none' ||
       containersWindow.classList.contains('minimized') ||
       containersWindow.classList.contains('window-minimized')
@@ -697,6 +670,19 @@ function cwOnScreen() {
   );
 }
 
+function closeContainersManager() {
+  stopCwAutoRefresh();
+  // an app's page goes with the window: its log stream and terminal close (unsaved edits too)
+  if (containersWindow?.querySelector('#aps-inspect:not([hidden])')) pageModule().then((m) => m.closeAppPage(true));
+  if (containersWindow) {
+    containersWindow.classList.add('window-minimized');
+    containersWindow.classList.remove('open');
+    containersWindow.style.setProperty('display', 'none', 'important');
+  }
+  if (window.DockManager) window.DockManager.unregister('containers');
+  clearWindowRouteHash('containers');
+}
+
 export function openContainersManager(opts = {}) {
   if (!managesApps(/** @type {any} */ (globalThis).kibotoUser)) {
     import('./my-apps.js').then((m) => m.openMyApps()).catch(() => {}); // only their own apps (ADR 0010)
@@ -711,11 +697,16 @@ export function openContainersManager(opts = {}) {
   // a step inside the open window (a tab, an app's page, Back): only that view changes
   const light = cwOnScreen() && VIEW_TABS[opts.view] && opts.view !== 'family' && !opts.search;
   showView(opts);
+  if (typeof window !== 'undefined' && window.location.hash.startsWith('#/apps'))
+    mirrorRouteHash('containers', window.location.hash);
   if (light) return;
 
   if (window.DockManager) {
-    if (!window.DockManager.windows['containers']) {
+    if (!window.DockManager.windows['containers']?.el) {
       window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'Apps'));
+    }
+    if (window.DockManager.windows['containers']) {
+      window.DockManager.windows['containers'].onClose = closeContainersManager;
     }
     window.DockManager.restore('containers');
   }
@@ -725,6 +716,7 @@ export function openContainersManager(opts = {}) {
   containersWindow.style.display = 'flex';
   bringToFront(containersWindow);
   KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
+  applyPendingAppState('containers');
   if (
     _cwContainersList.length === 0 &&
     Array.isArray(state.latestStats?.docker) &&
@@ -2589,3 +2581,25 @@ export function byStackThenName(a, b) {
   const nb = (b.name || '').toLowerCase();
   return na < nb ? -1 : na > nb ? 1 : 0;
 }
+setStateHooks('containers', {
+  serializeState: () => ({
+    v: 1,
+    filter: String(_cwFilter || 'all'),
+    q: String(_cwSearchQuery || '').slice(0, 120),
+    sortCol: _cwSortCol ? String(_cwSortCol) : null,
+    sortDir: _cwSortDir === 'desc' ? 'desc' : 'asc',
+    chosen: String(_cwChosenKey || '').slice(0, 80),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.filter === 'string' && snap.filter) _cwFilter = snap.filter;
+    if (typeof snap.q === 'string') {
+      _cwSearchQuery = snap.q.slice(0, 120);
+      const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('cw-search-input'));
+      if (inp) inp.value = _cwSearchQuery;
+    }
+    if (typeof snap.sortCol === 'string' || snap.sortCol === null) _cwSortCol = snap.sortCol;
+    if (snap.sortDir === 'asc' || snap.sortDir === 'desc') _cwSortDir = snap.sortDir;
+    if (typeof snap.chosen === 'string') _cwChosenKey = snap.chosen.slice(0, 80);
+  },
+});

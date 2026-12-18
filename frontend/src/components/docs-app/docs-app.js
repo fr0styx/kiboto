@@ -7,6 +7,7 @@
  */
 import { ApiError, api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatBytes, formatDate, formatDateTime, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -18,6 +19,7 @@ import { escapeHtml } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { colIndexToLetter, evaluateSheet } from './sheet-formula.js';
 import '../../styles/docs-lazy.css';
+import { attachFilterChipBar, attachMobileOverflowBar, isPhoneLayout } from '../../ui/mobile-primitives.js';
 
 await loadTexts('docs');
 
@@ -91,6 +93,9 @@ let _saving = false;
 let _loading = false;
 let _errorMsg = '';
 let _conflict = false;
+let _asleepPath = '';
+/** @type {any} */
+let _asleepSnap = null;
 
 /** @type {Array<{ path: string, name: string, kind: 'doc' | 'sheet' | 'deck', size?: number, updated_at?: number }>} */
 let _recent = [];
@@ -127,6 +132,8 @@ let _pickerLoading = false;
 // Document editor state
 /** @type {'edit' | 'split' | 'preview'} */
 let _docMode = 'split';
+/** @type {Array<() => void>} */
+let _mobilePrimitiveStops = [];
 let _findOpen = false;
 let _findQuery = '';
 let _replaceQuery = '';
@@ -190,6 +197,17 @@ let _printCleanup = null;
 
 /** @type {Array<() => void>} */
 let _sideScrollStops = [];
+
+function clearMobilePrimitives() {
+  for (const stop of _mobilePrimitiveStops) {
+    try {
+      stop();
+    } catch {
+      // ignore
+    }
+  }
+  _mobilePrimitiveStops = [];
+}
 
 function clearSideScrollers() {
   for (const stop of _sideScrollStops) stop();
@@ -1230,6 +1248,8 @@ function resetState() {
   _loading = false;
   _errorMsg = '';
   _conflict = false;
+  _asleepPath = '';
+  _asleepSnap = null;
   _recent = [];
   _templates = [];
   _templatesLoaded = false;
@@ -1248,7 +1268,8 @@ function resetState() {
   _pickerRoots = [];
   _pickerEntries = [];
   _pickerLoading = false;
-  _docMode = 'split';
+  _docMode = isPhoneLayout() ? 'edit' : 'split';
+  clearMobilePrimitives();
   _findOpen = false;
   _findQuery = '';
   _replaceQuery = '';
@@ -1376,7 +1397,7 @@ function ensureWindow() {
   document.body.appendChild(win);
 
   const header = win.querySelector('.os-window-header');
-  if (header) makeDraggable(win, /** @type {HTMLElement} */ (header));
+  if (header) makeDraggable(win, /** @type {HTMLElement} */ (header), DOCK_ID);
   bindEvents(win);
   return win;
 }
@@ -1406,6 +1427,8 @@ function loadDocIntoState(payload) {
   _dirty = false;
   _conflict = false;
   _errorMsg = '';
+  _asleepPath = '';
+  _asleepSnap = null;
   _versionsOpen = false;
   _versions = [];
   _versionsCanCopy = false;
@@ -1506,21 +1529,57 @@ async function fetchHomeData() {
   }
 }
 
-async function openFilePath(path) {
+async function openFilePath(path, opts = {}) {
   if (!path) return;
+  const noWake = Boolean(opts?.noWake);
+  const rv = opts?.restoreView && typeof opts.restoreView === 'object' ? opts.restoreView : null;
   _loading = true;
   _errorMsg = '';
+  _asleepPath = '';
+  _asleepSnap = null;
   renderAll();
   try {
-    const res = await api.get(`/api/docs/open?path=${encodeURIComponent(path)}`);
+    const res = await api.get(`/api/docs/open?path=${encodeURIComponent(path)}${noWake ? '&no_wake=1' : ''}`);
     if (!isOpen()) return;
     loadDocIntoState(res);
+    if (rv) {
+      if (rv.docMode === 'edit' || rv.docMode === 'split' || rv.docMode === 'preview') _docMode = rv.docMode;
+      if (_doc?.kind === 'sheet' && _sheets.length) {
+        if (Number.isInteger(rv.sheetIdx) && rv.sheetIdx >= 0 && rv.sheetIdx < _sheets.length) {
+          _activeSheetIdx = rv.sheetIdx;
+          _sheetRows = _sheets[_activeSheetIdx].rows;
+        }
+        if (rv.cell && typeof rv.cell === 'object') {
+          if (Number.isInteger(rv.cell.r) && rv.cell.r >= 0) _selRow = rv.cell.r;
+          if (Number.isInteger(rv.cell.c) && rv.cell.c >= 0) _selCol = rv.cell.c;
+        }
+      } else if (
+        _doc?.kind === 'deck' &&
+        Number.isInteger(rv.slideIdx) &&
+        rv.slideIdx >= 0 &&
+        rv.slideIdx < _slides.length
+      ) {
+        _slideIdx = rv.slideIdx;
+      }
+    }
   } catch (err) {
     if (!isOpen()) return;
-    _errorMsg = (err && err.message) || t('docapp.open_failed', 'Could not open document.');
+    if (err?.status === 409 && (err?.error === 'drive_asleep' || err?.asleep)) {
+      _asleepPath = path;
+      _asleepSnap = rv;
+      _errorMsg = '';
+    } else {
+      _errorMsg = (err && err.message) || t('docapp.open_failed', 'Could not open document.');
+    }
   } finally {
     _loading = false;
-    if (isOpen()) renderAll();
+    if (isOpen()) {
+      renderAll();
+      if (rv && Number.isFinite(rv.sc) && rv.sc > 0) {
+        const mainEl = document.getElementById('docapp-main');
+        if (mainEl) mainEl.scrollTop = rv.sc;
+      }
+    }
   }
 }
 
@@ -3241,6 +3300,7 @@ function renderStudioBar() {
           type="button"
           class="docapp-btn is-ghost"
           data-docapp-act="toggle-versions"
+          data-mobile-overflow="1"
           aria-pressed="${_versionsOpen ? 'true' : 'false'}"
         >
           ${t('docapp.versions_btn', 'Earlier versions')}${_doc.versions_count ? ` (${formatNumber(_doc.versions_count)})` : ''}
@@ -3277,6 +3337,7 @@ function renderStudioBar() {
           type="button"
           class="docapp-icon-btn"
           data-docapp-act="toggle-inspector"
+          data-mobile-overflow="1"
           aria-label="${t('docapp.inspector_btn', 'Inspector')}"
           aria-pressed="${_inspectorOpen ? 'true' : 'false'}"
           title="${t('docapp.inspector_btn', 'Inspector')}"
@@ -3681,6 +3742,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost"
         data-docapp-sheet="del-row"
+        data-mobile-overflow="1"
         title="${ro || rows.length <= 1 ? t('docapp.cannot_remove_last', 'Cannot remove the last row') : t('docapp.del_row', '- Row')}"
         ${ro || rows.length <= 1 ? raw('disabled') : raw('')}
       >
@@ -3690,6 +3752,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost"
         data-docapp-sheet="add-col"
+        data-mobile-overflow="1"
         title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_col', '+ Column')}"
         ${ro ? raw('disabled') : raw('')}
       >
@@ -3699,6 +3762,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost"
         data-docapp-sheet="del-col"
+        data-mobile-overflow="1"
         title="${ro || colCount <= 1 ? t('docapp.cannot_remove_last_col', 'Cannot remove the last column') : t('docapp.del_col', '- Column')}"
         ${ro || colCount <= 1 ? raw('disabled') : raw('')}
       >
@@ -3716,6 +3780,7 @@ function renderSheetWorkspace() {
       </button>
       <select
         id="docapp-cell-numfmt"
+        data-mobile-overflow="1"
         class="docapp-select docapp-tool-select"
         aria-label="${t('docapp.numfmt_label', 'Number format')}"
         title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.numfmt_label', 'Number format')}"
@@ -3730,6 +3795,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost ${selFmt.align ? 'is-active' : ''}"
         data-docapp-sheet-fmt="align"
+        data-mobile-overflow="1"
         title="${ro ? t('docapp.read_only', 'Read-only') : selAlignLabel}"
         ${ro ? raw('disabled') : raw('')}
       >
@@ -3739,6 +3805,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost ${cur.freeze_header ? 'is-active' : ''}"
         data-docapp-sheet="freeze"
+        data-mobile-overflow="1"
         aria-pressed="${cur.freeze_header ? 'true' : 'false'}"
         title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.freeze_row1', 'Freeze Row 1')}"
         ${ro ? raw('disabled') : raw('')}
@@ -4215,11 +4282,22 @@ function renderPresenterOverlay() {
 
 function attachSideScrollers(shell) {
   clearSideScrollers();
-  const scrollers = shell.querySelectorAll(
-    '.docapp-chips-row, .docapp-template-strip, .docapp-subtoolbar, #docapp-sheet-wrap, .docapp-sheet-tabs, .docapp-slide-strip'
-  );
+  clearMobilePrimitives();
+  const scrollers = shell.querySelectorAll('.docapp-template-strip, #docapp-sheet-wrap, .docapp-slide-strip');
   for (const el of scrollers) {
     _sideScrollStops.push(watchSideScroll(el));
+  }
+  for (const chipBar of shell.querySelectorAll('.docapp-chips-row, .docapp-seg, .docapp-sheet-tabs')) {
+    const ctrl = attachFilterChipBar(/** @type {HTMLElement} */ (chipBar));
+    _mobilePrimitiveStops.push(() => ctrl.destroy());
+  }
+  for (const bar of shell.querySelectorAll('.docapp-studio-actions, .docapp-subtoolbar')) {
+    if (bar.querySelector('[data-mobile-overflow]')) {
+      const ctrl = attachMobileOverflowBar(/** @type {HTMLElement} */ (bar));
+      _mobilePrimitiveStops.push(() => ctrl.destroy());
+    } else {
+      _sideScrollStops.push(watchSideScroll(bar));
+    }
   }
 }
 
@@ -4258,6 +4336,19 @@ function renderAll() {
             <button type="button" class="docapp-btn" data-docapp-act="reload">${t('docapp.reload', 'Reload')}</button>
             <button type="button" class="docapp-btn is-danger" data-docapp-act="force-save">
               ${t('docapp.overwrite', 'Overwrite')}
+            </button>
+          </div>
+        `
+        : raw('')
+    }
+    ${
+      _asleepPath
+        ? html`
+          <div class="docapp-banner docapp-banner-warn" role="alert" data-docapp-asleep="${_asleepPath}">
+            <span>${t('docapp.drive_asleep', "This file's disk is asleep, so it wasn't opened automatically.")}</span>
+            <span class="docapp-spacer"></span>
+            <button type="button" class="docapp-btn is-primary" data-docapp-act="wake-reopen">
+              ${t('docapp.wake_reopen', 'Wake & reopen')}
             </button>
           </div>
         `
@@ -4985,7 +5076,13 @@ function bindEvents(win) {
     } else if (act === 'export-csv') await exportActiveSheetCsv();
     else if (act === 'export-html') exportActiveDocHtml();
     else if (act === 'open-engine') openEngineInAppCenter();
-    else if (act === 'dismiss-error') {
+    else if (act === 'wake-reopen' && _asleepPath) {
+      const target = _asleepPath;
+      const rv = _asleepSnap;
+      _asleepPath = '';
+      _asleepSnap = null;
+      await openFilePath(target, { noWake: false, restoreView: rv });
+    } else if (act === 'dismiss-error') {
       _errorMsg = '';
       renderAll();
     }
@@ -5365,8 +5462,21 @@ function bindEvents(win) {
 export async function openDocsApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('docs', user)) return;
+  if (isPhoneLayout() && _docMode === 'split') _docMode = 'edit';
   showWindow();
   const path = typeof opts === 'string' ? opts : opts?.path || '';
+  if (!path && peekPendingAppState(DOCK_ID)) {
+    const pending = peekPendingAppState(DOCK_ID);
+    if (pending?.snap?.view === 'editor' && pending?.snap?.path) {
+      await applyPendingAppState(DOCK_ID);
+      return;
+    }
+    _view = 'home';
+    _sidebarCollapsed = false;
+    await applyPendingAppState(DOCK_ID);
+    await fetchHomeData();
+    return;
+  }
   if (path) {
     await openFilePath(path);
     if (isOpen() && _engine === null) {
@@ -5391,3 +5501,39 @@ export function _resetDocsForTesting() {
   resetState();
   document.getElementById(WIN_ID)?.remove();
 }
+
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: _view,
+    path: _doc?.path || _asleepPath || '',
+    docMode: _docMode,
+    sheetIdx: _activeSheetIdx,
+    cell: { r: _selRow, c: _selCol },
+    slideIdx: _slideIdx,
+    navFilter: _navFilter,
+    layoutMode: _layoutMode,
+    q: String(_searchQuery || '').slice(0, 120),
+    sc: Math.round(document.getElementById('docapp-main')?.scrollTop || 0),
+  }),
+  restoreState: async (snap, ctx) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (
+      snap.navFilter === 'all' ||
+      snap.navFilter === 'doc' ||
+      snap.navFilter === 'sheet' ||
+      snap.navFilter === 'deck'
+    ) {
+      _navFilter = snap.navFilter;
+    }
+    if (snap.layoutMode === 'grid' || snap.layoutMode === 'list') _layoutMode = snap.layoutMode;
+    if (typeof snap.q === 'string') _searchQuery = snap.q.slice(0, 120);
+    if (snap.docMode === 'edit' || snap.docMode === 'split' || snap.docMode === 'preview') _docMode = snap.docMode;
+    if (snap.view === 'editor' && typeof snap.path === 'string' && snap.path) {
+      if (!isOpen()) showWindow();
+      await openFilePath(snap.path, { noWake: Boolean(ctx?.restoring), restoreView: snap });
+    } else if (isOpen()) {
+      renderAll();
+    }
+  },
+});

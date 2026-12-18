@@ -25,6 +25,7 @@ const dockIds = () => [...document.querySelectorAll('#os-dock .dock-item')].map(
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   document.body.innerHTML =
     '<div id="os-dock-container" class="dock-pos-bottom"><div id="os-dock" class="os-dock active"></div></div>';
   DockManager.windows = {};
@@ -81,17 +82,18 @@ describe("Drive Health's one id", () => {
     KibotoEventBus.off('modal:smart:open', opened);
   });
 
-  it("an open diagnostics pop-up saved as 'smart' never comes back as Drive Health; Drive Health itself does", () => {
+  it("an open diagnostics pop-up saved as 'smart' never comes back as Drive Health; Drive Health itself does", async () => {
     const opened = vi.fn();
     KibotoEventBus.on('modal:smart:open', opened);
     localStorage.setItem(
       OPEN_WINDOWS_KEY,
       JSON.stringify({ windows: { smart: { open: true, devName: 'sda' }, diagnostics: { open: true } } })
     );
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     expect(opened).not.toHaveBeenCalled();
     localStorage.setItem(OPEN_WINDOWS_KEY, JSON.stringify({ windows: { 'drive-health': { open: true } } }));
-    restoreOpenWindowsState();
+    sessionStorage.clear();
+    await restoreOpenWindowsState();
     expect(opened).toHaveBeenCalledTimes(1);
     KibotoEventBus.off('modal:smart:open', opened);
   });

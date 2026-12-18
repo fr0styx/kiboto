@@ -28,6 +28,7 @@ from backend.fsutil import prune_download, resolve_within
 from backend.logging_config import one_line, sanitize_string
 from backend.services import media_info, photo_formats, remote_guard, thumb_prefetch, thumbs, video_compat
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, refuse_private_inside
+from backend.services.standby_paths import asleep_by_words, raise_drive_asleep
 
 router = APIRouter()
 READ_SCOPES = ("shares:read", "storage:read", "system:view")
@@ -223,6 +224,7 @@ async def fs_preview_image(
     v: str | None = None,
     wake: int | None = None,
     hdr: int | None = None,
+    no_wake: bool = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and
@@ -236,12 +238,14 @@ async def fs_preview_image(
     """
     from backend.api.files.media_player import check_rating
 
+    if (no_wake or (thumb and not wake)) and await asyncio.to_thread(asleep_by_words, path):
+        raise_drive_asleep(path)
     await asyncio.to_thread(check_user_path_access, path, principal)
     await asyncio.to_thread(check_rating, path, principal)
     await asyncio.to_thread(remote_guard.require_reachable, path)
-    if thumb and not wake and await asyncio.to_thread(_drive_asleep, path):
+    if (no_wake or (thumb and not wake)) and await asyncio.to_thread(_drive_asleep, path):
         # filesui-c: a picture of a file only from a drive that is awake; Files shows its icon until then
-        raise HTTPException(status_code=409, detail="The drive is asleep: no picture until it is awake")
+        raise_drive_asleep(path)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot preview a directory")

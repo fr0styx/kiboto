@@ -1,4 +1,5 @@
 import '../styles/drive-health-lazy.css';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from './dock/app-state-registry.js';
 /**
  * Drive Health: every drive with one verdict, the reason in words and what to do, its
  * self-tests and, for whoever wants them, all the readings. It replaces the S.M.A.R.T. window:
@@ -899,7 +900,7 @@ function ensureWindow() {
   on('#drive-health-max', toggleMaximize);
   el.addEventListener('click', onWindowClick);
   try {
-    makeDraggable(el, el.querySelector('.os-window-header'));
+    makeDraggable(el, el.querySelector('.os-window-header'), DOCK_ID);
   } catch (e) {
     /* the window manager is not there in tests */
   }
@@ -939,6 +940,9 @@ export async function openDriveHealth(dev = null, view = '') {
     _view = 'settings'; // from Settings > Notifications: the drive settings that moved here
     await Promise.all([bays, loadDrives()]);
     await showSettings();
+  } else if (peekPendingAppState(DOCK_ID)) {
+    await bays;
+    await applyPendingAppState(DOCK_ID);
   } else {
     _view = 'home';
     await Promise.all([bays, loadDrives()]);
@@ -1443,3 +1447,30 @@ export const _test = {
     clearInterval(_testTimer);
   },
 };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(_view || 'home'),
+    dev: _selected ? String(_selected) : '',
+  }),
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    const view = typeof snap.view === 'string' ? snap.view : 'home';
+    const dev = typeof snap.dev === 'string' ? snap.dev : '';
+    if (!_win) return;
+    if (view === 'drive' && dev) {
+      _selected = dev.replace(/^\/dev\//, '');
+      _view = 'drive';
+      await loadDrives(false);
+      await loadDetail(_selected, false);
+    } else if (view === 'settings') {
+      _view = 'settings';
+      await loadDrives(false);
+      await showSettings();
+    } else {
+      _view = 'home';
+      await loadDrives(false);
+      await showHome();
+    }
+  },
+});

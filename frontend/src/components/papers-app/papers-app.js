@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { formatBytes, formatDate, formatFixed, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -17,6 +18,7 @@ import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/papers-lazy.css';
+import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('papers');
 
@@ -201,6 +203,10 @@ let _stopSideScroll = null;
 let _stopFilterScroll = null;
 /** @type {(() => void) | null} */
 let _stopTableScroll = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
+/** @type {(() => void) | null} */
+let _stopCardTables = null;
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
@@ -3389,6 +3395,7 @@ function ensureWindow() {
               <a
                 class="ppr-btn is-sm"
                 id="ppr-export-csv"
+                data-mobile-overflow="1"
                 href="${signedUrl('/api/papers/export.csv', SHORT_URL_SECS)}"
                 download="kiboto-papers-export.csv"
                 title="${t('ppr.export_csv_title', 'Export matching papers as a spreadsheet-safe CSV')}"
@@ -3400,6 +3407,7 @@ function ensureWindow() {
                 type="button"
                 class="ppr-kib-head-btn"
                 data-ppr-act="ask-kib"
+                data-mobile-overflow="1"
                 title="${t('ppr.ask_kib_title', 'Open Ask Kib to ask questions about your paperwork')}"
               >
                 <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-kib" /></svg>
@@ -3441,11 +3449,21 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const chipRow = /** @type {HTMLElement | null} */ (win.querySelector('#ppr-chips-row'));
-  if (chipRow) _stopSideScroll = watchSideScroll(chipRow);
+  if (chipRow) {
+    const chipBar = attachFilterChipBar(chipRow);
+    _stopSideScroll = () => chipBar.destroy();
+  }
   const filterStrip = /** @type {HTMLElement | null} */ (win.querySelector('#ppr-filter-strip'));
-  if (filterStrip) _stopFilterScroll = watchSideScroll(filterStrip);
+  if (filterStrip) {
+    const filterBar = attachFilterChipBar(filterStrip);
+    _stopFilterScroll = () => filterBar.destroy();
+  }
+  const headTools = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-head-tools'));
+  if (headTools) _overflowBar = attachMobileOverflowBar(headTools);
+  const mainEl = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-main'));
+  if (mainEl) _stopCardTables = attachMobileCardTables(mainEl, 'table.kb-datatable');
   wireEvents(win);
   return win;
 }
@@ -3483,6 +3501,14 @@ export function closePapersApp() {
   if (_stopTableScroll) {
     _stopTableScroll();
     _stopTableScroll = null;
+  }
+  if (_overflowBar) {
+    _overflowBar.destroy();
+    _overflowBar = null;
+  }
+  if (_stopCardTables) {
+    _stopCardTables();
+    _stopCardTables = null;
   }
   _reqSeq += 1;
   _detailSeq += 1;
@@ -3542,8 +3568,42 @@ export async function openPapersApp() {
   const user = currentUser();
   if (!user || !canOpen('papers', user)) return;
   showWindow();
+  applyPendingAppState(DOCK_ID);
   renderAll();
   await loadList();
 }
 
 export default { openPapersApp, closePapersApp };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _tab,
+    scope: _scope,
+    viewMode: _viewMode,
+    category: String(_category || ''),
+    year: String(_year || ''),
+    tag: String(_tag || '').slice(0, 80),
+    sender: String(_sender || '').slice(0, 80),
+    duplicatesOnly: Boolean(_duplicatesOnly),
+    sort: _sort,
+    order: _order,
+    q: String(_query || '').slice(0, 120),
+    savedViewId: String(_activeSavedViewId || ''),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.tab === 'string') _tab = /** @type {any} */ (snap.tab);
+    if (typeof snap.scope === 'string') _scope = /** @type {any} */ (snap.scope);
+    if (snap.viewMode === 'list' || snap.viewMode === 'grid') _viewMode = snap.viewMode;
+    if (typeof snap.category === 'string') _category = snap.category;
+    if (typeof snap.year === 'string') _year = snap.year;
+    if (typeof snap.tag === 'string') _tag = snap.tag.slice(0, 80);
+    if (typeof snap.sender === 'string') _sender = snap.sender.slice(0, 80);
+    _duplicatesOnly = Boolean(snap.duplicatesOnly);
+    if (typeof snap.sort === 'string') _sort = /** @type {any} */ (snap.sort);
+    if (snap.order === 'asc' || snap.order === 'desc') _order = snap.order;
+    if (typeof snap.q === 'string') _query = snap.q.slice(0, 120);
+    if (typeof snap.savedViewId === 'string') _activeSavedViewId = snap.savedViewId;
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

@@ -3,6 +3,7 @@
 // restart it, read its logs and update it. The server checks every one of those itself: this
 // window only shows what it was told. People who manage every app use the Apps window instead.
 import { api } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
@@ -118,7 +119,7 @@ function ensureWindow() {
   win.querySelector('[data-maw="min"]')?.addEventListener('click', () => hide(win, 'min'));
   win.querySelector('[data-maw="close"]')?.addEventListener('click', () => hide(win, 'close'));
   win.addEventListener('click', (e) => onAction(/** @type {Element} */ (e.target)));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), 'myapps');
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }
@@ -207,7 +208,7 @@ export async function openMyApps() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.myapps) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
+    if (!dm.windows?.myapps?.el) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
     dm.restore('myapps');
   }
   win.classList.remove('window-minimized');
@@ -220,6 +221,7 @@ export async function openMyApps() {
     body.innerHTML = html`<p class="ma-empty">${t('myapps.loading', 'Reading…')}</p>`;
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   await refresh();
+  applyPendingAppState('myapps');
   return win;
 }
 
@@ -247,3 +249,23 @@ export async function offerMyApps() {
   /** @type {any} */ (window).DockManager?.pinApp?.('myapps');
   return true;
 }
+setStateHooks('myapps', {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const q =
+      /** @type {HTMLInputElement | null} */ (win?.querySelector?.('input[type="search"], input[data-myapps-q]'))
+        ?.value || '';
+    return { v: 1, q: q.slice(0, 120) };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object' || typeof snap.q !== 'string' || !snap.q) return;
+    const win = document.getElementById(WIN_ID);
+    const inp = /** @type {HTMLInputElement | null} */ (
+      win?.querySelector?.('input[type="search"], input[data-myapps-q]')
+    );
+    if (inp) {
+      inp.value = snap.q.slice(0, 120);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  },
+});

@@ -5,6 +5,7 @@
 // anyone else the cameras picked for them in this window's Settings (none by default). Alerts of what
 // Frigate sees are Settings › Notifications, and reach only people who may see that camera.
 import { api, signedUrl } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
@@ -281,7 +282,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.addEventListener('click', onClick);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }
@@ -321,7 +322,7 @@ export async function openCamerasApp() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');
@@ -329,8 +330,19 @@ export async function openCamerasApp() {
   win.style.removeProperty('display');
   win.style.display = 'flex';
   bringToFront(win);
+  applyPendingAppState(DOCK_ID);
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   await refresh();
   startLive();
   return win;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const active = win?.querySelector?.('[data-cam-tab][aria-selected="true"]');
+    return { v: 1, tab: String(active?.getAttribute('data-cam-tab') || 'live') };
+  },
+  restoreState: () => {
+    // Cameras restores live overview cleanly without auto-playing unrequested streams
+  },
+});

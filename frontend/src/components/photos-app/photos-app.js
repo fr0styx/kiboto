@@ -7,6 +7,7 @@
 // mark, share, download or move to the bin (select.js). A photo opens in the picture viewer; one on
 // a sleeping drive asks first.
 import { html } from '../../html.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
@@ -195,7 +196,7 @@ function ensureWindow() {
     },
     openShared: () => setView('shared'),
   });
-  makeDraggable(w, w.querySelector('.os-window-header'));
+  makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   w.addEventListener('mousedown', () => bringToFront(w));
   // the phone's own Back: an album's, a person's or a shared album's page goes back as its Back does
   pageBackByButton(w, '[data-pa-back], [data-sa-back]');
@@ -868,7 +869,7 @@ export async function openPhotos(
   markNav(known(asked) ? asked : LIBRARY); // focus lands on it as the window opens
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');
@@ -905,7 +906,29 @@ export async function openPhotos(
   const first = fresh && S.prefs?.start === 'folders' ? 'folders' : asked;
   const gone = hiddenViews(S.prefs);
   loadCounts(); // in the background: the sidebar's counts, and whether Things has any
-  await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
-  if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
+  if (!opts.view && !opts.folder && !opts.settings && peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
+  } else {
+    await setView(known(first) && !gone.includes(first) ? first : LIBRARY);
+    if (opts.settings) await showSettings({ tab: opts.settings, section: opts.section });
+  }
   return win;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(S.view || LIBRARY),
+    folder: String(S.folder || ''),
+  }),
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    // Restore library/folder navigation state only; never auto-open lightbox on a sleeping disk.
+    if (typeof snap.folder === 'string') S.folder = snap.folder;
+    const nextView = typeof snap.view === 'string' && known(snap.view) ? resolve(snap.view) : LIBRARY;
+    if (document.getElementById(WIN_ID)?.classList?.contains('open') && S.started) {
+      await setView(nextView);
+    } else {
+      S.view = nextView;
+    }
+  },
+});

@@ -9,11 +9,12 @@
  * fetched from the internet. Jellyfin is the app for that.
  */
 import { api } from '../../api.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
-import { makeDraggable, bringToFront } from '../dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from '../dock.js';
 import { pageBackByButton } from '../page-back.js';
 import { createHome } from './videos-home.js';
 import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
@@ -51,7 +52,7 @@ function controlsHtml(prefix) {
 function show(win, dockId, title, onClose = null) {
   const d = dm();
   if (d) {
-    if (!d.windows?.[dockId]) d.register(dockId, win, ICON, title);
+    if (!d.windows?.[dockId]?.el) d.register(dockId, win, ICON, title);
     // the dock's own Close (its menu, its preview) closes through the window's close
     if (onClose && d.windows?.[dockId]) d.windows[dockId].onClose = onClose;
     d.restore(dockId);
@@ -72,30 +73,9 @@ function hide(win, dockId, how) {
   else d.minimize(dockId);
 }
 
-const PLACE = /** @type {const} */ (['left', 'top', 'width', 'height']);
-
-/** Fills the desktop or goes back: the window's own place and size are kept aside meanwhile. */
-function toggleMax(win) {
-  const on = !win.classList.contains('is-maximized');
-  if (on) {
-    win.dataset.place = JSON.stringify(PLACE.map((k) => win.style[k]));
-    PLACE.forEach((k) => (win.style[k] = ''));
-  } else {
-    let kept = [];
-    try {
-      kept = JSON.parse(win.dataset.place || '[]');
-    } catch {
-      kept = [];
-    }
-    PLACE.forEach((k, i) => (win.style[k] = kept[i] || ''));
-    delete win.dataset.place;
-  }
-  win.classList.toggle('is-maximized', on);
-}
-
 function bindWindow(win, prefix, dockId, onClose) {
   win.querySelector(`[data-${prefix}="min"]`)?.addEventListener('click', () => hide(win, dockId, 'min'));
-  win.querySelector(`[data-${prefix}="max"]`)?.addEventListener('click', () => toggleMax(win));
+  win.querySelector(`[data-${prefix}="max"]`)?.addEventListener('click', () => toggleWindowMaximize(win, dockId));
   win.querySelector(`[data-${prefix}="close"]`)?.addEventListener('click', () => onClose());
   win.addEventListener('mousedown', () => bringToFront(win));
 }
@@ -128,7 +108,7 @@ function ensureHome() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(HOME_ID));
   bindWindow(win, 'vappw', DOCK_ID, closeHome);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   // the phone's own Back: a show's page or the settings go back one step, as the window's Back does
   pageBackByButton(win, '[data-vapp-back], [data-vset-back]');
   _home = createHome({
@@ -171,6 +151,7 @@ export function openVideosApp(/** @type {{settings?: boolean}} */ opts = {}) {
   const win = ensureHome();
   show(win, DOCK_ID, t('vapp.title', 'Cinema'), closeHome);
   if (opts.settings) _home?.settings();
+  else if (peekPendingAppState(DOCK_ID)) applyPendingAppState(DOCK_ID);
   else _home?.home();
   return win;
 }
@@ -401,3 +382,16 @@ export function closeAllVideos() {
   [..._players.keys()].forEach(closePlayer);
   closeHome();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(HOME_ID);
+    const inSettings = Boolean(win?.querySelector?.('[data-vapp-settings]:not([hidden])'));
+    return { v: 1, view: inSettings ? 'settings' : 'home' };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    // Restore library or settings view only; never auto-play video on refresh.
+    if (snap.view === 'settings') _home?.settings?.();
+    else _home?.home?.();
+  },
+});

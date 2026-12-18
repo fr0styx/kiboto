@@ -19587,4 +19587,9 @@ export default {
   "kiblook.style_soft_vinyl": "Vinilo suave",
   "kiblook.style_holo_prism": "Prisma holo",
   "kiblook.save_failed": "No se pudo guardar el estilo de Kib: {error}",
+  "docapp.drive_asleep": "El disco de este archivo está en reposo, por lo que no se abrió automáticamente.",
+  "docapp.wake_reopen": "Despertar y volver a abrir",
+  "ed.drive_asleep": "El disco de este archivo está en reposo, por lo que no se abrió automáticamente.",
+  "ed.wake_reopen": "Despertar y volver a abrir",
+  "term.restored_disconnected": "Desconectado — haz clic en Reconectar para continuar.",
 };

@@ -10,6 +10,7 @@
  * opens, never with the page.
  */
 import { loadTexts, t } from '../../i18n.js';
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
@@ -857,7 +858,7 @@ function ensureWindow() {
     }
     return false;
   };
-  makeDraggable(w, w.querySelector('.os-window-header'));
+  makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   // a phone has its own top bar and Back; the window's title row (forced visible by the phone styles) goes
   if (onPhone()) w.querySelector('.os-window-header')?.remove();
   w.addEventListener('mousedown', () => bringToFront(w));
@@ -874,7 +875,7 @@ export function openCalendarApp(opts = {}) {
   const w = ensureWindow();
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, w, ICON, title());
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, w, ICON, title());
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeCalendarApp; // the dock's own Close
     d.restore(DOCK_ID);
   }
@@ -894,6 +895,7 @@ export function openCalendarApp(opts = {}) {
   }
   state.day = day;
   state.mini = day;
+  if (!opts?.day && !opts?.view) applyPendingAppState(DOCK_ID);
   const ready = load();
   if (!liveTimer) liveTimer = window.setInterval(liveTick, LIVE_MS);
   if (opts?.view === 'settings') ready.then(() => openSettings());
@@ -902,3 +904,25 @@ export function openCalendarApp(opts = {}) {
   if (FILE_LINK.test(link)) ready.then(() => F.openLinked(link.slice(1)));
   return w;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(state.view || 'week'),
+    day: String(state.day || ''),
+    page: String(state.page || 'main'),
+    layer: String(state.layer || ''),
+    q: String(state.q || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.view === 'string' && snap.view) state.view = snap.view;
+    if (typeof snap.day === 'string' && DAY_RE.test(snap.day)) {
+      state.day = snap.day;
+      state.mini = snap.day;
+    }
+    if (typeof snap.page === 'string') state.page = snap.page;
+    if (typeof snap.layer === 'string') state.layer = snap.layer;
+    if (typeof snap.q === 'string') state.q = snap.q.slice(0, 120);
+    if (win()?.classList?.contains('open')) load();
+  },
+});

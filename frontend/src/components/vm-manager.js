@@ -9,13 +9,14 @@
  */
 
 import { api } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { loadTexts, t } from '../i18n.js';
 import { kvmWords, cpuShareWords } from './vm/host-words.js';
-import { makeDraggable, bringToFront } from './dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from './dock.js';
 import { pageBackByButton } from './page-back.js';
 import { keepFull, mergeLight, vmState } from './vm/state.js';
 import { openKvmDiagnosticsModal, openVmConnectModal } from './vm/connect-modal.js';
@@ -86,7 +87,7 @@ export function initVmManager() {
   const openVm = (e) => {
     if (e && e.type === 'touchend') e.preventDefault();
     if (window.DockManager) {
-      if (!window.DockManager.windows['vm']) {
+      if (!window.DockManager.windows['vm']?.el) {
         const win = document.getElementById('vm-manager-window');
         if (win) {
           window.DockManager.register('vm', win, '#i-vm', t('dock.vm_manager', 'Machines'));
@@ -95,6 +96,7 @@ export function initVmManager() {
       window.DockManager.restore('vm');
     }
     KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
+    applyPendingAppState('vm');
     loadVmDashboard();
     resumePreview();
   };
@@ -142,21 +144,9 @@ export function initVmManager() {
   if (minBtn) minBtn.onclick = hide('minimize');
   if (closeBtn) closeBtn.onclick = hide('closeWindow');
 
-  let _isMax = false;
-  let _preMaxBounds = null;
   const maxBtn = document.getElementById('vm-max');
   if (maxBtn) {
-    maxBtn.onclick = () => {
-      const st = vmState.window.style;
-      if (!_isMax) {
-        _preMaxBounds = { left: st.left, top: st.top, width: st.width, height: st.height };
-        Object.assign(st, { left: '0px', top: '36px', width: '100vw', height: 'calc(100vh - 36px - 72px)' });
-        _isMax = true;
-      } else {
-        if (_preMaxBounds) Object.assign(st, _preMaxBounds);
-        _isMax = false;
-      }
-    };
+    maxBtn.onclick = () => toggleWindowMaximize(vmState.window, 'vm');
   }
 
   const on = (id, fn) => {
@@ -173,7 +163,7 @@ export function initVmManager() {
   bindLibraryHead();
 
   if (vmState.window) {
-    makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'));
+    makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'), 'vm');
     vmState.window.addEventListener('mousedown', () => bringToFront(vmState.window));
     bindGrid(document.getElementById('vm-grid'));
     // the phone's own Back: a machine's page, Settings, Disc images and Backups go back to Machines
@@ -875,3 +865,20 @@ export function keptDisksWords(vm) {
     ? t('vmdel.kept_in', 'Its disks stay in {folder}, with their snapshots.', { folder })
     : t('vmdel.kept', 'Its disks stay in its folder on the pool, with their snapshots.');
 }
+setStateHooks('vm', {
+  serializeState: () => {
+    const q = /** @type {HTMLInputElement | null} */ (document.getElementById('vm-search-input'))?.value || '';
+    const sc = Math.round(document.querySelector('#vm-manager-window .vmx-body')?.scrollTop || 0);
+    return { v: 1, q: q.slice(0, 120), sc };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('vm-search-input'));
+    if (inp && typeof snap.q === 'string' && snap.q) {
+      inp.value = snap.q.slice(0, 120);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const body = document.querySelector('#vm-manager-window .vmx-body');
+    if (body && Number.isFinite(snap.sc) && snap.sc > 0) body.scrollTop = snap.sc;
+  },
+});

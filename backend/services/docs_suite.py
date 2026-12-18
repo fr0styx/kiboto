@@ -49,6 +49,7 @@ from backend.services.path_access import (
     refuse_private_inside,
     refuse_system_folder,
 )
+from backend.services.standby_paths import asleep_by_words, raise_drive_asleep
 
 DocKind = Literal["doc", "sheet", "deck"]
 DeckTheme = Literal["default", "lagoon", "midnight", "paper", "slate"]
@@ -1180,8 +1181,10 @@ def create_document(
     return _build_doc_payload(target, final_name, kind, text, st, writable=True, versions_count=0)
 
 
-def open_document(path: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+def open_document(path: str, principal: AuthenticatedPrincipal, *, no_wake: bool = False) -> dict[str, Any]:
     """Opens a document, spreadsheet, or presentation from a share."""
+    if no_wake and asleep_by_words(path):
+        raise_drive_asleep(path)
     parent, target, name = resolve_doc_path(path, principal, write=False)
     raw, st = _safe_read_regular(target)
     text = _decode_utf8(raw)

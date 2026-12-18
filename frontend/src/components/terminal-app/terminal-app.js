@@ -15,9 +15,12 @@ import { watchSideScroll } from '../../side-scroll.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
+import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('terminal');
 addLateIcons();
@@ -255,6 +258,8 @@ let _lastEmptyKey = '';
 let _lastSidebarKey = '';
 /** @type {(() => void) | null} */
 let _stopTabScroll = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
 /** @type {(() => void) | null} */
 let _stopTouchScroll = null;
 /** @type {MutationObserver | null} */
@@ -550,6 +555,8 @@ export function closeTerminalApp() {
   _revokeTimers.clear();
   _stopTabScroll?.();
   _stopTabScroll = null;
+  _overflowBar?.destroy();
+  _overflowBar = null;
   _stopTouchScroll?.();
   _stopTouchScroll = null;
   _themeObserver?.disconnect();
@@ -617,9 +624,11 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-tabs'));
   if (tabsEl) _stopTabScroll = watchSideScroll(tabsEl);
+  const toolbarEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-toolbar'));
+  _overflowBar = toolbarEl ? attachMobileOverflowBar(toolbarEl) : null;
   const touchEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-touch-keys'));
   if (touchEl) _stopTouchScroll = watchSideScroll(touchEl);
   if (typeof MutationObserver !== 'undefined' && document.body) {
@@ -639,10 +648,9 @@ function showWindow() {
   win.style.removeProperty('display');
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -917,7 +925,7 @@ async function connectTab(tab) {
   }
 }
 
-export async function openSessionTab(spec) {
+export async function openSessionTab(spec, opts = {}) {
   const maxTabs = Number(_targets?.max_tabs || 8);
   if (_tabs.length >= maxTabs) {
     showToast(t('term.max_tabs', 'Close an open tab before starting another.'), 'warning');
@@ -980,6 +988,14 @@ export async function openSessionTab(spec) {
   _activeId = id;
   _launcherOpen = false;
   setPhoneView('main');
+  if (opts && opts.connect === false) {
+    tab.status = 'closed';
+    tab.view?.writeln?.(
+      `\x1b[90m${t('term.restored_disconnected', 'Disconnected — click Reconnect to resume.')}\x1b[0m`
+    );
+    renderChrome();
+    return tab;
+  }
   renderChrome();
   await connectTab(tab);
   return tab;
@@ -1489,26 +1505,27 @@ function renderToolbar() {
       <span>${statusText}</span>
     </span>
     <div class="tm-tool-group">
-      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-search" aria-pressed="${_searchOpen ? 'true' : 'false'}" title="${hasTab ? t('term.find_tip', 'Find in output (Ctrl+Shift+F)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-search" data-mobile-overflow="1" aria-pressed="${_searchOpen ? 'true' : 'false'}" title="${hasTab ? t('term.find_tip', 'Find in output (Ctrl+Shift+F)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
         <span>${t('term.find', 'Find')}</span>
       </button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="clear" title="${hasTab ? t('term.clear', 'Clear') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.clear', 'Clear')}</button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="copy" title="${hasTab ? t('term.copy_output', 'Copy output') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.copy', 'Copy')}</button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="export-log" title="${hasTab ? t('term.export_log_tip', 'Download session transcript (.log)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="clear" data-mobile-overflow="1" title="${hasTab ? t('term.clear', 'Clear') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.clear', 'Clear')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="copy" data-mobile-overflow="1" title="${hasTab ? t('term.copy_output', 'Copy output') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.copy', 'Copy')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="export-log" data-mobile-overflow="1" title="${hasTab ? t('term.export_log_tip', 'Download session transcript (.log)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-save"/></svg>
         <span>${t('term.export_log', 'Export log')}</span>
       </button>
       <div class="tm-font-group" role="group" aria-label="${t('term.font_size', 'Text size')}">
-        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" title="${t('term.font_smaller', 'Smaller text')}" ${_prefs.fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
+        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" data-mobile-overflow="1" title="${t('term.font_smaller', 'Smaller text')}" ${_prefs.fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
         <span class="tm-font-val" aria-hidden="true">${_prefs.fontSize}</span>
-        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" title="${t('term.font_larger', 'Larger text')}" ${_prefs.fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
+        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" data-mobile-overflow="1" title="${t('term.font_larger', 'Larger text')}" ${_prefs.fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
       </div>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" data-mobile-overflow="1" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" data-mobile-overflow="1" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
     </div>
     ${primaryAct}
   `;
+  _overflowBar?.sync();
 }
 
 function renderTouchKeys() {
@@ -2012,8 +2029,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-tmw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeTerminalApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeTerminalApp();
       return;
     }
     const closeBtn = target.closest('[data-tm-close]');
@@ -2314,6 +2333,8 @@ function wireEvents(win) {
 }
 
 export async function openTerminalApp(opts = {}) {
+  const user = currentUser();
+  if (user && !canOpen('terminal', user)) return;
   showWindow();
   await fetchTargets();
   if (opts?.containerId) {
@@ -2326,7 +2347,59 @@ export async function openTerminalApp(opts = {}) {
     });
   } else if (opts?.host) {
     await openSessionTab({ kind: 'host' });
+  } else if (peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
   }
 }
 
 export default { openTerminalApp, closeTerminalApp, openSessionTab };
+
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const tabs = _tabs.slice(0, 8).map((tb) => ({
+      kind: tb.kind === 'container' ? 'container' : 'host',
+      cid: tb.kind === 'container' ? String(tb.containerId || '') : '',
+      name: String(tb.label || '').slice(0, 80),
+      label: String(tb.label || '').slice(0, 80),
+      shell: tb.kind === 'container' ? String(tb.shell || '') : '',
+      user: tb.kind === 'container' ? String(tb.user || '') : '',
+    }));
+    const activeIdx = Math.max(
+      0,
+      _tabs.findIndex((tb) => tb.id === _activeId)
+    );
+    return { v: 1, tabs, activeIdx };
+  },
+  restoreState: async (snap) => {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.tabs) || !snap.tabs.length) return;
+    showWindow();
+    const created = [];
+    for (const desc of snap.tabs.slice(0, 8)) {
+      if (!desc || typeof desc !== 'object') continue;
+      const isHost = desc.kind !== 'container';
+      if (!isHost && !desc.cid) continue;
+      const tab = await openSessionTab(
+        isHost
+          ? { kind: 'host' }
+          : {
+              kind: 'container',
+              containerId: String(desc.cid),
+              name: String(desc.name || desc.label || desc.cid),
+              shell: String(desc.shell || ''),
+              user: String(desc.user || ''),
+            },
+        { connect: false }
+      );
+      if (tab) {
+        if (desc.label) tab.label = String(desc.label).slice(0, MAX_TAB_LABEL_LEN);
+        created.push(tab);
+      }
+    }
+    if (created.length) {
+      const idx =
+        Number.isInteger(snap.activeIdx) && snap.activeIdx >= 0 && snap.activeIdx < created.length ? snap.activeIdx : 0;
+      _activeId = created[idx].id;
+      renderChrome();
+    }
+  },
+});

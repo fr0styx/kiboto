@@ -107,16 +107,26 @@ describe('Dedicated Containers Window & Desktop Icon Suite', () => {
     initContainersManager();
     const win = document.getElementById('containers-manager-window');
     openContainersManager();
+    win.style.left = '80px';
+    win.style.top = '90px';
+    win.style.width = '900px';
+    win.style.height = '580px';
 
     const maxBtn = document.getElementById('containers-max');
     expect(maxBtn).not.toBeNull();
 
     maxBtn.click();
-    expect(win.style.width).toBe('100vw');
-    expect(win.style.left).toBe('0px');
+    expect(win.dataset.snapped).toBe('maximize');
+    expect(parseInt(win.style.top, 10)).toBeGreaterThanOrEqual(48);
 
     maxBtn.click();
-    expect(win.style.width).not.toBe('100vw');
+    expect(win.dataset.snapped).toBe('');
+    expect([win.style.left, win.style.top, win.style.width, win.style.height]).toEqual([
+      '80px',
+      '90px',
+      '900px',
+      '580px',
+    ]);
   });
 
   it('renders container telemetry badges and container table rows correctly', () => {

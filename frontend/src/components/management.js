@@ -37,7 +37,8 @@ import {
   openCreateStoragePoolModal,
   getThermalLevel,
 } from './chassis-visualizer.js';
-import { bringToFront, DockManager, makeDraggable, saveWindowBounds, saveOpenWindowsState } from './dock.js';
+import { bringToFront, DockManager, makeDraggable, saveOpenWindowsState, toggleWindowMaximize } from './dock.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -870,15 +871,14 @@ export function initManagement() {
         e.stopPropagation();
       }
       DockManager.minimize('management');
+      clearAddress();
     };
     minBtn.addEventListener('click', handleMin);
     minBtn.addEventListener('touchend', handleMin);
   }
 
-  // Maximize button
+  // Maximize button (unified snap/maximize geometry, never resets to translate(-50%, -50%))
   const maxBtn = document.getElementById('management-max');
-  let _isMaximized = false;
-  let _preMaxBounds = null;
   let _lastMgmtTouchTs = 0;
   if (maxBtn) {
     const handleMax = (e) => {
@@ -894,54 +894,7 @@ export function initManagement() {
         e.preventDefault();
         e.stopPropagation();
       }
-      if (!_isMaximized) {
-        _preMaxBounds = {
-          left: win.style.left,
-          top: win.style.top,
-          transform: win.style.transform,
-          width: win.style.width,
-          height: win.style.height,
-        };
-        win.style.left = '16px';
-        win.style.top = '56px';
-        win.style.transform = 'none';
-        win.style.width = 'calc(100vw - 32px)';
-        win.style.height = 'calc(100vh - 128px)';
-        win.dataset.snapped = 'maximize';
-        _isMaximized = true;
-        saveWindowBounds('management', {
-          left: 16,
-          top: 56,
-          width: window.innerWidth - 32,
-          height: window.innerHeight - 128,
-          snapped: 'maximize',
-        });
-        saveOpenWindowsState();
-      } else {
-        win.dataset.snapped = '';
-        if (_preMaxBounds) {
-          win.style.left = _preMaxBounds.left;
-          win.style.top = _preMaxBounds.top;
-          win.style.transform = _preMaxBounds.transform;
-          win.style.width = _preMaxBounds.width;
-          win.style.height = _preMaxBounds.height;
-        } else {
-          win.style.left = '50%';
-          win.style.top = '50%';
-          win.style.transform = 'translate(-50%, -50%)';
-          win.style.width = '';
-          win.style.height = '';
-        }
-        _isMaximized = false;
-        saveWindowBounds('management', {
-          left: Math.round(window.innerWidth / 2 - 450),
-          top: Math.round(window.innerHeight / 2 - 300),
-          width: 900,
-          height: 600,
-          snapped: '',
-        });
-        saveOpenWindowsState();
-      }
+      toggleWindowMaximize(win, 'management');
     };
     maxBtn.addEventListener('click', handleMax);
     maxBtn.addEventListener('touchend', handleMax);
@@ -1520,7 +1473,7 @@ export function initManagement() {
       showHub();
     }
 
-    if (!DockManager.windows['management']) {
+    if (!DockManager.windows['management']?.el) {
       DockManager.register('management', overlay, '#i-management', t('dock.management', 'Settings')); // the dock's name for it
     }
     if (DockManager.windows['management']) {
@@ -1559,6 +1512,7 @@ export function initManagement() {
     if (window.DockManager) {
       window.DockManager.render();
     }
+    if (!sectionId && !paneId) applyPendingAppState('management');
   };
 
   let _openSecGen = 0;
@@ -2255,3 +2209,48 @@ export function initManagement() {
   onManagementDom(() => initAiKnowledgeEngine(), 'mgmt-sec-ai');
   if (typeof restoreHardwareTabsToManagement === 'function') restoreHardwareTabsToManagement();
 }
+
+setStateHooks('management', {
+  serializeState: () => {
+    const hubView = document.getElementById('management-hub-view');
+    const detailContainer = document.getElementById('management-detail-container');
+    const isDetailVisible =
+      detailContainer && detailContainer.style.display !== 'none' && (!hubView || hubView.style.display === 'none');
+    let sec = '';
+    let pane = 'hub';
+    if (isDetailVisible) {
+      const visibleCard = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
+        (c) =>
+          /** @type {HTMLElement} */ (c).style.display === 'block' ||
+          (/** @type {HTMLElement} */ (c).style.display !== 'none' &&
+            /** @type {HTMLElement} */ (c).style.display !== '')
+      );
+      if (visibleCard) {
+        sec = visibleCard.id || '';
+        const activeTab = /** @type {HTMLElement | null} */ (visibleCard.querySelector('.mgmt-inner-tab.active'));
+        pane = activeTab?.dataset?.tabTarget || sec || 'hub';
+      }
+    }
+    const q = /** @type {HTMLInputElement | null} */ (document.getElementById('mgmt-search-input'))?.value || '';
+    const sc = Math.round(document.getElementById('mgmt-content-pane')?.scrollTop || 0);
+    return { v: 1, pane, sec, q: q.slice(0, 120), sc };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof window.openManagementWindow === 'function') {
+      if (snap.pane && snap.pane !== 'hub') {
+        window.openManagementWindow(snap.sec || snap.pane, snap.pane);
+      } else {
+        window.openManagementWindow(null);
+      }
+    }
+    const input = /** @type {HTMLInputElement | null} */ (document.getElementById('mgmt-search-input'));
+    if (input && typeof snap.q === 'string' && snap.q) {
+      input.value = snap.q;
+    }
+    const paneEl = document.getElementById('mgmt-content-pane');
+    if (paneEl && Number.isFinite(snap.sc) && snap.sc > 0) {
+      paneEl.scrollTop = snap.sc;
+    }
+  },
+});

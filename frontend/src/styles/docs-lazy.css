@@ -2090,9 +2090,15 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
 @container docswin (max-width: 960px) {
   .docapp-deck-body {
     grid-template-columns: 164px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .docapp-slide-stage-wrap {
-    display: none;
+    grid-column: 2;
+    grid-row: 1;
+    max-height: 176px;
+    padding: 8px 12px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--kb-line-8);
   }
   .docapp-doc-body.is-split {
     grid-template-columns: minmax(0, 1fr);
@@ -2158,253 +2164,72 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
   }
 }
 
-/* ---- Phone layout (<= 768px / body.mobile-mode / body.phone-shell; 44px touch targets) ---- */
-@media (max-width: 768px) {
-  .docapp-mobile-nav-btn {
-    display: inline-grid;
-  }
-  .docapp-lib-head {
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 12px 14px 10px;
-  }
-  .docapp-search-wrap {
-    order: 3;
-    flex: 1 0 100%;
-    max-width: none;
-    min-height: 44px;
-    margin-left: 0;
-  }
-  .docapp-chips-row {
-    padding: 0 14px 10px;
-  }
-  .docapp-lib-scroll {
-    padding: 12px 14px 20px;
-  }
-  .docapp-tile-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
-  }
-  .docapp-doc-canvas {
-    padding: 12px 12px 20px;
-  }
-  .docapp-textarea,
-  .docapp-preview-pane {
-    padding: 16px;
-  }
-  .docapp-deck-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .docapp-slide-strip {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-right: 0;
-    border-bottom: 1px solid var(--kb-line-8);
-    padding: 8px 12px;
-  }
-  .docapp-slide-thumb {
-    flex: 0 0 124px;
-    width: 124px;
-  }
-  .docapp-slide-stage-wrap {
-    display: none;
-  }
-  .docapp-deck-editor {
-    border-right: 0;
-  }
-  .docapp-sheet-stage {
-    padding: 8px 10px;
-  }
-  .docapp-fx-bar {
-    flex-wrap: wrap;
-    padding: 8px 12px;
-  }
-  .docapp-presenter-stage {
-    padding: 16px 14px;
-  }
-  .docapp-presenter-slide {
-    padding: 20px 22px;
-    font-size: 1rem;
-  }
-  .docapp-btn,
-  .docapp-chip,
-  .docapp-nav-item,
-  .docapp-new-btn,
-  .docapp-seg-btn,
-  .docapp-input,
-  .docapp-select,
-  .docapp-engine-link {
-    min-height: 44px;
-  }
-  .docapp-icon-btn {
-    width: 44px;
-    height: 44px;
-  }
-  .docapp-studio-bar {
-    flex-wrap: wrap;
-    gap: 6px 8px;
-    padding: 8px 12px;
-  }
-  .docapp-studio-bar .docapp-spacer {
-    display: none;
-  }
-  .docapp-studio-title {
-    flex: 1 1 160px;
-    min-width: 0;
-  }
-  .docapp-filename {
-    max-width: 100%;
-  }
-  .docapp-studio-actions {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-  .docapp-presenter-bar {
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px;
-  }
-  .docapp-studio-bar .docapp-desktop-only {
-    display: none;
-  }
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-mobile-nav-btn {
-  display: inline-grid;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-btn,
-:is(body.mobile-mode, body.phone-shell) .docapp-chip,
-:is(body.mobile-mode, body.phone-shell) .docapp-nav-item,
-:is(body.mobile-mode, body.phone-shell) .docapp-new-btn,
-:is(body.mobile-mode, body.phone-shell) .docapp-seg-btn,
-:is(body.mobile-mode, body.phone-shell) .docapp-input,
-:is(body.mobile-mode, body.phone-shell) .docapp-select,
-:is(body.mobile-mode, body.phone-shell) .docapp-engine-link {
-  min-height: 44px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-icon-btn {
-  width: 44px;
-  height: 44px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-lib-head {
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 14px 10px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-search-wrap {
-  order: 3;
-  flex: 1 0 100%;
-  max-width: none;
-  min-height: 44px;
-  margin-left: 0;
-}
-
+/* ---- Phone & compact layout (44px targets, chip bar & overflow bar in mobile-primitives.css) ---- */
+:is(body.mobile-mode, body.phone-shell) .docapp-mobile-nav-btn { display: inline-grid; }
+:is(body.mobile-mode, body.phone-shell) .docapp-icon-btn { width: 44px; height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .docapp-lib-head { flex-wrap: wrap; gap: 10px; padding: 12px 14px 10px; }
+:is(body.mobile-mode, body.phone-shell) .docapp-search-wrap { order: 3; flex: 1 0 100%; max-width: none; min-height: 44px; margin-left: 0; }
 :is(body.mobile-mode, body.phone-shell) .docapp-sidebar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 25;
-  width: min(272px, 86%);
-  flex: none;
-  background: var(--kb-menu-surface, var(--card));
-  box-shadow: var(--kb-elev-3, 0 12px 32px var(--kb-shade-40));
-  transform: translateX(-104%);
-  transition: transform 0.18s ease;
+  position: absolute; inset: 0 auto 0 0; z-index: 30; width: min(280px, 86vw);
+  background: var(--lt-b-132023e0, var(--bg)); transform: translateX(-105%);
+  transition: transform 0.18s ease; box-shadow: var(--kb-elev-4, 0 12px 32px var(--kb-shade-40));
 }
-
-:is(body.mobile-mode, body.phone-shell) .docapp-frame.is-drawer-open > .docapp-sidebar {
-  transform: translateX(0);
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-frame.is-drawer-open > .docapp-sidebar-backdrop {
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 24;
-  border: 0;
-  padding: 0;
-  background: var(--kb-shade-35);
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-inspector {
-  position: absolute;
-  inset: 0;
-  z-index: 26;
-  width: 100%;
-  border-left: 0;
-  background: var(--kb-menu-surface, var(--card));
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-doc-body.is-split {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-deck-body {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-slide-strip {
-  flex-direction: row;
-  overflow-x: auto;
-  overflow-y: hidden;
-  border-right: 0;
-  border-bottom: 1px solid var(--kb-line-8);
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-slide-thumb {
-  flex: 0 0 124px;
-  width: 124px;
-}
-
+:is(body.mobile-mode, body.phone-shell) .docapp-frame.is-drawer-open > .docapp-sidebar { transform: none; }
+:is(body.mobile-mode, body.phone-shell) .docapp-frame.is-drawer-open > .docapp-sidebar-backdrop { display: block; position: absolute; inset: 0; z-index: 25; background: var(--kb-shade-40); }
+:is(body.mobile-mode, body.phone-shell) .docapp-inspector { position: absolute; inset: 0; z-index: 28; width: auto; max-width: none; border-left: 0; background: var(--lt-b-132023e0, var(--bg)); }
+:is(body.mobile-mode, body.phone-shell).theme-light :is(.docapp-sidebar, .docapp-inspector) { background: var(--role-n0); }
+:is(body.mobile-mode, body.phone-shell) .docapp-doc-body.is-split { grid-template-columns: minmax(0, 1fr); }
+:is(body.mobile-mode, body.phone-shell) .docapp-deck-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+:is(body.mobile-mode, body.phone-shell) .docapp-slide-strip { order: 1; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--kb-line-8); padding: 8px 12px; }
+:is(body.mobile-mode, body.phone-shell) .docapp-slide-thumb { flex: 0 0 124px; width: 124px; }
+/* Wave 5: Compact live slide preview above speaker notes/editor on phone (replaces display: none) */
 :is(body.mobile-mode, body.phone-shell) .docapp-slide-stage-wrap {
-  display: none;
+  order: 2; display: flex; align-items: center; justify-content: center;
+  padding: 8px 12px; max-height: 176px; overflow: hidden;
+  border-bottom: 1px solid var(--kb-line-8); background: var(--kb-glaze-4, var(--card));
 }
-
-:is(body.mobile-mode, body.phone-shell) .docapp-studio-bar {
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  padding: 8px 12px;
+:is(body.mobile-mode, body.phone-shell) .docapp-slide-stage-wrap .docapp-slide-canvas {
+  width: 100%; max-width: 320px; max-height: 156px; overflow: hidden;
+  padding: 10px 14px; font-size: var(--kb-fs-xs); aspect-ratio: 16 / 9;
 }
+:is(body.mobile-mode, body.phone-shell) .docapp-deck-editor { order: 3; border-right: 0; }
+:is(body.mobile-mode, body.phone-shell) .docapp-studio-bar { flex-wrap: wrap; gap: 6px 8px; padding: 8px 12px; }
+:is(body.mobile-mode, body.phone-shell) .docapp-studio-bar :is(.docapp-spacer, .docapp-desktop-only) { display: none; }
+:is(body.mobile-mode, body.phone-shell) .docapp-studio-title { flex: 1 1 160px; min-width: 0; }
+:is(body.mobile-mode, body.phone-shell) .docapp-filename { max-width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .docapp-studio-actions { max-width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .docapp-presenter-bar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+:is(body.mobile-mode, body.phone-shell) .docapp-presenter-next { display: none; }
+:is(body.mobile-mode, body.phone-shell) .docapp-tile-rm { opacity: 1; min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
 
-:is(body.mobile-mode, body.phone-shell) .docapp-studio-bar .docapp-spacer {
-  display: none;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-studio-title {
-  flex: 1 1 160px;
-  min-width: 0;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-filename {
-  max-width: 100%;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-studio-actions {
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-presenter-bar {
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-studio-bar .docapp-desktop-only {
-  display: none;
-}
-
-:is(body.mobile-mode, body.phone-shell).theme-light .docapp-sidebar,
-:is(body.mobile-mode, body.phone-shell).theme-light .docapp-inspector {
-  background: var(--role-n0);
+@media (max-width: 768px) {
+  .docapp-mobile-nav-btn { display: inline-grid; }
+  .docapp-lib-head { flex-wrap: wrap; gap: 10px; padding: 12px 14px 10px; }
+  .docapp-search-wrap { order: 3; flex: 1 0 100%; max-width: none; min-height: 44px; margin-left: 0; }
+  .docapp-chips-row { padding: 0 14px 10px; }
+  .docapp-lib-scroll { padding: 12px 14px 20px; }
+  .docapp-tile-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .docapp-doc-canvas { padding: 12px 12px 20px; }
+  .docapp-textarea, .docapp-preview-pane { padding: 16px; }
+  .docapp-deck-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  .docapp-slide-strip { order: 1; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--kb-line-8); padding: 8px 12px; }
+  .docapp-slide-thumb { flex: 0 0 124px; width: 124px; }
+  .docapp-slide-stage-wrap { order: 2; display: flex; align-items: center; justify-content: center; padding: 8px 12px; max-height: 176px; overflow: hidden; border-bottom: 1px solid var(--kb-line-8); }
+  .docapp-slide-stage-wrap .docapp-slide-canvas { width: 100%; max-width: 320px; max-height: 156px; overflow: hidden; padding: 10px 14px; font-size: var(--kb-fs-xs); aspect-ratio: 16 / 9; }
+  .docapp-deck-editor { order: 3; border-right: 0; }
+  .docapp-sheet-stage { padding: 8px 10px; }
+  .docapp-fx-bar { flex-wrap: wrap; padding: 8px 12px; }
+  .docapp-presenter-stage { padding: 16px 14px; }
+  .docapp-presenter-slide { padding: 20px 22px; font-size: 1rem; }
+  .docapp-icon-btn, .docapp-tile-rm { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .docapp-tile-rm { opacity: 1; }
+  .docapp-studio-bar { flex-wrap: wrap; gap: 6px 8px; padding: 8px 12px; }
+  .docapp-studio-bar :is(.docapp-spacer, .docapp-desktop-only) { display: none; }
+  .docapp-studio-title { flex: 1 1 160px; min-width: 0; }
+  .docapp-filename { max-width: 100%; }
+  .docapp-presenter-bar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .docapp-presenter-next { display: none; }
+  .docapp-sheet-tabbar { flex-wrap: wrap; }
 }
 
 /* ---- Feature Upgrades: Templates, Find/Replace, Outline, Tasks, Multi-Sheet, Deck Themes, Presenter ---- */
@@ -3044,50 +2869,4 @@ body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
     background: Canvas;
     color: CanvasText;
   }
-}
-
-/* Mobile / narrow screens: hide Next Slide preview card & keep touch targets >= 44px */
-@media (max-width: 768px) {
-  .docapp-presenter-next {
-    display: none;
-  }
-  .docapp-tile-rm {
-    opacity: 1;
-    min-width: 44px;
-    min-height: 44px;
-    width: 44px;
-    height: 44px;
-  }
-  .docapp-find-input,
-  .docapp-tool-select,
-  .docapp-tab-rename-input,
-  .docapp-sheet-tab,
-  .docapp-outline-item {
-    min-height: 44px;
-    height: auto;
-  }
-  .docapp-sheet-tabbar {
-    flex-wrap: wrap;
-  }
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-presenter-next {
-  display: none;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-tile-rm {
-  opacity: 1;
-  min-width: 44px;
-  min-height: 44px;
-  width: 44px;
-  height: 44px;
-}
-
-:is(body.mobile-mode, body.phone-shell) .docapp-find-input,
-:is(body.mobile-mode, body.phone-shell) .docapp-tool-select,
-:is(body.mobile-mode, body.phone-shell) .docapp-tab-rename-input,
-:is(body.mobile-mode, body.phone-shell) .docapp-sheet-tab,
-:is(body.mobile-mode, body.phone-shell) .docapp-outline-item {
-  min-height: 44px;
-  height: auto;
 }

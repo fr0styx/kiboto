@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { watchSideScroll } from '../../side-scroll.js';
@@ -15,7 +16,9 @@ import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import '../../styles/contacts-lazy.css';
+import { attachMasterDetail, attachTouchScrubRail, prefersReducedMotion } from '../../ui/mobile-primitives.js';
 
 await loadTexts('contacts');
 
@@ -100,6 +103,10 @@ let _serverDupCount = null;
 /** @type {any[]} */
 let _deleted = [];
 let _phoneDetail = false;
+/** @type {ReturnType<typeof attachMasterDetail> | null} */
+let _masterDetail = null;
+/** @type {(() => void) | null} */
+let _stopScrubRail = null;
 let _navOpen = false;
 let _selectMode = false;
 /** @type {Set<string>} */
@@ -489,11 +496,23 @@ function selectedBulkItems() {
   return items;
 }
 
+function jumpToAlphaLetter(win, letter) {
+  if (!win || !letter) return;
+  const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(letter) : letter;
+  const head = win.querySelector(`#ct-list [data-ct-alpha="${esc}"]`);
+  head?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
 function syncShellClasses() {
   const shell = document.getElementById('ct-shell');
   if (!shell) return;
   shell.classList.toggle('is-phone-detail', _phoneDetail);
   shell.classList.toggle('is-nav-open', _navOpen);
+  if (_masterDetail) {
+    const sel = _phoneDetail ? selectedContact() : null;
+    const title = sel ? String(sel.fn || sel.name || '') : '';
+    _masterDetail.setPane(_phoneDetail ? 'detail' : 'list', { title });
+  }
 }
 
 function hideWindow(win, how) {
@@ -510,6 +529,10 @@ export function closeContactsApp() {
   const win = document.getElementById(WIN_ID);
   _unwatchChips?.();
   _unwatchChips = null;
+  _masterDetail?.destroy();
+  _masterDetail = null;
+  _stopScrubRail?.();
+  _stopScrubRail = null;
   _overviewSeq += 1;
   _panelSeq += 1;
   _overview = null;
@@ -563,7 +586,7 @@ function ensureWindow() {
       <div class="ct-shell" id="ct-shell">
         <div class="ct-scrim" data-ct-act="close-nav" aria-hidden="true"></div>
         <nav class="ct-sidebar" id="ct-sidebar" aria-label="${t('ct.books_nav', 'Address books')}"></nav>
-        <section class="ct-list-pane" aria-label="${t('ct.list_nav', 'Contact list')}">
+        <section class="ct-list-pane" data-phone-pane="list" aria-label="${t('ct.list_nav', 'Contact list')}">
           <div class="ct-list-head">
             <div class="ct-ph-bar" id="ct-ph-bar"></div>
             <div class="ct-search-row">
@@ -583,15 +606,35 @@ function ensureWindow() {
           </div>
           <div class="ct-bulk-bar" id="ct-bulk-bar" hidden></div>
         </section>
-        <section class="ct-detail-pane" id="ct-detail" aria-label="${t('ct.detail_nav', 'Contact details')}"></section>
+        <section class="ct-detail-pane" id="ct-detail" data-phone-pane="detail" aria-label="${t('ct.detail_nav', 'Contact details')}"></section>
       </div>
     </div>`
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const strip = document.getElementById('ct-chip-strip');
   if (strip) _unwatchChips = watchSideScroll(strip);
+  const shellEl = /** @type {HTMLElement | null} */ (win.querySelector('#ct-shell'));
+  if (shellEl && !_masterDetail) {
+    _masterDetail = attachMasterDetail(shellEl, {
+      initialPane: _phoneDetail ? 'detail' : 'list',
+      pageId: WIN_ID,
+      backLabel: () => t('ct.back', 'Back'),
+      onBack: () => {
+        _phoneDetail = false;
+        syncShellClasses();
+      },
+    });
+  }
+  const railEl = /** @type {HTMLElement | null} */ (win.querySelector('#ct-az-rail'));
+  if (railEl && !_stopScrubRail) {
+    _stopScrubRail = attachTouchScrubRail(railEl, {
+      itemSelector: '.ct-az-btn:not([disabled])',
+      letterAttr: 'data-ct-az',
+      onSelect: (letter) => jumpToAlphaLetter(win, letter),
+    });
+  }
   wireEvents(win);
   return win;
 }
@@ -603,10 +646,9 @@ function showWindow() {
   win.style.removeProperty('display');
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -2199,8 +2241,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-ctw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeContactsApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeContactsApp();
       return;
     }
 
@@ -2214,8 +2258,7 @@ function wireEvents(win) {
     const azBtn = target.closest('[data-ct-az]');
     if (azBtn) {
       const letter = azBtn.getAttribute('data-ct-az') || '';
-      const head = win.querySelector(`#ct-list [data-ct-alpha="${CSS.escape(letter)}"]`);
-      head?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      jumpToAlphaLetter(win, letter);
       return;
     }
 
@@ -2796,8 +2839,34 @@ function wireEvents(win) {
 }
 
 export async function openContactsApp() {
+  const user = currentUser();
+  if (user && !canOpen('contacts', user)) return;
   showWindow();
+  applyPendingAppState(DOCK_ID);
   await loadOverview();
 }
 
 export default { openContactsApp, closeContactsApp, resizePhotoToDataUrl };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    bookFilter: _bookFilter,
+    groupFilter: String(_groupFilter || '').slice(0, 80),
+    favoritesOnly: Boolean(_favoritesOnly),
+    sortBy: _sortBy,
+    q: String(_search || '').slice(0, 120),
+    mode: _mode,
+    selectedKey: String(_selectedKey || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.bookFilter === 'string') _bookFilter = /** @type {any} */ (snap.bookFilter);
+    if (typeof snap.groupFilter === 'string') _groupFilter = snap.groupFilter.slice(0, 80);
+    _favoritesOnly = Boolean(snap.favoritesOnly);
+    if (typeof snap.sortBy === 'string') _sortBy = /** @type {any} */ (snap.sortBy);
+    if (typeof snap.q === 'string') _search = snap.q.slice(0, 120);
+    if (typeof snap.mode === 'string') _mode = /** @type {any} */ (snap.mode);
+    if (typeof snap.selectedKey === 'string') _selectedKey = snap.selectedKey.slice(0, 120);
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

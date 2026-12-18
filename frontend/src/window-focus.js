@@ -38,7 +38,8 @@ function shown(el) {
   return true;
 }
 
-const WINDOWS = '.os-window, .smart-modal-window, .file-manager-window, .mgmt-app-window, .chassis-front-panel';
+const WINDOWS =
+  '.os-window, .smart-modal-window, .file-manager-window, .mgmt-app-window, .chassis-front-panel, #container-inspector-window, #stack-inspector-window, #app-deploy-modal-window, #cloud-remote-window';
 // panels that stack with the desktop windows without being dock windows; each closes itself on Esc
 // when it is on top (the notification centre: dock/shortcuts.js; Start: start/start-panel.js)
 const FLOATING = '#notif-center-panel, #kb-start';
@@ -78,11 +79,7 @@ export function escapeUsed(watch, focusBefore) {
 function winOf(entry) {
   const el = entry && entry.el;
   if (!el) return null;
-  return el.matches('.os-window, .smart-modal-window, .file-manager-window, .mgmt-app-window, .chassis-front-panel')
-    ? el
-    : el.querySelector(
-        '.os-window, .smart-modal-window, .file-manager-window, .mgmt-app-window, .chassis-front-panel'
-      ) || el;
+  return el.matches(WINDOWS) ? el : el.querySelector(WINDOWS) || el;
 }
 
 const TITLES = '.os-window-title, .smart-modal-title, .mgmt-window-title, [data-window-title]';
@@ -126,12 +123,28 @@ export function tipLongTitle(e) {
 
 /** A desktop window with no place of its own opens centred below the top bar, not under it. */
 export function placeIfUnplaced(win) {
-  if (!win || !win.classList || !win.classList.contains('os-window') || win.style.top) return;
-  if (isCompact()) return;
+  if (
+    !win ||
+    !win.classList ||
+    !win.classList.contains('os-window') ||
+    win.dataset?.snapped ||
+    win.classList.contains('maximized') ||
+    win.classList.contains('is-maximized')
+  )
+    return;
+  if (isCompact() || !visible(win)) return;
+  if (win.style.top && win.style.left) return;
+  const st = typeof getComputedStyle === 'function' ? getComputedStyle(win) : null;
   const r = win.getBoundingClientRect();
-  if (r.top >= 52) return; // already clear of the top bar
-  const w = r.width || 900;
-  const h = r.height || 600;
+  // Bail only if genuinely positioned (fixed/absolute), rendered non-zero, and clear of the top bar & left edge
+  const isPositioned = Boolean(st && (st.position === 'fixed' || st.position === 'absolute'));
+  if (isPositioned && r.width > 0 && r.height > 0 && r.top >= 52 && r.left >= 0) return;
+  const styleW = parseFloat(win.style.width) || (st ? parseFloat(st.width) : 0) || 0;
+  const styleH = parseFloat(win.style.height) || (st ? parseFloat(st.height) : 0) || 0;
+  const w = r.width > 0 ? r.width : win.offsetWidth || styleW;
+  const h = r.height > 0 ? r.height : win.offsetHeight || styleH;
+  if (w <= 0 || h <= 0) return; // hidden / unmeasured 0x0: never stamp bogus fallback geometry
+  win.style.position = 'fixed';
   win.style.left = `${Math.max(24, Math.round((window.innerWidth - w) / 2))}px`;
   win.style.top = `${Math.max(56, Math.round((window.innerHeight - h) / 2) - 20)}px`;
 }

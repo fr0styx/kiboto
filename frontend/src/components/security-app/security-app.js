@@ -8,15 +8,16 @@
  * Lazy-loaded on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatDateTime, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
-import { watchSideScroll, watchTableCardsIn } from '../../side-scroll.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/security-lazy.css';
+import { attachFilterChipBar, attachMobileCardTables, attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('security');
 
@@ -66,6 +67,8 @@ let _snoozeReason = '';
 let _stopSideScroll = null;
 /** @type {(() => void) | null} */
 let _stopTableCards = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
 
 function isOpen() {
   const win = document.getElementById(WIN_ID);
@@ -286,6 +289,8 @@ export function closeSecurityApp() {
   _stopSideScroll = null;
   _stopTableCards?.();
   _stopTableCards = null;
+  _overflowBar?.destroy();
+  _overflowBar = null;
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -562,6 +567,7 @@ function renderTopBar(win) {
         type="button"
         class="sechub-btn"
         data-sh-act="refresh"
+        data-mobile-overflow="1"
         title="${refreshTitle}"
         ${_loading ? raw('disabled') : raw('')}
       >
@@ -572,6 +578,7 @@ function renderTopBar(win) {
         type="button"
         class="sechub-btn is-small"
         data-sh-act="export-json"
+        data-mobile-overflow="1"
         title="${exportDisabled ? busyTip : t('sechub.export_json', 'Export JSON')}"
         ${exportDisabled ? raw('disabled') : raw('')}
       >
@@ -582,6 +589,7 @@ function renderTopBar(win) {
         type="button"
         class="sechub-btn is-small"
         data-sh-act="export-md"
+        data-mobile-overflow="1"
         title="${exportDisabled ? busyTip : t('sechub.export_md', 'Export Markdown')}"
         ${exportDisabled ? raw('disabled') : raw('')}
       >
@@ -592,6 +600,7 @@ function renderTopBar(win) {
         type="button"
         class="sechub-btn"
         data-sh-act="open-settings"
+        data-mobile-overflow="1"
         title="${t('sechub.open_settings_tip', 'Open advanced Security settings in Settings')}"
       >
         ${svgIcon('settings', 'sechub-svg sechub-svg-sm')}
@@ -599,6 +608,8 @@ function renderTopBar(win) {
       </button>
     </div>
   `);
+  _overflowBar?.destroy();
+  _overflowBar = attachMobileOverflowBar(/** @type {HTMLElement | null} */ (top.querySelector('.sechub-top-tools')));
 }
 
 function renderVerdictBanner(needs) {
@@ -3359,11 +3370,14 @@ function ensureWindow() {
 
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tablist = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-tablist'));
-  if (tablist) _stopSideScroll = watchSideScroll(tablist);
+  if (tablist) {
+    const chipBar = attachFilterChipBar(tablist);
+    _stopSideScroll = () => chipBar.destroy();
+  }
   const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-panel-root'));
-  if (panelRoot) _stopTableCards = watchTableCardsIn(panelRoot);
+  if (panelRoot) _stopTableCards = attachMobileCardTables(panelRoot);
   wireEvents(win);
   return win;
 }
@@ -3375,11 +3389,10 @@ function showWindow() {
   win.style.removeProperty('display');
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeSecurityApp;
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -3395,6 +3408,7 @@ export async function openSecurityApp(opts = null) {
     _activeTab = opts.tab;
   }
   showWindow();
+  if (!opts?.tab) applyPendingAppState(DOCK_ID);
   await loadSummary();
 }
 
@@ -3405,3 +3419,21 @@ if (typeof window !== 'undefined') {
 }
 
 export default { openSecurityApp, closeSecurityApp };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _activeTab,
+    portFilter: String(_portFilter || 'all'),
+    blockFilter: String(_blockFilter || 'all'),
+    blockSearch: String(_blockSearch || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.tab === 'string' && snap.tab) _activeTab = /** @type {any} */ (snap.tab);
+    if (typeof snap.portFilter === 'string') _portFilter = /** @type {any} */ (snap.portFilter);
+    if (typeof snap.blockFilter === 'string') _blockFilter = /** @type {any} */ (snap.blockFilter);
+    if (typeof snap.blockSearch === 'string') _blockSearch = snap.blockSearch.slice(0, 120);
+    const win = document.getElementById(WIN_ID);
+    if (win?.classList?.contains('open')) renderPanel(win);
+  },
+});

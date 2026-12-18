@@ -21,6 +21,7 @@ import { hourLabel } from '../../format.js';
 import { loadTexts, t, applyTranslations, SUPPORTED_LANGUAGES } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { ensureManagementDom } from '../../management-dom.js';
 import { APPS, icon, myChoices, saveChoices } from './center.js';
 import { deviceName } from '../push-card.js';
@@ -503,7 +504,7 @@ function ensureWindow() {
     ?.addEventListener('input', (ev) => findSetting(w, /** @type {HTMLInputElement} */ (ev.target).value));
   meBox.addEventListener('submit', (ev) => ev.preventDefault());
   /** @type {any} */ (win).pageBack = () => false;
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(w));
   return win;
 }
@@ -536,7 +537,7 @@ export async function openNotifSettings(view = '') {
   const win = ensureWindow();
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
     d.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');
@@ -544,6 +545,25 @@ export async function openNotifSettings(view = '') {
   win.style.removeProperty('display');
   win.style.display = 'flex';
   bringToFront(win);
-  await showView(win, view);
+  if (!view && peekPendingAppState(DOCK_ID)) {
+    await applyPendingAppState(DOCK_ID);
+  } else {
+    await showView(win, view);
+  }
   return win;
 }
+
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(WIN_ID);
+    const activeTab = win?.querySelector?.('[data-nset-tab][aria-selected="true"]');
+    const view = activeTab?.getAttribute('data-nset-tab') || 'me';
+    return { v: 1, view, q: String(findWords || '').slice(0, 120) };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.q === 'string') findWords = snap.q;
+    const win = document.getElementById(WIN_ID);
+    if (win) showView(win, typeof snap.view === 'string' ? snap.view : '');
+  },
+});

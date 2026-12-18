@@ -770,7 +770,7 @@ function ensureWindow() {
   win.addEventListener('click', (e) => onAction(win, e));
   wirePhoneKeys(win);
   try {
-    makeDraggable(win, win.querySelector('.os-window-header'));
+    makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   } catch (err) {
     console.debug('[rdp] window manager not ready', err);
   }

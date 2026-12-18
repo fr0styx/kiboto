@@ -6,6 +6,7 @@
  * translated, never overwritten, so an older cached page keeps working.
  */
 import { api } from './api.js';
+import { KibotoEventBus } from './event-bus.js';
 import { paintAccent } from './accent-fit.js';
 import themeMeta from './theme-meta.json';
 
@@ -49,6 +50,9 @@ const LEGACY = {
 };
 const LOOK_KEY = 'kiboto_look';
 const PAINTED_KEY = 'kiboto_look_painted';
+export const SHELL_TOKENS_KEY = 'kiboto_shell_tokens_v1'; // gitleaks:allow (a storage key name)
+const SHELL_TOKEN_NAMES = '--win-tint --card-hi --accent-rgb --track --fg --role-n0-rgb --role-n1-rgb'.split(' ');
+let _applySeq = 0;
 // a theme's stylesheet loads when it is chosen, not with the first page (first-load budget)
 const SHEETS = {
   lagoon: () => import('./styles/themes/lagoon.css'),
@@ -231,16 +235,30 @@ export function applyLook(
     body.classList.toggle('kb-tinted', l.tint > 0);
     if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
     else body.style.removeProperty('--kb-tint');
-    if (l.theme !== 'lagoon' || l.tint > 0) SHEETS[l.theme]().catch(() => null);
-    if (!dark) LIGHT_SHEET().catch(() => null);
+    const pending = [];
+    if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
+    if (!dark) pending.push(LIGHT_SHEET().catch(() => null));
+    const seq = ++_applySeq;
+    const isOled = dark && l.trueBlack;
+    if (!pending.length) _clearPrebootTokens(doc, false);
+    // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
+    paintAccent(l.accent, dark, doc);
+    _persistShellTokens(dark, isOled, doc, win);
+    if (pending.length) {
+      Promise.all(pending).then(() => {
+        if (seq !== _applySeq) return;
+        _clearPrebootTokens(doc, Boolean(l.accent));
+        _persistShellTokens(dark, isOled, doc, win);
+      });
+    }
+  } else {
+    paintAccent(l.accent, dark, doc);
   }
-  // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
-  paintAccent(l.accent, dark, doc);
   const themeHex = PAGE[l.theme][dark ? 0 : 1];
   const meta = doc?.querySelector?.('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', themeHex);
   doc?.querySelector?.('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
-  doc?.documentElement?.classList.remove('kb-light-first');
+  doc?.documentElement?.classList.remove('kb-light-first', 'kb-oled-first');
   // the next load paints in this mode & theme hex from its first frame (index.html's first script)
   try {
     _storage()?.setItem(PAINTED_KEY, `${dark ? 'dark' : 'light'} ${themeHex}`);
@@ -248,8 +266,45 @@ export function applyLook(
   return dark ? 'dark' : 'light';
 }
 
+function _clearPrebootTokens(doc, keepAccent = false) {
+  const root = doc?.documentElement;
+  if (!root) return;
+  root.classList.remove('kb-oled-first', 'kb-light-first');
+  for (const k of SHELL_TOKEN_NAMES) {
+    if (keepAccent && k === '--accent-rgb') continue;
+    root.style?.removeProperty?.(k);
+  }
+}
+
+function _persistShellTokens(dark, trueBlack, doc, win, storage = _storage()) {
+  const body = doc?.body;
+  if (!body || !storage) return;
+  /** @type {Record<string, string | boolean>} */
+  const out = { dark: Boolean(dark), trueBlack: Boolean(trueBlack) };
+  try {
+    const cs = win?.getComputedStyle?.(body);
+    if (cs) {
+      for (const k of SHELL_TOKEN_NAMES) {
+        const v = String(cs.getPropertyValue(k) || '').trim();
+        if (v) out[k] = v;
+      }
+    }
+    storage.setItem(SHELL_TOKENS_KEY, JSON.stringify(out));
+  } catch {}
+}
+
+/** Clears cached Frame-0 shell tokens and any pre-boot root overrides. */
+export function clearShellTokens(doc = typeof document === 'undefined' ? null : document, storage = _storage()) {
+  _applySeq++;
+  _clearPrebootTokens(doc, false);
+  try {
+    storage?.removeItem(SHELL_TOKENS_KEY);
+  } catch {}
+}
+
 /** Takes the look classes off the page. */
 export function clearLook(doc = typeof document === 'undefined' ? null : document) {
+  clearShellTokens(doc);
   const body = doc?.body;
   if (!body) return;
   for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
@@ -257,6 +312,8 @@ export function clearLook(doc = typeof document === 'undefined' ? null : documen
   body.style.removeProperty('--kb-tint');
   paintAccent('', true, doc);
 }
+
+KibotoEventBus.on?.('auth:logout', () => clearShellTokens());
 
 // The sign-in screen in the look of the person signing in (APP-D): each person's look is kept in
 // this browser, under a hash of their name, when they sign in or change it; nothing is asked of the

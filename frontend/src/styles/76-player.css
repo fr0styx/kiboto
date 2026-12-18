@@ -164,3 +164,25 @@
 @media (max-width: 600px) {
   .kbp-cast { left: 12px; right: 12px; width: auto; bottom: 196px; }
 }
+
+/* Wave 5: Compact single-row landscape player HUD (<= 88 px) on short landscape phones */
+@media (max-height: 500px) and (orientation: landscape) {
+  .kbp-player .quicklook-video-controls {
+    max-height: 88px;
+    padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
+    gap: 4px;
+  }
+  .kbp-player .quicklook-video-controls-row {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+  }
+  .kbp-skip, .kbp-next, .kbp-cast { bottom: 88px; }
+  .kbp-menu { bottom: 88px; max-height: calc(100% - 96px); }
+  .kbp-info { bottom: 88px; }
+  .kbp-audio-main { padding-bottom: 92px; }
+  .kbp-player[data-kind="video"]:not(.hud-hidden) video::-webkit-media-text-track-container {
+    transform: translateY(-84px);
+  }
+}

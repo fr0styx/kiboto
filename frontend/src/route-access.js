@@ -154,6 +154,19 @@ export function whenAllowed(scopes, fn, always = false) {
   });
 }
 
+let _authReady = null;
+let _authRefetch = null;
+export function setAuthProfileReady(p, refetch) {
+  _authReady = p;
+  if (refetch !== undefined) _authRefetch = refetch;
+}
+export function getAuthProfileReady() {
+  return _authReady;
+}
+export function refetchAuthProfile() {
+  return _authRefetch?.();
+}
+
 export function currentUser() {
   return _user;
 }
