@@ -238,10 +238,12 @@ function restoreFmWindow(id, winRec, ctx) {
   const activePath = winRec?.state?.activePath || winRec?.state?.path || winRec?.activePath || null;
   const opts = { dockId: id, minimized: Boolean(winRec?.minimized), restoring: true, state: winRec?.state || null };
   if (typeof window.openNewFileManagerWindow === 'function') {
-    window.openNewFileManagerWindow(activePath, opts);
-  } else if (id === 'fm' && ctx.KNOWN_APPS['fm']?.launch) {
-    ctx.KNOWN_APPS['fm'].launch(activePath);
+    return window.openNewFileManagerWindow(activePath, opts);
   }
+  if (id === 'fm' && ctx.KNOWN_APPS['fm']?.launch) {
+    return ctx.KNOWN_APPS['fm'].launch(activePath);
+  }
+  return undefined;
 }
 
 function queueAppStateForRestore(dock, id, state) {
@@ -252,7 +254,10 @@ function queueAppStateForRestore(dock, id, state) {
   else (dm._pending || (dm._pending = {}))[id] = state;
 }
 
-function launchWindowRecord(id, winRec, ctx, zMeta = null) {
+function launchWindowRecord(id, winRec, ctx, zMeta = null, pendingLaunches = null) {
+  const track = (res) => {
+    if (res && typeof res.then === 'function' && pendingLaunches) pendingLaunches.push(res);
+  };
   const state = winRec?.state || {};
   if (SKIP_RESTORE_IDS.has(id)) return false;
   if (DATA_BOUND[id] && !state[DATA_BOUND[id]]) return false;
@@ -277,7 +282,7 @@ function launchWindowRecord(id, winRec, ctx, zMeta = null) {
   if (id === 'notif') {
     const notifPanel = document.getElementById('notif-center-panel');
     if (notifPanel && (notifPanel.style.display === 'none' || notifPanel.style.display === '')) {
-      if (window.toggleNotificationCenter) window.toggleNotificationCenter();
+      if (window.toggleNotificationCenter) track(window.toggleNotificationCenter());
     }
     return true;
   }
@@ -285,30 +290,30 @@ function launchWindowRecord(id, winRec, ctx, zMeta = null) {
     ctx.holdRestore(id, legacyEntry, !!legacyEntry.minimized, zMeta);
     const rawPane = state.activePane ?? state.pane;
     const pane = rawPane === 'hub' ? null : rawPane;
-    if (ctx.KNOWN_APPS['management']?.launch) ctx.KNOWN_APPS['management'].launch(pane);
-    else if (typeof window.openManagementWindow === 'function') window.openManagementWindow(pane);
+    if (ctx.KNOWN_APPS['management']?.launch) track(ctx.KNOWN_APPS['management'].launch(pane));
+    else if (typeof window.openManagementWindow === 'function') track(window.openManagementWindow(pane));
     return true;
   }
   if (ctx.ws.isFmWindowId(id)) {
     ctx.holdRestore(id, legacyEntry, false, zMeta);
-    restoreFmWindow(id, winRec, ctx);
+    track(restoreFmWindow(id, winRec, ctx));
     return true;
   }
   if (id === 'console') {
     ctx.holdRestore(id, legacyEntry, !!legacyEntry.minimized, zMeta);
-    if (ctx.KNOWN_APPS['console']?.launch) ctx.KNOWN_APPS['console'].launch();
-    else ctx.openConsoleWindow();
+    if (ctx.KNOWN_APPS['console']?.launch) track(ctx.KNOWN_APPS['console'].launch());
+    else track(ctx.openConsoleWindow());
     return true;
   }
   if (DATA_BOUND[id]) {
     const payload = state[DATA_BOUND[id]];
     ctx.holdRestore(id, legacyEntry, !!legacyEntry.minimized, zMeta);
-    ctx.KNOWN_APPS[id]?.launch?.(payload);
+    track(ctx.KNOWN_APPS[id]?.launch?.(payload));
     return true;
   }
   if (ctx.KNOWN_APPS[id] && typeof ctx.KNOWN_APPS[id].launch === 'function') {
     ctx.holdRestore(id, legacyEntry, !!legacyEntry.minimized, zMeta);
-    ctx.KNOWN_APPS[id].launch(state.activePane);
+    track(ctx.KNOWN_APPS[id].launch(state.activePane));
     return true;
   }
   return false;
@@ -477,6 +482,7 @@ export async function hydrateWindowSession(rawCtx) {
   zOrderCanon.forEach((cid, idx) => targetZMap.set(cid, 1000 + idx));
   if (zOrderCanon.length) ctx.syncActiveWindowZIndex?.(1000 + zOrderCanon.length - 1);
 
+  const pendingLaunches = [];
   for (const id of orderedIds) {
     const winRec = session.windows[id];
     if (!winRec) continue;
@@ -503,7 +509,7 @@ export async function hydrateWindowSession(rawCtx) {
             isFocused: Boolean(focusedCid && cid === focusedCid && !winRec.minimized),
             focusedId: focusedCid,
           };
-    if (launchWindowRecord(cid, winRec, ctx, zMeta)) restoredIds.push(cid);
+    if (launchWindowRecord(cid, winRec, ctx, zMeta, pendingLaunches)) restoredIds.push(cid);
   }
 
   if (userId) session.whoId = userId;
@@ -512,37 +518,52 @@ export async function hydrateWindowSession(rawCtx) {
   session.zOrder = zOrderCanon.filter((id) => restoredIds.includes(id));
   ws.writeTabSession(session);
 
-  if (focusedCid && restoredIds.includes(focusedCid)) {
+  if (pendingLaunches.length) {
+    let capTimer;
+    await Promise.race([
+      Promise.allSettled(pendingLaunches),
+      new Promise((resolve) => {
+        capTimer = setTimeout(resolve, 2500);
+      }),
+    ]).finally(() => clearTimeout(capTimer));
+    if (ctx.isCurrentGen && !ctx.isCurrentGen()) return { status: 'superseded', restoredIds: [], prunedIds: [] };
+  }
+
+  const syncZAndFocus = () => {
+    if (ctx.isCurrentGen && !ctx.isCurrentGen()) return;
+    if (!focusedCid || !restoredIds.includes(focusedCid)) return;
     const focusId = focusedCid;
-    setTimeout(() => {
-      if (ctx.isCurrentGen && !ctx.isCurrentGen()) return;
-      const innerSel =
-        '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window';
-      const innerOf = (el) => (el?.matches?.(innerSel) ? el : el?.querySelector?.(innerSel) || el);
-      for (const [cid, z] of targetZMap.entries()) {
-        const w = ctx.DockManager.windows[cid];
-        if (w?.el && !w.minimized) {
-          const we = innerOf(w.el);
-          if (we) {
-            ctx.applyDeterministicZIndex?.(we, z);
-            if (cid !== focusId) we.classList.remove('active-window');
-          }
+    const innerSel =
+      '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window';
+    const innerOf = (el) => (el?.matches?.(innerSel) ? el : el?.querySelector?.(innerSel) || el);
+    for (const [cid, z] of targetZMap.entries()) {
+      const w = ctx.DockManager.windows[cid];
+      if (w?.el && !w.minimized) {
+        const we = innerOf(w.el);
+        if (we) {
+          ctx.applyDeterministicZIndex?.(we, z);
+          if (cid !== focusId) we.classList.remove('active-window');
         }
       }
-      const activeWin = ctx.DockManager.windows[focusId];
-      if (activeWin && activeWin.el && !activeWin.minimized) {
-        const winEl = innerOf(activeWin.el);
-        const focusZ = targetZMap.get(focusId);
-        if (ctx.applyDeterministicZIndex && focusZ != null) {
-          ctx.applyDeterministicZIndex(winEl, focusZ);
-          winEl.classList.add('active-window');
-        } else {
-          ctx.bringToFront(winEl);
-        }
-        ctx.DockManager.activeId = focusId;
-        ctx.DockManager.render();
+    }
+    const activeWin = ctx.DockManager.windows[focusId];
+    if (activeWin && activeWin.el && !activeWin.minimized) {
+      const winEl = innerOf(activeWin.el);
+      const focusZ = targetZMap.get(focusId);
+      if (ctx.applyDeterministicZIndex && focusZ != null) {
+        ctx.applyDeterministicZIndex(winEl, focusZ);
+        winEl.classList.add('active-window');
+      } else {
+        ctx.bringToFront(winEl);
       }
-    }, 120);
+      ctx.DockManager.activeId = focusId;
+      ctx.DockManager.render();
+    }
+  };
+
+  if (focusedCid && restoredIds.includes(focusedCid)) {
+    syncZAndFocus();
+    setTimeout(syncZAndFocus, 120);
   }
 
   ws.teardownShells();

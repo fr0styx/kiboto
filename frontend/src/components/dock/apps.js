@@ -22,7 +22,7 @@ function registered(id, own) {
 /** File Explorer's window, at a folder or as it was. */
 function openFm(path = null) {
   if (typeof window.openFileManager === 'function') {
-    window.openFileManager(path);
+    return window.openFileManager(path);
   } else {
     const fmWin = document.getElementById('file-manager-window');
     if (fmWin) {
@@ -69,10 +69,10 @@ export const KNOWN_APPS = {
   management: registered('management', {
     launch: (pane = null) => {
       if (typeof window.openManagementWindow === 'function') {
-        window.openManagementWindow(pane === 'hub' ? null : pane);
-      } else {
-        document.getElementById('management-desktop-icon')?.click();
+        return window.openManagementWindow(pane === 'hub' ? null : pane);
       }
+      document.getElementById('management-desktop-icon')?.click();
+      return undefined;
     },
   }),
   // the Front screen app (front-screen-app.js, frontcv-a), loaded on first use; the screen itself

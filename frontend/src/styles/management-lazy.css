@@ -1519,8 +1519,9 @@ dialog.drive-guide::backdrop {
 .look-val { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .look-link { min-height: 24px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-accent); cursor: pointer; }
 .look-link:hover { color: var(--kb-text-strong); }
-.look-sum { flex-wrap: wrap; margin-top: -4px; }
-.look-sum > span { flex: 1 1 auto; }
+.look-sum { flex-wrap: nowrap; margin-top: -4px; }
+.look-sum > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-sum > .look-link { flex: 0 0 auto; white-space: nowrap; }
 .look-prev-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); font-weight: 700; }
 .look-mode { display: flex; margin: 0; }
 .look-mode-btn { flex: 1 1 auto; padding: 0 10px; }

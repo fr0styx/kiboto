@@ -215,7 +215,8 @@ def record_reload(page, context, *, hard=False):
     )
     page.wait_for_timeout(500)
     if hard:
-        cdp.send("Page.reload", {"ignoreCache": True})
+        with page.expect_navigation(wait_until="commit", timeout=30000):
+            cdp.send("Page.reload", {"ignoreCache": True})
     else:
         page.reload(wait_until="commit")
     _after_reload(page)

@@ -74,6 +74,10 @@ export function mirrorRouteHash(winId, hash, win = window) {
   /** @type {any} */ (win)?.DockManager?.windowSession?.setMirroredHash?.(winId, hash);
   const loc = win?.location;
   if (!loc || loc.hash === hash) return false;
+  const ws = /** @type {any} */ (win)?.DockManager?.windowSession;
+  if (ws?.phase === 'HYDRATING' && loc.hash && !hashMatchesWin(winId, loc.hash, map[winId] || '', win.history?.state)) {
+    return false;
+  }
   const prev = win.history?.state && typeof win.history.state === 'object' ? win.history.state : null;
   const next = prev ? { ...prev, kbWinId: winId, kbHash: hash } : { kbWinId: winId, kbHash: hash };
   win.history?.replaceState?.(next, '', hash);

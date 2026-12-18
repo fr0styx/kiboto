@@ -215,12 +215,14 @@ const onPopState = (ev) => {
 };
 
 export function initRouter(ready = null, windowSessionReady = null) {
+  const bootHash = window.location.hash;
   window.addEventListener('hashchange', onHashChange);
   window.addEventListener('popstate', onPopState);
   navigator.serviceWorker?.addEventListener?.('message', onWorkerMessage);
   const openInitial = () => {
-    if (!window.location.hash || document.documentElement?.classList.contains('auth-required')) return;
-    const go = () => arbitrateInitialRoute(window.location.hash);
+    const hash = bootHash || window.location.hash;
+    if (!hash || document.documentElement?.classList.contains('auth-required')) return;
+    const go = () => arbitrateInitialRoute(hash);
     if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(go);
     else queueMicrotask(go);
   };

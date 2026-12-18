@@ -176,7 +176,8 @@ def _cold_hard_reload(page, context, *, expect_desktop=True):
         cdp.send("Network.enable")
         cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
         cdp.send("Network.setBypassServiceWorker", {"bypass": True})
-        cdp.send("Page.reload", {"ignoreCache": True})
+        with page.expect_navigation(wait_until="commit", timeout=30000):
+            cdp.send("Page.reload", {"ignoreCache": True})
         if expect_desktop:
             _wait_desktop_ready(page)
         else:
@@ -625,7 +626,7 @@ def test_two_tabs_isolated_on_hard_reload():
             _open_window(tab_b, "containers")
             b_containers_rect = _drag_window_to(tab_b, "containers", 140, 108)
             _open_window(tab_b, "notes")
-            b_notes_rect = _drag_window_to(tab_b, "notes", 548, 152)
+            b_notes_rect = _drag_window_to(tab_b, "notes", 96, 48)
             tab_b_session = _read_tab_session(tab_b)
             assert tab_b_session and tab_b_session.get("tabId")
             assert tab_b_session["tabId"] != tab_a_session["tabId"], "tabs must hold distinct tabIds"

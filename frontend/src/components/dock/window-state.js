@@ -639,11 +639,15 @@ if (typeof document !== 'undefined') {
 }
 
 const wipeAll = () => {
+  const wasComplete = isWindowRestorationComplete;
   _hydrateGen += 1;
+  isWindowRestorationComplete = false;
+  _dirty = false;
   dropPending();
   teardownShells();
-  clearSession({ includeSeed: true, scrub: true });
   forgetWindows(DockManager, OPEN_WINDOWS_KEY);
+  clearSession({ includeSeed: true, scrub: true });
+  isWindowRestorationComplete = wasComplete;
 };
 
 KibotoEventBus.on?.('auth:logout', wipeAll);
