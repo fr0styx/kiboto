@@ -40,7 +40,7 @@ import { binMeta, binSearch, goesSoon, leaveBin, showBin } from './fm-bin-view.j
 import { kindOf, kindIcon, relativeDate, absoluteDate, shortDate, daysLeft } from './fm-kinds.js';
 import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
-import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
+import { makeDraggable, bringToFront, loadSavedWindowBounds, toggleWindowMaximize } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { transferCenter, askLeavingEncryption } from './transfer-center.js';
 import { uploadAll, planDrop, pickFolder } from './fm-upload.js';
@@ -1450,7 +1450,7 @@ export class FileManagerWindow {
       this.resizeObserver.observe(this.viewport);
     }
     if (window.DockManager) {
-      if (!window.DockManager.windows[this.dockId]) {
+      if (!window.DockManager.windows[this.dockId]?.el) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
       }
       window.DockManager.restore(this.dockId);
@@ -1483,7 +1483,7 @@ export class FileManagerWindow {
 
   minimize() {
     if (window.DockManager) {
-      if (!window.DockManager.windows[this.dockId]) {
+      if (!window.DockManager.windows[this.dockId]?.el) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
       }
       window.DockManager.minimize(this.dockId);
@@ -1493,27 +1493,7 @@ export class FileManagerWindow {
   }
 
   toggleMaximize() {
-    if (!this.isMaximized) {
-      this.preMaxBounds = {
-        left: this.windowEl.style.left,
-        top: this.windowEl.style.top,
-        width: this.windowEl.style.width,
-        height: this.windowEl.style.height,
-      };
-      this.windowEl.style.left = '16px';
-      this.windowEl.style.top = '56px';
-      this.windowEl.style.width = 'calc(100vw - 32px)';
-      this.windowEl.style.height = 'calc(100vh - 128px)';
-      this.isMaximized = true;
-    } else {
-      if (this.preMaxBounds) {
-        this.windowEl.style.left = this.preMaxBounds.left;
-        this.windowEl.style.top = this.preMaxBounds.top;
-        this.windowEl.style.width = this.preMaxBounds.width;
-        this.windowEl.style.height = this.preMaxBounds.height;
-      }
-      this.isMaximized = false;
-    }
+    this.isMaximized = toggleWindowMaximize(this.windowEl, this.dockId);
   }
 
   /**
@@ -4650,7 +4630,7 @@ function dropDetached() {
 function isIdle(inst) {
   const dockWin = window.DockManager?.windows?.[inst.dockId];
   if (inst.host) return false; // the second pane of split view belongs to its window
-  return inst.isAlive() && !inst.isOpen() && inst.historyIndex === -1 && (!dockWin || dockWin.closed);
+  return inst.isAlive() && !inst.isOpen() && inst.historyIndex === -1 && (!dockWin || dockWin.closed || !dockWin.el);
 }
 
 /** The window with this dock id, or one waiting unopened, or a new one (built, not opened yet). */
@@ -4664,7 +4644,7 @@ function windowFor(dockId = null) {
   const slot = dockId && slotOf(dockId) ? slotOf(dockId) : freeSlot(taken);
   const ids = slotIds(slot);
   const existing = _fmInstances.get(ids.id);
-  if (existing) return { inst: existing, fresh: false };
+  if (existing) return { inst: existing, fresh: isIdle(existing) };
   const inst = new FileManagerWindow(ids.id, ids.dockId, undefined, slot === 1);
   _fmInstances.set(ids.id, inst);
   inst.init();
@@ -4720,7 +4700,7 @@ window.getActiveFmInstance = getActiveFmInstance;
 export function openFileManager(path = null) {
   if (!window._fmInitialized) initFileManager();
   dropDetached();
-  const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]);
+  const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]?.el);
   const lastId = _recent.pick(open.map((w) => w.id));
   const target = (lastId && _fmInstances.get(lastId)) || windowFor(open.length ? null : 'fm').inst;
   // Home first, or where the person left off when they chose that (Files' Settings, filesui-c)

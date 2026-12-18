@@ -20,7 +20,7 @@ let dock;
 beforeEach(() => {
   vi.spyOn(api, 'get').mockResolvedValue({ items: [], next: null });
   dock = { windows: {}, register: vi.fn(), restore: vi.fn(), minimize: vi.fn(), unregister: vi.fn() };
-  dock.register.mockImplementation((id) => (dock.windows[id] = {}));
+  dock.register.mockImplementation((id, el) => (dock.windows[id] = { el }));
   /** @type {any} */ (window).DockManager = dock;
 });
 afterEach(() => {

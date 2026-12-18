@@ -2,8 +2,8 @@
 // Part of dock.js, split out by ARC-5.
 
 import { t } from '../../i18n.js';
-/** @param {{ applyWindowSnap?: Function, keyboardFocused?: Function }} [deps] */
-export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused } = {}) {
+/** @param {{ applyWindowSnap?: Function, keyboardFocused?: Function, resolveCanonicalWindowId?: Function }} [deps] */
+export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolveCanonicalWindowId } = {}) {
   if (typeof document === 'undefined') return;
   let flyout = document.getElementById('snap-assist-flyout');
   if (!flyout && document.body) {
@@ -49,16 +49,7 @@ export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused } = {}) 
         ) || btn.closest('[id$="-window"]');
       if (!win) return;
       activeTargetWindow = win;
-      activeTargetWinId =
-        win.id === 'file-manager-window'
-          ? 'fm'
-          : win.id === 'management-window'
-            ? 'management'
-            : win.id === 'console-window'
-              ? 'console'
-              : win.id === 'smart-modal-window'
-                ? 'smart'
-                : win.id;
+      activeTargetWinId = resolveCanonicalWindowId ? resolveCanonicalWindowId(win) : win.dataset?.windowId || win.id;
 
       const rect = btn.getBoundingClientRect();
       flyout.style.top = `${rect.bottom + 6}px`;

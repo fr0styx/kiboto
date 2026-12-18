@@ -1391,7 +1391,7 @@ function ensureWindow() {
   document.body.appendChild(win);
 
   const header = win.querySelector('.os-window-header');
-  if (header) makeDraggable(win, /** @type {HTMLElement} */ (header));
+  if (header) makeDraggable(win, /** @type {HTMLElement} */ (header), DOCK_ID);
   bindEvents(win);
   return win;
 }

@@ -1,11 +1,7 @@
 // Dock position, size, autohide and magnification, and their controls.
 // Part of dock.js, split out by ARC-5.
 
-import { prefersReducedMotion } from '../../motion.js';
-import { showDockToast } from './notifications.js';
-import { formatFixed } from '../../format.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { showDangerConfirm } from '../../toast.js';
 
 let _magnificationEnabled = true;
 let _magnificationScale = 1.45;
@@ -14,43 +10,7 @@ export let _dockSize = 'medium';
 export let _dockAutohide = false;
 
 export function initParabolicDockMagnification(dockEl) {
-  if (!dockEl) dockEl = document.getElementById('os-dock');
-  if (!dockEl) return;
-  if (dockEl._parabolicBound) return;
-  dockEl._parabolicBound = true;
-
-  const radius = 130;
-
-  dockEl.addEventListener('pointermove', (e) => {
-    if (!_magnificationEnabled) return;
-    if (prefersReducedMotion()) return;
-
-    const items = Array.from(dockEl.querySelectorAll('.dock-item'));
-    if (!items.length) return;
-
-    const isVertical = _dockPosition === 'left';
-    const pointerPos = isVertical ? (e.clientY ?? 0) : (e.clientX ?? 0);
-
-    items.forEach((item) => {
-      const rect = item.getBoundingClientRect();
-      const center = isVertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
-      const distance = Math.abs(pointerPos - center);
-
-      let scale = 1;
-      if (distance < radius) {
-        const cosFactor = Math.cos((distance / radius) * (Math.PI / 2));
-        scale = 1 + (_magnificationScale - 1) * cosFactor;
-      }
-      item.style.setProperty('--dock-item-scale', scale.toFixed(3));
-    });
-  });
-
-  dockEl.addEventListener('pointerleave', () => {
-    const items = dockEl.querySelectorAll('.dock-item');
-    items.forEach((item) => {
-      item.style.setProperty('--dock-item-scale', '1');
-    });
-  });
+  return import('./dock-settings-controls.js').then((m) => m.initParabolicDockMagnification(dockEl));
 }
 
 export function applyDockSettings(
@@ -71,35 +31,17 @@ export function applyDockSettings(
     const root = document.documentElement;
     const dockContainer = document.getElementById('os-dock-container');
     const dock = document.getElementById('os-dock');
-
-    let heightVal = '52px';
-    let iconPx = '48px';
-    if (_dockSize === 'small') {
-      heightVal = '44px';
-      iconPx = '42px';
-    } else if (_dockSize === 'large') {
-      heightVal = '64px';
-      iconPx = '60px';
-    }
+    const heightVal = _dockSize === 'small' ? '44px' : _dockSize === 'large' ? '64px' : '52px';
+    const iconPx = _dockSize === 'small' ? '42px' : _dockSize === 'large' ? '60px' : '48px';
 
     if (root) {
       root.style.setProperty('--dock-position', _dockPosition);
       root.style.setProperty('--dock-height', heightVal);
       root.style.setProperty('--dock-icon-size', iconPx);
-
-      if (_dockPosition === 'bottom') {
-        root.style.setProperty('--workspace-inset-bottom', _dockAutohide ? '0px' : `calc(${heightVal} + 16px)`);
-        root.style.setProperty('--workspace-inset-left', '0px');
-        root.style.setProperty('--workspace-inset-top', '0px');
-      } else if (_dockPosition === 'left') {
-        root.style.setProperty('--workspace-inset-bottom', '0px');
-        root.style.setProperty('--workspace-inset-left', _dockAutohide ? '0px' : `calc(${heightVal} + 16px)`);
-        root.style.setProperty('--workspace-inset-top', '0px');
-      } else if (_dockPosition === 'top') {
-        root.style.setProperty('--workspace-inset-bottom', '0px');
-        root.style.setProperty('--workspace-inset-left', '0px');
-        root.style.setProperty('--workspace-inset-top', _dockAutohide ? '0px' : `calc(${heightVal} + 16px)`);
-      }
+      const inset = _dockAutohide ? '0px' : `calc(${heightVal} + 16px)`;
+      root.style.setProperty('--workspace-inset-bottom', _dockPosition === 'bottom' ? inset : '0px');
+      root.style.setProperty('--workspace-inset-left', _dockPosition === 'left' ? inset : '0px');
+      root.style.setProperty('--workspace-inset-top', _dockPosition === 'top' ? inset : '0px');
     }
 
     if (dockContainer) {
@@ -112,41 +54,14 @@ export function applyDockSettings(
       dock.classList.remove('dock-size-small', 'dock-size-medium', 'dock-size-large');
       dock.classList.add(`dock-size-${_dockSize}`);
       dock.classList.toggle('dock-magnify-enabled', _magnificationEnabled);
-
       if (!_magnificationEnabled) {
-        dock.querySelectorAll('.dock-item').forEach((item) => {
-          item.style.setProperty('--dock-item-scale', '1');
-        });
+        dock.querySelectorAll('.dock-item').forEach((item) => item.style.setProperty('--dock-item-scale', '1'));
       }
     }
 
-    const posBtns = document.querySelectorAll('.dock-pos-btn');
-    posBtns.forEach((btn) => {
-      const isMatch = btn.dataset.pos === _dockPosition;
-      btn.classList.toggle('active', isMatch);
-      btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
-    });
-
-    const sizeBtns = document.querySelectorAll('.dock-size-btn');
-    sizeBtns.forEach((btn) => {
-      const isMatch = btn.dataset.size === _dockSize;
-      btn.classList.toggle('active', isMatch);
-      btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
-    });
-
-    const magToggle = /** @type {HTMLInputElement} */ (document.getElementById('dock-magnification-toggle'));
-    if (magToggle) magToggle.checked = _magnificationEnabled;
-
-    const magSlider = /** @type {HTMLInputElement} */ (document.getElementById('dock-magnification-slider'));
-    if (magSlider && parseFloat(magSlider.value) !== _magnificationScale) {
-      magSlider.value = _magnificationScale.toString();
+    if (document.getElementById('dock-autohide-toggle')) {
+      import('./dock-settings-controls.js').then((m) => m.syncDockSettingsControlsUI()).catch(() => {});
     }
-
-    const magVal = document.getElementById('dock-magnification-val');
-    if (magVal) magVal.textContent = `${formatFixed(_magnificationScale, 2)}x`;
-
-    const autohideToggle = /** @type {HTMLInputElement} */ (document.getElementById('dock-autohide-toggle'));
-    if (autohideToggle) autohideToggle.checked = _dockAutohide;
 
     if (typeof window !== 'undefined' && typeof window.syncDesktopTwinPreview === 'function') {
       window.syncDesktopTwinPreview({ dockPos: _dockPosition });
@@ -155,14 +70,22 @@ export function applyDockSettings(
 
   if (persist) {
     try {
-      localStorage.setItem('kiboto_dock_position', _dockPosition);
-      localStorage.setItem('kiboto_dock_magnification', _magnificationEnabled ? 'true' : 'false');
-      localStorage.setItem('kiboto_dock_scale', _magnificationScale.toString());
-      localStorage.setItem('kiboto_dock_size', _dockSize);
-      localStorage.setItem('kiboto_dock_autohide', _dockAutohide ? 'true' : 'false');
-    } catch (e) {}
-    KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
+      for (const [k, v] of [
+        ['position', _dockPosition],
+        ['magnification', String(_magnificationEnabled)],
+        ['scale', String(_magnificationScale)],
+        ['size', _dockSize],
+        ['autohide', String(_dockAutohide)],
+      ])
+        localStorage.setItem(`kiboto_dock_${k}`, v);
+    } catch {}
+    KibotoEventBus.emit('desktop-prefs:changed');
   }
+  KibotoEventBus.emit('dock:geometry-changed', {
+    position: _dockPosition,
+    size: _dockSize,
+    autohide: _dockAutohide,
+  });
 }
 
 export function getDockSettings() {
@@ -184,38 +107,25 @@ export function applySavedDockSettings() {
   let savedAutohide = false;
 
   try {
-    const p = localStorage.getItem('kiboto_dock_position');
-    if (p) savedPos = p;
+    savedPos = localStorage.getItem('kiboto_dock_position') || savedPos;
     const m = localStorage.getItem('kiboto_dock_magnification');
     if (m !== null) savedMag = m === 'true';
     const s = localStorage.getItem('kiboto_dock_scale');
     if (s !== null) savedScale = parseFloat(s) || 1.45;
-    const sz = localStorage.getItem('kiboto_dock_size');
-    if (sz) savedSize = sz;
+    savedSize = localStorage.getItem('kiboto_dock_size') || savedSize;
     const ah = localStorage.getItem('kiboto_dock_autohide');
     if (ah !== null) savedAutohide = ah === 'true';
-  } catch (e) {}
+  } catch {}
 
   applyDockSettings(savedPos, savedMag, savedScale, savedSize, savedAutohide, false);
 }
 
-// the person's dock from their account, put into this browser after the dock was drawn
 KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
   if ((d?.keys || []).some((k) => k.startsWith('kiboto_dock_') && k !== 'kiboto_dock_pinned_apps_v1'))
     applySavedDockSettings();
 });
 
 export function initDockSettingsControls() {
-  return import('./dock-settings-controls.js')
-    .then((m) =>
-      m.bindDockSettingsControls({
-        applySavedDockSettings,
-        initParabolicDockMagnification,
-        applyDockSettings,
-        getDockSettings,
-        showDockToast,
-        showDangerConfirm,
-      })
-    )
-    .catch(() => {});
+  applySavedDockSettings();
+  return import('./dock-settings-controls.js').then((m) => m.initDockSettingsControls());
 }

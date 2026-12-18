@@ -21,6 +21,13 @@ import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState } from './
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
+import {
+  clearInflightStub,
+  closeStubEntry,
+  hydrateStubEntry,
+  isLazyStub,
+  registerStubEntry,
+} from './minimized-stubs.js';
 
 let _saveQueued = false;
 let _saveIdle = 0;
@@ -222,7 +229,18 @@ export const DockManager = {
     this.closeWindow(id);
   },
 
-  closeWindow(id) {
+  registerStub(id, meta = {}) {
+    const rec = registerStubEntry(this, id, meta, KNOWN_APPS);
+    if (rec) scheduleSaveOpenWindowsState();
+    return rec;
+  },
+
+  hydrateStub(id) {
+    return hydrateStubEntry(this, id, KNOWN_APPS);
+  },
+
+  closeWindow(id, options = {}) {
+    if (closeStubEntry(this, id, { ...options, onClosed: () => scheduleSaveOpenWindowsState() })) return;
     if (typeof this.windows[id]?.onClose === 'function') return void this.windows[id].onClose();
     if (isFmAppId(id)) {
       const closeBtn = this.windows[id]?.el?.querySelector('.close-btn');
@@ -245,11 +263,13 @@ export const DockManager = {
   },
 
   register(id, el, icon, title, initialMinimized = false) {
+    clearInflightStub(id);
     const rec = this.windows[id];
     if (!rec) {
-      this.windows[id] = { el, icon, title, minimized: initialMinimized, closed: initialMinimized };
+      this.windows[id] = { el, icon, title, minimized: initialMinimized, closed: initialMinimized, lazyStub: false };
     } else {
       rec.el = el;
+      rec.lazyStub = false;
       if (icon) rec.icon = icon;
       if (title) rec.title = title;
       rec.closed = initialMinimized;
@@ -284,10 +304,12 @@ export const DockManager = {
   unregister(id) {
     const winObj = this.windows[id];
     if (!winObj) return;
+    clearInflightStub(id);
     hideWinEl(winObj.el);
     if (this.isPinned(id)) {
       winObj.minimized = true;
       winObj.closed = true;
+      winObj.lazyStub = false;
     } else {
       delete this.windows[id];
     }
@@ -297,9 +319,10 @@ export const DockManager = {
   },
 
   minimize(id) {
-    if (!this.windows[id]) return;
-    this.windows[id].minimized = true;
-    hideWinEl(this.windows[id].el);
+    const rec = this.windows[id];
+    if (!rec) return;
+    rec.minimized = true;
+    if (!isLazyStub(rec) && rec.el) hideWinEl(rec.el);
     this.render();
     scheduleSaveOpenWindowsState();
   },
@@ -307,9 +330,11 @@ export const DockManager = {
   restore(id) {
     const rec = this.windows[id];
     if (!rec) return;
+    if (isLazyStub(rec)) return this.hydrateStub(id);
     rec.minimized = false;
     rec.closed = false;
     const el = rec.el;
+    if (!el) return;
     showWinEl(el, true);
     const winEl = innerWinOf(el);
     if (winEl) {
@@ -329,7 +354,7 @@ export const DockManager = {
   focusWindow(id) {
     const win = this.windows[id];
     if (!win) return;
-    if (win.minimized || win.closed) return void this.restore(id);
+    if (win.minimized || win.closed || isLazyStub(win)) return this.restore(id);
     const el = win.el;
     const winEl = el?.classList?.contains('file-manager-window')
       ? el
@@ -342,7 +367,7 @@ export const DockManager = {
   toggle(id) {
     const rec = this.windows[id];
     if (!rec) return;
-    if (rec.minimized) return void this.restore(id);
+    if (rec.minimized || isLazyStub(rec)) return this.restore(id);
     const winEl = innerWinOf(rec.el);
     if (winEl) bringToFront(winEl);
   },

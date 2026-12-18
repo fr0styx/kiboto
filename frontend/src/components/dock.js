@@ -35,7 +35,9 @@ import {
   switchWorkspace,
 } from './dock/shortcuts.js';
 import { initStackedViewToggle } from './dock/stacked-view.js';
-import { applyWindowSnap, getActiveWindowElement, restoreWindowSnap } from './dock/snap.js';
+import { KNOWN_APPS } from './dock/apps.js';
+import { updateStubTitlesOnLangChange } from './dock/minimized-stubs.js';
+import { applyWindowSnap, getActiveWindowElement, resolveCanonicalWindowId, restoreWindowSnap } from './dock/snap.js';
 import { initTopbarUserPill } from './dock/user-pill.js';
 import { bringToFront, keyboardFocused, makeDraggable } from './dock/window-drag.js';
 import {
@@ -76,7 +78,9 @@ export {
   switchWorkspace,
 } from './dock/shortcuts.js';
 export function initSnapAssistFlyout() {
-  return import('./dock/snap-assist.js').then((m) => m.initSnapAssistFlyout({ applyWindowSnap, keyboardFocused }));
+  return import('./dock/snap-assist.js').then((m) =>
+    m.initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolveCanonicalWindowId })
+  );
 }
 export {
   DOCK_MARGIN,
@@ -85,16 +89,21 @@ export {
   evaluateSnapZone,
   getActiveWindowElement,
   getSnapGeometry,
+  getWorkspaceInsets,
+  resolveCanonicalWindowId,
   restoreWindowSnap,
+  toggleWindowMaximize,
 } from './dock/snap.js';
 export { initTopbarUserPill, toggleUserProfileFlyout } from './dock/user-pill.js';
 export {
   DESKTOP_WINDOW_SELECTOR,
   activeWindowZIndex,
+  applyDeterministicZIndex,
   bringToFront,
   handleWindowActivation,
   makeDraggable,
   makeResizable,
+  syncActiveWindowZIndex,
 } from './dock/window-drag.js';
 export {
   OPEN_WINDOWS_KEY,
@@ -112,8 +121,7 @@ try {
   localStorage.removeItem('kiboto_last_read_event_ts');
 } catch {}
 
-window.DockManager = DockManager;
-window.bringToFront = bringToFront;
+Object.assign(window, { DockManager, bringToFront });
 
 export function initDockSystem() {
   if (
@@ -122,7 +130,7 @@ export function initDockSystem() {
     (document.body && document.body.classList.contains('lcd-direct'))
   )
     return;
-  initSnapAssistFlyout();
+  (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(() => initSnapAssistFlyout().catch(() => {}));
   initTopbarUserPill();
   applySavedDockSettings(); // the dock's size and place from the first paint, not once Mission Control loads
   onManagementDom(initDockSettingsControls, 'mgmt-sec-wallpaper'); // dock settings are in Mission Control (FE-04)
@@ -133,6 +141,13 @@ export function initDockSystem() {
 
   // a pinned Front screen is the app (front-screen-app.js), registered when it opens like other apps
   const consoleOverlay = document.getElementById('console-modal-overlay');
+  const scheduleClamp = () => {
+    if (document.querySelector('.os-window, #management-window, .smart-modal-window')) {
+      import('./dock/clamp-windows.js').then((m) => m.clampAllWindowsIntoView()).catch(() => {});
+    }
+  };
+  window.addEventListener('resize', scheduleClamp);
+  KibotoEventBus.on?.('dock:geometry-changed', scheduleClamp);
   // the apps the person pinned, from their account, after the dock was drawn
   KibotoEventBus.on('desktop-prefs:applied', (d) => {
     if ((d?.keys || []).includes(DOCK_PINNED_KEY)) DockManager.render();
@@ -240,14 +255,15 @@ export function initDockSystem() {
     });
   }
 
-  // Update dock window titles on language change
+  // Update dock window titles on language change (preserving customTitle on stubs & live windows)
   window.addEventListener('kiboto:lang-changed', () => {
-    if (DockManager.windows['console']) {
+    if (DockManager.windows['console'] && !DockManager.windows['console'].customTitle) {
       DockManager.windows['console'].title = t('front.title', 'Front Panel');
     }
-    if (DockManager.windows['management']) {
+    if (DockManager.windows['management'] && !DockManager.windows['management'].customTitle) {
       DockManager.windows['management'].title = t('dock.management', 'Settings');
     }
+    updateStubTitlesOnLangChange(DockManager.windows, KNOWN_APPS);
     DockManager.render();
   });
 
@@ -256,23 +272,25 @@ export function initDockSystem() {
   updateNotificationBadge();
 }
 
-window.renderNotificationCenter = renderNotificationCenter;
-window.resetCheckedEventsState = resetCheckedEventsState;
-window.markEventChecked = markEventChecked;
-window.isEventChecked = isEventChecked;
-window.saveWindowBounds = saveWindowBounds;
-window.loadSavedWindowBounds = loadSavedWindowBounds;
-window.saveOpenWindowsState = saveOpenWindowsState;
-window.restoreOpenWindowsState = restoreOpenWindowsState;
-window.setWindowRestorationComplete = setWindowRestorationComplete;
-window.applyDockSettings = applyDockSettings;
-window.initDockSettingsControls = initDockSettingsControls;
-window.getDockSettings = getDockSettings;
-window.initParabolicDockMagnification = initParabolicDockMagnification;
-window.getActiveWindowElement = getActiveWindowElement;
-window.restoreWindowSnap = restoreWindowSnap;
-window.getCurrentWorkspace = getCurrentWorkspace;
-window.switchWorkspace = switchWorkspace;
-window.initWorkspaceSwitcher = initWorkspaceSwitcher;
+Object.assign(window, {
+  renderNotificationCenter,
+  resetCheckedEventsState,
+  markEventChecked,
+  isEventChecked,
+  saveWindowBounds,
+  loadSavedWindowBounds,
+  saveOpenWindowsState,
+  restoreOpenWindowsState,
+  setWindowRestorationComplete,
+  applyDockSettings,
+  initDockSettingsControls,
+  getDockSettings,
+  initParabolicDockMagnification,
+  getActiveWindowElement,
+  restoreWindowSnap,
+  getCurrentWorkspace,
+  switchWorkspace,
+  initWorkspaceSwitcher,
+});
 
 // Lifecycle persistence (pagehide + visibilitychange) is bound synchronously in dock/window-state.js.

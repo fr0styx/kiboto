@@ -3261,7 +3261,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tablist = /** @type {HTMLElement | null} */ (win.querySelector('#sy-tablist'));
   if (tablist) {
     const chipBar = attachFilterChipBar(tablist);

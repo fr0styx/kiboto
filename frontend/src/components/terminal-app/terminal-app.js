@@ -623,7 +623,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-tabs'));
   if (tabsEl) _stopTabScroll = watchSideScroll(tabsEl);
   const toolbarEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-toolbar'));
@@ -647,7 +647,7 @@ function showWindow() {
   win.style.removeProperty('display');
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
   bringToFront?.(win);

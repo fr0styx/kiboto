@@ -142,15 +142,22 @@ describe('a window whose code still loads', () => {
     expect(stored().windows).not.toHaveProperty('photos');
   });
 
-  it('saved minimised, it is minimised once it opens', async () => {
-    vi.spyOn(KNOWN_APPS.photos, 'launch').mockImplementation(() => undefined);
+  it('saved minimised, registers a lazy stub without eagerly launching its chunk until restored', async () => {
+    const launchSpy = vi.spyOn(KNOWN_APPS.photos, 'launch').mockImplementation(() => {
+      DockManager.register('photos', el('photos-window'), '#i-photo', 'Photos');
+    });
     saveList({ photos: { open: true, minimized: true } });
     await restoreOpenWindowsState();
-    vi.advanceTimersByTime(500); // its code takes a while
-    DockManager.register('photos', el('photos-window'), '#i-photo', 'Photos');
-    expect(DockManager.windows.photos.minimized).toBe(false);
-    vi.advanceTimersByTime(60);
+    vi.advanceTimersByTime(500);
+    expect(launchSpy).not.toHaveBeenCalled();
+    expect(DockManager.windows.photos.lazyStub).toBe(true);
+    expect(DockManager.windows.photos.el).toBeNull();
     expect(DockManager.windows.photos.minimized).toBe(true);
     expect(stored().windows.photos.minimized).toBe(true);
+
+    await DockManager.restore('photos');
+    expect(launchSpy).toHaveBeenCalledTimes(1);
+    expect(DockManager.windows.photos.lazyStub).toBe(false);
+    expect(DockManager.windows.photos.minimized).toBe(false);
   });
 });

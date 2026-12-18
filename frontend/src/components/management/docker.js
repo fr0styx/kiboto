@@ -416,7 +416,7 @@ export async function openAppDeployModal(appId, opts = null) {
 
   // Register in DockManager
   if (DockManager) {
-    if (!DockManager.windows['app-deploy']) {
+    if (!DockManager.windows['app-deploy']?.el) {
       DockManager.register(
         'app-deploy',
         modal,

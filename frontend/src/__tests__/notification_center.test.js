@@ -17,6 +17,7 @@ import {
   restoreOpenWindowsState,
   setWindowRestorationComplete,
   applySavedBounds,
+  getSnapGeometry,
   OPEN_WINDOWS_KEY,
   initDesktopLasso,
 } from '../components/dock.js';
@@ -28,6 +29,8 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    DockManager.windows = {};
+    DockManager.activeId = null;
     setWindowRestorationComplete(true);
     resetCheckedEventsState();
     document.body.innerHTML = `
@@ -545,8 +548,13 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
       await restoreOpenWindowsState();
 
       expect(fmLaunch).toHaveBeenCalled();
-      expect(mgmtLaunch).toHaveBeenCalled();
       expect(notifLaunch).toHaveBeenCalled();
+      // Minimized management window registers as a lazy stub until restored
+      expect(mgmtLaunch).not.toHaveBeenCalled();
+      expect(DockManager.windows.management?.lazyStub).toBe(true);
+      expect(DockManager.windows.management?.minimized).toBe(true);
+      await DockManager.restore('management');
+      expect(mgmtLaunch).toHaveBeenCalled();
     } finally {
       KNOWN_APPS.fm.launch = origFmLaunch;
       KNOWN_APPS.management.launch = origMgmtLaunch;
@@ -609,10 +617,11 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     // Apply with alias ID 'file-manager-window'
     applySavedBounds(winEl, 'file-manager-window');
 
+    const maxGeom = getSnapGeometry('maximize');
     expect(winEl.dataset.snapped).toBe('maximize');
-    expect(winEl.style.left).toBe('8px');
-    expect(winEl.style.top).toBe('48px');
-    expect(winEl.style.width).toBe('calc(100vw - 16px)');
+    expect(winEl.style.left).toBe(`${maxGeom.left}px`);
+    expect(winEl.style.top).toBe(`${maxGeom.top}px`);
+    expect(winEl.style.width).toBe(`${maxGeom.width}px`);
 
     winEl.remove();
   });

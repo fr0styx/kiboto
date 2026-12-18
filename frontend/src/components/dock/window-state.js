@@ -7,7 +7,7 @@ import { KNOWN_APPS, prefetchKnownApp } from './apps.js';
 import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { getSnapGeometry } from './snap.js';
-import { bringToFront } from './window-drag.js';
+import { applyDeterministicZIndex, bringToFront, syncActiveWindowZIndex } from './window-drag.js';
 import { isCompact } from '../../device.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { prefetchWindow } from '../../lazy-windows.js';
@@ -233,9 +233,9 @@ export function applySavedBounds(dragEl, winId) {
   if (!cid) return;
   const g = readGeom()[cid];
   const leg = loadSavedWindowBounds();
-  const sv = g
-    ? { ...(g.preferredRect || {}), snapped: g.snapped || '', maximized: !!g.maximized }
-    : leg[cid] || leg[raw] || leg[pairOf(cid)];
+  const legRec = leg[cid] || leg[raw] || leg[pairOf(cid)];
+  const pref = g?.preferredRect || legRec?.preferredRect || null;
+  const sv = g ? { ...(g.preferredRect || {}), snapped: g.snapped || '', maximized: !!g.maximized } : legRec;
   if (!sv || (sv.left == null && !sv.snapped && !sv.maximized)) return;
 
   const [vw, vh] = [window.innerWidth || 1440, window.innerHeight || 900];
@@ -254,28 +254,38 @@ export function applySavedBounds(dragEl, winId) {
     if (sv.height) s.height = `${Math.min(vh - 80, Math.max(200, Math.round(sv.height)))}px`;
   }
 
+  if (pref && typeof pref === 'object') {
+    dragEl.dataset.preferredRect = JSON.stringify(pref);
+    if (pref.width) dragEl._preSnapWidth = `${Math.round(pref.width)}px`;
+    if (pref.height) dragEl._preSnapHeight = `${Math.round(pref.height)}px`;
+  }
+
   const snap = sv.maximized ? 'maximize' : sv.snapped;
   if (!snap) return;
   dragEl.dataset.snapped = snap;
-  if (snap === 'maximize' || snap === 'left' || snap === 'right') {
-    setBox(
-      s,
-      snap === 'right' ? 'calc(50vw + 4px)' : '8px',
-      '48px',
-      snap === 'maximize' ? 'calc(100vw - 16px)' : 'calc(50vw - 12px)',
-      'calc(100vh - 48px - 76px)'
-    );
-  } else {
-    const gm = getSnapGeometry(snap);
-    if (gm) setBox(s, `${gm.left}px`, `${gm.top}px`, `${gm.width}px`, `${gm.height}px`);
-  }
+  const gm = getSnapGeometry(snap);
+  if (gm) setBox(s, `${gm.left}px`, `${gm.top}px`, `${gm.width}px`, `${gm.height}px`);
 }
 
+const RESTORE_INNER_SEL =
+  '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window, .container-inspector-window';
+const innerWinElOf = (el) => (el?.matches?.(RESTORE_INNER_SEL) ? el : el?.querySelector?.(RESTORE_INNER_SEL) || el);
+
 const pending = new Map();
-const holdRestore = (id, entry, minimize = !!entry.minimized) => {
+const holdRestore = (id, entry, minimize = !!entry.minimized, meta = null) => {
   const c = canon(id);
   clearTimeout(pending.get(c)?.timer);
-  pending.set(c, { entry, minimize, timer: setTimeout(() => pending.delete(c), 20000) });
+  const targetZ = meta?.targetZ ?? entry?.targetZ ?? null;
+  const isFocused = Boolean(meta?.isFocused ?? entry?.isFocused);
+  const focusedId = meta?.focusedId ? canon(meta.focusedId) : entry?.focusedId ? canon(entry.focusedId) : '';
+  pending.set(c, {
+    entry,
+    minimize,
+    targetZ,
+    isFocused,
+    focusedId,
+    timer: setTimeout(() => pending.delete(c), 20000),
+  });
 };
 const dropPending = () => (pending.forEach((h) => clearTimeout(h.timer)), pending.clear());
 
@@ -286,11 +296,36 @@ export function restoredWindowOpened(id) {
   clearTimeout(held.timer);
   pending.delete(c);
   pending.delete(id);
+
+  const k = DockManager.windows[id] ? id : c;
+  const w = DockManager.windows[k];
+  if (w?.el && c !== 'notif') {
+    const winEl = innerWinElOf(w.el);
+    if (winEl && held.targetZ != null && Number.isFinite(held.targetZ)) {
+      applyDeterministicZIndex(winEl, held.targetZ);
+    }
+    if (held.isFocused && winEl) {
+      document.querySelectorAll('.active-window').forEach((n) => {
+        if (n !== winEl && !n.classList.contains('dock-item')) n.classList.remove('active-window');
+      });
+      winEl.classList.add('active-window');
+      DockManager.setActiveId?.(k);
+    } else if (held.focusedId && winEl) {
+      winEl.classList.remove('active-window');
+      const focWin = DockManager.windows[held.focusedId];
+      if (focWin?.el && !focWin.minimized) {
+        const focEl = innerWinElOf(focWin.el);
+        if (focEl) focEl.classList.add('active-window');
+        DockManager.setActiveId?.(held.focusedId);
+      }
+    }
+  }
+
   if (!held.minimize) return;
   setTimeout(() => {
-    const k = DockManager.windows[id] ? id : c;
-    const w = DockManager.windows[k];
-    if (w && !w.closed && !w.minimized) DockManager.minimize(k);
+    const mk = DockManager.windows[id] ? id : c;
+    const mw = DockManager.windows[mk];
+    if (mw && !mw.closed && !mw.minimized) DockManager.minimize(mk);
   }, 60);
 }
 
@@ -376,7 +411,15 @@ function flush({ passive = false } = {}) {
         snapped,
         maximized,
         minimized: Boolean(win ? win.minimized : pend?.minimized),
-        state: pend ? pend.state || pend : Object.keys(extra).length ? extra : undefined,
+        customTitle: Boolean(win?.customTitle || pend?.customTitle),
+        hasUnsavedDraft: Boolean(win?.hasUnsavedDraft || pend?.hasUnsavedDraft),
+        state: pend
+          ? pend.state || pend
+          : Object.keys(extra).length
+            ? extra
+            : win?.lazyStub && win?.state
+              ? win.state
+              : undefined,
         updatedAt: +(g?.updatedAt || pend?.updatedAt || now),
       };
       openApps.push(cid);
@@ -529,6 +572,8 @@ export function restoreOpenWindowsState() {
                           : releaseLock(),
               (id) => appById(appOf(id))?.route || '',
               ownerId,
+              applyDeterministicZIndex,
+              syncActiveWindowZIndex,
             ],
           })
     )

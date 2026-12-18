@@ -15,7 +15,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { loadTexts, t } from '../i18n.js';
 import { kvmWords, cpuShareWords } from './vm/host-words.js';
-import { makeDraggable, bringToFront } from './dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from './dock.js';
 import { pageBackByButton } from './page-back.js';
 import { keepFull, mergeLight, vmState } from './vm/state.js';
 import { openKvmDiagnosticsModal, openVmConnectModal } from './vm/connect-modal.js';
@@ -86,7 +86,7 @@ export function initVmManager() {
   const openVm = (e) => {
     if (e && e.type === 'touchend') e.preventDefault();
     if (window.DockManager) {
-      if (!window.DockManager.windows['vm']) {
+      if (!window.DockManager.windows['vm']?.el) {
         const win = document.getElementById('vm-manager-window');
         if (win) {
           window.DockManager.register('vm', win, '#i-vm', t('dock.vm_manager', 'Machines'));
@@ -142,21 +142,9 @@ export function initVmManager() {
   if (minBtn) minBtn.onclick = hide('minimize');
   if (closeBtn) closeBtn.onclick = hide('closeWindow');
 
-  let _isMax = false;
-  let _preMaxBounds = null;
   const maxBtn = document.getElementById('vm-max');
   if (maxBtn) {
-    maxBtn.onclick = () => {
-      const st = vmState.window.style;
-      if (!_isMax) {
-        _preMaxBounds = { left: st.left, top: st.top, width: st.width, height: st.height };
-        Object.assign(st, { left: '0px', top: '36px', width: '100vw', height: 'calc(100vh - 36px - 72px)' });
-        _isMax = true;
-      } else {
-        if (_preMaxBounds) Object.assign(st, _preMaxBounds);
-        _isMax = false;
-      }
-    };
+    maxBtn.onclick = () => toggleWindowMaximize(vmState.window, 'vm');
   }
 
   const on = (id, fn) => {
@@ -173,7 +161,7 @@ export function initVmManager() {
   bindLibraryHead();
 
   if (vmState.window) {
-    makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'));
+    makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'), 'vm');
     vmState.window.addEventListener('mousedown', () => bringToFront(vmState.window));
     bindGrid(document.getElementById('vm-grid'));
     // the phone's own Back: a machine's page, Settings, Disc images and Backups go back to Machines

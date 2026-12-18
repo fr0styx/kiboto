@@ -4,6 +4,31 @@
 import { KibotoEventBus } from '../../event-bus.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+const mk = (tag, cls, txt) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt) n.textContent = txt;
+  return n;
+};
+
+export function buildStubHoverPreview(id, stub, onRestore) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = mk('div', 'dock-preview-app-splash dock-preview-stub');
+  const ring = mk('div', 'dock-splash-icon-ring');
+  const svg = document.createElementNS(ns, 'svg');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', stub?.icon || '#i-chip');
+  svg.appendChild(use);
+  ring.appendChild(svg);
+  const chip = mk('div', 'dock-preview-action-chip dkp-chip-gap');
+  chip.appendChild(mk('span', '', `↩ ${t('dock.click_to_restore', 'Click to restore')}`));
+  el.append(ring, mk('div', 'dock-splash-title', stub?.title || id), chip);
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onRestore(id);
+  });
+  return el;
+}
 
 const APP_DESCRIPTIONS = {
   fm: () => t('dock.desc_fm', 'Your files and the shared folders'),
@@ -188,26 +213,13 @@ export function generatePreviewForWindow(opts) {
     return container;
   }
 
-  const winRec = DockManager.windows[id];
-  if (winRec?.lazyStub && !winRec.closed) {
-    const container = document.createElement('div');
-    container.className = 'dock-preview-app-splash';
-    const appObj = KNOWN_APPS[id];
-    const appTitle = winRec.title || (appObj?.getTitle ? appObj.getTitle() : title || id);
-    const appIcon = winRec.icon || appObj?.icon || icon || '#i-chip';
-    container.innerHTML = html`
-      <div class="dock-splash-icon-ring"><svg><use href="${appIcon}" /></svg></div>
-      <div class="dock-splash-title">${appTitle}</div>
-      <div class="dock-preview-action-chip dkp-chip-gap">
-        <span>↩ ${t('dock.click_to_restore', 'Click to Restore')}</span>
-      </div>
-    `;
-    container.addEventListener('click', (e) => {
-      e.stopPropagation();
+  const stubId = id === 'fm' ? DockManager.lastUsedFmId() || id : id;
+  const stubRec = DockManager.windows[stubId] || DockManager.windows[id];
+  if (stubRec && !stubRec.closed && (stubRec.lazyStub || !stubRec.el)) {
+    return buildStubHoverPreview(stubId, stubRec, (targetId) => {
       hideDockTooltip();
-      DockManager.restore(id);
+      DockManager.restore(targetId);
     });
-    return container;
   }
 
   const winEl = resolveAppWindow(id, DockManager);

@@ -95,7 +95,7 @@ import { bindRoving, rovingRows } from './apps-roving.js';
 import { checkSaid, updateAllSaid } from './app-updates-said.js';
 import '../styles/containers-lazy.css'; // the window's own sheet loads with this code (NUX-15)
 import '../styles/bundles-lazy.css';
-import { makeDraggable, bringToFront } from './dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from './dock.js';
 const openContainerInspector = (...args) =>
   import('./container-modal.js').then((m) => m.openContainerInspector(...args));
 const openContainerDeleteModal = (...args) =>
@@ -148,8 +148,6 @@ let _cwFilter = 'all';
 let _cwSearchQuery = '';
 let _cwSortCol = null;
 let _cwSortDir = 'asc';
-let _cwIsMax = false;
-let _cwPreMaxBounds = null;
 let _cwCatalogApps = [];
 let _cwCatalogLoading = null;
 let _cwPendingPage = ''; // an app's page asked for before the catalog was read
@@ -379,29 +377,7 @@ export function initContainersManager() {
   }
 
   if (maxBtn) {
-    maxBtn.onclick = () => {
-      if (!_cwIsMax) {
-        _cwPreMaxBounds = {
-          left: containersWindow.style.left,
-          top: containersWindow.style.top,
-          width: containersWindow.style.width,
-          height: containersWindow.style.height,
-        };
-        containersWindow.style.left = '0px';
-        containersWindow.style.top = '36px';
-        containersWindow.style.width = '100vw';
-        containersWindow.style.height = 'calc(100vh - 36px - 72px)';
-        _cwIsMax = true;
-      } else {
-        if (_cwPreMaxBounds) {
-          containersWindow.style.left = _cwPreMaxBounds.left;
-          containersWindow.style.top = _cwPreMaxBounds.top;
-          containersWindow.style.width = _cwPreMaxBounds.width;
-          containersWindow.style.height = _cwPreMaxBounds.height;
-        }
-        _cwIsMax = false;
-      }
-    };
+    maxBtn.onclick = () => toggleWindowMaximize(containersWindow, 'containers');
   }
 
   // Quick Action Buttons
@@ -550,7 +526,7 @@ export function initContainersManager() {
 
   // Enable drag and bringToFront
   if (containersWindow) {
-    makeDraggable(containersWindow, containersWindow.querySelector('.os-window-header'));
+    makeDraggable(containersWindow, containersWindow.querySelector('.os-window-header'), 'containers');
     containersWindow.addEventListener('mousedown', () => bringToFront(containersWindow));
   }
 }
@@ -716,7 +692,7 @@ export function openContainersManager(opts = {}) {
   if (light) return;
 
   if (window.DockManager) {
-    if (!window.DockManager.windows['containers']) {
+    if (!window.DockManager.windows['containers']?.el) {
       window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'Apps'));
     }
     window.DockManager.restore('containers');
