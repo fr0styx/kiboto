@@ -3379,7 +3379,6 @@ function showWindow() {
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeSecurityApp;
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }

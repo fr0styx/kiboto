@@ -21,7 +21,7 @@ describe('the most serious events are drawn as errors (SET-03)', () => {
     for (const file of [
       'components/events.js',
       'components/notif-center/center.js',
-      'components/dock/dock-manager.js',
+      'components/dock/dock-hover-preview.js',
       'modals.js',
     ]) {
       const code = src(file);

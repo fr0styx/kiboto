@@ -15,6 +15,7 @@ import {
   renderNotificationCenter,
   saveOpenWindowsState,
   restoreOpenWindowsState,
+  setWindowRestorationComplete,
   applySavedBounds,
   OPEN_WINDOWS_KEY,
   initDesktopLasso,
@@ -26,6 +27,8 @@ import { state } from '../state.js';
 describe('Notification Center Draggable Window & Event Detail Inspector', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    setWindowRestorationComplete(true);
     resetCheckedEventsState();
     document.body.innerHTML = `
       <div id="os-dock-container">
@@ -502,7 +505,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(window.openEventDetailModal).toHaveBeenCalledWith(testEv);
   });
 
-  it('saves and restores open window states across simulated browser refreshes', () => {
+  it('saves and restores open window states across simulated browser refreshes', async () => {
     DockManager.windows = {
       fm: { closed: false, minimized: false },
       management: { closed: false, minimized: true },
@@ -539,7 +542,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     window.toggleNotificationCenter = notifLaunch;
 
     try {
-      restoreOpenWindowsState();
+      await restoreOpenWindowsState();
 
       expect(fmLaunch).toHaveBeenCalled();
       expect(mgmtLaunch).toHaveBeenCalled();
@@ -550,7 +553,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     }
   });
 
-  it('preserves open windows across page reload without minimizing to dock', () => {
+  it('preserves open windows across page reload without minimizing to dock', async () => {
     const { setWindowRestorationComplete } = window;
 
     // Save state where management (Services/Docker) and fm are OPEN on desktop (not minimized)
@@ -584,7 +587,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     window.openManagementWindow = mgmtOpenSpy;
     window.openFileManager = fmOpenSpy;
 
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
 
     expect(mgmtOpenSpy).toHaveBeenCalledWith('mgmt-pane-docker');
     expect(fmOpenSpy).toHaveBeenCalledWith('/mnt/user/appdata');
@@ -614,7 +617,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     winEl.remove();
   });
 
-  it('correctly preserves and restores specific subpanes (Widgets, Ingest History, Containers, About)', () => {
+  it('correctly preserves and restores specific subpanes (Widgets, Ingest History, Containers, About)', async () => {
     const testCases = [
       { subpane: 'mgmt-pane-widgets', desc: 'Appearance -> Widgets' },
       { subpane: 'mgmt-pane-copy', desc: 'Activity Monitor -> Ingest History' },
@@ -622,7 +625,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
       { subpane: 'mgmt-pane-about', desc: 'System -> About & Updates' },
     ];
 
-    testCases.forEach(({ subpane }) => {
+    for (const { subpane } of testCases) {
       localStorage.setItem(
         OPEN_WINDOWS_KEY,
         JSON.stringify({
@@ -636,10 +639,11 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
       const mgmtOpenSpy = vi.fn();
       window.openManagementWindow = mgmtOpenSpy;
 
-      restoreOpenWindowsState();
+      sessionStorage.clear();
+      await restoreOpenWindowsState();
 
       expect(mgmtOpenSpy).toHaveBeenCalledWith(subpane);
-    });
+    }
   });
 
   it('openManagementWindow applies desired section without flashing HUB', () => {
@@ -719,7 +723,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(document.getElementById('desktop-lasso-rect')).toBeNull();
   });
 
-  it('keeps dock notification tooltip position stable and avoids vertical jump during telemetry ticks', () => {
+  it('keeps dock notification tooltip position stable and avoids vertical jump during telemetry ticks', async () => {
     window.innerWidth = 1200;
     window.innerHeight = 900;
 
@@ -761,7 +765,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     };
 
     // First hover
-    DockManager.showTooltip(notifBtn, 'notif', 'Notification Center', '#i-bell', false);
+    await DockManager.showTooltip(notifBtn, 'notif', 'Notification Center', '#i-bell', false);
     const tooltip = document.getElementById('dock-hover-tooltip');
     expect(tooltip).not.toBeNull();
     expect(tooltip.classList.contains('visible')).toBe(true);
@@ -782,7 +786,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     });
 
     // Telemetry tick (stats:updated) re-invokes showTooltip while visible
-    DockManager.showTooltip(notifBtn, 'notif', 'Notification Center', '#i-bell', false);
+    await DockManager.showTooltip(notifBtn, 'notif', 'Notification Center', '#i-bell', false);
 
     // Tooltip position must remain exactly identical with zero vertical or horizontal shift
     expect(tooltip.style.bottom).toBe(initialBottom);

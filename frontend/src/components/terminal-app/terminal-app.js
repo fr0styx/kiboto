@@ -15,6 +15,7 @@ import { watchSideScroll } from '../../side-scroll.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
@@ -642,7 +643,6 @@ function showWindow() {
     if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -2012,8 +2012,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-tmw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeTerminalApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeTerminalApp();
       return;
     }
     const closeBtn = target.closest('[data-tm-close]');
@@ -2314,6 +2316,8 @@ function wireEvents(win) {
 }
 
 export async function openTerminalApp(opts = {}) {
+  const user = currentUser();
+  if (user && !canOpen('terminal', user)) return;
   showWindow();
   await fetchTargets();
   if (opts?.containerId) {

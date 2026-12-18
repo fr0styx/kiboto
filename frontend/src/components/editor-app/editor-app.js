@@ -475,7 +475,6 @@ function showWindow() {
     if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -1895,8 +1894,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-edw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeEditorApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeEditorApp();
       return;
     }
     const recentBtn = target.closest('[data-ed-open-recent]');

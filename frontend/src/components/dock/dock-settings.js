@@ -2,7 +2,6 @@
 // Part of dock.js, split out by ARC-5.
 
 import { prefersReducedMotion } from '../../motion.js';
-import { t } from '../../i18n.js';
 import { showDockToast } from './notifications.js';
 import { formatFixed } from '../../format.js';
 import { KibotoEventBus } from '../../event-bus.js';
@@ -207,94 +206,16 @@ KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
 });
 
 export function initDockSettingsControls() {
-  applySavedDockSettings();
-
-  const dockEl = document.getElementById('os-dock');
-  if (dockEl) {
-    initParabolicDockMagnification(dockEl);
-  }
-
-  const posBtns = document.querySelectorAll('.dock-pos-btn');
-  posBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const pos = btn.dataset.pos;
-      applyDockSettings(pos, _magnificationEnabled, _magnificationScale, _dockSize, _dockAutohide, true);
-    });
-  });
-
-  const sizeBtns = document.querySelectorAll('.dock-size-btn');
-  sizeBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const sz = btn.dataset.size;
-      applyDockSettings(_dockPosition, _magnificationEnabled, _magnificationScale, sz, _dockAutohide, true);
-    });
-  });
-
-  const magToggle = document.getElementById('dock-magnification-toggle');
-  if (magToggle) {
-    magToggle.addEventListener('change', (e) => {
-      applyDockSettings(
-        _dockPosition,
-        /** @type {HTMLInputElement} */ (e.target).checked,
-        _magnificationScale,
-        _dockSize,
-        _dockAutohide,
-        true
-      );
-    });
-  }
-
-  const magSlider = document.getElementById('dock-magnification-slider');
-  if (magSlider) {
-    magSlider.addEventListener('input', (e) => {
-      applyDockSettings(
-        _dockPosition,
-        _magnificationEnabled,
-        parseFloat(/** @type {HTMLInputElement} */ (e.target).value),
-        _dockSize,
-        _dockAutohide,
-        false
-      );
-    });
-    magSlider.addEventListener('change', (e) => {
-      applyDockSettings(
-        _dockPosition,
-        _magnificationEnabled,
-        parseFloat(/** @type {HTMLInputElement} */ (e.target).value),
-        _dockSize,
-        _dockAutohide,
-        true
-      );
-    });
-  }
-
-  const autohideToggle = document.getElementById('dock-autohide-toggle');
-  if (autohideToggle) {
-    autohideToggle.addEventListener('change', (e) => {
-      applyDockSettings(
-        _dockPosition,
-        _magnificationEnabled,
-        _magnificationScale,
-        _dockSize,
-        /** @type {HTMLInputElement} */ (e.target).checked,
-        true
-      );
-    });
-  }
-
-  const resetBtn = document.getElementById('dock-reset-btn');
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () =>
-      showDangerConfirm(
-        t('mgmt.dock_reset_title', 'Reset the dock?'),
-        t('mgmt.dock_reset_msg', "The dock's place, size, magnifying and hiding go back to Kiboto's defaults."),
-        () => {
-          applyDockSettings('bottom', true, 1.45, 'medium', false, true);
-          showDockToast(t('mgmt.dock_reset_toast', 'Dock settings restored to defaults'));
-        },
-        null,
-        { okText: t('settings.reset_ok', 'Reset') }
-      )
-    );
-  }
+  return import('./dock-settings-controls.js')
+    .then((m) =>
+      m.bindDockSettingsControls({
+        applySavedDockSettings,
+        initParabolicDockMagnification,
+        applyDockSettings,
+        getDockSettings,
+        showDockToast,
+        showDangerConfirm,
+      })
+    )
+    .catch(() => {});
 }

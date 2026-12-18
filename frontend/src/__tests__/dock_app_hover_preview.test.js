@@ -55,12 +55,12 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders a live scaled miniature window preview for an active open application', () => {
+  it('renders a live scaled miniature window preview for an active open application', async () => {
     const mgmtItem = dockEl.querySelector('[data-window-id="management"]');
     expect(mgmtItem).not.toBeNull();
 
     // Trigger hover tooltip
-    DockManager.showTooltip(mgmtItem, 'management', 'Mission Control', '#i-management', false, false);
+    await DockManager.showTooltip(mgmtItem, 'management', 'Mission Control', '#i-management', false, false);
 
     const tooltip = document.getElementById('dock-hover-tooltip');
     expect(tooltip).not.toBeNull();
@@ -99,12 +99,12 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(closeSpy).toHaveBeenCalledWith('management');
   });
 
-  it('renders a live scaled miniature window preview for a minimized application with restore action', () => {
+  it('renders a live scaled miniature window preview for a minimized application with restore action', async () => {
     const containersItem = dockEl.querySelector('[data-window-id="containers"]');
     expect(containersItem).not.toBeNull();
 
     // Hover minimized containers item
-    DockManager.showTooltip(containersItem, 'containers', 'Containers', '#i-chip', true, false);
+    await DockManager.showTooltip(containersItem, 'containers', 'Containers', '#i-chip', true, false);
 
     const badge = document.getElementById('dock-tooltip-badge');
     expect(badge.textContent).toBe('MINIMIZED');
@@ -122,7 +122,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(restoreSpy).toHaveBeenCalledWith('containers');
   });
 
-  it('renders a sleek glassmorphic app splash card when an app is pinned but closed', () => {
+  it('renders a sleek glassmorphic app splash card when an app is pinned but closed', async () => {
     // Pin VM app but keep it closed
     DockManager.windows['vm'] = {
       id: 'vm',
@@ -138,7 +138,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(vmItem).not.toBeNull();
 
     // Hover closed pinned app
-    DockManager.showTooltip(vmItem, 'vm', 'Virtual Machines', '#i-vm', true, true);
+    await DockManager.showTooltip(vmItem, 'vm', 'Virtual Machines', '#i-vm', true, true);
 
     const badge = document.getElementById('dock-tooltip-badge');
     expect(badge.textContent).toBe('PINNED');
@@ -165,11 +165,11 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(launchSpy).toHaveBeenCalled();
   });
 
-  it('renders Desktop Home miniature workspace preview with open window counts', () => {
+  it('renders Desktop Home miniature workspace preview with open window counts', async () => {
     const homeItem = dockEl.querySelector('.dock-item[aria-label*="Dashboard"]');
     expect(homeItem).not.toBeNull();
 
-    DockManager.showTooltip(homeItem, 'home', 'Dashboard Home', '#i-globe', false, false);
+    await DockManager.showTooltip(homeItem, 'home', 'Dashboard Home', '#i-globe', false, false);
 
     const badge = document.getElementById('dock-tooltip-badge');
     expect(badge.textContent).toBe('Desktop');
@@ -181,7 +181,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(homeCard.textContent).toMatch(/\d+ active windows?/);
   });
 
-  it('renders Notification Center summary feed preview with alerts', () => {
+  it('renders Notification Center summary feed preview with alerts', async () => {
     const notifItem = dockEl.querySelector('.dock-notif-btn');
     expect(notifItem).not.toBeNull();
 
@@ -192,7 +192,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
       ],
     };
 
-    DockManager.showTooltip(notifItem, 'notif', 'Notification Center', '#i-bell', false, false);
+    await DockManager.showTooltip(notifItem, 'notif', 'Notification Center', '#i-bell', false, false);
 
     const badge = document.getElementById('dock-tooltip-badge');
     expect(badge.textContent).toContain('UNREAD');
@@ -205,7 +205,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(notifFeed.querySelector('.dkp-head-count').textContent).toBe('1 in all'); // the finished backup is in the Event Log, not the bell
   });
 
-  it('dynamically computes arrow offset --arrow-x to point directly at dock items', () => {
+  it('dynamically computes arrow offset --arrow-x to point directly at dock items', async () => {
     const mgmtItem = dockEl.querySelector('[data-window-id="management"]');
     mgmtItem.getBoundingClientRect = () => ({
       left: 350,
@@ -216,7 +216,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
       bottom: 848,
     });
 
-    DockManager.showTooltip(mgmtItem, 'management', 'Mission Control', '#i-management', false, false);
+    await DockManager.showTooltip(mgmtItem, 'management', 'Mission Control', '#i-management', false, false);
 
     const tooltip = document.getElementById('dock-hover-tooltip');
     const arrowX = tooltip.style.getPropertyValue('--arrow-x');
@@ -224,7 +224,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     expect(arrowX).toMatch(/\d+px/);
   });
 
-  it('accurately centers live preview and clears desktop window offsets (left, top, margin) on cloned windows', () => {
+  it('accurately centers live preview and clears desktop window offsets (left, top, margin) on cloned windows', async () => {
     // Simulate Containers window dragged to custom coordinates on desktop
     const containersWin = document.getElementById('containers-manager-window');
     containersWin.style.left = '450px';
@@ -234,7 +234,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     containersWin.style.height = '660px';
 
     const containersItem = dockEl.querySelector('[data-window-id="containers"]');
-    DockManager.showTooltip(containersItem, 'containers', 'Containers', '#i-chip', false, false);
+    await DockManager.showTooltip(containersItem, 'containers', 'Containers', '#i-chip', false, false);
 
     const previewContent = document.getElementById('dock-tooltip-preview-content');
     const liveContainer = previewContent.querySelector('.dock-preview-live-container');

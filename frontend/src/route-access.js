@@ -154,6 +154,14 @@ export function whenAllowed(scopes, fn, always = false) {
   });
 }
 
+let _authReady = null;
+export function setAuthProfileReady(p) {
+  _authReady = p;
+}
+export function getAuthProfileReady() {
+  return _authReady;
+}
+
 export function currentUser() {
   return _user;
 }

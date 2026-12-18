@@ -40,6 +40,7 @@ const el = (id) => {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  sessionStorage.clear();
   document.body.innerHTML =
     '<div id="os-dock-container" class="dock-pos-bottom"><div id="os-dock" class="os-dock active"></div></div>';
   DockManager.windows = {};
@@ -115,10 +116,10 @@ describe('a dialog bound to its caller', () => {
 });
 
 describe('a window whose code still loads', () => {
-  it('stays in the saved list across a save until it opens; closed, it goes', () => {
+  it('stays in the saved list across a save until it opens; closed, it goes', async () => {
     const launch = vi.spyOn(KNOWN_APPS.photos, 'launch').mockImplementation(() => undefined);
     saveList({ photos: { open: true, minimized: false } });
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     expect(launch).toHaveBeenCalled();
     DockManager.register('console', el('console-window'), '#i-terminal', 'Console'); // another window saves
     expect(stored().windows.photos).toEqual({ open: true, minimized: false });
@@ -130,10 +131,10 @@ describe('a window whose code still loads', () => {
     expect(stored().windows).not.toHaveProperty('photos');
   });
 
-  it('is dropped once it has not opened for a while (a chunk that failed to load)', () => {
+  it('is dropped once it has not opened for a while (a chunk that failed to load)', async () => {
     vi.spyOn(KNOWN_APPS.photos, 'launch').mockImplementation(() => undefined);
     saveList({ photos: { open: true, minimized: false } });
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     saveOpenWindowsState();
     expect(stored().windows).toHaveProperty('photos');
     vi.advanceTimersByTime(20001);
@@ -141,10 +142,10 @@ describe('a window whose code still loads', () => {
     expect(stored().windows).not.toHaveProperty('photos');
   });
 
-  it('saved minimised, it is minimised once it opens', () => {
+  it('saved minimised, it is minimised once it opens', async () => {
     vi.spyOn(KNOWN_APPS.photos, 'launch').mockImplementation(() => undefined);
     saveList({ photos: { open: true, minimized: true } });
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     vi.advanceTimersByTime(500); // its code takes a while
     DockManager.register('photos', el('photos-window'), '#i-photo', 'Photos');
     expect(DockManager.windows.photos.minimized).toBe(false);

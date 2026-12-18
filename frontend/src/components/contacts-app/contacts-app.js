@@ -15,6 +15,7 @@ import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { canOpen, currentUser } from '../../route-access.js';
 import '../../styles/contacts-lazy.css';
 
 await loadTexts('contacts');
@@ -606,7 +607,6 @@ function showWindow() {
     if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -2199,8 +2199,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-ctw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeContactsApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeContactsApp();
       return;
     }
 
@@ -2796,6 +2798,8 @@ function wireEvents(win) {
 }
 
 export async function openContactsApp() {
+  const user = currentUser();
+  if (user && !canOpen('contacts', user)) return;
   showWindow();
   await loadOverview();
 }
