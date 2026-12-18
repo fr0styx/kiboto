@@ -65,6 +65,7 @@ import {
   restoreOpenWindowsState,
   setWindowRestorationComplete,
 } from './components/dock.js';
+import { windowSession } from './components/dock/window-state.js';
 import { initAuth } from './components/auth.js';
 import { bindSigninLook } from './look.js';
 import { applyDesktopTheme, applyLcdTheme } from './components/desktop-theme.js';
@@ -565,7 +566,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(
     () => {
-      forDesktopUser(() => ensureFiles(), document, desktopFlags());
+      forDesktopUser(
+        () => {
+          if (!windowSession.isSettled() || DockManager.windows?.fm) return;
+          ensureFiles();
+        },
+        document,
+        desktopFlags()
+      );
       loadWhen()
         .then((m) => {
           if (!m.phoneIdleWarmupOk(document, desktopFlags())) return;

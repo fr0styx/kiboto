@@ -2,10 +2,8 @@
 // Part of dock.js, split out by ARC-5.
 
 import { t } from '../../i18n.js';
-import { applyWindowSnap } from './snap.js';
-import { keyboardFocused } from './window-drag.js';
-
-export function initSnapAssistFlyout() {
+/** @param {{ applyWindowSnap?: Function, keyboardFocused?: Function }} [deps] */
+export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused } = {}) {
   if (typeof document === 'undefined') return;
   let flyout = document.getElementById('snap-assist-flyout');
   if (!flyout && document.body) {
@@ -87,7 +85,7 @@ export function initSnapAssistFlyout() {
       e.stopPropagation();
       const zone = slot.dataset.snap;
       if (zone && activeTargetWindow) {
-        applyWindowSnap(activeTargetWindow, zone, activeTargetWinId);
+        applyWindowSnap?.(activeTargetWindow, zone, activeTargetWinId);
       }
       flyout.classList.remove('visible');
       flyout.setAttribute('aria-hidden', 'true');
@@ -125,7 +123,7 @@ export function initSnapAssistFlyout() {
       btn._snapAssistBound = true;
       btn.addEventListener('mouseenter', () => showFlyout(btn));
       btn.addEventListener('mouseleave', scheduleHide);
-      btn.addEventListener('focus', () => keyboardFocused(btn) && showFlyout(btn));
+      btn.addEventListener('focus', () => keyboardFocused?.(btn) && showFlyout(btn));
       btn.addEventListener('blur', scheduleHide);
     });
   };

@@ -34,11 +34,10 @@ import {
   initWorkspaceSwitcher,
   switchWorkspace,
 } from './dock/shortcuts.js';
-import { initSnapAssistFlyout } from './dock/snap-assist.js';
 import { initStackedViewToggle } from './dock/stacked-view.js';
-import { getActiveWindowElement, restoreWindowSnap } from './dock/snap.js';
+import { applyWindowSnap, getActiveWindowElement, restoreWindowSnap } from './dock/snap.js';
 import { initTopbarUserPill } from './dock/user-pill.js';
-import { bringToFront, makeDraggable } from './dock/window-drag.js';
+import { bringToFront, keyboardFocused, makeDraggable } from './dock/window-drag.js';
 import {
   clearMobileInlineBounds,
   loadSavedWindowBounds,
@@ -76,7 +75,9 @@ export {
   initWorkspaceSwitcher,
   switchWorkspace,
 } from './dock/shortcuts.js';
-export { initSnapAssistFlyout } from './dock/snap-assist.js';
+export function initSnapAssistFlyout() {
+  return import('./dock/snap-assist.js').then((m) => m.initSnapAssistFlyout({ applyWindowSnap, keyboardFocused }));
+}
 export {
   DOCK_MARGIN,
   NAVBAR_OFFSET,
@@ -132,63 +133,38 @@ export function initDockSystem() {
 
   // a pinned Front screen is the app (front-screen-app.js), registered when it opens like other apps
   const consoleOverlay = document.getElementById('console-modal-overlay');
-  DockManager.render();
-
-  window.addEventListener('kiboto:lang-changed', () => {
-    if (DockManager.windows['console']) {
-      DockManager.windows['console'].title = t('front.title', 'Front Panel');
-    }
-    if (DockManager.windows['management']) {
-      DockManager.windows['management'].title = t('dock.management', 'Settings');
-    }
-    DockManager.render();
-  });
   // the apps the person pinned, from their account, after the dock was drawn
   KibotoEventBus.on('desktop-prefs:applied', (d) => {
     if ((d?.keys || []).includes(DOCK_PINNED_KEY)) DockManager.render();
   });
 
-  const consoleMin = document.getElementById('console-min');
-  if (consoleMin) {
-    const handleMin = (e) => {
-      if (e && e.type === 'touchend') {
+  const bindTap = (id, fn, stopTouch = true) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const h = (e) => {
+      if (stopTouch && e?.type === 'touchend') {
         e.preventDefault();
         e.stopPropagation();
       }
-      DockManager.minimize('console');
+      fn(e);
     };
-    consoleMin.addEventListener('click', handleMin);
-    consoleMin.addEventListener('touchend', handleMin);
-  }
-
-  const consoleMax = document.getElementById('console-max');
-  if (consoleMax) {
-    consoleMax.addEventListener('click', toggleConsoleMaximize);
-    consoleMax.addEventListener('touchend', toggleConsoleMaximize);
-  }
+    el.addEventListener('click', h);
+    el.addEventListener('touchend', h);
+  };
+  bindTap('console-min', () => DockManager.minimize('console'));
+  bindTap('console-max', toggleConsoleMaximize, false);
+  bindTap('console-close', () => DockManager.closeWindow('console'));
 
   window.addEventListener('resize', () => {
-    const consoleModal = document.getElementById('console-window');
-    if (consoleModal && consoleModal.dataset.maximized === 'true' && _isConsoleMaximized) {
-      const availW = Math.max(320, window.innerWidth - 64);
-      const availH = Math.max(200, window.innerHeight - 150);
-      const scale = Math.max(1, Math.min(availW / 712, availH / 270));
-      consoleModal.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    const cm = document.getElementById('console-window');
+    if (cm?.dataset.maximized === 'true' && _isConsoleMaximized) {
+      const scale = Math.max(
+        1,
+        Math.min(Math.max(320, window.innerWidth - 64) / 712, Math.max(200, window.innerHeight - 150) / 270)
+      );
+      cm.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     }
   });
-
-  const consoleClose = document.getElementById('console-close');
-  if (consoleClose) {
-    const handleClose = (e) => {
-      if (e && e.type === 'touchend') {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      DockManager.closeWindow('console');
-    };
-    consoleClose.addEventListener('click', handleClose);
-    consoleClose.addEventListener('touchend', handleClose);
-  }
 
   initDraggableDesktopIcons();
 
@@ -251,22 +227,15 @@ export function initDockSystem() {
       const activeIdx = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
       if (activeIdx === -1) return;
 
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        const next = items[(activeIdx + 1) % items.length];
-        if (next) {
-          items[activeIdx].setAttribute('tabindex', '-1');
-          next.setAttribute('tabindex', '0');
-          next.focus();
-        }
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const prev = items[(activeIdx - 1 + items.length) % items.length];
-        if (prev) {
-          items[activeIdx].setAttribute('tabindex', '-1');
-          prev.setAttribute('tabindex', '0');
-          prev.focus();
-        }
+      const dir =
+        e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!dir) return;
+      e.preventDefault();
+      const target = items[(activeIdx + dir + items.length) % items.length];
+      if (target) {
+        items[activeIdx].setAttribute('tabindex', '-1');
+        target.setAttribute('tabindex', '0');
+        target.focus();
       }
     });
   }
@@ -306,13 +275,4 @@ window.getCurrentWorkspace = getCurrentWorkspace;
 window.switchWorkspace = switchWorkspace;
 window.initWorkspaceSwitcher = initWorkspaceSwitcher;
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', () => {
-    saveOpenWindowsState();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      saveOpenWindowsState();
-    }
-  });
-}
+// Lifecycle persistence (pagehide + visibilitychange) is bound synchronously in dock/window-state.js.
