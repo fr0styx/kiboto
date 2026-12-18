@@ -11,6 +11,7 @@ import { t } from '../i18n.js';
 import { formatDate } from '../format.js';
 import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
+import { attachFilterChipBar } from '../ui/mobile-primitives.js';
 import {
   chipRow,
   drawDays,
@@ -324,6 +325,8 @@ export async function renderActivityLog(host = document.getElementById('activity
     </div>`;
   const $ = (sel) => /** @type {HTMLElement} */ (host.querySelector(sel));
   const inTools = (sel) => /** @type {HTMLElement} */ ((tools || host).querySelector(sel));
+  const filterBar = /** @type {HTMLElement | null} */ (host.querySelector('.actlog-filters'));
+  if (filterBar) attachFilterChipBar(filterBar);
   const list = $('.actlog-list');
   const state = $('.actlog-state-mount');
   const older = /** @type {HTMLButtonElement} */ ($('.actlog-older'));

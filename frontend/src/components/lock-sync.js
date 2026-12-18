@@ -11,7 +11,7 @@
 const CHANNEL = 'kiboto-lock';
 // where a browser without BroadcastChannel says it (a storage event reaches the other tabs)
 const STORE = 'kiboto_lock_said';
-const SAID = ['locked', 'unlocked'];
+const SAID = ['locked', 'unlocked', 'logout'];
 
 let _channel = null;
 let _listening = false;
@@ -39,7 +39,7 @@ export function listenLockSync(onSaid) {
   });
 }
 
-/** Tells the other tabs that this one locked or unlocked. @param {'locked' | 'unlocked'} what */
+/** Tells the other tabs that this one locked, unlocked, or signed out. @param {'locked' | 'unlocked' | 'logout'} what */
 export function sayLock(what) {
   if (!SAID.includes(what)) return;
   if (_channel) {

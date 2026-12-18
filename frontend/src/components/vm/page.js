@@ -68,8 +68,18 @@ const BACK_ICON = raw(
 
 /** The header's buttons, as the board: Shut down and Restart while it runs, "⋯" for the rest, and
  *  the main one (Open screen, Start, Resume) last. */
+function isPhoneShellActive() {
+  return (
+    typeof document !== 'undefined' &&
+    Boolean(
+      document.body &&
+      (document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode'))
+    )
+  );
+}
+
 function headActions(vm, manage) {
-  const extra = manage && isRunning(vm) && !isRestarting(vm);
+  const extra = !isPhoneShellActive() && manage && isRunning(vm) && !isRestarting(vm);
   const short = !!roomProblem(vm, vmState.telemetry?.memory_budget);
   const more = moreItems(vm, manage, short).filter((i) => !(extra && (i.cmd === 'restart' || i.cmd === 'stop')));
   return html`${
@@ -313,11 +323,11 @@ export async function showSection(section) {
 export function cueTabs(root) {
   const row = /** @type {HTMLElement | null} */ (root.querySelector('.vmpg-tabs'));
   if (!row) return Promise.resolve();
-  /** @type {HTMLElement | null} */ (row.querySelector('[aria-selected="true"]'))?.scrollIntoView?.({
-    block: 'nearest',
-    inline: 'nearest',
-  });
-  return import('../../side-scroll.js').then((m) => m.watchSideScroll(row)).catch(() => {});
+  return import('../../ui/mobile-primitives.js')
+    .then((m) => {
+      m.attachFilterChipBar(row);
+    })
+    .catch(() => {});
 }
 
 function htmlNode(markup) {

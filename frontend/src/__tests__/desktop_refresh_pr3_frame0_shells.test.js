@@ -21,6 +21,7 @@ import {
 import { SHELL_TOKENS_KEY, applyLook, clearLook, clearShellTokens, _resetForTests as resetLook } from '../look.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { KNOWN_APPS } from '../components/dock/apps.js';
+import { restoredWindowOpened, windowSession } from '../components/dock/window-state.js';
 import { updateUnraidTelemetry } from '../components/dashboard.js';
 import { readStyleCss } from './helpers/read-style-css.js';
 
@@ -651,5 +652,34 @@ describe('PR 3 — Adversarial review regression fixes', () => {
 
     fmLaunch.mockRestore();
     focusSpy.mockRestore();
+  });
+
+  it('wires Seam B: restoredWindowOpened() removes the matching shell and windowSession.teardownShells() emits boot:shells-done', () => {
+    document.body.innerHTML = '<div id="os-dock-container"><div id="os-dock"></div></div>';
+    sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(makeSession()));
+    expect(drawWindowShells()).toBe(3);
+    DockManager.render();
+    expect(document.querySelector('#os-dock .dock-item[data-window-id="vm"]')).not.toBeNull();
+
+    // Seam B1: restoredWindowOpened('fm') removes only fm's Frame-0 shell
+    restoredWindowOpened('fm');
+    expect(document.querySelector('[data-kb-shell="1"][data-window-id="fm"]')).toBeNull();
+    expect(document.querySelectorAll('[data-kb-shell="1"]')).toHaveLength(2);
+
+    // Seam B2: windowSession.removeShell('management') removes management's shell
+    windowSession.removeShell('management');
+    expect(document.querySelector('[data-kb-shell="1"][data-window-id="management"]')).toBeNull();
+    expect(document.querySelectorAll('[data-kb-shell="1"]')).toHaveLength(1);
+
+    // Seam B3: windowSession.teardownShells() finishes hydrating, clears remaining shells, and emits boot:shells-done
+    const doneSpy = vi.fn();
+    const off = KibotoEventBus.on('boot:shells-done', doneSpy);
+    windowSession.teardownShells();
+    off();
+    expect(doneSpy).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('[data-kb-shell="1"]')).toHaveLength(0);
+    expect(root.classList.contains('kb-win-hydrating')).toBe(false);
+    expect(readBootDockHints()).toBeNull();
+    expect(document.querySelector('#os-dock .dock-item[data-window-id="vm"]')).toBeNull();
   });
 });

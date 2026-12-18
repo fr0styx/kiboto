@@ -7,15 +7,24 @@ import { followAccountDesktop } from '../account-desktop-prefs.js';
 import { setLanguage, t, textsComplete } from '../i18n.js';
 import { formatRole } from './role-names.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { setAuthProfileReady } from '../route-access.js';
 import { avatarColor, avatarLetter, paintAvatar } from './avatar.js';
 
 let _currentUser = null;
 
 export function setCurrentUser(user) {
   _currentUser = user;
+  if (user?.id != null) {
+    try {
+      localStorage.setItem('kiboto_desktop_owner', String(user.id));
+    } catch {
+      /* storage unavailable */
+    }
+  }
   // their dock, widgets and the rest, before anything reads them for this person
   if (followAccountDesktop(user).includes('kiboto_language')) followLanguage();
   updateUserInterfaceElements();
+  setAuthProfileReady(user ? Promise.resolve(user) : null);
   if (user) {
     KibotoEventBus.emit('session:user', user); // their own clock follows their account
     import('../time-zone-prefs.js').then((m) => m.detectServerZone(user)).catch(() => {});
@@ -23,6 +32,7 @@ export function setCurrentUser(user) {
 }
 
 setSessionUserProvider(() => _currentUser?.username || null);
+setAuthProfileReady(null, () => fetchCurrentProfile());
 
 /** The language the person chose, from their account (another browser or address). */
 function followLanguage() {
@@ -66,25 +76,27 @@ export function getCurrentUser() {
 }
 
 export async function fetchCurrentProfile() {
+  /** @type {((v: any) => void) | undefined} */
+  let done;
+  setAuthProfileReady(new Promise((r) => (done = r)));
+  let out = null;
   try {
     const res = await apiFetch('/api/auth/me', { credentials: 'include' });
     if (res.ok) {
-      const data = await res.json();
-      if (data.session_locked) {
-        // locked on the server: the answer holds only what the lock card shows (the rest of the
-        // account is read again at unlock), and this tab opens on the lock screen
-        showLockedUser(data);
+      out = await res.json();
+      if (out.session_locked) {
+        showLockedUser(out);
         KibotoEventBus.emit('auth:session-locked', { url: '/api/auth/me' });
-        return data;
+      } else {
+        setCurrentUser(out);
+        if (!out.choose_own_password) promptRequiredMfa(out);
       }
-      setCurrentUser(data);
-      if (!data.choose_own_password) promptRequiredMfa(data); // the own password comes first, as at sign-in
-      return data;
     }
   } catch (err) {
     console.warn('[USERS] Could not fetch current user profile:', err);
   }
-  return null;
+  done?.(out);
+  return out;
 }
 
 export function updateUserInterfaceElements() {

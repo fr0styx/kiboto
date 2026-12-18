@@ -1,135 +1,209 @@
-// Window snapping: zones, geometry and applying a snap.
+// Window snapping: zones, geometry, unified maximize and applying a snap.
 // Part of dock.js, split out by ARC-5.
 
 import { announceA11y } from '../../a11y.js';
 import { t } from '../../i18n.js';
 import { _dockAutohide, _dockPosition, _dockSize } from './dock-settings.js';
-import { DESKTOP_WINDOW_SELECTOR } from './window-drag.js';
-import { saveOpenWindowsState, saveWindowBounds } from './window-state.js';
+import { DESKTOP_WINDOW_SELECTOR, INNER_WIN_SELECTOR, OVERLAY_SELECTOR } from './window-drag.js';
+import { loadSavedWindowBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
 
 export const NAVBAR_OFFSET = 48;
 export const DOCK_MARGIN = 76;
 
-export function getSnapGeometry(snapZone) {
+const LEGACY_IDS = {
+  'file-manager-window': 'fm',
+  'smart-modal-window': 'smart',
+  'notif-center-panel': 'notif-center',
+  'jobs-app-window': 'jobs',
+};
+
+const numOr = (v) => (Number.isFinite(v) ? Math.round(v) : undefined);
+const pxOf = (v) => (typeof v === 'string' && v.endsWith('px') ? numOr(parseFloat(v)) : undefined);
+const posOf = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : undefined);
+
+/** Resolves the canonical DockManager id for a window element so drag, snap and maximize share one key. */
+export function resolveCanonicalWindowId(el, explicitId = '') {
+  if (explicitId) return explicitId;
+  if (!el) return '';
+  if (el.dataset?.windowId) return el.dataset.windowId;
+  const wins = typeof window !== 'undefined' ? window.DockManager?.windows : null;
+  if (wins) {
+    for (const [id, entry] of Object.entries(wins)) {
+      const wEl = entry?.el;
+      if (wEl && (wEl === el || wEl.contains?.(el) || el.contains?.(wEl))) return id;
+    }
+  }
+  if (el.id && LEGACY_IDS[el.id]) return LEGACY_IDS[el.id];
+  if (el.classList?.contains('file-manager-window')) return 'fm';
+  if (el.classList?.contains('mgmt-app-window')) return 'management';
+  if (el.classList?.contains('chassis-front-panel')) return 'console';
+  return el.id ? el.id.replace(/(?:-manager|-modal)?-window$/, '') : '';
+}
+
+/** Live workspace insets respecting dock position (bottom/left/top), size and autohide. */
+export function getWorkspaceInsets() {
   const winW = typeof window !== 'undefined' ? window.innerWidth : 1440;
   const winH = typeof window !== 'undefined' ? window.innerHeight : 900;
+  let left = 8;
+  let top = NAVBAR_OFFSET;
+  let bottom = 16;
 
-  let leftInset = 8;
-  let topInset = NAVBAR_OFFSET;
-  let availW = winW - 16;
-  let availH = winH - NAVBAR_OFFSET - DOCK_MARGIN;
-
-  if (_dockPosition === 'left' && !_dockAutohide) {
-    const dockW = _dockSize === 'large' ? 84 : _dockSize === 'small' ? 60 : 70;
-    leftInset = dockW + 12;
-    availW = winW - leftInset - 8;
-    availH = winH - NAVBAR_OFFSET - 16;
-  } else if (_dockPosition === 'top' && !_dockAutohide) {
-    const dockH = _dockSize === 'large' ? 76 : _dockSize === 'small' ? 56 : 64;
-    topInset = NAVBAR_OFFSET + dockH + 8;
-    availH = winH - topInset - 16;
-  } else if (_dockAutohide) {
-    availH = winH - NAVBAR_OFFSET - 16;
+  if (!_dockAutohide) {
+    if (_dockPosition === 'left') {
+      left = (_dockSize === 'large' ? 84 : _dockSize === 'small' ? 60 : 70) + 12;
+    } else if (_dockPosition === 'top') {
+      top = NAVBAR_OFFSET + (_dockSize === 'large' ? 76 : _dockSize === 'small' ? 56 : 64) + 8;
+    } else {
+      bottom = _dockSize === 'large' ? 88 : _dockSize === 'small' ? 68 : DOCK_MARGIN;
+    }
   }
+  return {
+    winW,
+    winH,
+    left,
+    top,
+    right: 8,
+    bottom,
+    availW: Math.max(240, winW - left - 8),
+    availH: Math.max(200, winH - top - bottom),
+  };
+}
 
-  availH = Math.max(200, availH);
-  const halfW = Math.round(availW / 2);
-  const halfH = Math.round((availH - 8) / 2);
-
-  switch (snapZone) {
-    case 'top-left':
-      return {
-        left: leftInset,
-        top: topInset,
-        width: halfW,
-        height: halfH,
-        label: t('snap.top_left', 'Top left (1/4)'),
-      };
-    case 'top-right':
-      return {
-        left: leftInset + halfW + 8,
-        top: topInset,
-        width: halfW,
-        height: halfH,
-        label: t('snap.top_right', 'Top right (1/4)'),
-      };
-    case 'bottom-left':
-      return {
-        left: leftInset,
-        top: topInset + halfH + 8,
-        width: halfW,
-        height: halfH,
-        label: t('snap.bottom_left', 'Bottom left (1/4)'),
-      };
-    case 'bottom-right':
-      return {
-        left: leftInset + halfW + 8,
-        top: topInset + halfH + 8,
-        width: halfW,
-        height: halfH,
-        label: t('snap.bottom_right', 'Bottom right (1/4)'),
-      };
-    case 'left':
-      return {
-        left: leftInset,
-        top: topInset,
-        width: halfW,
-        height: availH,
-        label: t('snap.left_half', 'Left half (1/2)'),
-      };
-    case 'right':
-      return {
-        left: leftInset + halfW + 8,
-        top: topInset,
-        width: halfW,
-        height: availH,
-        label: t('snap.right_half', 'Right half (1/2)'),
-      };
-    case 'maximize':
-      return {
-        left: leftInset,
-        top: topInset,
-        width: availW,
-        height: availH,
-        label: t('snap.full', 'Maximize (full)'),
-      };
-    default:
-      return null;
-  }
+export function getSnapGeometry(snapZone) {
+  const { left: l, top: tp, availW: w, availH: h } = getWorkspaceInsets();
+  const hw = Math.round((w - 8) / 2);
+  const rw = w - hw - 8;
+  const hh = Math.round((h - 8) / 2);
+  const bh = h - hh - 8;
+  const z = (left, top, width, height, k, fb) => ({ left, top, width, height, label: t(k, fb) });
+  const r = l + hw + 8;
+  const b = tp + hh + 8;
+  return (
+    {
+      'top-left': z(l, tp, hw, hh, 'snap.top_left', 'Top left (1/4)'),
+      'top-right': z(r, tp, rw, hh, 'snap.top_right', 'Top right (1/4)'),
+      'bottom-left': z(l, b, hw, bh, 'snap.bottom_left', 'Bottom left (1/4)'),
+      'bottom-right': z(r, b, rw, bh, 'snap.bottom_right', 'Bottom right (1/4)'),
+      left: z(l, tp, hw, h, 'snap.left_half', 'Left half (1/2)'),
+      right: z(r, tp, rw, h, 'snap.right_half', 'Right half (1/2)'),
+      maximize: z(l, tp, w, h, 'snap.full', 'Maximize (full)'),
+    }[snapZone] || null
+  );
 }
 
 export function evaluateSnapZone(clientX, clientY) {
   if (typeof window === 'undefined') return null;
-  const cornerThreshold = 48;
-  const edgeThreshold = 25;
-  const bottomEdge = window.innerHeight - DOCK_MARGIN;
-
-  // Check 4 corners first
-  if (clientX <= cornerThreshold && clientY <= NAVBAR_OFFSET + cornerThreshold) {
-    return 'top-left';
-  }
-  if (clientX >= window.innerWidth - cornerThreshold && clientY <= NAVBAR_OFFSET + cornerThreshold) {
-    return 'top-right';
-  }
-  if (clientX <= cornerThreshold && clientY >= bottomEdge - cornerThreshold) {
-    return 'bottom-left';
-  }
-  if (clientX >= window.innerWidth - cornerThreshold && clientY >= bottomEdge - cornerThreshold) {
-    return 'bottom-right';
-  }
-
-  // Check edges
-  if (clientY <= NAVBAR_OFFSET + 12 || clientY <= edgeThreshold) {
-    return 'maximize';
-  }
-  if (clientX <= edgeThreshold) {
-    return 'left';
-  }
-  if (clientX >= window.innerWidth - edgeThreshold) {
-    return 'right';
-  }
-
+  const c = 48;
+  const e = 25;
+  const { left: l, top: tp, bottom: b } = getWorkspaceInsets();
+  const bot = window.innerHeight - b;
+  if (clientX <= l + c && clientY <= tp + c) return 'top-left';
+  if (clientX >= window.innerWidth - c && clientY <= tp + c) return 'top-right';
+  if (clientX <= l + c && clientY >= bot - c) return 'bottom-left';
+  if (clientX >= window.innerWidth - c && clientY >= bot - c) return 'bottom-right';
+  if (clientY <= tp + 12 || clientY <= e) return 'maximize';
+  if (clientX <= l + e) return 'left';
+  if (clientX >= window.innerWidth - e) return 'right';
   return null;
+}
+
+function normRect(p) {
+  if (!p || typeof p !== 'object') return null;
+  const out = {
+    left: numOr(Number(p.left)),
+    top: numOr(Number(p.top)),
+    width: posOf(Number(p.width)),
+    height: posOf(Number(p.height)),
+  };
+  return out.left === undefined && out.top === undefined && !out.width && !out.height ? null : out;
+}
+
+function readDatasetRect(el) {
+  try {
+    return el?.dataset?.preferredRect ? normRect(JSON.parse(el.dataset.preferredRect)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the pre-snap floating rect from dataset, legacy RAM cache, or persisted bounds. */
+export function readPreferredRect(dragEl, winId = '') {
+  if (!dragEl) return null;
+  const fromDs = readDatasetRect(dragEl);
+  if (fromDs) return fromDs;
+  const id = resolveCanonicalWindowId(dragEl, winId);
+  const savedPref = normRect(id ? loadSavedWindowBounds()[id]?.preferredRect : null);
+  const preW = posOf(parseFloat(dragEl._preSnapWidth));
+  const preH = posOf(parseFloat(dragEl._preSnapHeight));
+  if (preW || preH) {
+    return { left: savedPref?.left, top: savedPref?.top, width: preW, height: preH };
+  }
+  return savedPref;
+}
+
+/** Snapshots floating geometry before entering snap/maximize without overwriting an existing snapshot. */
+function animateSnapStyle(dragEl, extra) {
+  dragEl.classList.remove('is-maximized', 'maximized');
+  Object.assign(dragEl.style, {
+    transition: 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
+    position: 'fixed',
+    transform: 'none',
+    ...extra,
+  });
+  setTimeout(() => {
+    dragEl.style.transition = 'none';
+  }, 250);
+}
+
+export function capturePreferredRect(dragEl, winId = '') {
+  if (!dragEl) return null;
+  const existing = readDatasetRect(dragEl);
+  if (existing) return existing;
+
+  const id = resolveCanonicalWindowId(dragEl, winId);
+  const saved = id ? loadSavedWindowBounds()[id] : null;
+  const sp = normRect(saved?.preferredRect);
+  const { winW, winH, left: il, top: it } = getWorkspaceInsets();
+  const center = (max, min, size) => Math.max(min, Math.round((max - size) / 2));
+
+  let pref;
+  if (dragEl.dataset?.snapped && sp?.width && sp?.height) {
+    pref = {
+      left: sp.left ?? center(winW, il, sp.width),
+      top: sp.top ?? center(winH, it, sp.height),
+      width: sp.width,
+      height: sp.height,
+    };
+  } else {
+    const fb = sp || saved;
+    const r = dragEl.getBoundingClientRect?.();
+    const width =
+      posOf(parseFloat(dragEl._preSnapWidth)) ||
+      pxOf(dragEl.style?.width) ||
+      posOf(r?.width) ||
+      dragEl.offsetWidth ||
+      posOf(fb?.width) ||
+      640;
+    const height =
+      posOf(parseFloat(dragEl._preSnapHeight)) ||
+      pxOf(dragEl.style?.height) ||
+      posOf(r?.height) ||
+      dragEl.offsetHeight ||
+      posOf(fb?.height) ||
+      400;
+    pref = {
+      left:
+        pxOf(dragEl.style?.left) ?? (r?.width > 0 ? Math.round(r.left) : (numOr(fb?.left) ?? center(winW, il, width))),
+      top:
+        pxOf(dragEl.style?.top) ?? (r?.height > 0 ? Math.round(r.top) : (numOr(fb?.top) ?? center(winH, it, height))),
+      width,
+      height,
+    };
+  }
+  dragEl.dataset.preferredRect = JSON.stringify(pref);
+  dragEl._preSnapWidth = `${pref.width}px`;
+  dragEl._preSnapHeight = `${pref.height}px`;
+  return pref;
 }
 
 export function applyWindowSnap(dragEl, snapZone, winId) {
@@ -137,50 +211,24 @@ export function applyWindowSnap(dragEl, snapZone, winId) {
   const geom = getSnapGeometry(snapZone);
   if (!geom) return;
 
-  if (!dragEl._preSnapWidth) {
-    const curW = dragEl.offsetWidth || 640;
-    const curH = dragEl.offsetHeight || 400;
-    dragEl._preSnapWidth = `${curW}px`;
-    dragEl._preSnapHeight = `${curH}px`;
-  }
+  const id = resolveCanonicalWindowId(dragEl, winId);
+  const pref = capturePreferredRect(dragEl, id);
 
-  dragEl.style.transition = 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
   dragEl.dataset.snapped = snapZone;
-  dragEl.style.position = 'fixed';
-  dragEl.style.transform = 'none';
+  animateSnapStyle(dragEl, {
+    left: `${geom.left}px`,
+    top: `${geom.top}px`,
+    width: `${geom.width}px`,
+    height: `${geom.height}px`,
+  });
 
-  if (snapZone === 'maximize') {
-    dragEl.style.left = '8px';
-    dragEl.style.top = '48px';
-    dragEl.style.width = 'calc(100vw - 16px)';
-    dragEl.style.height = 'calc(100vh - 48px - 76px)';
-  } else if (snapZone === 'left') {
-    dragEl.style.left = '8px';
-    dragEl.style.top = '48px';
-    dragEl.style.width = 'calc(50vw - 12px)';
-    dragEl.style.height = 'calc(100vh - 48px - 76px)';
-  } else if (snapZone === 'right') {
-    dragEl.style.left = 'calc(50vw + 4px)';
-    dragEl.style.top = '48px';
-    dragEl.style.width = 'calc(50vw - 12px)';
-    dragEl.style.height = 'calc(100vh - 48px - 76px)';
-  } else {
-    dragEl.style.left = `${geom.left}px`;
-    dragEl.style.top = `${geom.top}px`;
-    dragEl.style.width = `${geom.width}px`;
-    dragEl.style.height = `${geom.height}px`;
-  }
-
-  setTimeout(() => {
-    dragEl.style.transition = 'none';
-  }, 250);
-
-  if (winId) {
-    saveWindowBounds(winId, {
+  if (id) {
+    saveWindowBounds(id, {
       left: geom.left,
       top: geom.top,
       width: geom.width,
       height: geom.height,
+      preferredRect: pref,
       snapped: snapZone,
     });
     saveOpenWindowsState();
@@ -198,18 +246,13 @@ export function getActiveWindowElement() {
     const w = window.DockManager.windows[window.DockManager.activeId];
     if (w && w.el) {
       return (
-        w.el.querySelector?.(
-          '#console-window, #management-window, .chassis-front-panel, .mgmt-app-window, .container-inspector-window, #container-inspector-window, #app-deploy-modal-window, .os-window, #file-manager-window, #notif-center-panel'
-        ) || w.el
+        w.el.querySelector?.(`${INNER_WIN_SELECTOR}, .os-window, #file-manager-window, #notif-center-panel`) || w.el
       );
     }
   }
   const allWins = Array.from(document.querySelectorAll(DESKTOP_WINDOW_SELECTOR))
     .filter((el) => {
-      const parent =
-        el.closest?.(
-          '#console-modal-overlay, #management-modal-overlay, #container-inspector-overlay, #smart-modal-overlay, #stack-inspector-overlay, #stack-picker-overlay, #app-deploy-modal-overlay'
-        ) || el;
+      const parent = el.closest?.(OVERLAY_SELECTOR) || el;
       return parent.style.display !== 'none' && !parent.classList.contains('hidden');
     })
     .sort((a, b) => parseInt(b.style.zIndex || '0', 10) - parseInt(a.style.zIndex || '0', 10));
@@ -218,28 +261,28 @@ export function getActiveWindowElement() {
 
 export function restoreWindowSnap(dragEl, winId) {
   if (!dragEl) return;
+  const id = resolveCanonicalWindowId(dragEl, winId);
+  const pref = readPreferredRect(dragEl, id);
+
   dragEl.dataset.snapped = '';
-  dragEl.style.transition = 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
-  const width = parseFloat(dragEl._preSnapWidth) || 0;
-  const height = parseFloat(dragEl._preSnapHeight) || 0;
-  if (dragEl._preSnapWidth) dragEl.style.width = dragEl._preSnapWidth;
-  if (dragEl._preSnapHeight) dragEl.style.height = dragEl._preSnapHeight;
-  // the next snap remembers the size the window has then
+  const { winW, winH, left: il, top: it } = getWorkspaceInsets();
+  const width = pref?.width || 0;
+  const height = pref?.height || 0;
+  const left = pref?.left ?? pxOf(dragEl.style.left) ?? Math.max(il, Math.round((winW - (width || 640)) / 2));
+  const top = pref?.top ?? pxOf(dragEl.style.top) ?? Math.max(it, Math.round((winH - (height || 400)) / 2));
+  const stylePatch = {};
+  if (pref?.left !== undefined) stylePatch.left = `${left}px`;
+  if (pref?.top !== undefined) stylePatch.top = `${top}px`;
+  if (width) stylePatch.width = `${width}px`;
+  if (height) stylePatch.height = `${height}px`;
+  animateSnapStyle(dragEl, stylePatch);
+
+  delete dragEl.dataset.preferredRect;
   dragEl._preSnapWidth = null;
   dragEl._preSnapHeight = null;
-  setTimeout(() => {
-    dragEl.style.transition = 'none';
-  }, 250);
 
-  const id = winId || dragEl.dataset.windowId || dragEl.id;
   if (id) {
-    // the restored size, not the snapped one: otherwise the window comes back snapped-size
-    // from the dock or after a reload
-    const bounds = {
-      snapped: '',
-      left: Math.round(parseFloat(dragEl.style.left) || 0),
-      top: Math.round(parseFloat(dragEl.style.top) || 0),
-    };
+    const bounds = { snapped: '', preferredRect: null, left, top };
     if (width) bounds.width = width;
     if (height) bounds.height = height;
     saveWindowBounds(id, bounds);
@@ -248,4 +291,28 @@ export function restoreWindowSnap(dragEl, winId) {
   if (typeof announceA11y === 'function') {
     announceA11y('Window restored to normal size');
   }
+}
+
+/** Unified maximize toggle (exempting #console-window's fixed 712x270 scaled bezel). */
+export function toggleWindowMaximize(winEl, winId) {
+  if (!winEl) return false;
+  if (winEl.id === 'console-window') {
+    if (typeof window !== 'undefined' && typeof window.toggleConsoleMaximize === 'function') {
+      window.toggleConsoleMaximize();
+    } else {
+      document.getElementById('console-max')?.click();
+    }
+    return winEl.dataset.maximized === 'true';
+  }
+  const id = resolveCanonicalWindowId(winEl, winId);
+  const isMax =
+    winEl.dataset.snapped === 'maximize' ||
+    winEl.classList.contains('is-maximized') ||
+    winEl.classList.contains('maximized');
+  if (isMax) {
+    restoreWindowSnap(winEl, id);
+    return false;
+  }
+  applyWindowSnap(winEl, 'maximize', id);
+  return true;
 }

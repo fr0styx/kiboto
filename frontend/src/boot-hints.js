@@ -9,6 +9,7 @@
 // not import this first-load module.
 import { KibotoEventBus } from './event-bus.js';
 import { isCompact, isPhone } from './device.js';
+import { readDockPrefsFromStorage, resolveEffectiveRect } from './window-geometry.js';
 
 const STORE = 'kiboto_boot_hints'; // gitleaks:allow (a storage key name)
 const OWNER = 'kiboto_desktop_owner'; // gitleaks:allow (a storage key name)
@@ -268,59 +269,6 @@ function _readValidatedSession(doc) {
   return ses;
 }
 
-function _workArea(ls) {
-  const winW = (typeof window !== 'undefined' && window.innerWidth) || 1440;
-  const winH = (typeof window !== 'undefined' && window.innerHeight) || 900;
-  const pos = _get(ls, 'kiboto_dock_position') || 'bottom';
-  const sz = _get(ls, 'kiboto_dock_size');
-  _get(ls, 'kiboto_dock_scale');
-  const auto = _get(ls, 'kiboto_dock_autohide') === 'true';
-  const i = sz === 'large' ? 2 : sz === 'small' ? 0 : 1;
-  let l = 8;
-  let t = 48;
-  let w = winW - 16;
-  let h = winH - 48 - (auto ? 16 : [68, 76, 88][i]);
-  if (!auto && pos === 'left') {
-    l = [72, 82, 96][i];
-    w = winW - l - 8;
-    h = winH - 64;
-  } else if (!auto && pos === 'top') {
-    t = [112, 120, 132][i];
-    h = winH - t - 16;
-  }
-  return { l, t, w: Math.max(320, w), h: Math.max(200, h) };
-}
-
-function _projectRect(rec, wa) {
-  const z = rec.maximized ? 'maximize' : typeof rec.snapped === 'string' ? rec.snapped : '';
-  if (/^(?:maximize|left|right|(?:top|bottom)-(?:left|right))$/.test(z)) {
-    const hw = (wa.w - 8) >> 1;
-    const hh = (wa.h - 8) >> 1;
-    const r = z.endsWith('right');
-    const b = z.startsWith('bottom');
-    return [
-      r ? wa.l + hw + 8 : wa.l,
-      b ? wa.t + hh + 8 : wa.t,
-      z === 'maximize' ? wa.w : r ? wa.w - hw - 8 : hw,
-      z.includes('-') ? (b ? wa.h - hh - 8 : hh) : wa.h,
-    ];
-  }
-  const pr = rec.preferredRect;
-  const rw = Number(pr?.width);
-  const rh = Number(pr?.height);
-  if (!Number.isFinite(rw) || !Number.isFinite(rh) || rw <= 0 || rh <= 0) return null;
-  const w = Math.min(Math.max(200, Math.round(rw)), wa.w);
-  const h = Math.min(Math.max(120, Math.round(rh)), wa.h);
-  const rl = Number(pr.left);
-  const rt = Number(pr.top);
-  return [
-    Math.round(Math.min(wa.l + wa.w - 96, Math.max(wa.l - w + 96, Number.isFinite(rl) ? rl : wa.l + 24))),
-    Math.round(Math.min(wa.t + wa.h - 48, Math.max(wa.t, Number.isFinite(rt) ? rt : wa.t + 24))),
-    w,
-    h,
-  ];
-}
-
 function _safeIcon(ic) {
   if (typeof ic !== 'string' || !ic) return '';
   if (/^(?:#i-|\/zi-sprite\.svg#)[\w-]+$/.test(ic)) return ic;
@@ -335,7 +283,11 @@ export function drawWindowShells(doc = document) {
   const wins = ses?.windows && typeof ses.windows === 'object' ? ses.windows : null;
   const zOrder = Array.isArray(ses?.zOrder) ? ses.zOrder : [];
   if (!wins || !zOrder.length || !doc.body) return 0;
-  const wa = _workArea(store());
+  const dockPrefs = readDockPrefsFromStorage(store());
+  const vp = {
+    w: (typeof window !== 'undefined' && window.innerWidth) || 1440,
+    h: (typeof window !== 'undefined' && window.innerHeight) || 900,
+  };
   const mk = (/** @type {string} */ tag, /** @type {string} */ cls) => {
     const n = doc.createElement(tag);
     n.className = cls;
@@ -346,8 +298,9 @@ export function drawWindowShells(doc = document) {
     if (typeof id !== 'string' || id === 'notif' || !ID.test(id)) return;
     const rec = wins[id];
     if (!rec || typeof rec !== 'object' || rec.minimized) return;
-    const r = _projectRect(rec, wa);
-    if (!r) return;
+    const snapped = Boolean(rec.maximized || (typeof rec.snapped === 'string' && rec.snapped));
+    if (!snapped && !(Number(rec.preferredRect?.width) > 0 && Number(rec.preferredRect?.height) > 0)) return;
+    const r = resolveEffectiveRect(rec, vp, dockPrefs);
     const chrome = rec.chrome === 'mgmt' || rec.chrome === 'transparent' ? rec.chrome : 'std';
     const el = mk('div', `os-window kb-window-shell kb-shell-${chrome}${id === ses.focusedId ? ' active-window' : ''}`);
     el.dataset.kbShell = '1';
@@ -355,10 +308,10 @@ export function drawWindowShells(doc = document) {
     el.setAttribute('aria-hidden', 'true');
     el.inert = true;
     el.setAttribute('inert', '');
-    el.style.left = `${r[0]}px`;
-    el.style.top = `${r[1]}px`;
-    el.style.width = `${r[2]}px`;
-    el.style.height = `${r[3]}px`;
+    el.style.left = `${r.left}px`;
+    el.style.top = `${r.top}px`;
+    el.style.width = `${r.width}px`;
+    el.style.height = `${r.height}px`;
     el.style.zIndex = String(1000 + idx);
     const hdr = mk('div', 'os-window-header');
     const tw = mk('div', 'os-window-title');
