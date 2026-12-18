@@ -119,8 +119,8 @@ export const auth = {
     forgetNumbers();
   },
   clearToken: () => {
-    // Only the cache is dropped here, not the sign-in epoch: a change in flight when the session
-    // ran out must still wait for the next sign-in and be sent again.
+    // Only the cache is dropped here, not the sign-in epoch or kiboto_tab_session_v3:
+    // transient 401s must preserve open window state and unsaved drafts until explicit logout or user switch.
     _memoryToken = null;
     _bumpCacheEpoch(true);
     _ls((ls) => {

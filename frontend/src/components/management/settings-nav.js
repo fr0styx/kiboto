@@ -9,6 +9,7 @@
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { EMPTY_GROUP, NOT_HERE, mark, tidyHeadings } from '../../hide-marks.js';
+import { clearWindowRouteHash, mirrorRouteHash } from '../../route-hash.js';
 
 const ITEM = '.mgmt-sidebar-item';
 const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
@@ -103,29 +104,16 @@ export function settingsTarget(id, root = document) {
 /** The address of a page as the address bar shows it. */
 export const addressOf = (page) => `#/settings/${page || 'overview'}`;
 
-/** Writes the open page's address. Moving between Settings pages goes on the history, so Back comes
- *  back; the first page after opening replaces the address that opened it (an older link such as
- *  #/storage). On a phone the phone's own Back handles the steps (phone-shell.js), so it is replaced;
- *  so it is at 601-768 px, where the phone's Back is on without the phone shell and the page sits on
- *  its Back entry (A11-UX-22: entries pushed there reopened Settings after it closed). */
+/** Mirrors the open Settings page into Tier-1 session storage and replaces the URL without pushing history. */
 export function writeAddress(page, win = window) {
-  const hash = addressOf(page);
-  const loc = win.location;
-  if (!loc || loc.hash === hash) return false;
-  const phone = win.document?.body?.classList.contains('phone-shell') || Boolean(win.history.state?.zettPhonePage);
-  if (!phone && loc.hash.startsWith('#/settings')) win.history.pushState(null, '', hash);
-  else win.history.replaceState(win.history.state, '', hash);
-  return true;
+  return mirrorRouteHash('management', addressOf(page), win);
 }
 
-/** Settings closed: its address leaves the address bar, so a reload does not open it again. */
+/** Settings closed or minimized: clears its mirrored hash so a reload does not reopen or unminimize it. */
 export function clearAddress(win = window) {
   fromHome = false; // the next opening starts afresh: Back closes until the Overview was shown
   lastWasHub = false;
-  const loc = win.location;
-  if (!loc?.hash.startsWith('#/settings')) return false;
-  win.history.replaceState(win.history.state, '', loc.pathname + loc.search);
-  return true;
+  return clearWindowRouteHash('management', undefined, win);
 }
 
 /** Goes to the Overview (a phone's "‹ Settings"), and puts the focus in its Find a setting field when

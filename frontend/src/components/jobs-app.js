@@ -884,7 +884,7 @@ function ensureWindow() {
   };
   // arrow keys, Home and End between the phone's tabs (each a click, so the view follows)
   wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.jobsapp-tabs')));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   _offTransfers = KibotoEventBus.on('transfers:changed', () => renderJobsApp());
   return win;
@@ -898,7 +898,7 @@ export function openJobsApp(opts = {}) {
   const win = ensureWindow();
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => hide(win, 'close');
     d.restore?.(DOCK_ID);
   }

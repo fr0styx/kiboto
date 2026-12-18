@@ -13,7 +13,12 @@ import {
 import { api } from '../api.js';
 import { DockManager } from '../components/dock/dock-manager.js';
 import { showDockItemContextMenu } from '../components/dock/apps.js';
-import { saveOpenWindowsState, restoreOpenWindowsState, OPEN_WINDOWS_KEY } from '../components/dock/window-state.js';
+import {
+  saveOpenWindowsState,
+  restoreOpenWindowsState,
+  setWindowRestorationComplete,
+  OPEN_WINDOWS_KEY,
+} from '../components/dock/window-state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { RecentWindows, concerns, freeSlot, slotOf, isFmDockId } from '../components/fm-windows.js';
 import { slotIds } from '../components/fm-window-template.js';
@@ -56,6 +61,8 @@ beforeEach(() => {
   DockManager.windows = {};
   DockManager.activeId = null;
   localStorage.clear();
+  sessionStorage.clear();
+  setWindowRestorationComplete(true);
   window._fmInitialized = false;
   delete document._fmDocKbBound;
   initFileManager();
@@ -262,17 +269,24 @@ describe('after a reload', () => {
     const stored = localStorage.getItem(OPEN_WINDOWS_KEY);
     closeAllFileManagerWindows();
     expect(one.isAlive()).toBe(false);
+    sessionStorage.clear();
     localStorage.setItem(OPEN_WINDOWS_KEY, stored);
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     await flush();
-    const first = document.getElementById('file-manager-window');
     const second = document.getElementById('file-manager-window-2');
-    expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(second.dataset.fmPath).toBe('/mnt/user/b/sub');
-    expect(first.dataset.fmPath).toBe('/mnt/user/a');
-    expect(DockManager.windows.fm.minimized).toBe(true);
     expect(DockManager.windows['fm-2'].minimized).toBe(false);
+    // Minimized window restores as a lazy stub until the user clicks to restore it
+    expect(DockManager.windows.fm.minimized).toBe(true);
+    expect(DockManager.windows.fm.lazyStub).toBe(true);
+    expect(document.getElementById('file-manager-window')).toBeNull();
+
+    await DockManager.restore('fm');
+    await flush();
+    const first = document.getElementById('file-manager-window');
+    expect(first).not.toBeNull();
+    expect(first.dataset.fmPath).toBe('/mnt/user/a');
   });
 
   it('each window keeps its own size and place, under its own dock id', async () => {
@@ -351,5 +365,39 @@ describe('Start\'s "Search files for …"', () => {
     await searchFiles('');
     expect(getActiveFmInstance()).toBeTruthy();
     expect(vi.mocked(api.get).mock.calls.some(([u]) => String(u).includes('match=content'))).toBe(false);
+  });
+});
+
+describe('lazy minimized fm stub hydration', () => {
+  it('hydrating a minimized fm stub over an idle pre-built window opens it and upgrades DockManager.windows.fm.el', async () => {
+    initFileManager();
+    DockManager.registerStub('fm', {
+      title: 'Documents',
+      customTitle: true,
+      icon: '#i-storage',
+      state: { path: '/mnt/user/docs' },
+    });
+    expect(DockManager.windows['fm'].lazyStub).toBe(true);
+    expect(DockManager.windows['fm'].el).toBeNull();
+
+    // Hydrating the stub calls openNewFileManagerWindow('/mnt/user/docs', { dockId: 'fm', restoring: true })
+    await DockManager.hydrateStub('fm');
+    await flush();
+
+    expect(DockManager.windows['fm'].lazyStub).toBe(false);
+    expect(DockManager.windows['fm'].el).toBe(document.getElementById('file-manager-window'));
+    expect(getActiveFmInstance().isOpen()).toBe(true);
+    expect(getActiveFmInstance().currentPath).toBe('/mnt/user/docs');
+  });
+
+  it('openFileManager ignores an unhydrated fm stub (el: null) and opens the primary window cleanly', async () => {
+    initFileManager();
+    DockManager.registerStub('fm', { title: 'Files', icon: '#i-storage' });
+    const inst = openFileManager('/mnt/user/media');
+    await flush();
+
+    expect(inst.isOpen()).toBe(true);
+    expect(DockManager.windows['fm'].el).toBe(inst.windowEl);
+    expect(DockManager.windows['fm'].lazyStub).toBe(false);
   });
 });

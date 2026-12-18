@@ -36,6 +36,7 @@ import {
   validateJsonClient,
 } from './editor-formats.js';
 import '../../styles/editor-lazy.css';
+import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('editor');
 
@@ -258,6 +259,8 @@ let _pathPrompt = null;
 let _pendingClose = null;
 /** @type {null | (() => void)} */
 let _stopSideScroll = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
 /** @type {Map<string, ReturnType<typeof setTimeout>>} */
 const _validationTimers = new Map();
 
@@ -418,6 +421,8 @@ export function closeEditorApp(force = false) {
   _activeId = '';
   _stopSideScroll?.();
   _stopSideScroll = null;
+  _overflowBar?.destroy();
+  _overflowBar = null;
   hideWindow(win, 'close');
   win.remove();
 }
@@ -467,10 +472,12 @@ function ensureWindow() {
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   _inspectorOpen = defaultInspectorOpen(win);
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tabsEl = win.querySelector('#ed-tabs');
   _stopSideScroll?.();
   _stopSideScroll = tabsEl ? watchSideScroll(tabsEl) : null;
+  const actionsEl = /** @type {HTMLElement | null} */ (win.querySelector('#ed-header-actions'));
+  _overflowBar = actionsEl ? attachMobileOverflowBar(actionsEl) : null;
   wireEvents(win);
   return win;
 }
@@ -482,10 +489,9 @@ function showWindow() {
   win.style.removeProperty('display');
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
+    if (!d.windows?.[DOCK_ID]?.el) d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     d.restore?.(DOCK_ID);
   }
-  restoreWindowSnap?.(win, DOCK_ID);
   bringToFront?.(win);
   return win;
 }
@@ -825,9 +831,9 @@ function renderHeaderActions(tab) {
         : t('ed.preview_edit', 'Back to edit');
   el.innerHTML = html`
     ${renderStatePill(tab)}
-    ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', title: t('ed.open_file', 'Open file…') } }))}
-    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
-    ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
+    ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', 'data-mobile-overflow': '1', title: t('ed.open_file', 'Open file…') } }))}
+    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'data-mobile-overflow': '1', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
+    ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'data-mobile-overflow': '1', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
     ${
       md
         ? raw(
@@ -835,6 +841,7 @@ function renderHeaderActions(tab) {
               label: previewLabel,
               extra: {
                 'data-ed-act': 'cycle-preview',
+                'data-mobile-overflow': '1',
                 'data-next-mode': nextPreview,
                 'aria-pressed': tab.previewMode !== 'edit' ? 'true' : 'false',
               },
@@ -847,6 +854,7 @@ function renderHeaderActions(tab) {
         label: t('ed.inspector', 'Inspector'),
         extra: {
           'data-ed-act': 'toggle-inspector',
+          'data-mobile-overflow': '1',
           'aria-pressed': _inspectorOpen ? 'true' : 'false',
           'aria-expanded': _inspectorOpen ? 'true' : 'false',
         },
@@ -864,6 +872,7 @@ function renderHeaderActions(tab) {
       })
     )}
   `;
+  _overflowBar?.sync();
 }
 
 function renderPrompt() {
@@ -2011,8 +2020,10 @@ function wireEvents(win) {
     if (winBtn) {
       const act = winBtn.getAttribute('data-edw');
       if (act === 'min') hideWindow(win, 'min');
-      else if (act === 'max') applyWindowSnap?.(win, DOCK_ID, win.classList.contains('maximized') ? 'restore' : 'max');
-      else if (act === 'close') closeEditorApp();
+      else if (act === 'max') {
+        if (win.dataset.snapped === 'maximize') restoreWindowSnap?.(win, DOCK_ID);
+        else applyWindowSnap?.(win, 'maximize', DOCK_ID);
+      } else if (act === 'close') closeEditorApp();
       return;
     }
     const recentBtn = target.closest('[data-ed-open-recent]');

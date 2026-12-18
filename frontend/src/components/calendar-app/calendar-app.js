@@ -858,7 +858,7 @@ function ensureWindow() {
     }
     return false;
   };
-  makeDraggable(w, w.querySelector('.os-window-header'));
+  makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   // a phone has its own top bar and Back; the window's title row (forced visible by the phone styles) goes
   if (onPhone()) w.querySelector('.os-window-header')?.remove();
   w.addEventListener('mousedown', () => bringToFront(w));
@@ -875,7 +875,7 @@ export function openCalendarApp(opts = {}) {
   const w = ensureWindow();
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, w, ICON, title());
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, w, ICON, title());
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeCalendarApp; // the dock's own Close
     d.restore(DOCK_ID);
   }

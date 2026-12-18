@@ -504,7 +504,7 @@ function ensureWindow() {
     ?.addEventListener('input', (ev) => findSetting(w, /** @type {HTMLInputElement} */ (ev.target).value));
   meBox.addEventListener('submit', (ev) => ev.preventDefault());
   /** @type {any} */ (win).pageBack = () => false;
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(w));
   return win;
 }
@@ -537,7 +537,7 @@ export async function openNotifSettings(view = '') {
   const win = ensureWindow();
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
     d.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');

@@ -419,6 +419,25 @@ button.dhf-sled:hover .dhf-open, button.dhf-sled:focus-visible .dhf-open { displ
 #dh-history { position: relative; }
 #dh-history .dh-range { position: absolute; top: 10px; right: 14px; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--kb-radius); background: var(--kb-line-8); }
 #dh-history .dh-range button { min-height: 28px; border: 0; background: none; }
+:is(body.phone-shell, body.mobile-mode) #dh-history .dh-range {
+  position: static;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 4px 0;
+  gap: 4px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+:is(body.phone-shell, body.mobile-mode) #dh-history .dh-range::-webkit-scrollbar { display: none; }
+:is(body.phone-shell, body.mobile-mode) #dh-history .dh-range button {
+  min-height: 44px;
+  min-width: 44px;
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
 #dh-history .dh-range button[aria-pressed='true'] { background: var(--card-hi); color: inherit; }
 #dh-history .dh-history-body > p:first-child { margin-top: 0; }
 .dh-fold-title { font-size: var(--kb-fs-sm); font-weight: 700; }

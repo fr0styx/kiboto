@@ -65,6 +65,7 @@ import {
   restoreOpenWindowsState,
   setWindowRestorationComplete,
 } from './components/dock.js';
+import { windowSession } from './components/dock/window-state.js';
 import { initAuth } from './components/auth.js';
 import { bindSigninLook } from './look.js';
 import { applyDesktopTheme, applyLcdTheme } from './components/desktop-theme.js';
@@ -93,8 +94,7 @@ import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
-import { initJobsCentre } from './components/jobs-centre.js';
-import { initRouter, openRoute } from './router.js';
+import { arbitrateInitialRoute, initRouter } from './router.js';
 import { initPhoneShell } from './components/phone-shell.js';
 import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
@@ -549,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
     )
   );
   initCommandPalette();
-  initJobsCentre();
+  import('./components/jobs-centre.js').then((m) => m.initJobsCentre()).catch(() => {});
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
   initPhoneShell();
@@ -565,7 +565,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(
     () => {
-      forDesktopUser(() => ensureFiles(), document, desktopFlags());
+      forDesktopUser(
+        () => {
+          if (!windowSession.isSettled() || DockManager.windows?.fm) return;
+          ensureFiles();
+        },
+        document,
+        desktopFlags()
+      );
       loadWhen()
         .then((m) => {
           if (!m.phoneIdleWarmupOk(document, desktopFlags())) return;
@@ -594,7 +601,6 @@ document.addEventListener('DOMContentLoaded', () => {
     globals: ['openContainersManager', 'openContainersWindow'],
     openGlobal: 'openContainersManager',
   });
-  initRouter(textsReady);
   if (!phoneBoot) {
     import('./components/desktop-context-menu.js').then((m) => m.initDesktopContextMenu()).catch(() => {});
     import('./components/kib-buddy.js').then((m) => m.initKibBuddy()).catch(() => {}); // Kib's face in a desktop corner
@@ -606,11 +612,12 @@ document.addEventListener('DOMContentLoaded', () => {
   applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);
   bindSigninLook(document.getElementById('login-username')); // the look of the person signing in (APP-D)
 
+  let restoreReady = null;
   const hasAuth = auth.hasToken() || state.isLcdDirect;
   if (hasAuth) {
     ensureDashboardClicks();
     ensureWidgets();
-    restoreOpenWindowsState();
+    restoreReady = restoreOpenWindowsState();
     if (!phoneBoot) {
       fetchDashboardLayout();
       checkLcdStatus();
@@ -626,6 +633,7 @@ document.addEventListener('DOMContentLoaded', () => {
       overlay.style.display = 'flex';
     }
   }
+  initRouter(textsReady, restoreReady);
 
   if (!phoneBoot) {
     setInterval(() => {
@@ -694,10 +702,10 @@ document.addEventListener('DOMContentLoaded', () => {
     startTelemetry();
     checkSecurityBadge();
     DockManager.render();
-    restoreOpenWindowsState();
+    const restoreReady = restoreOpenWindowsState();
     if (window.location.hash) {
-      Promise.resolve(langReady).finally(() => {
-        if (window.location.hash) openRoute(window.location.hash);
+      Promise.all([Promise.resolve(langReady), Promise.resolve(restoreReady)]).finally(() => {
+        if (window.location.hash) arbitrateInitialRoute(window.location.hash);
       });
     }
   });

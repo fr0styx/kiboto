@@ -6,8 +6,6 @@
  * then forwards to the real function. A window that was open before a reload is
  * restored once its module has loaded.
  */
-import { OPEN_WINDOWS_KEY } from './components/dock/window-state.js';
-
 const _entries = {};
 const _extraPrefetch = {};
 const _PREFETCH_ALIASES = {
@@ -29,15 +27,6 @@ let _textsReady = Promise.resolve();
 /** main.js hands over initI18n()'s promise; a failed language load still lets windows open. */
 export function whenTextsReady(promise) {
   _textsReady = Promise.resolve(promise).catch(() => {});
-}
-
-function wasOpen(id) {
-  try {
-    const raw = JSON.parse(localStorage.getItem(OPEN_WINDOWS_KEY) || 'null');
-    return Boolean(raw && raw.windows && Object.prototype.hasOwnProperty.call(raw.windows, id));
-  } catch (e) {
-    return false;
-  }
 }
 
 /** @type {((id: string) => any) | null} */
@@ -153,10 +142,6 @@ export function lazyWindow({
       },
       { once: true }
     );
-  }
-  if (id && wasOpen(id)) {
-    const w = /** @type {any} */ (window);
-    ensure().then(() => openGlobal && w[openGlobal] && w[openGlobal]());
   }
   _entries[id || iconId] = { ensure, prefetch };
   return ensure;

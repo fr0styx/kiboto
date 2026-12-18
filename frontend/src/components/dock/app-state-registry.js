@@ -255,15 +255,15 @@ export function applyAppState(id, snap, ctx = { restoring: true }) {
  * Must ONLY be called on explicit `auth:logout` or confirmed `user.id` change — NEVER on 401!
  * @returns {number} total removed keys
  */
-export function clearUserDraftsAndRecents() {
+export function clearUserDraftsAndRecents({ ss = null, ls = null } = {}) {
   _pending.clear();
   const dm = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager : null;
   if (dm && dm._pending) dm._pending = null;
   let removed = 0;
-  if (typeof window !== 'undefined') {
-    removed += scrubStorage(window.sessionStorage);
-    removed += scrubStorage(window.localStorage);
-  }
+  const s1 = ss || (typeof window !== 'undefined' ? window.sessionStorage : null);
+  const s0 = ls || (typeof window !== 'undefined' ? window.localStorage : null);
+  removed += scrubStorage(s1);
+  removed += scrubStorage(s0);
   return removed;
 }
 

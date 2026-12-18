@@ -41,6 +41,8 @@ vi.mock('../route-access.js', () => ({
   currentUser: () => ({ id: 'u1', user_id: 'u1', username: 'alice', role_id: 'admin', is_admin: true, scopes: ['*'] }),
   may: () => true,
   RIGHTS: { admin: 'admin', alerts: 'alerts' },
+  getAuthProfileReady: () =>
+    Promise.resolve({ id: 'u1', user_id: 'u1', username: 'alice', role_id: 'admin', is_admin: true, scopes: ['*'] }),
 }));
 
 vi.mock('../components/terminal-app/term-view.js', () => ({
@@ -72,6 +74,8 @@ const { DockManager } = await import('../components/dock/dock-manager.js');
 const { KNOWN_APPS } = await import('../components/dock/apps.js');
 const {
   OPEN_WINDOWS_KEY,
+  TAB_SESSION_KEY,
+  windowSession,
   saveOpenWindowsState,
   restoreOpenWindowsState,
   setWindowRestorationComplete,
@@ -124,6 +128,7 @@ beforeEach(() => {
   DockManager.windows = {};
   DockManager.activeId = null;
   window.DockManager = DockManager;
+  windowSession.resetForTesting();
   registry.attachAppStateRegistry();
   setWindowRestorationComplete(true);
   vi.clearAllMocks();
@@ -222,7 +227,7 @@ describe('app-state-registry & logout-only draft scrubber', () => {
     expect(localStorage.getItem('kiboto_editor_recent_v1:bob')).toBeNull();
   });
 
-  it('registers notif-settings in KNOWN_APPS and persists/restores window state via window-state.js', () => {
+  it('registers notif-settings in KNOWN_APPS and persists/restores window state via window-state.js', async () => {
     expect(KNOWN_APPS['notif-settings']).toBeDefined();
     expect(KNOWN_APPS['notif-settings'].fromClosed).toBe(false);
     expect(KNOWN_APPS['notif-settings'].icon).toBe('#i-bell');
@@ -237,13 +242,15 @@ describe('app-state-registry & logout-only draft scrubber', () => {
     });
     saveOpenWindowsState();
     const saved = JSON.parse(localStorage.getItem(OPEN_WINDOWS_KEY) || '{}');
+    const savedV3 = JSON.parse(sessionStorage.getItem(TAB_SESSION_KEY) || '{}');
     expect(saved.windows.management.activePane).toBe('mgmt-pane-storage');
-    expect(saved.windows.management.state).toEqual({
+    expect(savedV3.windows.management.state).toMatchObject({
       v: 1,
       pane: 'mgmt-pane-storage',
       sec: 'mgmt-sec-storage',
       q: 'zfs',
       sc: 120,
+      activePane: 'mgmt-pane-storage',
     });
 
     // Verify WIN_ALIAS and snap presets on applySavedBounds + clearMobileInlineBounds
@@ -252,23 +259,38 @@ describe('app-state-registry & logout-only draft scrubber', () => {
     fmEl.id = 'file-manager-window';
     document.body.appendChild(fmEl);
     applySavedBounds(fmEl, 'file-manager-window');
-    expect(fmEl.style.left).toBe('8px');
-    expect(fmEl.style.width).toBe('calc(50vw - 12px)');
+    expect(fmEl.dataset.snapped).toBe('left');
+    expect(parseInt(fmEl.style.width, 10)).toBeGreaterThan(0);
     clearMobileInlineBounds(fmEl);
     expect(fmEl.style.left).toBe('');
 
-    // Verify restoreOpenWindowsState defers entry.state into DockManager._pending until open*() consumes it
+    // Verify restoreOpenWindowsState defers entry.state until open*() consumes it (both visible and minimized stubs)
     const restoredSpy = vi.fn();
     registry.setStateHooks('management', { serializeState: () => ({ v: 1 }), restoreState: restoredSpy });
+    const notesSpy = vi.fn();
+    registry.setStateHooks('notes', { serializeState: () => ({ v: 1 }), restoreState: notesSpy });
+    savedV3.openApps = ['management', 'notes'];
+    savedV3.windows.notes = {
+      id: 'notes',
+      appId: 'notes',
+      title: 'Notes',
+      icon: '#i-notes',
+      minimized: true,
+      state: { v: 1, q: 'draft-filter' },
+    };
+    sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(savedV3));
     DockManager.windows = {};
     window.openManagementWindow = vi.fn();
-    restoreOpenWindowsState();
+    await restoreOpenWindowsState();
     expect(restoredSpy).not.toHaveBeenCalled();
-    expect(/** @type {any} */ (DockManager)._pending?.management).toMatchObject({
+    expect(notesSpy).not.toHaveBeenCalled();
+    expect(registry.peekPendingAppState('management')?.snap).toMatchObject({
       v: 1,
       pane: 'mgmt-pane-storage',
       q: 'zfs',
     });
+    expect(DockManager.windows.notes?.lazyStub).toBe(true);
+    expect(registry.peekPendingAppState('notes')?.snap).toMatchObject({ v: 1, q: 'draft-filter' });
     registry.applyPendingAppState('management');
     expect(restoredSpy).toHaveBeenCalledWith(expect.objectContaining({ v: 1, pane: 'mgmt-pane-storage', q: 'zfs' }), {
       restoring: true,
@@ -720,7 +742,7 @@ describe('All built-in apps register valid <= 2048 B v:1 state hooks (zero-wake)
   });
 
   it('covers dock fallback launchers, management detail state, and restore branches cleanly', async () => {
-    const { APP_VIEW_OPENERS } = await import('../components/dock/apps.js');
+    const { APP_VIEW_OPENERS } = await import('../components/dock/app-view-openers.js');
 
     // Dock fallback launchers when open* globals are not yet bound
     delete (/** @type {any} */ (window).openFileManager);
@@ -819,8 +841,8 @@ describe('PR 5 runtime regression tests (blockers 1-4)', () => {
     expect(/** @type {any} */ (DockManager)._appState).toBeDefined();
 
     saveOpenWindowsState();
-    const saved = JSON.parse(localStorage.getItem(OPEN_WINDOWS_KEY) || '{}');
-    expect(saved.windows.fm?.state).toMatchObject({ v: 1, path: '/mnt/user/Docs' });
+    const savedV3 = JSON.parse(sessionStorage.getItem(TAB_SESSION_KEY) || '{}');
+    expect(savedV3.windows.fm?.state).toMatchObject({ v: 1, path: '/mnt/user/Docs' });
     inst.destroy();
   });
 

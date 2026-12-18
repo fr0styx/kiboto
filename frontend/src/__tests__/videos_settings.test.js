@@ -30,7 +30,11 @@ vi.mock('../api.js', () => ({
     },
   },
 }));
-vi.mock('../components/dock.js', () => ({ makeDraggable: vi.fn(), bringToFront: vi.fn() }));
+vi.mock('../components/dock.js', () => ({
+  makeDraggable: vi.fn(),
+  bringToFront: vi.fn(),
+  toggleWindowMaximize: vi.fn(),
+}));
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
   showDangerConfirm: (_title, _msg, ok) => ok(),

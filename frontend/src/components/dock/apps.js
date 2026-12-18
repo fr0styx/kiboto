@@ -19,26 +19,24 @@ function registered(id, own) {
   return { id, icon: entry.icon, getTitle: entry.title, ...own };
 }
 
-function openFallbackWin(id, winId, icon, deskId, extra = undefined) {
-  const win = document.getElementById(winId);
-  if (win) {
-    if (window.DockManager && !window.DockManager.windows[id]) {
-      window.DockManager.register(id, win, icon, appById(id).title(), false);
-    }
-    window.DockManager?.restore(id);
-    KibotoEventBus.emit('window:open', extra ? { id: winId, ...extra } : { id: winId });
+/** File Explorer's window, at a folder or as it was. */
+function openFm(path = null) {
+  if (typeof window.openFileManager === 'function') {
+    window.openFileManager(path);
   } else {
-    document.getElementById(deskId)?.click();
+    const fmWin = document.getElementById('file-manager-window');
+    if (fmWin) {
+      if (window.DockManager && !window.DockManager.windows['fm']?.el) {
+        window.DockManager.register('fm', fmWin, '#i-storage', appById('fm').title(), false);
+      }
+      if (window.DockManager) window.DockManager.restore('fm');
+      KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined });
+    } else {
+      document.getElementById('fm-desktop-icon')?.click();
+    }
   }
 }
 
-/** File Explorer's window, at a folder or as it was. */
-function openFm(path = null) {
-  if (typeof window.openFileManager === 'function') window.openFileManager(path);
-  else openFallbackWin('fm', 'file-manager-window', '#i-storage', 'fm-desktop-icon', { path: path || undefined });
-}
-
-const onOpenErr = (id) => (err) => console.error(`Could not open ${id}:`, err);
 const _appChunkCache = {};
 const lazyApp = (id, load, open) =>
   registered(id, {
@@ -46,7 +44,7 @@ const lazyApp = (id, load, open) =>
     launch: (opts = undefined) =>
       load()
         .then((m) => open(m, opts))
-        .catch(onOpenErr(id)),
+        .catch((err) => console.error(`Could not open ${id}:`, err)),
   });
 
 /** Read-only chunk prefetch for lazy KNOWN_APPS entries; never opens or calls APIs. */
@@ -99,20 +97,32 @@ export const KNOWN_APPS = {
       if (!data || !data.cid) return Promise.resolve();
       return import('../container-modal.js')
         .then((m) => m.openContainerInspector(data.cid, data.cname))
-        .catch(onOpenErr('the container inspector'));
+        .catch((err) => console.error('Could not open the container inspector:', err));
     },
   },
   containers: registered('containers', {
     launch: () => {
-      if (typeof window.openContainersManager === 'function') window.openContainersManager();
-      else if (typeof window.openContainersWindow === 'function') window.openContainersWindow();
-      else openFallbackWin('containers', 'containers-manager-window', '#i-chip', 'containers-desktop-icon');
+      const fn = window.openContainersManager || window.openContainersWindow;
+      if (typeof fn === 'function') return fn();
+      const cWin = document.getElementById('containers-manager-window');
+      if (!cWin) return document.getElementById('containers-desktop-icon')?.click();
+      if (window.DockManager && !window.DockManager.windows['containers']?.el) {
+        window.DockManager.register('containers', cWin, '#i-chip', appById('containers').title(), false);
+      }
+      window.DockManager?.restore('containers');
+      KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
     },
   }),
   vm: registered('vm', {
     launch: () => {
-      if (typeof window.openVmManager === 'function') window.openVmManager();
-      else openFallbackWin('vm', 'vm-manager-window', '#i-vm', 'vm-desktop-icon');
+      if (typeof window.openVmManager === 'function') return window.openVmManager();
+      const vmWin = document.getElementById('vm-manager-window');
+      if (!vmWin) return document.getElementById('vm-desktop-icon')?.click();
+      if (window.DockManager && !window.DockManager.windows['vm']?.el) {
+        window.DockManager.register('vm', vmWin, '#i-vm', appById('vm').title(), false);
+      }
+      window.DockManager?.restore('vm');
+      KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
     },
   }),
   // A virtual machine's screen and its remote desktop: each shows one machine, so a reload reopens it
@@ -130,7 +140,7 @@ export const KNOWN_APPS = {
           m.initVmManager();
           m.openVmConsole(data.vmId, data.vmName || data.vmId, 'gui');
         })
-        .catch(onOpenErr('the console'));
+        .catch((err) => console.error('Could not open the console:', err));
     },
   },
   'vm-rdp': {
@@ -143,7 +153,7 @@ export const KNOWN_APPS = {
       if (!data || !data.vmId) return Promise.resolve();
       return import('../vm/remote-desktop.js')
         .then((m) => m.openRemoteDesktop({ id: data.vmId, name: data.vmName || data.vmId }))
-        .catch(onOpenErr('the remote desktop'));
+        .catch((err) => console.error('Could not open the remote desktop:', err));
     },
   },
   // Disc images of Virtual Machines: once a window of its own, now a page of the VM window (a window
@@ -159,7 +169,7 @@ export const KNOWN_APPS = {
           m.initVmManager();
           return m.openIsoManagerModal('catalog');
         })
-        .catch(onOpenErr('Disc images')),
+        .catch((err) => console.error('Could not open Disc images:', err)),
   },
   'app-deploy': {
     id: 'app-deploy',
@@ -190,8 +200,11 @@ export const KNOWN_APPS = {
     getTitle: () => t('dock.notifications', 'Notifications'),
     fromClosed: false,
     load: () => import('../notif-center/settings.js'),
-    launch: (view = '') =>
-      KNOWN_APPS['notif-settings'].load().then((m) => m.openNotifSettings(typeof view === 'string' ? view : '')),
+    launch: (q) =>
+      KNOWN_APPS['notif-settings']
+        .load()
+        .then((m) => m.openNotifSettings(typeof q === 'string' ? q : ''))
+        .catch((err) => console.error('Could not open the notification settings:', err)),
   },
   'cloud-remote': {
     id: 'cloud-remote',
@@ -227,7 +240,7 @@ export const KNOWN_APPS = {
   videos: lazyApp(
     'videos',
     () => import('../videos/videos-app.js'),
-    (m, opts) => m.openVideosApp(opts || {})
+    (m) => m.openVideosApp()
   ),
   terminal: lazyApp(
     'terminal',
@@ -307,57 +320,6 @@ export const KNOWN_APPS = {
   }),
 };
 
-/** The views an app opens at (app-registry.js APP_VIEWS: Start's search lists each as a result of its
- *  own), by app and view; each opens as the app's own way to it does. */
-export const APP_VIEW_OPENERS = {
-  // the Notification Center's own Settings (notifcv-a): the sliders in the bell's panel
-  notif: {
-    settings: () => KNOWN_APPS['notif-settings'].launch(''),
-  },
-  fm: {
-    // the links the person made: Files at its page Shared by me (filescv-d), as its side panel opens it
-    'shared-links': () => {
-      openFm();
-      return import('../shared-links.js').then((m) => m.openSharedLinks()).catch(onOpenErr('the shared links'));
-    },
-    // Free up space (D3): File Explorer, with its duplicate files over it, as its side panel opens them
-    'free-space': () => {
-      openFm();
-      return import('../fm-free-space.js').then((m) => m.openFreeSpace()).catch(onOpenErr('Free up space'));
-    },
-    // Files' own Settings (filesui-c): Files, with its Settings over it, as the toolbar's gear opens them
-    settings: () => {
-      openFm();
-      return import('../file-manager.js').then((m) => m.openFilesSettings()).catch(onOpenErr('Files settings'));
-    },
-    // the Recycle Bin (filesui-b): Files at the bin, as its sidebar place opens it
-    bin: () => /** @type {any} */ (window).openRecycleBin?.(),
-    // Earlier versions (D4): File Explorer at the person's own folder, its earlier versions over it
-    versions: () =>
-      import('../snapshot-browser.js')
-        .then((m) => m.openOwnVersionsInFiles(openFm))
-        .catch(onOpenErr('the earlier versions')),
-  },
-  jobs: {
-    // the copies, moves and uploads: the ⇅ panel on the person's own running work, as File Explorer's button opens it
-    transfers: () => /** @type {any} */ (window).openJobsCentre?.({ tab: 'now', scope: 'mine' }),
-  },
-  // the apps' own Settings, from Settings' search and Start's (settings-extra.js APP_SETTINGS)
-  containers: { settings: () => /** @type {any} */ (window).openContainersManager?.({ view: 'settings' }) },
-  photos: { settings: () => KNOWN_APPS.photos.launch({ settings: 'me' }) },
-  videos: { settings: () => KNOWN_APPS.videos.launch({ settings: true }) },
-  'drive-health': { settings: () => KibotoEventBus.emit('modal:smart:open', { view: 'settings' }) },
-  // their settings left Settings for the apps (setui-b): the gear in each window
-  vm: {
-    settings: () =>
-      import('../vm-manager.js')
-        .then((m) => m.openVmManagerSettings())
-        .catch(onOpenErr('the Virtual Machines settings')),
-  },
-  kib: { settings: () => /** @type {any} */ (window).openKibWindow?.('settings') },
-  activity: { settings: () => KNOWN_APPS.activity.launch({ view: 'settings' }) },
-};
-
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
 // the dock does; a tool or Settings place of the registry without a dock launcher opens by its route
 // (`view`: one of the app's views, a search result of its own: app-registry.js APP_VIEWS; an old id that
@@ -389,11 +351,13 @@ function openAt(id, view, was = '') {
     const where = appById(id)?.title() || id;
     return import('../start/start-model.js')
       .then((m) => showToast(m.movedClosedText(name, where), 'info'))
-      .catch(onOpenErr(id));
+      .catch((err) => console.error('Could not say why it did not open:', err));
   }
-  const atView = /** @type {Record<string, Record<string, () => any>>} */ (APP_VIEW_OPENERS)[id]?.[view];
-  if (atView) return atView();
-  return /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id]?.launch?.();
+  return import('./app-view-openers.js').then(({ APP_VIEW_OPENERS }) => {
+    const atView = /** @type {Record<string, Record<string, () => any>>} */ (APP_VIEW_OPENERS)[id]?.[view];
+    if (atView) return atView();
+    return /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id]?.launch?.();
+  });
 }
 
 // Someone who doesn't manage every app gets My apps in their dock once an app is shared with them

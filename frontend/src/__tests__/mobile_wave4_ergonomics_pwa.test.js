@@ -90,12 +90,10 @@ describe('Wave 4: Safe-area tokens, 100dvh viewport sweep, coarse touch targets 
     }
     expect(offenders).toEqual([]);
 
-    for (const phoneAppCss of [
-      'frontend/src/styles/editor-lazy.css',
-      'frontend/src/styles/security-lazy.css',
-      'frontend/src/styles/terminal-lazy.css',
-    ]) {
-      expect(fs.readFileSync(phoneAppCss, 'utf8')).toContain('var(--kb-vvh, 100dvh)');
+    const sharedPhoneCss = fs.readFileSync('frontend/src/styles/mobile-primitives.css', 'utf8');
+    expect(sharedPhoneCss).toContain('var(--kb-vvh, 100dvh)');
+    for (const sel of ['.editor-window', '.security-hub-window', '.terminal-window']) {
+      expect(sharedPhoneCss).toContain(sel);
     }
   });
 

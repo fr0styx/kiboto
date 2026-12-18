@@ -16,6 +16,7 @@ import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/notes-lazy.css';
+import { attachMasterDetail, attachMobileOverflowBar, isPhoneLayout } from '../../ui/mobile-primitives.js';
 
 await loadTexts('notes');
 
@@ -73,8 +74,11 @@ function ntIcon(name, cls = '') {
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('nt.title', 'Notes');
-const isPhoneMode = () =>
-  document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode');
+const isPhoneMode = () => isPhoneLayout();
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
+/** @type {ReturnType<typeof attachMasterDetail> | null} */
+let _masterDetail = null;
 
 /** @type {any} */
 let _overview = null;
@@ -155,6 +159,11 @@ function setPhoneStep(step) {
   _phoneStep = step;
   const shell = document.getElementById('nt-shell');
   if (shell) shell.dataset.ntStep = step;
+  if (_masterDetail) {
+    _masterDetail.setPane(step === 'detail' ? 'detail' : 'list', {
+      title: step === 'detail' ? _draft?.title || t('nt.untitled', 'Untitled note') : '',
+    });
+  }
 }
 
 function escText(value) {
@@ -2838,6 +2847,7 @@ function renderDetail() {
             type="button"
             class="nt-seg-btn ${_viewMode === 'split' ? 'is-active' : ''}"
             data-nt-view="split"
+            data-mobile-overflow="1"
             aria-pressed="${_viewMode === 'split' ? 'true' : 'false'}"
           >${t('nt.mode_split', 'Split')}</button>
         </div>
@@ -2847,6 +2857,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn ${_draft.pinned ? 'is-active' : ''}"
             data-nt-act="pin"
+            data-mobile-overflow="1"
             aria-pressed="${_draft.pinned ? 'true' : 'false'}"
             ${!canEdit || _busy ? raw('disabled') : raw('')}
             title="${canEdit ? (_draft.pinned ? t('nt.unpin', 'Unpin note') : t('nt.pin', 'Pin note')) : t('nt.read_only', 'Read-only')}"
@@ -2858,6 +2869,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn ${_drawer === 'links' ? 'is-active' : ''}"
             data-nt-act="toggle-links"
+            data-mobile-overflow="1"
             aria-pressed="${_drawer === 'links' ? 'true' : 'false'}"
             title="${t('nt.links_title', 'Links & Backlinks')}"
           >
@@ -2869,6 +2881,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn ${_drawer === 'history' ? 'is-active' : ''}"
             data-nt-act="toggle-history"
+            data-mobile-overflow="1"
             aria-pressed="${_drawer === 'history' ? 'true' : 'false'}"
             title="${t('nt.history', 'Revision history')}"
           >
@@ -2879,6 +2892,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn"
             data-nt-act="duplicate-note"
+            data-mobile-overflow="1"
             ${!canCreate || _busy ? raw('disabled') : raw('')}
             title="${canCreate ? t('nt.duplicate', 'Duplicate') : t('nt.read_only', 'Read-only')}"
           >
@@ -2889,6 +2903,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn ${_saveTplForm ? 'is-active' : ''}"
             data-nt-act="open-save-tpl"
+            data-mobile-overflow="1"
             aria-pressed="${_saveTplForm ? 'true' : 'false'}"
             ${_busy ? raw('disabled') : raw('')}
             title="${t('nt.tpl_save', 'Save as template')}"
@@ -2900,6 +2915,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn ${_drawer === 'mirror' || mirrorOn ? 'is-active' : ''}"
             data-nt-act="open-note-mirror"
+            data-mobile-overflow="1"
             aria-pressed="${_drawer === 'mirror' ? 'true' : 'false'}"
             ${!canEdit ? raw('disabled') : raw('')}
             title="${canEdit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.read_only', 'Read-only')}"
@@ -2911,6 +2927,7 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn"
             data-nt-act="export-md"
+            data-mobile-overflow="1"
             title="${t('nt.export_md', 'Export as .md')}"
           >
             ${ntIcon('download', 'nt-svg-xs')}
@@ -2920,6 +2937,8 @@ function renderDetail() {
             type="button"
             class="nt-ghost-btn is-danger"
             data-nt-act="delete-note"
+            data-mobile-overflow="1"
+            data-mobile-destructive="1"
             ${!canEdit || _busy ? raw('disabled') : raw('')}
             title="${canEdit ? t('nt.delete_note', 'Move note to Recently Deleted') : t('nt.read_only', 'Read-only')}"
           >
@@ -3059,6 +3078,8 @@ function renderDetail() {
       <div id="nt-drawer-slot" class="nt-drawer-slot">${renderDrawer()}</div>
     </div>
   `;
+  _overflowBar?.destroy();
+  _overflowBar = attachMobileOverflowBar(/** @type {HTMLElement | null} */ (el.querySelector('.nt-toolbar-right')));
 }
 
 function renderAll() {
@@ -3090,7 +3111,7 @@ function ensureWindow() {
       </div>
       <div id="nt-shell" class="nt-shell" data-nt-step="${_phoneStep}">
         <nav id="nt-sidebar" class="nt-sidebar" aria-label="${t('nt.notebooks_nav', 'Notebooks')}"></nav>
-        <section id="nt-list-pane" class="nt-list-pane" aria-label="${t('nt.notes_list', 'Notes list')}">
+        <section id="nt-list-pane" class="nt-list-pane" data-phone-pane="list" aria-label="${t('nt.notes_list', 'Notes list')}">
           <div class="nt-phone-list-head nt-phone-only">
             <button type="button" class="nt-back-btn" data-nt-step-to="nav">
               ${ntIcon('back', 'nt-svg-s')}
@@ -3133,7 +3154,7 @@ function ensureWindow() {
           <div id="nt-nb-bar-slot"></div>
           <div id="nt-list-items" class="nt-list"></div>
         </section>
-        <section id="nt-detail-pane" class="nt-detail-pane" aria-label="${t('nt.editor_region', 'Note editor')}"></section>
+        <section id="nt-detail-pane" class="nt-detail-pane" data-phone-pane="detail" aria-label="${t('nt.editor_region', 'Note editor')}"></section>
         <input
           type="file"
           id="nt-import-input"
@@ -3148,7 +3169,7 @@ function ensureWindow() {
   win = document.getElementById(WIN_ID);
   if (!win) return null;
   const header = win.querySelector('.os-window-header');
-  if (header) makeDraggable?.(win, header);
+  if (header) makeDraggable?.(win, header, DOCK_ID);
   bindWindowEvents(win);
   return win;
 }
@@ -3831,6 +3852,10 @@ function showWindow() {
 
 export function closeNotesApp() {
   clearTimers();
+  _overflowBar?.destroy();
+  _overflowBar = null;
+  _masterDetail?.destroy();
+  _masterDetail = null;
   _overviewSeq += 1;
   _panelSeq += 1;
   _overview = null;
@@ -3879,7 +3904,17 @@ export async function openNotesApp() {
   const user = currentUser();
   if (!user || !canOpen('notes', user)) return;
   _phoneStep = isPhoneMode() ? 'nav' : 'list';
+  _viewMode = isPhoneMode() ? 'edit' : 'split';
   showWindow();
+  const shell = document.getElementById('nt-shell');
+  if (shell && !_masterDetail) {
+    _masterDetail = attachMasterDetail(shell, {
+      initialPane: 'list',
+      pageId: WIN_ID,
+      backLabel: () => t('nt.back_notes', 'Notes'),
+      onBack: () => setPhoneStep('list'),
+    });
+  }
   applyPendingAppState(DOCK_ID);
   setPhoneStep(_phoneStep);
   await loadOverview();

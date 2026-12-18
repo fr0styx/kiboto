@@ -19,22 +19,18 @@ describe('lazy windows (FE-02)', () => {
     expect(init).toHaveBeenCalledTimes(1);
   });
 
-  it('restores a window that was open before the reload', async () => {
-    localStorage.setItem(OPEN_WINDOWS_KEY, JSON.stringify({ windows: { y: { x: 1 } } }));
-    const real = vi.fn();
+  it('does not double-launch saved windows on registration (window-session owns restoration)', async () => {
+    localStorage.setItem(OPEN_WINDOWS_KEY, JSON.stringify({ windows: { y: { open: true } } }));
+    const load = vi.fn(() => Promise.resolve({ initY: vi.fn() }));
     lazyWindow({
       id: 'y',
-      load: () =>
-        Promise.resolve({
-          initY: () => {
-            window.openY = real;
-          },
-        }),
+      load,
       init: 'initY',
       globals: ['openY'],
       openGlobal: 'openY',
     });
-    await vi.waitFor(() => expect(real).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(load).not.toHaveBeenCalled();
     localStorage.removeItem(OPEN_WINDOWS_KEY);
   });
 });

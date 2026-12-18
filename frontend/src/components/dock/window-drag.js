@@ -2,7 +2,14 @@
 // Part of dock.js, split out by ARC-5.
 
 import { DockManager } from './dock-manager.js';
-import { applyWindowSnap, evaluateSnapZone, getSnapGeometry } from './snap.js';
+import {
+  applyWindowSnap,
+  evaluateSnapZone,
+  getSnapGeometry,
+  readPreferredRect,
+  resolveCanonicalWindowId,
+  toggleWindowMaximize,
+} from './snap.js';
 import { applySavedBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
 import { COMPACT_MAX, isCompact } from '../../device.js';
 
@@ -13,44 +20,61 @@ import { COMPACT_MAX, isCompact } from '../../device.js';
 
 export let activeWindowZIndex = 1000;
 
+export const OVERLAY_SELECTOR =
+  '#console-modal-overlay, #management-modal-overlay, #container-inspector-overlay, #smart-modal-overlay, #stack-inspector-overlay, #stack-picker-overlay, #app-deploy-modal-overlay, #modal-new-cloud-remote, #vm-console-overlay, .smart-modal-backdrop';
+
+export const INNER_WIN_SELECTOR =
+  '#console-window, #management-window, .chassis-front-panel, .mgmt-app-window, .container-inspector-window, #container-inspector-window, .smart-modal-window, #smart-modal-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window, #cloud-remote-window, .cloud-remote-window, .vm-modal-window';
+
+const DESKTOP_APP_OVERLAY_SELECTOR = `${OVERLAY_SELECTOR.replace(', .smart-modal-backdrop', '')}, #file-manager-window, #container-inspector-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window, #modal-vm-edit, #modal-vm-create, #modal-vm-snapshots`;
+
+function isNotificationPanel(el) {
+  if (!el) return false;
+  return el.id === 'notif-center-panel' || Boolean(el.closest?.('#notif-center-panel'));
+}
+
+/** Advances the desktop z-index counter to stay strictly above all deterministically restored windows. */
+export function syncActiveWindowZIndex(topZ) {
+  const n = Number(topZ);
+  if (!Number.isFinite(n)) return activeWindowZIndex;
+  if (n > activeWindowZIndex) activeWindowZIndex = Math.trunc(n);
+  return activeWindowZIndex;
+}
+
+/**
+ * Stamps deterministic z-index onto BOTH winEl and any parent .smart-modal-backdrop / overlay wrapper
+ * (and inner window child when passed an overlay). Strictly excludes #notif-center-panel (z-index: 9999).
+ */
+export function applyDeterministicZIndex(winEl, z) {
+  if (!winEl || isNotificationPanel(winEl)) return false;
+  const num = Number(z);
+  if (!Number.isFinite(num)) return false;
+  const zStr = String(Math.trunc(num));
+  winEl.style.zIndex = zStr;
+
+  const parentOverlay = winEl.closest?.(OVERLAY_SELECTOR);
+  if (parentOverlay && parentOverlay !== winEl) {
+    parentOverlay.style.zIndex = zStr;
+  }
+  const childWin = winEl.querySelector?.(INNER_WIN_SELECTOR);
+  if (childWin && childWin !== winEl) {
+    childWin.style.zIndex = zStr;
+  }
+  syncActiveWindowZIndex(num);
+  return true;
+}
+
 export function bringToFront(windowEl) {
   if (!windowEl) return;
   // Confirmations and prompts sit in their own layer above their backdrop
   if (windowEl.dataset?.dialogChrome === 'alert') return;
+  // Strictly exclude #notif-center-panel so it retains its CSS z-index: 9999 and never enters desktop zOrder
+  if (isNotificationPanel(windowEl)) return;
 
   const isDesktopApp = Boolean(
-    windowEl.id === 'console-window' ||
-    windowEl.id === 'console-modal-overlay' ||
-    windowEl.id === 'management-window' ||
-    windowEl.id === 'management-modal-overlay' ||
-    windowEl.id === 'file-manager-window' ||
-    windowEl.id === 'notif-center-panel' ||
-    windowEl.id === 'container-inspector-window' ||
-    windowEl.id === 'container-inspector-overlay' ||
-    windowEl.id === 'stack-inspector-window' ||
-    windowEl.id === 'stack-inspector-overlay' ||
-    windowEl.id === 'stack-picker-window' ||
-    windowEl.id === 'stack-picker-overlay' ||
-    windowEl.id === 'app-deploy-modal-window' ||
-    windowEl.id === 'app-deploy-modal-overlay' ||
-    windowEl.id === 'modal-new-cloud-remote' ||
-    windowEl.id === 'cloud-remote-window' ||
-    windowEl.id === 'modal-vm-edit' ||
-    windowEl.id === 'modal-vm-create' ||
-    windowEl.id === 'modal-vm-snapshots' ||
-    windowEl.classList?.contains('chassis-front-panel') ||
-    windowEl.classList?.contains('management-window') ||
-    windowEl.classList?.contains('mgmt-app-window') ||
-    windowEl.classList?.contains('file-manager-window') ||
-    windowEl.classList?.contains('container-inspector-window') ||
-    windowEl.classList?.contains('stack-inspector-window') ||
-    windowEl.classList?.contains('app-deploy-window') ||
-    windowEl.classList?.contains('cloud-remote-window') ||
-    windowEl.classList?.contains('vm-modal-window') ||
-    windowEl.classList?.contains('os-window') ||
-    windowEl.closest?.(
-      '#console-modal-overlay, #management-modal-overlay, #file-manager-window, #notif-center-panel, #container-inspector-window, #container-inspector-overlay, #stack-inspector-window, #stack-inspector-overlay, #stack-picker-window, #stack-picker-overlay, #app-deploy-modal-window, #app-deploy-modal-overlay, #modal-new-cloud-remote, #modal-vm-edit, #modal-vm-create, #modal-vm-snapshots'
-    )
+    windowEl.matches?.(
+      `${DESKTOP_WINDOW_SELECTOR}, ${DESKTOP_APP_OVERLAY_SELECTOR}, .chassis-front-panel, .management-window, .mgmt-app-window, .app-deploy-window`
+    ) || windowEl.closest?.(DESKTOP_APP_OVERLAY_SELECTOR)
   );
 
   // Protect standalone modal backdrops & modal dialogs from being demoted into window z-index layer
@@ -72,11 +96,11 @@ export function bringToFront(windowEl) {
   let foundId = null;
   if (window.DockManager) {
     Object.keys(window.DockManager.windows).forEach((id) => {
-      const wEl = window.DockManager.windows[id].el;
+      const wEl = window.DockManager.windows[id]?.el;
       if (
         wEl === windowEl ||
         (wEl && wEl.contains && wEl.contains(windowEl)) ||
-        (windowEl && windowEl.contains && windowEl.contains(wEl))
+        (wEl && windowEl && windowEl.contains && windowEl.contains(wEl))
       ) {
         foundId = id;
       }
@@ -85,10 +109,7 @@ export function bringToFront(windowEl) {
 
   // Fast-path guard: if already at top z-index and active, do not churn DOM or GPU layers
   const curZ = parseInt(windowEl.style.zIndex || '0', 10);
-  const targetWin =
-    windowEl.querySelector?.(
-      '#console-window, #management-window, .chassis-front-panel, .mgmt-app-window, .container-inspector-window, #container-inspector-window, #app-deploy-modal-window, #cloud-remote-window, .cloud-remote-window, .vm-modal-window'
-    ) || windowEl;
+  const targetWin = windowEl.querySelector?.(INNER_WIN_SELECTOR) || windowEl;
   const isAlreadyActive = targetWin?.classList?.contains('active-window');
   const isTopZ = curZ === activeWindowZIndex;
 
@@ -100,39 +121,21 @@ export function bringToFront(windowEl) {
   if (activeWindowZIndex >= 4900) {
     // Linear re-normalization: sort open windows by their existing z-index and re-index from base 1000
     const openWins = Object.values(window.DockManager?.windows || {})
-      .map((w) => w.el)
-      .filter(Boolean)
+      .map((w) => w?.el)
+      .filter((el) => Boolean(el) && !isNotificationPanel(el))
       .sort((a, b) => parseInt(a.style.zIndex || '1000', 10) - parseInt(b.style.zIndex || '1000', 10));
 
     let baseZ = 1000;
     openWins.forEach((el) => {
-      const curZ = (baseZ++).toString();
-      el.style.zIndex = curZ;
-      const inner = el.querySelector?.(
-        '#console-window, #management-window, .chassis-front-panel, .mgmt-app-window, .container-inspector-window, #container-inspector-window, .smart-modal-window, #smart-modal-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window, #cloud-remote-window, .cloud-remote-window'
-      );
-      if (inner) inner.style.zIndex = curZ;
+      const curZStr = String(baseZ++);
+      el.style.zIndex = curZStr;
+      const inner = el.querySelector?.(INNER_WIN_SELECTOR);
+      if (inner) inner.style.zIndex = curZStr;
     });
     activeWindowZIndex = baseZ;
   }
 
-  const zStr = activeWindowZIndex.toString();
-  windowEl.style.zIndex = zStr;
-
-  // Elevate parent overlay wrapper if applicable
-  const parentOverlay = windowEl.closest?.(
-    '#console-modal-overlay, #management-modal-overlay, #container-inspector-overlay, #smart-modal-overlay, #stack-inspector-overlay, #stack-picker-overlay, #app-deploy-modal-overlay, #modal-new-cloud-remote, #vm-console-overlay'
-  );
-  if (parentOverlay && parentOverlay !== windowEl) {
-    parentOverlay.style.zIndex = zStr;
-  }
-  // Elevate child window if applicable
-  const childWin = windowEl.querySelector?.(
-    '#console-window, #management-window, .chassis-front-panel, .mgmt-app-window, .container-inspector-window, #container-inspector-window, .smart-modal-window, #smart-modal-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window, #cloud-remote-window, .cloud-remote-window'
-  );
-  if (childWin && childWin !== windowEl) {
-    childWin.style.zIndex = zStr;
-  }
+  applyDeterministicZIndex(windowEl, activeWindowZIndex);
 
   if (window.DockManager) {
     if (foundId) {
@@ -159,16 +162,7 @@ export const DESKTOP_WINDOW_SELECTOR =
 
 export const handleWindowActivation = (e) => {
   // If the click directly targeted an overlay backdrop, do not activate it as a window
-  if (
-    e.target &&
-    (e.target.id === 'app-deploy-modal-overlay' ||
-      e.target.id === 'management-modal-overlay' ||
-      e.target.id === 'console-modal-overlay' ||
-      e.target.id === 'smart-modal-overlay' ||
-      e.target.id === 'modal-new-cloud-remote' ||
-      e.target.id === 'modal-vm-edit' ||
-      e.target.id === 'modal-vm-create')
-  ) {
+  if (e.target?.matches?.(`${OVERLAY_SELECTOR}, #modal-vm-edit, #modal-vm-create`)) {
     return;
   }
   const windowEl = e.target.closest?.(DESKTOP_WINDOW_SELECTOR);
@@ -224,20 +218,28 @@ function keyboardFocused(el) {
   }
 }
 
+const setCap = (el, id) => {
+  try {
+    el.setPointerCapture?.(id);
+  } catch {}
+};
+const relCap = (el, id) => {
+  try {
+    if (el.hasPointerCapture?.(id)) el.releasePointerCapture(id);
+  } catch {}
+};
+
+const DRAG_THRESHOLD_PX = 4;
+
 export function makeDraggable(dragEl, handleEl, customId) {
   if (!dragEl) return;
   handleEl = handleEl || dragEl;
   handleEl.style.cursor = 'move';
 
-  const winId =
-    customId ||
-    (dragEl.id === 'file-manager-window' || dragEl.classList.contains('file-manager-window') ? 'fm' : null) ||
-    (dragEl.id === 'management-window' || dragEl.classList.contains('mgmt-app-window') ? 'management' : null) ||
-    (dragEl.id === 'console-window' || dragEl.classList.contains('chassis-front-panel') ? 'console' : null) ||
-    (dragEl.id === 'smart-modal-window' ? 'smart' : null) ||
-    (dragEl.id === 'notif-center-panel' ? 'notif-center' : null) ||
-    dragEl.id ||
-    dragEl.dataset.windowId;
+  const winId = resolveCanonicalWindowId(dragEl, customId);
+  if (winId && !dragEl.dataset.windowId) {
+    dragEl.dataset.windowId = winId;
+  }
 
   if (winId) {
     applySavedBounds(dragEl, winId);
@@ -248,15 +250,24 @@ export function makeDraggable(dragEl, handleEl, customId) {
   }
   dragEl._draggableInitialized = true;
 
-  // Observe resizing to persist dimensions
+  // Observe resizing to persist dimensions — gated against snapped/compact/pre-hydration states
   let ro = null;
   if (window.ResizeObserver && winId) {
     let resizeTimer = null;
+    const canPersistResize = () =>
+      !isCompact() &&
+      !dragEl.dataset.snapped &&
+      !dragEl.classList.contains('is-maximized') &&
+      !dragEl.classList.contains('maximized') &&
+      dragEl.dataset.kbHydrated !== '0' &&
+      dragEl.isConnected &&
+      (typeof getComputedStyle !== 'function' || getComputedStyle(dragEl).display !== 'none');
+
     ro = new ResizeObserver(() => {
-      if (isCompact()) return;
-      if (dragEl.dataset.snapped) return;
+      if (!canPersistResize()) return;
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
+        if (!canPersistResize()) return;
         const rect = dragEl.getBoundingClientRect();
         if (rect.width > 50 && rect.height > 50 && winId !== 'copy-toast') {
           saveWindowBounds(winId, {
@@ -293,9 +304,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
       const touchStartY = e.clientY;
       let currentDy = 0;
       const pointerId = e.pointerId;
-      try {
-        handleEl.setPointerCapture?.(pointerId);
-      } catch (_) {}
+      setCap(handleEl, pointerId);
 
       const isLeftPinnedMobile =
         dragEl.classList.contains('os-window') ||
@@ -324,23 +333,19 @@ export function makeDraggable(dragEl, handleEl, customId) {
         window.removeEventListener('pointermove', onTouchMove);
         window.removeEventListener('pointerup', onTouchEnd);
         window.removeEventListener('pointercancel', onTouchEnd);
-        try {
-          if (handleEl.hasPointerCapture && handleEl.hasPointerCapture(pointerId)) {
-            handleEl.releasePointerCapture(pointerId);
-          }
-        } catch (_) {}
+        relCap(handleEl, pointerId);
 
+        const resetSwipe = () => {
+          dragEl.classList.remove('window-dragging');
+          for (const p of ['transform', 'opacity', 'transition']) dragEl.style.removeProperty(p);
+        };
         if (currentDy >= 70) {
-          // Threshold passed: smooth spring exit & dismissal
           dragEl.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease';
           dragEl.style.transform = `${xPrefix}translateY(260px)`;
           dragEl.style.opacity = '0';
           setTimeout(() => {
-            dragEl.classList.remove('window-dragging');
-            dragEl.style.removeProperty('transform');
-            dragEl.style.removeProperty('opacity');
-            dragEl.style.removeProperty('transition');
-            if (winId && DockManager.windows[winId]) {
+            resetSwipe();
+            if (winId && DockManager.windows[winId]?.el) {
               DockManager.minimize(winId);
             } else {
               const closeBtn = dragEl.querySelector(
@@ -351,16 +356,10 @@ export function makeDraggable(dragEl, handleEl, customId) {
             }
           }, 220);
         } else if (currentDy > 0) {
-          // Snap back to resting position
           dragEl.style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease';
           dragEl.style.transform = hasTranslateX50 ? 'translateX(-50%) translateY(0)' : 'translateY(0)';
           dragEl.style.opacity = '1';
-          setTimeout(() => {
-            dragEl.classList.remove('window-dragging');
-            dragEl.style.removeProperty('transform');
-            dragEl.style.removeProperty('opacity');
-            dragEl.style.removeProperty('transition');
-          }, 200);
+          setTimeout(resetSwipe, 200);
         } else {
           dragEl.classList.remove('window-dragging');
         }
@@ -376,43 +375,58 @@ export function makeDraggable(dragEl, handleEl, customId) {
     const ghost = getOrCreateSnapGhost();
     activeSnap = null;
 
-    if (dragEl.dataset.maximized) {
-      const cMax = document.getElementById('console-max');
-      if (cMax) cMax.click();
-    }
-
-    if (dragEl.dataset.snapped) {
-      dragEl.dataset.snapped = '';
-      if (dragEl._preSnapWidth) dragEl.style.width = dragEl._preSnapWidth;
-      if (dragEl._preSnapHeight) dragEl.style.height = dragEl._preSnapHeight;
-      const targetW = parseFloat(dragEl._preSnapWidth) || dragEl.offsetWidth || 500;
-      dragEl.style.left = Math.max(24, Math.min(window.innerWidth - targetW - 10, e.clientX - targetW / 2)) + 'px';
-      dragEl.style.top = Math.max(56, e.clientY - 20) + 'px';
-    }
-
-    const rect = dragEl.getBoundingClientRect();
-    dragEl.style.transition = 'none';
-    dragEl.style.position = 'fixed';
-    dragEl.style.transform = 'none';
-    dragEl.style.margin = '0';
-    dragEl.style.bottom = 'auto';
-    dragEl.style.right = 'auto';
-    dragEl.style.left = rect.left + 'px';
-    dragEl.style.top = rect.top + 'px';
-    dragEl.classList.add('window-dragging');
-
-    startX = rect.left;
-    startY = rect.top;
+    const initialRect = dragEl.getBoundingClientRect();
+    startX = initialRect.left;
+    startY = initialRect.top;
     initialMouseX = e.clientX;
     initialMouseY = e.clientY;
+    const wasSnapped = Boolean(dragEl.dataset.snapped);
+    const wasConsoleMax = Boolean(dragEl.dataset.maximized);
+    let didDrag = false;
 
     const pointerId = e.pointerId;
-    try {
-      handleEl.setPointerCapture?.(pointerId);
-    } catch (_) {}
+    setCap(handleEl, pointerId);
 
     const drag = (eMove) => {
       eMove.preventDefault();
+      const rawDx = eMove.clientX - initialMouseX;
+      const rawDy = eMove.clientY - initialMouseY;
+      if (!didDrag) {
+        if (Math.hypot(rawDx, rawDy) <= DRAG_THRESHOLD_PX) return;
+        didDrag = true;
+
+        if (wasConsoleMax) {
+          const cMax = document.getElementById('console-max');
+          if (cMax) cMax.click();
+        }
+        if (wasSnapped) {
+          const pref = readPreferredRect(dragEl, winId);
+          dragEl.dataset.snapped = '';
+          dragEl.classList.remove('is-maximized', 'maximized');
+          delete dragEl.dataset.preferredRect;
+          const targetW = pref?.width || parseFloat(dragEl._preSnapWidth) || dragEl.offsetWidth || 500;
+          const targetH = pref?.height || parseFloat(dragEl._preSnapHeight) || 0;
+          if (targetW > 0) dragEl.style.width = `${Math.round(targetW)}px`;
+          if (targetH > 0) dragEl.style.height = `${Math.round(targetH)}px`;
+          dragEl._preSnapWidth = null;
+          dragEl._preSnapHeight = null;
+          startX = Math.max(8, Math.min(window.innerWidth - targetW - 8, Math.round(eMove.clientX - targetW / 2)));
+          startY = Math.max(48, Math.round(eMove.clientY - 20));
+          initialMouseX = eMove.clientX;
+          initialMouseY = eMove.clientY;
+        }
+
+        Object.assign(dragEl.style, {
+          transition: 'none',
+          position: 'fixed',
+          transform: 'none',
+          margin: '0',
+          bottom: 'auto',
+          right: 'auto',
+        });
+        dragEl.classList.add('window-dragging');
+      }
+
       const dx = eMove.clientX - initialMouseX;
       const dy = eMove.clientY - initialMouseY;
       dragEl.style.left = `${Math.round(startX + dx)}px`;
@@ -423,11 +437,13 @@ export function makeDraggable(dragEl, handleEl, customId) {
         activeSnap = zone;
         const geom = getSnapGeometry(activeSnap);
         if (geom) {
-          ghost.style.display = 'flex';
-          ghost.style.left = `${geom.left}px`;
-          ghost.style.top = `${geom.top}px`;
-          ghost.style.width = `${geom.width}px`;
-          ghost.style.height = `${geom.height}px`;
+          Object.assign(ghost.style, {
+            display: 'flex',
+            left: `${geom.left}px`,
+            top: `${geom.top}px`,
+            width: `${geom.width}px`,
+            height: `${geom.height}px`,
+          });
           const badge = ghost.querySelector('.snap-ghost-indicator');
           if (badge) badge.textContent = geom.label;
         }
@@ -437,28 +453,31 @@ export function makeDraggable(dragEl, handleEl, customId) {
       }
     };
 
-    const stopDrag = (eUp) => {
+    const stopDrag = () => {
       dragEl.classList.remove('window-dragging');
       ghost.style.display = 'none';
       window.removeEventListener('pointermove', drag);
       window.removeEventListener('pointerup', stopDrag);
       window.removeEventListener('pointercancel', stopDrag);
-      try {
-        if (handleEl.hasPointerCapture && handleEl.hasPointerCapture(pointerId)) {
-          handleEl.releasePointerCapture(pointerId);
-        }
-      } catch (_) {}
+      relCap(handleEl, pointerId);
+
+      if (!didDrag) return;
 
       if (activeSnap) {
         applyWindowSnap(dragEl, activeSnap, winId);
       } else if (winId) {
         dragEl.dataset.snapped = '';
         const finalRect = dragEl.getBoundingClientRect();
+        const styleL = parseFloat(dragEl.style.left);
+        const styleT = parseFloat(dragEl.style.top);
+        const styleW = parseFloat(dragEl.style.width);
+        const styleH = parseFloat(dragEl.style.height);
         saveWindowBounds(winId, {
-          left: Math.round(finalRect.left),
-          top: Math.round(finalRect.top),
-          width: Math.round(finalRect.width),
-          height: Math.round(finalRect.height),
+          left: Number.isFinite(styleL) ? Math.round(styleL) : Math.round(finalRect.left),
+          top: Number.isFinite(styleT) ? Math.round(styleT) : Math.round(finalRect.top),
+          width: finalRect.width > 0 ? Math.round(finalRect.width) : Math.round(styleW || 0),
+          height: finalRect.height > 0 ? Math.round(finalRect.height) : Math.round(styleH || 0),
+          preferredRect: null,
           snapped: '',
         });
         saveOpenWindowsState();
@@ -473,50 +492,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
   const onDblClick = (e) => {
     if (e.target.closest('button') || e.target.closest('input') || e.target.closest('.modal-ctrl-btn')) return;
     if (isCompact()) return;
-    if (dragEl.id === 'console-window') {
-      const cMax = document.getElementById('console-max');
-      if (cMax) {
-        cMax.click();
-        return;
-      }
-    }
-    if (dragEl.dataset.snapped) {
-      dragEl.dataset.snapped = '';
-      dragEl.style.transition = 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
-      if (dragEl._preSnapWidth) dragEl.style.width = dragEl._preSnapWidth;
-      if (dragEl._preSnapHeight) dragEl.style.height = dragEl._preSnapHeight;
-      const targetW = parseFloat(dragEl._preSnapWidth) || 640;
-      const targetH = parseFloat(dragEl._preSnapHeight) || 400;
-      dragEl.style.left = Math.max(24, Math.round((window.innerWidth - targetW) / 2)) + 'px';
-      dragEl.style.top = Math.max(50, Math.round((window.innerHeight - targetH) / 2)) + 'px';
-      setTimeout(() => {
-        dragEl.style.transition = 'none';
-      }, 250);
-    } else {
-      dragEl._preSnapWidth = dragEl.offsetWidth + 'px';
-      dragEl._preSnapHeight = dragEl.offsetHeight + 'px';
-      dragEl.dataset.snapped = 'maximize';
-      dragEl.style.transition = 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
-      dragEl.style.left = '8px';
-      dragEl.style.top = '48px';
-      dragEl.style.width = 'calc(100vw - 16px)';
-      dragEl.style.height = 'calc(100vh - 48px - 76px)';
-      setTimeout(() => {
-        dragEl.style.transition = 'none';
-      }, 250);
-    }
-
-    if (winId) {
-      const finalRect = dragEl.getBoundingClientRect();
-      saveWindowBounds(winId, {
-        left: Math.round(finalRect.left),
-        top: Math.round(finalRect.top),
-        width: Math.round(finalRect.width),
-        height: Math.round(finalRect.height),
-        snapped: dragEl.dataset.snapped || '',
-      });
-      saveOpenWindowsState();
-    }
+    toggleWindowMaximize(dragEl, winId);
   };
 
   handleEl.addEventListener('pointerdown', onPointerDown);
@@ -540,7 +516,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
 
 export function makeResizable(dragEl, resizerEl, customId, options = {}) {
   if (!dragEl || !resizerEl) return;
-  const winId = customId || dragEl.id || dragEl.dataset.windowId;
+  const winId = resolveCanonicalWindowId(dragEl, customId);
   const minW = options.minWidth || 320;
   const minH = options.minHeight || 240;
 
@@ -566,9 +542,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     document.body.style.userSelect = 'none';
 
     const pointerId = e.pointerId;
-    try {
-      resizerEl.setPointerCapture?.(pointerId);
-    } catch (_) {}
+    setCap(resizerEl, pointerId);
 
     const onPointerMove = (eMove) => {
       eMove.preventDefault();
@@ -585,11 +559,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
-      try {
-        if (resizerEl.hasPointerCapture && resizerEl.hasPointerCapture(pointerId)) {
-          resizerEl.releasePointerCapture(pointerId);
-        }
-      } catch (_) {}
+      relCap(resizerEl, pointerId);
 
       if (winId) {
         const finalRect = dragEl.getBoundingClientRect();

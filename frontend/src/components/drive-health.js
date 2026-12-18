@@ -900,7 +900,7 @@ function ensureWindow() {
   on('#drive-health-max', toggleMaximize);
   el.addEventListener('click', onWindowClick);
   try {
-    makeDraggable(el, el.querySelector('.os-window-header'));
+    makeDraggable(el, el.querySelector('.os-window-header'), DOCK_ID);
   } catch (e) {
     /* the window manager is not there in tests */
   }

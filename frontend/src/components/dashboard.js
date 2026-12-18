@@ -959,6 +959,9 @@ export function updateUnraidTelemetry(unraid) {
     if (moverPill) moverPill.classList.add('hidden');
     if (storageBadge) storageBadge.classList.add('hidden');
     if (parityBox) parityBox.classList.add('hidden');
+    KibotoEventBus.emit('boot:shown', { name: 'unraid-array', shown: false });
+    KibotoEventBus.emit('boot:shown', { name: 'unraid-parity', shown: false });
+    KibotoEventBus.emit('boot:shown', { name: 'unraid-mover', shown: false });
     return;
   }
 
@@ -1003,6 +1006,10 @@ export function updateUnraidTelemetry(unraid) {
       moverPill.classList.add('hidden');
     }
   }
+
+  KibotoEventBus.emit('boot:shown', { name: 'unraid-array', shown: true });
+  KibotoEventBus.emit('boot:shown', { name: 'unraid-parity', shown: Boolean(unraid.parity_check?.active) });
+  KibotoEventBus.emit('boot:shown', { name: 'unraid-mover', shown: Boolean(unraid.mover?.active) });
 
   // Storage Card Badges
   if (storageBadge && storageText) {

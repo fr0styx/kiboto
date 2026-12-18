@@ -72,14 +72,19 @@ describe('A11-UX-22: Settings at 601–768 px replaces the address on the phone 
       },
     };
   };
-  it('pushes on a desktop, replaces where the phone Back entry is on top', () => {
+  it('replaces on desktop without zombie Back entries and keeps the phone Back entry on top', () => {
     const desk = fakeWin(null);
     writeAddress('storage', /** @type {any} */ (desk));
-    expect(desk.calls[0][0]).toBe('push');
+    expect(desk.calls[0][0]).toBe('replace');
+    expect(desk.calls[0][1]).toEqual({ kbWinId: 'management', kbHash: '#/settings/storage' });
     const compact = fakeWin({ zettPhonePage: true });
     writeAddress('storage', /** @type {any} */ (compact));
     expect(compact.calls[0][0]).toBe('replace');
-    expect(compact.calls[0][1]).toEqual({ zettPhonePage: true }); // the entry stays the shell's
+    expect(compact.calls[0][1]).toMatchObject({
+      zettPhonePage: true,
+      kbWinId: 'management',
+      kbHash: '#/settings/storage',
+    });
   });
 });
 

@@ -196,7 +196,7 @@ function ensureWindow() {
     },
     openShared: () => setView('shared'),
   });
-  makeDraggable(w, w.querySelector('.os-window-header'));
+  makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   w.addEventListener('mousedown', () => bringToFront(w));
   // the phone's own Back: an album's, a person's or a shared album's page goes back as its Back does
   pageBackByButton(w, '[data-pa-back], [data-sa-back]');
@@ -869,7 +869,7 @@ export async function openPhotos(
   markNav(known(asked) ? asked : LIBRARY); // focus lands on it as the window opens
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');

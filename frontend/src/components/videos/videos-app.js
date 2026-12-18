@@ -14,7 +14,7 @@ import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
-import { makeDraggable, bringToFront } from '../dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from '../dock.js';
 import { pageBackByButton } from '../page-back.js';
 import { createHome } from './videos-home.js';
 import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
@@ -52,7 +52,7 @@ function controlsHtml(prefix) {
 function show(win, dockId, title, onClose = null) {
   const d = dm();
   if (d) {
-    if (!d.windows?.[dockId]) d.register(dockId, win, ICON, title);
+    if (!d.windows?.[dockId]?.el) d.register(dockId, win, ICON, title);
     // the dock's own Close (its menu, its preview) closes through the window's close
     if (onClose && d.windows?.[dockId]) d.windows[dockId].onClose = onClose;
     d.restore(dockId);
@@ -73,30 +73,9 @@ function hide(win, dockId, how) {
   else d.minimize(dockId);
 }
 
-const PLACE = /** @type {const} */ (['left', 'top', 'width', 'height']);
-
-/** Fills the desktop or goes back: the window's own place and size are kept aside meanwhile. */
-function toggleMax(win) {
-  const on = !win.classList.contains('is-maximized');
-  if (on) {
-    win.dataset.place = JSON.stringify(PLACE.map((k) => win.style[k]));
-    PLACE.forEach((k) => (win.style[k] = ''));
-  } else {
-    let kept = [];
-    try {
-      kept = JSON.parse(win.dataset.place || '[]');
-    } catch {
-      kept = [];
-    }
-    PLACE.forEach((k, i) => (win.style[k] = kept[i] || ''));
-    delete win.dataset.place;
-  }
-  win.classList.toggle('is-maximized', on);
-}
-
 function bindWindow(win, prefix, dockId, onClose) {
   win.querySelector(`[data-${prefix}="min"]`)?.addEventListener('click', () => hide(win, dockId, 'min'));
-  win.querySelector(`[data-${prefix}="max"]`)?.addEventListener('click', () => toggleMax(win));
+  win.querySelector(`[data-${prefix}="max"]`)?.addEventListener('click', () => toggleWindowMaximize(win, dockId));
   win.querySelector(`[data-${prefix}="close"]`)?.addEventListener('click', () => onClose());
   win.addEventListener('mousedown', () => bringToFront(win));
 }
@@ -129,7 +108,7 @@ function ensureHome() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(HOME_ID));
   bindWindow(win, 'vappw', DOCK_ID, closeHome);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   // the phone's own Back: a show's page or the settings go back one step, as the window's Back does
   pageBackByButton(win, '[data-vapp-back], [data-vset-back]');
   _home = createHome({
