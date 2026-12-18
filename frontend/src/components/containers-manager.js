@@ -620,6 +620,8 @@ export function startCwAutoRefresh() {
     }
     if (!containersWindow) return;
     if (
+      containersWindow.hidden ||
+      containersWindow.hasAttribute('inert') ||
       containersWindow.style.display === 'none' ||
       containersWindow.classList.contains('minimized') ||
       containersWindow.classList.contains('window-minimized')

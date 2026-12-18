@@ -1470,298 +1470,64 @@ body.theme-light .ppr-expiring-banner {
 }
 
 /* ---- Phone Shell & Narrow Screens (390 x 844, 44px touch targets, zero overflow) ---- */
-@media (max-width: 768px) {
-  .ppr-head {
-    flex-wrap: wrap;
-    gap: var(--kb-space-2);
-    padding: 12px 14px 8px;
-  }
-  .ppr-head-title-wrap {
-    flex: 1 1 auto;
-  }
-  .ppr-search-wrap {
-    order: 3;
-    flex: 1 0 100%;
-    max-width: none;
-    margin-left: 0;
-    min-height: 44px;
-  }
-  .ppr-subbar,
-  .ppr-banner-slot {
-    padding-inline: 14px;
-  }
-  .ppr-list-wrap {
-    padding: var(--kb-space-2) 14px var(--kb-space-4);
-  }
-  .kb-datatable.ppr-table > thead > tr > th,
-  .kb-datatable.ppr-table > tbody > tr > td {
-    padding: 6px;
-  }
-  .ppr-col-cat,
-  .ppr-col-date,
-  .ppr-col-amount {
-    display: none;
-  }
-  .ppr-col-check {
-    width: 44px;
-  }
-  .ppr-row-inline-meta {
-    display: inline;
-    font-family: var(--font-mono);
-    font-weight: 600;
-    color: var(--kb-text-soft);
-  }
-  .ppr-status-cell {
-    white-space: normal;
-  }
-  .ppr-status-cell .ppr-badge {
-    max-width: 112px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ppr-form-grid {
-    grid-template-columns: 1fr;
-  }
-  .ppr-grid {
-    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-  }
-  .ppr-grid-check-wrap {
-    width: 44px;
-    height: 44px;
-    top: 4px;
-    left: 4px;
-    opacity: 1;
-  }
-  .ppr-check-hit {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .ppr-item-check {
-    width: 20px;
-    height: 20px;
-  }
-  .ppr-head-tools {
-    flex-wrap: wrap;
-  }
-  .ppr-menu-btn,
-  .ppr-add-btn,
-  .ppr-nav-item,
-  .ppr-seg-btn,
-  .ppr-kib-head-btn,
-  .ppr-chip,
-  .ppr-sheet-back,
-  .ppr-btn,
-  .ppr-input,
-  .ppr-select,
-  .ppr-row-btn,
-  .ppr-autofile,
-  .ppr-fold > summary,
-  .ppr-flt-select,
-  .ppr-bulk-select,
-  .ppr-bulk-input,
-  .ppr-save-view-input,
-  .ppr-saved-del,
-  .ppr-dup-link,
-  .ppr-cat-drill,
-  .ppr-rule-check-row,
-  .ppr-drill-link {
-    min-height: 44px;
-  }
-  .ppr-saved-del {
-    width: 44px;
-    height: 44px;
-  }
-  .ppr-menu-btn {
-    width: 44px;
-  }
-}
-
-body.mobile-mode .papers-window,
-body.phone-shell .papers-window {
-  width: 100%;
-  max-width: 100%;
-  height: 100%;
-  max-height: 100%;
-  min-width: 0;
-  min-height: 0;
-}
-
-body.mobile-mode .ppr-head,
-body.phone-shell .ppr-head {
-  flex-wrap: wrap;
-  gap: var(--kb-space-2);
-  padding: 12px 14px 8px;
-}
-
-body.mobile-mode .ppr-search-wrap,
-body.phone-shell .ppr-search-wrap {
-  order: 3;
-  flex: 1 0 100%;
-  max-width: none;
-  margin-left: 0;
-  min-height: 44px;
-}
-
-body.mobile-mode .ppr-menu-btn,
-body.phone-shell .ppr-menu-btn {
-  display: inline-flex;
-  width: 44px;
-  min-height: 44px;
-}
-
-body.mobile-mode .ppr-sidebar,
-body.phone-shell .ppr-sidebar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: 30;
-  width: min(280px, 86%);
+/* Phone & narrow viewports (44px targets, chip bar & overflow bar in mobile-primitives.css) */
+:is(body.mobile-mode, body.phone-shell) .ppr-head { flex-wrap: wrap; gap: var(--kb-space-2); padding: 12px 14px 8px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-search-wrap { order: 3; flex: 1 0 100%; max-width: none; margin-left: 0; min-height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-menu-btn { display: inline-flex; width: 44px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-sidebar {
+  position: absolute; inset: 0 auto 0 0; z-index: 30; width: min(280px, 86%);
   background: var(--lt-b-132023e0, var(--kb-menu-surface));
-  transform: translateX(-105%);
-  transition: transform 0.18s ease;
+  transform: translateX(-105%); transition: transform 0.18s ease;
   box-shadow: var(--kb-elev-4, 0 12px 32px var(--kb-shade-40));
 }
-
-body.mobile-mode .papers-window.is-sidebar-open .ppr-sidebar,
-body.phone-shell .papers-window.is-sidebar-open .ppr-sidebar {
-  transform: none;
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-sidebar-open .ppr-sidebar { transform: none; }
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-sidebar-open .ppr-sidebar-backdrop { display: block; position: absolute; inset: 0; z-index: 25; background: var(--kb-shade-40); border: 0; padding: 0; }
+:is(body.mobile-mode, body.phone-shell) .ppr-inspector {
+  position: absolute; inset: 0; z-index: 20; width: auto; flex-basis: auto; border-left: 0;
+  background: var(--lt-b-132023e0, var(--bg)); display: none; padding: 12px 14px 20px;
 }
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-inspector-open .ppr-main { display: none; }
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-inspector-open .ppr-inspector { display: flex; }
+:is(body.mobile-mode, body.phone-shell) .ppr-sheet-back { display: inline-flex; }
+:is(body.mobile-mode, body.phone-shell) :is(.ppr-col-cat, .ppr-col-date, .ppr-col-amount) { display: none; }
+:is(body.mobile-mode, body.phone-shell) .ppr-col-check { width: 44px; }
+:is(body.mobile-mode, body.phone-shell) .kb-datatable.ppr-table > :is(thead, tbody) > tr > :is(th, td) { padding: 6px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-row-inline-meta { display: inline; font-family: var(--font-mono); font-weight: 600; color: var(--kb-text-soft); }
+:is(body.mobile-mode, body.phone-shell) .ppr-status-cell { white-space: normal; }
+:is(body.mobile-mode, body.phone-shell) .ppr-status-cell .ppr-badge { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(body.mobile-mode, body.phone-shell) .ppr-grid-check-wrap { width: 44px; height: 44px; top: 4px; left: 4px; opacity: 1; }
+:is(body.mobile-mode, body.phone-shell) .ppr-check-hit { min-width: 44px; min-height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-item-check { width: 20px; height: 20px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-saved-del { width: 44px; height: 44px; }
+:is(body.mobile-mode, body.phone-shell) :is(.ppr-summary-metrics, .ppr-summary-grid) { grid-template-columns: 1fr; }
+body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspector) { background: var(--role-n0); }
 
-body.mobile-mode .papers-window.is-sidebar-open .ppr-sidebar-backdrop,
-body.phone-shell .papers-window.is-sidebar-open .ppr-sidebar-backdrop {
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 25;
-  background: var(--kb-shade-40);
-  border: 0;
-  padding: 0;
-}
-
-body.mobile-mode .ppr-inspector,
-body.phone-shell .ppr-inspector {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  width: auto;
-  flex-basis: auto;
-  border-left: 0;
-  background: var(--lt-b-132023e0, var(--bg));
-  display: none;
-  padding: 12px 14px 20px;
-}
-
-body.mobile-mode .papers-window.is-inspector-open .ppr-main,
-body.phone-shell .papers-window.is-inspector-open .ppr-main {
-  display: none;
-}
-
-body.mobile-mode .papers-window.is-inspector-open .ppr-inspector,
-body.phone-shell .papers-window.is-inspector-open .ppr-inspector {
-  display: flex;
-}
-
-body.mobile-mode .ppr-sheet-back,
-body.phone-shell .ppr-sheet-back {
-  display: inline-flex;
-  min-height: 44px;
-}
-
-body.mobile-mode :is(.ppr-col-cat, .ppr-col-date, .ppr-col-amount),
-body.phone-shell :is(.ppr-col-cat, .ppr-col-date, .ppr-col-amount) {
-  display: none;
-}
-
-body.mobile-mode .ppr-col-check,
-body.phone-shell .ppr-col-check {
-  width: 44px;
-}
-
-body.mobile-mode .kb-datatable.ppr-table > thead > tr > th,
-body.mobile-mode .kb-datatable.ppr-table > tbody > tr > td,
-body.phone-shell .kb-datatable.ppr-table > thead > tr > th,
-body.phone-shell .kb-datatable.ppr-table > tbody > tr > td {
-  padding: 6px;
-}
-
-body.mobile-mode .ppr-row-inline-meta,
-body.phone-shell .ppr-row-inline-meta {
-  display: inline;
-  font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--kb-text-soft);
-}
-
-body.mobile-mode .ppr-status-cell,
-body.phone-shell .ppr-status-cell {
-  white-space: normal;
-}
-
-body.mobile-mode .ppr-status-cell .ppr-badge,
-body.phone-shell .ppr-status-cell .ppr-badge {
-  max-width: 112px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-body.mobile-mode .ppr-grid-check-wrap,
-body.phone-shell .ppr-grid-check-wrap {
-  width: 44px;
-  height: 44px;
-  top: 4px;
-  left: 4px;
-  opacity: 1;
-}
-
-body.mobile-mode .ppr-check-hit,
-body.phone-shell .ppr-check-hit {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-body.mobile-mode .ppr-item-check,
-body.phone-shell .ppr-item-check {
-  width: 20px;
-  height: 20px;
-}
-
-body.mobile-mode :where(.ppr-add-btn, .ppr-nav-item, .ppr-seg-btn, .ppr-kib-head-btn, .ppr-chip, .ppr-btn, .ppr-input, .ppr-select, .ppr-row-btn, .ppr-autofile, .ppr-fold > summary),
-body.phone-shell :where(.ppr-add-btn, .ppr-nav-item, .ppr-seg-btn, .ppr-kib-head-btn, .ppr-chip, .ppr-btn, .ppr-input, .ppr-select, .ppr-row-btn, .ppr-autofile, .ppr-fold > summary) {
-  min-height: 44px;
-}
-
-body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspector) {
-  background: var(--role-n0);
+@media (max-width: 768px) {
+  .ppr-head { flex-wrap: wrap; gap: var(--kb-space-2); padding: 12px 14px 8px; }
+  .ppr-head-title-wrap { flex: 1 1 auto; }
+  .ppr-search-wrap { order: 3; flex: 1 0 100%; max-width: none; margin-left: 0; min-height: 44px; }
+  .ppr-subbar, .ppr-banner-slot { padding-inline: 14px; }
+  .ppr-list-wrap { padding: var(--kb-space-2) 14px var(--kb-space-4); }
+  .kb-datatable.ppr-table > :is(thead, tbody) > tr > :is(th, td) { padding: 6px; }
+  .ppr-col-cat, .ppr-col-date, .ppr-col-amount { display: none; }
+  .ppr-col-check { width: 44px; }
+  .ppr-row-inline-meta { display: inline; font-family: var(--font-mono); font-weight: 600; color: var(--kb-text-soft); }
+  .ppr-status-cell { white-space: normal; }
+  .ppr-status-cell .ppr-badge { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ppr-form-grid, .ppr-summary-metrics, .ppr-summary-grid { grid-template-columns: 1fr; }
+  .ppr-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+  .ppr-grid-check-wrap { width: 44px; height: 44px; top: 4px; left: 4px; opacity: 1; }
+  .ppr-check-hit { min-width: 44px; min-height: 44px; }
+  .ppr-item-check { width: 20px; height: 20px; }
+  .ppr-saved-del { width: 44px; height: 44px; }
+  .ppr-menu-btn { width: 44px; }
 }
 
 @media (pointer: coarse) {
-  .ppr-grid-check-wrap {
-    width: 44px;
-    height: 44px;
-    top: 4px;
-    left: 4px;
-    opacity: 1;
-  }
-  .ppr-check-hit {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .ppr-item-check {
-    width: 20px;
-    height: 20px;
-  }
-  .ppr-add-btn,
-  .ppr-nav-item,
-  .ppr-chip,
-  .ppr-btn,
-  .ppr-seg-btn,
-  .ppr-sheet-back,
-  .ppr-row-btn,
-  .ppr-autofile,
-  .ppr-fold > summary {
-    min-height: 44px;
-  }
+  .ppr-grid-check-wrap { width: 44px; height: 44px; top: 4px; left: 4px; opacity: 1; }
+  .ppr-check-hit { min-width: 44px; min-height: 44px; }
+  .ppr-item-check { width: 20px; height: 20px; }
+  .ppr-saved-del { width: 44px; height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2226,47 +1992,6 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
 @container pprwin (max-width: 860px) {
   .ppr-head-tools {
     flex-wrap: wrap;
-  }
-}
-
-body.mobile-mode .ppr-head-tools,
-body.phone-shell .ppr-head-tools {
-  flex-wrap: wrap;
-}
-
-body.mobile-mode :where(.ppr-flt-select, .ppr-bulk-select, .ppr-bulk-input, .ppr-save-view-input, .ppr-saved-del, .ppr-dup-link, .ppr-cat-drill, .ppr-rule-check-row, .ppr-drill-link),
-body.phone-shell :where(.ppr-flt-select, .ppr-bulk-select, .ppr-bulk-input, .ppr-save-view-input, .ppr-saved-del, .ppr-dup-link, .ppr-cat-drill, .ppr-rule-check-row, .ppr-drill-link) {
-  min-height: 44px;
-}
-
-body.mobile-mode .ppr-saved-del,
-body.phone-shell .ppr-saved-del {
-  width: 44px;
-  height: 44px;
-}
-
-body.mobile-mode .ppr-summary-metrics,
-body.phone-shell .ppr-summary-metrics,
-body.mobile-mode .ppr-summary-grid,
-body.phone-shell .ppr-summary-grid {
-  grid-template-columns: 1fr;
-}
-
-@media (pointer: coarse) {
-  .ppr-flt-select,
-  .ppr-bulk-select,
-  .ppr-bulk-input,
-  .ppr-save-view-input,
-  .ppr-saved-del,
-  .ppr-dup-link,
-  .ppr-cat-drill,
-  .ppr-rule-check-row,
-  .ppr-drill-link {
-    min-height: 44px;
-  }
-  .ppr-saved-del {
-    width: 44px;
-    height: 44px;
   }
 }
 

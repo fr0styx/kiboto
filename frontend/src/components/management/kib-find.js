@@ -18,6 +18,7 @@ import { selectedPhotoFilters, hasPhotoFilters } from './photo-filters.js';
 import { aiHistoryKey } from './ai-formatters.js';
 import { folderTrail, parentOf } from './kib-answer.js';
 import '../../styles/kib-find.css';
+import { attachFilterChipBar } from '../../ui/mobile-primitives.js';
 
 const esc = (s) => escapeHtml(String(s ?? ''));
 /** Photos drawn in the grid when every kind is shown; the Photos chip shows them all. */
@@ -693,6 +694,10 @@ export function bindFind(root = document) {
     runFind();
   });
   pane.querySelector('#ai-rag-scope-select')?.addEventListener('change', () => runFind());
+  const typeBar = /** @type {HTMLElement | null} */ (pane.querySelector('#ai-search-filetype-bar'));
+  if (typeBar) attachFilterChipBar(typeBar);
+  const matchBar = /** @type {HTMLElement | null} */ (pane.querySelector('#ai-search-match-tabs'));
+  if (matchBar) attachFilterChipBar(matchBar);
   pane.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
     if (el.closest('#btn-ai-rag-ask')) return void runFind();

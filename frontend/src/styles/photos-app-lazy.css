@@ -494,8 +494,9 @@ body.theme-light .pa-tab.is-active {
 .pa-crumbs [aria-current] { color: var(--kb-text); font-weight: 600; }
 .pa-folder-cards { margin-bottom: 16px; }
 @media (max-width: 768px) {
-  .pa-crumb { min-height: 36px; }
+  .pa-crumb { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
 }
+:is(body.phone-shell, body.mobile-mode) .pa-crumb { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
 
 /* the Timeline (timeline.js): its tools over the view, the stage that holds the view with the month bar
    and the date rail over its right edge, the photos in justified rows (no corner radius inside the grid) */
@@ -582,11 +583,11 @@ body.theme-light .pa-tab.is-active {
   .pa-mbar.is-scrolling { opacity: 1; }
   .pa-mbar-t { font-size: var(--kb-fs-xs); }
   .pa-mbar-sub { display: none; }
-  /* a grab tab on the edge; the month shows beside it while dragging */
-  .pa-scrub-host { width: 24px; }
-  .pa-scrub, .pa-scrub:hover, .pa-scrub:focus-visible, .pa-scrub.is-dragging { width: 24px; background: transparent; }
+  /* a generous >=36px grab target inset from the OS back-swipe edge; month shows beside it while dragging */
+  .pa-scrub-host { width: 36px; right: 6px; }
+  .pa-scrub, .pa-scrub:hover, .pa-scrub:focus-visible, .pa-scrub.is-dragging { width: 36px; background: transparent; }
   .pa-scrub-years { display: none; }
-  .pa-scrub-thumb { right: 0; width: 20px; height: 44px; margin-top: -22px; border-radius: 10px 0 0 10px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); border: 1px solid var(--kb-line-14); border-right: 0; }
+  .pa-scrub-thumb { right: 4px; width: 28px; height: 44px; margin-top: -22px; border-radius: 12px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); border: 1px solid var(--kb-line-14); }
 }
 @media (prefers-reduced-motion: reduce) {
   .pa-scrub, .pa-mbar { transition: none; }

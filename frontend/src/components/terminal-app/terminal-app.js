@@ -19,6 +19,7 @@ import { canOpen, currentUser } from '../../route-access.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
+import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
 await loadTexts('terminal');
 addLateIcons();
@@ -256,6 +257,8 @@ let _lastEmptyKey = '';
 let _lastSidebarKey = '';
 /** @type {(() => void) | null} */
 let _stopTabScroll = null;
+/** @type {ReturnType<typeof attachMobileOverflowBar> | null} */
+let _overflowBar = null;
 /** @type {(() => void) | null} */
 let _stopTouchScroll = null;
 /** @type {MutationObserver | null} */
@@ -551,6 +554,8 @@ export function closeTerminalApp() {
   _revokeTimers.clear();
   _stopTabScroll?.();
   _stopTabScroll = null;
+  _overflowBar?.destroy();
+  _overflowBar = null;
   _stopTouchScroll?.();
   _stopTouchScroll = null;
   _themeObserver?.disconnect();
@@ -621,6 +626,8 @@ function ensureWindow() {
   if (hdr) makeDraggable?.(win, hdr);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-tabs'));
   if (tabsEl) _stopTabScroll = watchSideScroll(tabsEl);
+  const toolbarEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-toolbar'));
+  _overflowBar = toolbarEl ? attachMobileOverflowBar(toolbarEl) : null;
   const touchEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-touch-keys'));
   if (touchEl) _stopTouchScroll = watchSideScroll(touchEl);
   if (typeof MutationObserver !== 'undefined' && document.body) {
@@ -1489,26 +1496,27 @@ function renderToolbar() {
       <span>${statusText}</span>
     </span>
     <div class="tm-tool-group">
-      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-search" aria-pressed="${_searchOpen ? 'true' : 'false'}" title="${hasTab ? t('term.find_tip', 'Find in output (Ctrl+Shift+F)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-search" data-mobile-overflow="1" aria-pressed="${_searchOpen ? 'true' : 'false'}" title="${hasTab ? t('term.find_tip', 'Find in output (Ctrl+Shift+F)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-search"/></svg>
         <span>${t('term.find', 'Find')}</span>
       </button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="clear" title="${hasTab ? t('term.clear', 'Clear') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.clear', 'Clear')}</button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="copy" title="${hasTab ? t('term.copy_output', 'Copy output') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.copy', 'Copy')}</button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="export-log" title="${hasTab ? t('term.export_log_tip', 'Download session transcript (.log)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="clear" data-mobile-overflow="1" title="${hasTab ? t('term.clear', 'Clear') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.clear', 'Clear')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="copy" data-mobile-overflow="1" title="${hasTab ? t('term.copy_output', 'Copy output') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>${t('term.copy', 'Copy')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="export-log" data-mobile-overflow="1" title="${hasTab ? t('term.export_log_tip', 'Download session transcript (.log)') : t('term.idle', 'No session')}" ${hasTab ? raw('') : raw('disabled')}>
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-save"/></svg>
         <span>${t('term.export_log', 'Export log')}</span>
       </button>
       <div class="tm-font-group" role="group" aria-label="${t('term.font_size', 'Text size')}">
-        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" title="${t('term.font_smaller', 'Smaller text')}" ${_prefs.fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
+        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" data-mobile-overflow="1" title="${t('term.font_smaller', 'Smaller text')}" ${_prefs.fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
         <span class="tm-font-val" aria-hidden="true">${_prefs.fontSize}</span>
-        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" title="${t('term.font_larger', 'Larger text')}" ${_prefs.fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
+        <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" data-mobile-overflow="1" title="${t('term.font_larger', 'Larger text')}" ${_prefs.fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
       </div>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
-      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" data-mobile-overflow="1" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
+      <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" data-mobile-overflow="1" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
     </div>
     ${primaryAct}
   `;
+  _overflowBar?.sync();
 }
 
 function renderTouchKeys() {
