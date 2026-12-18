@@ -1034,7 +1034,7 @@ describe('Wave 1: main.js runtime phone & desktop boot, SSE fallback, onerror cl
       const seen = (part) => fetched.some((u) => u.includes(part));
       for (let i = 0; i < 40 && !seen('/api/stats'); i++) {
         await vi.advanceTimersByTimeAsync(200);
-        await new Promise((r) => setImmediate(r));
+        await vi.dynamicImportSettled();
       }
 
       expect(seen('/api/layout')).toBe(true);
