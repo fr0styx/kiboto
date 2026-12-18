@@ -290,7 +290,8 @@ jobs:
                 cosign verify "$image@$digest" \
                   --certificate-identity-regexp "^https://github\\.com/fr0styx/kiboto/\\.github/workflows/ci\\.yml@refs/tags/v${VERSION//./\\.}\$" \
                   --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-                printf '%s\t%s\t%s\n' "$image" "$suffix" "$digest" > "/tmp/promote-$i.target"
+                # "|", not a tab: bash merges runs of tabs, so the main image's empty suffix moved the digest
+                printf '%s|%s|%s\n' "$image" "$suffix" "$digest" > "/tmp/promote-$i.target"
               ) &
               pids="$pids $!"
             done
@@ -301,7 +302,7 @@ jobs:
           for f in /tmp/promote-*.target; do
             [ -s "$f" ] || continue
             idx=${f#/tmp/promote-}; idx=${idx%.target}
-            IFS="$(printf '\t')" read -r image suffix digest < "$f"
+            IFS='|' read -r image suffix digest < "$f"
             (
               docker buildx imagetools create \
                 -t "$image:latest${suffix}" -t "$image:stable${suffix}" -t "$image:${MINOR}${suffix}" \
