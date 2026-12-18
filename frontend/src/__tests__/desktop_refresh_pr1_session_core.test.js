@@ -854,7 +854,7 @@ describe('PR 1: Adversarial review blocker regressions', () => {
     try {
       const run1 = restoreOpenWindowsState();
       const alice = { id: 10, username: 'alice', is_admin: true, scopes: ['*'] };
-      setAuthProfileReady(Promise.resolve(alice));
+      setUser(alice);
       const run2 = restoreOpenWindowsState();
       resolveFirst?.(alice);
 
@@ -883,8 +883,17 @@ describe('PR 1: Adversarial review blocker regressions', () => {
       windows: { notes: { id: 'notes', appId: 'notes', minimized: false } },
     });
 
-    const fetchSpy = vi.spyOn(window, 'fetch');
-    fetchSpy.mockResolvedValueOnce(new Response('service unavailable', { status: 503 }));
+    let isOnline = false;
+    vi.spyOn(window, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        isOnline
+          ? new Response(JSON.stringify({ id: 15, username: 'eve', is_admin: true, scopes: ['*'] }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            })
+          : new Response('service unavailable', { status: 503 })
+      )
+    );
     await fetchCurrentProfile();
     expect(await getAuthProfileReady()).toBeNull();
 
@@ -894,12 +903,7 @@ describe('PR 1: Adversarial review blocker regressions', () => {
       expect(launchNotes).not.toHaveBeenCalled();
 
       // Network recovers -> online event must trigger fresh fetchCurrentProfile()
-      fetchSpy.mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: 15, username: 'eve', is_admin: true, scopes: ['*'] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      );
+      isOnline = true;
       window.dispatchEvent(new Event('online'));
       await new Promise((r) => setTimeout(r, 40));
       const settled = await windowSession.ready;
@@ -911,6 +915,12 @@ describe('PR 1: Adversarial review blocker regressions', () => {
   });
 
   it('stamps kiboto_desktop_owner via setCurrentUser (covering 2FA) and emits auth:unlocked AFTER updating authProfileReady', async () => {
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 77, username: 'mfauser', is_admin: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
     setCurrentUser({ id: 77, username: 'mfauser', is_admin: true });
     expect(localStorage.getItem(OWNER_KEY)).toBe('77');
 
