@@ -149,6 +149,7 @@ function clearSession({ includeSeed = false, scrub = false, ss = null, ls = null
     const s1 = st(1, ss);
     const s0 = st(0, ls);
     s1?.removeItem(TAB_SESSION_KEY);
+    s1?.removeItem('kiboto_mirrored_hashes_v1');
     if (includeSeed) {
       s0?.removeItem(WIN_SEED_KEY);
       s0?.removeItem(OPEN_WINDOWS_KEY);
@@ -335,7 +336,12 @@ export function restoredWindowOpened(id) {
   }, 60);
 }
 
+const bindDockSession = () => {
+  if (DockManager && !DockManager.windowSession) DockManager.windowSession = windowSession;
+};
+
 export function setWindowRestorationComplete(val = true) {
+  bindDockSession();
   isWindowRestorationComplete = !!val;
   _phase = isWindowRestorationComplete ? 'SETTLED' : 'BOOT_SHELLS';
 }
@@ -378,6 +384,7 @@ const isDirect = (mode, cls) =>
   (typeof window !== 'undefined' && window.location.search.includes(mode)) || document.body?.classList?.contains(cls);
 
 function flush({ passive = false } = {}) {
+  bindDockSession();
   if (
     !isWindowRestorationComplete ||
     state.isVmConsoleDirect ||
@@ -461,7 +468,7 @@ function flush({ passive = false } = {}) {
       openApps,
       zOrder,
       focusedId,
-      mirroredHashes: { ..._hashes },
+      mirroredHashes: { ...(readTab()?.mirroredHashes || jg(st(1), 'kiboto_mirrored_hashes_v1') || {}), ..._hashes },
       windows: v3W,
       updatedAt: now,
     };
@@ -514,9 +521,21 @@ export const windowSession = {
   },
   setMirroredHash: (id, h) => {
     const c = canon(id);
-    if (c) h ? (_hashes[c] = String(h)) : delete _hashes[c];
+    if (!c) return;
+    if (h) _hashes[c] = String(h);
+    else {
+      delete _hashes[c];
+      const cur = readTab();
+      if (cur?.mirroredHashes && c in cur.mirroredHashes) {
+        delete cur.mirroredHashes[c];
+        writeTab(cur);
+      }
+    }
   },
-  getMirroredHashes: () => ({ ..._hashes }),
+  getMirroredHashes: () => ({
+    ...(readTab()?.mirroredHashes || jg(st(1), 'kiboto_mirrored_hashes_v1') || {}),
+    ..._hashes,
+  }),
   resetForTesting: () => {
     _hydrateGen += 1;
     dropPending();
@@ -530,6 +549,7 @@ export const windowSession = {
 };
 
 export function restoreOpenWindowsState() {
+  bindDockSession();
   const gen = ++_hydrateGen;
   if (
     state.isLcdDirect ||

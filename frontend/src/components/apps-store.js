@@ -42,8 +42,9 @@ import { api } from '../api.js';
 import { placeWords } from './apps-settings.js';
 import { installOf } from './app-installs.js';
 import { emptyStateHtml } from './empty-state.js';
-import '../styles/apps-store-lazy.css';
-import { attachFilterChipBar } from '../ui/mobile-primitives.js'; // the tabs, Discover and the app page (tokens only)
+import { mirrorRouteHash } from '../route-hash.js';
+import '../styles/apps-store-lazy.css'; // the tabs, Discover and the app page (tokens only)
+import { attachFilterChipBar } from '../ui/mobile-primitives.js';
 
 export const TABS = ['discover', 'installed', 'updates', 'settings'];
 /** Each place's address: the router opens it (router.js), so a link or Back lands on the same place. */
@@ -64,7 +65,6 @@ let _pageId = '';
 let _listScroll = 0;
 /** @type {Array<{ tab: string, page: string }>} the steps a phone's Back takes back */
 let _trail = [];
-let _pageFromList = false; // the open page put itself on the history over the list: Back takes it off
 let _featured = -1; // the Featured pick the person chose with its dots; -1: the week's
 /** @type {{ apps: any[], containers: any[], updates: any, canManage: boolean, asks: any[] }} */
 let _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
@@ -179,16 +179,13 @@ function phoneBack() {
 /** The view shown now, to come back to. */
 const viewNow = () => ({ tab: _tab, page: _pageId });
 
-/** Sets the window's address for a step inside it. On a desktop it goes on the history and the
- *  router answers it (Back comes back here); on a phone the step is kept for the phone's Back. */
+/** Mirrors the window's active view address via replaceState (never pushing zombie history entries). */
 function setAddress(hash, from) {
-  if (typeof window === 'undefined' || window.location.hash === hash) return;
-  if (phoneBack()) {
+  if (typeof window === 'undefined' || !hash) return;
+  if (phoneBack() && window.location.hash !== hash) {
     _trail.push(from);
-    window.history.replaceState(window.history.state, '', hash);
-    return;
   }
-  window.location.hash = hash;
+  mirrorRouteHash('containers', hash);
 }
 
 /** A tab chosen by the person: shown at once, and its address set so Back comes back to it. */
@@ -209,11 +206,7 @@ export function stepBack(win) {
     _pageId = '';
     showTab(win, view.tab);
   }
-  window.history.replaceState(
-    window.history.state,
-    '',
-    view.page ? `#/apps/app/${encodeURIComponent(view.page)}` : TAB_HASH[view.tab]
-  );
+  mirrorRouteHash('containers', view.page ? `#/apps/app/${encodeURIComponent(view.page)}` : TAB_HASH[view.tab]);
   return true;
 }
 
@@ -532,7 +525,6 @@ export function openAppPage(win, id, { push = true } = {}) {
   const main = /** @type {HTMLElement | null} */ (win && win.querySelector('#aps-main'));
   if (!app || !wrap || !main) return false;
   const from = viewNow();
-  const fromList = !_pageId && _tab === 'discover';
   if (!_pageId) _listScroll = win.querySelector('#aps-body')?.scrollTop || 0;
   _pageId = id;
   showTab(win, 'discover');
@@ -544,7 +536,6 @@ export function openAppPage(win, id, { push = true } = {}) {
   wrap.scrollTop = 0;
   /** @type {HTMLElement | null} */ (wrap.querySelector('#aps-page-title'))?.focus({ preventScroll: true });
   if (push) {
-    _pageFromList = fromList && !phoneBack();
     setAddress(`#/apps/app/${encodeURIComponent(id)}`, from);
   }
   return true;
@@ -554,20 +545,15 @@ export function openAppPage(win, id, { push = true } = {}) {
 export function closeAppPage(win) {
   if (!_pageId) return;
   const page = `#/apps/app/${encodeURIComponent(_pageId)}`;
-  const onHistory = _pageFromList && typeof window !== 'undefined' && window.location.hash === page;
   _pageId = '';
-  _pageFromList = false;
   showList(win);
-  if (onHistory) window.history.back(); // the list's own address, as the browser's Back does
-  else if (phoneBack() && _trail.length) _trail.pop();
-  if (!onHistory && typeof window !== 'undefined' && window.location.hash === page)
-    window.history.replaceState(window.history.state, '', TAB_HASH.discover);
+  if (phoneBack() && _trail.length) _trail.pop();
+  if (typeof window !== 'undefined' && window.location.hash === page) mirrorRouteHash('containers', TAB_HASH.discover);
 }
 
 /** Discover's list, the page closed (the router's #/apps/catalog: a link, or Back from a page). */
 export function showDiscover(win) {
   _pageId = '';
-  _pageFromList = false;
   return showTab(win, 'discover');
 }
 
@@ -636,7 +622,6 @@ export function _resetStoreForTesting() {
   _pageId = '';
   _listScroll = 0;
   _trail = [];
-  _pageFromList = false;
   _featured = -1;
   _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
   _on = {};
