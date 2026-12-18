@@ -19587,4 +19587,9 @@ export default {
   "kiblook.style_soft_vinyl": "柔感潮玩",
   "kiblook.style_holo_prism": "全息棱镜",
   "kiblook.save_failed": "无法保存 Kib 外观：{error}",
+  "docapp.drive_asleep": "此文件所在的硬盘处于休眠状态，因此未自动打开。",
+  "docapp.wake_reopen": "唤醒并重新打开",
+  "ed.drive_asleep": "此文件所在的硬盘处于休眠状态，因此未自动打开。",
+  "ed.wake_reopen": "唤醒并重新打开",
+  "term.restored_disconnected": "已断开连接 — 点击重新连接以继续。",
 };

@@ -6,6 +6,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -3299,8 +3300,22 @@ export async function openSyncApp(opts = null) {
   const reqTab = typeof opts === 'string' ? opts : opts?.tab || opts?.view || '';
   if (reqTab) _activeTab = normalizeTab(reqTab);
   showWindow();
+  applyPendingAppState(DOCK_ID);
   renderAll();
   await loadOverview();
 }
 
 export default { openSyncApp, closeSyncApp };
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _activeTab,
+    historyPairFilter: String(_historyPairFilter || '').slice(0, 120),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.tab === 'string' && snap.tab) _activeTab = /** @type {any} */ (snap.tab);
+    if (typeof snap.historyPairFilter === 'string') _historyPairFilter = snap.historyPairFilter.slice(0, 120);
+    if (document.getElementById(WIN_ID)?.classList?.contains('open')) renderAll();
+  },
+});

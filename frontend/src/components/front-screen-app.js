@@ -34,6 +34,7 @@
  * may not change it see the same window with the controls off. Loaded the first time it opens.
  */
 import { api, signedUrl } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
@@ -973,6 +974,7 @@ export function openFrontScreenApp(opts = {}) {
   win.style.display = 'flex';
   bringToFront(win);
   showTab(opts.tab || (opts.pane ? tabForPane(opts.pane) : win.dataset.tab || 'screen'), win);
+  if (!opts.tab && !opts.pane) applyPendingAppState(DOCK_ID);
   if (opts.pane && tabForPane(opts.pane) === 'screen' && /hardware-lcd/.test(opts.pane)) {
     const more = /** @type {HTMLDetailsElement | null} */ (win.querySelector('[data-fsapp-more]'));
     if (more) more.open = true;
@@ -1002,3 +1004,15 @@ export function _resetFrontScreenAppForTesting() {
   _thumbBump = 0;
   _pics.clear();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: String(_win?.dataset?.tab || 'screen'),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (_win && typeof snap.tab === 'string' && snap.tab) {
+      showTab(snap.tab, _win);
+    }
+  },
+});

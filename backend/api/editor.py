@@ -42,6 +42,7 @@ from backend.services.path_access import (
     refuse_private_inside,
     refuse_system_folder,
 )
+from backend.services.standby_paths import asleep_by_words, raise_drive_asleep
 
 router = APIRouter(tags=["Editor"])
 
@@ -386,7 +387,11 @@ def _read_sync(
     path: str,
     principal: AuthenticatedPrincipal,
     encoding: EncodingName | None = None,
+    *,
+    no_wake: bool = False,
 ) -> EditorReadResponse:
+    if no_wake and asleep_by_words(path):
+        raise_drive_asleep(path)
     parent, target, name = _resolve_parent_and_child(path, principal, write=False)
     raw, st = _safe_read_regular(target)
     text, eol, detected_encoding = _decode_text(raw, encoding)
@@ -668,9 +673,10 @@ async def fs_editor_read(
     path: str,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     encoding: EncodingName | None = None,
+    no_wake: bool = False,
 ) -> EditorReadResponse:
     """Reads a bounded text file for the built-in Editor app."""
-    return await asyncio.to_thread(_read_sync, path, principal, encoding)
+    return await asyncio.to_thread(_read_sync, path, principal, encoding, no_wake=no_wake)
 
 
 @router.put("/fs/editor/save", dependencies=[WRITE], response_model=EditorSaveResponse)

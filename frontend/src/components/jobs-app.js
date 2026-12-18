@@ -10,6 +10,7 @@
  * this window only draws. Loaded the first time it opens, never with the page.
  */
 import { api } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
@@ -907,6 +908,7 @@ export function openJobsApp(opts = {}) {
   win.style.display = 'flex';
   bringToFront(win);
   showJobsView(opts.view || win.dataset.view || 'now', win);
+  if (!opts.view) applyPendingAppState(DOCK_ID);
   renderJobsApp(win);
   _comingAt = 0;
   loadTransfers();
@@ -931,3 +933,18 @@ export function _resetJobsAppForTesting() {
   _asking = '';
   _going = null;
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    view: String(_win?.dataset?.view || 'now'),
+    scope: String(_scope || 'everyone'),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (snap.scope === 'everyone' || snap.scope === 'mine') _scope = snap.scope;
+    if (_win) {
+      if (typeof snap.view === 'string' && snap.view) showJobsView(snap.view, _win);
+      renderJobsApp(_win);
+    }
+  },
+});

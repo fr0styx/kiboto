@@ -8,6 +8,7 @@
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
+import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatFixed, formatNumber, formatTime } from '../../format.js';
 import { html, raw } from '../../html.js';
@@ -3108,6 +3109,7 @@ export async function openMonitorApp(opts = null) {
     pushSample(state.latestStats);
   }
 
+  if (!requestedTab) applyPendingAppState(DOCK_ID);
   syncProcTimer();
   renderBody();
 
@@ -3120,3 +3122,29 @@ export async function openMonitorApp(opts = null) {
   else if (_tab === 'storage' && !loadedSummary) await loadStorageIo();
   else if (_tab === 'connections') await loadConnections();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => ({
+    v: 1,
+    tab: _tab,
+    range: _range,
+    procSort: _procSort,
+    procFilter: String(_procFilter || '').slice(0, 120),
+    appSort: _appSort,
+    appsRunningOnly: Boolean(_appsRunningOnly),
+    paused: Boolean(_paused),
+  }),
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (typeof snap.range === 'string' && snap.range) _range = /** @type {any} */ (snap.range);
+    if (typeof snap.procSort === 'string' && snap.procSort) _procSort = /** @type {any} */ (snap.procSort);
+    if (typeof snap.procFilter === 'string') _procFilter = snap.procFilter.slice(0, 120);
+    if (typeof snap.appSort === 'string' && snap.appSort) _appSort = /** @type {any} */ (snap.appSort);
+    _appsRunningOnly = Boolean(snap.appsRunningOnly);
+    _paused = Boolean(snap.paused);
+    if (typeof snap.tab === 'string' && snap.tab && document.getElementById(WIN_ID)?.classList?.contains('open')) {
+      switchTab(/** @type {any} */ (snap.tab));
+    } else if (typeof snap.tab === 'string' && snap.tab) {
+      _tab = /** @type {any} */ (snap.tab);
+    }
+  },
+});

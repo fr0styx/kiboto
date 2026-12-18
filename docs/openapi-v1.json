@@ -96396,6 +96396,16 @@
        "title": "Fresh",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -107546,6 +107556,16 @@
        "title": "Path",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -112172,6 +112192,16 @@
        ],
        "title": "Encoding"
       }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -114801,6 +114831,16 @@
         }
        ],
        "title": "Hdr"
+      }
+     },
+     {
+      "in": "query",
+      "name": "no_wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "No Wake",
+       "type": "boolean"
       }
      }
     ],

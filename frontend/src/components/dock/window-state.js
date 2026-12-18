@@ -155,11 +155,17 @@ function clearSession({ includeSeed = false, scrub = false, ss = null, ls = null
       s0?.removeItem(OPEN_WINDOWS_KEY);
     }
     if (scrub) {
-      for (const [store, pfx] of [
-        [s1, ['kiboto:docs:draft:', 'kiboto:editor:draft:']],
-        [s0, ['kiboto_editor_recent_v1:']],
-      ]) {
-        if (store) for (const k of Object.keys(store)) if (pfx.some((p) => k.startsWith(p))) store.removeItem(k);
+      const dm = /** @type {any} */ (DockManager);
+      if (dm) dm._pending = null;
+      if (dm?._appState?.clearUserDraftsAndRecents) {
+        dm._appState.clearUserDraftsAndRecents({ ss: s1, ls: s0 });
+      } else {
+        for (const [store, pfx] of [
+          [s1, ['kiboto:docs:draft:', 'kiboto:editor:draft:']],
+          [s0, ['kiboto_editor_recent_v1:']],
+        ]) {
+          if (store) for (const k of Object.keys(store)) if (pfx.some((p) => k.startsWith(p))) store.removeItem(k);
+        }
       }
     }
   } catch {}
@@ -426,13 +432,20 @@ function flush({ passive = false } = {}) {
         minimized: Boolean(win ? win.minimized : pend?.minimized),
         customTitle: Boolean(win?.customTitle || pend?.customTitle),
         hasUnsavedDraft: Boolean(win?.hasUnsavedDraft || pend?.hasUnsavedDraft),
-        state: pend
-          ? pend.state || pend
-          : Object.keys(extra).length
-            ? extra
-            : win?.lazyStub && win?.state
-              ? win.state
-              : undefined,
+        state: (() => {
+          if (pend) return pend.state || pend;
+          const dm = /** @type {any} */ (DockManager);
+          const snap =
+            dm?._appState?.collectAppState?.(cid) ||
+            dm?._appState?.peekPendingAppState?.(cid)?.snap ||
+            dm?._pending?.[cid] ||
+            null;
+          const base = win?.lazyStub && win?.state && typeof win.state === 'object' ? win.state : null;
+          const merged = { ...(base || {}), ...(extra || {}), ...(snap || {}) };
+          if (cid === 'management' && snap?.pane) merged.activePane = snap.pane;
+          if (isFm(cid) && snap?.path && !merged.activePath) merged.activePath = snap.path;
+          return Object.keys(merged).length ? merged : undefined;
+        })(),
         updatedAt: +(g?.updatedAt || pend?.updatedAt || now),
       };
       openApps.push(cid);

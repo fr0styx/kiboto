@@ -9,6 +9,7 @@
  */
 
 import { api } from '../api.js';
+import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -95,6 +96,7 @@ export function initVmManager() {
       window.DockManager.restore('vm');
     }
     KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
+    applyPendingAppState('vm');
     loadVmDashboard();
     resumePreview();
   };
@@ -863,3 +865,20 @@ export function keptDisksWords(vm) {
     ? t('vmdel.kept_in', 'Its disks stay in {folder}, with their snapshots.', { folder })
     : t('vmdel.kept', 'Its disks stay in its folder on the pool, with their snapshots.');
 }
+setStateHooks('vm', {
+  serializeState: () => {
+    const q = /** @type {HTMLInputElement | null} */ (document.getElementById('vm-search-input'))?.value || '';
+    const sc = Math.round(document.querySelector('#vm-manager-window .vmx-body')?.scrollTop || 0);
+    return { v: 1, q: q.slice(0, 120), sc };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('vm-search-input'));
+    if (inp && typeof snap.q === 'string' && snap.q) {
+      inp.value = snap.q.slice(0, 120);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const body = document.querySelector('#vm-manager-window .vmx-body');
+    if (body && Number.isFinite(snap.sc) && snap.sc > 0) body.scrollTop = snap.sc;
+  },
+});

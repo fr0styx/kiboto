@@ -194,6 +194,18 @@ export const KNOWN_APPS = {
       }
     },
   }),
+  'notif-settings': {
+    id: 'notif-settings',
+    icon: '#i-bell',
+    getTitle: () => t('dock.notifications', 'Notifications'),
+    fromClosed: false,
+    load: () => import('../notif-center/settings.js'),
+    launch: (q) =>
+      KNOWN_APPS['notif-settings']
+        .load()
+        .then((m) => m.openNotifSettings(typeof q === 'string' ? q : ''))
+        .catch((err) => console.error('Could not open the notification settings:', err)),
+  },
   'cloud-remote': {
     id: 'cloud-remote',
     icon: '#i-cloud',

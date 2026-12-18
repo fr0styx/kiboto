@@ -1029,13 +1029,19 @@ describe('Wave 1: main.js runtime phone & desktop boot, SSE fallback, onerror cl
         scopes: ['system:config', 'hardware:read'],
       });
       document.dispatchEvent(new Event('DOMContentLoaded'));
-      await vi.advanceTimersByTimeAsync(1600);
+      // Lazy boot imports resolve on real I/O, so a slow runner may schedule the SSE fallback
+      // after a single fake-timer jump. Step until the fallback fires (bounded).
+      const seen = (part) => fetched.some((u) => u.includes(part));
+      for (let i = 0; i < 40 && !seen('/api/stats'); i++) {
+        await vi.advanceTimersByTimeAsync(200);
+        await vi.dynamicImportSettled();
+      }
 
-      expect(fetched.some((u) => u.includes('/api/layout'))).toBe(true);
-      expect(fetched.some((u) => u.includes('/api/lcd_status'))).toBe(true);
-      expect(fetched.some((u) => u.includes('/api/wallpapers'))).toBe(true);
+      expect(seen('/api/layout')).toBe(true);
+      expect(seen('/api/lcd_status')).toBe(true);
+      expect(seen('/api/wallpapers')).toBe(true);
       // No SSE message arrived -> 1500ms fallback tick fired
-      expect(fetched.some((u) => u.includes('/api/stats'))).toBe(true);
+      expect(seen('/api/stats')).toBe(true);
 
       mainMod.stopSSE();
       freshAuth.clearToken();

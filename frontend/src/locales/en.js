@@ -19587,4 +19587,9 @@ export default {
   "kiblook.style_soft_vinyl": "Soft Vinyl",
   "kiblook.style_holo_prism": "Holo Prism",
   "kiblook.save_failed": "Could not save Kib look: {error}",
+  "docapp.drive_asleep": "This file's disk is asleep, so it wasn't opened automatically.",
+  "docapp.wake_reopen": "Wake & reopen",
+  "ed.drive_asleep": "This file's disk is asleep, so it wasn't opened automatically.",
+  "ed.wake_reopen": "Wake & reopen",
+  "term.restored_disconnected": "Disconnected — click Reconnect to resume.",
 };

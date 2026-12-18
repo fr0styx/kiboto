@@ -9,6 +9,7 @@
  * fetched from the internet. Jellyfin is the app for that.
  */
 import { api } from '../../api.js';
+import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -150,6 +151,7 @@ export function openVideosApp(/** @type {{settings?: boolean}} */ opts = {}) {
   const win = ensureHome();
   show(win, DOCK_ID, t('vapp.title', 'Cinema'), closeHome);
   if (opts.settings) _home?.settings();
+  else if (peekPendingAppState(DOCK_ID)) applyPendingAppState(DOCK_ID);
   else _home?.home();
   return win;
 }
@@ -380,3 +382,16 @@ export function closeAllVideos() {
   [..._players.keys()].forEach(closePlayer);
   closeHome();
 }
+setStateHooks(DOCK_ID, {
+  serializeState: () => {
+    const win = document.getElementById(HOME_ID);
+    const inSettings = Boolean(win?.querySelector?.('[data-vapp-settings]:not([hidden])'));
+    return { v: 1, view: inSettings ? 'settings' : 'home' };
+  },
+  restoreState: (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    // Restore library or settings view only; never auto-play video on refresh.
+    if (snap.view === 'settings') _home?.settings?.();
+    else _home?.home?.();
+  },
+});

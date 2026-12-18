@@ -145,7 +145,8 @@ export function migrateLegacySession({
     const maximized = Boolean(geomRec?.maximized || snapped === 'maximize' || entry.maximized);
     const preferredRect = geomRec?.preferredRect ? roundRect(geomRec.preferredRect) : roundRect(b);
 
-    const stateObj = {};
+    const stateObj =
+      entry.state && typeof entry.state === 'object' && !Array.isArray(entry.state) ? { ...entry.state } : {};
     if (entry.activePane !== undefined) stateObj.activePane = entry.activePane;
     if (entry.activePath !== undefined) stateObj.activePath = entry.activePath;
     if (entry.vmData !== undefined) stateObj.vmData = entry.vmData;
@@ -234,8 +235,8 @@ function removeShellFor(id, ws = null) {
 }
 
 function restoreFmWindow(id, winRec, ctx) {
-  const activePath = winRec?.state?.activePath || winRec?.activePath || null;
-  const opts = { dockId: id, minimized: Boolean(winRec?.minimized), restoring: true };
+  const activePath = winRec?.state?.activePath || winRec?.state?.path || winRec?.activePath || null;
+  const opts = { dockId: id, minimized: Boolean(winRec?.minimized), restoring: true, state: winRec?.state || null };
   if (typeof window.openNewFileManagerWindow === 'function') {
     window.openNewFileManagerWindow(activePath, opts);
   } else if (id === 'fm' && ctx.KNOWN_APPS['fm']?.launch) {
@@ -243,10 +244,20 @@ function restoreFmWindow(id, winRec, ctx) {
   }
 }
 
+function queueAppStateForRestore(dock, id, state) {
+  if (!dock || !id || !state || typeof state !== 'object' || Array.isArray(state)) return;
+  if (!Object.keys(state).length) return;
+  const dm = /** @type {any} */ (dock);
+  if (dm._appState?.queuePendingAppState) dm._appState.queuePendingAppState(id, state);
+  else (dm._pending || (dm._pending = {}))[id] = state;
+}
+
 function launchWindowRecord(id, winRec, ctx, zMeta = null) {
   const state = winRec?.state || {};
   if (SKIP_RESTORE_IDS.has(id)) return false;
   if (DATA_BOUND[id] && !state[DATA_BOUND[id]]) return false;
+
+  queueAppStateForRestore(ctx.DockManager, id, state);
 
   // Seam C: minimized windows register as null-safe lazy stubs (zero flash, zero background chunk load).
   if (winRec?.minimized && id !== 'notif' && typeof ctx.DockManager?.registerStub === 'function') {
@@ -272,7 +283,8 @@ function launchWindowRecord(id, winRec, ctx, zMeta = null) {
   }
   if (id === 'management') {
     ctx.holdRestore(id, legacyEntry, !!legacyEntry.minimized, zMeta);
-    const pane = state.activePane === 'hub' ? null : state.activePane;
+    const rawPane = state.activePane ?? state.pane;
+    const pane = rawPane === 'hub' ? null : rawPane;
     if (ctx.KNOWN_APPS['management']?.launch) ctx.KNOWN_APPS['management'].launch(pane);
     else if (typeof window.openManagementWindow === 'function') window.openManagementWindow(pane);
     return true;

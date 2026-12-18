@@ -49,6 +49,11 @@ export function hydrateStubEntry(dock, id, knownApps = {}) {
   const pending = (async () => {
     try {
       if (typeof hydrate === 'function') return await hydrate(id, savedState);
+      if (savedState && typeof savedState === 'object' && savedState.v === 1) {
+        const dm = /** @type {any} */ (dock);
+        if (dm._appState?.queuePendingAppState) dm._appState.queuePendingAppState(id, savedState);
+        else (dm._pending || (dm._pending = {}))[id] = savedState;
+      }
       if (baseId === 'fm' && typeof window !== 'undefined' && typeof window.openNewFileManagerWindow === 'function') {
         return await window.openNewFileManagerWindow(
           savedState?.activePath || savedState?.path || savedState?.currentPath || null,
@@ -59,10 +64,13 @@ export function hydrateStubEntry(dock, id, knownApps = {}) {
       if (typeof app?.launch !== 'function') return null;
       let arg = savedState ?? undefined;
       if (savedState && typeof savedState === 'object') {
-        if (baseId === 'management') arg = savedState.activePane === 'hub' ? null : savedState.activePane;
-        else if (savedState.containerData) arg = savedState.containerData;
+        if (baseId === 'management') {
+          const pane = savedState.activePane ?? savedState.pane;
+          arg = pane === 'hub' ? null : pane;
+        } else if (savedState.containerData) arg = savedState.containerData;
         else if (savedState.vmData) arg = savedState.vmData;
         else if ('activePane' in savedState) arg = savedState.activePane;
+        else if (savedState.v === 1) arg = undefined;
       }
       return await app.launch(arg);
     } finally {
