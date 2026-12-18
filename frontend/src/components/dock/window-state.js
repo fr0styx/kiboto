@@ -9,6 +9,7 @@ import { DockManager } from './dock-manager.js';
 import { getSnapGeometry } from './snap.js';
 import { applyDeterministicZIndex, bringToFront, syncActiveWindowZIndex } from './window-drag.js';
 import { isCompact } from '../../device.js';
+import { clearAllWindowShells, finishWindowHydrating, removeWindowShell } from '../../boot-hints.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { currentUser } from '../../route-access.js';
@@ -136,8 +137,9 @@ function mergeGeom(rawId, patch, ts = Date.now(), ls) {
 
 function teardownShells() {
   if (typeof document === 'undefined') return;
-  document.querySelectorAll('[data-kb-shell="1"],.kb-window-shell').forEach((e) => e.remove());
-  document.documentElement?.classList?.remove('kb-win-hydrating');
+  clearAllWindowShells(document);
+  document.querySelectorAll('.kb-window-shell').forEach((e) => e.remove());
+  finishWindowHydrating(document);
 }
 
 function clearSession({ includeSeed = false, scrub = false, ss = null, ls = null } = {}) {
@@ -291,6 +293,10 @@ const dropPending = () => (pending.forEach((h) => clearTimeout(h.timer)), pendin
 
 export function restoredWindowOpened(id) {
   const c = canon(id);
+  if (typeof document !== 'undefined') {
+    removeWindowShell(c, document);
+    if (id !== c) removeWindowShell(id, document);
+  }
   const held = pending.get(c) || pending.get(id);
   if (!held) return;
   clearTimeout(held.timer);
@@ -500,6 +506,7 @@ export const windowSession = {
   flush,
   clear: clearSession,
   teardownShells,
+  removeShell: (id) => (typeof document !== 'undefined' ? removeWindowShell(id, document) : undefined),
   isSettled: () => isWindowRestorationComplete && _phase === 'SETTLED',
   isDirty: () => _dirty,
   markDirty: () => {

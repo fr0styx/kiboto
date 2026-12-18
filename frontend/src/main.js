@@ -94,7 +94,6 @@ import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
-import { initJobsCentre } from './components/jobs-centre.js';
 import { initRouter, openRoute } from './router.js';
 import { initPhoneShell } from './components/phone-shell.js';
 import { warmPhoneApps } from './components/start/start-button.js';
@@ -550,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
     )
   );
   initCommandPalette();
-  initJobsCentre();
+  import('./components/jobs-centre.js').then((m) => m.initJobsCentre()).catch(() => {});
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
   initPhoneShell();

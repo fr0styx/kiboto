@@ -225,8 +225,9 @@ function readCandidateSession(ctx) {
   return { session: migrated, source: migrated ? 'migrated' : 'none' };
 }
 
-function removeShellFor(id) {
+function removeShellFor(id, ws = null) {
   if (typeof document === 'undefined') return;
+  ws?.removeShell?.(id);
   document
     .querySelectorAll(`[data-kb-shell="1"][data-window-id="${id}"], .kb-window-shell[data-window-id="${id}"]`)
     .forEach((el) => el.remove());
@@ -476,7 +477,7 @@ export async function hydrateWindowSession(rawCtx) {
         ? ws.appIdOf(cid)
         : '');
     if (user && route && !canOpen(route, user)) {
-      removeShellFor(cid);
+      removeShellFor(cid, ws);
       delete session.windows[id];
       prunedIds.push(cid);
       continue;

@@ -49,6 +49,18 @@ body.theme-light {
   --win-glass: max(var(--glass-opacity), 0.88);
 }
 
+/* Window chrome: crisp specular top highlight, translucent titlebar, frosted recessed sidebar */
+body.theme-light :is(.management-window, .os-window, .file-manager-window, .smart-modal-window) {
+  border-color: rgba(var(--role-ink-rgb), 0.1);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(185%);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(185%);
+}
+body.theme-light :is(.management-window-header, .os-window-header, .smart-modal-header) {
+  background: rgba(var(--role-n0-rgb), 0.84);
+  border-bottom-color: var(--kb-stroke-1);
+  box-shadow: inset 0 1px 0 rgba(var(--role-n0-rgb), 0.9);
+}
+
 /* Top bar: translucent macOS-grade frosted glass with subtle specular edge */
 body.theme-light .suite-navbar {
   background: rgba(var(--role-n0-rgb), 0.76);
