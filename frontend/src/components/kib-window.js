@@ -327,7 +327,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   adoptPanes(win);
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.kib) dm.register('kib', win, '#i-kib', t('kibw.title', 'Kib')); // its one name, as in its header
+    if (!dm.windows?.kib?.el) dm.register('kib', win, '#i-kib', t('kibw.title', 'Kib')); // its one name, as in its header
     dm.restore('kib');
   }
   win.classList.remove('window-minimized');

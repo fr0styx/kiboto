@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 const tabletCssSrc = readFileSync('frontend/src/styles/14-tablet-overlay.css', 'utf8');
+const readSrc = (p) => readFileSync(p, 'utf8');
 import mgmtSrc from '../components/management.js?raw';
 import fmSrc from '../components/file-manager.js?raw';
 import containersSrc from '../components/containers-manager.js?raw';
@@ -193,6 +194,32 @@ describe('PR 2.1: Unified Maximize / Snap, Dock-Inset Math & Canonical IDs', () 
     expect(saved).toMatchObject({ left: 180, top: 140, width: 720, height: 480, snapped: '' });
   });
 
+  it('reuses saved preferredRect when re-snapping a window after reload (dataset.preferredRect absent)', () => {
+    const { el } = makeWin('monitor-window', 'os-window', { left: 190, top: 130, width: 740, height: 490 });
+    DockManager.windows['monitor'] = { el, minimized: false, closed: false };
+
+    applyWindowSnap(el, 'left', 'monitor');
+    expect(loadSavedWindowBounds()['monitor'].preferredRect).toEqual({ left: 190, top: 130, width: 740, height: 490 });
+
+    // Simulate reload: DOM keeps snapped dimensions & dataset.snapped='left', but dataset.preferredRect & RAM cache are gone
+    delete el.dataset.preferredRect;
+    el._preSnapWidth = null;
+    el._preSnapHeight = null;
+
+    // Re-snapping to maximize must preserve original floating preferredRect, NOT overwrite with left-half rect!
+    applyWindowSnap(el, 'maximize', 'monitor');
+    expect(JSON.parse(el.dataset.preferredRect)).toEqual({ left: 190, top: 130, width: 740, height: 490 });
+    expect(loadSavedWindowBounds()['monitor'].preferredRect).toEqual({ left: 190, top: 130, width: 740, height: 490 });
+
+    restoreWindowSnap(el, 'monitor');
+    expect([el.style.left, el.style.top, el.style.width, el.style.height]).toEqual([
+      '190px',
+      '130px',
+      '740px',
+      '490px',
+    ]);
+  });
+
   it('toggleWindowMaximize toggles standard windows cleanly and explicitly exempts #console-window', () => {
     const { el } = makeWin('management-window', 'mgmt-app-window', { left: 200, top: 110, width: 900, height: 600 });
     expect(toggleWindowMaximize(el, 'management')).toBe(true);
@@ -272,6 +299,31 @@ describe('PR 2.1: Unified Maximize / Snap, Dock-Inset Math & Canonical IDs', () 
     expect(appsSrc).toContain("if (window.DockManager && !window.DockManager.windows['fm']?.el)");
     expect(appsSrc).toContain("if (window.DockManager && !window.DockManager.windows['containers']?.el)");
     expect(appsSrc).toContain("if (window.DockManager && !window.DockManager.windows['vm']?.el)");
+
+    // Remaining 13 app registration guards check ?.el so lazy minimized stubs upgrade cleanly
+    for (const [path, snippet] of [
+      ['frontend/src/components/activity-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/calendar-app/calendar-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/cameras-app.js', 'if (!dm.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/contacts-app/contacts-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/editor-app/editor-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/jobs-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/kib-window.js', 'if (!dm.windows?.kib?.el)'],
+      ['frontend/src/components/my-apps.js', 'if (!dm.windows?.myapps?.el)'],
+      ['frontend/src/components/notif-center/settings.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/photos-app/photos-app.js', 'if (!dm.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/security-app/security-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/terminal-app/terminal-app.js', 'if (!d.windows?.[DOCK_ID]?.el)'],
+      ['frontend/src/components/videos/videos-app.js', 'if (!d.windows?.[dockId]?.el)'],
+    ]) {
+      expect(readSrc(path)).toContain(snippet);
+    }
+
+    // File Manager idle/open checks treat lazy stubs (el: null) as idle/unopened
+    expect(fmSrc).toContain('(!dockWin || dockWin.closed || !dockWin.el)');
+    expect(fmSrc).toContain('if (existing) return { inst: existing, fresh: isIdle(existing) };');
+    expect(fmSrc).toContain('if (!fresh && inst.isOpen() && opts.restoring) return inst;');
+    expect(fmSrc).toContain('window.DockManager?.windows?.[w.dockId]?.el');
 
     expect(tabletCssSrc).toContain('.os-window:not(.maximized):not([data-snapped])');
   });
@@ -509,7 +561,7 @@ describe('PR 2.3: 4-Edge Multi-Display Clamping & Dock Geometry Re-Projection', 
       width: 600,
       height: 400,
     });
-    mgmtWin.style.transform = 'translate(-50%, -50%)';
+    mgmtWin.style.transform = ''; // CSS-sheet translate(-50%, -50%) must still be cleared on clamp
 
     // 3. Off-top .smart-modal-window
     const { el: modalWin } = makeWin('cloud-remote-window', 'smart-modal-window', {

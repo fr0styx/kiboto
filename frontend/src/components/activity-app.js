@@ -211,7 +211,7 @@ export function openActivityApp(opts = {}) {
   }
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, title());
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, ICON, title());
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeWindow; // the dock's own Close
     d.restore(DOCK_ID);
   }

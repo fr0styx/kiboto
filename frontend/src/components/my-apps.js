@@ -207,7 +207,7 @@ export async function openMyApps() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.myapps) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
+    if (!dm.windows?.myapps?.el) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
     dm.restore('myapps');
   }
   win.classList.remove('window-minimized');

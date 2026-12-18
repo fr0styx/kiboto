@@ -111,9 +111,7 @@ export function clampAllWindowsIntoView(options = {}) {
     else if (nextTop > maxTop) nextTop = maxTop;
 
     if (nextLeft !== curLeft || nextTop !== curTop) {
-      if ((win.style.transform || '').includes('translate')) {
-        win.style.transform = 'none';
-      }
+      win.style.transform = 'none';
       win.style.left = `${nextLeft}px`;
       win.style.top = `${nextTop}px`;
     }

@@ -536,7 +536,7 @@ export async function openNotifSettings(view = '') {
   const win = ensureWindow();
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
     d.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');

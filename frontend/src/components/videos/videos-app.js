@@ -51,7 +51,7 @@ function controlsHtml(prefix) {
 function show(win, dockId, title, onClose = null) {
   const d = dm();
   if (d) {
-    if (!d.windows?.[dockId]) d.register(dockId, win, ICON, title);
+    if (!d.windows?.[dockId]?.el) d.register(dockId, win, ICON, title);
     // the dock's own Close (its menu, its preview) closes through the window's close
     if (onClose && d.windows?.[dockId]) d.windows[dockId].onClose = onClose;
     d.restore(dockId);

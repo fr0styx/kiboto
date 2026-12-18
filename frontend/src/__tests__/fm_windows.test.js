@@ -353,3 +353,37 @@ describe('Start\'s "Search files for …"', () => {
     expect(vi.mocked(api.get).mock.calls.some(([u]) => String(u).includes('match=content'))).toBe(false);
   });
 });
+
+describe('lazy minimized fm stub hydration', () => {
+  it('hydrating a minimized fm stub over an idle pre-built window opens it and upgrades DockManager.windows.fm.el', async () => {
+    initFileManager();
+    DockManager.registerStub('fm', {
+      title: 'Documents',
+      customTitle: true,
+      icon: '#i-storage',
+      state: { path: '/mnt/user/docs' },
+    });
+    expect(DockManager.windows['fm'].lazyStub).toBe(true);
+    expect(DockManager.windows['fm'].el).toBeNull();
+
+    // Hydrating the stub calls openNewFileManagerWindow('/mnt/user/docs', { dockId: 'fm', restoring: true })
+    await DockManager.hydrateStub('fm');
+    await flush();
+
+    expect(DockManager.windows['fm'].lazyStub).toBe(false);
+    expect(DockManager.windows['fm'].el).toBe(document.getElementById('file-manager-window'));
+    expect(getActiveFmInstance().isOpen()).toBe(true);
+    expect(getActiveFmInstance().currentPath).toBe('/mnt/user/docs');
+  });
+
+  it('openFileManager ignores an unhydrated fm stub (el: null) and opens the primary window cleanly', async () => {
+    initFileManager();
+    DockManager.registerStub('fm', { title: 'Files', icon: '#i-storage' });
+    const inst = openFileManager('/mnt/user/media');
+    await flush();
+
+    expect(inst.isOpen()).toBe(true);
+    expect(DockManager.windows['fm'].el).toBe(inst.windowEl);
+    expect(DockManager.windows['fm'].lazyStub).toBe(false);
+  });
+});

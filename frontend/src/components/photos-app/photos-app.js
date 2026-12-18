@@ -868,7 +868,7 @@ export async function openPhotos(
   markNav(known(asked) ? asked : LIBRARY); // focus lands on it as the window opens
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');

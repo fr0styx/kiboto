@@ -43,3 +43,33 @@ export function moveIconWithKeys(el, id, { standsAt, maxSpot, settleIcon, ORIGIN
   el.addEventListener('keydown', onKey, true);
   el.addEventListener('blur', onBlur);
 }
+
+export function sortDesktopIconsByName({ icons, maxH, colLeft, rowTop, ICON_H, savedPositions, persist, onDone }) {
+  const items = icons.map(({ id, el }) => {
+    const nameEl = el.querySelector('.icon-text');
+    const name = (nameEl ? nameEl.innerText || nameEl.textContent : '') || id;
+    return { id, el, name: String(name || '').trim() };
+  });
+  const rank = { 'management-desktop-icon': 0, 'containers-desktop-icon': 1, 'vm-desktop-icon': 2 };
+  items.sort((a, b) => {
+    const ra = rank[a.id] ?? 3;
+    const rb = rank[b.id] ?? 3;
+    return ra !== rb ? ra - rb : a.name.localeCompare(b.name);
+  });
+  let col = 0;
+  let row = 0;
+  items.forEach((item) => {
+    if (row > 0 && rowTop(row) + ICON_H > maxH) {
+      col += 1;
+      row = 0;
+    }
+    const left = colLeft(col);
+    const top = rowTop(row);
+    item.el.style.left = `${left}px`;
+    item.el.style.top = `${top}px`;
+    savedPositions[item.id] = { left, top };
+    row += 1;
+  });
+  persist();
+  onDone();
+}

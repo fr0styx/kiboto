@@ -874,7 +874,7 @@ export function openCalendarApp(opts = {}) {
   const w = ensureWindow();
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, w, ICON, title());
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, w, ICON, title());
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = closeCalendarApp; // the dock's own Close
     d.restore(DOCK_ID);
   }

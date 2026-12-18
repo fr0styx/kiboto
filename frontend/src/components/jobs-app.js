@@ -897,7 +897,7 @@ export function openJobsApp(opts = {}) {
   const win = ensureWindow();
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
+    if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => hide(win, 'close');
     d.restore?.(DOCK_ID);
   }

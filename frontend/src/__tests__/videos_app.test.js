@@ -56,7 +56,7 @@ const film = (name, over = {}) => ({
 function fakeDock() {
   const d = {
     windows: {},
-    register: vi.fn((id, win, icon, title) => (d.windows[id] = { win, icon, title })),
+    register: vi.fn((id, win, icon, title) => (d.windows[id] = { el: win, win, icon, title })),
     restore: vi.fn(),
     minimize: vi.fn(),
     unregister: vi.fn((id) => delete d.windows[id]),

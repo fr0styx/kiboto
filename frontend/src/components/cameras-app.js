@@ -321,7 +321,7 @@ export async function openCamerasApp() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');

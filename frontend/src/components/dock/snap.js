@@ -142,6 +142,19 @@ export function readPreferredRect(dragEl, winId = '') {
 }
 
 /** Snapshots floating geometry before entering snap/maximize without overwriting an existing snapshot. */
+function animateSnapStyle(dragEl, extra) {
+  dragEl.classList.remove('is-maximized', 'maximized');
+  Object.assign(dragEl.style, {
+    transition: 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
+    position: 'fixed',
+    transform: 'none',
+    ...extra,
+  });
+  setTimeout(() => {
+    dragEl.style.transition = 'none';
+  }, 250);
+}
+
 export function capturePreferredRect(dragEl, winId = '') {
   if (!dragEl) return null;
   const existing = readDatasetRect(dragEl);
@@ -149,35 +162,47 @@ export function capturePreferredRect(dragEl, winId = '') {
 
   const id = resolveCanonicalWindowId(dragEl, winId);
   const saved = id ? loadSavedWindowBounds()[id] : null;
-  const sp = saved?.preferredRect || saved;
-  const rect = dragEl.getBoundingClientRect?.();
+  const sp = normRect(saved?.preferredRect);
   const { winW, winH, left: il, top: it } = getWorkspaceInsets();
+  const center = (max, min, size) => Math.max(min, Math.round((max - size) / 2));
 
-  const width =
-    posOf(parseFloat(dragEl._preSnapWidth)) ||
-    pxOf(dragEl.style?.width) ||
-    posOf(rect?.width) ||
-    dragEl.offsetWidth ||
-    posOf(sp?.width) ||
-    640;
-  const height =
-    posOf(parseFloat(dragEl._preSnapHeight)) ||
-    pxOf(dragEl.style?.height) ||
-    posOf(rect?.height) ||
-    dragEl.offsetHeight ||
-    posOf(sp?.height) ||
-    400;
-  const left =
-    pxOf(dragEl.style?.left) ??
-    (rect?.width > 0 ? Math.round(rect.left) : (numOr(sp?.left) ?? Math.max(il, Math.round((winW - width) / 2))));
-  const top =
-    pxOf(dragEl.style?.top) ??
-    (rect?.height > 0 ? Math.round(rect.top) : (numOr(sp?.top) ?? Math.max(it, Math.round((winH - height) / 2))));
-
-  const pref = { left, top, width, height };
+  let pref;
+  if (dragEl.dataset?.snapped && sp?.width && sp?.height) {
+    pref = {
+      left: sp.left ?? center(winW, il, sp.width),
+      top: sp.top ?? center(winH, it, sp.height),
+      width: sp.width,
+      height: sp.height,
+    };
+  } else {
+    const fb = sp || saved;
+    const r = dragEl.getBoundingClientRect?.();
+    const width =
+      posOf(parseFloat(dragEl._preSnapWidth)) ||
+      pxOf(dragEl.style?.width) ||
+      posOf(r?.width) ||
+      dragEl.offsetWidth ||
+      posOf(fb?.width) ||
+      640;
+    const height =
+      posOf(parseFloat(dragEl._preSnapHeight)) ||
+      pxOf(dragEl.style?.height) ||
+      posOf(r?.height) ||
+      dragEl.offsetHeight ||
+      posOf(fb?.height) ||
+      400;
+    pref = {
+      left:
+        pxOf(dragEl.style?.left) ?? (r?.width > 0 ? Math.round(r.left) : (numOr(fb?.left) ?? center(winW, il, width))),
+      top:
+        pxOf(dragEl.style?.top) ?? (r?.height > 0 ? Math.round(r.top) : (numOr(fb?.top) ?? center(winH, it, height))),
+      width,
+      height,
+    };
+  }
   dragEl.dataset.preferredRect = JSON.stringify(pref);
-  dragEl._preSnapWidth = `${width}px`;
-  dragEl._preSnapHeight = `${height}px`;
+  dragEl._preSnapWidth = `${pref.width}px`;
+  dragEl._preSnapHeight = `${pref.height}px`;
   return pref;
 }
 
@@ -190,20 +215,12 @@ export function applyWindowSnap(dragEl, snapZone, winId) {
   const pref = capturePreferredRect(dragEl, id);
 
   dragEl.dataset.snapped = snapZone;
-  dragEl.classList.remove('is-maximized', 'maximized');
-  Object.assign(dragEl.style, {
-    transition: 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
-    position: 'fixed',
-    transform: 'none',
+  animateSnapStyle(dragEl, {
     left: `${geom.left}px`,
     top: `${geom.top}px`,
     width: `${geom.width}px`,
     height: `${geom.height}px`,
   });
-
-  setTimeout(() => {
-    dragEl.style.transition = 'none';
-  }, 250);
 
   if (id) {
     saveWindowBounds(id, {
@@ -248,30 +265,21 @@ export function restoreWindowSnap(dragEl, winId) {
   const pref = readPreferredRect(dragEl, id);
 
   dragEl.dataset.snapped = '';
-  dragEl.classList.remove('is-maximized', 'maximized');
-  Object.assign(dragEl.style, {
-    transition: 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
-    position: 'fixed',
-    transform: 'none',
-  });
-
   const { winW, winH, left: il, top: it } = getWorkspaceInsets();
   const width = pref?.width || 0;
   const height = pref?.height || 0;
   const left = pref?.left ?? pxOf(dragEl.style.left) ?? Math.max(il, Math.round((winW - (width || 640)) / 2));
   const top = pref?.top ?? pxOf(dragEl.style.top) ?? Math.max(it, Math.round((winH - (height || 400)) / 2));
-
-  if (pref?.left !== undefined) dragEl.style.left = `${left}px`;
-  if (pref?.top !== undefined) dragEl.style.top = `${top}px`;
-  if (width) dragEl.style.width = `${width}px`;
-  if (height) dragEl.style.height = `${height}px`;
+  const stylePatch = {};
+  if (pref?.left !== undefined) stylePatch.left = `${left}px`;
+  if (pref?.top !== undefined) stylePatch.top = `${top}px`;
+  if (width) stylePatch.width = `${width}px`;
+  if (height) stylePatch.height = `${height}px`;
+  animateSnapStyle(dragEl, stylePatch);
 
   delete dragEl.dataset.preferredRect;
   dragEl._preSnapWidth = null;
   dragEl._preSnapHeight = null;
-  setTimeout(() => {
-    dragEl.style.transition = 'none';
-  }, 250);
 
   if (id) {
     const bounds = { snapped: '', preferredRect: null, left, top };

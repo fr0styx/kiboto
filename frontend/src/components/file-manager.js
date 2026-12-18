@@ -4630,7 +4630,7 @@ function dropDetached() {
 function isIdle(inst) {
   const dockWin = window.DockManager?.windows?.[inst.dockId];
   if (inst.host) return false; // the second pane of split view belongs to its window
-  return inst.isAlive() && !inst.isOpen() && inst.historyIndex === -1 && (!dockWin || dockWin.closed);
+  return inst.isAlive() && !inst.isOpen() && inst.historyIndex === -1 && (!dockWin || dockWin.closed || !dockWin.el);
 }
 
 /** The window with this dock id, or one waiting unopened, or a new one (built, not opened yet). */
@@ -4644,7 +4644,7 @@ function windowFor(dockId = null) {
   const slot = dockId && slotOf(dockId) ? slotOf(dockId) : freeSlot(taken);
   const ids = slotIds(slot);
   const existing = _fmInstances.get(ids.id);
-  if (existing) return { inst: existing, fresh: false };
+  if (existing) return { inst: existing, fresh: isIdle(existing) };
   const inst = new FileManagerWindow(ids.id, ids.dockId, undefined, slot === 1);
   _fmInstances.set(ids.id, inst);
   inst.init();
@@ -4661,7 +4661,7 @@ function windowFor(dockId = null) {
 export function openNewFileManagerWindow(path = null, opts = {}) {
   const from = getActiveFmInstance();
   const { inst, fresh } = windowFor(opts.dockId || null);
-  if (!fresh && inst.isAlive() && opts.restoring) return inst; // already back
+  if (!fresh && inst.isOpen() && opts.restoring) return inst; // already back
   let targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || FM_HOME;
   // its tabs and split, as they were, unless the person turned that off (Files' Settings, filesui-c)
   if (opts.restoring && filesChoices().reopen_tabs) targetPath = restoreTabs(inst) || targetPath;
@@ -4700,7 +4700,7 @@ window.getActiveFmInstance = getActiveFmInstance;
 export function openFileManager(path = null) {
   if (!window._fmInitialized) initFileManager();
   dropDetached();
-  const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]);
+  const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]?.el);
   const lastId = _recent.pick(open.map((w) => w.id));
   const target = (lastId && _fmInstances.get(lastId)) || windowFor(open.length ? null : 'fm').inst;
   // Home first, or where the person left off when they chose that (Files' Settings, filesui-c)
