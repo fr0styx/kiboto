@@ -13,13 +13,14 @@ import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
 import { showToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { escapeHtml } from '../utils.js';
-import { t } from '../i18n.js';
+import { getLanguage, t } from '../i18n.js';
 import {
   CHOICE_KEY,
   applyGlassSettings,
   applyWallpaperChoice,
   applyWallpaperReadability,
   blurFromPosition,
+  knownWallpapers,
   liveWallpaperId,
   loadWallpapers,
   readChoice,
@@ -346,9 +347,14 @@ function galleryCards(files, v, current) {
   return out;
 }
 
+let _drawn = ''; // what the gallery shows: the same list again is not drawn again (its pictures would blink)
+
 export function renderWallpaperGallery(files, active, version, view = {}) {
   _view = { files, active, version, ...view };
   const galleryEl = document.getElementById('wallpaper-gallery-grid');
+  const drawn = JSON.stringify([_view, readChoice(), _activeCategory, getLanguage()]);
+  if (galleryEl && drawn === _drawn && galleryEl.querySelector('.wallpaper-card')) return;
+  _drawn = drawn;
   const countBadge = document.getElementById('wallpaper-count-badge');
   const cards = galleryCards(files, _view, readChoice());
   if (countBadge) {
@@ -535,6 +541,9 @@ export function initWallpaperPane() {
   const renameBtn = document.getElementById('wallpaper-rename-btn');
   const galleryEl = document.getElementById('wallpaper-gallery-grid');
 
+  // the list the start-up loaded draws the gallery with the page; a fresh one follows (drawn if it changed)
+  const known = knownWallpapers();
+  if (known) showWallpaperList(known.files, known.view.active, known.view.version, known.view);
   loadWallpapers({ force: true });
   initWallpaperReadabilityControls();
   initWallpaperMotionControls();

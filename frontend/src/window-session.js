@@ -483,6 +483,10 @@ export async function hydrateWindowSession(rawCtx) {
   if (zOrderCanon.length) ctx.syncActiveWindowZIndex?.(1000 + zOrderCanon.length - 1);
 
   const pendingLaunches = [];
+  /** @type {Array<[string, Promise<unknown>]>} the windows whose launch is still loading, by id */
+  const launching = [];
+  /** @type {Set<string>} */
+  const launched = new Set();
   for (const id of orderedIds) {
     const winRec = session.windows[id];
     if (!winRec) continue;
@@ -509,7 +513,15 @@ export async function hydrateWindowSession(rawCtx) {
             isFocused: Boolean(focusedCid && cid === focusedCid && !winRec.minimized),
             focusedId: focusedCid,
           };
+    const before = pendingLaunches.length;
     if (launchWindowRecord(cid, winRec, ctx, zMeta, pendingLaunches)) restoredIds.push(cid);
+    for (const p of pendingLaunches.slice(before)) {
+      launching.push([cid, Promise.resolve(p)]);
+      Promise.resolve(p).then(
+        () => launched.add(cid),
+        () => launched.add(cid)
+      );
+    }
   }
 
   if (userId) session.whoId = userId;
@@ -569,7 +581,23 @@ export async function hydrateWindowSession(rawCtx) {
     setTimeout(syncZAndFocus, 120);
   }
 
-  ws.teardownShells();
+  // a window still loading after the wait keeps its shell and its place in the dock until it is up: its
+  // place was empty and the dock a button short, then both came back (a slow machine, a refresh)
+  const waiting = [...new Set(launching.filter(([cid]) => !launched.has(cid)).map(([cid]) => cid))];
+  const kept = ws.teardownShells(waiting) || [];
+  for (const [cid, p] of launching) {
+    if (!kept.includes(cid)) continue;
+    // a launch that ends without its window (it failed) takes its shell away too
+    const gone = () => {
+      if (ctx.isCurrentGen && !ctx.isCurrentGen()) return;
+      removeShellFor(cid, ws);
+      ctx.DockManager?.render?.();
+      // it came up in front of the others (opening brings a window to the front): back to its place
+      syncZAndFocus();
+      setTimeout(syncZAndFocus, 120);
+    };
+    p.then(gone, gone);
+  }
   ctx.setWindowRestorationComplete(true);
 
   setTimeout(() => {

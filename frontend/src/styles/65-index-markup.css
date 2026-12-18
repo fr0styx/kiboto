@@ -17,6 +17,8 @@
 #topbar-sync-dot { background:var(--brand); box-shadow:0 0 6px var(--brand); }
 #topbar-sync-dot.is-warn { background:var(--warn); box-shadow:0 0 6px var(--warn); }
 #topbar-ai-accel-pill { cursor:pointer; }
+/* keeps the room of its widest short label (widgets.js keepAiRoom) */
+#topbar-ai-accel-text { display:inline-block; }
 #topbar-ai-accel-dot { background:var(--accent-cyan,#33cdb8); box-shadow:0 0 6px var(--accent-cyan,#33cdb8); }
 #suite-lang-select { width: auto; padding: 2px 24px 2px 8px; font-size: var(--kb-fs-xs); height: 28px; border-radius: 6px; cursor: pointer; }
 #w-clock-ampm { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--lt-ink-brand, var(--brand)); }

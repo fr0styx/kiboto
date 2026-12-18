@@ -38,7 +38,12 @@ import {
   getThermalLevel,
 } from './chassis-visualizer.js';
 import { bringToFront, DockManager, makeDraggable, saveOpenWindowsState, toggleWindowMaximize } from './dock.js';
-import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
+import {
+  setStateHooks,
+  applyPendingAppState,
+  peekPendingAppState,
+  takePendingAppState,
+} from './dock/app-state-registry.js';
 import { state } from '../state.js';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -54,8 +59,10 @@ import {
   settingsBack,
   syncFrontEntry,
   settingsTarget,
+  loadDrawnPages,
   syncSettingsNav,
   wireSettingsNav,
+  writeOpenAddress,
 } from './management/settings-nav.js';
 import { openFilePreviewModal } from './file-preview-modal.js';
 import {
@@ -1478,6 +1485,9 @@ export function initManagement() {
       showHub();
     }
 
+    // a refresh bringing Settings back (also when it comes after the restore's wait): no "here it is" pulse
+    const ws = DockManager.windowSession;
+    const restoring = ws?.phase === 'HYDRATING' || Boolean(ws?.isRestoring?.('management'));
     if (!DockManager.windows['management']?.el) {
       DockManager.register('management', overlay, '#i-management', t('dock.management', 'Settings')); // the dock's name for it
     }
@@ -1497,7 +1507,7 @@ export function initManagement() {
     bringToFront(win);
     win.classList.remove('window-focus-pulse');
     // the pulse says "here it is" when it opens, not when a refresh brings it back where it was
-    if (DockManager.windowSession?.phase !== 'HYDRATING') {
+    if (!restoring) {
       requestAnimationFrame(() => {
         win.classList.add('window-focus-pulse');
         setTimeout(() => win.classList.remove('window-focus-pulse'), 220);
@@ -1520,8 +1530,21 @@ export function initManagement() {
     if (window.DockManager) {
       window.DockManager.render();
     }
+    writeOpenAddress(); // the page's address, now that Settings shows (a closed Settings writes none)
     if (!sectionId && !paneId) applyPendingAppState('management');
+    else keepScrollOf(sectionId);
   };
+
+  /** A refresh reopens the page it had (window-session.js passes its pane): the page comes back where
+   *  it was scrolled too, in the frame it first shows in. A snapshot of another page is left alone. */
+  function keepScrollOf(sectionId) {
+    const kept = peekPendingAppState('management')?.snap;
+    if (!kept || (kept.pane !== sectionId && kept.sec !== sectionId)) return false;
+    takePendingAppState('management');
+    const content = document.getElementById('mgmt-content-pane');
+    if (content && Number.isFinite(kept.sc) && kept.sc > 0) content.scrollTop = kept.sc;
+    return true;
+  }
 
   let _openSecGen = 0;
   // Explicit helper for section and subpane deep-linking: parallelize cold shell + lazy section loads
@@ -2201,22 +2224,33 @@ export function initManagement() {
     });
   }
 
-  // Language switch update
+  // Language switch update: the words drawn in code follow; the page, its pane and where it is scrolled
+  // stay (the rest of a language arriving after a refresh jumped Look to its Wallpaper card)
   window.addEventListener('kiboto:lang-changed', () => {
     const activeSection = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
-      (c) => c.style.display !== 'none'
+      (c) => /** @type {HTMLElement} */ (c).style.display !== 'none'
+    );
+    const content = document.getElementById('mgmt-content-pane');
+    const scrolled = content ? content.scrollTop : 0;
+    const at = /** @type {HTMLElement | null} */ (
+      document.querySelector('.mgmt-sidebar-item[aria-current="page"][data-mgmt-target]')
     );
     if (activeSection) {
-      showSection(activeSection.id);
+      if (at?.dataset.mgmtTarget === activeSection.id) showSection(activeSection.id, at.dataset.mgmtPane || null);
+      else showSection(activeSection.id);
     } else if (hubView && hubView.style.display !== 'none') {
       showHub();
     }
+    if (content) content.scrollTop = scrolled;
   });
 
   // Kib Multi-Modal RAG & Visual Search Engine
   onManagementDom(() => initAiKnowledgeEngine(), 'mgmt-sec-ai');
   if (typeof restoreHardwareTabsToManagement === 'function') restoreHardwareTabsToManagement();
 }
+
+/** What Settings › Look is drawn with (its board, Kib's card and styles): its part waits for them (main.js). */
+export const loadLookParts = () => loadDrawnPages();
 
 setStateHooks('management', {
   serializeState: () => {

@@ -19,6 +19,14 @@ const ID = /^[\w-]+$/;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _hydrateTimer = null;
 let _dockHintsDone = false;
+// the window restore (window-session.js) owns the shells once it starts: they stay until each window is
+// up, not the 3 s of the failsafe (a slow machine showed a window's place empty, then the window again)
+let _claimed = false;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _claimTimer = null;
+// windows still on their way after the restore ended: their shells and dock places stay until they are up
+/** @type {Set<string>} */
+const _waiting = new Set();
 
 /** @returns {Storage | null} */
 function sessionStore() {
@@ -150,7 +158,7 @@ export function drawKept(doc = document) {
     if (ask) ask.hidden = false;
     if (city) city.hidden = true;
   }
-  const { hide, tall, on, me, words, apps, ai } = readHints();
+  const { hide, tall, on, me, words, apps, ai, aiRoom } = readHints();
   // the app widgets drawn last time keep their room from the first frame (app-widgets.js fills them)
   const box = $('desktop-widgets-container');
   for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
@@ -198,6 +206,8 @@ export function drawKept(doc = document) {
   if (me?.c && initial?.parentElement) initial.parentElement.dataset.avatarColor = me.c;
   const aiText = $('topbar-ai-accel-text');
   if (typeof ai === 'string' && ai && aiText) aiText.textContent = ai;
+  // the room of its widest label (widgets.js keepAiRoom): the pills left of it stay put when it changes
+  if (aiText && Number.isFinite(aiRoom) && aiRoom > 0 && aiRoom < 400) aiText.style.minWidth = `${aiRoom}px`;
   let lang = '';
   try {
     lang = store()?.getItem('kiboto_language') || '';
@@ -329,6 +339,7 @@ function _icon(doc, part) {
 export function drawWindowShells(doc = document) {
   clearAllWindowShells(doc);
   _dockHintsDone = false;
+  _claimed = false;
   const ses = _readValidatedSession(doc);
   const wins = ses?.windows && typeof ses.windows === 'object' ? ses.windows : null;
   const zOrder = Array.isArray(ses?.zOrder) ? ses.zOrder : [];
@@ -391,6 +402,8 @@ export function drawWindowShells(doc = document) {
     doc.documentElement.classList.add('kb-win-hydrating');
     if (_hydrateTimer) clearTimeout(_hydrateTimer);
     _hydrateTimer = setTimeout(() => {
+      _hydrateTimer = null;
+      if (_claimed) return; // the restore is under way: it ends the gate and takes the shells away itself
       clearAllWindowShells(doc);
       finishWindowHydrating(doc);
     }, 3000);
@@ -400,12 +413,60 @@ export function drawWindowShells(doc = document) {
 
 /** Removes a single pre-hydration window shell once its real window mounts. */
 export function removeWindowShell(id, doc = document) {
-  if (typeof id === 'string' && ID.test(id)) doc.querySelector(`[data-kb-shell="1"][data-window-id="${id}"]`)?.remove();
+  if (typeof id !== 'string' || !ID.test(id)) return;
+  doc.querySelector(`[data-kb-shell="1"][data-window-id="${id}"]`)?.remove();
+  if (!_waiting.delete(id) || _waiting.size) return;
+  // the last window on its way is up (or will not come): the dock keeps only the windows that are there
+  _endClaim();
+  KibotoEventBus.emit('boot:shells-done');
 }
 
 /** Removes all pre-hydration window shells from the document. */
 export function clearAllWindowShells(doc = document) {
   doc.querySelectorAll('[data-kb-shell="1"]').forEach((el) => el.remove());
+  _waiting.clear();
+  _endClaim();
+}
+
+function _endClaim() {
+  _claimed = false;
+  if (_claimTimer) clearTimeout(_claimTimer);
+  _claimTimer = null;
+}
+
+/**
+ * The window restore starts: from here it ends the gate and takes the shells away (windowSession's
+ * teardownShells), the 3 s failsafe stands down. A restore that never ends is cut off after `ms`.
+ */
+export function claimWindowShells(doc = document, ms = 20000) {
+  _claimed = true;
+  if (_claimTimer) clearTimeout(_claimTimer);
+  _claimTimer = setTimeout(() => {
+    _claimTimer = null;
+    const had = _waiting.size > 0;
+    clearAllWindowShells(doc);
+    finishWindowHydrating(doc);
+    if (had) KibotoEventBus.emit('boot:shells-done');
+  }, ms);
+}
+
+/**
+ * The restore ended with some windows still loading (`ids`): their shells and their places in the dock
+ * stay until each is up (removeWindowShell), the other shells go and the gate ends.
+ * @param {string[]} ids
+ */
+export function keepWindowShells(ids, doc = document) {
+  _waiting.clear();
+  for (const id of ids) {
+    if (typeof id === 'string' && ID.test(id) && doc.querySelector(`[data-kb-shell="1"][data-window-id="${id}"]`))
+      _waiting.add(id);
+  }
+  doc.querySelectorAll('[data-kb-shell="1"]').forEach((el) => {
+    if (!_waiting.has(/** @type {HTMLElement} */ (el).dataset.windowId || '')) el.remove();
+  });
+  if (!_waiting.size) _endClaim();
+  finishWindowHydrating(doc);
+  return [..._waiting];
 }
 
 /** Ends the Frame-0 window hydration gate and cancels the 3 s failsafe timer. */
@@ -423,7 +484,8 @@ export function finishWindowHydrating(doc = document) {
 
 /** Pre-hydration dock running/minimized hints from TabSessionV3 for Frame-0 DockManager.render(). */
 export function readBootDockHints(doc = document) {
-  if (_dockHintsDone) return null;
+  // once the restore ended, only the windows still on their way keep their places (keepWindowShells)
+  if (_dockHintsDone && !_waiting.size) return null;
   const ses = _readValidatedSession(doc);
   const wins = ses?.windows && typeof ses.windows === 'object' ? ses.windows : null;
   if (!wins) return null;
@@ -432,6 +494,7 @@ export function readBootDockHints(doc = document) {
   const windows = {};
   for (const id of [...order, ...Object.keys(wins)]) {
     if (typeof id !== 'string' || id === 'notif' || !ID.test(id) || windows[id]) continue;
+    if (_dockHintsDone && !_waiting.has(id)) continue;
     const rec = wins[id];
     if (rec && typeof rec === 'object') {
       windows[id] = {
@@ -452,6 +515,7 @@ KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => no
 KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
 KibotoEventBus.on('boot:ai', (/** @type {string} */ label) => write({ ai: label || undefined }));
+KibotoEventBus.on('boot:ai-room', (/** @type {number} */ px) => write({ aiRoom: px > 0 ? px : undefined }));
 for (const ev of ['auth:logout', 'auth:required', 'auth:session-locked', 'auth:locked']) {
   KibotoEventBus.on(ev, () => {
     if (typeof document !== 'undefined') {

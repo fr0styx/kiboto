@@ -9,7 +9,13 @@ import { DockManager } from './dock-manager.js';
 import { getSnapGeometry } from './snap.js';
 import { applyDeterministicZIndex, bringToFront, syncActiveWindowZIndex } from './window-drag.js';
 import { isCompact } from '../../device.js';
-import { clearAllWindowShells, finishWindowHydrating, removeWindowShell } from '../../boot-hints.js';
+import {
+  claimWindowShells,
+  clearAllWindowShells,
+  finishWindowHydrating,
+  keepWindowShells,
+  removeWindowShell,
+} from '../../boot-hints.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { currentUser } from '../../route-access.js';
@@ -135,11 +141,15 @@ function mergeGeom(rawId, patch, ts = Date.now(), ls) {
   return ((all[cid] = { preferredRect, snapped, maximized, updatedAt: at }), js(store, WIN_GEOM_KEY, all), all[cid]);
 }
 
-function teardownShells() {
-  if (typeof document === 'undefined') return;
+/** Ends the restore's gate and takes the shells away; `keep` names windows still loading, whose shells
+ *  stay until each is up (an event handler's payload is not a list: everything goes). */
+function teardownShells(keep = undefined) {
+  if (typeof document === 'undefined') return [];
+  if (Array.isArray(keep) && keep.length) return keepWindowShells(keep, document);
   clearAllWindowShells(document);
   document.querySelectorAll('.kb-window-shell').forEach((e) => e.remove());
   finishWindowHydrating(document);
+  return [];
 }
 
 function clearSession({ includeSeed = false, scrub = false, ss = null, ls = null } = {}) {
@@ -569,6 +579,8 @@ export const windowSession = {
   teardownShells,
   removeShell: (id) => (typeof document !== 'undefined' ? removeWindowShell(id, document) : undefined),
   isSettled: () => isWindowRestorationComplete && _phase === 'SETTLED',
+  /** Whether a refresh is bringing this window back (it is held until it opens, even past the restore's wait). */
+  isRestoring: (id) => pending.has(canon(id)),
   isDirty: () => _dirty,
   markDirty: () => {
     if (isWindowRestorationComplete) _dirty = true;
@@ -618,6 +630,7 @@ export function restoreOpenWindowsState() {
   }
   _phase = 'HYDRATING';
   isWindowRestorationComplete = false;
+  if (typeof document !== 'undefined') claimWindowShells(document); // the shells stay until the restore ends
   return (_ready = import('../../window-session.js')
     .then((m) =>
       gen !== _hydrateGen

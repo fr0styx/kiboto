@@ -6,6 +6,7 @@ import { installHiddenPause, pageHidden } from './hidden-pause.js';
 import {
   ensureManagementDom,
   ensureManagementSection,
+  loadWithSection,
   onManagementDom,
   prefetchManagementSection,
   prefetchManagementShell,
@@ -497,6 +498,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Mission Control's markup (FE-04) and code (FE-02) load on first use, or a few seconds
   // after start when the browser is idle
   const loadMgmt = () => import('./components/management.js');
+  // Settings › Look's board and Kib's styles come with its part: the page is drawn whole when it shows
+  // (through Settings' own code: what it draws with stays Settings' part, not the first load's)
+  loadWithSection('mgmt-sec-wallpaper', () => loadMgmt().then((m) => m.loadLookParts()));
   const loadKib = () => import('./components/kib-window.js');
   const ensureManagement = lazyWindow({
     id: 'management',

@@ -77,12 +77,6 @@
   "styles": 0,
   "templates": 0
  },
- "frontend/src/components/dock.js": {
-  "buttons": 0,
-  "globals": 20,
-  "styles": 0,
-  "templates": 0
- },
  "frontend/src/components/dock/apps.js": {
   "buttons": 0,
   "globals": 0,
@@ -104,8 +98,8 @@
  "frontend/src/components/dock/dock-manager.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 2,
-  "templates": 10
+  "styles": 0,
+  "templates": 2
  },
  "frontend/src/components/dock/notifications.js": {
   "buttons": 0,
@@ -114,12 +108,6 @@
   "templates": 0
  },
  "frontend/src/components/dock/snap-assist.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 0,
-  "templates": 1
- },
- "frontend/src/components/dock/user-flyout.js": {
   "buttons": 0,
   "globals": 0,
   "styles": 0,
@@ -347,12 +335,6 @@
   "styles": 0,
   "templates": 1
  },
- "frontend/src/components/phone-shell.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 0,
-  "templates": 1
- },
  "frontend/src/components/restore-box.js": {
   "buttons": 0,
   "globals": 0,
@@ -507,7 +489,7 @@
   "buttons": 0,
   "globals": 0,
   "styles": 2,
-  "templates": 10
+  "templates": 9
  },
  "frontend/src/windows/drawer.html": {
   "buttons": 0,

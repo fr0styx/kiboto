@@ -43,6 +43,14 @@ export function lookSummary(root = document) {
   return [caption, style, corners].filter((p) => p && p !== '—').join(' · ');
 }
 
+/** @type {any} kib-look-card.js (and its styles) once in: Kib's styles are drawn with the page */
+let kibCard = null;
+
+/** Loads Kib's card of Look; settings-nav.js has it in before Look shows, so nothing moves under it. */
+export function loadLookCard() {
+  return import('../kib-look-card.js').then((m) => (kibCard = m));
+}
+
 function drawLook(root) {
   const lang = /** @type {HTMLSelectElement | null} */ ($(root, 'mgmt-lang-select'));
   const code = getLanguage();
@@ -56,7 +64,11 @@ function drawLook(root) {
   set('look-next-zone', clockPrefs().timeZone || browserZone());
   const sum = () => set('look-sum', lookSummary(root));
   sum();
-  import('../kib-look-card.js').then((m) => m.initKibLookCard(root)).catch(() => {});
+  if (kibCard) kibCard.initKibLookCard(root);
+  else
+    loadLookCard()
+      .then((m) => m.initKibLookCard(root))
+      .catch(() => {});
   const sec = $(root, 'mgmt-sec-wallpaper');
   if (sec && !sec.dataset.lookSum) {
     sec.dataset.lookSum = '1';

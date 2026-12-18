@@ -2292,6 +2292,7 @@ export function initWidgets() {
       dotShadow = 'var(--kb-ai-glow, 0 0 6px var(--kb-text-ai))';
     }
     topText.textContent = label;
+    keepAiRoom(topText, Boolean(npu.present), Boolean(gpu.present));
     if (topDot) {
       topDot.style.background = dotBg;
       topDot.style.boxShadow = dotShadow;
@@ -2736,6 +2737,44 @@ let _resumeHooksInstalled = false;
 let _activeDrawStats = null;
 let _activeTopbarAiUpdate = null;
 let _aiHwHint = '';
+let _aiRoom = { key: '', px: 0 };
+
+/**
+ * The AI pill's short label keeps the room of the widest one this machine can show ("NPU + GPU" while
+ * idle, "GPU RUN" while the graphics chip works): the top bar's pills sit at its right edge, so a label
+ * that shrank or grew moved every pill and button left of it, back and forth with the chips' load. The
+ * room goes to the start-up hints, so a refresh has it from the first frame (boot-hints.js).
+ * @param {HTMLElement} el
+ * @param {boolean} npu
+ * @param {boolean} gpu
+ */
+function keepAiRoom(el, npu, gpu) {
+  const labels =
+    npu && gpu
+      ? [t('wai.both_ready', 'NPU + GPU'), t('wai.npu', 'NPU RUN'), t('wai.gpu', 'GPU RUN'), t('wai.dual', 'DUAL RUN')]
+      : npu
+        ? ['NPU', t('wai.npu', 'NPU RUN')]
+        : gpu
+          ? [t('bench.gpu', 'GPU'), t('wai.gpu', 'GPU RUN')]
+          : ['CPU'];
+  const key = labels.join('|');
+  if (_aiRoom.key !== key || !_aiRoom.px) {
+    // measured in the pill, in the label's own type (it is bold), out of sight
+    const probe = document.createElement(el.tagName);
+    probe.className = el.className;
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0';
+    (el.parentElement || document.body).appendChild(probe);
+    let px = 0;
+    for (const l of labels) {
+      probe.textContent = l;
+      px = Math.max(px, probe.getBoundingClientRect().width);
+    }
+    probe.remove();
+    _aiRoom = { key, px: Math.ceil(px) };
+    if (_aiRoom.px) KibotoEventBus.emit('boot:ai-room', _aiRoom.px);
+  }
+  if (_aiRoom.px) el.style.minWidth = `${_aiRoom.px}px`;
+}
 
 // The numbers the widgets read, kept in this tab only (sessionStorage) for the person signed in, so a
 // refresh shows them at once; at most 10 minutes old, and forgotten at every sign-in and sign-out and

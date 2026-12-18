@@ -1507,6 +1507,9 @@ dialog.drive-guide::backdrop {
 .look-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 #management-window:not([data-settings-at="you/look"]) .look-grid { display: block; margin-bottom: 16px; }
 .look-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* Look's cards are drawn at their own height at once: a card skipped as off-screen (content-visibility,
+   a 500 px stand-in) took its real height a frame after Look opened scrolled to Wallpaper, moving all */
+.look-grid .mgmt-tab-pane { content-visibility: visible; }
 /* the panes' display is set inline (block or none), so a card's parts are spaced by margin */
 .look-card, .look-next { padding: 16px; border: 1px solid var(--kb-line-10); border-radius: 14px; background: var(--kb-line-5); }
 .look-card > * + *, .look-next > * + * { margin-top: 10px; }

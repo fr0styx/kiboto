@@ -104,9 +104,28 @@ export function settingsTarget(id, root = document) {
 /** The address of a page as the address bar shows it. */
 export const addressOf = (page) => `#/settings/${page || 'overview'}`;
 
+/** Whether Settings is closed or minimized: a page drawn then (a language that arrived, a page whose
+ *  part loaded late) does not put its address back, or the next reload would open Settings again. */
+export function settingsAway(win = window) {
+  const dm = /** @type {any} */ (win)?.DockManager;
+  if (!dm?.windows) return false; // no window manager here: nothing says it is away
+  const rec = dm.windows.management;
+  return !rec || Boolean(rec.closed || rec.minimized);
+}
+
 /** Mirrors the open Settings page into Tier-1 session storage and replaces the URL without pushing history. */
 export function writeAddress(page, win = window) {
+  if (settingsAway(win)) return false;
   return mirrorRouteHash('management', addressOf(page), win);
+}
+
+/** Settings has just opened (or come back): the page it shows (its entry stands out in the sidebar)
+ *  writes its address now. */
+export function writeOpenAddress(root = document, win = window) {
+  const page = root
+    .querySelector(`${ITEM}[aria-current="page"][data-settings-page]`)
+    ?.getAttribute('data-settings-page');
+  return page ? writeAddress(page, win) : false;
 }
 
 /** Settings closed or minimized: clears its mirrored hash so a reload does not reopen or unminimize it. */
@@ -247,12 +266,31 @@ export function syncPageHead(entry, group, hub, root = document) {
 // pages drawn to their boards by settings-pages.js (setcv-c), loaded when one of them opens
 const DRAWN = ['you/look', 'you/desktop', 'away/away', 'system/about', 'system/updates'];
 
+/** @type {any} settings-pages.js once it is in: a page is then drawn in the frame it shows in */
+let pagesCode = null;
+
+/** Loads what the drawn pages are drawn with (settings-pages.js, and Kib's card for Look); Settings ›
+ *  Look's part waits for it (main.js), so a refresh with Look open draws the page whole at once. */
+export function loadDrawnPages() {
+  // both at once: Kib's card does not wait for the pages' code to ask for it
+  return Promise.all([import('./settings-pages.js'), import('../kib-look-card.js')]).then(([m]) =>
+    Promise.resolve(m.loadLookCard?.()).then(() => {
+      pagesCode = m;
+      return m;
+    })
+  );
+}
+
 /** The open page is named on the window (its layout follows it) and a drawn page is drawn. */
 export function drawPageOf(page, root = document) {
   const win = root.getElementById?.('management-window');
   if (win) win.dataset.settingsAt = page || '';
   if (!DRAWN.includes(page || '')) return false;
-  import('./settings-pages.js').then((m) => m.drawPage(page, root)).catch(() => {});
+  if (pagesCode) pagesCode.drawPage(page, root);
+  else
+    loadDrawnPages()
+      .then((m) => m.drawPage(page, root))
+      .catch(() => {});
   return true;
 }
 
@@ -289,7 +327,14 @@ export function syncSettingsNav(entry, root = document, win = window) {
   root.getElementById?.('management-window')?.classList.toggle('is-hub', hub);
   const title = root.getElementById ? root.getElementById('management-header-title-text') : null;
   const name = hub ? t('mgmt.title', 'Settings') : entry.querySelector('.mgmt-sidebar-text')?.textContent?.trim();
-  if (title && name) title.textContent = name;
+  if (title && name) {
+    title.textContent = name;
+    // the words are translated again when a language arrives (applyTranslations): the title keeps the
+    // page's name, not the "Settings" of the window's markup
+    const key = hub ? 'mgmt.title' : entry.querySelector('.mgmt-sidebar-text')?.getAttribute('data-i18n');
+    if (key) title.setAttribute('data-i18n', key);
+    else title.removeAttribute('data-i18n');
+  }
   // the window as a landmark says Settings and the page (setcv-e): a page named as its first card
   // ("Are your files safe?") would otherwise name two regions alike
   const winEl = root.getElementById?.('management-window');

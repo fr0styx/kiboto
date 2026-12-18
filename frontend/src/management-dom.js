@@ -15,6 +15,34 @@ const SECTION_LOADERS = new Map([
   ['mgmt-sec-shares', () => import('virtual:mgmt-section/mgmt-sec-shares')],
 ]);
 
+/** @type {Record<string, Array<() => unknown>>} */
+const sectionNeeds = {};
+
+/**
+ * What a lazy section's page is drawn with at once (its gallery's code and list, its cards' code and
+ * styles): loaded with the section's markup, so the page shows whole in its first frame instead of
+ * filling in while what is under it moves (a refresh with Settings › Look open). A need that fails
+ * does not keep the page from showing.
+ * @param {string} sectionId
+ * @param {() => unknown} load
+ */
+export function loadWithSection(sectionId, load) {
+  if (typeof load === 'function') (sectionNeeds[sectionId] ||= []).push(load);
+}
+
+// a need that does not come (a list the server is slow to send) holds the page no longer than this
+const NEED_WAIT_MS = 4000;
+
+const needsOf = (sectionId) =>
+  (sectionNeeds[sectionId] || []).map((load) =>
+    Promise.race([
+      Promise.resolve()
+        .then(load)
+        .catch(() => {}),
+      new Promise((done) => setTimeout(done, NEED_WAIT_MS)),
+    ])
+  );
+
 const waiters = [];
 /** @type {Record<string, Array<() => void>>} */
 const sectionWaiters = {};
@@ -157,6 +185,7 @@ export function ensureManagementSection(sectionId) {
     sectionPending[sectionId] = Promise.all([
       ensureManagementDom(),
       isManagementSectionReady(sectionId) ? Promise.resolve(null) : loadSection(),
+      ...needsOf(sectionId),
     ])
       .then(([, mod]) => {
         const markup = mod?.default;

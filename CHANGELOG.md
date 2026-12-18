@@ -28,6 +28,8 @@ Photos viewer: the pressed JPEG/RAW and Favourite buttons are readable in the li
 
 Photos: in the light look, Adjust keeps the photo on the dark viewer; only the tools panel is light.
 
+Refreshing the page on a slow computer: a window that takes a moment to come back keeps its place on the desktop and its button in the dock until it is there, instead of vanishing and popping back. Settings › Look comes back whole and where it was scrolled, with its own title, and a Settings window closed meanwhile no longer reopens on the next refresh. The top bar no longer shifts when the AI pill switches between, for example, NPU + GPU and GPU RUN.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.

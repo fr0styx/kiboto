@@ -1,4 +1,4 @@
-import { onManagementDom } from '../management-dom.js';
+import { loadWithSection, onManagementDom } from '../management-dom.js';
 import { state } from '../state.js';
 /**
  * Kiboto wallpaper: the active wallpaper and the readability and glass settings, which
@@ -232,10 +232,24 @@ export function restoreSolidLook() {
   if (eco) document.body.setAttribute('data-performance-mode', 'eco');
 }
 
+/** @type {any} wallpaper-pane.js once in: the gallery is drawn with the Look page, not after it */
+let _pane = null;
+const loadPane = () => import('./wallpaper-pane.js').then((m) => (_pane = m));
+
+/** The pictures' list as last loaded (the start-up load), or null before it is in. */
+export function knownWallpapers() {
+  return _view ? { files: _currentFiles, view: _view } : null;
+}
+
 export function initWallpapers() {
   restoreSolidLook();
   loadWallpapers(); // applies the active wallpaper right away
-  onManagementDom(() => import('./wallpaper-pane.js').then((pane) => pane.initWallpaperPane()), 'mgmt-sec-wallpaper');
+  // the Look page's gallery comes with its part: the pane's code, and the list the start-up asked for
+  loadWithSection('mgmt-sec-wallpaper', () => Promise.all([loadPane(), _loadPromise]));
+  onManagementDom(
+    () => (_pane ? _pane.initWallpaperPane() : loadPane().then((pane) => pane.initWallpaperPane())),
+    'mgmt-sec-wallpaper'
+  );
 }
 
 /**
