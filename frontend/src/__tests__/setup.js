@@ -9,6 +9,44 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   };
 }
 
+// Node's BroadcastChannel reaches every worker thread of the process, so under the vmThreads pool a
+// test file that signs out or locks (lock-sync.js says "logout"/"locked") signed out whichever other
+// file was booting at the same moment, and that one failed at random only in a full run. Each test
+// file gets its own in-memory channel instead: tabs within one file still hear each other.
+{
+  const open = new Set();
+  class FileChannel {
+    constructor(name) {
+      this.name = String(name);
+      this.onmessage = null;
+      this.onmessageerror = null;
+      this._listeners = new Set();
+      open.add(this);
+    }
+    postMessage(data) {
+      for (const c of open) {
+        if (c === this || c.name !== this.name) continue;
+        const ev = { data };
+        queueMicrotask(() => {
+          if (!open.has(c)) return;
+          c.onmessage?.(ev);
+          for (const fn of c._listeners) fn(ev);
+        });
+      }
+    }
+    addEventListener(type, fn) {
+      if (type === 'message' && typeof fn === 'function') this._listeners.add(fn);
+    }
+    removeEventListener(type, fn) {
+      if (type === 'message') this._listeners.delete(fn);
+    }
+    close() {
+      open.delete(this);
+    }
+  }
+  globalThis.BroadcastChannel = /** @type {any} */ (FileChannel);
+}
+
 // jsdom has no scrollIntoView; code that scrolls a row into view would throw in whichever test runs next
 if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = function scrollIntoView() {};

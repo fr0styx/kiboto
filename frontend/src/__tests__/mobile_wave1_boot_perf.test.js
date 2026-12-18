@@ -1029,13 +1029,16 @@ describe('Wave 1: main.js runtime phone & desktop boot, SSE fallback, onerror cl
         scopes: ['system:config', 'hardware:read'],
       });
       document.dispatchEvent(new Event('DOMContentLoaded'));
-      // Lazy boot imports resolve on real I/O, so a slow runner may schedule the SSE fallback
-      // after a single fake-timer jump. Step until the fallback fires (bounded).
+      // Boot reaches the SSE fallback only after lazy imports resolve on real I/O, which a cold
+      // CI shard can take seconds to do. vi.waitFor waits in real time and advances the fake
+      // timers on every check, so the 1500 ms fallback fires whenever boot gets there.
       const seen = (part) => fetched.some((u) => u.includes(part));
-      for (let i = 0; i < 40 && !seen('/api/stats'); i++) {
-        await vi.advanceTimersByTimeAsync(200);
-        await vi.dynamicImportSettled();
-      }
+      await vi.waitFor(
+        () => {
+          if (!seen('/api/stats')) throw new Error('SSE fallback has not polled /api/stats yet');
+        },
+        { timeout: 15000, interval: 100 }
+      );
 
       expect(seen('/api/layout')).toBe(true);
       expect(seen('/api/lcd_status')).toBe(true);
