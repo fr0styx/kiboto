@@ -239,6 +239,9 @@ def test_an_mdadm_mirror_offers_a_rebuild_with_who_each_drive_is(monkeypatch):
     pool = SimpleNamespace(id="md0", pool_type="md_raid1", fs_type="ext4", mountpoint="/mnt/md0")
     p = dr.plan(pool, run)
     assert p["fs"] == "md" and p["can"] is True and p["progress"]["running"] is False
+    assert not p["rebuilt"]
+    repaired = calm.replace("clean, degraded", "clean").replace("removed", "active sync /dev/sdz")
+    assert dr.plan(pool, _md_run(repaired)[0])["rebuilt"]
     first = p["members"][0]
     assert first["id"] == "/dev/sdb1" and first["serial"] == "A1" and first["model"] == "Red"
     # spares and a failed drive with no slot are not members to replace
@@ -297,7 +300,7 @@ def test_md_names_and_one_level_arrays():
 
 def test_the_end_of_a_rebuild_is_told_once(monkeypatch):
     sent = []
-    plans = iter([{"progress": {"running": True}}, {"progress": {"running": False}}])
+    plans = iter([{"progress": {"running": True}}, {"progress": {"running": False}, "rebuilt": True}])
 
     class Now:
         def __init__(self, target, name, daemon):
@@ -315,7 +318,9 @@ def test_the_end_of_a_rebuild_is_told_once(monkeypatch):
         raise OSError("door gone")
 
     dr.tell_when_rebuilt("tank", broken, failing.append, sleep=lambda s: None)
-    assert failing == []  # no answer: nothing told
+    for stopped in ({"why": "no_status"}, {"progress": {"running": False}, "rebuilt": False}):
+        dr.tell_when_rebuilt("tank", lambda plan=stopped: plan, failing.append, sleep=lambda s: None)
+    assert failing == []  # no answer or no positive evidence: nothing told
 
 
 def test_the_route_tells_through_notifications(monkeypatch):

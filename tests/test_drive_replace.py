@@ -412,7 +412,7 @@ def test_a_btrfs_rebuild_is_followed_to_its_end_and_mirrored_again(watched, monk
             return super().__call__(cmd)
 
     slept = []
-    m = Rebuilding(df=MIXED)
+    m = Rebuilding(df=MIXED, show="devid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb")
     assert dr.after_rebuild("/mnt/storage/media", m, slept.append) is True
     assert len(slept) == 3  # twice while it ran, once for the last block groups to show
     assert [c for c in m.seen if c[:3] == ["btrfs", "balance", "start"]][0][-1] == "/mnt/storage/media"
@@ -439,3 +439,45 @@ def test_the_rebuild_is_followed_on_a_thread_and_a_failure_there_is_only_noted(m
         if thread.name == "RebuildWatch":
             thread.join(timeout=5)
     assert seen == ["/mnt/storage/media"]
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["canceled on Tuesday", "finished on Tuesday, 1 write errs", "finished on Tuesday, 2 uncorr. read errs", ""],
+)
+def test_interrupted_or_failed_rebuild_neither_announces_recovery_nor_balances(status):
+    whole = "devid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb"
+    machine = Machine(show=whole, df=MIXED, replace_status=status)
+    assert not dr.plan(BTRFS_POOL, machine)["rebuilt"]
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, machine, lambda _: None)
+    assert not any(cmd[:3] == ["btrfs", "balance", "start"] for cmd in machine.seen)
+
+
+def test_suspended_replacement_keeps_its_slot_and_only_a_complete_mirror_is_told():
+    whole = "devid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb"
+    machine = Machine(show=whole, replace_status="Started on Monday, suspended on Tuesday")
+    with pytest.raises(dr.ReplaceError, match="already"):
+        dr.start(BTRFS_POOL, "2", "/dev/vdg", machine)
+    machine.replace_status = "finished on Wednesday, 0 write errs, 0 uncorr. read errs"
+    assert dr.plan(BTRFS_POOL, machine)["rebuilt"]
+    machine.show = MISSING_SHOW
+    machine.df = MIXED
+    assert not dr.plan(BTRFS_POOL, machine)["rebuilt"]
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, machine, lambda _: None)
+
+    def unavailable(cmd):
+        if cmd[:3] == ["btrfs", "replace", "status"]:
+            return 1, "", "not available"
+        return machine(cmd)
+
+    assert dr.plan(BTRFS_POOL, unavailable)["why"] == "no_status"
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, unavailable, lambda _: None)
+
+
+def test_zfs_completion_needs_a_clean_resilver_and_online_members():
+    healthy = MIRROR.replace("DEGRADED", "ONLINE").replace("UNAVAIL", "ONLINE")
+    assert not dr.plan(ZFS_POOL, Machine(zpool=healthy))["rebuilt"]
+    done = "scan: resilvered 1G in 00:05:00 with 0 errors on Monday\n"
+    assert dr.plan(ZFS_POOL, Machine(zpool=done + healthy))["rebuilt"]
+    assert not dr.plan(ZFS_POOL, Machine(zpool=done + MIRROR))["rebuilt"]
+    assert not dr.plan(ZFS_POOL, Machine(zpool=done.replace("0 errors", "1 error") + healthy))["rebuilt"]
