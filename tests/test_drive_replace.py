@@ -475,6 +475,26 @@ def test_suspended_replacement_keeps_its_slot_and_only_a_complete_mirror_is_told
     assert not dr.after_rebuild(BTRFS_POOL.mountpoint, unavailable, lambda _: None)
 
 
+def test_zfs_historical_scan_cannot_confirm_an_absent_or_still_replacing_drive(monkeypatch):
+    done = "scan: resilvered 1G in 00:05:00 with 0 errors on Monday\n"
+    old = MIRROR.replace("DEGRADED", "ONLINE").replace("UNAVAIL", "ONLINE")
+    swapping = "state: ONLINE\n" + REPLACING.replace("DEGRADED", "ONLINE").replace("REMOVED", "ONLINE")
+    target = "/dev/disk/by-id/virtio-KBTESTDISK6"
+    monkeypatch.setattr(dr.threading, "Thread", lambda target, **kw: SimpleNamespace(start=target))
+
+    def notify(states, expected):
+        reports = iter(dr.plan(ZFS_POOL, Machine(zpool=done + state)) for state in states)
+        notices = []
+        dr.tell_when_rebuilt("tank", reports.__next__, notices.append, sleep=lambda _: None, expected=expected)
+        return notices
+
+    assert notify([old], target) == []
+    assert notify([old], "/dev/nvme0n1") == []  # a cache device is not a data member
+    assert notify([swapping, old], target) == []
+    assert notify([swapping, old.replace("1234567890123", target + "-part1")], target) == ["tank"]
+    assert notify([old.replace("1234567890123", "/dev/nvme2n1p1")], "/dev/nvme2n1") == ["tank"]
+
+
 def test_zfs_completion_needs_a_clean_resilver_and_online_members():
     healthy = MIRROR.replace("DEGRADED", "ONLINE").replace("UNAVAIL", "ONLINE")
     assert not dr.plan(ZFS_POOL, Machine(zpool=healthy))["rebuilt"]

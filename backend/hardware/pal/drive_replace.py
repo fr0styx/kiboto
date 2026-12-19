@@ -495,8 +495,14 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
         ]
         progress = zfs_progress(out)
         rebuilt = bool(
-            re.search(r"^\s*state:\s+ONLINE\b", out, re.M) and re.search(r"scan:\s+resilvered .* with 0 errors?\b", out)
+            not progress["running"]
+            and re.search(r"^\s*state:\s+ONLINE\b", out, re.M)
+            and re.search(r"scan:\s+resilvered .* with 0 errors?\b", out)
         )
+        if rebuilt and _all_online(members) and re.search(r"^\s*replacing-\d+\s", out, re.M):
+            # A clean scan can predate this handoff. Don't block retries on a degraded pool.
+            progress["running"] = True
+            rebuilt = False
     elif fs == "btrfs":
         mount = str(getattr(pool, "mountpoint", "") or "")
         code, out, _ = run(["btrfs", "filesystem", "show", "--raw", mount])
@@ -875,6 +881,15 @@ def _sizes(run: Run) -> dict[str, int]:
 TELL_POLL = 60.0  # seconds between looks at a rebuild the person is told about when it ends
 
 
+def _zfs_drive(member: str) -> str:
+    """A ZFS data leaf can name either a whole disk or its partition."""
+    from backend.hardware.pal.base import _whole_disk
+
+    path = os.path.realpath(_whole(member))
+    folder, name = os.path.split(path)
+    return os.path.join(folder, _whole_disk(name)) if folder == "/dev" else path
+
+
 def tell_when_rebuilt(
     pool_id: str,
     plan_of: Callable[[], dict[str, Any]],
@@ -899,6 +914,14 @@ def tell_when_rebuilt(
                 return
             if not (plan_now.get("progress") or {}).get("running"):
                 if not plan_now.get("rebuilt"):
+                    return
+                if plan_now.get("fs") == "zfs":
+                    # ONLINE plus a historical clean scan is possible even without this replacement.
+                    target = os.path.realpath(expected) if expected else ""
+                    if target and any(
+                        m["state"] == "ONLINE" and _zfs_drive(m["id"]) == target for m in plan_now["members"]
+                    ):
+                        tell(pool_id)
                     return
                 if plan_now.get("fs") != "md":
                     tell(pool_id)
