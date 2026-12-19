@@ -15,6 +15,30 @@ export function databaseMessages(exports = []) {
   );
 }
 
+/** Group the last backup's exclusions by volume. Other Docker projects may also use it. */
+function volumeGuide(exclusions) {
+  const users = new Map();
+  for (const { app, volumes } of exclusions) {
+    for (const name of volumes || []) {
+      if (!name) continue;
+      if (!users.has(name)) users.set(name, new Set());
+      users.get(name).add(app);
+    }
+  }
+  if (!users.size) return '';
+  const rows = [...users].map(
+    ([volume, apps]) =>
+      `<li>${escapeHtml(t('offsite.move_users', '{volume} is used by {apps}.', { volume, apps: [...apps].join(', ') }))}</li>`
+  );
+  return `<details class="offsite-meta offsite-move"><summary>${escapeHtml(t('offsite.move_title', 'How to move missing app data'))}</summary>
+    <ul>${rows.join('')}</ul><ol>
+    <li>${escapeHtml(t('offsite.move_check', 'Check the volume and every app that uses it in Docker. If its folder is already on your pool, add that folder to this backup instead of moving it.'))}</li>
+    <li>${escapeHtml(t('offsite.move_stop', 'Save each app’s settings and export its databases. Stop all apps using the volume. Keep the original.'))}</li>
+    <li>${escapeHtml(t('offsite.move_copy', 'Copy each volume to its own empty folder in this backup. Preserve ownership and permissions. Point each app at the copy using the same path inside the app.'))}</li>
+    <li>${escapeHtml(t('offsite.move_test', 'Restart and check your data. If anything is missing, stop the apps and switch back. Run a new backup and test a restore before removing the original.'))}</li>
+    </ol></details>`;
+}
+
 /** "Apps and their data" in one backup: that it holds them and what it leaves out, or the
  * one-time offer to add them to a backup made before. */
 export function appsLine(r, apps) {
@@ -25,7 +49,7 @@ export function appsLine(r, apps) {
         where: [...(o.folders || []), ...(o.volumes || [])].join(', '),
       })
     );
-    return `<span class="offsite-meta">${escapeHtml([t('offsite.apps_in', 'With apps and their data'), ...out].join(' · '))}</span>`;
+    return `<span class="offsite-meta">${escapeHtml([t('offsite.apps_in', 'With apps and their data'), ...out].join(' · '))}</span>${volumeGuide(r.apps_outside || [])}`;
   }
   if (!apps || !apps.count || r.apps_offered) return '';
   return `<span class="offsite-meta"><strong>${escapeHtml(t('offsite.apps_offer', 'Your apps and their data are not in this copy.'))}</strong>

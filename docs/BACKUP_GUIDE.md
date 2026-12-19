@@ -197,6 +197,33 @@ Your files live on the pool; Kiboto's own settings (users and their passwords an
 
 To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if you used one), open Settings → Backup → Kiboto’s own settings → *Kiboto's settings file* → **Restore from a settings backup**, choose the newest `kiboto_backup_*.kibak` and enter the passphrase. Users, shares and settings come back; the AI index is rebuilt from your files in the background.
 
+## Move app data into a backup
+
+In **Settings → Backup → Copies elsewhere**, under **Copies outside this Kiboto**, expand **How to move missing app data** under a backup that
+lists excluded volumes. It groups the apps seen in the last run by volume. This is a
+guide. Kiboto leaves the apps and volumes untouched.
+
+1. Check Docker for **all** users of that volume, including stopped apps and projects
+   managed elsewhere. Record each internal path and read-only setting. If the volume
+   already uses a folder on the pool, include that folder and rerun the backup first.
+   For a remote volume or a plugin, use its provider's export and restore procedure.
+2. For a local volume, save the old Compose file and an independent copy of the data.
+   Export databases using their own tools and check that the export can be imported.
+   Schedule downtime, block new writes and stop every writer. Keep the old volume.
+3. Choose a new, empty folder on the pool in the backup's scope, one per volume. Check
+   free space. Copy the stopped app's data with ownership, permissions and hidden files
+   intact. Compare the source and copy before changing any mapping. Follow the database
+   vendor's import procedure when changing database versions.
+4. Change the host side of each mapping to the same new folder for all users of that
+   volume. Keep the internal path and access mode. For example, a service mount
+   `notes-data:/app/data` can become `/your-pool/apps/notes/data:/app/data` after
+   copying. Use the actual host path. Recreate the services without deleting volumes.
+5. Before allowing writes, check sign-in, an old record and an attachment. If any check
+   fails, stop the services and restore their old mappings. Reconcile new writes before
+   switching back if anyone has used the new copy.
+6. Run **Back up now**. Confirm the exclusion is gone, check each database export and
+   recover a sample into a separate folder. Retain the old volume through that rehearsal.
+
 ## Recover on new hardware
 
 Keep your **recovery kit** away from the NAS. It connects a new installation to your off-site
