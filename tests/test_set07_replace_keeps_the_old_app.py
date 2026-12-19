@@ -116,3 +116,24 @@ def test_closing_the_window_between_create_and_start_brings_the_old_app_back(tmp
     assert docker.asked("DELETE /containers/new123456789abc"), docker.calls
     assert f"POST /containers/{ASIDE}/rename?name={NAME}" in docker.calls
     assert not docker.asked(f"DELETE /containers/{ASIDE}"), docker.calls
+
+
+@pytest.mark.parametrize("runs", [False, True])
+def test_a_fresh_install_only_reports_a_confirmed_start(tmp_path, runs):
+    docker = Docker(runs=runs)
+
+    def fresh(method, path, *args, **kwargs):
+        if path.startswith(f"/containers/{NAME}/json"):
+            return 404, {}
+        return docker(method, path, *args, **kwargs)
+
+    with (
+        patch.object(app_catalog, "_docker_request", side_effect=fresh),
+        patch.object(app_catalog, "check_port_available_detailed", return_value=(True, "")),
+        patch.object(app_catalog.time, "sleep"),
+    ):
+        last = list(app_catalog.stream_deploy_catalog_app(NAME, host_port=3001, storage_root=str(tmp_path)))[-1]
+    assert last["step"] == "success", last
+    assert last["is_running"] is runs
+    assert last["text"]["msg_key"] == ("install.done" if runs else "install.unverified")
+    assert ("running" in last["message"]) is runs

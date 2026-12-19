@@ -193,3 +193,19 @@ it('explains saved access and edits only the selected rule, leaving inherited le
   expect(await pending).toBe(true);
   expect(put.mock.calls[0][1].shares.media).toEqual({ users: { other: 'read' }, groups: { family: 'write' } });
 });
+
+it('keeps helper accounts out and shows only what each role can actually do', async () => {
+  const { whoRowsHtml, whoSentence } = await import('../components/share-who.js');
+  const people = [
+    { username: 'helper', role: 'helper', level: 'write' },
+    { username: 'viewer', cap: 'read', source: 'person', level: 'read', inherited: 'read' },
+    { username: 'blocked', cap: 'none', level: 'none' },
+  ];
+  const rows = whoRowsHtml(people);
+  expect(rows).not.toContain('helper');
+  expect(rows).not.toContain('value="write"');
+  expect(rows).not.toContain('data-who-user="blocked"');
+  expect(rows).toContain('This role cannot open shared folders');
+  expect(rows).toContain('Inherited · Can view');
+  expect(whoSentence(people)).toBe('viewer can view it.');
+});

@@ -2210,7 +2210,7 @@ def _deploy_steps(
     yield {
         "step": "success",
         "percent": 100,
-        "message": f"✓ {app['name']} deployed and running successfully!",
+        "message": INSTALL_SAID["done" if is_running else "unverified"].format(app=app["name"]),
         "container_id": cid,
         "container_name": service_name,
         "port": port,
@@ -2250,6 +2250,7 @@ INSTALL_SAID: dict[str, str] = {
     "pulled": "Image {image} successfully downloaded and verified.",
     "pull_error": "Image pull error: {error}",
     "creating": "Creating container '{name}' with port bindings...",
+    "unverified": "{app} is installed. Kiboto could not confirm that it started. Check app health.",
     "done": "\u2713 {app} deployed and running successfully!",
 }
 

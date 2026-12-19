@@ -20,7 +20,7 @@ import { offeredPicks, renderShareFolders, shareFolderPicks } from '../share-fol
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
 import { catalogApp, knownCatalogApp } from '../catalog-trust.js';
-import { bindInstallCheck, noteInstall } from '../app-installs.js';
+import { bindInstallCheck, noteInstall, unconfirmedStart } from '../app-installs.js';
 
 /** An app's name for people (the catalog's), never its id in capitals (appui-a): the one this page
  *  knows at once, else its id until the catalog answers. */
@@ -856,21 +856,24 @@ export async function openAppDeployModal(appId, opts = null) {
       }
       noteInstall(appId, { percent: data.percent }); // App Center's card and page follow it
     }
-    if (data.message) {
-      const said = serverSaid(data, data.message); // the server says how it made the line (SET-14)
+    const warning = unconfirmedStart(data, appName);
+    if (data.message || warning) {
+      const said = warning || serverSaid(data, data.message); // the server says how it made the line (SET-14)
       if (progressStatus) progressStatus.textContent = said;
-      logDeployLine(said, data.step === 'error' ? 'error' : data.step === 'success' ? 'success' : 'info');
+      logDeployLine(said, data.step === 'error' ? 'error' : data.step === 'success' && !warning ? 'success' : 'info');
     }
 
     if (data.step === 'success') {
       if (progressFill) progressFill.style.width = '100%';
       if (progressPct) {
         progressPct.textContent = t('preview.actual_size', '100%');
-        progressPct.dataset.tone = 'ok';
+        progressPct.dataset.tone = warning ? 'plain' : 'ok';
       }
-      if (progressTitle) progressTitle.textContent = `✓ ${t('dk.installed', '{app} is installed', { app: appName })}`;
+      const installed = t('dk.installed', '{app} is installed', { app: appName });
+      const title = warning ? installed : `✓ ${installed}`;
+      if (progressTitle) progressTitle.textContent = title;
       if (progressSpinner) {
-        progressSpinner.textContent = '✅';
+        progressSpinner.textContent = warning ? '?' : '✅';
         progressSpinner.style.animation = 'none';
       }
 
@@ -930,7 +933,7 @@ export async function openAppDeployModal(appId, opts = null) {
       modal._isDeploying = false;
 
       if (DockManager && DockManager.windows['app-deploy']) {
-        DockManager.windows['app-deploy'].title = `✓ ${t('dk.installed', '{app} is installed', { app: appName })}`;
+        DockManager.windows['app-deploy'].title = title;
         DockManager.render();
       }
       if (
@@ -945,7 +948,7 @@ export async function openAppDeployModal(appId, opts = null) {
 
       KibotoEventBus.emit('docker:containers:refresh'); // the Apps window reloads its list (SET-25)
 
-      showToast(t('dk.installed', '{app} is installed', { app: appName }), 'success');
+      showToast(warning || installed, warning ? 'warn' : 'success');
     } else if (data.step === 'error') {
       modal._isDeploying = false;
       noteInstall(appId, { done: true, ok: false });
