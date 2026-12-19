@@ -292,6 +292,36 @@ def test_kickstart_respects_physical_pwm_limits(fresh_zone, monkeypatch, configu
         assert apply_zone_pwm(fresh_zone, FAN_MIN_PWM, hold_secs=120, allow_zero=True) == expected
 
 
+@pytest.mark.parametrize("initial, raised", [(130, 130), (67, 130)])
+def test_a_cooler_sample_during_startup_keeps_the_peak_target_until_its_hold_ends(
+    fresh_zone, monkeypatch, initial, raised
+):
+    from types import SimpleNamespace
+
+    from backend.hardware import fans
+
+    now = 1000.0
+    monkeypatch.setattr(fans, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(fans, "FAN_KICKSTART_PWM", 150)
+    monkeypatch.setattr(fans, "FAN_KICKSTART_SECS", 10)
+    Z_STATE.fan_state_tracker["pwm9"] = {"current": 0}
+
+    def tick(target):
+        return apply_zone_pwm(fresh_zone, target, hold_secs=120, allow_zero=True)
+
+    assert tick(initial) == 150
+    now += 5
+    assert tick(raised) == 150
+    now += 1
+    assert tick(67) == 150
+    now += 5
+    assert tick(67) == raised
+    now = 1120
+    assert tick(67) == (raised if raised > initial else 67)
+    now += 5
+    assert tick(67) == 67
+
+
 def test_alarm_during_a_full_speed_start_pulse_preserves_the_downward_hold(fresh_zone, monkeypatch):
     monkeypatch.setattr("backend.hardware.fans.FAN_KICKSTART_PWM", FAN_MAX_PWM)
     monkeypatch.setattr(Z_STATE, "critical_temp_active", False)

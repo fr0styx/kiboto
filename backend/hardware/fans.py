@@ -822,8 +822,11 @@ def apply_zone_pwm(pwm_index, target_pwm, hold_secs=FAN_DISK_HOLD_SECS, allow_ze
             state["current"] = clamped_target
             state["last_up_time"] = now
             return clamped_target
-        if clamped_target > 0:
+        # Keep the highest requested speed through the pulse. A rise below
+        # the pulse speed still starts a fresh hold against a brief dip.
+        if clamped_target > current:
             state["current"] = clamped_target
+            state["last_up_time"] = now
         return kickstart_pwm
 
     # 2. Upward ramp: instantaneous
