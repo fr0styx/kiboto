@@ -209,3 +209,36 @@ it('keeps helper accounts out and shows only what each role can actually do', as
   expect(rows).toContain('Inherited · Can view');
   expect(whoSentence(people)).toBe('viewer can view it.');
 });
+
+it('skips untouched rules and rejects saves from an out-of-date permission dialog', async () => {
+  const { openWhoWindow } = await import('../components/share-who.js');
+  const revision = '"abc"';
+  const access = {
+    revision,
+    shares: [
+      { name: 'media', users: { anna: 'read' } },
+      { name: 'work', users: { ben: 'write' } },
+    ],
+  };
+  const who = {
+    revision,
+    shares: [{ name: 'media', people: [{ username: 'anna', source: 'person', level: 'read', inherited: 'none' }] }],
+  };
+  put.mockReset().mockRejectedValueOnce({ status: 412 });
+  get.mockResolvedValueOnce(access).mockResolvedValueOnce({ ...who, revision: '"other"' });
+  expect(await openWhoWindow('media')).toBe(false);
+  for (const edit of [false, true]) {
+    get.mockResolvedValueOnce(access).mockResolvedValueOnce(who);
+    const pending = openWhoWindow('media');
+    await vi.waitFor(() => expect(document.getElementById('who-anna')).not.toBeNull());
+    if (edit) document.getElementById('who-anna').value = 'none';
+    document.querySelector('[data-who-save]').click();
+    expect(await pending).toBe(false);
+    if (!edit) expect(put).not.toHaveBeenCalled();
+  }
+  expect(put).toHaveBeenCalledExactlyOnceWith(
+    '/api/storage/share-access',
+    { shares: { media: { users: { anna: 'none' } } } },
+    { headers: { 'If-Match': revision } }
+  );
+});

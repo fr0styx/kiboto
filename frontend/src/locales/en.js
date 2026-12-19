@@ -7466,6 +7466,7 @@ export default {
   "who.view_one": "{names} can view it.",
   "who.read_cap": "This role can only view files.",
   "who.none_cap": "This role cannot open shared folders.",
+  "who.conflict": "Permissions changed. Reopen the folder and try again.",
   "who.guest_cap": "Guests can only view files.",
   "who.personal": "Personal rule overrides inherited access.",
   "who.group": "Highest access from their groups.",

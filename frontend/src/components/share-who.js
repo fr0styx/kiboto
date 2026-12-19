@@ -123,6 +123,11 @@ export async function openWhoWindow(share, onSaved = null) {
     showToast(/** @type {Error} */ (err).message, 'error');
     return false;
   }
+  const conflict = () => showToast(t('who.conflict', 'Permissions changed. Reopen the folder and try again.'), 'error');
+  if (access.revision !== who.revision) {
+    conflict();
+    return false;
+  }
   const people = ((who.shares || []).find((s) => s.name === share) || {}).people || [];
   document.getElementById('who-window')?.remove();
   const dlg = document.createElement('dialog');
@@ -164,12 +169,28 @@ export async function openWhoWindow(share, onSaved = null) {
             .filter((el) => !(/** @type {HTMLSelectElement} */ (el).selectedOptions[0]?.defaultSelected))
             .map((s) => [/** @type {HTMLElement} */ (s).dataset.whoUser, /** @type {HTMLSelectElement} */ (s).value])
         );
+        if (!Object.keys(chosen).length) return done(false);
+        const { shares } = savedWith(access, share, chosen);
+        b.disabled = true;
         try {
-          await api.put('/api/storage/share-access', savedWith(access, share, chosen));
+          if (access.revision) {
+            await api.put(
+              '/api/storage/share-access',
+              { shares: { [share]: shares[share] } },
+              { headers: { 'If-Match': access.revision } }
+            );
+          } else {
+            await api.put('/api/storage/share-access', { shares });
+          }
           showToast(t('who.saved', 'Saved. "{share}" opens for the people you chose.', { share }), 'success');
           if (onSaved) onSaved();
           done(true);
         } catch (err) {
+          if (/** @type {{status?: number}} */ (err).status === 412) {
+            conflict();
+            return done(false);
+          }
+          b.disabled = false;
           showToast(/** @type {Error} */ (err).message, 'error');
         }
       }
