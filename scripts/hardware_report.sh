@@ -2,12 +2,11 @@
 # What a machine is made of, as Kiboto on a machine of its own would see it, for the list of
 # tested hardware and for a Debian live USB on a box before Kiboto goes on it:
 #
-#   sh hardware_report.sh > report.txt
+#   sh scripts/hardware_report.sh | python3 scripts/hardware_matrix.py draft
 #
-# Only reads: nothing is mounted, written, installed or sent, and no drive is asked anything
-# (no SMART, no spin-up beyond what starting the machine did). Serial numbers and network
-# addresses are left out, so the report can be shared. Runs as any user; as root it also sees
-# the kernel log.
+# Local inventory only. Keep the raw output private. Device names and kernel messages may
+# identify the machine. Run as an ordinary user. See docs/HARDWARE_RUNNER.md for the
+# steps to review a draft before sharing it.
 set -u
 
 section() { printf '\n== %s\n' "$1"; }
