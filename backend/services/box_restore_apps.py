@@ -25,6 +25,7 @@ from typing import Any
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.services import box_restore_flag as flag
+from backend.services.box_restore_guard import recovery_step
 
 STATES = flag.STATES
 HOLDING = flag.HOLDING
@@ -85,7 +86,7 @@ def mark(new_state: str, **fields: Any) -> None:
 
 
 def clear() -> bool:
-    with flag.recovery_step():
+    with recovery_step():
         if not flag.remove():
             return False
     logger.info("[Restore] The whole-box restore was closed")
@@ -332,7 +333,7 @@ def start_apps(
     from backend.services import start_order
     from backend.services.jobs import job_manager
 
-    with flag.recovery_step() as worker:
+    with recovery_step() as worker:
         if _read().get("state") in ("files_pending", "apps_running"):
             raise ValueError("Wait for the current recovery step to finish before starting apps.")
         listing = version_apps(repo_id, snapshot_id)
