@@ -196,6 +196,26 @@ describe('Settings › Look after a refresh', () => {
     });
   }
 
+  it('shows the saved theme in the first summary before idle settings initialization', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({});
+    vi.spyOn(api, 'post').mockResolvedValue({});
+    Element.prototype.scrollIntoView = vi.fn();
+    build();
+    document.getElementById('mgmt-pane-theme').innerHTML = `
+      <span id="desktop-theme-active-badge" hidden>—</span><span id="look-sum"></span>
+      <button class="window-radius-btn active">Rounded</button>`;
+    localStorage.setItem('kiboto_look', JSON.stringify({ mode: 'light', theme: 'lagoon' }));
+    try {
+      await loadLookParts();
+      initManagement();
+      window.openManagementWindow('mgmt-sec-wallpaper', 'mgmt-pane-theme');
+      expect(document.getElementById('desktop-theme-active-badge').textContent).toBe('Light · Lagoon');
+      expect(document.getElementById('look-sum').textContent).toBe('Light · Lagoon · Rounded');
+    } finally {
+      localStorage.removeItem('kiboto_look');
+    }
+  });
+
   it('comes back where it was scrolled, and stays there when the language arrives', () => {
     vi.spyOn(api, 'get').mockResolvedValue({});
     vi.spyOn(api, 'post').mockResolvedValue({});

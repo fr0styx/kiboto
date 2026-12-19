@@ -1297,6 +1297,14 @@ export function initManagement() {
 
     if (titleText) titleText.textContent = sectionName;
     titleIconOf(targetId);
+    // A restored Look page can draw before idle initialization fills the theme badge.
+    // Its summary reads the badge synchronously, before the pane loaders run.
+    if (
+      currentEntry?.dataset.settingsPage === 'you/look' &&
+      document.getElementById('desktop-theme-active-badge')?.textContent?.trim() === '—'
+    ) {
+      syncDesktopThemeUI();
+    }
     syncSettingsNav(currentEntry); // the group's name and icon, its pages open, the page's address
 
     const parentCard = document.getElementById(targetId);
