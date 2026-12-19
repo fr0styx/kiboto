@@ -99,12 +99,15 @@ export function installHubTiles(root = document) {
 }
 
 /** The Backup row's line and the Overview's tiles and lists (setui-a), after the status box has its answer. */
-export async function renderHubExtras(root, protection, summary = null, watching = null) {
+export async function renderHubExtras(root, protection, summary = null, watching = null, current = () => true) {
   drawRows(root); // the lines' rows, if the Overview's first answer came before them
-  setLine(root, 'mgmt-hub-backup-line', backupLine(protection));
+  const backup = root.getElementById('mgmt-hub-backup-line');
+  if (backup) backup.textContent = backupLine(protection);
+  const storage = root.getElementById('mgmt-hub-storage-line');
+  if (storage && !driveIssues(summary)) storage.textContent = '';
   _driveIssues = driveIssues(summary);
   updateHubTiles(state.latestStats, root);
   await Promise.resolve(watching)
-    .then((watch) => renderHome(root, { summary, protection, watch }))
+    .then((watch) => current() && renderHome(root, { summary, protection, watch }))
     .catch(() => {});
 }

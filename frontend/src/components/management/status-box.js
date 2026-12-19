@@ -17,11 +17,11 @@ export const LEVELS = ['checking', 'unknown', 'fine', 'look', 'problem'];
  * The server's one verdict on the drives, as every page counts it (drivewords-1): how many need a
  * look (failing, early warning signs, needs attention) and how many Kiboto couldn't read (no
  * device answer: neither "needs a look" nor "fine"). null until the status answer is in.
- * @param {{ items?: Array<{ kind?: string }> } | null | undefined} summary
+ * @param {{ items?: Array<{ kind?: string }>, unchecked?: string[] } | null | undefined} summary
  * @returns {{ look: number, unread: number } | null}
  */
 export function driveCounts(summary) {
-  if (!summary || !Array.isArray(summary.items)) return null;
+  if (!summary || !Array.isArray(summary.items) || summary.unchecked?.includes('drives')) return null;
   const drives = summary.items.filter((i) => String(i.kind || '').startsWith('drive_'));
   const unread = drives.filter((i) => i.kind === 'drive_unreadable').length;
   return { look: drives.length - unread, unread };
@@ -80,7 +80,7 @@ export function protectionRow(p, user) {
 /**
  * What the box shows.
  * @param {{ summary?: any, protection?: any, error?: any, user?: any, rowText?: (item: any) => string, canOpen?: (place: string) => boolean }} input
- * @returns {{ level: string, rows: any[], unchecked: number, copies: any, reason: string, denied?: boolean }}
+ * @returns {{ level: string, rows: any[], unchecked: number, missing?: string[], copies: any, reason: string, denied?: boolean }}
  */
 export function statusState({ summary, protection, error, user, rowText, canOpen } = {}) {
   if (error) {
@@ -101,7 +101,14 @@ export function statusState({ summary, protection, error, user, rowText, canOpen
   let level = 'fine';
   if (rows.some((r) => r.level === 'critical')) level = 'problem';
   else if (rows.length || unchecked) level = 'look';
-  return { level, rows, unchecked, copies: protection && protection.level === 'good' ? protection : null, reason: '' };
+  return {
+    level,
+    rows,
+    unchecked,
+    missing: summary.unchecked || [],
+    copies: protection && protection.level === 'good' ? protection : null,
+    reason: '',
+  };
 }
 
 function rowHtml(r, mixed) {
@@ -137,7 +144,8 @@ export function statusBoxHtml(state) {
       <button type="button" class="btn-pill-toggle" data-ov-retry>${escapeHtml(t('common.try_again', 'Try again'))}</button></div>`;
   }
   const missed = s.unchecked
-    ? `<span class="ov-missed">${escapeHtml(t('overview.unchecked', '{n, plural, one {One check did not run} other {# checks did not run}}, so this may not be the whole picture.', { n: s.unchecked }))}</span>`
+    ? `<span class="ov-missed">${escapeHtml(missedChecks(s))}</span>
+       <button type="button" class="btn-pill-toggle" data-ov-retry>${escapeHtml(t('common.try_again', 'Try again'))}</button>`
     : '';
   if (s.level === 'fine') {
     const copies = s.copies
@@ -162,6 +170,20 @@ export function statusBoxHtml(state) {
     <ul id="ov-list"${open ? '' : ' hidden'}>${s.rows.map((r) => rowHtml(r, mixed)).join('')}</ul></div>`;
 }
 
+function missedChecks(s) {
+  const parts = [
+    t(
+      'overview.unchecked',
+      '{n, plural, one {One check did not run} other {# checks did not run}}, so this may not be the whole picture.',
+      { n: s.unchecked }
+    ),
+  ];
+  if (s.missing?.includes('drives')) parts.push(t('overview.no_drives', 'Drive health is unknown.'));
+  if (s.missing?.includes('offsite'))
+    parts.push(t('overview.no_offsite', 'Kiboto could not check for copies outside this NAS.'));
+  return parts.join(' ');
+}
+
 /** The status in one sentence, for screen readers. */
 export function statusSaid(state) {
   const s = state || {};
@@ -171,8 +193,10 @@ export function statusSaid(state) {
   if (s.level === 'unknown') return t('overview.unknown', 'Kiboto could not check how things are');
   const n = (s.rows || []).length;
   if (s.level === 'fine') return t('a11y.status_ok', 'All is well.');
+  if (!n && s.unchecked) return missedChecks(s);
   const said = t('a11y.status_items', '{n, plural, one {# thing needs attention} other {# things need attention}}', {
     n: Math.max(n, 1),
   });
-  return s.level === 'problem' ? `${t('overview.word_problem', 'Problem')}: ${said}` : said;
+  const lead = s.level === 'problem' ? `${t('overview.word_problem', 'Problem')}: ${said}` : said;
+  return s.unchecked ? lead + ' ' + missedChecks(s) : lead;
 }

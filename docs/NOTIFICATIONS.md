@@ -3,6 +3,17 @@
 **Settings → Notifications** starts with one sentence: where alerts go, or that nobody is told
 yet when something breaks. Choose where they go below it.
 
+## Check a problem now
+
+Open **Settings → Overview**. Drive health and the latest copy outside the NAS have their
+own tiles. An outdated copy merits a look at the backup schedule and the last run. The
+list above the tiles shows other problems, including missing pools and power failures.
+Expand it and choose **Open** to investigate, or contact the person managing Kiboto
+if your account cannot act on the problem.
+
+When a check did not run, choose **Try again** to refresh the status. This reads the
+latest information without starting a disk test or a backup.
+
 ## Where alerts go
 
 **Set up** a channel: e-mail (SMTP), Telegram (a bot token and a chat ID), Discord (a channel
