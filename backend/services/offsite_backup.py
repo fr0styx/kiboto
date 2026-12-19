@@ -185,17 +185,28 @@ def _check_location(location: str) -> None:
         raise ValueError("A folder destination must be on the storage (for example a USB disk under /mnt/disks).")
 
 
-def _rest_fields(location: str, old: dict[str, Any], user: str, password: str) -> dict[str, Any]:
-    """The REST sign-in kept with a repository: the password sealed, an empty one keeps the last."""
+def _access_fields(location: str, old: dict[str, Any], user: str, password: str) -> dict[str, Any]:
+    """The saved kit includes the REST sign-in. A blank password keeps the last one."""
+    saved = old.get("kit_saved_at")
     if not location.startswith("rest:"):
-        return {}
+        return {"kit_saved_at": saved}
     from backend import secret_box
 
     user = (user or "").strip()
     if user and not re.fullmatch(r"[A-Za-z0-9._@-]{1,64}", user):
         raise ValueError("Use letters, digits, dots, dashes and @ for the REST user name.")
-    sealed = secret_box.seal(password) if password else old.get("rest_password", "")
-    return {"rest_user": user, "rest_password": sealed}
+    previous = old.get("rest_password", "")
+    if user != old.get("rest_user", ""):
+        saved = None
+    elif saved and password:
+        # Sealing the same password twice produces different values.
+        try:
+            if secret_box.unseal(previous) != password:
+                saved = None
+        except secret_box.SecretBoxError:
+            saved = None  # allow replacing an unreadable password
+    sealed = secret_box.seal(password) if password else previous
+    return {"rest_user": user, "rest_password": sealed, "kit_saved_at": saved}
 
 
 def refit_paths(where: Callable[[str], str]) -> tuple[list[tuple[str, str]], list[str]]:
@@ -269,6 +280,11 @@ def _clear_stale_results(previous: dict[str, Any], current: dict[str, Any]) -> N
         current["replaces_job"] = ""
 
 
+def _require_sources(paths: list[str], apps: bool) -> None:
+    if not paths and not apps:
+        raise ValueError("Choose at least one folder on the storage to back up.")
+
+
 def save_repo(
     repo_id: str,
     name: str,
@@ -293,8 +309,7 @@ def save_repo(
         repos = _repos()
         old = repos.get(repo_id, {})
         selected_apps = bool(old.get("apps")) if apps is None else bool(apps)
-        if not clean_paths and not selected_apps:
-            raise ValueError("Choose at least one folder on the storage to back up.")
+        _require_sources(clean_paths, selected_apps)
         repos[repo_id] = {
             "id": repo_id,
             "name": name or repo_id,
@@ -316,11 +331,10 @@ def save_repo(
             "last_drill_result": old.get("last_drill_result", ""),
             "last_drill_verified": old.get("last_drill_verified", ""),
             "created_at": old.get("created_at") or time.time(),
-            "kit_saved_at": old.get("kit_saved_at"),
             "restored_from_kit": old.get("restored_from_kit") if old.get("location") == location else None,
             # the server refused deletes once (append-only); a new address is asked again
             "append_only": bool(old.get("append_only")) and old.get("location") == location,
-            **_rest_fields(location, old, rest_user, rest_password),
+            **_access_fields(location, old, rest_user, rest_password),
             # a bucket with Object Lock keeps every write this many days (FEAT-03)
             "lock_days": days,
             "lock_check": old.get("lock_check") if old.get("location") == location else None,
@@ -344,6 +358,7 @@ def set_apps(repo_id: str, on: bool) -> dict[str, Any]:
         if repo_id not in repos:
             raise KeyError("No such backup.")
         old = repos[repo_id]
+        _require_sources(old.get("paths") or [], on)
         repos[repo_id] = {**old, "apps": bool(on), "apps_offered": True}
         _clear_stale_results(old, repos[repo_id])
         _save(repos)

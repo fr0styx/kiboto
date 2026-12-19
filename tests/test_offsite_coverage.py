@@ -164,7 +164,23 @@ def test_previous_result_does_not_cover_changed_backup(saved, monkeypatch, chang
     assert current["last_check"] == (None if change == "destination" else 4)
 
 
+def test_apps_only_form_and_offer_keep_at_least_one_source(saved, client, auth_headers):
+    body = {"id": "demo", "location": "rclone:demo:backup", "paths": [], "apps": True}
+    response = client.put("/api/offsite/repos", json=body, headers=auth_headers)
+    assert response.status_code == 200 and response.json()["apps"]
+    ob.backup("demo")
+    before = ob.get_repo("demo")
+    assert before["last_complete_backup"] and before["kit_saved_at"]
+    form = client.put("/api/offsite/repos", json={**body, "apps": False}, headers=auth_headers)
+    offer = client.post("/api/offsite/repos/demo/apps", json={"apps": False}, headers=auth_headers)
+    assert form.status_code == offer.status_code == 400
+    assert "at least one folder" in form.json()["detail"] == offer.json()["detail"]
+    assert ob.get_repo("demo") == before
+
+
 def test_inflight_backup_cannot_mark_a_different_selection_complete(saved, monkeypatch):
+    monkeypatch.setattr(ob, "_in_storage", lambda path: True)
+    ob.save_repo("demo", "Backup", "rclone:demo:backup", ["/pool/a"], apps=True)
     read = ob._read_all
 
     def during(*args, **kwargs):
