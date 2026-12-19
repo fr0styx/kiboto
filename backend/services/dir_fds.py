@@ -64,10 +64,20 @@ def fd_path(fd: int, fallback: str) -> str:
     return proc if os.path.isdir(proc) else fallback
 
 
+def current_entries(dir_fd: int) -> list[str]:
+    """Read a fresh listing of the pinned folder. Some filesystems cache the entries at open,
+    before the backup was unpacked. A dup would share the original directory stream."""
+    fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+    try:
+        return os.listdir(fd)
+    finally:
+        os.close(fd)
+
+
 def drop_stage(dir_fd: int, name: str, fd: int) -> None:
     """Empties the staging folder through its fd and removes it, if the name is still that folder."""
     with contextlib.suppress(OSError):
-        for sub in os.listdir(fd):
+        for sub in current_entries(fd):
             unlink_in_dirfd(fd, sub)
     try:
         same = os.lstat(name, dir_fd=dir_fd).st_ino == os.fstat(fd).st_ino

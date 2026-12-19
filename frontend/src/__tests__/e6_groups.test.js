@@ -151,6 +151,28 @@ describe('Share access keeps groups (E6)', () => {
     expect(collectShareAccess(root).shares.media).toEqual({ users: {}, groups: { family: 'write', office: 'read' } });
   });
 
+  it('checks the revision when adding a person or saving the Share access table', async () => {
+    const { openShareAccessModal } = await import('../components/share-access.js');
+    const revision = '"older"';
+    const options = { headers: { 'If-Match': revision } };
+    const access = { revision, shares: [{ name: 'media', users: { anna: 'read' } }, { name: 'work' }] };
+    get.mockResolvedValueOnce(access);
+    await grantShares('ben', { media: 'write' });
+    expect(put).toHaveBeenCalledWith(
+      '/api/storage/share-access',
+      { shares: { media: { users: { anna: 'read', ben: 'write' } } } },
+      options
+    );
+    get.mockResolvedValueOnce(access).mockResolvedValueOnce(USERS).mockResolvedValueOnce(GROUPS);
+    put.mockRejectedValueOnce({ status: 412 });
+    await openShareAccessModal();
+    document.querySelector('#share-access-save').click();
+    await flush();
+    expect(put).toHaveBeenLastCalledWith('/api/storage/share-access', expect.any(Object), options);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Permissions changed'), 'error');
+    expect(document.querySelector('#share-access-modal')).toBeNull();
+  });
+
   it('keeps groups when one person or one folder is saved', async () => {
     const access = {
       shares: [{ name: 'media', users: { anna: 'read' }, groups: { family: 'write' }, default: 'none' }],
