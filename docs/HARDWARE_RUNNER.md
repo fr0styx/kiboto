@@ -69,3 +69,22 @@ app's `/api/metrics` as the runner reaches it) and `HW_METRICS_TOKEN` (an API to
 monitoring rights) in the runner's environment. Without them the runner lists processes four
 times a second, which misses the shortest ones; the results file says which was used
 (`spawns_counted`). A budget is skipped while someone has the app open from another machine.
+
+## When the runner falls behind
+
+When checking a memory change, compare the same workload on a fresh server and after it has
+served previews. Record peak memory separately from resident memory after closing the browser.
+The 300 MB budget applies to the backend's resident memory at the end of the soak. A missing
+or zero resident memory reading cannot pass the required check. Check the memory history for
+changes in thread count alongside jumps in resident memory. Keep measurements in private logs.
+
+**Hardware runner status** runs separately on a GitHub-hosted machine. It flags a gap if none
+of the 30 most recent main-branch hardware runs started in the last 48 hours and succeeded.
+Open its summary for the last five runs. A queue with no assigned runner tells you nothing
+about the disks. Check the runner's online state, its `kiboto-hardware` label and its connection
+before retrying Hardware budgets on main.
+
+The scheduled measurements require samples. A missing strict budget, unavailable disk or
+backend counters, or an unwritable results folder makes that step fail. Try again when the machine
+is quiet. A spin-down warning still reports correlated I/O for review. It cannot prove which
+process woke a disk. Check the individual results for the release candidate before signing off.

@@ -285,6 +285,8 @@ def skip_reason(values, name):
     """Why a budget can't be judged this time, or None."""
     if values.get("restarted") and name in BACKEND_BUDGETS:
         return "the backend restarted during the soak"
+    if name == "backend-memory" and not values.get(name):
+        return "the backend memory counter was unavailable"
     if values.get("viewers") and name in IDLE_BUDGETS:
         return "someone was using the app"
     return None
@@ -315,6 +317,7 @@ def main(argv=None):
         help="exit 1 when a budget fails (a hard gate); optionally only for these comma-separated ones",
     )
     ap.add_argument("--show", action="store_true", help="print the numbers too (never on the private server)")
+    ap.add_argument("--require-sample", action="store_true", help="a skipped strict budget is not a measurement")
     args = ap.parse_args(argv)
     budgets = BUDGETS
     if args.only:
@@ -341,6 +344,11 @@ def main(argv=None):
             json.dump({"values": values, "budgets": budgets, "pass": ok}, f, indent=1)
     except OSError as e:
         print(f"results not saved: {e.strerror}")
+        if args.require_sample:
+            return 2
+    if args.require_sample and any(ok.get(name) is None for name in strict):
+        print("::error title=Hardware budget::Missing required sample. Retry when the server is idle.")
+        return 2
     return 1 if any(ok.get(name) is False for name in strict) else 0
 
 
