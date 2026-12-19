@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { api, ApiError } from '../api.js';
-import { showToast } from '../toast.js';
+import { showToast, showActionToast } from '../toast.js';
 import { transferCenter } from '../components/transfer-center.js';
 import * as resume from '../components/fm-upload-resume.js';
 import { sendOne, withRetries, uploadAll, pickFolder, pieceSize, CHUNK_SIZE } from '../components/fm-upload.js';
@@ -390,12 +390,52 @@ describe('"Add photos" on a phone (fm-phone-upload)', () => {
     click.mockRestore();
   });
 
-  it('a read-only folder is not offered, and without a Phone uploads folder this folder is used', async () => {
+  it.each([
+    [{ uploaded: 1, already: 1, failed: 1 }, 2],
+    [{ uploaded: 1, skipped: 1, cancelled: true }, 1],
+    [{ uploaded: 1, already: 2 }, 3],
+  ])('shows confirmed files for %j, with recovery in this window only', async (result, count) => {
+    vi.spyOn(api, 'get').mockResolvedValue({ path: DIR });
+    const w = fm({ uploadFiles: vi.fn().mockResolvedValue(result), loadPath: vi.fn() });
+    const dlg = await phone.openPhoneUpload(w);
+    dlg.querySelector('.fph-photos').click();
+    const input = document.querySelector('input.fph-input');
+    Object.defineProperty(input, 'files', { value: [1, 2, 3].map((i) => new File(['x'], i + '.jpg')) });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(showActionToast).toHaveBeenCalledWith(
+        expect.stringContaining(count + ' of 3 confirmed'),
+        'Open folder',
+        expect.any(Function)
+      )
+    );
+    const again = await phone.openPhoneUpload(w);
+    expect(again.textContent).toContain(count + ' of 3 confirmed');
+    expect(again.textContent.includes('missing files')).toBe(count < 3);
+    expect(w.loadPath).not.toHaveBeenCalled();
+    again.querySelector('.fph-review').click();
+    expect(w.loadPath).toHaveBeenCalledWith(DIR);
+    globalThis.kibotoUser.username = 'Other';
+    expect((await phone.openPhoneUpload(w)).querySelector('.fph-review')).toBeNull();
+  });
+
+  it('requires an explicit choice before sending to a shared folder when home is unavailable', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({});
+    const dlg = await phone.openPhoneUpload(fm());
+    expect(dlg.querySelector(':checked')).toBeNull();
+    expect(dlg.querySelector('.fph-photos').disabled).toBe(true);
+    expect(dlg.querySelector('.fph-files').disabled).toBe(true);
+    dlg.querySelector('input[value="here"]').click();
+    expect(dlg.querySelector('.fph-photos').disabled).toBe(false);
+  });
+
+  it('a read-only folder is not offered when the personal folder is unavailable', async () => {
     vi.spyOn(api, 'get').mockRejectedValue(new Error('no home'));
     const dlg = await phone.openPhoneUpload(fm({ canWrite: false }));
     const radios = /** @type {NodeListOf<HTMLInputElement>} */ (dlg.querySelectorAll('input[type=radio]'));
     expect(radios[0].disabled).toBe(true);
     expect(radios[1].disabled).toBe(true);
+    expect(dlg.querySelector('.fph-files').disabled).toBe(true);
     /** @type {HTMLButtonElement} */ (dlg.querySelector('.fph-close')).click();
     expect(dlg.isConnected).toBe(false);
   });

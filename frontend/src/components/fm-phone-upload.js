@@ -8,12 +8,14 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showToast } from '../toast.js';
+import { showActionToast, showToast } from '../toast.js';
 import { currentUser } from './fm-view-prefs.js';
 import { remembered } from './fm-upload-resume.js';
 import { isImagePath } from './fm-disc-image.js';
 import '../styles/fm-extras-lazy.css';
 
+// The last finished selection in this Files window only. Never store the photos or their names.
+const receipts = new WeakMap();
 const DEST_KEY = 'kb.phoneDest';
 export const WEBDAV_PORT = 8084;
 
@@ -122,12 +124,19 @@ function choice(name, value, label, sub) {
   return { row, input };
 }
 
+function receiptText({ confirmed, total }) {
+  const count = t('fmph.confirmed', 'Last upload: {confirmed} of {total} confirmed.', { confirmed, total });
+  if (confirmed === total) return count;
+  return count + ' ' + t('fmph.retry', 'To retry, choose the same folder and select the missing files again.');
+}
+
 /**
  * Opens "Add photos". `fm` is the File Explorer window: its folder is the other place to send
  * to, and its uploadFiles(files, dir, opts) sends them.
  * @param {any} fm
  */
 export async function openPhoneUpload(fm) {
+  const owner = who();
   let phone = '';
   try {
     phone = await phoneFolder();
@@ -135,6 +144,7 @@ export async function openPhoneUpload(fm) {
     phone = '';
     console.warn('[Files] no Phone uploads folder:', err);
   }
+  if (who() !== owner) return null;
   const here = fm.currentPath;
   const hereOk = fm.canWrite !== false && !isImagePath(here) && !fm._inBin;
   const dlg = /** @type {HTMLDialogElement} */ (el('dialog', 'fph-dialog'));
@@ -142,6 +152,24 @@ export async function openPhoneUpload(fm) {
   const title = el('h2', 'fph-title', t('fmph.title', 'Add photos'));
   title.id = 'fph-title';
   dlg.append(title);
+
+  const openLabel = t('icon.open_folder', 'Open folder');
+  const openFolder = (/** @type {string} */ dir) => {
+    if (who() === owner) fm.loadPath(dir);
+  };
+  const last = receipts.get(fm);
+  if (owner && last?.owner === owner) {
+    const receipt = el('div', 'fph-resume', receiptText(last));
+    const buttons = el('div', 'fph-actions');
+    const open = el('button', 'btn-pill-toggle fph-review', openLabel);
+    open.addEventListener('click', () => {
+      closeDialog(dlg);
+      openFolder(last.dir);
+    });
+    buttons.append(open);
+    receipt.append(buttons);
+    dlg.append(receipt);
+  }
 
   const waiting = remembered().length;
   if (waiting) {
@@ -169,8 +197,17 @@ export async function openPhoneUpload(fm) {
   const toHere = choice('fph-dest', 'here', t('fmph.dest_here', 'This folder'), here.split('/').pop() || here);
   toHere.input.disabled = !hereOk;
   toPhone.input.disabled = !phone;
-  const start = (savedDestination() === 'here' && hereOk) || !phone ? toHere : toPhone;
-  start.input.checked = true;
+  // A failed lookup must never redirect personal photos into a shared folder.
+  if (savedDestination() === 'here' && hereOk) toHere.input.checked = true;
+  else if (phone) toPhone.input.checked = true;
+  if (!phone)
+    where.append(
+      el(
+        'p',
+        'fph-note',
+        t('fmph.no_home', 'Phone uploads is unavailable. Check who can see this folder before choosing it.')
+      )
+    );
   where.append(toPhone.row, toHere.row);
   dlg.append(where);
 
@@ -182,17 +219,18 @@ export async function openPhoneUpload(fm) {
   sortRow.append(sort, el('span', '', t('fmph.sort', 'Sort into year and month folders by the date taken')));
   dlg.append(sortRow);
 
-  const dest = () => (toHere.input.checked ? here : phone);
+  const dest = () => (toHere.input.checked && hereOk ? here : toPhone.input.checked ? phone : '');
   const send = async (/** @type {File[]} */ files) => {
-    const choiceNow = toHere.input.checked ? 'here' : 'phone';
-    saveDestination(choiceNow);
-    closeDialog(dlg);
     const dir = dest();
-    if (!dir) return null;
+    if (!dir || who() !== owner) return null;
+    saveDestination(toHere.input.checked ? 'here' : 'phone');
+    closeDialog(dlg);
     const res = await fm.uploadFiles(files, dir, { sortByDate: sort.checked });
-    if (choiceNow === 'phone' && res && res.uploaded > 0 && fm.currentPath !== dir) {
-      showToast(t('fmph.sent', 'Your photos are in Phone uploads.'), 'success');
-    }
+    if (!res || who() !== owner) return null;
+    const confirmed = (res.uploaded || 0) + (res.already || 0);
+    const receipt = { owner, dir, confirmed, total: files.length };
+    if (owner) receipts.set(fm, receipt);
+    showActionToast(receiptText(receipt), openLabel, () => openFolder(dir));
     return res;
   };
 
@@ -207,6 +245,11 @@ export async function openPhoneUpload(fm) {
   );
   files.type = 'button';
   files.addEventListener('click', () => picker('', send));
+  const refresh = () => {
+    photos.disabled = files.disabled = !dest();
+  };
+  where.addEventListener('change', refresh);
+  refresh();
   actions.append(photos, files);
   dlg.append(actions);
   dlg.append(
