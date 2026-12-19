@@ -1806,7 +1806,8 @@ def _swap_in(
     # Docker can report Running during the backoff between failed starts. A
     # restart count also catches a brand-new container between two such failures.
     is_running = (
-        running is True
+        isinstance(state, dict)
+        and running is True
         and state.get("Status", "running") == "running"
         and not any(state.get(flag) for flag in ("Restarting", "Paused", "Dead"))
         and inspect_resp.get("RestartCount", 0) == 0
