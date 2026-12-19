@@ -75,6 +75,7 @@ class StillGettingReady(UpdateFailed):
 # note that the helper is on its way, for HANDOVER_SECS.
 LOCK = "update.lock"
 SWITCHING = "switching.json"  # an update or going back between stopping Kiboto and its result
+RESTORING = "restoring.json"  # paired with SWITCHING in kiboto.service while a copy can be incomplete
 HANDOVER_SECS = 120
 BUSY = "an update or going back is already running; try again when it has finished"
 UPDATE_ROOM_BYTES = 4 * 10**9  # free on the system disk before an update: ~1.9 GB image, 1 GB release, venv, copies
@@ -159,6 +160,22 @@ def _mark(prefix: str, m: dict[str, Any]) -> None:
     from backend.fsutil import atomic_write_json
 
     atomic_write_json(os.path.join(prefix, SWITCHING), m)  # whole or not at all, root's only (0600)
+
+
+def _restore_data(prefix: str, snapshot: str, data_dir: str) -> None:
+    """Block automatic web starts before the first file changes, including across a power cut."""
+    from backend.fsutil import atomic_write_json
+
+    guard = os.path.join(prefix, RESTORING)
+    if not os.path.exists(guard):
+        atomic_write_json(guard, True)
+    _in_the_owners_name(data_dir, ["restore", snapshot, data_dir])
+
+
+def _allow_start(prefix: str) -> None:
+    """The selected release and its data match again. The health check needs the web service."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(os.path.join(prefix, RESTORING))
 
 
 def _unmark(prefix: str) -> None:
@@ -1038,6 +1055,7 @@ def _stopped_for(m: dict[str, Any], prefix: str, run: Any, work: Any) -> str:
     """Do not start a second switch or touch data while the previous recovery is pending."""
     if os.path.exists(os.path.join(prefix, SWITCHING)):
         raise UpdateBusy(BUSY)
+    _allow_start(prefix)  # no pending switch above, so any leftover guard belongs to a finished operation
     _mark(prefix, m)
     finished = False
     try:
@@ -1134,12 +1152,13 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
             return "recovery_pending"
     if restore:
         try:
-            _in_the_owners_name(data_dir, ["restore", restore, data_dir])
+            _restore_data(prefix, restore, data_dir)
         except (OSError, ValueError) as e:
             logger.error("[Update] %s. Restore failed, leaving recovery pending: %s", why, e)
             return "recovery_pending"
     if switched:
         point_at(m["from"], prefix)
+    _allow_start(prefix)
     if switched or returned:
         _door_follows(m["from"], run)
         if update:
@@ -1237,6 +1256,8 @@ def finish(prefix: str = PREFIX, run: Any = None) -> str:
             return _undo(m, "the machine stopped during rollback", prefix, run)
         if os.path.realpath(os.path.join(prefix, "current")) != os.path.realpath(m["to"]):
             return _undo(m, "the machine stopped before the switch", prefix, run)
+        # A revert can stop between switching the link (copy complete) and permitting startup.
+        _allow_start(prefix)
         run(["systemctl", "start", "--no-block", SERVICE], timeout=30)
         ok, why = healthy(m["port"], timeout=FINISH_WAIT_SECS, stopped=lambda: restarts(run))
         if ok and m["kind"] == "update":
@@ -1343,7 +1364,7 @@ def _go_back(m: dict[str, Any], prefix: str, run: Any) -> str:
         )
         m["data_changed"] = True  # from here on the data of now is what a way back puts in
         _mark(prefix, m)
-        _in_the_owners_name(data_dir, ["restore", m["snapshot"], data_dir])
+        _restore_data(prefix, m["snapshot"], data_dir)
     except (OSError, ValueError) as e:
         if m.get("data_changed"):
             # A snapshot is copied file by file. Put today's copy back before the service starts.
@@ -1354,6 +1375,7 @@ def _go_back(m: dict[str, Any], prefix: str, run: Any) -> str:
         _unmark(prefix)
         return "not_reverted"
     point_at(rel, prefix)
+    _allow_start(prefix)
     _door_follows(rel, run)
     run(["systemctl", "reset-failed", SERVICE], timeout=30)
     _hand_back(data_dir)
