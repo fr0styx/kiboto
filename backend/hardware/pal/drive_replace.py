@@ -883,11 +883,11 @@ TELL_POLL = 60.0  # seconds between looks at a rebuild the person is told about 
 
 def _zfs_drive(member: str) -> str:
     """A ZFS data leaf can name either a whole disk or its partition."""
-    from backend.hardware.pal.base import _whole_disk
+    from backend.hardware.pal.base import whole_disk
 
     path = os.path.realpath(_whole(member))
     folder, name = os.path.split(path)
-    return os.path.join(folder, _whole_disk(name)) if folder == "/dev" else path
+    return os.path.join(folder, whole_disk(name)) if folder == "/dev" else path
 
 
 def tell_when_rebuilt(
