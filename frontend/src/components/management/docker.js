@@ -20,7 +20,7 @@ import { offeredPicks, renderShareFolders, shareFolderPicks } from '../share-fol
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
 import { catalogApp, knownCatalogApp } from '../catalog-trust.js';
-import { noteInstall } from '../app-installs.js';
+import { bindInstallCheck, noteInstall } from '../app-installs.js';
 
 /** An app's name for people (the catalog's), never its id in capitals (appui-a): the one this page
  *  knows at once, else its id until the catalog answers. */
@@ -260,8 +260,9 @@ export async function openAppDeployModal(appId, opts = null) {
             <!-- Success Callout -->
             <div class="kb-box adm-note-ok" id="adm-success-box" style="display: none; padding: 12px 14px; align-items: center; justify-content: space-between; gap: 12px;">
               <div>
-                <div style="font-weight: 700; font-size: var(--kb-fs-xs);">🚀 ${t('catalog.live', 'The app is running')}</div>
-                <div class="dkd-xs-soft-2" id="adm-success-msg">${t('catalog.live_desc', 'It is installed and started.')}</div>
+                <div style="font-weight: 700; font-size: var(--kb-fs-xs);">${t('catalog.installed', 'Installed')}</div>
+                <div class="dkd-xs-soft-2" id="adm-success-msg" role="status"></div>
+                <button type="button" class="btn-pill-toggle is-small" data-install-check>${t('catalog.check_health', 'Check app health')}</button>
               </div>
               <a id="adm-webui-launch-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-weight: 700; font-size: var(--kb-fs-xs); padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                 🌐 ${t('catalog.open_app', 'Open the app')} ↗
@@ -884,6 +885,7 @@ export async function openAppDeployModal(appId, opts = null) {
         webuiBtn.style.display = data.has_webui === false ? 'none' : '';
       }
       noteInstall(appId, { percent: 100, done: true, ok: true, url: data.has_webui === false ? '' : webUrl });
+      bindInstallCheck(successBox, data.container_id || data.container_name, (url) => api.get(url));
       showDeployCredentials(successBox, data, `${window.location.hostname}:${data.port || suggestedPort}`);
       // "Connect Radarr to Prowlarr?" for the apps it works with (catalog wires)
       import('../catalog-trust.js')
