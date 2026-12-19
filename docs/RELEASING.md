@@ -17,6 +17,8 @@ Each tag also exists with `-core` for the core image. The channel is chosen unde
 System → Updates and kept on the server; until someone chooses, `UPDATE_CHANNEL`
 decides.
 
+For Kiboto OS beta exit, review the [qualification register](OS_QUALIFICATION.md) before cutting a candidate.
+
 ## Version numbers and changelog entries
 
 - **A release bundles a couple of days of commits**, never a single one: commits land on main
