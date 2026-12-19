@@ -177,3 +177,25 @@ def test_the_route_forgets_the_levels_after_the_share_goes(client, auth_headers,
     res = client.delete("/api/storage/shares/media", headers=auth_headers)
     assert res.status_code == 200, res.text
     assert gone == ["media"] and "media" not in share_access.load_config()["shares"] and refreshed
+
+
+def test_who_explains_precedence_and_preview_without_changing_access(family):
+    cfg = share_access.save_config(
+        {
+            "default_level": "none",
+            "role_defaults": {"kid": "read"},
+            "shares": {"media": {"users": {"gr_ben": "none"}, "groups": {"family": "write"}, "default": "read"}},
+        }
+    )
+    users = [
+        {"username": "gr_anna", "role_id": "share_user"},
+        {"username": "gr_ben", "role_id": "share_user"},
+        {"username": "gr_cleo", "role_id": "kid"},
+        {"username": "admin", "role_id": "superadmin"},
+    ]
+    rows = {row["name"]: row["people"] for row in share_access.who_can_open(users)["shares"]}
+    assert [p["source"] for p in rows["media"]] == ["group", "person", "folder", "admin"]
+    assert rows["media"][1]["inherited"] == "write"
+    assert rows["media"][1]["level"] == "none"
+    assert [p["source"] for p in rows["work"]] == ["default", "default", "role", "admin"]
+    assert share_access.levels_for_person(users[1], share_access.known_shares(), cfg)["media"] == "none"

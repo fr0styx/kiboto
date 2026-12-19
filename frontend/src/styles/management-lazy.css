@@ -370,6 +370,8 @@
 .who-rows { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .who-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .who-row + .who-row { border-top: 1px solid var(--kb-line-7); padding-top: 6px; }
+.who-row .who-reason { flex-basis: 100%; }
+.who-row select { max-width: 100%; }
 .who-fixed, .who-note { color: var(--muted); font-size: var(--kb-fs-sm); }
 .who-actions, .sc-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .sc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }

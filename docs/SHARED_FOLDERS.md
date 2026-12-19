@@ -24,6 +24,12 @@ what you choose here is what someone gets in Files and from their computer.
 On Unraid or TrueNAS the host runs the network sharing. The page then says so: the list
 applies to Files, and over the network the host decides.
 
+The **Who can open it** window shows which rule supplies each person's access. An individual
+rule wins, even **No access**. Otherwise Kiboto uses the highest level from their groups,
+then the SMB list, the folder default, the role default or the general default, in that order.
+Choose **Inherited** to remove an individual rule. Check the level shown beside it before
+saving. Unchanged people keep following their groups. Guests can only view files.
+
 ## How to connect
 
 Each folder's **How to connect** shows the address with a Copy button:

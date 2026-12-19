@@ -193,25 +193,36 @@ OWN_NETWORK = ("zettos", "generic_linux")
 
 def levels_for_person(user: dict[str, Any], shares: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, str]:
     """{share name: level} for one person, in the order grants_for() uses; administrators "write"."""
+    return {name: decision["level"] for name, decision in _access_details(user, shares, cfg).items()}
+
+
+def _access_details(user: dict, shares: list[dict], cfg: dict) -> dict[str, dict[str, str]]:
+    """Explain the winning rule without returning any other person's group memberships."""
     name = str(user.get("username") or "").lower()
     role = str(user.get("role_id") or "")
     if role in ADMIN_ROLES:
-        return {s["name"]: "write" for s in shares}
-    role_default = cfg["role_defaults"].get(role)
+        return {s["name"]: {"level": "write", "source": "admin"} for s in shares}
     from backend.services.people_groups import list_groups
 
     groups = list_groups()
     out = {}
     for share in shares:
         entry = cfg["shares"].get(share["name"], {})
-        out[share["name"]] = (
-            (entry.get("users") or {}).get(name)
-            or group_level(entry, name, groups)
-            or _samba_level(share["samba"], name)
-            or entry.get("default")
-            or role_default
-            or cfg["default_level"]
-        )
+        personal = (entry.get("users") or {}).get(name)
+        for source, level in (
+            ("group", group_level(entry, name, groups)),
+            ("samba", _samba_level(share["samba"], name)),
+            ("folder", entry.get("default")),
+            ("role", cfg["role_defaults"].get(role)),
+            ("default", cfg["default_level"]),
+        ):
+            if level:
+                out[share["name"]] = {
+                    "level": personal or level,
+                    "source": "person" if personal else source,
+                    "inherited": level,
+                }
+                break
     return out
 
 
@@ -221,7 +232,7 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
     cfg = load_config()
     shares = known_shares()
     people = [u for u in users if (u.get("status") or "active") == "active"]
-    levels = {str(u.get("username")): levels_for_person(u, shares, cfg) for u in people}
+    levels = {str(u.get("username")): _access_details(u, shares, cfg) for u in people}
     return {
         "host": "" if not platform or platform in OWN_NETWORK else platform,
         "shares": [
@@ -233,7 +244,7 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
                         "name": u.get("display_name") or u.get("username"),
                         "role": u.get("role_id"),
                         "admin": str(u.get("role_id") or "") in ADMIN_ROLES,
-                        "level": levels[str(u.get("username"))][sh["name"]],
+                        **levels[str(u.get("username"))][sh["name"]],
                     }
                     for u in people
                 ],

@@ -168,3 +168,28 @@ describe('Share access keeps groups (E6)', () => {
     expect(put.mock.calls[0][1].shares.media.groups).toEqual({ family: 'write' });
   });
 });
+
+it('explains saved access and edits only the selected rule, leaving inherited levels live', async () => {
+  const { openWhoWindow, whoSentence } = await import('../components/share-who.js');
+  const people = [
+    { username: 'anna', source: 'person', level: 'none', inherited: 'write' },
+    { username: 'ben', source: 'group', level: 'write', inherited: 'write' },
+    { username: 'guest', role: 'guest', source: 'folder', level: 'write', inherited: 'write' },
+  ];
+  const access = { shares: [{ name: 'media', users: { anna: 'none', other: 'read' }, groups: { family: 'write' } }] };
+  get.mockResolvedValueOnce(access).mockResolvedValueOnce({ shares: [{ name: 'media', people }] });
+  put.mockReset().mockResolvedValue({});
+  const pending = openWhoWindow('media');
+  await vi.waitFor(() => expect(document.getElementById('who-anna')).not.toBeNull());
+  const select = document.getElementById('who-anna');
+  expect(select.closest('li').textContent).toContain('Personal rule');
+  expect(document.getElementById('why-ben').textContent).toContain('groups');
+  expect(document.getElementById('who-guest').textContent).not.toContain('change');
+  expect(whoSentence([people[2]])).toContain('can view');
+  select.value = 'inherit';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(document.getElementById('why-anna').textContent).toContain('removes');
+  document.querySelector('[data-who-save]').click();
+  expect(await pending).toBe(true);
+  expect(put.mock.calls[0][1].shares.media).toEqual({ users: { other: 'read' }, groups: { family: 'write' } });
+});
