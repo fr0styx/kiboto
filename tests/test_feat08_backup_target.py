@@ -7,6 +7,7 @@ import os
 import pytest
 
 from backend import config, secret_box
+from backend.services import backup_verdict
 from backend.services import offsite_backup as ob
 from backend.services.catalog_templates import CURATED_APP_CATALOG
 
@@ -152,6 +153,39 @@ def test_a_new_secret_key_seals_the_rest_passwords_again(env):
     assert ob.reseal_rest_passwords() == 1
     os.remove(config.SECRET_KEY_FILE + ".previous")
     assert secret_box.unseal(ob._repos()["friend"]["rest_password"]) == "s3cret-pass"
+
+
+@pytest.mark.parametrize(
+    ("user", "password", "changed"),
+    [("other", "", True), ("backup", "new-pass", True), (" backup ", "", False), ("backup", "old-pass", False)],
+)
+def test_only_changed_rest_sign_in_refreshes_the_kit_prompt(env, client, auth_headers, user, password, changed):
+    _save(env, rest_user="backup", rest_password="old-pass")
+    ob._update("friend", initialized=True, kit_saved_at=123, last_backup=100, last_complete_backup=100)
+    body = {
+        "id": "friend",
+        "name": "Friend",
+        "location": URL,
+        "paths": [str(env / "family")],
+        "rest_user": user,
+        "rest_password": password,
+    }
+    saved = client.put("/api/offsite/repos", json=body, headers=auth_headers)
+    assert saved.status_code == 200, saved.text
+    listed = client.get("/api/offsite", headers=auth_headers).json()["repos"][0]
+    assert saved.json() == listed
+    assert listed["initialized"] and listed["last_complete_backup"] == 100
+    assert listed["has_rest_password"] and "rest_password" not in listed
+    assert listed["kit_saved_at"] == (None if changed else 123)
+    assert bool(ob.kits_not_saved()) is changed
+    assert any(issue["kind"] == "kit" for issue in backup_verdict._repo_issues(listed, 101)) is changed
+
+
+def test_unreadable_rest_password_can_be_replaced(env):
+    _save(env, rest_user="backup", rest_password="old-pass")
+    ob._update("friend", kit_saved_at=123, rest_password=secret_box.PREFIX + "bad")
+    assert _save(env, rest_user="backup", rest_password="new-pass")["kit_saved_at"] is None
+    assert secret_box.unseal(ob.get_repo("friend")["rest_password"]) == "new-pass"
 
 
 def test_the_api_takes_the_sign_in_and_never_returns_it(env, client, auth_headers):
