@@ -12,11 +12,13 @@ import { showToast } from '../toast.js';
 const MANY = 4;
 
 function shownLevel(person, level) {
-  return person.role === 'guest' && level === 'write' ? 'read' : level;
+  if (person.role === 'helper' || person.cap === 'none') return 'none';
+  return (person.role === 'guest' || person.cap === 'read') && level === 'write' ? 'read' : level;
 }
 
 function accessReason(p) {
-  if (p.role === 'guest' && p.level === 'write') return t('who.guest_cap', 'Guests can only view files.');
+  if (p.role === 'guest') return t('who.guest_cap', 'Guests can only view files.');
+  if (p.cap === 'read') return t('who.read_cap', 'This role can only view files.');
   switch (p.source) {
     case 'person':
       return t('who.personal', 'Personal rule overrides inherited access.');
@@ -70,11 +72,14 @@ const LEVEL_WORDS = () => ({
 export function whoRowsHtml(people) {
   const words = LEVEL_WORDS();
   return people
+    .filter((p) => p.role !== 'helper')
     .map((p) => {
       const name = escapeHtml(p.name || p.username);
       if (p.admin)
         return `<li class="who-row"><span>${name}</span><span class="who-fixed">${escapeHtml(t('who.l_admin', 'Can view and change (administrator)'))}</span></li>`;
-      const levels = p.role === 'guest' ? ['none', 'read'] : ['none', 'read', 'write'];
+      if (p.cap === 'none')
+        return `<li class="who-row"><span>${name}</span><span class="who-fixed">${escapeHtml(t('who.none_cap', 'This role cannot open shared folders.'))}</span></li>`;
+      const levels = p.role === 'guest' || p.cap === 'read' ? ['none', 'read'] : ['none', 'read', 'write'];
       const inherited = shownLevel(p, p.inherited);
       const reason = accessReason(p);
       const id = escapeHtml(p.username);

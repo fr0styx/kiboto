@@ -7464,6 +7464,8 @@ export default {
   "who.host": "Dans Fichiers : {text} Sur le réseau : {host} décide.",
   "who.change_one": "{names} peut le modifier.",
   "who.view_one": "{names} peut le consulter.",
+  "who.read_cap": "Ce rôle permet uniquement de consulter les fichiers.",
+  "who.none_cap": "Ce rôle ne permet pas d’ouvrir les dossiers partagés.",
   "who.guest_cap": "Les invités peuvent seulement consulter les fichiers.",
   "who.personal": "La règle personnelle est prioritaire.",
   "who.group": "Droit le plus élevé de ses groupes.",
