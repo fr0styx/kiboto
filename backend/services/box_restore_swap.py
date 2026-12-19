@@ -24,6 +24,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.services import box_restore_flag as flag
+from backend.services.box_restore_guard import recovery_step
 
 STAGE_PREFIX = ".kiboto-box-restore-"
 KEPT_INFIX = ".before-restore-"
@@ -178,7 +179,7 @@ def replace_folder(path: str, restore_into: Callable[[str], Any], origin: str = 
     # The whole-server job already owns the reservation across all folders.
     # An independent app must not swap its folder while that job is running.
     if origin == "app_restore":
-        with flag.recovery_step():
+        with recovery_step():
             return _replace_folder(path, restore_into, origin)
     return _replace_folder(path, restore_into, origin)
 
