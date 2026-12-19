@@ -46,6 +46,11 @@ describe('ADR 0008: apps and their data in the backups', () => {
     expect(box.querySelector('img, b, button, input')).toBeNull();
     expect(box.querySelector('details').open).toBe(false);
     expect(box.querySelectorAll('ol li')).toHaveLength(4);
+    const [check, move] = box.querySelectorAll('ol li');
+    expect(check.textContent).toContain('already covers its folder, run it again');
+    expect(check.textContent).toContain('create a separate backup');
+    expect(check.textContent).toContain('shared folder that contains it and “Apps and their data”');
+    expect(move.textContent).toContain('only if you need to move');
     expect(box.textContent).toContain('test a restore');
     expect(appsLine({ apps: true, apps_outside: [{ app: 'photos', folders: ['/photos'] }] }, APPS)).not.toContain(
       'details'
