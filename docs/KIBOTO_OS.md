@@ -290,7 +290,9 @@ partway through copying old settings, Kiboto tries to restore the copy it made j
 before the revert. If the helper cannot stop the service or finish the restore,
 it keeps the recovery record and does not request a restart with incomplete data.
 Check disk space and the service logs. Do not start a second update, delete the
-recovery record or force a restart. Older releases may lack this safeguard.
+recovery record or force a restart. If power fails during a restore, the web service
+waits at boot while the recovery helper puts the release and its settings back together.
+Older releases may lack this safeguard.
 
 If the page does not come back after an update, use the machine's console (its own screen, or SSH
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
