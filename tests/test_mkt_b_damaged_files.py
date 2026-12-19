@@ -584,6 +584,19 @@ def test_a_scrub_repair_only_clears_the_reported_pool_and_block():
     assert damaged_files.parse_btrfs_kernel([problem, repair, problem])[0]["device"] == "sdb1"
 
 
+def test_reusing_a_repaired_block_cannot_reopen_the_previous_file():
+    problem, repair = KERNEL[2:4]
+    reused = problem.replace("inode 300", "inode 301").replace("fixed.jpg", "new.jpg")
+    parse = damaged_files.parse_btrfs_kernel
+    assert [e["path"] for e in parse([problem, repair, reused])] == ["Photos/new.jpg"]
+    assert parse([problem, repair, reused, repair]) == []
+    # The old file still needs help if it had a second, unrepaired block.
+    other = problem.replace("40960", "81920").replace("03:11:00", "03:10:00")
+    old, new = parse([other, problem, repair, reused])
+    assert old["path"] == "Photos/fixed.jpg" and old["found_at"] == parse([other])[0]["found_at"]
+    assert new["path"] == "Photos/new.jpg" and new["inode"] == 301
+
+
 def test_backup_recovery_uses_actual_time_before_limiting_attempts(place, monkeypatch):
     from backend.services import offsite_backup
 
