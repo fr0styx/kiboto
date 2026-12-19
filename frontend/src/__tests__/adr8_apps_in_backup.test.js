@@ -51,6 +51,10 @@ describe('ADR 0008: apps and their data in the backups', () => {
     expect(check.textContent).toContain('create a separate backup');
     expect(check.textContent).toContain('shared folder that contains it and “Apps and their data”');
     expect(move.textContent).toContain('only if you need to move');
+    expect(move.textContent).toContain('Pause new writes');
+    const verify = box.querySelector('ol li:last-child');
+    expect(verify.textContent).toContain('check the data before allowing writes');
+    expect(verify.textContent).toContain('transfer any new changes back to the original before switching back');
     expect(box.textContent).toContain('test a restore');
     expect(appsLine({ apps: true, apps_outside: [{ app: 'photos', folders: ['/photos'] }] }, APPS)).not.toContain(
       'details'
