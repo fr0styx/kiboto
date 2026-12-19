@@ -301,8 +301,12 @@ def test_data_that_cannot_be_put_back_is_said(machine, monkeypatch):
 
     monkeypatch.setattr(nu, "healthy", lambda port, **k: (False, "it did not report ok"))
     monkeypatch.setattr(data_snapshot, "restore_snapshot", broken)
-    assert nu.apply(machine["b"], machine["data"], 8082, "img", machine["prefix"], machine["run"]) == "rolled_back"
-    assert "the earlier data could not be put back: read error" in machine["results"][0][1]
+    assert nu.apply(machine["b"], machine["data"], 8082, "img", machine["prefix"], machine["run"]) == "recovery_pending"
+    assert machine["steps"][-1] == "systemctl stop" and not machine["results"]
+    assert nu._marked(machine["prefix"])["undoing"]
+    monkeypatch.setattr(data_snapshot, "restore_snapshot", lambda s, d: [])
+    assert nu.finish(machine["prefix"], machine["run"]) == "rolled_back"
+    assert machine["steps"][-1] == "systemctl start:a"
 
 
 def test_old_versions_go_but_never_the_current_or_the_previous(tmp_path):
@@ -413,9 +417,12 @@ def test_going_back_says_when_the_data_could_not_be_put_back_or_it_did_not_hold(
         raise OSError("read error")
 
     monkeypatch.setattr(data_snapshot, "restore_snapshot", broken)
-    assert nu.back(snap, machine["data"], 8082, machine["prefix"], machine["run"]) == "not_reverted"
-    assert machine["steps"][-1] == "systemctl start:a" and "read error" in machine["results"][-1][1]
+    assert nu.back(snap, machine["data"], 8082, machine["prefix"], machine["run"]) == "recovery_pending"
+    assert machine["steps"][-1] == "systemctl stop" and not machine["results"]
+    assert nu._marked(machine["prefix"])["data_changed"]
     monkeypatch.setattr(data_snapshot, "restore_snapshot", lambda s, d: [])
+    assert nu.finish(machine["prefix"], machine["run"]) == "not_reverted"
+    assert machine["steps"][-1] == "systemctl start:a" and nu._marked(machine["prefix"]) is None
     monkeypatch.setattr(nu, "healthy", lambda port, **k: (False, "the new version did not answer"))
     assert nu.back(snap, machine["data"], 8082, machine["prefix"], machine["run"]) == "not_reverted"
 

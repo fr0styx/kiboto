@@ -436,7 +436,7 @@ def test_deleting_a_copy_asks_first(client, auth_headers, monkeypatch):
 def _release(
     prefix,
     name,
-    code='def _root_for_older():\n    pass\n# "back-latest"\n',
+    code='def _root_for_older():\n    pass\n# "back-latest" "recovery_pending"\n',
     venv=True,
     snap="take_snapshot(a, protect=protect)\n",
 ):
@@ -458,6 +458,8 @@ def test_going_back_runs_the_code_of_the_version_gone_back_to(tmp_path):
     assert native_update._code_for_going_back({"from_release": good.name}, str(prefix)) == os.path.realpath(good)
     old = _release(prefix, "2.0.5-1234567-20261120", code="def back():\n    pass\n")
     assert native_update._code_for_going_back({"from_release": old.name}, str(prefix)) == current
+    legacy = _release(prefix, "2.1.4-1357924-20261204", code='def _root_for_older(): pass  # "back-latest"')
+    assert native_update._code_for_going_back({"from_release": legacy.name}, str(prefix)) == current
     bare = _release(prefix, "2.1.2-7654321-20261203", venv=False)
     assert native_update._code_for_going_back({"from_release": bare.name}, str(prefix)) == current
     assert native_update._code_for_going_back({"from_release": "../x"}, str(prefix)) == current
