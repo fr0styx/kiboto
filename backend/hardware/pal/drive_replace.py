@@ -504,9 +504,9 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
         if code != 0 or code2 != 0:
             return {**base, "why": "no_status"}
         devices = btrfs_devices(out)
-        if not complete_btrfs_devices(out, devices):
-            return {**base, "why": "no_status"}
         copies = btrfs_profile(df) in REDUNDANT_BTRFS
+        if copies and not complete_btrfs_devices(out, devices):
+            return {**base, "why": "no_status"}
         members = [
             {
                 "id": str(d["devid"]),
