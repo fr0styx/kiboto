@@ -6,7 +6,7 @@ original evidence. The worksheet links a reviewer-supplied digest to results.
 It cannot attest which image a machine ran.
 
 1. Run the [hardware suite](HARDWARE_RUNNER.md) with process counters enabled on
-   an idle system for at least five minutes. A restart, active viewer or skipped
+   an idle system for at least five minutes. A missing process counter, restart, active viewer or skipped
    budget needs another sample. Use the JSON file from that run. This review also
    checks wakeups, which the nightly job treats as advisory.
 2. From the repository root, create a private worksheet in a protected directory.

@@ -12,7 +12,15 @@ SHA = "1" * 64
 
 def complete():
     hw = {
-        "values": {**q.LIMITS, "duration_seconds": 300, "viewers": 0, "restarted": False, "spawns_counted": True},
+        "values": {
+            **q.LIMITS,
+            "duration_seconds": 300,
+            "viewers": 0,
+            "restarted": False,
+            "spawns_counted": True,
+            "processes": 1,
+            "backend_sampled": True,
+        },
         "pass": dict.fromkeys(q.LIMITS, True),
     }
     report = q.worksheet(SHA, hw)
@@ -40,6 +48,10 @@ def test_all_views_required():
         ("idle-cpu", 1.01),
         ("spawns_counted", False),
         ("duration_seconds", 299),
+        ("processes", 0),
+        ("processes", True),
+        ("backend_sampled", False),
+        ("backend_sampled", None),
         ("viewers", True),
         ("viewers", 1),
         ("restarted", True),
