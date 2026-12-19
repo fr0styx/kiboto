@@ -105,15 +105,18 @@ const submit = async () => {
 };
 
 describe('the list', () => {
-  it.each([false, true])('does not switch from an unavailable version to another backup (listed: %s)', async (listed) => {
-    const backups = listed ? [{ ...OFFSITE, missing: true }, ARCHIVE] : [ARCHIVE];
-    answers[`GET ${base}/sources?wake=false`] = sources({ sources: backups });
-    await aro.openAppRestoreOne('kuma', { source: OFFSITE.id });
-    await tick();
-    expect(dlg().textContent).toContain('selected backup version is unavailable');
-    expect(dlg().querySelector('#aro-go')).toBeNull();
-    expect(calls).toHaveLength(1);
-  });
+  it.each([false, true])(
+    'does not switch from an unavailable version to another backup (listed: %s)',
+    async (listed) => {
+      const backups = listed ? [{ ...OFFSITE, missing: true }, ARCHIVE] : [ARCHIVE];
+      answers[`GET ${base}/sources?wake=false`] = sources({ sources: backups });
+      await aro.openAppRestoreOne('kuma', { source: OFFSITE.id });
+      await tick();
+      expect(dlg().textContent).toContain('selected backup version is unavailable');
+      expect(dlg().querySelector('#aro-go')).toBeNull();
+      expect(calls).toHaveLength(1);
+    }
+  );
 
   it('shows every backup newest first with when, where and size; the newest is picked and checked', async () => {
     answers[checkUrl(OFFSITE.id)] = PLAN;

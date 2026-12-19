@@ -479,17 +479,30 @@ export function versionAppsHtml(found) {
   const gaps = (app) => {
     const notes = [];
     if (app.volumes?.length)
-      notes.push(t('restorebox.check_volumes', 'Check these volumes before starting the app. Their data may be missing. {volumes}', { volumes: app.volumes.join(', ') }));
+      notes.push(
+        t(
+          'restorebox.check_volumes',
+          'Check these volumes before starting the app. Their data may be missing. {volumes}',
+          { volumes: app.volumes.join(', ') }
+        )
+      );
     if (app.outside?.length)
-      notes.push(t('restorebox.app_outside', 'Also uses {folders}, which this copy does not hold.', { folders: app.outside.join(', ') }));
+      notes.push(
+        t('restorebox.app_outside', 'Also uses {folders}, which this copy does not hold.', {
+          folders: app.outside.join(', '),
+        })
+      );
     return notes.map((note) => `<span class="offsite-meta">${escapeHtml(note)}</span>`).join('');
   };
-  return warnings.map((note) => `<p class="ag-warn">${escapeHtml(note)}</p>`).join('') + `<ul class="offsite-list">${apps
-    .map(
-      (a) => `<li class="offsite-version"><span>${escapeHtml(a.name)}${gaps(a)}</span>
+  return (
+    warnings.map((note) => `<p class="ag-warn">${escapeHtml(note)}</p>`).join('') +
+    `<ul class="offsite-list">${apps
+      .map(
+        (a) => `<li class="offsite-version"><span>${escapeHtml(a.name)}${gaps(a)}</span>
         <button type="button" class="btn-pill-toggle is-small" data-offsite-version data-aro="${escapeHtml(a.name)}">${escapeHtml(t('aro.restore_app', 'Restore this app…'))}</button></li>`
-    )
-    .join('')}</ul>`;
+      )
+      .join('')}</ul>`
+  );
 }
 
 export function filesHtml(entries, path) {
