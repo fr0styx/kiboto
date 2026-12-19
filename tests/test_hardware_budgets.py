@@ -39,6 +39,7 @@ def test_measures_and_judges(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(hb.os, "sysconf", lambda name: 100)
     values = hb.measure(60, proc=str(tmp_path), sleep=sleep, clock=lambda: state["t"], interval=1.0)
     assert values == {
+        "duration_seconds": 60.0,
         "restarted": False,
         "viewers": 0,
         "processes": 1,

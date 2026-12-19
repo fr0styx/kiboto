@@ -12,6 +12,8 @@ tested on the relevant hardware or client. Publish that limitation and a fallbac
 with the release. A preview feature that can damage supported data or interrupt
 boot still blocks release. The reviewer must record any such finding.
 
+Check the [resource and interface worksheet](OS_RESOURCES.md) for each candidate.
+
 Keep the Q identifier stable when a feature is renamed. When moving a feature out
 of review, update the matrix, preserve the evidence in the release record and remove
 its row here. Do not reuse retired identifiers. Keep the [release procedure](RELEASING.md)
