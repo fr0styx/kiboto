@@ -353,10 +353,10 @@ def start_files_restore(
     there are left as they are (restic --overwrite never), so a half-done restore can run again;
     only the apps' folders of a whole-box restore replace what is there, which is kept (ADR 0008,
     box_restore_swap)."""
-    from backend.services import box_restore_apps, box_restore_flag, box_restore_swap
+    from backend.services import box_restore_apps, box_restore_guard, box_restore_swap
     from backend.services.jobs import job_manager
 
-    with box_restore_flag.recovery_step() as worker:
+    with box_restore_guard.recovery_step() as worker:
         token = box_restore_apps.restore_token()
         repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
         rid = repo["id"]
