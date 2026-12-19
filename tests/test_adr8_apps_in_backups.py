@@ -262,7 +262,7 @@ def test_apps_wait_while_a_whole_box_restore_brings_their_files_back(box, monkey
     monkeypatch.setattr(apps_back, "waiting", lambda root, request: started.append(root) or [])
     assert apps_back.start_all(request=lambda *a, **k: (200, [])) == {}
     assert started == []  # not even looked for
-    box_restore_apps.files_done()
+    box_restore_apps.files_done(box_restore_apps.restore_token())
     assert box_restore_apps.state()["state"] == "apps_pending" and box_restore_apps.holds_apps()
     assert box_restore_apps.clear() is True and not box_restore_apps.holds_apps()
     assert box_restore_apps.clear() is False
@@ -592,6 +592,7 @@ def test_the_apps_step_starts_apps_in_the_shared_start_order(box, monkeypatch, t
     with open(tmp_path / "start_order.json", "w", encoding="utf-8") as f:
         json.dump({"entries": [{**e, "wait": "healthy", "seconds": 0, "limit": 180} for e in order]}, f)
     box_restore_apps.begin("/l", "s1")
+    box_restore_apps.files_done(box_restore_apps.restore_token())
     out = box_restore_apps.start_apps("usb", "latest", names)
     assert seen == ["db", "wiki", "Alpha", "notes", "zeta"] and out["apps"] == seen
     assert start_order.apps_in_order(["b", "A", "c"]) == ["A", "b", "c"]
@@ -638,3 +639,27 @@ def test_the_api_routes_call_through(box, monkeypatch):
     assert offsite.overview()["apps"]["count"] == 2
     ob.save_repo("usb", "USB", str(box.storage / "usb"), [str(box.storage / "family")], hour=None)
     assert offsite.put_repo_apps("usb", offsite.AppsIn(apps=True))["apps"] is True
+
+
+@pytest.mark.parametrize("pin", ["", FILES_ID])
+def test_other_backup_cannot_inherit_a_whole_restore_or_its_overwrite_choice(box, monkeypatch, pin):
+    _version(monkeypatch, {"apps": []})
+    box_restore_apps.begin("/other", "settings", pin)
+    box_restore_apps.mark("files_pending", apps_overwrite="always")
+    with pytest.raises(ValueError, match="another backup"):
+        box_restore._files_plan("usb", "latest", apps_overwrite=False)
+    assert box_restore_apps.state()["apps_overwrite"] == "always"
+    with pytest.raises(ValueError, match="current recovery"):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    box_restore_apps.mark("apps_pending")
+    with pytest.raises(ValueError, match="another backup"):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+
+
+def test_an_old_file_job_cannot_advance_another_recovery(box):
+    box_restore_apps.begin("/l", "first", FILES_ID)
+    old = box_restore_apps.restore_token()
+    box_restore_apps.begin("/l", "second", "e" * 64)
+    box_restore_apps.files_done(old)
+    box_restore_apps.files_done(None)
+    assert box_restore_apps.state()["state"] == "files_pending"
