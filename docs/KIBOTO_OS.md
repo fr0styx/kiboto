@@ -10,7 +10,8 @@ nothing you need. Every build is also installed in a fresh Debian 13 virtual mac
 before and after a restart, before it is signed or published.
 
 What it can do today, beside what Kiboto Companion (the container) can do, is in the
-[feature list](FEATURES.md).
+[feature list](FEATURES.md). For your first machine, follow the
+[installation and support checklist](OS_SUPPORT.md).
 
 1. [What it runs on](#what-it-runs-on)
 2. [What we promise while it is in beta](#what-we-promise-while-it-is-in-beta)
