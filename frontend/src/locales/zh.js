@@ -7475,6 +7475,7 @@ export default {
   "who.view_one": "{names} 可以查看。",
   "who.read_cap": "此角色只能查看文件。",
   "who.none_cap": "此角色无法打开共享文件夹。",
+  "who.conflict": "权限已更改。请重新打开文件夹并重试。",
   "who.guest_cap": "访客只能查看文件。",
   "who.personal": "个人规则优先于继承的权限。",
   "who.group": "来自所属群组的最高权限。",

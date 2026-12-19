@@ -542,10 +542,11 @@ class ShareAccessUpdate(BaseModel):
 @router.get("/share-access", dependencies=[Depends(require_scope("shares:manage"))])
 def get_share_access() -> dict[str, Any]:
     """Who can use which share in the file manager (SEC-10)."""
-    from backend.services.share_access import known_shares, load_config
+    from backend.services.share_access import known_shares, load_config, revision
 
     cfg = load_config()
     return {
+        "revision": revision(cfg),
         "default_level": cfg["default_level"],
         "role_defaults": cfg["role_defaults"],
         "levels": ["none", "read", "write"],
@@ -586,19 +587,18 @@ def get_share_who() -> dict[str, Any]:
 @router.put("/share-access")
 def put_share_access(
     req: ShareAccessUpdate,
+    request: Request,
     principal: AuthenticatedPrincipal = Depends(require_scope("shares:manage")),  # noqa: B008
 ) -> dict[str, Any]:
-    from backend.services.share_access import load_config, save_config
+    from backend.services.share_access import update_config
 
-    current = load_config()
-    body = req.model_dump()
-    body["default_level"] = body["default_level"] or current["default_level"]
-    if body["role_defaults"] is None:
-        body["role_defaults"] = current["role_defaults"]
     try:
-        saved = save_config(body)
+        result = update_config(req.model_dump(), request.headers.get("if-match"))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    if result is None:
+        raise HTTPException(status_code=412, detail="Permissions changed. Reopen the folder and try again.")
+    current, saved = result
     from backend.services.samba_engine import refresh_access
 
     refresh_access()  # SMB follows share access (SEC-28)
