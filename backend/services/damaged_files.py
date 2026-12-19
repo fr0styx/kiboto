@@ -87,7 +87,6 @@ _SCRUB_PATH = re.compile(
     r"length \d+,? links \d+ \(path: (.*)\)\s*$"
 )
 _FIXED = re.compile(r"fixed up error at logical (\d+)")
-_UNFIXED = re.compile(r"unable to fixup \(regular\) error at logical (\d+)")
 
 
 def _line_time(line: str) -> float | None:
@@ -106,32 +105,32 @@ def parse_btrfs_kernel(lines: list[str]) -> list[dict[str, Any]]:
     copy ("fixed up error at logical …") is not damage that stays."""
     # Logical addresses are local to a filesystem. A repair on a second pool
     # at the same offset must never conceal the first pool's damaged file.
-    fixed: set[tuple[str, str]] = set()
-    found: dict[tuple[str, str, str], dict[str, Any]] = {}
-    for line in lines or []:
+    repaired_at: dict[tuple[str, str], int] = {}
+    reports = []
+    for index, line in enumerate(lines or []):
         dev = _DEVICE.search(line) or re.search(r" on dev (\S+?)(?:,|\s|$)", line)
-        device = dev.group(1) if dev else ""
-        if m := _FIXED.search(line):
-            if device:  # an unidentified repair cannot clear any pool's damage
-                fixed.add((device, m.group(1)))
-        elif m := _UNFIXED.search(line):
-            fixed.discard((device, m.group(1)))
-        elif m := _SCRUB_PATH.search(line):
+        if m := _SCRUB_PATH.search(line):
             logical, on_dev, root, inode, path = m.groups()
-            key = (dev.group(1) if dev else os.path.basename(on_dev), root, path)
-            # Keep unresolved blocks, but a new report supersedes the previous
-            # file details and any handled mark for the previous occurrence.
-            seen = found.setdefault(key, {"device": key[0], "root": int(root), "path": path, "logical": set()})
-            seen.update(member=os.path.basename(on_dev), inode=int(inode), found_at=_line_time(line))
-            block = (device, logical)
-            fixed.discard(block)  # a later scrub reported this block again
-            seen["logical"].add(block)
-    out = []
-    for e in found.values():
-        logical = e.pop("logical")
-        if not logical <= fixed:
-            out.append(e)
-    return out
+            device = dev.group(1) if dev else os.path.basename(on_dev)
+            reports.append((index, (device, logical), root, inode, path, on_dev, line))
+        elif dev and (m := _FIXED.search(line)):
+            repaired_at[(dev.group(1), m.group(1))] = index
+
+    # A repair only clears earlier reports. The same block may later belong to another file.
+    # Keep the latest unresolved details per path, even when another block of that file was fixed.
+    found: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for index, block, root, inode, path, on_dev, line in reports:
+        if repaired_at.get(block, -1) > index:
+            continue
+        found[(block[0], root, path)] = {
+            "device": block[0],
+            "member": os.path.basename(on_dev),
+            "root": int(root),
+            "inode": int(inode),
+            "path": path,
+            "found_at": _line_time(line),
+        }
+    return list(found.values())
 
 
 def _disk_of(dev: str) -> str:

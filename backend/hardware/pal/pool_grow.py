@@ -167,13 +167,15 @@ def _btrfs_ways(pool: Any, run: Run) -> tuple[list[dict[str, Any]], dict[str, An
     # The RAID1 estimate pairs bytes on different drives. Never count a duplicate,
     # a partial device list or single-copy groups left by an interrupted conversion.
     profiles = set(dr.btrfs_profiles(df))
-    if (
-        not dr.complete_btrfs_devices(show, devices)
-        or len(profiles) != 1
-        or any(len(set(dr.btrfs_profiles(df, kind))) > 1 for kind in ("Metadata", "System"))
-    ):
+    if not dr.complete_btrfs_devices(show, devices) or len(profiles) != 1:
         return [], progress, "no_status"
     profile = profiles.pop()
+    # A full balance redistributes blocks without changing their copy count.
+    # Require a redundant profile for every kind before expanding a redundant pool.
+    for kind in ("Metadata", "System"):
+        groups = set(dr.btrfs_profiles(df, kind))
+        if len(groups) > 1 or (profile in dr.REDUNDANT_BTRFS and not groups & dr.REDUNDANT_BTRFS):
+            return [], progress, "no_status"
     if profile == "raid1" and len(devices) < 2:
         return [], progress, "not_healthy"
     smallest = min(d["size_bytes"] for d in devices)
