@@ -230,7 +230,7 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
     """Each shared folder with every active person's level (SET-22, Shares 2). "host" names the
     system that decides the network side when that is not Kiboto."""
     from backend import helper_access
-    from backend.services.samba_engine import _capped, _files_admin_roles, role_caps
+    from backend.services.samba_engine import capped_level, files_admin_roles, role_caps
 
     cfg = load_config()
     shares = known_shares()
@@ -238,7 +238,7 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
     # Use the same upper bounds as the file server. Keep the saved rules intact so a
     # preview or saving someone else's changes cannot rewrite a personal override.
     caps = role_caps()
-    admins = _files_admin_roles()
+    admins = files_admin_roles()
     levels = {}
     for person in people:
         role = str(person.get("role_id") or "")
@@ -247,13 +247,13 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
         else:
             cap = caps.get(role, "none")
             if role == "guest":
-                cap = _capped(cap, "read")
+                cap = capped_level(cap, "read")
             details = _access_details(person, shares, cfg)
             for decision in details.values():
                 decision["cap"] = cap
-                decision["level"] = _capped(decision["level"], cap)
+                decision["level"] = capped_level(decision["level"], cap)
                 if "inherited" in decision:
-                    decision["inherited"] = _capped(decision["inherited"], cap)
+                    decision["inherited"] = capped_level(decision["inherited"], cap)
         levels[str(person.get("username"))] = details
     return {
         "host": "" if not platform or platform in OWN_NETWORK else platform,

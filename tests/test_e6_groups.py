@@ -205,7 +205,7 @@ def test_who_limits_personal_and_inherited_rules_to_the_role(family, monkeypatch
     from backend.services import samba_engine
 
     monkeypatch.setattr(samba_engine, "role_caps", lambda: {"viewer": "read", "helper": "write", "custom": "write"})
-    monkeypatch.setattr(samba_engine, "_files_admin_roles", lambda: {"custom"})
+    monkeypatch.setattr(samba_engine, "files_admin_roles", lambda: {"custom"})
     share_access.save_config({"default_level": "write", "shares": {"media": {"users": {"gr_anna": "write"}}}})
     users = [
         {"username": "gr_anna", "role_id": "viewer"},
