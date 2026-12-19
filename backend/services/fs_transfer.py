@@ -1872,12 +1872,12 @@ class TransferTaskManager:
         task.status = TransferTaskStatus.RUNNING
         self._notify_update(task)
 
-        dest_dir = os.path.abspath(task.destination)
-        owned.make_dirs(dest_dir)
-        seen_to: set[str] = set()  # folders the archive made, already given to the destination's people
-        archive_size = os.path.getsize(archive_path)
-
         try:
+            archive_size = os.path.getsize(archive_path)
+            dest_dir = os.path.abspath(task.destination)
+            owned.make_dirs(dest_dir)
+            seen_to: set[str] = set()  # folders the archive made, already given to the destination's people
+
             if zipfile.is_zipfile(archive_path):
                 with zipfile.ZipFile(archive_path, "r") as zf:
                     infolist = zf.infolist()

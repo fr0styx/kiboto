@@ -166,6 +166,35 @@ describe('people at home (fm-share-people)', () => {
     document.body.removeEventListener('keydown', outer);
   });
 
+  it('checks the revision before editing a single folder and reports conflicting changes', async () => {
+    globalThis.kibotoUser = ADMIN;
+    const put = server().mockRejectedValueOnce({ status: 412 });
+    const revision = '"first"';
+    const access = { ...ACCESS, revision };
+    const slot = document.createElement('div');
+    document.body.append(slot);
+    vi.mocked(api.get).mockResolvedValueOnce(access).mockResolvedValueOnce(WHO).mockResolvedValueOnce(GROUPS);
+    await fillPeopleEditor(slot, '/mnt/user/Family');
+    expect(slot.textContent).toContain('Permissions changed');
+    expect(slot.querySelector('select')).toBeNull();
+    vi.mocked(api.get)
+      .mockResolvedValueOnce(access)
+      .mockResolvedValueOnce({ ...WHO, revision })
+      .mockResolvedValueOnce(GROUPS);
+    await fillPeopleEditor(slot, '/mnt/user/Family');
+    const menu = /** @type {HTMLSelectElement} */ (slot.querySelector('.fm-sp-level'));
+    menu.value = 'read';
+    menu.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Permissions changed'), 'error')
+    );
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      '/api/storage/share-access',
+      { shares: { Family: expect.any(Object) } },
+      { headers: { 'If-Match': revision } }
+    );
+  });
+
   it('a guest only ever looks; a group is taken off with Remove; a failed save is said', async () => {
     globalThis.kibotoUser = ADMIN;
     const put = server();

@@ -3,7 +3,7 @@
 // network shares (Unraid, TrueNAS), the sentence says it is about Files and that the host decides
 // for the network.
 import { api } from '../api.js';
-import { keptEntry } from './share-access.js';
+import { keptEntry, saveShareAccess, shareConflict } from './share-access.js';
 import { t } from '../i18n.js';
 import { currentLocale } from '../format.js';
 import { escapeHtml } from '../utils.js';
@@ -123,7 +123,7 @@ export async function openWhoWindow(share, onSaved = null) {
     showToast(/** @type {Error} */ (err).message, 'error');
     return false;
   }
-  const conflict = () => showToast(t('who.conflict', 'Permissions changed. Reopen the folder and try again.'), 'error');
+  const conflict = () => showToast(shareConflict(), 'error');
   if (access.revision !== who.revision) {
     conflict();
     return false;
@@ -173,15 +173,7 @@ export async function openWhoWindow(share, onSaved = null) {
         const { shares } = savedWith(access, share, chosen);
         b.disabled = true;
         try {
-          if (access.revision) {
-            await api.put(
-              '/api/storage/share-access',
-              { shares: { [share]: shares[share] } },
-              { headers: { 'If-Match': access.revision } }
-            );
-          } else {
-            await api.put('/api/storage/share-access', { shares });
-          }
+          await saveShareAccess(access, { shares }, [share]);
           showToast(t('who.saved', 'Saved. "{share}" opens for the people you chose.', { share }), 'success');
           if (onSaved) onSaved();
           done(true);

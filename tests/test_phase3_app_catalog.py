@@ -336,6 +336,10 @@ def test_stream_deploy_catalog_app_replace_existing_proceeds(tmp_path):
     from backend.services.app_catalog import stream_deploy_catalog_app
 
     def fake_docker(method, path, *args, **kwargs):
+        if path == "/containers/uptime-kuma.replaced/json":
+            return 404, {}
+        if path == "/containers/new_cid_123456/json":
+            return 200, {"State": {"Running": True, "Status": "running", "Restarting": False}, "RestartCount": 0}
         if "/containers/uptime-kuma/json" in path:
             return 200, {"Id": "abc123456789", "State": {"Running": True}}
         if "create" in path:
@@ -363,3 +367,4 @@ def test_stream_deploy_catalog_app_replace_existing_proceeds(tmp_path):
         clean_events = [e for e in events if e.get("step") == "clean"]
         assert len(clean_events) == 1
         assert "aside" in clean_events[0]["message"]
+        assert events[-1]["step"] == "success" and events[-1]["is_running"]
