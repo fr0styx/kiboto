@@ -196,6 +196,21 @@ describe('Settings › Look after a refresh', () => {
     });
   }
 
+  it('does not load Overview when translation finishes before the requested page has opened', () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({});
+    vi.spyOn(api, 'post').mockResolvedValue({});
+    build();
+    const hub = document.getElementById('management-hub-view');
+    hub.style.display = '';
+    document.getElementById('mgmt-sec-wallpaper').style.display = 'none';
+    initManagement();
+    get.mockClear();
+    window.dispatchEvent(new Event('kiboto:lang-changed'));
+    expect(hub.style.display).toBe('');
+    expect(document.getElementById('mgmt-status-summary')).toBeNull();
+    expect(get).not.toHaveBeenCalledWith('/api/system/status-summary');
+  });
+
   it('shows the saved theme in the first summary before idle settings initialization', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({});
     vi.spyOn(api, 'post').mockResolvedValue({});
