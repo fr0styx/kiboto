@@ -11,6 +11,42 @@ say() {
   printf '%s\n' "$line"
 }
 read_one() { if [ -r "$1" ]; then cat "$1" 2>/dev/null || echo '?'; else echo '?'; fi; }
+# Only the local detail view shows the end of a serial, from udev's cache.
+identify() {
+  model=$(read_one "$d/device/model" | tr -cd '[:print:]' | cut -c1-48)
+  id=$(read_one "$d/dev")
+  tail4='----'
+  case "$id" in
+    ''|*[!0-9:]*) ;;
+    *)
+      cache="$root/run/udev/data/b$id"
+      if [ -r "$cache" ]; then
+        suffix=$(awk -F= '$1 == "E:ID_SERIAL_SHORT" && length($2) > 4 {print substr($2, length($2)-3); exit}' "$cache")
+        case "$suffix" in ''|*[!a-zA-Z0-9]*) ;; *) tail4=$suffix ;; esac
+      fi ;;
+  esac
+  printf '/dev/%s | %s GB | %s | …%s\n' "$name" "$((sectors * 512 / 1000000000))" "$model" "$tail4"
+}
+
+network_help() {
+  if [ "$(read_one "$n/carrier")" = 0 ]; then
+    say "No link. Check the cable and switch port." "Keine Verbindung. Kabel und Switch-Port prüfen." \
+      "Sin enlace. Comprueba el cable y el puerto del switch." "Pas de liaison. Vérifiez le câble et le port du commutateur." "无连接。请检查网线和交换机端口。"
+  elif ! command -v ip >/dev/null 2>&1; then
+    say "Address unknown." "Adresse unbekannt." "Dirección desconocida." "Adresse inconnue." "地址未知。"
+  elif ! ip -4 addr show dev "${n##*/}" 2>/dev/null | grep -q 'inet .*scope global'; then
+    say "No IPv4 address yet. Check DHCP on the router." "Noch kein IPv4. DHCP am Router prüfen." \
+      "Aún sin IPv4. Comprueba el DHCP del router." "Pas encore d’adresse IPv4. Vérifiez le DHCP du routeur." "尚无 IPv4 地址。请检查路由器的 DHCP。"
+  elif ! ip -4 route show 2>/dev/null | grep -q '^default '; then
+    say "No IPv4 gateway. Check the router." "Kein IPv4-Gateway. Router prüfen." \
+      "Sin puerta de enlace IPv4. Comprueba el router." "Pas de passerelle IPv4. Vérifiez le routeur." "无 IPv4 网关。请检查路由器。"
+  else
+    say "IPv4 address and default route found." "IPv4-Adresse und Standardroute gefunden." \
+      "Hay dirección IPv4 y ruta predeterminada." "Adresse IPv4 et route par défaut présentes." "已找到 IPv4 地址和默认路由。"
+  fi
+}
+
+details=${2:-}
 review=0
 warn() { review=1; printf '! '; say "$@"; }
 
@@ -47,7 +83,12 @@ for d in "$root"/sys/block/*; do
   # sysfs counts 512-byte sectors, including on a disk with 4096-byte logical blocks.
   [ "$sectors" -ge 125000000 ] || continue
   disks=$((disks + 1))
+  if [ "$details" = details ]; then identify; fi
 done
+if [ "$details" = details ]; then
+  say "Verify the disk label. If unsure, stop before erasing anything." "Laufwerksetikett prüfen. Bei Zweifel vor dem Löschen anhalten." \
+    "Comprueba la etiqueta del disco. Si dudas, detente antes de borrar." "Vérifiez l’étiquette du disque. En cas de doute, arrêtez avant d’effacer." "请核对磁盘标签。如有疑问，请在擦除前停止。"
+fi
 if [ "$disks" = 0 ]; then
   warn "No fixed disk of 64 GB or more seen. Check again at disk selection." \
     "Kein festes Laufwerk ab 64 GB erkannt. Bei der Laufwerkswahl erneut prüfen." \
@@ -63,6 +104,7 @@ for n in "$root"/sys/class/net/*; do
   [ "$(read_one "$n/type")" = 1 ] || continue
   wired=$((wired + 1))
   printf '%s | %s\n' "${n##*/}" "$(read_one "$n/operstate")"
+  if [ "$details" = details ]; then network_help; fi
 done
 if [ "$wired" = 0 ]; then
   warn "No wired port seen. Check the Ethernet driver." "Kein LAN-Port erkannt. Ethernet-Treiber prüfen." \

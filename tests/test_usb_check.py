@@ -40,9 +40,11 @@ def disk(root, name="sda", *, sectors=125000000, removable=0, ro=0, bus="pci"):
     return block
 
 
-def check(root, lang="en"):
+def check(root, lang="en", *, details=False):
     env = {"PATH": f"{root}/bin:{os.environ['PATH']}", "KB_CHECK_ROOT": str(root)}
-    result = subprocess.run(["sh", str(CHECK), lang], env=env, text=True, capture_output=True)
+    result = subprocess.run(
+        ["sh", str(CHECK), lang, "details" if details else ""], env=env, text=True, capture_output=True
+    )
     assert result.stderr == ""
     assert "not-to-be-shared" not in result.stdout
     return result
@@ -74,3 +76,44 @@ def test_no_fixed_disk_or_wired_port_and_low_memory(tmp_path, lang):
     result = check(tmp_path, lang)
     assert result.returncode == 1 and result.stdout.count("! ") == 4
     assert "4 G" in result.stdout and "64 G" in result.stdout
+
+
+def test_local_details_distinguish_identical_models_without_full_serials(tmp_path):
+    port = machine(tmp_path)
+    put(port / "carrier", 0)
+    for index, name in enumerate(("sda", "sdb")):
+        block = disk(tmp_path, name)
+        put(block / "device/model", "SSD Model")
+        put(block / "dev", f"8:{index}")
+        put(tmp_path / f"run/udev/data/b8:{index}", f"E:ID_SERIAL_SHORT=PRIVATE111{index}")
+    assert "1110" not in check(tmp_path).stdout
+    local = check(tmp_path, details=True).stdout
+    assert "/dev/sda | 64 GB | SSD Model | …1110" in local
+    assert "/dev/sdb | 64 GB | SSD Model | …1111" in local
+    assert "PRIVATE" not in local and "No link" in local
+
+
+@pytest.mark.parametrize(
+    "address,route,expected",
+    [
+        ("", "", "Check DHCP"),
+        ("inet 192.0.2.6/24 scope global", "", "No IPv4 gateway"),
+        ("inet 192.0.2.6/24 scope global", "default via 192.0.2.1 dev eth0", "default route found"),
+    ],
+)
+def test_network_hints_use_local_state_only(tmp_path, address, route, expected):
+    port = machine(tmp_path)
+    put(port / "carrier", 1)
+    disk(tmp_path)
+    put(
+        tmp_path / "bin/ip",
+        f"""#!/bin/sh
+case "$2" in
+  addr) echo "{address}" ;;
+  route) echo "{route}" ;;
+  *) exit 1 ;;
+esac""",
+    )
+    (tmp_path / "bin/ip").chmod(0o700)
+    out = check(tmp_path, details=True).stdout
+    assert expected in out and "192.0.2." not in out
