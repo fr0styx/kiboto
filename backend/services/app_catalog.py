@@ -1668,11 +1668,11 @@ def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | Non
     one, and it can come back. None when Docker would not rename it (it is then started again)."""
     aside = service_name + ASIDE_SUFFIX
     st, _ = _docker_request("GET", f"/containers/{aside}/json")
-    if st == 200:
-        # an earlier replace was cut off: what it set aside is the app to bring back, and the
-        # container under the name is its unfinished successor
-        _docker_request("DELETE", f"/containers/{service_name}?force=true&v=false")
-        return {"name": aside, "was_running": True}
+    if st != 404:
+        # A left-over name does not establish which container is the working one.
+        # In particular the previous cleanup may have failed after a successful install.
+        logger.warning("app_catalog: could not confirm that %s is free", aside)
+        return None
     was_running = bool(old_c.get("State", {}).get("Running"))
     if was_running:
         _docker_request("POST", f"/containers/{service_name}/stop?t=5")
@@ -1803,7 +1803,14 @@ def _swap_in(
     st, inspect_resp = _docker_request("GET", f"/containers/{cid}/json")
     state = inspect_resp.get("State") if st == 200 and isinstance(inspect_resp, dict) else None
     running = state.get("Running") if isinstance(state, dict) else None
-    is_running = running is True
+    # Docker can report Running during the backoff between failed starts. A
+    # restart count also catches a brand-new container between two such failures.
+    is_running = (
+        running is True
+        and state.get("Status", "running") == "running"
+        and not any(state.get(flag) for flag in ("Restarting", "Paused", "Dead"))
+        and inspect_resp.get("RestartCount", 0) == 0
+    )
     if aside and not is_running:
         restored = _put_back(service_name, aside, cid)
         key = "reverted" if restored else "check_previous"

@@ -259,3 +259,35 @@ def test_a_folder_swapped_for_a_link_after_the_check_is_not_written(mnt):
         app_backup._restore_mount(tar, "data/mount_0", target)
     assert os.listdir(elsewhere / "db") == ["keep.txt"]
     assert not [n for n in os.listdir(elsewhere) if ".before-restore-" in n]
+
+
+@pytest.mark.parametrize("root_service", [False, True])
+def test_restore_refreshes_the_directory_listing_after_extraction(tmp_path, monkeypatch, root_service):
+    """A directory FD opened before extraction can still list the empty stage on some filesystems."""
+    from backend.services import app_folders_root
+
+    target = tmp_path / "db"
+    stage = target / "stage"
+    stage.mkdir(parents=True)
+    parent_fd, target_fd = app_backup._pin(str(target.resolve()))
+    stage_fd = os.open("stage", os.O_RDONLY | os.O_DIRECTORY, dir_fd=target_fd)
+    try:
+        (target / "old").write_text("before")
+        (stage / "current").write_text("from backup")
+        listdir = os.listdir
+
+        def stale(path="."):
+            return [] if path in (target_fd, stage_fd) else listdir(path)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "listdir", stale)
+            if root_service:
+                kept = app_folders_root._swap_entries(target_fd, stage_fd, "stage", str(target), str(tmp_path), "db")
+            else:
+                kept = app_backup._swap_pinned(parent_fd, target_fd, stage_fd, "stage", str(target))
+        assert (target / "current").read_text() == "from backup"
+        assert not (target / "old").exists()
+        assert (tmp_path / kept / "old").read_text() == "before"
+    finally:
+        for fd in (stage_fd, target_fd, parent_fd):
+            os.close(fd)
