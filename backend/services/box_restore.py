@@ -31,7 +31,8 @@ from backend.services import offsite_backup as ob
 
 _KIT_TITLE = "off-site backup: recovery kit"
 _FIELD = re.compile(r"^(Name|Backup location|Recovery key|Folders in it):\s*(.*)$")
-_EXPORT = re.compile(r"\b(RESTIC_REST_USERNAME|RESTIC_REST_PASSWORD|RESTIC_PASSWORD)='([^']*)'")
+_EXPORT = re.compile(r"^(?:\d+\.\s+)?(?:export\s+)?(RESTIC_REST_USERNAME|RESTIC_PASSWORD)='([^']*)'(?=\s|$)")
+_REST_PASSWORD = re.compile(r"^(?:\d+\.\s+)?(?:export\s+)?RESTIC_REST_PASSWORD='(.*)$")
 
 
 class KitError(ValueError):
@@ -47,7 +48,8 @@ def parse_kit(text: str) -> dict[str, Any]:
     kit: dict[str, Any] = {"name": "", "location": "", "key": "", "paths": [], "rest_user": "", "rest_password": ""}
     rclone: list[str] = []
     in_rclone = False
-    for raw in text.split("\n"):
+    lines = iter(text.split("\n"))
+    for raw in lines:
         line = raw.strip()
         if line.startswith("----- rclone.conf"):
             in_rclone = True
@@ -70,13 +72,24 @@ def parse_kit(text: str) -> dict[str, Any]:
             else:
                 kit["paths"] = [p.strip() for p in value.split(",") if p.strip()]
             continue
-        for var, value in _EXPORT.findall(line):
+        line = raw.lstrip()
+        if match := _EXPORT.match(line):
+            var, value = match.groups()
             if var == "RESTIC_REST_USERNAME":
                 kit["rest_user"] = value
-            elif var == "RESTIC_REST_PASSWORD":
-                kit["rest_password"] = value
             elif not kit["key"]:
                 kit["key"] = value
+            line = line[match.end() :].lstrip()
+        if password := _REST_PASSWORD.match(line):
+            # The password is always last. Read it as data, including any literal
+            # apostrophes in older kits, and undo only the quoting written by Kiboto.
+            parts = [password[1]]
+            while not parts[-1].replace(ob.KIT_APOSTROPHE, "").rstrip().endswith("'"):
+                continuation = next(lines, None)
+                if continuation is None or re.match(r"^\s*\d+\.\s+export RESTIC_PASSWORD=", continuation):
+                    raise KitError("The backup server sign-in in this kit looks damaged.")
+                parts.append(continuation)
+            kit["rest_password"] = "\n".join(parts).rstrip()[:-1].replace(ob.KIT_APOSTROPHE, "'")
     if not kit["location"] or not kit["key"]:
         if _KIT_TITLE not in text:
             raise KitError("This is not a Kiboto recovery kit: it has no backup location and key.")

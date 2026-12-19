@@ -548,6 +548,14 @@ def _rclone_section(remote: str) -> str:
     return "\n".join(lines)
 
 
+KIT_APOSTROPHE = "'\"'\"'"
+
+
+def _kit_quote(value: str) -> str:
+    """One literal shell argument, including spaces and apostrophes."""
+    return "'" + value.replace("'", KIT_APOSTROPHE) + "'"
+
+
 def recovery_kit(repo_id: str) -> str:
     """Everything needed to read this backup on another computer, with plain restic (REL-17):
     the key, where the backup is, the cloud settings it needs, and the commands."""
@@ -569,8 +577,7 @@ def recovery_kit(repo_id: str) -> str:
     if loc.startswith("rclone:"):
         remote = loc.split(":", 2)[1] if loc.count(":") >= 2 else ""
         rclone_conf = _rclone_section(remote)
-    # The kit is plain text. Quote a folder such as Pat's drive as a single shell argument.
-    quoted = "'" + loc.replace("'", "'\"'\"'") + "'"
+    quoted = _kit_quote(loc)
     tags = " ".join(FILE_TAGS)
     lines += [
         "To recover files without a working NAS (Linux or macOS terminal):",
@@ -591,11 +598,12 @@ def recovery_kit(repo_id: str) -> str:
 
         password = secret_box.unseal(repo["rest_password"]) if repo.get("rest_password") else ""
         lines += [
-            f"  {step}. export RESTIC_REST_USERNAME='{repo['rest_user']}' RESTIC_REST_PASSWORD='{password}'",
+            f"  {step}. export RESTIC_REST_USERNAME={_kit_quote(repo['rest_user'])} "
+            f"RESTIC_REST_PASSWORD={_kit_quote(password)}",
         ]
         step += 1
     lines += [
-        f"  {step}. export RESTIC_PASSWORD='{key}'",
+        f"  {step}. export RESTIC_PASSWORD={_kit_quote(key)}",
         f"  {step + 1}. List file versions: restic -r {quoted} snapshots {tags}",
         "     Check the date and paths. If no file version is listed, stop and check the location.",
         "     For an earlier version, replace latest with the file snapshot ID from that list.",

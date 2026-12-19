@@ -274,6 +274,10 @@ restic -r '<the location from the kit>' restore '<file-snapshot-id>' --target ./
 ```
 For a cloud location, save the kit's `rclone.conf` part to a file, install [rclone](https://rclone.org)
 and run `export RCLONE_CONFIG=./rclone.conf` first.
+For a REST server, use the sign-in command from your own freshly downloaded kit.
+Copy the entire command, including all quotation marks around apostrophes.
+If your password contains an apostrophe and you have only an older kit, use
+**Restore from a recovery kit** in setup to read it directly.
 
 Use the file snapshot ID shown by the first command. For older backups, use the
 version list command printed in the newly downloaded kit to include older tags.
