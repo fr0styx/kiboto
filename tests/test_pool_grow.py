@@ -46,7 +46,8 @@ class Machine:
         self.seen.append(cmd)
         if cmd[:2] == ["lsblk", "-J"]:
             if "-d" in cmd:
-                return 0, json.dumps({"blockdevices": [{"path": D1, "size": GIB8}]}), ""
+                sizes = [{"path": D1[:-1] + str(i), "size": GIB8} for i in (1, 2, 3)]
+                return 0, json.dumps({"blockdevices": sizes}), ""
             return 0, json.dumps(LSBLK), ""
         if cmd[:2] == ["zpool", "status"]:
             return 0, self.zpool, ""
@@ -315,3 +316,71 @@ def test_the_host_systems_own_pools_are_not_grown_here(client, auth_headers, mon
     assert client.get("/api/storage/pools/tank/grow", headers=auth_headers).status_code == 403
     res = client.post("/api/storage/pools/tank/grow", json={"way": "add", "drives": ["/dev/vdb"]}, headers=auth_headers)
     assert res.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        TWO_BTRFS.replace("devid    2", "devid    1"),
+        TWO_BTRFS.replace("/dev/vdc", "/dev/vdd"),
+        TWO_BTRFS.replace("size 8589934592", "size 0", 1),
+        "Total devices 3 FS bytes used 1\n" + TWO_BTRFS,
+    ],
+)
+def test_an_incomplete_size_list_cannot_authorize_expansion(broken):
+    machine = Machine(show=TWO_BTRFS, df="Data, RAID1: total=1, used=1")
+    assert pg.plan(btrfs(), machine)["ways"]
+    machine.show = broken  # changed after the preview, before confirmation
+    with pytest.raises(pg.GrowError) as error:
+        pg.start(btrfs(), "add", "", ["/dev/vdf"], machine)
+    assert error.value.key == "no_status"
+    assert not any(cmd[:3] == ["btrfs", "device", "add"] for cmd in machine.seen)
+
+
+def test_mixed_capacities_are_allowed_but_mixed_copy_counts_are_not(monkeypatch):
+    monkeypatch.setattr(pg.dr, "by_id", lambda drive: drive)
+    tb = 10**12
+    show = "Total devices 3 FS bytes used 1\n" + "".join(
+        f"devid {i} size {size * tb} used 1 path /dev/test{i}\n" for i, size in enumerate([12, 6, 4], 1)
+    )
+    machine = Machine(show=show, df="Data, RAID1: total=1, used=1\n")
+    (way,) = pg.plan(btrfs(), machine)["ways"]
+    assert way["sizes"] == [12 * tb, 6 * tb, 4 * tb] and way["profile"] == "raid1"
+    assert pg.start(btrfs(), "add", "", ["/dev/vdh"], machine)["profile"] == "raid1"
+    assert machine.seen[-1][:3] == ["btrfs", "balance", "start"]
+    machine.df += "Data, single: total=1, used=1\n"
+    assert pg.plan(btrfs(), machine)["ways"] == []
+
+
+@pytest.mark.parametrize("failed", ["balance", "replace"])
+def test_unreadable_btrfs_operation_status_blocks_another_change(failed):
+    machine = Machine()
+
+    def run(cmd):
+        if cmd[:3] == ["btrfs", failed, "status"]:
+            return 1, "", "read failed"
+        return machine(cmd)
+
+    assert pg.plan(btrfs(), run)["why"] == "no_status"
+
+
+def test_zfs_unknown_size_and_duplicate_lasting_names_cannot_add_a_mirror(monkeypatch):
+    machine = Machine(zpool=MIRRORS)
+    monkeypatch.setattr(pg.dr, "by_id", lambda drive: "/dev/disk/by-id/same")
+    with pytest.raises(pg.GrowError) as error:
+        pg.start(zfs(), "add_mirror", "", ["/dev/vdf", "/dev/vdg"], machine)
+    assert error.value.key == "count"
+    monkeypatch.setattr(pg.dr, "_sizes", lambda run: {D1: GIB8})
+    assert pg.plan(zfs(), machine)["why"] == "no_status"
+    assert not any(cmd[:2] == ["zpool", "add"] for cmd in machine.seen)
+
+
+def test_imported_partition_uses_its_whole_drive_size(monkeypatch):
+    machine = Machine(zpool=LONE.replace(f"{D1}-part1", "/dev/vdb1"))
+    monkeypatch.setattr(pg.dr, "_sizes", lambda run: {"/dev/vdb": GIB8})
+    monkeypatch.setattr(
+        pg.dr,
+        "_tree",
+        lambda run: [{"path": "/dev/vdb", "type": "disk", "children": [{"type": "part", "path": "/dev/vdb1"}]}],
+    )
+    assert pg.plan(zfs(), machine)["ways"][0]["min"] == GIB8
