@@ -241,6 +241,9 @@ class _Adapter:
 
 @pytest.mark.real_confirmations
 def test_replacing_is_confirmed_first_then_started(client, auth_headers, monkeypatch):
+    # Record the request without polling the fake pool after its adapter is gone.
+    watched = []
+    monkeypatch.setattr("backend.api.storage._tell_when_rebuilt", watched.append)
     adapter = _Adapter({"started": True, "pool": "tank", "old": "a", "new": "b"})
     monkeypatch.setattr("backend.api.storage.get_storage_platform", lambda: adapter)
     plan = client.get("/api/storage/pools/tank/replace", headers=auth_headers).json()
@@ -255,6 +258,7 @@ def test_replacing_is_confirmed_first_then_started(client, auth_headers, monkeyp
     ).json()["token"]
     done = client.post("/api/storage/pools/tank/replace", json=body, headers={**auth_headers, "X-Confirm-Token": token})
     assert done.status_code == 200 and adapter.asked == [("tank", "1234567890123", "/dev/vdg")]
+    assert watched == ["tank"]
 
 
 def test_a_refused_replacement_is_a_conflict_with_its_reason(client, auth_headers, monkeypatch):
