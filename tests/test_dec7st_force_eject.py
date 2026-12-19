@@ -86,6 +86,9 @@ def box(tmp_path, monkeypatch):
     def make(*holding):
         b = Box(tmp_path, holding)
         monkeypatch.setattr(pool_erase, "PROC", str(b.proc))
+        # programs_on excludes its own PID. A container's pytest can be PID 1, or the
+        # runner's PID can coincide with any other program in our pretend /proc.
+        monkeypatch.setattr(pool_erase, "os", MagicMock(wraps=os, getpid=lambda: 99999))
         monkeypatch.setattr(pool_holders, "_kill", b.kill)
         clock = iter(range(0, 10_000))
         monkeypatch.setattr(pool_holders, "_clock", lambda: float(next(clock)))  # a second a look
