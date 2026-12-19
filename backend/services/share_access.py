@@ -116,6 +116,7 @@ def save_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
+@json_locked(lambda username, levels: _file())
 def grant(username: str, levels: dict[str, str]) -> dict[str, Any]:
     """Gives one person these levels on these shares ({share: "read" | "write"}), keeping the rest.
     For an invite's folders (SET-19)."""
@@ -126,6 +127,7 @@ def grant(username: str, levels: dict[str, str]) -> dict[str, Any]:
     return save_config(cfg)
 
 
+@json_locked(lambda share, people: _file())
 def grant_many(share: str, people: dict[str, str]) -> dict[str, Any]:
     """Gives these people these levels on one share ({username: "read" | "write"}), keeping the rest.
     For the people chosen when a share is made (Shares R4)."""
@@ -156,17 +158,19 @@ def remove_group(name: str) -> bool:
     from backend.services import app_access_store
 
     app_access_store.without(group=name)  # and off every app's lists (ADR 0010)
-    cfg = load_config()
-    touched = False
-    for entry in cfg["shares"].values():
-        if name in (entry.get("groups") or {}):
-            entry["groups"].pop(name)
-            touched = True
-    if touched:
-        save_config(cfg)
+    with locked_json(_file()):
+        cfg = load_config()
+        touched = False
+        for entry in cfg["shares"].values():
+            if name in (entry.get("groups") or {}):
+                entry["groups"].pop(name)
+                touched = True
+        if touched:
+            save_config(cfg)
     return True
 
 
+@json_locked(lambda name: _file())
 def forget_share(name: str) -> bool:
     """A shared folder that is removed takes its levels with it (B18): they are kept by name, so a
     new share of the same name took over who could open the old one. True when there were some."""
