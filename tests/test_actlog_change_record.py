@@ -24,6 +24,8 @@ def _fresh_record(monkeypatch):
     with db.db_session() as conn:
         conn.execute("DELETE FROM change_record")
     monkeypatch.setattr(change_record, "_ensure_writer", lambda: None)  # the test flushes itself
+    # Recording an alert change must not leave a poller reading the next test's databases.
+    monkeypatch.setattr("backend.services.activity_watch._spawn", lambda stop_event: None)
     yield
     change_record._reset_for_tests()
 

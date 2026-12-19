@@ -930,12 +930,12 @@ export function initManagement() {
     closeBtn.addEventListener('touchend', handleClose);
   }
 
-  function showHub() {
+  function showHub(remember = true) {
     // the Overview is the server's status: someone who may not read it starts on their first entry,
     // not on a box that says "no permission" (kidview)
     const home = homeEntry();
     if (home) {
-      showSection(home.dataset.mgmtTarget, home.dataset.mgmtPane || null);
+      showSection(home.dataset.mgmtTarget, home.dataset.mgmtPane || null, null, remember);
       return;
     }
     KibotoEventBus.emit('mgmt:page-shown'); // a search typed before gives way to the page (OS10-UI-13)
@@ -962,7 +962,7 @@ export function initManagement() {
       contentPane.classList.remove('ai-active');
       contentPane.classList.remove('has-subnav');
     }
-    saveOpenWindowsState();
+    if (remember) saveOpenWindowsState();
   }
 
   /** A page whose part still loads: its place and its sidebar entry show, not the Overview, so a
@@ -1142,7 +1142,7 @@ export function initManagement() {
     return true;
   }
 
-  function showSection(targetId, specificPane = null, subTabId = null) {
+  function showSection(targetId, specificPane = null, subTabId = null, remember = true) {
     if (CALENDAR_IDS.has(targetId) || CALENDAR_IDS.has(specificPane || '')) {
       // Calendar is an app of its own (D2): an old link to its Settings page opens the app
       KibotoEventBus.emit('app:open', { id: 'calendar' });
@@ -1150,7 +1150,7 @@ export function initManagement() {
     }
     const asked = settingsTarget(targetId); // an address, #/settings/<group>/<page>, or the Overview (setui-a)
     if (asked?.hub) {
-      showHub();
+      showHub(remember);
       return true;
     }
     if (asked) [targetId, specificPane] = [asked.section, asked.pane];
@@ -1171,12 +1171,15 @@ export function initManagement() {
         placeholder.style.display = 'block';
         placeholder.innerHTML = `<div class="kb-section-loading" role="status" aria-busy="true"><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span></div>`;
       }
+      // A restored page may finish loading after the desktop is ready. Its redraw
+      // must not replace the window layout most recently chosen in another tab.
+      const saveWhenReady = remember && DockManager.windowSession?.phase !== 'HYDRATING';
       ensureManagementSection(targetId)
         .then(() => {
           // Settings closed while the page loaded: drawing it now would put its address back in
           // the address bar, and a reload would open Settings again
           if (overlay && !overlay.classList.contains('open')) return;
-          showSection(targetId, desiredSubPane, subTabId);
+          showSection(targetId, desiredSubPane, subTabId, saveWhenReady);
         })
         .catch(() => {
           const el = document.getElementById(targetId);
@@ -1210,7 +1213,7 @@ export function initManagement() {
     if (mayNotOpen(targetId, desiredSubPane)) {
       // this person's rights hide the page; a link, an alert or the page remembered from before
       // a reload opened it all the same (SET-12)
-      showHub();
+      showHub(remember);
       return true;
     }
     if (desiredSubPane === 'mgmt-pane-ai-visual') desiredSubPane = 'mgmt-pane-ai-rag';
@@ -1294,6 +1297,14 @@ export function initManagement() {
 
     if (titleText) titleText.textContent = sectionName;
     titleIconOf(targetId);
+    // A restored Look page can draw before idle initialization fills the theme badge.
+    // Its summary reads the badge synchronously, before the pane loaders run.
+    if (
+      currentEntry?.dataset.settingsPage === 'you/look' &&
+      document.getElementById('desktop-theme-active-badge')?.textContent?.trim() === '—'
+    ) {
+      syncDesktopThemeUI();
+    }
     syncSettingsNav(currentEntry); // the group's name and icon, its pages open, the page's address
 
     const parentCard = document.getElementById(targetId);
@@ -1348,7 +1359,7 @@ export function initManagement() {
         }
       }
     }
-    saveOpenWindowsState();
+    if (remember) saveOpenWindowsState();
   }
 
   // Left sidebar items click listener
@@ -2235,11 +2246,12 @@ export function initManagement() {
     const at = /** @type {HTMLElement | null} */ (
       document.querySelector('.mgmt-sidebar-item[aria-current="page"][data-mgmt-target]')
     );
+    // Translating the existing page is not a navigation in this tab.
     if (activeSection) {
-      if (at?.dataset.mgmtTarget === activeSection.id) showSection(activeSection.id, at.dataset.mgmtPane || null);
-      else showSection(activeSection.id);
+      const pane = at?.dataset.mgmtTarget === activeSection.id ? at.dataset.mgmtPane || null : null;
+      showSection(activeSection.id, pane, null, false);
     } else if (hubView && hubView.style.display !== 'none') {
-      showHub();
+      showHub(false);
     }
     if (content) content.scrollTop = scrolled;
   });
