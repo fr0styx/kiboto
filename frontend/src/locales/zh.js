@@ -9607,6 +9607,7 @@ export default {
   "install.pulled": "{image} 已下载并校验。",
   "install.pull_error": "下载错误：{error}",
   "install.creating": "正在创建“{name}”及其端口…",
+  "install.unverified": "{app} 已安装。Kiboto 无法确认它是否已启动。请检查应用健康状况。",
   "install.done": "✓ {app} 已安装并在运行。",
   "bundles.heading": "家庭场景快速套装",
   "bundles.sub": "选择目标后，Kiboto 会为你准备好应用、文件夹、硬件加速与家庭登录。",

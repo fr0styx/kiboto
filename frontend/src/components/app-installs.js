@@ -43,6 +43,14 @@ export function _resetInstallsForTesting() {
   _installs.clear();
 }
 
+/** An older server may report success even though its inspection saw no running container. */
+export function unconfirmedStart(data, app) {
+  if (data.step !== 'success' || data.is_running !== false) return '';
+  return t('install.unverified', '{app} is installed. Kiboto could not confirm that it started. Check app health.', {
+    app,
+  });
+}
+
 /** Docker starting a container and the app passing its own check are distinct facts. */
 export function installCheckText(details) {
   const ov = details?.overview;

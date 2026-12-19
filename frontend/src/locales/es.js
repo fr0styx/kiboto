@@ -9607,6 +9607,7 @@ export default {
   "install.pulled": "{image} está descargada y comprobada.",
   "install.pull_error": "Error de descarga: {error}",
   "install.creating": "Creando “{name}” con sus puertos…",
+  "install.unverified": "{app} está instalada. Kiboto no pudo confirmar que se iniciara. Comprueba el estado de la aplicación.",
   "install.done": "✓ {app} está instalada y en marcha.",
   "bundles.heading": "Paquetes iniciales para tu hogar",
   "bundles.sub": "Elige un objetivo y Kiboto prepara la aplicación, la carpeta, la aceleración por hardware y el acceso familiar.",

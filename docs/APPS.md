@@ -22,6 +22,7 @@ must be lower-case letters, digits, `-` or `_`; the app's files live in
 `appdata/<name>`. You can also paste a `docker run` command: Kiboto turns it into a Compose
 file (it never runs the command) and names options that need a closer look.
 
+If the installer cannot confirm startup, it says so even when installation completed.
 After a catalog install, **Check app health** reads the installed container's current state.
 An app can run without providing a health check. Open it and try a real task before sharing it.
 If the check fails, open **Apps → Installed**, choose the app and read **Logs**.

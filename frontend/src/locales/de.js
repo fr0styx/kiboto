@@ -9607,6 +9607,7 @@ export default {
   "install.pulled": "{image} ist heruntergeladen und geprüft.",
   "install.pull_error": "Fehler beim Herunterladen: {error}",
   "install.creating": "„{name}“ wird mit seinen Ports erstellt…",
+  "install.unverified": "{app} ist installiert. Kiboto konnte den Start nicht bestätigen. Prüfen Sie den Zustand der App.",
   "install.done": "✓ {app} ist installiert und läuft.",
   "bundles.heading": "Starterpakete für Ihr Zuhause",
   "bundles.sub": "Wählen Sie ein Ziel, und Kiboto richtet App, Ordner, Hardwarebeschleunigung und Familien-Anmeldung ein.",

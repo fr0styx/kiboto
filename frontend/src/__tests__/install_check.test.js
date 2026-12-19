@@ -1,5 +1,5 @@
 import { it, expect, vi } from 'vitest';
-import { bindInstallCheck, installCheckText } from '../components/app-installs.js';
+import { bindInstallCheck, installCheckText, unconfirmedStart } from '../components/app-installs.js';
 
 const result = (status) => ({
   overview: { state: 'running', running: true },
@@ -38,4 +38,11 @@ it('checks on demand, ignores late replies and recovers when checks fail', async
   expect(box.textContent).toContain('Try again');
   button.click();
   await vi.waitFor(() => expect(box.textContent).toContain('passed'));
+});
+
+it('overrides an old success message if startup was not confirmed', () => {
+  const event = { step: 'success', is_running: false, message: 'deployed and running successfully!' };
+  expect(unconfirmedStart(event, 'Notes')).toContain('Notes is installed. Kiboto could not confirm');
+  expect(unconfirmedStart({ ...event, is_running: true }, 'Notes')).toBe('');
+  expect(unconfirmedStart({ ...event, step: 'error' }, 'Notes')).toBe('');
 });
