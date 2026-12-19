@@ -265,11 +265,26 @@ with the key, where the backup is, the cloud settings it needs and the exact com
 [restic](https://restic.net) installed:
 ```bash
 export RESTIC_PASSWORD='<the key from the kit>'
-restic -r '<the location from the kit>' snapshots
-restic -r '<the location from the kit>' restore latest --target ./restored
+restic -r '<the location from the kit>' snapshots --tag kiboto
+restic -r '<the location from the kit>' restore '<file-snapshot-id>' --target ./restored
 ```
 For a cloud location, save the kit's `rclone.conf` part to a file, install [rclone](https://rclone.org)
 and run `export RCLONE_CONFIG=./rclone.conf` first.
+
+Use the file snapshot ID shown by the first command. For older backups, use the
+version list command printed in the newly downloaded kit to include older tags.
+For a rehearsal, work in a **new empty folder** on another disk. Use the
+version list in the saved kit. Confirm that the date and source paths match the
+files you expect. Choose a file snapshot ID, list its contents with
+`restic -r '<location>' ls <snapshot-id>`, then restore one known file with
+`restic -r '<location>' restore <snapshot-id> --target ./trial --include '/exact/path'`.
+Compare its contents with the original. Record the date, version and result
+separately from the kit. Rehearse again after changing destinations or accounts.
+
+Keep a copy of restic and any required rclone configuration with your offline
+instructions. Cloud backups still require access to the provider. Use a terminal
+without saved history and clear the exported variables when finished. Never send
+the kit, terminal history or provider configuration in a support request.
 
 The Overview shows "Recovery kit not saved" until each off-site backup's kit has been downloaded
 or copied, so nobody finds out on the bad day that the key was only on the NAS.
