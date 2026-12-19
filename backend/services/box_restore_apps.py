@@ -85,8 +85,9 @@ def mark(new_state: str, **fields: Any) -> None:
 
 
 def clear() -> bool:
-    if not flag.remove():
-        return False
+    with flag.recovery_step():
+        if not flag.remove():
+            return False
     logger.info("[Restore] The whole-box restore was closed")
     return True
 
@@ -329,32 +330,44 @@ def start_apps(
     from backend.services import start_order
     from backend.services.jobs import job_manager
 
-    if _read().get("state") in ("files_pending", "apps_running"):
-        raise ValueError("Wait for the current recovery step to finish before starting apps.")
-    listing = version_apps(repo_id, snapshot_id)
-    if not listing["found"]:
-        raise ValueError("This backup version holds no list of apps matching these files.")
-    by_name = {a["name"]: a for a in listing["apps"] if a["name"] in set(names)}
-    chosen = [by_name[n] for n in start_order.apps_in_order(list(by_name))]
-    if not chosen:
-        raise ValueError("Pick at least one app.")
-    job = job_manager.register(
-        "restore", "Start the restored apps", owner=owner, title_id="jobs.t.restore_apps", title_params={}
-    )
-    _write({**_read(), "state": "apps_running", "run": flag.RUN, "location": ob.get_repo(repo_id).get("location")})
+    with flag.recovery_step() as worker:
+        if _read().get("state") in ("files_pending", "apps_running"):
+            raise ValueError("Wait for the current recovery step to finish before starting apps.")
+        listing = version_apps(repo_id, snapshot_id)
+        if not listing["found"]:
+            raise ValueError("This backup version holds no list of apps matching these files.")
+        by_name = {a["name"]: a for a in listing["apps"] if a["name"] in set(names)}
+        chosen = [by_name[n] for n in start_order.apps_in_order(list(by_name))]
+        if not chosen:
+            raise ValueError("Pick at least one app.")
+        job = job_manager.register(
+            "restore", "Start the restored apps", owner=owner, title_id="jobs.t.restore_apps", title_params={}
+        )
+        previous = _read()
+        _write({**previous, "state": "apps_running", "run": flag.RUN, "location": ob.get_repo(repo_id).get("location")})
 
-    def work() -> None:
-        results: dict[str, Any] = {}
+        @worker
+        def work() -> None:
+            results: dict[str, Any] = {}
+            try:
+                for app in chosen:
+                    job_manager.update(job.id, detail=str(app["name"]))
+                    results[app["name"]] = restore_one(app, list(use_tag or []))
+            finally:
+                mark("done", results={**(_read().get("results") or {}), **results}, finished_at=time.time())
+                started = sum(1 for r in results.values() if r["status"] == "started")
+                job_manager.update(job.id, detail=f"{started} of {len(chosen)} started")
+                job_manager.finish(job.id, "done")
+                logger.info("[Restore] Apps step: %s", {n: r["status"] for n, r in results.items()})
+
         try:
-            for app in chosen:
-                job_manager.update(job.id, detail=str(app["name"]))
-                results[app["name"]] = restore_one(app, list(use_tag or []))
-        finally:
-            mark("done", results={**(_read().get("results") or {}), **results}, finished_at=time.time())
-            started = sum(1 for r in results.values() if r["status"] == "started")
-            job_manager.update(job.id, detail=f"{started} of {len(chosen)} started")
-            job_manager.finish(job.id, "done")
-            logger.info("[Restore] Apps step: %s", {n: r["status"] for n, r in results.items()})
-
-    _run_later(work)
-    return {"status": "started", "job": job.id, "apps": [a["name"] for a in chosen]}
+            _run_later(work)
+        except RuntimeError:
+            if _read().get("state") == "apps_running":
+                if previous:
+                    _write(previous)
+                else:
+                    flag.remove()
+                job_manager.finish(job.id, "cancelled")
+            raise
+        return {"status": "started", "job": job.id, "apps": [a["name"] for a in chosen]}
