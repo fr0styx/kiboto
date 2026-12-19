@@ -11,6 +11,8 @@ import { resolve } from 'node:path';
 const kib = vi.hoisted(() => ({ initKibLookCard: vi.fn() }));
 vi.mock('../components/kib-look-card.js', () => kib);
 
+import { setWindowRestorationComplete } from '../components/dock.js';
+import { WIN_SEED_KEY } from '../components/dock/window-state.js';
 import { api } from '../api.js';
 import {
   drawPageOf,
@@ -177,6 +179,7 @@ describe('Settings › Look after a refresh', () => {
         <span id="management-header-title-text" data-i18n="mgmt.title">Settings</span></div>
         <nav><button class="mgmt-sidebar-item" aria-current="page" data-settings-page="you/look" data-mgmt-target="mgmt-sec-wallpaper"><span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_look">Look</span></button></nav>
         <div class="mgmt-content-pane" id="mgmt-content-pane">
+          <div id="management-hub-view" style="display:none"></div>
           <div id="management-detail-container">
           <div id="mgmt-sec-wallpaper" class="mgmt-detail-card">
             <div class="mgmt-inner-tabs" role="tablist">
@@ -214,8 +217,25 @@ describe('Settings › Look after a refresh', () => {
     expect(content.scrollTop).toBe(640);
     expect(location.hash).toBe('#/settings/you/look');
 
-    window.dispatchEvent(new Event('kiboto:lang-changed'));
-    expect(content.scrollTop).toBe(640);
-    expect(document.getElementById('mgmt-sec-wallpaper').style.display).not.toBe('none');
+    const other = JSON.stringify({ v: 3, tabId: 'other', openApps: ['notes'] });
+    setWindowRestorationComplete(true);
+    try {
+      localStorage.setItem(WIN_SEED_KEY, other);
+      window.dispatchEvent(new Event('kiboto:lang-changed'));
+      expect(localStorage.getItem(WIN_SEED_KEY)).toBe(other);
+      expect(content.scrollTop).toBe(640);
+      expect(document.getElementById('mgmt-sec-wallpaper').style.display).not.toBe('none');
+
+      // Navigating to Overview on purpose should save. Translating it later should not.
+      window.openManagementWindow('settings/overview');
+      expect(document.getElementById('management-hub-view').style.display).toBe('grid');
+      expect(JSON.parse(localStorage.getItem(WIN_SEED_KEY)).openApps).toContain('management');
+      localStorage.setItem(WIN_SEED_KEY, other);
+      window.dispatchEvent(new Event('kiboto:lang-changed'));
+      expect(localStorage.getItem(WIN_SEED_KEY)).toBe(other);
+    } finally {
+      setWindowRestorationComplete(false);
+      localStorage.removeItem(WIN_SEED_KEY);
+    }
   });
 });
