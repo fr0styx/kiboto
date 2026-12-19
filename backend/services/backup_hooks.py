@@ -53,7 +53,7 @@ class HookError(RuntimeError):
 
 def _dump_mount(
     container: dict[str, Any], paths: list[str], request: backup_mounts.Request, issues: list[dict[str, Any]]
-) -> dict[str, Any] | None:
+) -> tuple[str, str] | None:
     """Select one writable mount. Preserve inspection failures even if Docker recovers before
     the manifest is collected, but don't flag databases belonging to unrelated projects."""
     unknown = False
@@ -69,7 +69,7 @@ def _dump_mount(
         else:
             continue
         if source and backup_mounts.covered_folder(os.path.normpath(source), paths):
-            return mount
+            return mount["Destination"], os.path.realpath(source)
     folder = str((container.get("Labels") or {}).get("com.docker.compose.project.working_dir") or "")
     if unknown and folder and backup_mounts.covered_folder(folder, paths):
         name = str((container.get("Names") or ["/?"])[0]).lstrip("/")
@@ -92,6 +92,7 @@ def targets(paths: list[str], *, issues: list[dict[str, Any]] | None = None) -> 
         )
         return []
     found = []
+    outputs: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for c in containers:
         image = str(c.get("Image") or "")
         kind = next(((k, cmd) for pattern, k, cmd in DUMPS if pattern.search(image)), None)
@@ -100,8 +101,24 @@ def targets(paths: list[str], *, issues: list[dict[str, Any]] | None = None) -> 
         mount = _dump_mount(c, paths, docker_client.request, issues)
         if mount:
             name = str((c.get("Names") or ["/?"])[0]).lstrip("/")
-            found.append(
-                {"id": c.get("Id"), "name": name, "kind": kind[0], "cmd": kind[1], "dest": mount["Destination"]}
+            dest, folder = mount
+            target = {"id": c.get("Id"), "name": name, "kind": kind[0], "cmd": kind[1], "dest": dest}
+            # Resolve every destination before any export runs. PostgreSQL and
+            # MariaDB both write .kiboto-dump.sql, even under different mount names.
+            output = "sql" if kind[0] in ("postgres", "mysql") else kind[0]
+            outputs.setdefault((folder, output), []).append(target)
+    for group in outputs.values():
+        if len(group) == 1:
+            found.extend(group)
+            continue
+        for target in group:
+            issues.append(
+                {
+                    "name": target["name"],
+                    "kind": target["kind"],
+                    "ok": False,
+                    "error": "Another database uses the same export folder. Choose separate folders before backing up.",
+                }
             )
     return found
 
