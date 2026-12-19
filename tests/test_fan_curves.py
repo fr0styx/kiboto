@@ -292,6 +292,27 @@ def test_kickstart_respects_physical_pwm_limits(fresh_zone, monkeypatch, configu
         assert apply_zone_pwm(fresh_zone, FAN_MIN_PWM, hold_secs=120, allow_zero=True) == expected
 
 
+def test_alarm_during_a_full_speed_start_pulse_preserves_the_downward_hold(fresh_zone, monkeypatch):
+    monkeypatch.setattr("backend.hardware.fans.FAN_KICKSTART_PWM", FAN_MAX_PWM)
+    monkeypatch.setattr(Z_STATE, "critical_temp_active", False)
+    state = {"current": 0}
+    Z_STATE.fan_state_tracker["pwm9"] = state
+
+    def tick():
+        return apply_zone_pwm(fresh_zone, FAN_MIN_PWM, hold_secs=120, allow_zero=True)
+
+    assert tick() == FAN_MAX_PWM
+    assert state["current"] == FAN_MIN_PWM
+    monkeypatch.setattr(Z_STATE, "critical_temp_active", True)
+    assert tick() == FAN_MAX_PWM
+    monkeypatch.setattr(Z_STATE, "critical_temp_active", False)
+    assert tick() == FAN_MAX_PWM
+    state["kickstart_until"] -= FAN_KICKSTART_SECS + 1
+    assert tick() == FAN_MAX_PWM
+    state["last_up_time"] -= 121
+    assert tick() == FAN_MIN_PWM
+
+
 def test_apply_zone_pwm_no_kickstart_when_already_spinning(fresh_zone):
     # Spinning fan ramping up 67 -> 100
     Z_STATE.fan_state_tracker["pwm9"] = {

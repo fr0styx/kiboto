@@ -681,7 +681,11 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
                     end_battery_pct=charge,
                     min_line_volts=_outage_start_volts,
                     max_load_pct=load_pct,
-                    action_taken="Mains power restored. Normal operation resumed.",
+                    action_taken=(
+                        "Mains power restored. Host shutdown is still in progress."
+                        if _host_shutdown_started
+                        else "Mains power restored. Normal operation resumed."
+                    ),
                     details=f"Outage lasted {duration}s. Battery recovered to {charge}%.",
                 )
                 add_event(

@@ -815,9 +815,9 @@ def apply_zone_pwm(pwm_index, target_pwm, hold_secs=FAN_DISK_HOLD_SECS, allow_ze
         state["last_up_time"] = now
         return max(clamped_target, kickstart_pwm)
 
-    # If kickstart window is currently active, deliver kickstart pulse unless target is higher
+    # If kickstart window is currently active, deliver kickstart pulse unless the target reaches the pulse speed
     if now < state.get("kickstart_until", 0.0):
-        if clamped_target > kickstart_pwm:
+        if clamped_target >= kickstart_pwm:
             state["kickstart_until"] = 0.0
             state["current"] = clamped_target
             state["last_up_time"] = now
