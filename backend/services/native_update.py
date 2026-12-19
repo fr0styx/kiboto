@@ -1112,8 +1112,20 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
     """Back to the version the switch started from, with its data where the data was changed: the
     new version ran on it (switched), or going back had begun to put older data in."""
     data_dir, update = m["data_dir"], m["kind"] == "update"
-    switched = bool(m["from"]) and os.path.realpath(os.path.join(prefix, "current")) == os.path.realpath(m["to"])
-    restore = m["restore"] if (switched or m.get("data_changed")) else ""
+    current = os.path.realpath(os.path.join(prefix, "current"))
+    switched = bool(m["from"]) and current == os.path.realpath(m["to"])
+    # Remember the decision before touching the data. After a cut the candidate might
+    # start with the restored snapshot and look healthy despite having failed already.
+    undoing = m.get("undoing") is True
+    if switched and not undoing:
+        try:
+            _mark(prefix, {**m, "undoing": True})
+        except OSError as e:
+            logger.error("[Update] Could not record the way back, continuing recovery: %s", e)
+    # The link changes only after the restore. Finish the service files and previous
+    # pointer without replaying the snapshot over any writes since that restart.
+    returned = undoing and not switched and bool(m["from"]) and current == os.path.realpath(m["from"])
+    restore = m["restore"] if switched or (m.get("data_changed") and not returned) else ""
     if switched or restore:
         run(["systemctl", "stop", SERVICE], timeout=180)
     if restore:
@@ -1124,18 +1136,17 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
             why = f"{why}; {what} could not be put back: {e}"
     if switched:
         point_at(m["from"], prefix)
+    if switched or returned:
         _door_follows(m["from"], run)
         if update:
             _set_previous(prefix, m.get("earlier") or "")  # the version that failed is nobody's "previous"
-            shutil.rmtree(m["to"], ignore_errors=True)
     run(["systemctl", "reset-failed", SERVICE], timeout=30)  # a crash loop may have used up its starts
     _hand_back(data_dir)
     run(["systemctl", "start", SERVICE], timeout=120)
     if update:
-        result = "rolled_back" if switched else "not_applied"
+        result = "rolled_back" if switched or returned else "not_applied"
         _record(data_dir, result, why, to_image=m["image"])
-        if not switched:
-            _drop_never_used(m, prefix)
+        _drop_never_used(m, prefix)
     else:
         result = "not_reverted"
         _record(data_dir, result, f"{why}; the version before going back runs again" if switched else why)
@@ -1209,6 +1220,8 @@ def finish(prefix: str = PREFIX, run: Any = None) -> str:
         m = _marked(prefix)
         if m is None:
             return ""
+        if m.get("undoing") is True:
+            return _undo(m, "the machine stopped during rollback", prefix, run)
         if os.path.realpath(os.path.join(prefix, "current")) != os.path.realpath(m["to"]):
             return _undo(m, "the machine stopped before the switch", prefix, run)
         run(["systemctl", "start", "--no-block", SERVICE], timeout=30)
@@ -1319,6 +1332,9 @@ def _go_back(m: dict[str, Any], prefix: str, run: Any) -> str:
         _mark(prefix, m)
         _in_the_owners_name(data_dir, ["restore", m["snapshot"], data_dir])
     except (OSError, ValueError) as e:
+        if m.get("data_changed"):
+            # A snapshot is copied file by file. Put today's copy back before the service starts.
+            return _undo(m, f"the earlier data could not be put back: {e}", prefix, run)
         _hand_back(data_dir)
         run(["systemctl", "start", SERVICE], timeout=120)
         _record(data_dir, "not_reverted", f"the earlier data could not be put back: {e}")

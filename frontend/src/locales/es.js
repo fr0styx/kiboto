@@ -4852,6 +4852,7 @@ export default {
   "ev.update_reason.exited": "el contenedor se detuvo (código {code})",
   "ev.update_reason.unhealthy": "la comprobación de estado informó de un fallo",
   "ev.update_reason.degraded": "la app informó de una parte con fallo",
+  "ev.update_reason.rollback_interrupted": "el equipo se detuvo mientras volvía a la versión anterior",
   "ev.update_reason.timeout": "se agotó el tiempo de espera a que la app respondiera",
   "ev.update_reason.box_aside": "no se pudo apartar el contenedor kiboto-docker",
   "ev.update_reason.box_not_started": "el contenedor kiboto-docker de la nueva versión no se inició",

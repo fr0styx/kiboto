@@ -307,6 +307,48 @@ def test_going_back_cut_off_after_older_data_came_in_puts_todays_back(box):
     assert "restore today" in box.steps
 
 
+@pytest.mark.parametrize("cut", ["before_link", "after_link"])
+def test_an_interrupted_rollback_cannot_accept_the_failed_release(box, monkeypatch, cut):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"restore": "/snap/s", "earlier": "/older"})
+    marker = nu._marked(box.prefix)
+    point_at = nu.point_at
+
+    def interrupt(rel, prefix):
+        if cut == "after_link":
+            point_at(rel, prefix)
+        raise InterruptedError("power cut")
+
+    with monkeypatch.context() as patch, pytest.raises(InterruptedError):
+        patch.setattr(nu, "point_at", interrupt)
+        nu._undo(marker, "failed", box.prefix, box.run)
+    assert "restore s" in box.steps
+    monkeypatch.setattr(nu, "healthy", lambda *a, **k: pytest.fail("the failed candidate was tried again"))
+    assert nu.finish(box.prefix, box.run) == "rolled_back"
+    assert os.path.realpath(os.path.join(box.prefix, "current")) == box.a
+    assert nu._previous(box.prefix) == "/older"
+    assert box.steps.count("restore s") == (2 if cut == "before_link" else 1)
+    assert box.steps[-1] == "systemctl start:a" and not os.path.exists(box.b)
+    assert nu.finish(box.prefix, box.run) == ""
+
+
+def test_a_partial_restore_during_revert_recovers_todays_data_before_restart(box, monkeypatch):
+    from backend.services import data_snapshot
+
+    snapshot = tmp_snapshot(box, "b")
+
+    def restore(source, destination):
+        if source == snapshot:
+            box.steps.append("partial restore")
+            raise OSError("unreadable file")
+        box.steps.append("recovered " + os.path.basename(source))
+
+    monkeypatch.setattr(data_snapshot, "restore_snapshot", restore)
+    assert nu.back(snapshot, box.data, 8082, box.prefix, box.run) == "not_reverted"
+    assert box.steps.index("partial restore") < box.steps.index("recovered s") < box.steps.index("systemctl start:a")
+    assert "unreadable file" in box.results[-1][1] and nu._marked(box.prefix) is None
+
+
 def test_finishing_with_nothing_left_does_nothing(box, monkeypatch):
     assert nu.finish(box.prefix, box.run) == ""
     monkeypatch.setattr(nu, "_take_over", lambda prefix: None)

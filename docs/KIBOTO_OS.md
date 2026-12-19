@@ -284,6 +284,11 @@ updates from Settings take it on a 64-bit PC when the release has one, and only 
 checksum listed there; both are checked before anything of it is unpacked. Otherwise, and for any
 release from before it, Kiboto comes out of its image as before.
 
+If power fails while Kiboto is going back, the next start resumes the rollback. Once
+rollback has begun it no longer tries to accept the failed release. If a revert stops
+partway through copying old settings, Kiboto tries to restore the copy it made just
+before the revert. Check the update result for any files it could not put back.
+
 If the page does not come back after an update, use the machine's console (its own screen, or SSH
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
 `sudo kiboto revert` goes back to the version before the last update, with its data as it was then.
