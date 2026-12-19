@@ -1058,6 +1058,10 @@ def _whole_disk(name: str) -> str:
     return name
 
 
+# Shared by pool discovery and replacement checks. Keep _whole_disk for the legacy PAL API.
+whole_disk = _whole_disk
+
+
 # Samba configs an observed host may export shares from (a constant so tests can point it elsewhere)
 SMB_CONF_PATHS = (
     "/etc/samba/smb.conf",
