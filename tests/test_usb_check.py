@@ -117,3 +117,25 @@ esac""",
     (tmp_path / "bin/ip").chmod(0o700)
     out = check(tmp_path, details=True).stdout
     assert expected in out and "192.0.2." not in out
+
+
+def test_gateway_is_specific_to_the_port(tmp_path):
+    import shutil
+
+    port = machine(tmp_path)
+    put(port / "carrier", 1)
+    shutil.copytree(port, port.with_name("eth1"))
+    disk(tmp_path)
+    put(
+        tmp_path / "bin/ip",
+        """#!/bin/sh
+case "$2" in
+  addr) echo "inet 192.0.2.6/24 scope global" ;;
+  route) echo "default via 192.0.2.1 dev eth0 metric 100" ;;
+  *) exit 1 ;;
+esac""",
+    )
+    (tmp_path / "bin/ip").chmod(0o700)
+    out = check(tmp_path, details=True).stdout
+    assert "eth0 | up\nIPv4 address and default route found" in out
+    assert "eth1 | up\nNo IPv4 gateway" in out

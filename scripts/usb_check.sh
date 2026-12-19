@@ -37,7 +37,10 @@ network_help() {
   elif ! ip -4 addr show dev "${n##*/}" 2>/dev/null | grep -q 'inet .*scope global'; then
     say "No IPv4 address yet. Check DHCP on the router." "Noch kein IPv4. DHCP am Router prüfen." \
       "Aún sin IPv4. Comprueba el DHCP del router." "Pas encore d’adresse IPv4. Vérifiez le DHCP du routeur." "尚无 IPv4 地址。请检查路由器的 DHCP。"
-  elif ! ip -4 route show 2>/dev/null | grep -q '^default '; then
+  elif ! ip -4 route show 2>/dev/null | awk -v nic="${n##*/}" '
+    $1 == "default" { for (i = 2; i < NF; i++) if ($i == "dev" && $(i+1) == nic) found = 1 }
+    END { exit !found }
+  '; then
     say "No IPv4 gateway. Check the router." "Kein IPv4-Gateway. Router prüfen." \
       "Sin puerta de enlace IPv4. Comprueba el router." "Pas de passerelle IPv4. Vérifiez le routeur." "无 IPv4 网关。请检查路由器。"
   else
