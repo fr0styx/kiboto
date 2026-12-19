@@ -16964,6 +16964,7 @@ export default {
   "aro.failed": "Not restored: {error}",
   "aro.not_in": "That backup does not hold {app}.",
   "aro.busy": "{app} is being restored already.",
+  "aro.version_unavailable": "The selected backup version is unavailable. Reopen the version list and choose again.",
   "aro.none": "No backup holds {app} yet. Back it up now, or let an off-site backup keep apps and their data.",
   "aro.apps_in": "Apps in it",
   "aro.no_apps": "This version holds no apps.",

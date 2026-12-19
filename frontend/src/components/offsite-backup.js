@@ -475,9 +475,18 @@ export function versionAppsHtml(found) {
     return `<p class="snap-help">${escapeHtml(t('restorebox.apps_unlisted', 'No matching app list was found for these files. Start the apps from their folders under Apps.'))}</p>`;
   const apps = (found?.apps || []).filter((a) => a.in_version);
   if (!apps.length) return `<p class="snap-help">${escapeHtml(t('aro.no_apps', 'This version holds no apps.'))}</p>`;
-  return `<ul class="offsite-list">${apps
+  const warnings = databaseMessages((found.database_exports || []).filter((db) => !db.ok));
+  const gaps = (app) => {
+    const notes = [];
+    if (app.volumes?.length)
+      notes.push(t('restorebox.check_volumes', 'Check these volumes before starting the app. Their data may be missing. {volumes}', { volumes: app.volumes.join(', ') }));
+    if (app.outside?.length)
+      notes.push(t('restorebox.app_outside', 'Also uses {folders}, which this copy does not hold.', { folders: app.outside.join(', ') }));
+    return notes.map((note) => `<span class="offsite-meta">${escapeHtml(note)}</span>`).join('');
+  };
+  return warnings.map((note) => `<p class="ag-warn">${escapeHtml(note)}</p>`).join('') + `<ul class="offsite-list">${apps
     .map(
-      (a) => `<li class="offsite-version"><span>${escapeHtml(a.name)}</span>
+      (a) => `<li class="offsite-version"><span>${escapeHtml(a.name)}${gaps(a)}</span>
         <button type="button" class="btn-pill-toggle is-small" data-offsite-version data-aro="${escapeHtml(a.name)}">${escapeHtml(t('aro.restore_app', 'Restore this app…'))}</button></li>`
     )
     .join('')}</ul>`;

@@ -16964,6 +16964,7 @@ export default {
   "aro.failed": "Nicht wiederhergestellt: {error}",
   "aro.not_in": "Diese Sicherung enthält {app} nicht.",
   "aro.busy": "{app} wird bereits wiederhergestellt.",
+  "aro.version_unavailable": "Die gewählte Sicherungsversion ist nicht verfügbar. Öffnen Sie die Versionsliste erneut und wählen Sie eine andere Version.",
   "aro.none": "Noch keine Sicherung enthält {app}. Sichern Sie es jetzt, oder lassen Sie eine externe Sicherung Apps und ihre Daten aufbewahren.",
   "aro.apps_in": "Apps darin",
   "aro.no_apps": "Diese Version enthält keine Apps.",

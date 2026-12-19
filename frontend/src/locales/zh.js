@@ -16964,6 +16964,7 @@ export default {
   "aro.failed": "未恢复：{error}",
   "aro.not_in": "这个备份里没有 {app}。",
   "aro.busy": "{app} 已经在恢复中。",
+  "aro.version_unavailable": "所选的备份版本不可用。请重新打开版本列表并重新选择。",
   "aro.none": "还没有备份包含 {app}。现在就备份它，或让异地备份保存应用及其数据。",
   "aro.apps_in": "其中的应用",
   "aro.no_apps": "这个版本里没有应用。",

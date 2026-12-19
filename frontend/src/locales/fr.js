@@ -16964,6 +16964,7 @@ export default {
   "aro.failed": "Non restauré : {error}",
   "aro.not_in": "Cette sauvegarde ne contient pas {app}.",
   "aro.busy": "{app} est déjà en cours de restauration.",
+  "aro.version_unavailable": "La version de sauvegarde choisie est indisponible. Rouvrez la liste des versions et choisissez-en une autre.",
   "aro.none": "Aucune sauvegarde ne contient encore {app}. Sauvegardez-la maintenant, ou laissez une sauvegarde externe garder les apps et leurs données.",
   "aro.apps_in": "Apps dedans",
   "aro.no_apps": "Cette version ne contient aucune app.",

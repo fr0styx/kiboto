@@ -16964,6 +16964,7 @@ export default {
   "aro.failed": "No restaurado: {error}",
   "aro.not_in": "Esa copia no contiene {app}.",
   "aro.busy": "{app} ya se está restaurando.",
+  "aro.version_unavailable": "La versión de la copia de seguridad que elegiste no está disponible. Vuelve a abrir la lista de versiones y elige otra.",
   "aro.none": "Ninguna copia contiene {app} todavía. Haz una copia ahora, o deja que una copia externa guarde las apps y sus datos.",
   "aro.apps_in": "Apps que contiene",
   "aro.no_apps": "Esta versión no contiene apps.",
