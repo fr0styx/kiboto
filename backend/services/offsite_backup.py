@@ -239,6 +239,36 @@ def get_repo(repo_id: str) -> dict[str, Any]:
     return repo
 
 
+def _scope(repo: dict[str, Any]) -> tuple[str, frozenset[str], bool]:
+    return str(repo.get("location") or ""), frozenset(repo.get("paths") or []), bool(repo.get("apps"))
+
+
+def _clear_stale_results(previous: dict[str, Any], current: dict[str, Any]) -> None:
+    """The old snapshots remain useful, but cannot prove this new selection is protected."""
+    if not previous or _scope(previous) == _scope(current):
+        return
+    current.update(
+        last_backup=None,
+        last_complete_backup=None,
+        last_result="",
+        last_unreadable=0,
+        unreadable_files=[],
+        backup_gaps=[],
+        database_exports=[],
+        apps_seen=0,
+        apps_outside=[],
+        last_drill=None,
+        last_drill_result="",
+        last_drill_verified="",
+        kit_saved_at=None,
+    )
+    if previous.get("location") != current.get("location"):
+        current.update(initialized=False, last_check=None, check_failed=False)
+    if not set(previous.get("paths") or []).issubset(current.get("paths") or []):
+        # A replacement that drops the original source must not retire the old job.
+        current["replaces_job"] = ""
+
+
 def save_repo(
     repo_id: str,
     name: str,
@@ -257,14 +287,14 @@ def save_repo(
         raise ValueError("Use lowercase letters, digits and dashes for the id.")
     _check_location(location or "")
     clean_paths = [p for p in (paths or []) if p.startswith("/") and ".." not in p.split("/") and _in_storage(p)]
-    old_apps = bool(_repos().get(repo_id, {}).get("apps"))
-    if not clean_paths and not (old_apps if apps is None else apps):
-        raise ValueError("Choose at least one folder on the storage to back up.")
     k = {**DEFAULT_KEEP, **{x: max(0, min(int(v), 1000)) for x, v in (keep or {}).items() if x in DEFAULT_KEEP}}
     days = object_lock.lock_days(lock_days) if location.startswith("rclone:") else 0
     with _LOCK:
         repos = _repos()
         old = repos.get(repo_id, {})
+        selected_apps = bool(old.get("apps")) if apps is None else bool(apps)
+        if not clean_paths and not selected_apps:
+            raise ValueError("Choose at least one folder on the storage to back up.")
         repos[repo_id] = {
             "id": repo_id,
             "name": name or repo_id,
@@ -284,6 +314,7 @@ def save_repo(
             "last_result": old.get("last_result", ""),
             "last_drill": old.get("last_drill"),
             "last_drill_result": old.get("last_drill_result", ""),
+            "last_drill_verified": old.get("last_drill_verified", ""),
             "created_at": old.get("created_at") or time.time(),
             "kit_saved_at": old.get("kit_saved_at"),
             # the server refused deletes once (append-only); a new address is asked again
@@ -295,20 +326,27 @@ def save_repo(
             # a copy job this backup takes over goes off after its first good run (NREL-19)
             "replaces_job": old.get("replaces_job", ""),
             # "Apps and their data" (ADR 0008): never turned on by itself for a backup made before
-            "apps": bool(old.get("apps")) if apps is None else bool(apps),
+            "apps": selected_apps,
             "apps_offered": bool(old.get("apps_offered")) or apps is not None,
             "apps_seen": old.get("apps_seen", 0),
             "apps_outside": old.get("apps_outside", []),
         }
+        _clear_stale_results(old, repos[repo_id])
         _save(repos)
     return _public(repos[repo_id])
 
 
 def set_apps(repo_id: str, on: bool) -> dict[str, Any]:
     """Adds "Apps and their data" to a backup, or answers the offer with no (it is not made again)."""
-    get_repo(repo_id)
-    _update(repo_id, apps=bool(on), apps_offered=True)
-    return _public(get_repo(repo_id))
+    with _LOCK:
+        repos = _repos()
+        if repo_id not in repos:
+            raise KeyError("No such backup.")
+        old = repos[repo_id]
+        repos[repo_id] = {**old, "apps": bool(on), "apps_offered": True}
+        _clear_stale_results(old, repos[repo_id])
+        _save(repos)
+    return _public(repos[repo_id])
 
 
 def reseal_rest_passwords() -> int:
@@ -505,7 +543,7 @@ def init(repo_id: str) -> dict[str, Any]:
         if "already" not in str(e) and "exists" not in str(e):
             raise
         _opens_with_this_key(repo)  # a backup already there must be this one, not one made with another key
-    _update(repo_id, initialized=True)
+    _update(repo_id, expected=repo, initialized=True)
     return {"initialized": True}
 
 
@@ -705,6 +743,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         }
         _update(
             repo_id,
+            expected=repo,
             **run_coverage(repo, result, apps, backup_apps.outside_lines(apps), files_id),
             last_result="ok",
             last_unreadable=count[0],
@@ -717,7 +756,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         _log_finished(str(repo.get("name") or repo_id))
         return result
     except ResticError as e:
-        _update(repo_id, last_result=f"failed: {e}"[:300])
+        _update(repo_id, expected=repo, last_result=f"failed: {e}"[:300])
         job_manager.finish(job.id, "error", error=str(e))
         raise
 
@@ -1042,12 +1081,12 @@ def check(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
         _unlock(repo)
         run_restic(repo, ["check", f"--read-data-subset={pct}%"])
     except ResticError:
-        _update(repo_id, last_check=time.time(), check_failed=True)
+        _update(repo_id, expected=repo, last_check=time.time(), check_failed=True)
         raise
     # An integrity check cannot repair a failed backup. Clear only a legacy check error.
     with _LOCK:
         repos = _repos()
-        if repo_id in repos:
+        if repo_id in repos and _scope(repos[repo_id]) == _scope(repo):
             row = repos[repo_id]
             row.update(last_check=time.time(), check_failed=False)
             if str(row.get("last_result") or "").startswith("check failed:"):
@@ -1118,7 +1157,7 @@ def drill(repo_id: str) -> dict[str, Any]:
     out = run_restic(repo, ["ls", "--json", "latest", *FILE_TAGS], timeout=900)
     pick = _pick_file(out)
     if not pick:
-        _update(repo_id, last_drill=time.time(), last_drill_result="no file small enough to test")
+        _update(repo_id, expected=repo, last_drill=time.time(), last_drill_result="no file small enough to test")
         return {"ok": False, "reason": "no file small enough to test"}
     scratch = tempfile.mkdtemp(prefix="kiboto-drill-")
     try:
@@ -1135,12 +1174,13 @@ def drill(repo_id: str) -> dict[str, Any]:
             verified = "sha256"
             ok = digest == _sha256(pick["path"])
     except ResticError as e:
-        _update(repo_id, last_drill=time.time(), last_drill_result=f"failed: {e}"[:300])
+        _update(repo_id, expected=repo, last_drill=time.time(), last_drill_result=f"failed: {e}"[:300])
         raise
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     _update(
         repo_id,
+        expected=repo,
         last_drill=time.time(),
         last_drill_result="ok" if ok else "failed: restored file differs",
         last_drill_verified=verified,
@@ -1158,14 +1198,15 @@ def check_lock(repo_id: str) -> dict[str, Any]:
     except object_lock.LockCheckError as e:
         result = {"ok": False, "error": e.reason}
     result["at"] = time.time()
-    _update(repo_id, lock_check=result)
+    _update(repo_id, expected=repo, lock_check=result)
     return result
 
 
-def _update(repo_id: str, **fields: Any) -> None:
+def _update(repo_id: str, *, expected: dict[str, Any] | None = None, **fields: Any) -> None:
     with _LOCK:
         repos = _repos()
-        if repo_id in repos:
+        # A slow job can finish after its selection or destination was edited.
+        if repo_id in repos and (expected is None or _scope(repos[repo_id]) == _scope(expected)):
             repos[repo_id].update(fields)
             _save(repos)
 
