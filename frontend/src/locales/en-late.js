@@ -680,6 +680,7 @@ export default {
   "ev.update_reason.network": "could not connect network {network}",
   "ev.update_reason.not_started": "the new version did not start",
   "ev.update_reason.restore": "could not restore the earlier data: {error}",
+  "ev.update_reason.rollback_interrupted": "the machine stopped during rollback",
   "ev.update_reason.snapshot": "could not snapshot the data folder: {error}",
   "ev.update_reason.timeout": "timed out waiting for the app to report ok",
   "ev.update_reason.unhealthy": "healthcheck reported unhealthy",
