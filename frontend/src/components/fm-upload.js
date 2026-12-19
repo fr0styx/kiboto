@@ -22,7 +22,8 @@ import {
   lockedOut,
   pageHidden,
   pieceSha,
-  remember,
+  beginUpload,
+  uploadOwner,
   retryable,
   timing,
   whenUnlocked,
@@ -178,6 +179,7 @@ async function findUnfinished(file, dir, fp, total) {
  * @param {{ sortByDate?: boolean, piece?: number }} [opts]
  */
 export async function sendOne(file, dir, onConflict, onProgress, isCancelled, opts = {}) {
+  const owner = uploadOwner();
   const piece = opts.piece || pieceSize();
   // only the piece-by-piece way sorts into year and month folders, so a sorted upload takes it
   // whatever the file's size (a phone's 2 MB photos went in unsorted)
@@ -207,19 +209,31 @@ export async function sendOne(file, dir, onConflict, onProgress, isCancelled, op
     if (!init || !init.upload_id) throw new Error(t('fm.upload_no_start', 'The upload could not be started.'));
     id = init.upload_id;
   }
-  remember({ id, name: file.name, size: file.size, lastModified: file.lastModified || 0, dir, fingerprint: fp });
+  const endUpload = beginUpload({
+    id,
+    owner,
+    name: file.name,
+    size: file.size,
+    lastModified: file.lastModified || 0,
+    dir,
+    fingerprint: fp,
+  });
   try {
-    await sendPieces(file, id, piece, new Set(found?.received || []), onProgress, isCancelled);
-  } catch (err) {
-    if (isCancelled()) {
-      forgetUpload(id);
-      api.delete(`/api/fs/upload/${encodeURIComponent(id)}`).catch(() => {}); // its pieces and quota go
+    try {
+      await sendPieces(file, id, piece, new Set(found?.received || []), onProgress, isCancelled);
+    } catch (err) {
+      if (isCancelled()) {
+        forgetUpload(id);
+        api.delete(`/api/fs/upload/${encodeURIComponent(id)}`).catch(() => {}); // its pieces and quota go
+      }
+      throw err;
     }
-    throw err;
+    await whileUnlocked(() => api.post('/api/fs/upload/complete', { upload_id: id }));
+    forgetUpload(id);
+    return { already: false };
+  } finally {
+    endUpload();
   }
-  await whileUnlocked(() => api.post('/api/fs/upload/complete', { upload_id: id }));
-  forgetUpload(id);
-  return { already: false };
 }
 
 /**

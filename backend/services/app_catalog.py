@@ -1684,17 +1684,24 @@ def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | Non
     return {"name": aside, "was_running": was_running}
 
 
-def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | None) -> None:
+def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | None) -> bool:
     """Undoes a replace that did not work: the new container goes, the old one gets its name back
     and is started if it ran before. Without an old app nothing is touched."""
     if not aside:
-        return
+        return False
     if new_cid:
         _docker_request("DELETE", f"/containers/{new_cid}?force=true&v=false")
-    _docker_request("POST", f"/containers/{aside['name']}/rename?name={service_name}")
+    status, _ = _docker_request("POST", f"/containers/{aside['name']}/rename?name={service_name}")
+    if status not in (200, 204):
+        logger.warning("app_catalog: could not restore the name of %s", service_name)
+        return False
     if aside["was_running"]:
-        _docker_request("POST", f"/containers/{service_name}/start")
+        status, _ = _docker_request("POST", f"/containers/{service_name}/start")
+        if status not in (204, 304):
+            logger.warning("app_catalog: could not restart %s", service_name)
+            return False
     logger.warning("app_catalog: replacing %s did not work, the previous app is back", service_name)
+    return True
 
 
 def password_reasons_for(app_id: str) -> tuple[str, list[str]]:
@@ -1750,7 +1757,6 @@ def _swap_in(
     if refused:
         yield refused
         return None
-    back = " The previous app is back." if old_c else ""
     aside = None
     if old_c:
         yield {
@@ -1771,7 +1777,7 @@ def _swap_in(
     )
     cid = create_resp.get("Id") if st == 201 and isinstance(create_resp, dict) else None
     if not cid:
-        _put_back(service_name, aside, None)
+        back = " The previous app is back." if _put_back(service_name, aside, None) else ""
         if st != 201:
             yield _err(f"Container creation failed: {create_resp}.{back}", str(create_resp))
         else:
@@ -1790,15 +1796,18 @@ def _swap_in(
         raise
     st, start_resp = _docker_request("POST", f"/containers/{cid}/start")
     if st not in (204, 304):
-        _put_back(service_name, aside, cid)
+        back = " The previous app is back." if _put_back(service_name, aside, cid) else ""
         yield _err(f"Failed to start container '{service_name}': {start_resp}.{back}", str(start_resp))
         return None
     time.sleep(0.5)
     st, inspect_resp = _docker_request("GET", f"/containers/{cid}/json")
-    is_running = inspect_resp.get("State", {}).get("Running", False) if st == 200 else False
-    if aside and st == 200 and not is_running:
-        _put_back(service_name, aside, cid)
-        yield _err(f"The new '{service_name}' stopped right after it started.{back}", "Stopped at once")
+    state = inspect_resp.get("State") if st == 200 and isinstance(inspect_resp, dict) else None
+    running = state.get("Running") if isinstance(state, dict) else None
+    is_running = running is True
+    if aside and not is_running:
+        restored = _put_back(service_name, aside, cid)
+        key = "reverted" if restored else "check_previous"
+        yield _err(INSTALL_SAID[key].format(name=service_name), "Stopped at once" if running is False else "Unverified")
         return None
     if aside:
         _docker_request("DELETE", f"/containers/{aside['name']}?v=false")
@@ -2227,6 +2236,8 @@ def _deploy_steps(
 # SET-11's pattern): an event whose English matches one gets text = {msg_key, params}. Lines that
 # pass on another text (Docker's own error, a folder check) match none and are shown as sent.
 INSTALL_SAID: dict[str, str] = {
+    "reverted": "Kiboto could not confirm that {name} started. The previous app is back.",
+    "check_previous": "Kiboto could not confirm that {name} started or restore the previous app. Check both containers.",
     "preparing_service": "Preparing {name} ({image})...",
     "started_service": "Started {name}.",
     "set_aside": "Setting the existing '{name}' aside. It comes back if the new one does not start.",

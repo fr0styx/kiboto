@@ -137,3 +137,23 @@ def test_a_fresh_install_only_reports_a_confirmed_start(tmp_path, runs):
     assert last["is_running"] is runs
     assert last["text"]["msg_key"] == ("install.done" if runs else "install.unverified")
     assert ("running" in last["message"]) is runs
+
+
+@pytest.mark.parametrize("inspect", [(500, {}), (404, None), (200, []), (200, {"State": {"Running": "false"}})])
+@pytest.mark.parametrize("restore", [True, False])
+def test_no_replacement_without_a_confirmed_start(tmp_path, inspect, restore):
+    docker = Docker()
+
+    def respond(method, path, *args, **kwargs):
+        if path == "/containers/new123456789abc/json":
+            return inspect
+        if not restore and path == f"/containers/{ASIDE}/rename?name={NAME}":
+            return 409, {}
+        return docker(method, path, *args, **kwargs)
+
+    last = _install(respond, tmp_path)[-1]
+    assert last["step"] == "error"
+    assert last["text"]["msg_key"] == ("install.reverted" if restore else "install.check_previous")
+    assert not docker.asked(f"DELETE /containers/{ASIDE}")
+    assert docker.asked("DELETE /containers/new123456789abc?force=true&v=false")
+    assert bool(docker.asked(f"POST /containers/{NAME}/start")) is restore

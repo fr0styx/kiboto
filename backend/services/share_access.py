@@ -22,6 +22,8 @@ upgraded from an earlier version had "write" written down for it, so nothing cha
 for its families until an admin tightens it (the Security Advisor offers that).
 """
 
+import hashlib
+import json
 import logging
 import os
 import re
@@ -30,7 +32,7 @@ import time
 from typing import Any, Optional
 
 from backend import config, places
-from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
 from backend.ignored_errors import ignored
 from backend.services import rights_watch
 
@@ -57,6 +59,26 @@ def load_config() -> dict[str, Any]:
     }
 
 
+def revision(cfg: dict[str, Any]) -> str:
+    """Strong validator for the saved rules shared by both permission views."""
+    return '"' + hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest() + '"'
+
+
+def update_config(body: dict[str, Any], expected: str | None) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Check and save together. Conditional per-folder edits leave other folders alone."""
+    with locked_json(_file()):
+        current = load_config()
+        if expected is not None:
+            if expected != revision(current):
+                return None
+            body["shares"] = {**current["shares"], **body["shares"]}
+        body["default_level"] = body["default_level"] or current["default_level"]
+        if body["role_defaults"] is None:
+            body["role_defaults"] = current["role_defaults"]
+        return current, save_config(body)
+
+
+@json_locked(lambda cfg: _file())
 def save_config(cfg: dict[str, Any]) -> dict[str, Any]:
     clean: dict[str, Any] = {"default_level": cfg.get("default_level", "none"), "shares": {}}
     if clean["default_level"] not in LEVELS:
@@ -256,6 +278,7 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
                     decision["inherited"] = capped_level(decision["inherited"], cap)
         levels[str(person.get("username"))] = details
     return {
+        "revision": revision(cfg),
         "host": "" if not platform or platform in OWN_NETWORK else platform,
         "shares": [
             {

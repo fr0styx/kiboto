@@ -2,7 +2,7 @@
  * "Add photos" on a phone (ADR 0023): the photo library or the Files picker, into the person's own
  * "Phone uploads" folder unless they choose this folder (remembered per person on this device),
  * with "Sort into year and month folders" as a tick that follows the person (off unless ticked).
- * Uploads that stopped when the phone slept are named, so the person can choose the same photos
+ * Unfinished uploads are counted for this person so they can choose the same files
  * again and they carry on. A short guide names the apps that back up a camera by themselves.
  * Loaded when "Add photos" is pressed.
  */
@@ -10,7 +10,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showActionToast, showToast } from '../toast.js';
 import { currentUser } from './fm-view-prefs.js';
-import { remembered } from './fm-upload-resume.js';
+import { unfinishedCount, uploadOwner as who } from './fm-upload-resume.js';
 import { isImagePath } from './fm-disc-image.js';
 import '../styles/fm-extras-lazy.css';
 
@@ -18,11 +18,6 @@ import '../styles/fm-extras-lazy.css';
 const receipts = new WeakMap();
 const DEST_KEY = 'kb.phoneDest';
 export const WEBDAV_PORT = 8084;
-
-function who() {
-  const u = currentUser();
-  return String(u?.username || u?.user?.username || '').toLowerCase();
-}
 
 /** Where this person sends photos from this device: 'phone' (their Phone uploads) or 'here'. */
 export function savedDestination() {
@@ -171,7 +166,7 @@ export async function openPhoneUpload(fm) {
     dlg.append(receipt);
   }
 
-  const waiting = remembered().length;
+  const waiting = unfinishedCount();
   if (waiting) {
     dlg.append(
       el(
@@ -179,7 +174,7 @@ export async function openPhoneUpload(fm) {
         'fph-resume',
         t(
           'fmph.resume',
-          '{count, plural, one {# upload} other {# uploads}} stopped when the phone slept. Choose the same photos to continue.',
+          '{count, plural, one {# unfinished upload} other {# unfinished uploads}}. If a transfer stopped, choose the same files and folder to continue.',
           { count: waiting }
         )
       )
