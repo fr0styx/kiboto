@@ -131,3 +131,53 @@ def test_excluded_volume_prevents_fine_even_with_recent_files(monkeypatch):
     out = bv.verdict(1000)
     assert out["level"] == "look" and [x["kind"] for x in out["issues"]] == ["excluded"]
     assert last_good(repo) is None
+
+
+@pytest.mark.parametrize("change", ["folders", "destination", "apps", "offer"])
+def test_previous_result_does_not_cover_changed_backup(saved, monkeypatch, change):
+    monkeypatch.setattr(ob, "_in_storage", lambda path: True)
+    ob.save_repo("demo", "Backup", "rclone:demo:backup", ["/pool/a"], apps=True)
+    ob.backup("demo")
+    ob._update(
+        "demo",
+        database_exports=[{"name": "db", "ok": True}],
+        kit_saved_at=2,
+        last_drill=3,
+        last_drill_result="ok",
+        last_drill_verified="sha256",
+        last_check=4,
+    )
+    old = ob.get_repo("demo")
+    assert old["last_complete_backup"]
+    if change == "offer":
+        ob.set_apps("demo", False)
+    else:
+        paths = ["/pool/a", "/pool/b"] if change == "folders" else ["/pool/a"]
+        loc = "rclone:other:backup" if change == "destination" else old["location"]
+        ob.save_repo("demo", "Backup", loc, paths, apps=change != "apps")
+    current = ob.get_repo("demo")
+    assert last_good(current) is None and current["last_complete_backup"] is None
+    assert not current["database_exports"] and not current["last_drill"] and not current["kit_saved_at"]
+    assert current["initialized"] == (change != "destination")
+    assert current["last_check"] == (None if change == "destination" else 4)
+
+
+def test_inflight_backup_cannot_mark_a_different_selection_complete(saved, monkeypatch):
+    read = ob._read_all
+
+    def during(*args, **kwargs):
+        ob.set_apps("demo", False)
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(ob, "_read_all", during)
+    ob.backup("demo")
+    assert not last_good(ob.get_repo("demo"))
+
+
+def test_reordering_folders_preserves_coverage_and_verified_drill(saved, monkeypatch):
+    monkeypatch.setattr(ob, "_in_storage", lambda path: True)
+    ob.save_repo("demo", "Backup", "rclone:demo:backup", ["/pool/a", "/pool/b"])
+    ob.backup("demo")
+    ob._update("demo", last_drill=3, last_drill_result="ok", last_drill_verified="sha256")
+    current = ob.save_repo("demo", "Renamed", "rclone:demo:backup", ["/pool/b", "/pool/a"], hour=7)
+    assert last_good(current) and current["last_drill_verified"] == "sha256"
