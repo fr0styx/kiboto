@@ -438,13 +438,17 @@ THEME_PANES = [
     "mgmt-sec-storage",
     "mgmt-sec-activity",
 ]
-_LOOK = """([theme, mode]) => new Promise((done) => {
-    (window.openManagementSection || window.openManagementWindow)('settings/you/look');
-    setTimeout(() => {
-      document.querySelector(`.desktop-theme-preset[data-theme-id="${theme}"]`)?.click();
-      setTimeout(() => { document.querySelector(`[data-look-mode="${mode}"]`)?.click(); setTimeout(done, 900); }, 700);
-    }, 1500);
-  })"""
+
+
+def _choose_look(page, theme, mode):
+    """Wait for the lazy settings pane and the applied look, even on a busy runner."""
+    page.evaluate("() => (window.openManagementSection || window.openManagementWindow)('settings/you/look')")
+    page.locator(f'.desktop-theme-preset[data-theme-id="{theme}"]').click(timeout=12000)
+    page.wait_for_function("theme => document.body.classList.contains('kb-theme-' + theme)", arg=theme, timeout=12000)
+    page.locator(f'[data-look-mode="{mode}"]').click(timeout=12000)
+    page.wait_for_function(
+        "light => document.body.classList.contains('theme-light') === light", arg=mode == "light", timeout=12000
+    )
 
 
 def test_the_other_light_themes_have_no_serious_accessibility_issues():
@@ -461,7 +465,7 @@ def test_the_other_light_themes_have_no_serious_accessibility_issues():
         _login(page)
         try:
             for theme in OTHER_LIGHT_THEMES:
-                page.evaluate(_LOOK, [theme, "light"])
+                _choose_look(page, theme, "light")
                 assert page.evaluate("() => document.body.classList.contains('theme-light')"), theme
                 assert page.evaluate(f"() => document.body.classList.contains('kb-theme-{theme}')"), theme
                 results[f"light-{theme}-desktop"] = _axe(page, "body")
@@ -473,7 +477,7 @@ def test_the_other_light_themes_have_no_serious_accessibility_issues():
                     page.wait_for_timeout(700)
                     results[f"light-{theme}-{pane}"] = _axe(page, MGMT)
         finally:
-            page.evaluate(_LOOK, ["lagoon", "dark"])  # the account's look as the other tests expect it
+            _choose_look(page, "lagoon", "dark")  # the account's look as the other tests expect it
             context.close()
             browser.close()
     _check(results)
