@@ -33,9 +33,9 @@ function volumeGuide(exclusions) {
   return `<details class="offsite-meta offsite-move"><summary>${escapeHtml(t('offsite.move_title', 'How to move missing app data'))}</summary>
     <ul>${rows.join('')}</ul><ol>
     <li>${escapeHtml(t('offsite.move_check', 'Check which apps use the volume in Docker. If this backup already covers its folder, run it again and check the result. Otherwise, you can create a separate backup. Select the shared folder that contains it and “Apps and their data”.'))}</li>
-    <li>${escapeHtml(t('offsite.move_stop', 'Follow the remaining steps only if you need to move the data. Save each app’s settings and export its databases. Stop all apps using the volume. Keep the original.'))}</li>
+    <li>${escapeHtml(t('offsite.move_stop', 'Follow the remaining steps only if you need to move the data. Pause new writes. Save each app’s settings and export its databases. Stop every app using the volume. Keep the original.'))}</li>
     <li>${escapeHtml(t('offsite.move_copy', 'Copy each volume to its own empty folder in this backup. Preserve ownership and permissions. Point each app at the copy using the same path inside the app.'))}</li>
-    <li>${escapeHtml(t('offsite.move_test', 'Restart and check your data. If anything is missing, stop the apps and switch back. Run a new backup and test a restore before removing the original.'))}</li>
+    <li>${escapeHtml(t('offsite.move_test', 'Restart and check the data before allowing writes. If anything is missing, stop the apps and transfer any new changes back to the original before switching back. Run a new backup and test a restore before removing the original.'))}</li>
     </ol></details>`;
 }
 

@@ -95,8 +95,16 @@ def holds_apps() -> bool:
     return flag.holds_apps()
 
 
-def files_done() -> None:
-    if _read().get("state") == "files_pending":
+def restore_token() -> tuple[Any, ...] | None:
+    """Identify the held recovery, even if settings from the same backup are applied again."""
+    flow = _read()
+    if flow.get("state") not in HOLDING:
+        return None
+    return (flow.get("location"), flow.get("settings_at"), flow.get("settings"), flow.get("files_id"))
+
+
+def files_done(token: tuple[Any, ...] | None) -> None:
+    if token is not None and token == restore_token() and _read().get("state") == "files_pending":
         mark("apps_pending", files_at=time.time())
 
 
@@ -187,9 +195,10 @@ def pick_version(repo: dict[str, Any], versions: list[dict[str, Any]], snapshot_
     if not _SNAPSHOT.fullmatch(snapshot_id or ""):
         raise ValueError("Pick a backup version.")
     flow = _read()
-    pinned = (
-        flow.get("files_id") if flow.get("location") == repo.get("location") and flow.get("state") in HOLDING else ""
-    )
+    holding = flow.get("state") in HOLDING
+    if holding and flow.get("location") != repo.get("location"):
+        raise ValueError("Finish or close the current recovery before using another backup.")
+    pinned = flow.get("files_id") if holding else ""
     if snapshot_id == "latest":
         if not pinned and versions:
             return versions[0]
@@ -322,6 +331,8 @@ def start_apps(
     from backend.services import start_order
     from backend.services.jobs import job_manager
 
+    if _read().get("state") in ("files_pending", "apps_running"):
+        raise ValueError("Wait for the current recovery step to finish before starting apps.")
     listing = version_apps(repo_id, snapshot_id)
     if not listing["found"]:
         raise ValueError("This backup version holds no list of apps matching these files.")

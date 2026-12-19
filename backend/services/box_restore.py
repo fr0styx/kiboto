@@ -356,6 +356,7 @@ def start_files_restore(
     from backend.services import box_restore_apps, box_restore_swap
     from backend.services.jobs import job_manager
 
+    token = box_restore_apps.restore_token()
     repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
     rid = repo["id"]
     job = job_manager.register(
@@ -375,6 +376,8 @@ def start_files_restore(
 
         try:
             for path, args in zip(paths, runs, strict=True):
+                if box_restore_apps.restore_token() != token:
+                    raise RuntimeError("The active recovery changed. Check the selected backup and try again.")
                 job_manager.update(job.id, detail=path)
                 os.makedirs(path, exist_ok=True)
                 if args[-1] == "always":  # an apps' folder: replaced whole, never overlaid (ST-5)
@@ -386,7 +389,7 @@ def start_files_restore(
         except (ob.ResticError, OSError, RuntimeError) as e:
             job_manager.finish(job.id, "error", error=str(e))
             raise
-        box_restore_apps.files_done()  # the apps step is next
+        box_restore_apps.files_done(token)  # the apps step is next
         job_manager.finish(job.id, "done")
 
     try:

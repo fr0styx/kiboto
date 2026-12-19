@@ -119,3 +119,24 @@ def test_inventory_failure_is_distinct_from_no_installed_apps(database, monkeypa
     monkeypatch.setattr(docker_client, "request", lambda *args: (200, []))
     assert "error" not in backup_apps.manifest([database.root])
     assert backup_hooks.run_dumps([database.root]) == []
+
+
+@pytest.mark.parametrize("other_type", ["bind", "volume"])
+def test_overlapping_exports_are_rejected_before_writing_either_dump(database, monkeypatch, other_type):
+    # A second database can see the same pool folder through a different mount.
+    original = docker_client.request
+    other_mount = dict(database.mount, Destination="/var/lib/mysql", Type=other_type, Source=database.folder)
+    other = dict(database.row, Id="second", Names=["/second"], Image="mariadb:11", Mounts=[other_mount])
+    separate = dict(
+        other, Id="third", Names=["/third"], Mounts=[dict(other_mount, Type="bind", Source=database.root + "/third")]
+    )
+
+    def request(method, path):
+        if path == "/containers/json":
+            return 200, [database.row, other, separate]
+        return original(method, path)
+
+    monkeypatch.setattr(docker_client, "request", request)
+    results = backup_hooks.run_dumps([database.root])
+    assert {d["name"]: d["ok"] for d in results} == {"wiki_db": False, "second": False, "third": True}
+    assert database.executed == [("third", "/var/lib/mysql")]
