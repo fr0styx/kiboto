@@ -16,10 +16,15 @@ def _safe(check: Callable[[], bool]) -> bool:
         return False
 
 
-def _password_changed() -> bool:
+def _password_changed(username: str) -> bool:
     from backend import config
+    from backend.users_db import get_user_by_username
 
-    return not config.is_using_default_password()
+    user = get_user_by_username(username)
+    if not user or user.get("must_change_password"):
+        return False
+    # Only the built-in owner has the system's first-time password, even if renamed.
+    return user["id"] != "admin-00000000-0000-0000-0000-000000000001" or not config.is_using_default_password()
 
 
 def _host_managed() -> str:
@@ -155,7 +160,7 @@ def checklist(username: str, is_admin: bool = False, scopes: list[str] | None = 
         logger.debug("[GettingStarted] platform unknown", exc_info=True)
         host = ""
     items = [
-        ("password", "system", _safe(_password_changed), True),
+        ("password", "system", _safe(lambda: _password_changed(username)), True),
         ("two_factor", "system", _safe(lambda: _two_factor(username)), False),
         ("share_host" if host else "share", "mgmt-pane-storage-shares", _safe(_has_share), True),
         ("invite", "mgmt-pane-users", _safe(_invited_someone), True),

@@ -220,3 +220,19 @@ def test_who_limits_personal_and_inherited_rules_to_the_role(family, monkeypatch
     assert blocked["level"] == blocked["inherited"] == blocked["cap"] == "none"
     assert manager["admin"] and manager["level"] == "write"
     assert share_access.load_config()["shares"]["media"]["users"]["gr_anna"] == "write"
+
+
+def test_stale_folder_dialog_cannot_restore_revoked_access(family, client, auth_headers, monkeypatch):
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: None)
+    share_access.save_config({"shares": {"media": {"users": {"gr_ben": "write"}}, "work": {"default": "read"}}})
+    url = "/api/storage/share-access"
+    revision = client.get(url, headers=auth_headers).json()["revision"]
+    assert client.get(url + "/who", headers=auth_headers).json()["revision"] == revision
+    headers = {**auth_headers, "If-Match": revision}
+    revoked = {"shares": {"media": {"users": {"gr_ben": "none"}}}}
+    assert client.put(url, headers=headers, json=revoked).status_code == 200
+    stale = {"shares": {"media": {"users": {"gr_ben": "write", "gr_anna": "read"}}}}
+    assert client.put(url, headers=headers, json=stale).status_code == 412
+    current = share_access.load_config()["shares"]
+    assert current["media"]["users"] == {"gr_ben": "none"}
+    assert current["work"]["default"] == "read"
