@@ -728,11 +728,11 @@ def test_app_job_keeps_its_recovery_and_releases_it_on_launch_failure(box, monke
 
 
 def test_individual_app_swap_cannot_mark_an_unrelated_whole_restore_complete(box, monkeypatch):
-    from backend.services import box_restore_swap
+    from backend.services import box_restore_guard, box_restore_swap
 
     box_restore_apps.begin("/l", "first")
     monkeypatch.setattr(box_restore_swap, "stop_apps_above", lambda path: [])
-    with box_restore_flag.recovery_step(), pytest.raises(ob.BusyError):
+    with box_restore_guard.recovery_step(), pytest.raises(ob.BusyError):
         box_restore_swap.replace_folder(str(box.root), lambda stage: pytest.fail("overlap"), origin="app_restore")
     box_restore_swap.replace_folder(str(box.root), lambda stage: None, origin="app_restore")
     assert not box_restore_swap.replaced()
