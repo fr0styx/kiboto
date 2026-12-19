@@ -9608,6 +9608,8 @@ export default {
   "install.pulled": "{image} est téléchargée et vérifiée.",
   "install.pull_error": "Erreur de téléchargement : {error}",
   "install.creating": "Création de « {name} » avec ses ports…",
+  "install.reverted": "Kiboto n’a pas pu confirmer le démarrage de {name}. L’application précédente a été rétablie.",
+  "install.check_previous": "Kiboto n’a pas pu confirmer le démarrage de {name} ni rétablir l’application précédente. Vérifiez les deux conteneurs.",
   "install.unverified": "{app} est installée. Kiboto n’a pas pu confirmer son démarrage. Vérifiez l’état de l’application.",
   "install.done": "✓ {app} est installée et fonctionne.",
   "bundles.heading": "Packs de démarrage pour la maison",

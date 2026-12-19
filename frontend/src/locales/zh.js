@@ -9608,6 +9608,8 @@ export default {
   "install.pulled": "{image} 已下载并校验。",
   "install.pull_error": "下载错误：{error}",
   "install.creating": "正在创建“{name}”及其端口…",
+  "install.reverted": "Kiboto 无法确认 {name} 是否已启动。已恢复原来的应用。",
+  "install.check_previous": "Kiboto 无法确认 {name} 是否已启动，也未能恢复原来的应用。请检查两个容器。",
   "install.unverified": "{app} 已安装。Kiboto 无法确认它是否已启动。请检查应用健康状况。",
   "install.done": "✓ {app} 已安装并在运行。",
   "bundles.heading": "家庭场景快速套装",

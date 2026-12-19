@@ -9608,6 +9608,8 @@ export default {
   "install.pulled": "{image} is downloaded and checked.",
   "install.pull_error": "Download error: {error}",
   "install.creating": "Creating “{name}” with its ports…",
+  "install.reverted": "Kiboto could not confirm that {name} started. The previous app is back.",
+  "install.check_previous": "Kiboto could not confirm that {name} started or restore the previous app. Check both containers.",
   "install.unverified": "{app} is installed. Kiboto could not confirm that it started. Check app health.",
   "install.done": "✓ {app} is installed and running.",
   "bundles.heading": "Starter packs for your home",
