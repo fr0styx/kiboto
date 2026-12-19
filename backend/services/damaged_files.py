@@ -18,7 +18,7 @@ ZFS itself lists as damaged is never tried. The copy lands beside the file as "<
 
 from __future__ import annotations
 
-import calendar
+import datetime
 import errno
 import hashlib
 import os
@@ -104,15 +104,19 @@ def parse_btrfs_kernel(lines: list[str]) -> list[dict[str, Any]]:
     """The files a btrfs scrub wrote to the kernel's log as damaged and did not repair: device,
     root (subvolume id), inode, path within that subvolume, when. A block it fixed from the other
     copy ("fixed up error at logical …") is not damage that stays."""
-    fixed, unfixed = set(), set()
+    # Logical addresses are local to a filesystem. A repair on a second pool
+    # at the same offset must never conceal the first pool's damaged file.
+    fixed: set[tuple[str, str]] = set()
     found: dict[tuple[str, str, str], dict[str, Any]] = {}
     for line in lines or []:
+        dev = _DEVICE.search(line) or re.search(r" on dev (\S+?)(?:,|\s|$)", line)
+        device = dev.group(1) if dev else ""
         if m := _FIXED.search(line):
-            fixed.add(m.group(1))
+            if device:  # an unidentified repair cannot clear any pool's damage
+                fixed.add((device, m.group(1)))
         elif m := _UNFIXED.search(line):
-            unfixed.add(m.group(1))
+            fixed.discard((device, m.group(1)))
         elif m := _SCRUB_PATH.search(line):
-            dev = _DEVICE.search(line)
             logical, on_dev, root, inode, path = m.groups()
             key = (dev.group(1) if dev else os.path.basename(on_dev), root, path)
             seen = found.setdefault(
@@ -127,11 +131,13 @@ def parse_btrfs_kernel(lines: list[str]) -> list[dict[str, Any]]:
                     "logical": set(),
                 },
             )
-            seen["logical"].add(logical)
+            block = (device, logical)
+            fixed.discard(block)  # a later scrub reported this block again
+            seen["logical"].add(block)
     out = []
     for e in found.values():
         logical = e.pop("logical")
-        if logical & unfixed or not logical <= fixed:
+        if not logical <= fixed:
             out.append(e)
     return out
 
@@ -450,11 +456,13 @@ def _snapshot_sources(path: str, bad: set[tuple[str, str]]) -> list[dict[str, An
 
 
 def _iso_time(text: Any) -> float:
-    """A backup version's time as restic gives it ("2026-12-10T02:00:00.123+01:00"), to the second
-    and taken as UTC: the order of the copies is what it decides."""
+    """Compare Restic versions with local snapshots by instant, including UTC offsets."""
     try:
-        return float(calendar.timegm(time.strptime(str(text or "")[:19], "%Y-%m-%dT%H:%M:%S")))
-    except ValueError:
+        at = datetime.datetime.fromisoformat(str(text or ""))
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=datetime.UTC)
+        return at.timestamp()
+    except (ValueError, OverflowError, OSError):
         return 0.0
 
 
@@ -479,7 +487,11 @@ def _backup_sources(path: str) -> list[dict[str, Any]]:
         except (OSError, RuntimeError, ValueError, LookupError):
             logger.info("[Damaged] the versions of backup %s could not be read", repo.get("id"), exc_info=True)
             continue
-        for v in [v for v in versions if _covers(v.get("paths") or [], path)][:BACKUP_VERSIONS]:
+        # Restic may have recorded snapshots in different time zones. Sort
+        # before limiting the attempts so the newest usable copy isn't omitted.
+        covered = [v for v in versions if _covers(v.get("paths") or [], path)]
+        covered.sort(key=lambda v: _iso_time(v.get("time")), reverse=True)
+        for v in covered[:BACKUP_VERSIONS]:
             out.append(
                 {
                     "kind": "backup",

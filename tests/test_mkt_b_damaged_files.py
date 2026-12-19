@@ -570,3 +570,51 @@ def test_a_put_back_that_breaks_still_ends(place, monkeypatch):
     job_id = damaged_files.start_put_back(entry, False, "sam")
     assert jobs.job_manager.finished(job_id)["error_id"] == "dmf.e_broken"
     assert damaged_files._state()["put_back"]["x1"]["state"] == "failed"
+
+
+def test_a_scrub_repair_only_clears_the_reported_pool_and_block():
+    problem, repair = KERNEL[2:4]
+    other = problem.replace("sdb1", "sdz1").replace("sdc1", "sdy1").replace("fixed.jpg", "other.jpg")
+    rows = damaged_files.parse_btrfs_kernel([problem, other, repair])
+    assert [(row["device"], row["path"]) for row in rows] == [("sdz1", "Photos/other.jpg")]
+    assert damaged_files.parse_btrfs_kernel([problem, repair]) == []
+    bare = problem.split(": checksum ", 1)[1]
+    assert damaged_files.parse_btrfs_kernel([bare, "fixed up error at logical 40960"])
+    assert not damaged_files.parse_btrfs_kernel([bare, "fixed up error at logical 40960 on dev /dev/sdc1"])
+    assert damaged_files.parse_btrfs_kernel([problem, repair, problem])[0]["device"] == "sdb1"
+
+
+def test_backup_recovery_uses_actual_time_before_limiting_attempts(place, monkeypatch):
+    from backend.services import offsite_backup
+
+    path = os.path.join(place["share"], "2024", "Café day.jpg")
+    monkeypatch.setattr(damaged_files, "_backup_sources", REAL_BACKUP_SOURCES)
+    monkeypatch.setattr(file_versions, "copies", lambda path: [])
+    monkeypatch.setattr(
+        offsite_backup,
+        "list_repos",
+        lambda: [{"id": "weekly", "location": "rclone:test:", "initialized": True, "paths": [place["top"]]}],
+    )
+    # The five later wall-clock readings are actually older than the last two.
+    times = ["2026-12-10T10:00:00+08:00"] * 5 + ["2026-12-10T08:00:00Z", "2026-12-10T07:00:00-02:00"]
+    monkeypatch.setattr(
+        offsite_backup,
+        "snapshots",
+        lambda rid: [{"id": str(i), "time": stamp, "paths": [place["top"]]} for i, stamp in enumerate(times)],
+    )
+    monkeypatch.setattr(offsite_backup, "browse", lambda *_: [{"name": os.path.basename(path), "is_dir": False}])
+    attempts = []
+
+    def restore(repo, snapshot, source, target):
+        attempts.append(snapshot)
+        _write(os.path.join(target, source.lstrip("/")), "from " + snapshot, 1000)
+        if snapshot == "6":
+            raise OSError(errno.EIO, "unreadable")
+
+    monkeypatch.setattr(offsite_backup, "restore", restore)
+    result = damaged_files.put_back(path, False)
+    assert attempts == ["6", "5"] and _read(result["to"]) == "from 5"
+    assert _read(path) == "today, damaged"
+    assert not any(name.startswith(".kiboto-restore-") for name in os.listdir(os.path.dirname(path)))
+    assert damaged_files._iso_time("invalid") == 0
+    assert damaged_files._iso_time("2026-12-10T08:00:00") == damaged_files._iso_time(times[5])

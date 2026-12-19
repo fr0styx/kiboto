@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from unittest.mock import MagicMock, patch
 
 from backend.hardware.pal.base import PlatformType
@@ -136,3 +137,17 @@ def test_elsewhere_the_pools_checks_show_or_one_line_when_busy_without_one(monke
         patch.object(jobs_more, "_pool_checks", return_value=["one"]),
     ):
         assert jobs_more._storage_checks() == ["one"]
+
+
+def test_btrfs_only_finished_checks_get_a_completion_time():
+    start = "Sun Oct 12 00:00:01 2025"
+    report = f"Scrub started: {start}\nDuration: 25:01:02\nStatus: "
+    epoch = time.mktime(time.strptime(start, "%a %b %d %H:%M:%S %Y"))
+    assert parse_btrfs_scrub(report + "finished")["finished_at"] == epoch + 25 * 3600 + 62
+    for state in ("running", "canceled", "interrupted"):
+        assert parse_btrfs_scrub(report + state)["finished_at"] is None
+
+
+def test_zfs_padded_blank_line_ends_progress_block():
+    result = parse_zpool_scan("scan: scrub in progress\n  25% done\n   \n  03:00:00 to go")
+    assert result["percent"] == 25 and result["seconds_left"] is None
