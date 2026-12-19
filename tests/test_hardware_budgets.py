@@ -42,6 +42,7 @@ def test_measures_and_judges(tmp_path, monkeypatch, capsys):
         "restarted": False,
         "viewers": 0,
         "processes": 1,
+        "backend_sampled": True,
         "idle-cpu": 1.0,
         "wakeups": 600,
         "spawns": 0.0,

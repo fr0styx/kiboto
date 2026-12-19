@@ -45,3 +45,27 @@ def test_complete_samples_save_results(tmp_path, monkeypatch):
     monkeypatch.setattr(spin, "measure", lambda *args: (["d"], "5", sample))
     assert spin.main(["--require-sample", "--results", str(tmp_path)]) == 0
     assert list((tmp_path / "spindown").glob("*.json"))
+
+
+@pytest.mark.parametrize("missing", ["stat", "task/1/status", "interrupted"])
+def test_no_pass_without_continuous_backend_samples(tmp_path, monkeypatch, missing):
+    from tests.test_hardware_budgets import _proc
+
+    _proc(tmp_path, 1, "python3 -m backend.main", 0, 0, 1024)
+    stat = tmp_path / "1/stat"
+    contents = stat.read_text()
+    if missing != "interrupted":
+        (tmp_path / "1" / missing).unlink()
+    elapsed = 0
+
+    def tick(s):
+        nonlocal elapsed
+        elapsed += s
+        if missing == "interrupted":
+            stat.write_text("" if elapsed == 1 else contents)
+
+    values = budgets.measure(2, str(tmp_path), tick, lambda: elapsed, interval=1, spawn_count=lambda: 0)
+    assert not values["backend_sampled"]
+    assert all(budgets.verdicts(values)[name] is None for name in budgets.BACKEND_BUDGETS)
+    monkeypatch.setattr(budgets, "measure", lambda *a, **kw: values)
+    assert budgets.main(["--strict", "idle-cpu", "--require-sample", "--results", str(tmp_path)]) == 2
