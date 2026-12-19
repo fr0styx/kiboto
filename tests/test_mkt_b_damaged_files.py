@@ -618,3 +618,35 @@ def test_backup_recovery_uses_actual_time_before_limiting_attempts(place, monkey
     assert not any(name.startswith(".kiboto-restore-") for name in os.listdir(os.path.dirname(path)))
     assert damaged_files._iso_time("invalid") == 0
     assert damaged_files._iso_time("2026-12-10T08:00:00") == damaged_files._iso_time(times[5])
+
+
+def test_a_handled_file_reappears_if_a_new_scrub_finds_damage_after_repair(monkeypatch, tmp_path):
+    monkeypatch.setattr(damaged_files, "_state_file", lambda: str(tmp_path / "marks.json"))
+    check = {"name": "photos", "devices": ["sdb1", "sdc1"], "mountpoint": "/photos"}
+    problem, repair = KERNEL[2:4]
+    (first,) = damaged_files.btrfs_entries(check, damaged_files.parse_btrfs_kernel([problem]), only=True)
+    damaged_files.mark_handled(first, "sam", False)
+    marks = damaged_files._state()["handled"]
+    assert damaged_files._hidden_for(first, marks, "sam")
+    assert not damaged_files.parse_btrfs_kernel([problem, repair])
+    again = problem.replace("03:11:00", "04:13:00").replace("/dev/sdc1", "/dev/sdb1")
+    found = damaged_files.parse_btrfs_kernel([problem, repair, again])
+    assert found[0]["member"] == "sdb1"
+    (current,) = damaged_files.btrfs_entries(check, found, only=True)
+    assert current["id"] == first["id"] and current["found_at"] > first["found_at"]
+    assert not damaged_files._hidden_for(current, marks, "sam")
+
+
+def test_a_partition_error_is_never_attributed_to_its_sibling(monkeypatch):
+    pools = [
+        {"name": dev, "devices": [dev], "errors": 1, "mountpoint": f"/mnt/{dev}", "fs_type": "btrfs"}
+        for dev in ("sdb1", "sdb2")
+    ]
+    monkeypatch.setattr(pool_alerts, "checks", lambda: pools)
+    logs = [KERNEL[0]]
+    monkeypatch.setattr(damaged_files, "_kernel_lines", lambda: logs)
+    assert [e["pool"] for e in damaged_files.entries()[0]] == ["sdb1"]
+    logs[0] = KERNEL[0].replace("sdb1", "sdb")
+    assert not damaged_files.entries()[0]  # a whole-drive report is ambiguous here
+    pools.pop()
+    assert [e["pool"] for e in damaged_files.entries()[0]] == ["sdb1"]
