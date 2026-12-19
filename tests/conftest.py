@@ -726,8 +726,26 @@ def _a_syslog_place_of_its_own(monkeypatch, tmp_path):
     test's writes at a fake time of 1000 then looked too soon (random-order nightly)."""
     from backend.services import activity_watch
 
+    monkeypatch.setattr(activity_watch, "STATE_FILE", str(tmp_path / "activity.json"))
     monkeypatch.setattr(activity_watch, "MARKS_FILE", str(tmp_path / "activity_marks.json"))
     monkeypatch.setattr(activity_watch, "_state", activity_watch._initial_state())
+
+
+@pytest.fixture(autouse=True)
+def _samba_retry_state(monkeypatch, tmp_path):
+    """A failed handoff can otherwise trigger a background retry on another test's sign-in,
+    even in test mode. Keep both the waiting file and the in-memory success set local."""
+    from backend.services import samba_engine
+
+    monkeypatch.setattr(samba_engine, "SMB_WAITING_FILE", str(tmp_path / "smb_waiting.json"))
+    monkeypatch.setattr(samba_engine, "_HANDED_THIS_RUN", set())
+    yield
+    # The sign-in request returns before its retry. Finish it while this test's storage
+    # adapter and ZFS cache are still in place, and surface any failure in this test.
+    for worker in threading.enumerate():
+        if worker.name == "SambaAgain":
+            worker.join(timeout=10)
+            assert not worker.is_alive(), "Samba retry outlived the sign-in test"
 
 
 @pytest.fixture(autouse=True)
