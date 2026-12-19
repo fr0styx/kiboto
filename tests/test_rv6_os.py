@@ -745,3 +745,28 @@ def test_a_locked_encrypted_pool_at_boot_is_no_error_and_is_said_after_the_unloc
     out = capsys.readouterr().out
     assert "vault: there (opened with its key)" in out and "safe: locked (encrypted): waits for its key" in out
     assert "NOT there" not in out
+
+
+def test_stop_failure_preserves_recovery_and_blocks_another_switch(box):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"restore": "/snap/s", "undoing": True})
+    assert nu.finish(box.prefix, lambda cmd, **k: (1, "timeout")) == "recovery_pending"
+    assert not box.steps and not box.results and nu._marked(box.prefix)["undoing"]
+    with pytest.raises(nu.UpdateBusy):
+        nu.apply(box.a, box.data, 8082, "next", box.prefix, box.run)
+    assert nu.finish(box.prefix, box.run) == "rolled_back"
+    assert box.steps.count("restore s") == 1 and nu._marked(box.prefix) is None
+
+
+def test_no_snapshot_if_initial_stop_failed(box):
+    assert nu.apply(box.b, box.data, 8082, "img", box.prefix, lambda cmd, **kw: (1, "timeout")) == "recovery_pending"
+    assert not box.steps and not box.results and nu._marked(box.prefix)
+    assert nu.finish(box.prefix, box.run) == "not_applied"
+
+
+def test_interrupted_return_to_older_build_uses_original_helper(box):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"kind": "back", "restore": "/snap/s", "undoing": True, "data_changed": True})
+    ran = []
+    assert nu.after_cut_off(box.prefix, lambda cmd, **kw: ran.append(cmd) or (0, ""))
+    assert f"--working-directory={box.a}" in ran[0]

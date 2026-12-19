@@ -122,7 +122,7 @@ def _update_lock(prefix: str) -> Any:
     """Held while a version is made ready and handed over; UpdateBusy when another one runs."""
     fd = _open_lock(prefix)
     try:
-        if not _try_lock(fd) or _handed(_note(fd), time.time()):
+        if not _try_lock(fd) or _handed(_note(fd), time.time()) or os.path.exists(os.path.join(prefix, SWITCHING)):
             raise UpdateBusy(BUSY)
         yield fd
     finally:
@@ -1035,13 +1035,17 @@ def apply(rel: str, data_dir: str, port: int, image: str = "", prefix: str = PRE
 
 
 def _stopped_for(m: dict[str, Any], prefix: str, run: Any, work: Any) -> str:
-    """Kiboto stopped for `work`, and never left stopped: whatever ends `work` early, the version
-    before is put back and started, and the result is recorded. The record of where the switch
-    is (SWITCHING) lets the door do the same at its next start after a power cut."""
+    """Do not start a second switch or touch data while the previous recovery is pending."""
+    if os.path.exists(os.path.join(prefix, SWITCHING)):
+        raise UpdateBusy(BUSY)
     _mark(prefix, m)
     finished = False
     try:
-        run(["systemctl", "stop", SERVICE], timeout=180)
+        code, said = run(["systemctl", "stop", SERVICE], timeout=180)
+        if code:
+            logger.error("[Update] Cannot confirm service stop: %s", said)
+            finished = True
+            return "recovery_pending"
         result = work(m, prefix, run)
         finished = True
         return result
@@ -1058,13 +1062,9 @@ def _never_left_stopped(m: dict[str, Any], prefix: str, run: Any) -> None:
         run(["systemctl", "start", SERVICE], timeout=120)
         return
     logger.error("[Update] %s: putting the version before back", why)
-    try:
-        _undo(m, why, prefix, run)
-    finally:
-        if _marked(prefix) is not None:  # the way back stopped too: Kiboto runs, and it is said
-            run(["systemctl", "start", SERVICE], timeout=120)
-            _record(m["data_dir"], "not_applied" if m["kind"] == "update" else "not_reverted", why)
-            _unmark(prefix)
+    # Never start against partially restored data. If recovery itself fails, the
+    # durable switch record is the only safe route back on the next attempt.
+    _undo(m, why, prefix, run)
 
 
 def _switch(m: dict[str, Any], prefix: str, run: Any) -> str:
@@ -1121,19 +1121,23 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
         try:
             _mark(prefix, {**m, "undoing": True})
         except OSError as e:
-            logger.error("[Update] Could not record the way back, continuing recovery: %s", e)
+            logger.error("[Update] Cannot record rollback. No data was restored: %s", e)
+            return "recovery_pending"
     # The link changes only after the restore. Finish the service files and previous
     # pointer without replaying the snapshot over any writes since that restart.
     returned = undoing and not switched and bool(m["from"]) and current == os.path.realpath(m["from"])
     restore = m["restore"] if switched or (m.get("data_changed") and not returned) else ""
     if switched or restore:
-        run(["systemctl", "stop", SERVICE], timeout=180)
+        code, said = run(["systemctl", "stop", SERVICE], timeout=180)
+        if code:
+            logger.error("[Update] Cannot confirm service stop before recovery: %s", said)
+            return "recovery_pending"
     if restore:
         try:
             _in_the_owners_name(data_dir, ["restore", restore, data_dir])
         except (OSError, ValueError) as e:
-            what = "the earlier data" if update else "the data of before"
-            why = f"{why}; {what} could not be put back: {e}"
+            logger.error("[Update] %s. Restore failed, leaving recovery pending: %s", why, e)
+            return "recovery_pending"
     if switched:
         point_at(m["from"], prefix)
     if switched or returned:
@@ -1142,7 +1146,10 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
             _set_previous(prefix, m.get("earlier") or "")  # the version that failed is nobody's "previous"
     run(["systemctl", "reset-failed", SERVICE], timeout=30)  # a crash loop may have used up its starts
     _hand_back(data_dir)
-    run(["systemctl", "start", SERVICE], timeout=120)
+    code, said = run(["systemctl", "start", SERVICE], timeout=120)
+    if code:
+        logger.error("[Update] Could not restart after recovery: %s", said)
+        return "recovery_pending"
     if update:
         result = "rolled_back" if switched or returned else "not_applied"
         _record(data_dir, result, why, to_image=m["image"])
@@ -1182,6 +1189,12 @@ def after_cut_off(prefix: str = PREFIX, run: Any = None) -> bool:
         if not _try_lock(fd) or _handed(_note(fd), time.time()):
             return False
         current = os.path.realpath(os.path.join(prefix, "current"))
+        if m["kind"] == "back" and m.get("undoing") and m["from"]:
+            # The failed older release may predate durable rollback. Only a kept
+            # release inside the installation can supply a recovery helper.
+            source = _release_named(os.path.basename(m["from"]), prefix)
+            if source and os.path.realpath(source) == os.path.realpath(m["from"]):
+                current = source
         code, said = run(
             [
                 "systemd-run",
@@ -1469,7 +1482,12 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
         return current
     # its before-revert snapshot must keep the snapshot it puts back (protect): an older release's
     # pruning deletes it, and the revert then fails after the page was told it had begun
-    able = "def _root_for_older" in code and '"back-latest"' in code and "protect=protect" in snap_code
+    able = (
+        "def _root_for_older" in code
+        and '"back-latest"' in code
+        and "protect=protect" in snap_code
+        and '"recovery_pending"' in code
+    )
     return os.path.realpath(rel) if able else current
 
 
