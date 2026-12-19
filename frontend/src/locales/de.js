@@ -4735,6 +4735,8 @@ export default {
   "overview.default_password": "Das Erstpasswort wird noch verwendet.",
   "overview.security_look": "Die Sicherheitsprüfung hat Punkte, die Sie ansehen sollten ({subject}).",
   "overview.all_good": "Alles in Ordnung",
+  "overview.no_confirmed_copy": "Noch keine bestätigte Kopie außerhalb dieses NAS",
+  "overview.check_first_copy": "Prüfen Sie den Sicherungszeitplan und den letzten Lauf.",
   "overview.old_copy": "Diese Kopie ist veraltet. Prüfen Sie den Sicherungszeitplan und den letzten Durchlauf.",
   "overview.no_drives": "Der Zustand der Laufwerke ist unbekannt.",
   "overview.no_offsite": "Kiboto konnte nicht prüfen, ob Kopien außerhalb dieses NAS vorhanden sind.",

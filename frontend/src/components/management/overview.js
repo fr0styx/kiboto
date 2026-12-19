@@ -8,8 +8,8 @@ import { formatBytes } from '../../format.js';
 import { t } from '../../i18n.js';
 import { ROUTES } from '../../router.js';
 import { announceChange } from '../../a11y.js';
-import { currentUser } from '../../route-access.js';
-import { markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
+import { canOpen, currentUser } from '../../route-access.js';
+import { driveCounts, markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
 
 const MESSAGES = {
   drive_failing: () =>
@@ -252,12 +252,14 @@ export async function renderStatusSummary(root = document) {
   const protection = protectionRes.status === 'fulfilled' && protectionRes.value?.level ? protectionRes.value : null;
   const unchecked = [...(summary.unchecked || [])];
   if (!protection) unchecked.push('offsite');
-  // Drives and offsite copies have dedicated tiles. The remaining findings used to be hidden,
-  // even when a missing pool or a power failure required immediate action.
-  const other = { unchecked, items: summary.items.filter((i) => !String(i.kind).startsWith('drive_')) };
+  // Only suppress warnings that this account can see in a dedicated tile.
+  const user = currentUser();
+  const drivesShown = canOpen('storage', user) && driveCounts(summary) !== null;
+  const other = { unchecked, items: summary.items.filter((i) => !drivesShown || !String(i.kind).startsWith('drive_')) };
+  const copyWarning = !canOpen('backup', user) && protection?.level !== 'good' ? protection : null;
   box.dataset.read = '1';
-  box.innerHTML = statusHtml(other);
-  box.hidden = !other.items.length && !unchecked.length;
+  box.innerHTML = statusHtml(other, copyWarning, user);
+  box.hidden = !other.items.length && !unchecked.length && !copyWarning;
   markStorage(summary, root);
   hubTiles()
     .then((m) => current() && m.renderHubExtras(root, protection, summary, watching, current))

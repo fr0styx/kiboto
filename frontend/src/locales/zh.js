@@ -4735,6 +4735,8 @@ export default {
   "overview.default_password": "仍在使用初始密码。",
   "overview.security_look": "安全检查有需要查看的事项（{subject} 项）。",
   "overview.all_good": "一切正常",
+  "overview.no_confirmed_copy": "尚未确认此 NAS 之外有副本",
+  "overview.check_first_copy": "请检查备份计划和上次运行结果。",
   "overview.old_copy": "此副本已过期。请检查备份计划和上次运行情况。",
   "overview.no_drives": "硬盘健康状况未知。",
   "overview.no_offsite": "Kiboto 无法检查此 NAS 之外是否有副本。",

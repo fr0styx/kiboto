@@ -66,6 +66,10 @@ export function canProtect(user) {
   return ['backup:manage', 'system:config'].some((s) => hasScope(user.scopes, s));
 }
 
+/** A configured job can be stale before its first successful run. */
+export const awaitingFirstCopy = (p) => p?.level === 'stale' && !p.last_good;
+export const noConfirmedCopy = () => t('overview.no_confirmed_copy', 'No confirmed copy outside this NAS yet');
+
 /** The copy outside the NAS as a row of the same list, when there is none or it is old. */
 export function protectionRow(p, user) {
   if (!p || !p.level || p.level === 'good') return null;
@@ -73,7 +77,9 @@ export function protectionRow(p, user) {
   const text =
     p.level === 'none'
       ? t('protect.none', 'No copy of your files outside this NAS yet.')
-      : t('protect.stale', 'Your newest copy outside this NAS is from {when}.', { when: when || '?' });
+      : awaitingFirstCopy(p)
+        ? noConfirmedCopy()
+        : t('protect.stale', 'Your newest copy outside this NAS is from {when}.', { when: when || '?' });
   return { level: 'warning', text, protect: canProtect(user), tellAdmin: !canProtect(user) };
 }
 

@@ -11,7 +11,7 @@ import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { coolingLine } from '../hw-status.js';
 import { drawRows, networkLine, renderHome } from './settings-home.js';
-import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
+import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 
 const HEALTHY = new Set(['', 'ok', 'passed', 'healthy', 'good', 'standby']);
 const STOPPED = new Set(['exited', 'dead']);
@@ -63,6 +63,7 @@ export function appsLine(stats) {
 export function backupLine(p) {
   if (!p || !p.level) return '';
   if (p.level === 'none') return t('ov.tile_backup_none', 'No copy outside this NAS yet');
+  if (awaitingFirstCopy(p)) return noConfirmedCopy();
   if (!p.last_good) return t('ov.tile_backup_some', 'Copies outside this NAS');
   return t('ov.tile_backup_when', 'Newest copy outside: {when}', { when: formatDateTime(p.last_good * 1000) });
 }

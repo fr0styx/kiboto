@@ -14,7 +14,7 @@ import { getLanguage, SUPPORTED_LANGUAGES, t } from '../../i18n.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { formatRole, paintAvatar } from '../session.js';
-import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
+import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 import { addLateIcons } from '../../icons/late-icons.js';
 
 addLateIcons(); // the Updates tile's icon is not in the first load (budgetmv)
@@ -229,6 +229,14 @@ export function drivesTile(summary, stats = state.latestStats, user = currentUse
 export function backupTile(p) {
   if (!p || !p.level) return { shown: false };
   const act = () => openPage('backup');
+  if (awaitingFirstCopy(p))
+    return {
+      shown: true,
+      warn: true,
+      big: noConfirmedCopy(),
+      note: t('overview.check_first_copy', 'Check the backup schedule and the last run.'),
+      act,
+    };
   if (p.level === 'none')
     return {
       shown: true,

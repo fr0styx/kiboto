@@ -260,6 +260,46 @@ describe('the Overview as the board draws it', () => {
     expect(box.querySelector('[data-ov-retry]')).toBeNull();
   });
 
+  it('distinguishes a job with no successful run from an existing older copy', async () => {
+    const { backupLine } = await import('../components/management/overview-tiles.js');
+    const { protectionRow } = await import('../components/management/status-box.js');
+    const pending = { level: 'stale', last_good: null };
+    const message = 'No confirmed copy outside this NAS yet';
+    expect(sh.backupTile(pending)).toMatchObject({
+      warn: true,
+      big: message,
+      note: 'Check the backup schedule and the last run.',
+    });
+    expect(backupLine(pending)).toBe(message);
+    expect(protectionRow(pending, FAMILY).text).toBe(message);
+    expect(sh.backupTile({ ...pending, last_good: 1 }).note).toContain('out of date');
+  });
+
+  it.each(['drive', 'backup'])('keeps a %s warning visible for a viewer without its tile', async (kind) => {
+    signIn(FAMILY);
+    document.body.innerHTML = '<div id="management-hub-view"><span id="mgmt-home-look-count"></span></div>';
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/system/status-summary')
+        return {
+          items:
+            kind === 'drive' ? [{ kind: 'drive_failing', level: 'critical', subject: 'Disk 1', tell_admin: true }] : [],
+        };
+      if (url === '/api/system/protection')
+        return kind === 'backup' ? { level: 'stale', last_good: null } : { level: 'good' };
+      return {};
+    });
+    await renderStatusSummary(document);
+    const box = byId('mgmt-status-summary');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain(
+      kind === 'drive' ? 'Drive Disk 1 is failing' : 'No confirmed copy outside this NAS yet'
+    );
+    expect(box.textContent).toContain('Tell the person who manages Kiboto.');
+    expect(box.querySelector('[data-ov-open],[data-ov-protect]')).toBeNull();
+    sh.countLine(document);
+    expect(byId('mgmt-home-look-count').textContent).not.toContain('all fine');
+  });
+
   it('flags an old copy and never lets an earlier healthy response hide a new problem', async () => {
     expect(sh.backupTile({ level: 'stale', last_good: 1 }).warn).toBe(true);
     document.body.innerHTML = '<div id="management-hub-view"></div>';

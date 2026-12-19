@@ -4735,6 +4735,8 @@ export default {
   "overview.default_password": "The first-time password is still in use.",
   "overview.security_look": "The security check has findings to look at ({subject}).",
   "overview.all_good": "Everything is fine",
+  "overview.no_confirmed_copy": "No confirmed copy outside this NAS yet",
+  "overview.check_first_copy": "Check the backup schedule and the last run.",
   "overview.old_copy": "This copy is out of date. Check the backup schedule and the last run.",
   "overview.no_drives": "Drive health is unknown.",
   "overview.no_offsite": "Kiboto could not check for copies outside this NAS.",
