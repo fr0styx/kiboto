@@ -1,6 +1,7 @@
 /**
  * Offsite backup with restic: versioned, deduplicated, encrypted (Batch 6).
  */
+import { applyNeeds } from './backup-needs.js';
 import { api } from '../api.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
 import { t } from '../i18n.js';
@@ -12,15 +13,29 @@ import { appsEntryHtml, appsLine, appsStopHtml, databaseMessages } from './apps-
 
 const when = (ts) => (ts ? formatDateTime(ts * 1000) : t('offsite.never', 'never'));
 
-function coverageLine(r) {
+export function coverageMessages(r, { compact = false } = {}) {
   const reasons = new Set(r.backup_gaps || []);
   if (r.check_failed) reasons.add('check_failed');
+  if (r.apps_outside?.length) reasons.add('excluded');
+  if (compact && r.database_exports?.some((d) => d.ok === false)) reasons.delete('database');
   const messages = Array.from(reasons, (kind) => issueText({ kind, name: r.name }));
   messages.push(...databaseMessages(r.database_exports));
-  if ((reasons.size || r.last_unreadable || r.last_result?.startsWith('failed')) && r.last_complete_backup)
+  if (
+    (r.backup_gaps?.length ||
+      r.apps_outside?.length ||
+      r.check_failed ||
+      r.last_unreadable ||
+      r.last_result?.startsWith('failed')) &&
+    r.last_complete_backup
+  )
     messages.push(
       t('offsite.last_complete', 'Last backup without warnings on {when}', { when: when(r.last_complete_backup) })
     );
+  return messages;
+}
+
+function coverageLine(r) {
+  const messages = coverageMessages(r);
   return messages.length ? `<span class="offsite-meta">${escapeHtml(messages.join(' '))}</span>` : '';
 }
 
@@ -310,7 +325,7 @@ export async function renderOffsite(mount, where = null) {
     .forEach((btn) =>
       btn.addEventListener('click', () => usbDiskAction(/** @type {HTMLElement} */ (btn), () => renderOffsite(mount)))
     );
-  import('./backup-needs.js').then((m) => m.applyNeeds(mount)).catch(() => {}); // rights (SET-21, B9)
+  applyNeeds(mount);
   mount.querySelector('[data-off-stop]')?.addEventListener('change', async (e) => {
     const box = /** @type {HTMLInputElement} */ (e.target);
     const name = box.getAttribute('data-app-stop');
@@ -456,12 +471,14 @@ export function versionsHtml(versions) {
 
 /** The apps a version holds, each restorable on its own (mkt-a). */
 export function versionAppsHtml(found) {
+  if (found?.found === false)
+    return `<p class="snap-help">${escapeHtml(t('restorebox.apps_unlisted', 'No matching app list was found for these files. Start the apps from their folders under Apps.'))}</p>`;
   const apps = (found?.apps || []).filter((a) => a.in_version);
   if (!apps.length) return `<p class="snap-help">${escapeHtml(t('aro.no_apps', 'This version holds no apps.'))}</p>`;
   return `<ul class="offsite-list">${apps
     .map(
       (a) => `<li class="offsite-version"><span>${escapeHtml(a.name)}</span>
-        <button type="button" class="btn-pill-toggle is-small" data-aro="${escapeHtml(a.name)}">${escapeHtml(t('aro.restore_app', 'Restore this app…'))}</button></li>`
+        <button type="button" class="btn-pill-toggle is-small" data-offsite-version data-aro="${escapeHtml(a.name)}">${escapeHtml(t('aro.restore_app', 'Restore this app…'))}</button></li>`
     )
     .join('')}</ul>`;
 }
@@ -477,12 +494,12 @@ export function filesHtml(entries, path) {
             ? `<button type="button" class="snap-entry is-dir" data-open="${escapeHtml(e.path)}">${escapeHtml(e.name)}/</button>`
             : `<span class="snap-entry">${escapeHtml(e.name)} <span class="offsite-meta">${escapeHtml(formatBytes(e.size))}</span></span>`
         }
-        <button type="button" class="btn-pill-toggle is-small" data-restore="${escapeHtml(e.path)}">${escapeHtml(t('offsite.restore', 'Restore'))}</button></li>`
+        <button type="button" class="btn-pill-toggle is-small" data-offsite-version data-restore="${escapeHtml(e.path)}">${escapeHtml(t('offsite.restore', 'Restore'))}</button></li>`
       )
       .join('')}</ul>`;
 }
 
-async function openVersions(repoId) {
+export async function openVersions(repoId) {
   let dlg = document.getElementById('offsite-versions');
   if (!dlg) {
     dlg = document.createElement('dialog');
@@ -496,12 +513,13 @@ async function openVersions(repoId) {
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
     <p class="snap-help">${escapeHtml(t('offsite.restore_help', 'Restored files go into a “Restored from backup” folder next to the originals; nothing is overwritten.'))}</p>
     <div class="snap-body">${escapeHtml(t('ui.loading', 'Loading…'))}</div>`;
-  const body = () => dlg.querySelector('.snap-body');
+  const panel = dlg.querySelector('.snap-body');
   const showFiles = async (path) => {
     const { entries } = await api.get(
       `/api/offsite/repos/${id}/snapshots/${encodeURIComponent(version)}/browse?path=${encodeURIComponent(path)}`
     );
-    body().innerHTML = filesHtml(entries, path);
+    panel.innerHTML = filesHtml(entries, path);
+    applyNeeds(panel);
   };
   dlg.onclick = async (e) => {
     try {
@@ -513,14 +531,17 @@ async function openVersions(repoId) {
       const one = /** @type {HTMLElement} */ (e.target).closest('[data-aro]');
       if (apps) {
         version = apps.dataset.apps;
-        body().innerHTML = versionAppsHtml(
+        panel.textContent = t('ui.loading', 'Loading…');
+        panel.innerHTML = versionAppsHtml(
           await api.get(`/api/offsite/repos/${id}/snapshots/${encodeURIComponent(version)}/apps`)
         );
+        applyNeeds(panel);
       } else if (one) {
         const source = `offsite:${repoId}:${version}`;
         import('./app-restore-one.js').then((m) => m.openAppRestoreOne(one.dataset.aro, { source }));
       } else if (ver) {
         version = ver.dataset.ver;
+        panel.textContent = t('ui.loading', 'Loading…');
         await showFiles(ver.dataset.path);
       } else if (open) await showFiles(open.dataset.open);
       else if (rest) {
@@ -537,6 +558,8 @@ async function openVersions(repoId) {
         );
       }
     } catch (err) {
+      if (!panel.firstElementChild)
+        panel.textContent = t('rd.read_error', 'Kiboto couldn’t load this list. Try again or check another backup.');
       showToast(err.message || String(err), 'error');
     }
   };
@@ -544,10 +567,10 @@ async function openVersions(repoId) {
   else dlg.setAttribute('open', '');
   try {
     const { snapshots } = await api.get(`/api/offsite/repos/${id}/snapshots`);
-    body().innerHTML = snapshots.length
+    panel.innerHTML = snapshots.length
       ? versionsHtml(snapshots)
       : escapeHtml(t('offsite.no_versions', 'No versions yet: run a backup first.'));
   } catch (err) {
-    body().textContent = err.message || String(err);
+    panel.textContent = err.message || String(err);
   }
 }

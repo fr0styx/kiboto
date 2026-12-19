@@ -925,6 +925,7 @@
         },
         {
           "name": "Backups and restore",
+          "note": "Backup › Get something back opens the Recovery center. Choose Trash, an earlier folder version, a backup or a whole-system restore. Compare file backup and check dates, warnings and the last single-file restore test before opening a backup version. A test of one file does not verify the apps or databases.",
           "beside": "yes",
           "linux": "yes",
           "os": "yes"

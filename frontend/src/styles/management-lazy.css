@@ -299,6 +299,16 @@
 .bk-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--kb-fs-sm); }
 .bk-issue + .bk-issue { padding-top: 6px; border-top: 1px solid var(--kb-line-7); }
 /* Backup: Get something back (SET-21 stage 2) */
+#backup-restore-mount, .rd-pick:not([hidden]) { display: grid; gap: var(--kb-space-3); min-width: 0; }
+.rd-pick .offsite-list { margin: 0; }
+.rd-pick .offsite-repo { align-items: flex-start; padding: var(--kb-space-3); }
+.rd-pick .offsite-repo-main { min-width: min(240px, 100%); overflow-wrap: anywhere; gap: var(--kb-space-2); }
+.rd-pick > button { justify-self: start; }
+.rd-report { font-size: var(--kb-fs-sm); line-height: 1.45; }
+.rd-drill { border-top: 1px solid var(--kb-line-7); padding-top: var(--kb-space-2); }
+@media (pointer: coarse) {
+  #backup-restore-mount button { min-height: 44px; }
+}
 .rd-bin { margin: 0; font-size: var(--kb-fs-sm); color: var(--muted); }
 .rd-link { background: none; border: 0; padding: 0; font: inherit; color: var(--kb-text-accent); text-decoration: underline; cursor: pointer; }
 .rd-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }

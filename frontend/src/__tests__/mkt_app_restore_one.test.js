@@ -266,6 +266,7 @@ describe('Backup › an off-site version', () => {
       ],
     });
     expect([...document.querySelectorAll('[data-aro]')].map((b) => b.dataset.aro)).toEqual(['kuma']);
+    expect(versionAppsHtml({ found: false, apps: [] })).toContain('No matching app list');
     expect(versionAppsHtml({ apps: [] })).toContain('This version holds no apps.');
     expect(versionsHtml([{ id: 'cafe1234', time: '2026-12-12T03:00:00Z', paths: ['/mnt'] }])).toContain(
       'data-apps="cafe1234"'
