@@ -32,6 +32,9 @@ def gaps(report, candidate):
     hardware = object_or_empty(data.get("hardware"))
     values = object_or_empty(hardware.get("values"))
     verdicts = object_or_empty(hardware.get("pass"))
+    count = values.get("processes")
+    if type(count) is not int or count < 1 or values.get("backend_sampled") is not True:
+        problems.append("backend sample")
     duration = values.get("duration_seconds")
     if not number(duration) or duration < 300:
         problems.append("idle duration")
