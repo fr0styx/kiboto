@@ -46,7 +46,7 @@
           "beside": "host",
           "linux": "check",
           "os": "check",
-          "note": "New pool setup has a guided \"Drives of different sizes\" path: a btrfs pool that keeps two copies of every file (data and metadata RAID1), so any one drive may fail. Before anything is made it says how much space the chosen drives give and how much of the largest drive stays unused until another drive is added (12, 6 and 4 TB give about 10 TB; 2 TB of the 12 TB drive waits). Adding a drive to such a pool says the space it gives after, then spreads the files over the drives in the background, shown in Tasks (it cannot be paused). Expansion waits if the drive list is incomplete or the pool still has both single and mirrored data. Same-size pools are set up as before. Tried in tests."
+          "note": "New pool setup has a guided \"Drives of different sizes\" path: a btrfs pool that keeps two copies of every file (data and metadata RAID1), so any one drive may fail. Before anything is made it says how much space the chosen drives give and how much of the largest drive stays unused until another drive is added (12, 6 and 4 TB give about 10 TB; 2 TB of the 12 TB drive waits). Adding a drive to such a pool says the space it gives after, then spreads the files over the drives in the background, shown in Tasks (it cannot be paused). Expansion waits if the drive list is incomplete or the pool still mixes single and mirrored copies of data, metadata or system blocks. Same-size pools are set up as before. Tried in tests."
         },
         {
           "id": "media_pools",
