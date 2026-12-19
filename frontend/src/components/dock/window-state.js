@@ -185,7 +185,7 @@ export function loadSavedWindowBounds() {
   return jg(st(0), BOUNDS_KEY, {});
 }
 
-export function saveWindowBounds(id, bounds) {
+export function saveWindowBounds(id, bounds, { passive = false } = {}) {
   if (!id || isCompact()) return;
   const cid = canon(id);
   if (!cid) return;
@@ -197,7 +197,8 @@ export function saveWindowBounds(id, bounds) {
     all[cid] = all[pairOf(cid)] = merged;
     if (id !== cid) all[id] = merged;
     js(st(0), BOUNDS_KEY, all);
-    if (isWindowRestorationComplete) _dirty = true;
+    if (passive) flush({ passive: true });
+    else if (isWindowRestorationComplete) _dirty = true;
   } catch (e) {
     console.warn('save bounds', e);
   }
