@@ -166,14 +166,11 @@ def _btrfs_ways(pool: Any, run: Run) -> tuple[list[dict[str, Any]], dict[str, An
         return [], progress, "no_status"
     # The RAID1 estimate pairs bytes on different drives. Never count a duplicate,
     # a partial device list or single-copy groups left by an interrupted conversion.
-    total = re.search(r"Total devices\s+(\d+)", show)
     profiles = set(dr.btrfs_profiles(df))
     if (
-        (total and int(total.group(1)) != len(devices))
-        or len({d["devid"] for d in devices}) != len(devices)
-        or len({d["path"] for d in devices}) != len(devices)
-        or any(d["size_bytes"] <= 0 for d in devices)
+        not dr.complete_btrfs_devices(show, devices)
         or len(profiles) != 1
+        or any(len(set(dr.btrfs_profiles(df, kind))) > 1 for kind in ("Metadata", "System"))
     ):
         return [], progress, "no_status"
     profile = profiles.pop()

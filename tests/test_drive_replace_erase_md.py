@@ -320,6 +320,29 @@ def test_the_end_of_a_rebuild_is_told_once(monkeypatch):
     dr.tell_when_rebuilt("tank", broken, failing.append, sleep=lambda s: None)
     for stopped in ({"why": "no_status"}, {"progress": {"running": False}, "rebuilt": False}):
         dr.tell_when_rebuilt("tank", lambda plan=stopped: plan, failing.append, sleep=lambda s: None)
+
+    def gone():
+        raise LookupError("pool removed")
+
+    dr.tell_when_rebuilt("tank", gone, failing.append, sleep=lambda s: None)
+    monkeypatch.setattr(dr, "_in_use_names", lambda run: (set(), set()))
+    pool = SimpleNamespace(id="md0", pool_type="md_raid1", fs_type="ext4", mountpoint="/mnt/md0")
+    old = (
+        DETAIL.replace("    Rebuild Status : 37% complete\n", "")
+        .replace("clean, degraded, recovering", "clean")
+        .replace("removed", "active sync /dev/sdx")
+        .replace("1      spare rebuilding   /dev/sdd1", "-      spare   /dev/sdz")
+    )
+    spare = dr.plan(pool, _md_run(old)[0])
+    assert spare["rebuilt"] and spare["spares"] == ["/dev/sdz"]
+    active = dr.plan(
+        pool, _md_run(old.replace("/dev/sdx", "/dev/sdz").replace("spare   /dev/sdz", "spare   /dev/sdx"))[0]
+    )
+    for final, expected_notifications in [({"why": "no_status"}, []), (active, ["md0"])]:
+        reports = iter([spare, final])
+        notices = []
+        dr.tell_when_rebuilt("md0", reports.__next__, notices.append, sleep=lambda _: None, expected="/dev/sdz")
+        assert notices == expected_notifications
     assert failing == []  # no answer or no positive evidence: nothing told
 
 
@@ -329,10 +352,13 @@ def test_the_route_tells_through_notifications(monkeypatch):
 
     seen = {}
     monkeypatch.setattr(
-        drive_replace, "tell_when_rebuilt", lambda pool, plan_of, tell: seen.update(tell=tell, pool=pool)
+        drive_replace,
+        "tell_when_rebuilt",
+        lambda pool, plan_of, tell, expected: seen.update(tell=tell, pool=pool, expected=expected),
     )
     monkeypatch.setattr("backend.services.notifications.send_notification", lambda *a, **k: seen.update(text=k["text"]))
-    api._tell_when_rebuilt("tank")
+    api._tell_when_rebuilt("tank", "/dev/sdz")
+    assert seen["expected"] == "/dev/sdz"
     seen["tell"]("tank")
     assert seen["pool"] == "tank" and seen["text"]["title_key"] == "alert.rebuild_done.title"
 
