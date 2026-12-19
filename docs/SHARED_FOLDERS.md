@@ -29,6 +29,8 @@ rule wins, even **No access**. Otherwise Kiboto uses the highest level from thei
 then the SMB list, the folder default, the role default or the general default, in that order.
 Choose **Inherited** to remove an individual rule. Check the level shown beside it before
 saving. Unchanged people keep following their groups. Guests can only view files.
+The choices respect each role's maximum access. Helpers have no access to shared folders
+and do not appear in the list.
 
 ## How to connect
 

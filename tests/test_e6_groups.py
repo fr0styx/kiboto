@@ -199,3 +199,24 @@ def test_who_explains_precedence_and_preview_without_changing_access(family):
     assert rows["media"][1]["level"] == "none"
     assert [p["source"] for p in rows["work"]] == ["default", "default", "role", "admin"]
     assert share_access.levels_for_person(users[1], share_access.known_shares(), cfg)["media"] == "none"
+
+
+def test_who_limits_personal_and_inherited_rules_to_the_role(family, monkeypatch):
+    from backend.services import samba_engine
+
+    monkeypatch.setattr(samba_engine, "role_caps", lambda: {"viewer": "read", "helper": "write", "custom": "write"})
+    monkeypatch.setattr(samba_engine, "_files_admin_roles", lambda: {"custom"})
+    share_access.save_config({"default_level": "write", "shares": {"media": {"users": {"gr_anna": "write"}}}})
+    users = [
+        {"username": "gr_anna", "role_id": "viewer"},
+        {"username": "gr_ben", "role_id": "helper", "status": "active"},
+        {"username": "gr_cleo", "role_id": "unknown"},
+        {"username": "manager", "role_id": "custom"},
+    ]
+    rows = {row["name"]: row["people"] for row in share_access.who_can_open(users)["shares"]}
+    viewer, blocked, manager = rows["media"]
+    assert viewer["level"] == viewer["inherited"] == viewer["cap"] == "read"
+    assert viewer["source"] == "person"
+    assert blocked["level"] == blocked["inherited"] == blocked["cap"] == "none"
+    assert manager["admin"] and manager["level"] == "write"
+    assert share_access.load_config()["shares"]["media"]["users"]["gr_anna"] == "write"
