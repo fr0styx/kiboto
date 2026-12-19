@@ -295,7 +295,9 @@ without saved history and clear the exported variables when finished. Never send
 the kit, terminal history or provider configuration in a support request.
 
 The Overview shows "Recovery kit not saved" until each off-site backup's kit has been downloaded
-or copied, so nobody finds out on the bad day that the key was only on the NAS.
+or copied, so nobody finds out on the bad day that the key was only on the NAS. If you change the
+REST server user name or password, save a new kit even if the server address stays the same.
+The old kit still contains the previous sign-in details.
 
 ## Back up to another Kiboto box (buddy backups)
 

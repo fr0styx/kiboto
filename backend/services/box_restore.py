@@ -353,48 +353,53 @@ def start_files_restore(
     there are left as they are (restic --overwrite never), so a half-done restore can run again;
     only the apps' folders of a whole-box restore replace what is there, which is kept (ADR 0008,
     box_restore_swap)."""
-    from backend.services import box_restore_apps, box_restore_swap
+    from backend.services import box_restore_apps, box_restore_flag, box_restore_swap
     from backend.services.jobs import job_manager
 
-    token = box_restore_apps.restore_token()
-    repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
-    rid = repo["id"]
-    job = job_manager.register(
-        "restore",
-        f"Bring back all files from {repo['name']}",
-        owner=owner,
-        cancel=lambda: ob.cancel(rid),
-        title_id="jobs.t.restore_all",
-        title_params={"repo": repo["name"]},
-    )
+    with box_restore_flag.recovery_step() as worker:
+        token = box_restore_apps.restore_token()
+        repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
+        rid = repo["id"]
+        job = job_manager.register(
+            "restore",
+            f"Bring back all files from {repo['name']}",
+            owner=owner,
+            cancel=lambda: ob.cancel(rid),
+            title_id="jobs.t.restore_all",
+            title_params={"repo": repo["name"]},
+        )
 
-    def restore_all(_repo: dict[str, Any]) -> None:
-        def run(args: list[str]) -> None:
-            ob._run(
-                repo, args, track=True, on_line=lambda text: ob._progress(job.id, ob._message(text), "files_restored")
-            )
+        @worker
+        def restore_all(_repo: dict[str, Any]) -> None:
+            def run(args: list[str]) -> None:
+                ob._run(
+                    repo,
+                    args,
+                    track=True,
+                    on_line=lambda text: ob._progress(job.id, ob._message(text), "files_restored"),
+                )
+
+            try:
+                for path, args in zip(paths, runs, strict=True):
+                    if box_restore_apps.restore_token() != token:
+                        raise RuntimeError("The active recovery changed. Check the selected backup and try again.")
+                    job_manager.update(job.id, detail=path)
+                    os.makedirs(path, exist_ok=True)
+                    if args[-1] == "always":  # an apps' folder: replaced whole, never overlaid (ST-5)
+                        box_restore_swap.replace_folder(
+                            path, lambda stage, a=args: run(box_restore_swap.with_target(a, stage))
+                        )
+                    else:
+                        run(args)
+            except (ob.ResticError, OSError, RuntimeError) as e:
+                job_manager.finish(job.id, "error", error=str(e))
+                raise
+            box_restore_apps.files_done(token)  # the apps step is next
+            job_manager.finish(job.id, "done")
 
         try:
-            for path, args in zip(paths, runs, strict=True):
-                if box_restore_apps.restore_token() != token:
-                    raise RuntimeError("The active recovery changed. Check the selected backup and try again.")
-                job_manager.update(job.id, detail=path)
-                os.makedirs(path, exist_ok=True)
-                if args[-1] == "always":  # an apps' folder: replaced whole, never overlaid (ST-5)
-                    box_restore_swap.replace_folder(
-                        path, lambda stage, a=args: run(box_restore_swap.with_target(a, stage))
-                    )
-                else:
-                    run(args)
-        except (ob.ResticError, OSError, RuntimeError) as e:
-            job_manager.finish(job.id, "error", error=str(e))
+            ob._start(rid, restore_all, repo)
+        except ob.BusyError:
+            job_manager.finish(job.id, "cancelled")
             raise
-        box_restore_apps.files_done(token)  # the apps step is next
-        job_manager.finish(job.id, "done")
-
-    try:
-        ob._start(rid, restore_all, repo)
-    except ob.BusyError:
-        job_manager.finish(job.id, "cancelled")
-        raise
-    return {"status": "started", "job": job.id, "paths": paths}
+        return {"status": "started", "job": job.id, "paths": paths}

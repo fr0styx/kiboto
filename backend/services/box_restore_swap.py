@@ -175,6 +175,15 @@ def replace_folder(path: str, restore_into: Callable[[str], Any], origin: str = 
     be a new top-level share on Unraid). Every other entry, and Kiboto's own folders, stay as they
     are. A failure before the swap leaves the folder as it was. `origin`: how Storage's kept copies
     name the copy kept (one app's restore: "app_restore"). {kept, stopped, restarted}."""
+    # The whole-server job already owns the reservation across all folders.
+    # An independent app must not swap its folder while that job is running.
+    if origin == "app_restore":
+        with flag.recovery_step():
+            return _replace_folder(path, restore_into, origin)
+    return _replace_folder(path, restore_into, origin)
+
+
+def _replace_folder(path: str, restore_into: Callable[[str], Any], origin: str) -> dict[str, Any]:
     from backend.services import folder_swap, kept_copies
 
     os.makedirs(path, exist_ok=True)
@@ -196,7 +205,8 @@ def replace_folder(path: str, restore_into: Callable[[str], Any], origin: str = 
             restarted = start_again(above)
     finally:
         shutil.rmtree(stage, ignore_errors=True)  # empty once swapped in; an unfinished copy otherwise
-    _note_replaced(path)
+    if origin == "box_restore":
+        _note_replaced(path)
     if kept:
         logger.warning("[Restore] What %s held before the restore is kept in %s", path, kept)
         kept_copies.note(kept, origin, os.path.basename(path.rstrip("/")) or path)
