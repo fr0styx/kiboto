@@ -32,6 +32,11 @@ def candidate(data: Any, channel: str) -> dict[str, Any] | None:
     return None
 
 
+def delay_hours() -> int:
+    hours = os.environ.get("KIBOTO_STABLE_DELAY_HOURS", "0").strip()
+    return int(hours) if re.fullmatch("[0-9]{1,3}", hours) and 1 <= int(hours) <= 168 else 0
+
+
 def offer(result: dict[str, Any], now: float) -> dict[str, Any]:
     """Apply the machine's optional Stable delay to a copy, leaving the cached release intact."""
     if result.get("channel") == "edge":
@@ -45,8 +50,8 @@ def offer(result: dict[str, Any], now: float) -> dict[str, Any]:
     notes = str(result.get("release_notes") or "").lstrip()
     if re.match(r"### Urgent security update\b", notes, re.IGNORECASE):
         return result
-    hours = os.environ.get("KIBOTO_STABLE_DELAY_HOURS", "0").strip()
-    if not re.fullmatch("[0-9]{1,3}", hours) or not 1 <= int(hours) <= 168:
+    hours = delay_hours()
+    if not hours:
         return result
     try:
         published = datetime.fromisoformat(str(result.get("published_at")))

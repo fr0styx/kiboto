@@ -193,3 +193,74 @@ def test_beta_never_falls_back_to_bare_tags(client, auth_headers, monkeypatch):
     result = client.get("/api/system/updates?channel=beta&force=true", headers=auth_headers).json()
     assert result["error"] == "release_unavailable" and not result["update_available"]
     assert get.await_count == 1
+
+
+@pytest.mark.parametrize("change", ["version", "digest", "delayed", "missing", "error", "channel"])
+def test_apply_rechecks_the_exact_offer_even_after_a_busy_warning(client, auth_headers, monkeypatch, change):
+    from unittest.mock import AsyncMock, Mock
+
+    from backend.api import system
+
+    digest = "sha256:" + "1" * 64
+    offer = dict(channel="stable", latest_version="99.0.0", registry_digest=digest, update_available=True)
+    offer.update(
+        {
+            "version": {"latest_version": "99.0.1"},
+            "digest": {"registry_digest": "sha256:" + "2" * 64},
+            "delayed": {"update_available": False, "update_basis": "staged"},
+            "missing": {"registry_digest": None},
+            "error": {"error": "release_unavailable"},
+            "channel": {"channel": "beta"},
+        }[change]
+    )
+    fresh = AsyncMock(return_value=offer)
+    monkeypatch.setattr(system, "check_system_updates", fresh)
+    pull = Mock()
+    monkeypatch.setattr("backend.services.container_mutator.pull_container_image", pull)
+    body = dict(channel="stable", confirmed_version="99.0.0", confirmed_digest=digest, anyway=True)
+    result = client.post("/api/system/updates/apply", json=body, headers=auth_headers)
+    assert result.status_code == 409
+    fresh.assert_awaited_once_with(force=True, channel="stable")
+    pull.assert_not_called()
+
+
+def test_confirmed_image_is_pinned_and_cannot_follow_a_moving_channel(client, auth_headers, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    from backend.api import system
+
+    digest = "sha256:" + "a" * 64
+    offer = dict(channel="stable", latest_version="99.0.0", registry_digest=digest, update_available=True)
+    monkeypatch.setattr(system, "check_system_updates", AsyncMock(return_value=offer))
+    monkeypatch.setattr(system, "_image_with_tag", AsyncMock(return_value=system._IMAGE_REPO + ":latest"))
+    pinned = system._IMAGE_REPO + "@" + digest
+    pull = Mock()
+    signature = AsyncMock(return_value={"checked": True, "verified": True})
+    monkeypatch.setattr("backend.runtime.managed_host", lambda: False)
+    monkeypatch.setattr("backend.services.container_mutator.pull_container_image", pull)
+    monkeypatch.setattr(system, "_local_repo_digests", lambda image: [digest] if image == pinned else [])
+    monkeypatch.setattr(system, "_image_version_label", lambda image: "99.0.0")
+    monkeypatch.setattr(system, "_check_update_signature", signature)
+    body = dict(channel="stable", confirmed_version="99.0.0", confirmed_digest=digest, anyway=True)
+    result = client.post("/api/system/updates/apply", json=body, headers=auth_headers)
+    assert result.status_code == 200 and result.json()["target_image"] == pinned
+    pull.assert_called_once_with(pinned, 300.0)
+    signature.assert_awaited_once_with(pinned, digest, [digest])
+
+
+def test_older_client_cannot_bypass_staging(client, auth_headers, monkeypatch):
+    monkeypatch.setenv("KIBOTO_STABLE_DELAY_HOURS", "24")
+    result = client.post("/api/system/updates/apply", json={"channel": "stable"}, headers=auth_headers)
+    assert result.status_code == 409
+
+
+def test_unresolved_named_digest_cannot_advertise_a_different_release(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from backend.api import system
+
+    data = dict(channel="stable", latest_version="99.0.0", update_available=True)
+    monkeypatch.setattr(system, "_check_system_updates_by_version", AsyncMock(return_value=data))
+    monkeypatch.setattr(system, "_registry_digest", AsyncMock(side_effect=["sha256:" + "a" * 64, None]))
+    monkeypatch.setattr(system, "_running_repo_digests", lambda: ["sha256:" + "b" * 64])
+    assert not asyncio.run(system.check_system_updates())["update_available"]

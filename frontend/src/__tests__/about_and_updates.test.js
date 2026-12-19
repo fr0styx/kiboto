@@ -250,6 +250,46 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(document.getElementById('btn-apply-update-text').textContent).toContain('Install Latest Commit (5c0639d)');
   });
 
+  it('withholds installation when the registry did not return the digest', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?')
+        ? {
+            channel: 'stable',
+            update_available: true,
+            latest_version: '9.0.0',
+            digest_checked: true,
+            registry_digest: null,
+          }
+        : null
+    );
+    await fetchAndRenderSystemAbout(true);
+    expect(document.getElementById('update-status-desc').textContent).toContain('No published release');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+  });
+
+  it('keeps the version and digest visible when confirmation opened', async () => {
+    const digest = 'sha256:' + '1'.repeat(64);
+    let version = '9.1.0';
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?')
+        ? { channel: 'stable', update_available: true, latest_version: version, registry_digest: digest }
+        : null
+    );
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ auto_restarting: false });
+    await fetchAndRenderSystemAbout(true);
+    await applySystemUpdate();
+    version = '9.2.0';
+    await fetchAndRenderSystemAbout(true);
+    document.getElementById('confirm-toast-ok').click();
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/system/updates/apply',
+        { channel: 'stable', confirmed_version: '9.1.0', confirmed_digest: digest },
+        { confirmed: true }
+      )
+    );
+  });
+
   it('triggers in-app system update when applySystemUpdate is called', async () => {
     const postSpy = vi.spyOn(api, 'post').mockResolvedValue({
       status: 'restarting',
