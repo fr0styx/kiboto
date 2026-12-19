@@ -38,7 +38,7 @@
           "beside": "view",
           "linux": "partly",
           "os": "yes",
-          "note": "Add a drive: a ZFS drive becomes a mirror, mirrors take one more mirror, a RAIDZ group is widened by a drive; a btrfs drive becomes a mirror or a pool gets more space. Kiboto checks member sizes again before adding drives and refuses a mirror made from two names for the same drive. Adding is tried on a virtual machine. On plain Linux Kiboto makes new pools but does not take over pools that already exist. Every pool Kiboto makes or takes in is mounted without set-user-ID files or device nodes. On Kiboto OS ZFS is added the first time a ZFS pool is made or found (see Where it runs)."
+          "note": "Add a drive: a ZFS drive becomes a mirror, mirrors take one more mirror, a RAIDZ group is widened by a drive; a btrfs drive becomes a mirror or a pool gets more space. Kiboto checks member sizes again before adding drives and refuses a mirror made from two names for the same drive. Before a mirrored btrfs pool grows, Kiboto checks that metadata and system blocks also have copies on separate drives. Adding is tried on a virtual machine. On plain Linux Kiboto makes new pools but does not take over pools that already exist. Every pool Kiboto makes or takes in is mounted without set-user-ID files or device nodes. On Kiboto OS ZFS is added the first time a ZFS pool is made or found (see Where it runs)."
         },
         {
           "id": "mixed_size_pools",

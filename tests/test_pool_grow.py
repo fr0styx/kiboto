@@ -35,6 +35,7 @@ LSBLK = {
 }
 ONE_BTRFS = "Label: 'media'\n\tdevid    1 size 8589934592 used 1 path /dev/vdd\n"
 TWO_BTRFS = ONE_BTRFS + "\tdevid    2 size 8589934592 used 1 path /dev/vdc\n"
+MIRRORED = "Data, RAID1: total=1\nMetadata, RAID1: total=1\nSystem, RAID1: total=1\n"
 
 
 class Machine:
@@ -196,7 +197,7 @@ def test_a_btrfs_drive_on_its_own_becomes_a_mirror_with_a_conversion():
 
 
 def test_more_space_on_btrfs_spreads_copies_but_not_single_files():
-    m = Machine(show=TWO_BTRFS, df="Data, RAID1: total=1, used=1\n")
+    m = Machine(show=TWO_BTRFS, df=MIRRORED)
     assert [w["way"] for w in pg.plan(btrfs(), m)["ways"]] == ["add"]
     assert pg.start(btrfs(), "add", "", ["/dev/vdg"], m)["profile"] == "raid1"
     assert m.seen[-1] == ["btrfs", "balance", "start", "--bg", "--full-balance", "/mnt/storage/media"]
@@ -328,7 +329,7 @@ def test_the_host_systems_own_pools_are_not_grown_here(client, auth_headers, mon
     ],
 )
 def test_an_incomplete_size_list_cannot_authorize_expansion(broken):
-    machine = Machine(show=TWO_BTRFS, df="Data, RAID1: total=1, used=1")
+    machine = Machine(show=TWO_BTRFS, df=MIRRORED)
     assert pg.plan(btrfs(), machine)["ways"]
     machine.show = broken  # changed after the preview, before confirmation
     with pytest.raises(pg.GrowError) as error:
@@ -343,7 +344,7 @@ def test_mixed_capacities_are_allowed_but_mixed_copy_counts_are_not(monkeypatch)
     show = "Total devices 3 FS bytes used 1\n" + "".join(
         f"devid {i} size {size * tb} used 1 path /dev/test{i}\n" for i, size in enumerate([12, 6, 4], 1)
     )
-    machine = Machine(show=show, df="Data, RAID1: total=1, used=1\n")
+    machine = Machine(show=show, df=MIRRORED)
     (way,) = pg.plan(btrfs(), machine)["ways"]
     assert way["sizes"] == [12 * tb, 6 * tb, 4 * tb] and way["profile"] == "raid1"
     assert pg.start(btrfs(), "add", "", ["/dev/vdh"], machine)["profile"] == "raid1"
@@ -354,10 +355,23 @@ def test_mixed_capacities_are_allowed_but_mixed_copy_counts_are_not(monkeypatch)
 
 @pytest.mark.parametrize("kind", ["Metadata", "System"])
 def test_single_block_groups_left_after_conversion_block_expansion(kind):
-    machine = Machine(show=TWO_BTRFS, df=f"Data, RAID1: total=1\n{kind}, RAID1: total=1\n")
+    machine = Machine(show=TWO_BTRFS, df=MIRRORED)
     assert pg.plan(btrfs(), machine)["ways"]
     machine.df += f"{kind}, single: total=1\n"
     assert not pg.plan(btrfs(), machine)["ways"]
+    with pytest.raises(pg.GrowError) as error:
+        pg.start(btrfs(), "add", "", ["/dev/vdf"], machine)
+    assert error.value.key == "no_status"
+    assert not any(cmd[:3] == ["btrfs", "device", "add"] for cmd in machine.seen)
+
+
+@pytest.mark.parametrize("kind", ["Metadata", "System"])
+@pytest.mark.parametrize("profile", ["single", "DUP", ""])
+def test_expansion_rechecks_each_redundant_profile_before_adding_a_drive(kind, profile):
+    machine = Machine(show=TWO_BTRFS, df=MIRRORED)
+    assert pg.plan(btrfs(), machine)["ways"]
+    change = f"{kind}, {profile}: total=1\n" if profile else ""
+    machine.df = MIRRORED.replace(f"{kind}, RAID1: total=1\n", change)
     with pytest.raises(pg.GrowError) as error:
         pg.start(btrfs(), "add", "", ["/dev/vdf"], machine)
     assert error.value.key == "no_status"
