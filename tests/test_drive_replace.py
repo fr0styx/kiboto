@@ -458,6 +458,7 @@ def test_suspended_replacement_keeps_its_slot_and_only_a_complete_mirror_is_told
     machine = Machine(show=whole, replace_status="Started on Monday, suspended on Tuesday")
     with pytest.raises(dr.ReplaceError, match="already"):
         dr.start(BTRFS_POOL, "2", "/dev/vdg", machine)
+    machine.df = "Data, RAID1: total=1\nMetadata, RAID1: total=1\nSystem, RAID1: total=1\n"
     machine.replace_status = "finished on Wednesday, 0 write errs, 0 uncorr. read errs"
     assert dr.plan(BTRFS_POOL, machine)["rebuilt"]
     machine.show = MISSING_SHOW
@@ -481,3 +482,34 @@ def test_zfs_completion_needs_a_clean_resilver_and_online_members():
     assert dr.plan(ZFS_POOL, Machine(zpool=done + healthy))["rebuilt"]
     assert not dr.plan(ZFS_POOL, Machine(zpool=done + MIRROR))["rebuilt"]
     assert not dr.plan(ZFS_POOL, Machine(zpool=done.replace("0 errors", "1 error") + healthy))["rebuilt"]
+
+
+@pytest.mark.parametrize("kind", ["Data", "Metadata", "System"])
+def test_completed_replace_waits_for_every_block_group_and_background_balance(kind):
+    whole = "Total devices 2\ndevid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb"
+    clean = "Data, RAID1: total=1\nMetadata, RAID1: total=1\nSystem, RAID1: total=1\n"
+    machine = Machine(show=whole, df=clean + f"{kind}, single: total=1", replace_status="finished")
+    first = dr.plan(BTRFS_POOL, machine)
+    assert not first["rebuilt"] and first["progress"]["running"]
+    assert not dr.plan(BTRFS_POOL, machine, tidy=False)["rebuilt"]
+    machine.df = clean
+
+    def balancing(cmd):
+        if cmd[:3] == ["btrfs", "balance", "status"]:
+            return 0, "Balance on '/pool' is running", ""
+        return machine(cmd)
+
+    mid = dr.plan(BTRFS_POOL, balancing)
+    assert not mid["rebuilt"] and mid["progress"]["running"]
+    assert dr.plan(BTRFS_POOL, machine)["rebuilt"]
+
+
+@pytest.mark.parametrize(
+    "last", ["", "devid 3 unreadable", "devid 2 size 500 used 1 path /dev/vdc", "devid 3 size 500 used 1 path /dev/vda"]
+)
+def test_incomplete_device_list_neither_balances_nor_claims_a_rebuild(last):
+    show = "Total devices 3\ndevid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb\n" + last
+    machine = Machine(show=show, df=MIXED, replace_status="finished")
+    assert dr.plan(BTRFS_POOL, machine)["why"] == "no_status"
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, machine, lambda _: None)
+    assert not any(cmd[:3] == ["btrfs", "balance", "start"] for cmd in machine.seen)

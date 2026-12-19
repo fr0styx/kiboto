@@ -307,6 +307,20 @@ def btrfs_devices(show: str) -> list[dict[str, Any]]:
     return out
 
 
+def complete_btrfs_devices(show: str, devices: list[dict[str, Any]]) -> bool:
+    """Never infer health from the surviving rows of a partial device listing."""
+    total = re.search(r"Total devices\s+(\d+)", show)
+    paths = [os.path.realpath(d["path"]) for d in devices if not d["missing"]]
+    return (
+        bool(devices)
+        and (not total or int(total.group(1)) == len(devices))
+        and len(re.findall(r"^\s*devid\b", show, re.M)) == len(devices)
+        and len({d["devid"] for d in devices}) == len(devices)
+        and len(set(paths)) == len(paths)
+        and all(d["missing"] or (d["size_bytes"] > 0 and os.path.isabs(d["path"])) for d in devices)
+    )
+
+
 def btrfs_profiles(df: str, kind: str = "Data") -> list[str]:
     """The profiles one kind of block group has in `btrfs filesystem df` ("Data", "Metadata", "System")."""
     return [m.lower() for m in re.findall(rf"^{kind},\s*([A-Za-z0-9]+)", df, re.M)]
@@ -319,11 +333,14 @@ def btrfs_profile(df: str) -> str:
     return next((p for p in found if p in REDUNDANT_BTRFS), found[0] if found else "")
 
 
+_BLOCK_GROUPS = (("Data", "-dconvert"), ("Metadata", "-mconvert"), ("System", "-sconvert"))
+
+
 def mirror_again(mount: str, df: str, run: Run) -> bool:
     """Block groups btrfs wrote as single while a drive was missing are made like the rest of their
     kind again (a soft balance: only those, at once when they are empty). True when one was started."""
     args = []
-    for kind, flag in (("Data", "-dconvert"), ("Metadata", "-mconvert"), ("System", "-sconvert")):
+    for kind, flag in _BLOCK_GROUPS:
         found = btrfs_profiles(df, kind)
         want = next((p for p in found if p in REDUNDANT_BTRFS), "")
         if want and "single" in found:
@@ -360,6 +377,22 @@ def _finished_btrfs(said: str) -> bool:
     return bool(re.search(r"\bfinished\b", said, re.I)) and not re.search(
         r"\b[1-9]\d* (?:write|uncorr\. read) errs?", said, re.I
     )
+
+
+def _mirror_status(mount: str, df: str, run: Run, tidy: bool) -> tuple[bool, bool]:
+    """Return (fully mirrored, still balancing). A replace can finish before its soft balance."""
+    code, status, _ = run(["btrfs", "balance", "status", mount])
+    if code:
+        return False, False
+    if "is running" in status or "is paused" in status:
+        return False, True
+    if tidy and mirror_again(mount, df, run):
+        return False, True
+    for kind, _ in _BLOCK_GROUPS:
+        profiles = btrfs_profiles(df, kind)
+        if not profiles or not set(profiles).issubset(REDUNDANT_BTRFS):
+            return False, False
+    return True, False
 
 
 def _all_online(members: list[dict[str, Any]]) -> bool:
@@ -437,6 +470,7 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
             "can": True,
             "members": members,
             "rebuilt": detail["healthy"] and _all_online(members),
+            "spares": [m["path"] for m in detail["members"] if m["state"] == "SPARE"],
             "drives": free_drives(run, detail["used_bytes"]),
             "used": used_drives(run, detail["used_bytes"]),
             "progress": progress,
@@ -469,6 +503,9 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
         code2, df, _ = run(["btrfs", "filesystem", "df", mount])
         if code != 0 or code2 != 0:
             return {**base, "why": "no_status"}
+        devices = btrfs_devices(out)
+        if not complete_btrfs_devices(out, devices):
+            return {**base, "why": "no_status"}
         copies = btrfs_profile(df) in REDUNDANT_BTRFS
         members = [
             {
@@ -478,21 +515,23 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
                 "size_bytes": d["size_bytes"],
                 **_who(info, d["path"]),
             }
-            for d in btrfs_devices(out)
+            for d in devices
         ]
         status, said, _ = run(["btrfs", "replace", "status", "-1", mount])
         if status != 0:
             return {**base, "members": members, "why": "no_status"}
         progress = btrfs_progress(said)
-        rebuilt = _finished_btrfs(said) and "single" not in btrfs_profiles(df)
+        rebuilt = False
         if (
-            tidy
-            and copies
+            copies
             and not progress["running"]
             and _all_online(members)
             and (_finished_btrfs(said) or "never started" in said.lower())
         ):
-            mirror_again(mount, df, run)  # after a rebuild onto a new drive, all mirrored again
+            mirrored, balancing = _mirror_status(mount, df, run, tidy)
+            rebuilt = _finished_btrfs(said) and mirrored
+            if balancing:
+                progress = {"running": True, "percent": None}
     else:
         return {**base, "why": "one_drive"}  # ext4 and the like: one drive, no copy to rebuild from
     if not copies:
@@ -785,7 +824,7 @@ def after_rebuild(mount: str, run: Run, sleep: Callable[[float], None] = time.sl
     sleep(REBUILD_POLL)  # block groups made at the very end show a moment later
     code, show, _ = run(["btrfs", "filesystem", "show", "--raw", mount])
     members = btrfs_devices(show)
-    if code or len(members) < 2 or any(d["missing"] for d in members):
+    if code or len(members) < 2 or not complete_btrfs_devices(show, members) or any(d["missing"] for d in members):
         return False
     code, df, _ = run(["btrfs", "filesystem", "df", mount])
     return code == 0 and mirror_again(mount, df, run)
@@ -841,6 +880,8 @@ def tell_when_rebuilt(
     plan_of: Callable[[], dict[str, Any]],
     tell: Callable[[str], Any],
     sleep: Callable[[float], None] = time.sleep,
+    *,
+    expected: str = "",
 ) -> None:
     """Tells once when the rebuild onto the new drive has finished (ZFS resilver, btrfs replace,
     mdadm recovery): the dialog is long closed by then. Runs in the web process; `tell` sends the
@@ -853,14 +894,25 @@ def tell_when_rebuilt(
         while waited < REBUILD_LIMIT:
             try:
                 plan_now = plan_of()
-            except (OSError, ValueError, RuntimeError) as e:
+            except (OSError, ValueError, RuntimeError, LookupError) as e:
                 logger.info("[Storage] The rebuild of %s is no longer followed: %s", pool_id, e)
                 return
             if not (plan_now.get("progress") or {}).get("running"):
-                # A stopped operation, a missing member or a failed status read is not success.
-                if plan_now.get("rebuilt"):
+                if not plan_now.get("rebuilt"):
+                    return
+                if plan_now.get("fs") != "md":
                     tell(pool_id)
-                return
+                    return
+                # mdadm can still report a clean array of the old drives after --add.
+                # Follow the new drive through its temporary spare state into an active slot.
+                target = os.path.realpath(expected) if expected else ""
+                if target and any(
+                    m["state"] == "ONLINE" and os.path.realpath(m["id"]) == target for m in plan_now["members"]
+                ):
+                    tell(pool_id)
+                    return
+                if not target or all(os.path.realpath(p) != target for p in plan_now.get("spares", [])):
+                    return
             sleep(TELL_POLL)
             waited += TELL_POLL
 
