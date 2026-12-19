@@ -20,7 +20,6 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from backend.config import DATA_DIR, logger
@@ -68,9 +67,17 @@ def state() -> dict[str, Any]:
     return {**data, "repo": repo}
 
 
-def begin(location: str, settings: str) -> None:
+def begin(location: str, settings: str, files_id: str = "") -> None:
     """The settings came back from this backup: until its files are back, apps wait."""
-    _write({"state": "files_pending", "location": location, "settings": settings, "settings_at": time.time()})
+    _write(
+        {
+            "state": "files_pending",
+            "location": location,
+            "settings": settings,
+            "files_id": files_id,
+            "settings_at": time.time(),
+        }
+    )
 
 
 def mark(new_state: str, **fields: Any) -> None:
@@ -175,21 +182,26 @@ def apps_first(paths: list[str]) -> list[str]:
 # ---- the apps step ----
 
 
-def _when(text: Any) -> float:
-    try:
-        return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return 0.0
-
-
-def _pick(versions: list[dict[str, Any]], snapshot_id: str) -> dict[str, Any]:
+def pick_version(repo: dict[str, Any], versions: list[dict[str, Any]], snapshot_id: str) -> dict[str, Any]:
+    """Stay on the version whose settings came back, including after a restart or another backup."""
     if not _SNAPSHOT.fullmatch(snapshot_id or ""):
         raise ValueError("Pick a backup version.")
-    chosen = versions[0] if snapshot_id == "latest" and versions else None
-    chosen = chosen or next((v for v in versions if v["id"] == snapshot_id[:8]), None)
-    if not chosen:
+    flow = _read()
+    pinned = (
+        flow.get("files_id") if flow.get("location") == repo.get("location") and flow.get("state") in HOLDING else ""
+    )
+    if snapshot_id == "latest":
+        if not pinned and versions:
+            return versions[0]
+        snapshot_id = pinned or ""
+    matches = [
+        v
+        for v in versions
+        if (v.get("full_id") or v["id"]).startswith(snapshot_id) and (not pinned or v.get("full_id") == pinned)
+    ]
+    if not snapshot_id or len(matches) != 1:
         raise KeyError("No such backup version.")
-    return chosen
+    return matches[0]
 
 
 def _listing(repo: dict[str, Any], copy: dict[str, Any]) -> dict[str, Any] | None:
@@ -199,7 +211,7 @@ def _listing(repo: dict[str, Any], copy: dict[str, Any]) -> dict[str, Any] | Non
 
     path = f"{str((copy.get('paths') or [''])[0]).rstrip('/')}/{backup_apps.MANIFEST}"
     try:
-        data = json.loads(ob.run_restic(repo, ["dump", copy["id"], path], timeout=600) or "{}")
+        data = json.loads(ob.run_restic(repo, ["dump", copy.get("full_id") or copy["id"], path], timeout=600) or "{}")
     except (ob.ResticError, ValueError) as e:
         logger.info("[Restore] No list of apps in settings copy %s: %s", copy.get("id"), e)
         return None
@@ -207,22 +219,20 @@ def _listing(repo: dict[str, Any], copy: dict[str, Any]) -> dict[str, Any] | Non
 
 
 def version_apps(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
-    """The apps of one backup version, from the settings copy of the same run (made a second
-    before its files), each with whether its folder is in the version and its files are here."""
+    """Use only an exact pairing. Older kits still restore settings and files independently,
+    but timestamps alone cannot prove which database or image belonged to a file backup."""
     from backend.services import offsite_backup as ob
     from backend.services.apps_back import compose_file
 
     repo = ob.get_repo(repo_id)
-    version = _pick(ob.snapshots(repo_id), snapshot_id)
-    at = _when(version.get("time"))
-    copies = sorted(
-        (c for c in ob.settings_copies(repo_id) if _when(c.get("time")) <= at + 1),
-        key=lambda c: _when(c.get("time")),
-        reverse=True,
-    )
+    version = pick_version(repo, ob.snapshots(repo_id), snapshot_id)
+    files_id = version.get("full_id")
     out: dict[str, Any] = {"version": version["id"], "time": version.get("time"), "found": False, "apps": []}
-    data = _listing(repo, copies[0]) if copies else None
-    if data is None:
+    if not files_id:
+        return out
+    copies = [c for c in ob.settings_copies(repo_id) if c.get("files_id") == files_id]
+    data = _listing(repo, copies[0]) if len(copies) == 1 else None
+    if not data or data.get("files_id") != files_id or data.get("error"):
         return out
     paths = version.get("paths") or []
     for app in data.get("apps") or []:
@@ -312,7 +322,7 @@ def start_apps(
 
     listing = version_apps(repo_id, snapshot_id)
     if not listing["found"]:
-        raise ValueError("This backup version holds no list of apps: it was made before Kiboto kept one.")
+        raise ValueError("This backup version holds no list of apps matching these files.")
     by_name = {a["name"]: a for a in listing["apps"] if a["name"] in set(names)}
     chosen = [by_name[n] for n in start_order.apps_in_order(list(by_name))]
     if not chosen:

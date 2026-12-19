@@ -682,7 +682,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         # RES-7: the kit alone brings a whole box back. Dated at the start of this run, so the
         # files stay the newest version for kits that say plain `restore latest`.
         apps = backup_apps.manifest(paths)
-        settings_copy = backup_settings(repo, at=started, apps=apps)
+        settings_copy = backup_settings(repo, at=started, apps=apps, files_id=summary.get("snapshot_id") or "")
         result = {
             "snapshot": summary.get("snapshot_id", "")[:8],
             "files_new": summary.get("files_new", 0),
@@ -834,6 +834,7 @@ def snapshots(repo_id: str) -> list[dict[str, Any]]:
     return [
         {
             "id": s.get("short_id") or s["id"][:8],
+            "full_id": s["id"],
             "time": s.get("time"),
             "paths": s.get("paths", []),
             "hostname": s.get("hostname"),
@@ -1308,7 +1309,18 @@ SETTINGS_FILE = "kiboto-settings.kibak"
 KEEP_SETTINGS = 30
 
 
-def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[str, Any] | None = None) -> str | None:
+# File retention groups by paths and tags. Only the settings snapshot gets a unique tag.
+FILES_TAG = "kiboto-files-"
+
+
+def _files_id(tags: list[str]) -> str:
+    matches = [tag[len(FILES_TAG) :] for tag in tags if tag.startswith(FILES_TAG)]
+    return matches[0] if len(matches) == 1 and re.fullmatch("[0-9a-f]{64}", matches[0]) else ""
+
+
+def backup_settings(
+    repo: dict[str, Any], at: float | None = None, apps: dict[str, Any] | None = None, files_id: str = ""
+) -> str | None:
     """After a backup run: stores Kiboto's settings, encrypted with the recovery key, as their own
     snapshot, and keeps the newest KEEP_SETTINGS of them. Returns the snapshot id, or None when it
     could not be made (the backup itself still counts). `at` dates the snapshot (a second before
@@ -1333,14 +1345,16 @@ def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[st
             f.write(data)
         os.replace(tmp, path)
         listed = os.path.join(folder, backup_apps.MANIFEST)
+        # The full restic snapshot ID survives reconnecting the kit on another machine.
+        pair = ["--tag", FILES_TAG + files_id] if re.fullmatch("[0-9a-f]{64}", files_id) else []
         if apps is not None:
-            backup_apps.write_manifest(folder, apps)
+            backup_apps.write_manifest(folder, {**apps, "files_id": files_id})
         elif os.path.exists(listed):
             os.remove(listed)  # never the list of an earlier run
         keep_data_key(folder)
         out = run_restic(
             repo,
-            ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *_dated(at), folder],
+            ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *pair, *_dated(at), folder],
             timeout=1800,
         )
         snap = ""
@@ -1403,6 +1417,12 @@ def settings_copies(repo_id: str) -> list[dict[str, Any]]:
     except ValueError:
         return []
     return [
-        {"id": s.get("short_id") or s["id"][:8], "time": s.get("time"), "paths": s.get("paths", [])}
+        {
+            "id": s.get("short_id") or s["id"][:8],
+            "full_id": s["id"],
+            "files_id": _files_id(s.get("tags") or []),
+            "time": s.get("time"),
+            "paths": s.get("paths", []),
+        }
         for s in sorted(snaps, key=lambda s: s.get("time", ""), reverse=True)
     ]

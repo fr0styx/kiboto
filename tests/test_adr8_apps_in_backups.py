@@ -362,11 +362,16 @@ def test_the_files_restore_puts_the_apps_folder_back_first(box, monkeypatch):
 # ---- the apps step ----
 
 
+FILES_ID = "abcd1234" + "a" * 56
+
+
 def _version(monkeypatch, listing, copies=None):
     repo = {"id": "usb", "location": "/l"}
     monkeypatch.setattr(ob, "get_repo", lambda rid: repo)
     monkeypatch.setattr(
-        ob, "snapshots", lambda rid: [{"id": "abcd1234", "time": "2026-12-03T02:00:05.5+00:00", "paths": ["/p"]}]
+        ob,
+        "snapshots",
+        lambda rid: [{"id": "abcd1234", "full_id": FILES_ID, "time": "2026-12-03T02:00:05.5+00:00", "paths": ["/p"]}],
     )
     monkeypatch.setattr(
         ob,
@@ -375,7 +380,12 @@ def _version(monkeypatch, listing, copies=None):
             copies
             or [
                 {"id": "later111", "time": "2026-12-04T02:00:00Z", "paths": ["/data/s/usb"]},
-                {"id": "same2222", "time": "2026-12-03T02:00:00.999999+00:00", "paths": ["/data/s/usb"]},
+                {
+                    "id": "same2222",
+                    "files_id": FILES_ID,
+                    "time": "2026-12-03T02:00:00.999999+00:00",
+                    "paths": ["/data/s/usb"],
+                },
             ]
         ),
     )
@@ -385,7 +395,7 @@ def _version(monkeypatch, listing, copies=None):
         dumped.append(args)
         if isinstance(listing, Exception):
             raise listing
-        return json.dumps(listing)
+        return json.dumps({"files_id": FILES_ID, **listing})
 
     monkeypatch.setattr(ob, "run_restic", restic)
     return dumped
@@ -404,7 +414,9 @@ def test_the_apps_of_a_version_come_from_the_settings_copy_of_the_same_run(box, 
     monkeypatch.setattr(
         ob,
         "snapshots",
-        lambda rid: [{"id": "abcd1234", "time": "2026-12-03T02:00:05.5+00:00", "paths": [str(box.root)]}],
+        lambda rid: [
+            {"id": "abcd1234", "full_id": FILES_ID, "time": "2026-12-03T02:00:05.5+00:00", "paths": [str(box.root)]}
+        ],
     )
     out = box_restore_apps.version_apps("usb", "latest")
     assert dumped[0] == ["dump", "same2222", "/data/s/usb/apps.json"]  # not the later run's list
@@ -415,7 +427,49 @@ def test_the_apps_of_a_version_come_from_the_settings_copy_of_the_same_run(box, 
         box_restore_apps.version_apps("usb", "../x")
     with pytest.raises(KeyError):
         box_restore_apps.version_apps("usb", "ffffffff")
-    assert box_restore_apps._when("not a time") == 0.0
+
+
+def test_yesterdays_list_is_not_used_when_todays_settings_failed(box, monkeypatch):
+    listing = {"apps": [{"name": "old", "folder": "/p/old"}]}
+    prior = {"id": "abcd1111", "time": "2026-12-02T02:00:00Z", "files_id": "a" * 64}
+    dumped = _version(monkeypatch, listing, copies=[prior])
+    assert not box_restore_apps.version_apps("usb")["found"]
+    assert not dumped
+    # Even at the same instant a legacy copy cannot prove which files it accompanied.
+    dumped = _version(monkeypatch, listing, copies=[{"id": "abcd2222", "time": "2026-12-03T02:00:05.5+00:00"}])
+    assert not box_restore_apps.version_apps("usb")["found"]
+    assert not dumped
+
+
+def test_a_manifest_must_match_the_full_file_id_and_come_from_one_copy(box, monkeypatch):
+    listing = {"apps": [{"name": "old", "folder": "/p/old"}]}
+    _version(monkeypatch, {**listing, "files_id": FILES_ID[:8] + "f" * 56})
+    assert not box_restore_apps.version_apps("usb")["found"]
+    _version(monkeypatch, {**listing, "error": "could not list apps"})
+    assert not box_restore_apps.version_apps("usb")["found"]
+    duplicate = {"files_id": FILES_ID}
+    dumped = _version(monkeypatch, listing, copies=[duplicate, duplicate])
+    assert not box_restore_apps.version_apps("usb")["found"]
+    assert not dumped
+
+
+def test_restore_stays_on_the_files_of_its_settings_after_another_backup(box, monkeypatch):
+    _version(monkeypatch, {"apps": []})
+    extra = {"id": "abcd1234", "full_id": FILES_ID[:8] + "f" * 56}
+    match = {"id": "abcd1234", "full_id": FILES_ID, "paths": [str(box.root)]}
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [extra, match])
+    with pytest.raises(KeyError):  # ambiguous short ID
+        box_restore_apps.version_apps("usb", "abcd1234")
+    assert not box_restore_apps.version_apps("usb", "latest")["found"]
+    box_restore_apps.begin("/l", "same2222", FILES_ID)
+    assert box_restore_apps.version_apps("usb")["found"]
+    _, args, _ = box_restore._files_plan("usb", "latest", apps_overwrite=False)
+    assert args[0][2] == f"{FILES_ID}:{box.root}"
+    with pytest.raises(KeyError):
+        box_restore._files_plan("usb", extra["full_id"])
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [extra])
+    with pytest.raises(KeyError):  # retention removed the matching files
+        box_restore_apps.version_apps("usb")
 
 
 def test_a_version_made_before_the_list_existed_has_no_apps(box, monkeypatch):

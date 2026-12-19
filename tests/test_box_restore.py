@@ -52,6 +52,10 @@ def storage(tmp_path, monkeypatch):
 @needs_restic
 def test_the_kit_alone_brings_back_settings_and_files(tmp_path, monkeypatch, storage):
     # the old box: a setting, a family folder, a nightly backup to a USB disk
+    from backend.services import backup_apps
+
+    # A healthy inventory with no apps. This test never contacts a host Docker daemon.
+    monkeypatch.setattr(backup_apps, "_docker", lambda: lambda *args, **kwargs: (200, []))
     old = _box(tmp_path, "old", monkeypatch)
     _write(old / "identity.json", json.dumps({"server_name": "Attic"}))
     _write(old / "cache" / "thumbs" / "a.webp", "x" * 1000)  # rebuilt by itself: not in the copy
@@ -76,6 +80,8 @@ def test_the_kit_alone_brings_back_settings_and_files(tmp_path, monkeypatch, sto
     assert connected["repo"]["hour"] is None  # nothing is written into the old backup by itself
     assert [v["paths"] for v in connected["versions"]] == [[str(fam)]]
     assert len(connected["settings"]) == 1
+    assert connected["settings"][0]["files_id"] == newest["id"] == connected["versions"][0]["full_id"]
+    assert box_restore_apps.version_apps(rid)["found"]
 
     out = box_restore.restore_settings(rid)
     assert out["restarting"] is False

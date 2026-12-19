@@ -157,7 +157,7 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
     expect(step.querySelector('[data-rb="apps"]').disabled).toBe(true);
     expect(el(appsStepHtml(LISTING, { state: 'apps_running' })).textContent).toContain('The apps are starting');
     expect(el(appsStepHtml(LISTING, { state: 'apps_pending' })).querySelector('[data-rb="apps"]').disabled).toBe(false);
-    expect(appsStepHtml({ found: false, apps: [] }, null)).toContain('made before Kiboto kept one');
+    expect(appsStepHtml({ found: false, apps: [] }, null)).toContain('No matching app list');
     expect(appsStepHtml({ found: true, apps: [] }, null)).toContain('holds no apps');
     expect(appsStepHtml(null, null)).toContain('Looking for the apps');
     const plan = planHtml({

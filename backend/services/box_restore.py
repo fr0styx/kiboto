@@ -205,13 +205,18 @@ def restore_settings(
     copies = ob.settings_copies(repo_id)
     if not copies:
         raise ValueError("This backup holds no copy of the settings yet.")
-    chosen = copies[0] if snapshot_id == "latest" else next((c for c in copies if c["id"] == snapshot_id[:8]), None)
+    matches = (
+        copies[:1]
+        if snapshot_id == "latest"
+        else [c for c in copies if (c.get("full_id") or c["id"]).startswith(snapshot_id)]
+    )
+    chosen = matches[0] if len(matches) == 1 else None
     if not chosen:
         raise KeyError("No such settings copy.")
     folder = (chosen.get("paths") or [""])[0]
     scratch = tempfile.mkdtemp(prefix="kiboto-settings-")
     try:
-        ob.run_restic(repo, ["restore", chosen["id"], "--target", scratch], timeout=1800)
+        ob.run_restic(repo, ["restore", chosen.get("full_id") or chosen["id"], "--target", scratch], timeout=1800)
         # a version made before the rebrand holds the settings under the name of then
         found = legacy_names.existing(
             os.path.join(scratch, folder.lstrip("/")), ob.SETTINGS_FILE, legacy_names.OLD_OFFSITE_SETTINGS_FILE
@@ -237,7 +242,7 @@ def restore_settings(
         shutil.rmtree(scratch, ignore_errors=True)
     from backend.services import box_restore_apps
 
-    box_restore_apps.begin(str(repo.get("location") or ""), chosen["id"])  # apps wait for their files (ADR 0008)
+    box_restore_apps.begin(str(repo.get("location") or ""), chosen["id"], chosen.get("files_id") or "")
     return {"restored": (result or {}).get("restored"), "from": chosen["time"], **restart_to_apply()}
 
 
@@ -314,15 +319,7 @@ def _files_plan(
     from backend.services import box_restore_apps
 
     repo = ob.get_repo(repo_id)
-    if not re.fullmatch(r"[0-9a-f]{6,64}|latest", snapshot_id):
-        raise ValueError("Pick a backup version.")
-    versions = ob.snapshots(repo_id)
-    if snapshot_id == "latest":
-        chosen = versions[0] if versions else None
-    else:
-        chosen = next((v for v in versions if v["id"] == snapshot_id[:8]), None)
-    if not chosen:
-        raise KeyError("No such backup version.")
+    chosen = box_restore_apps.pick_version(repo, ob.snapshots(repo_id), snapshot_id)
     paths = [p.rstrip("/") for p in chosen.get("paths") or [] if ob._in_storage(p)]
     if not paths:
         raise ValueError("None of this version's folders are on this NAS's storage. Create the shares first.")
@@ -331,7 +328,8 @@ def _files_plan(
         raise ValueError(away)
     paths = box_restore_apps.apps_first(paths)
     modes = box_restore_apps.overwrite_modes(paths, apps_overwrite)
-    runs = [["restore", "--json", f"{chosen['id']}:{p}", "--target", p, "--overwrite", modes[p]] for p in paths]
+    sid = chosen.get("full_id") or chosen["id"]
+    runs = [["restore", "--json", f"{sid}:{p}", "--target", p, "--overwrite", modes[p]] for p in paths]
     return repo, runs, paths
 
 
