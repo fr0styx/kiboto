@@ -38,6 +38,13 @@ def test_other_commands_are_not(argv):
     assert not powers_off(argv)
 
 
+def test_power_commands_are_caught_in_a_temporary_checkout(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert powers_off(["reboot"])
+    assert powers_off("shutdown -h now")
+    assert powers_off(["./poweroff"])
+
+
 def test_a_fake_in_the_temporary_folder_still_runs(tmp_path):
     fake = tmp_path / "poweroff"
     fake.write_text("#!/bin/sh\nexit 0\n")

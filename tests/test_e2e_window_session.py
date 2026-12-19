@@ -644,6 +644,12 @@ def test_two_tabs_isolated_on_hard_reload():
             _assert_rect_close(_window_rect(tab_a, "fm"), a_fm_rect, tol=1.0, label="Tab A fm")
             _assert_rect_close(_window_rect(tab_a, "management"), a_mgmt_rect, tol=1.0, label="Tab A management")
 
+            assert _read_seed_session(tab_a)["tabId"] == tab_b_session["tabId"]
+            # Finishing a language load redraws Settings without a user action. It must
+            # not make this older tab the source for the next desktop.
+            tab_a.evaluate("() => window.dispatchEvent(new CustomEvent('kiboto:lang-changed'))")
+            assert _read_seed_session(tab_a)["tabId"] == tab_b_session["tabId"]
+
             # Cold hard reload Tab B: preserves Tab B windows & rects untouched by Tab A
             _cold_hard_reload(tab_b, context)
             assert _is_window_visible(tab_b, "containers")
