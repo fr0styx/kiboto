@@ -205,9 +205,13 @@ guide. Kiboto leaves the apps and volumes untouched.
 
 1. Check Docker for **all** users of that volume, including stopped apps and projects
    managed elsewhere. Record each internal path and read-only setting. If the volume
-   already uses a folder on the pool, include that folder and rerun the backup first.
+   uses a folder this backup already covers, run **Back up now** and check the result.
+   If the folder is in a different shared folder, you can create a **separate new backup**.
+   Select the shared folder that contains it and **Apps and their data**. This copies the
+   whole shared folder. The original backup keeps its selection. Check the new backup
+   and test a restore. If the data is covered, no move is needed.
    For a remote volume or a plugin, use its provider's export and restore procedure.
-2. For a local volume, save the old Compose file and an independent copy of the data.
+2. Only if you need to move a local volume, save the old Compose file and an independent copy of the data.
    Export databases using their own tools and check that the export can be imported.
    Schedule downtime, block new writes and stop every writer. Keep the old volume.
 3. Choose a new, empty folder on the pool in the backup's scope, one per volume. Check
