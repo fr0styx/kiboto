@@ -706,7 +706,10 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
             # comes back must not be told again (B11: the flag was never lowered)
             _step("let the PCs that share this UPS stay up", nut_clear_fsd)
             restart_stopped_apps()
-        resume_copy_after_outage()
+        # The outage record is already clear on later online readings.
+        # Keep storage quiet until powerdown even if mains stays up.
+        if not _host_shutdown_started:
+            resume_copy_after_outage()
 
 
 def resume_copy_after_outage() -> bool:

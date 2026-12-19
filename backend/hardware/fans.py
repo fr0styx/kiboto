@@ -805,23 +805,26 @@ def apply_zone_pwm(pwm_index, target_pwm, hold_secs=FAN_DISK_HOLD_SECS, allow_ze
     clamped_target = clamp_fan_pwm(target_pwm, allow_zero=allow_zero)
 
     # 1. Non-blocking Kickstart from 0 RPM to Active Speed
+    # A start pulse can only boost cooling. A hotter target wins on the first
+    # tick and starts its normal downward hold immediately.
+    kickstart_pwm = clamp_fan_pwm(FAN_KICKSTART_PWM)
     if current == 0 and clamped_target > 0:
-        state["kickstart_until"] = now + FAN_KICKSTART_SECS
+        state["kickstart_until"] = now + FAN_KICKSTART_SECS if clamped_target < kickstart_pwm else 0.0
         state["last_spinup_time"] = now
         state["current"] = clamped_target
         state["last_up_time"] = now
-        return FAN_KICKSTART_PWM
+        return max(clamped_target, kickstart_pwm)
 
     # If kickstart window is currently active, deliver kickstart pulse unless target is higher
     if now < state.get("kickstart_until", 0.0):
-        if clamped_target > FAN_KICKSTART_PWM:
+        if clamped_target > kickstart_pwm:
             state["kickstart_until"] = 0.0
             state["current"] = clamped_target
             state["last_up_time"] = now
             return clamped_target
         if clamped_target > 0:
             state["current"] = clamped_target
-        return FAN_KICKSTART_PWM
+        return kickstart_pwm
 
     # 2. Upward ramp: instantaneous
     if clamped_target > current:

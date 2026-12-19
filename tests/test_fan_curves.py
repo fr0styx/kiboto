@@ -271,6 +271,27 @@ def test_apply_zone_pwm_kickstart_from_zero(fresh_zone):
     assert res_after == 67
 
 
+@pytest.mark.parametrize("alarm", ["critical_temp_active", "thermal_watchdog_engaged", None])
+def test_waking_a_stopped_fan_never_delays_full_cooling(fresh_zone, monkeypatch, alarm):
+    Z_STATE.fan_state_tracker["pwm9"] = {"current": 0}
+    if alarm:
+        monkeypatch.setattr(Z_STATE, alarm, True)
+    requested = 0 if alarm else FAN_MAX_PWM
+    assert apply_zone_pwm(fresh_zone, requested, hold_secs=120, allow_zero=True) == FAN_MAX_PWM
+    if alarm:
+        monkeypatch.setattr(Z_STATE, alarm, False)
+    # A brief drop in temperature must still honour the downward hold.
+    assert apply_zone_pwm(fresh_zone, FAN_MIN_PWM, hold_secs=120, allow_zero=True) == FAN_MAX_PWM
+
+
+@pytest.mark.parametrize("configured, expected", [(255, FAN_MAX_PWM), (1, FAN_MIN_PWM)])
+def test_kickstart_respects_physical_pwm_limits(fresh_zone, monkeypatch, configured, expected):
+    monkeypatch.setattr("backend.hardware.fans.FAN_KICKSTART_PWM", configured)
+    Z_STATE.fan_state_tracker["pwm9"] = {"current": 0}
+    for _ in range(2):
+        assert apply_zone_pwm(fresh_zone, FAN_MIN_PWM, hold_secs=120, allow_zero=True) == expected
+
+
 def test_apply_zone_pwm_no_kickstart_when_already_spinning(fresh_zone):
     # Spinning fan ramping up 67 -> 100
     Z_STATE.fan_state_tracker["pwm9"] = {
