@@ -223,6 +223,7 @@ def version_apps(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
     but timestamps alone cannot prove which database or image belonged to a file backup."""
     from backend.services import offsite_backup as ob
     from backend.services.apps_back import compose_file
+    from backend.services.backup_coverage import database_exports
 
     repo = ob.get_repo(repo_id)
     version = pick_version(repo, ob.snapshots(repo_id), snapshot_id)
@@ -241,6 +242,7 @@ def version_apps(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
         folder = str(app["folder"])
         out["apps"].append({**app, "in_version": _inside(folder, paths), "here": bool(compose_file(folder))})
     out.update(found=True, listed=copies[0].get("time"), edition=data.get("edition") or "")
+    out["database_exports"] = database_exports(data.get("database_exports") or [])
     return out
 
 

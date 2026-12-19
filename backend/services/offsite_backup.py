@@ -275,6 +275,12 @@ def save_repo(
             "initialized": old.get("initialized", False),
             "last_backup": old.get("last_backup"),
             "last_check": old.get("last_check"),
+            "check_failed": old.get("check_failed", False),
+            "last_unreadable": old.get("last_unreadable", 0),
+            "unreadable_files": old.get("unreadable_files", []),
+            "backup_gaps": old.get("backup_gaps", []),
+            "database_exports": old.get("database_exports", []),
+            "last_complete_backup": old.get("last_complete_backup"),
             "last_result": old.get("last_result", ""),
             "last_drill": old.get("last_drill"),
             "last_drill_result": old.get("last_drill_result", ""),
@@ -656,6 +662,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
 
     try:
         from backend.services import backup_apps, backup_hooks
+        from backend.services.backup_coverage import database_exports, run_coverage
 
         started = time.time()
         paths = backup_apps.paths_for(repo)  # with the apps' folders when it holds the apps (ADR 0008)
@@ -682,9 +689,11 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         # RES-7: the kit alone brings a whole box back. Dated at the start of this run, so the
         # files stay the newest version for kits that say plain `restore latest`.
         apps = backup_apps.manifest(paths)
-        settings_copy = backup_settings(repo, at=started, apps=apps, files_id=summary.get("snapshot_id") or "")
+        apps["database_exports"] = database_exports(dumps)
+        files_id = summary.get("snapshot_id") or ""
+        settings_copy = backup_settings(repo, at=started, apps=apps, files_id=files_id)
         result = {
-            "snapshot": summary.get("snapshot_id", "")[:8],
+            "snapshot": files_id[:8],
             "files_new": summary.get("files_new", 0),
             "files_changed": summary.get("files_changed", 0),
             "data_added": summary.get("data_added", 0),
@@ -696,12 +705,11 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         }
         _update(
             repo_id,
-            last_backup=time.time(),
+            **run_coverage(repo, result, apps, backup_apps.outside_lines(apps), files_id),
             last_result="ok",
             last_unreadable=count[0],
             unreadable_files=unreadable,
             apps_seen=len(apps.get("apps") or []),
-            apps_outside=backup_apps.outside_lines(apps),
         )
         if count[0]:
             job_manager.update(job.id, detail=f"{count[0]} files could not be read")
@@ -1033,10 +1041,18 @@ def check(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
     try:
         _unlock(repo)
         run_restic(repo, ["check", f"--read-data-subset={pct}%"])
-    except ResticError as e:
-        _update(repo_id, last_check=time.time(), last_result=f"check failed: {e}"[:300])
+    except ResticError:
+        _update(repo_id, last_check=time.time(), check_failed=True)
         raise
-    _update(repo_id, last_check=time.time(), last_result="ok")
+    # An integrity check cannot repair a failed backup. Clear only a legacy check error.
+    with _LOCK:
+        repos = _repos()
+        if repo_id in repos:
+            row = repos[repo_id]
+            row.update(last_check=time.time(), check_failed=False)
+            if str(row.get("last_result") or "").startswith("check failed:"):
+                row["last_result"] = ""
+            _save(repos)
     return {"ok": True, "read_percent": pct}
 
 

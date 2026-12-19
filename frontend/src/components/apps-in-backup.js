@@ -6,6 +6,15 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 
+/** Use the same database outcomes on the backup and the matching restore step. */
+export function databaseMessages(exports = []) {
+  return exports.map(({ name, ok }) =>
+    ok
+      ? t('offsite.db_saved', 'Database export saved for {name}.', { name })
+      : t('offsite.db_failed', 'Database export failed for {name}. Check its data before starting the app.', { name })
+  );
+}
+
 /** "Apps and their data" in one backup: that it holds them and what it leaves out, or the
  * one-time offer to add them to a backup made before. */
 export function appsLine(r, apps) {
@@ -28,7 +37,7 @@ export function appsLine(r, apps) {
 export function appsEntryHtml(apps) {
   if (!apps || !apps.count) return '';
   return `<label class="offsite-check"><input type="checkbox" name="apps" checked> ${escapeHtml(t('offsite.apps_entry', 'Apps and their data'))}
-    <span class="offsite-meta">${escapeHtml(t('offsite.apps_entry_help', '{n, plural, one {# app} other {# apps}} with their settings and databases. Databases are saved with a dump first.', { n: apps.count }))}</span></label>`;
+    <span class="offsite-meta">${escapeHtml(t('offsite.apps_entry_help', '{n, plural, one {# app} other {# apps}} with their settings and databases. Check the result for any missing data.', { n: apps.count }))}</span></label>`;
 }
 
 /** Per app, "stop while backing up": off until a person ticks it. */
@@ -36,7 +45,7 @@ export function appsStopHtml(apps) {
   if (!apps || !apps.count) return '';
   const stop = new Set(apps.stop || []);
   return `<details class="offsite-apps-stop" data-off-stop><summary>${escapeHtml(t('offsite.apps_stop_title', 'Apps while backing up'))}</summary>
-    <p class="offsite-meta">${escapeHtml(t('offsite.apps_stop_help', 'Databases are saved with a dump before each copy. Tick an app only if it has no other way to make a clean copy: it stops for the copy, a few seconds to minutes, then starts again.'))}</p>
+    <p class="offsite-meta">${escapeHtml(t('offsite.apps_stop_help', 'Kiboto tries to export supported databases first. If an app needs to stop for a consistent copy, select it here. It restarts after the backup.'))}</p>
     ${(apps.names || [])
       .map(
         (n) =>

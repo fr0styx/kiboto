@@ -107,6 +107,40 @@ def test_the_kit_alone_brings_back_settings_and_files(tmp_path, monkeypatch, sto
 
 
 @needs_restic
+def test_partial_run_does_not_borrow_the_previous_app_list(tmp_path, monkeypatch, storage):
+    from backend.services import backup_apps
+
+    _box(tmp_path, "first", monkeypatch)
+    folder = storage / "family"
+    _write(folder / "photo.txt", "first")
+    ob.save_repo("usb", "USB", str(storage / "usb"), [str(folder)], hour=None)
+    listing = {"apps": [{"name": "first-app", "folder": str(folder)}]}
+    monkeypatch.setattr(backup_apps, "manifest", lambda paths: listing)
+    ob.backup("usb")
+    complete = ob.get_repo("usb")["last_complete_backup"]
+    _write(folder / "photo.txt", "second")
+    listing["apps"][0]["name"] = "second-app"
+    monkeypatch.setattr(ob, "backup_settings", lambda *a, **kw: None)
+    ob.backup("usb")
+    assert complete and ob.get_repo("usb")["last_complete_backup"] == complete
+    kit = ob.recovery_kit("usb")
+    _box(tmp_path, "replacement", monkeypatch)
+    connected = box_restore.connect(kit)
+    rid = connected["repo"]["id"]
+    newer, older = connected["versions"]
+    assert not box_restore_apps.version_apps(rid, newer["full_id"])["found"]
+    first = box_restore_apps.version_apps(rid, older["full_id"])
+    assert [a["name"] for a in first["apps"]] == ["first-app"]
+
+    # Simulate retention in the disposable repository. The old settings still exist.
+    repo = ob.get_repo(rid)
+    ob.run_restic(repo, ["forget", older["full_id"]])
+    assert len(ob.settings_copies(rid)) == 1
+    assert not box_restore_apps.version_apps(rid)["found"]
+    assert ob.run_restic(repo, ["dump", newer["full_id"], str(folder / "photo.txt")]) == "second"
+
+
+@needs_restic
 def test_a_drill_and_the_versions_ignore_the_settings_copies(tmp_path, monkeypatch, storage):
     _box(tmp_path, "box", monkeypatch)
     _write(storage / "family" / "note.txt", "hello")

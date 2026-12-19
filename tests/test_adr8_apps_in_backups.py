@@ -403,6 +403,7 @@ def _version(monkeypatch, listing, copies=None):
 
 def test_the_apps_of_a_version_come_from_the_settings_copy_of_the_same_run(box, monkeypatch):
     listing = {
+        "database_exports": [{"name": "wiki-db", "ok": False, "error": "private"}],
         "edition": "os",
         "apps": [
             {"name": "wiki", "folder": str(box.root / "wiki"), "images": []},
@@ -419,6 +420,7 @@ def test_the_apps_of_a_version_come_from_the_settings_copy_of_the_same_run(box, 
         ],
     )
     out = box_restore_apps.version_apps("usb", "latest")
+    assert out["database_exports"] == [{"name": "wiki-db", "ok": False}]
     assert dumped[0] == ["dump", "same2222", "/data/s/usb/apps.json"]  # not the later run's list
     assert out["found"] and [a["name"] for a in out["apps"]] == ["wiki", "gone"]
     assert out["apps"][0]["here"] is True and out["apps"][1]["here"] is False

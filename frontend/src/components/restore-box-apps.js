@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { databaseMessages } from './apps-in-backup.js';
 import { showConfirmToast } from '../toast.js';
 
 /** One app in the list: ticked when its files are in the copy or already here. */
@@ -19,7 +20,15 @@ function appRow(a) {
         folders: a.outside.join(', '),
       })
     );
-  const ticked = a.in_version || a.here ? ' checked' : '';
+  if (a.volumes?.length)
+    notes.push(
+      t(
+        'restorebox.check_volumes',
+        'Check these volumes before starting the app. Their data may be missing. {volumes}',
+        { volumes: a.volumes.join(', ') }
+      )
+    );
+  const ticked = (a.in_version || a.here) && !a.volumes?.length ? ' checked' : '';
   return `<li><label class="offsite-check"><input type="checkbox" name="rb-app" value="${escapeHtml(a.name)}"${ticked}> ${escapeHtml(a.name)}</label>${
     notes.length ? ` <span class="offsite-meta">${escapeHtml(notes.join(' '))}</span>` : ''
   }</li>`;
@@ -53,6 +62,9 @@ export function appsStepHtml(listing, flow) {
             )
           : '';
   return `<li><p>${escapeHtml(t('restorebox.apps_from', '{n, plural, one {# app} other {# apps}} in this backup', { n: apps.length }))}</p>
+    ${databaseMessages(listing.database_exports)
+      .map((msg) => `<p class="offsite-meta">${escapeHtml(msg)}</p>`)
+      .join('')}
     <ul class="restorebox-apps">${apps.map(appRow).join('')}</ul>
     <p class="snap-help">${escapeHtml(t('restorebox.apps_help', 'Each app starts again with its old data, at the version it ran. An app that asks for access to the machine itself waits for your OK.'))}</p>
     ${why ? `<p class="offsite-meta">${escapeHtml(why)}</p>` : ''}
