@@ -7473,6 +7473,8 @@ export default {
   "who.host": "En Archivos: {text} En la red: decide {host}.",
   "who.change_one": "{names} puede cambiarla.",
   "who.view_one": "{names} puede verla.",
+  "who.read_cap": "Este rol solo permite ver archivos.",
+  "who.none_cap": "Este rol no permite abrir carpetas compartidas.",
   "who.guest_cap": "Los invitados solo pueden ver archivos.",
   "who.personal": "La regla personal tiene prioridad.",
   "who.group": "Permiso más alto de sus grupos.",

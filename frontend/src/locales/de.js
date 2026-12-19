@@ -7473,6 +7473,8 @@ export default {
   "who.host": "In Dateien: {text} Im Netzwerk entscheidet {host}.",
   "who.change_one": "{names} kann ihn ändern.",
   "who.view_one": "{names} kann ihn ansehen.",
+  "who.read_cap": "Diese Rolle kann Dateien nur ansehen.",
+  "who.none_cap": "Diese Rolle kann keine freigegebenen Ordner öffnen.",
   "who.guest_cap": "Gäste können Dateien nur ansehen.",
   "who.personal": "Die persönliche Regel hat Vorrang.",
   "who.group": "Höchstes Recht aus den Gruppen.",

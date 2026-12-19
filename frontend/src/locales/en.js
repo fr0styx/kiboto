@@ -7473,6 +7473,8 @@ export default {
   "who.host": "In Files: {text} Over the network: {host} decides.",
   "who.change_one": "{names} can change it.",
   "who.view_one": "{names} can view it.",
+  "who.read_cap": "This role can only view files.",
+  "who.none_cap": "This role cannot open shared folders.",
   "who.guest_cap": "Guests can only view files.",
   "who.personal": "Personal rule overrides inherited access.",
   "who.group": "Highest access from their groups.",

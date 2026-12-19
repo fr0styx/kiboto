@@ -7473,6 +7473,8 @@ export default {
   "who.host": "在文件中：{text} 网络上由 {host} 决定。",
   "who.change_one": "{names} 可以修改。",
   "who.view_one": "{names} 可以查看。",
+  "who.read_cap": "此角色只能查看文件。",
+  "who.none_cap": "此角色无法打开共享文件夹。",
   "who.guest_cap": "访客只能查看文件。",
   "who.personal": "个人规则优先于继承的权限。",
   "who.group": "来自所属群组的最高权限。",
