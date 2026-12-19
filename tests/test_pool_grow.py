@@ -352,6 +352,18 @@ def test_mixed_capacities_are_allowed_but_mixed_copy_counts_are_not(monkeypatch)
     assert pg.plan(btrfs(), machine)["ways"] == []
 
 
+@pytest.mark.parametrize("kind", ["Metadata", "System"])
+def test_single_block_groups_left_after_conversion_block_expansion(kind):
+    machine = Machine(show=TWO_BTRFS, df=f"Data, RAID1: total=1\n{kind}, RAID1: total=1\n")
+    assert pg.plan(btrfs(), machine)["ways"]
+    machine.df += f"{kind}, single: total=1\n"
+    assert not pg.plan(btrfs(), machine)["ways"]
+    with pytest.raises(pg.GrowError) as error:
+        pg.start(btrfs(), "add", "", ["/dev/vdf"], machine)
+    assert error.value.key == "no_status"
+    assert not any(cmd[:3] == ["btrfs", "device", "add"] for cmd in machine.seen)
+
+
 @pytest.mark.parametrize("failed", ["balance", "replace"])
 def test_unreadable_btrfs_operation_status_blocks_another_change(failed):
     machine = Machine()
