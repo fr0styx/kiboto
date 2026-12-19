@@ -11958,7 +11958,7 @@ export default {
   "fmph.confirmed": "Letzter Upload: {confirmed} von {total} bestätigt.",
   "fmph.retry": "Wählen Sie denselben Ordner und die fehlenden Dateien erneut aus.",
   "fmph.title": "Fotos hinzufügen",
-  "fmph.resume": "{count, plural, one {# Upload hat} other {# Uploads haben}} angehalten, als das Telefon schlief. Wählen Sie dieselben Fotos, um fortzufahren.",
+  "fmph.resume": "{count, plural, one {# unvollständiger Upload} other {# unvollständige Uploads}}. Bei einem Abbruch wählen Sie dieselben Dateien und denselben Ordner, um fortzufahren.",
   "fmph.save_into": "Speichern in",
   "fmph.dest_phone": "Telefon-Uploads",
   "fmph.dest_phone_sub": "Ein eigener Ordner in Ihrem Home-Ordner",

@@ -11958,7 +11958,7 @@ export default {
   "fmph.confirmed": "Última subida: {confirmed} de {total} confirmados.",
   "fmph.retry": "Para reintentar, elige la misma carpeta y vuelve a seleccionar los archivos que faltan.",
   "fmph.title": "Añadir fotos",
-  "fmph.resume": "{count, plural, one {# subida se detuvo} other {# subidas se detuvieron}} cuando el teléfono entró en reposo. Elige las mismas fotos para continuar.",
+  "fmph.resume": "{count, plural, one {# subida sin terminar} other {# subidas sin terminar}}. Si una transferencia se detuvo, elige los mismos archivos y la misma carpeta para continuar.",
   "fmph.save_into": "Guardar en",
   "fmph.dest_phone": "Subidas del teléfono",
   "fmph.dest_phone_sub": "Una carpeta tuya en tu carpeta personal",

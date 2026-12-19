@@ -134,6 +134,30 @@ describe('what the page keeps (fm-upload-resume)', () => {
 });
 
 describe('pieces that survive (sendOne)', () => {
+  it('counts only this account’s unfinished transfers and excludes live requests', async () => {
+    localStorage.setItem('kb.uploads', JSON.stringify([{ id: 'legacy', at: Date.now() }]));
+    globalThis.kibotoUser.username = 'Other';
+    resume.remember({ id: 'other', name: 'b.jpg', size: 1, lastModified: 0, dir: DIR, fingerprint: '' });
+    globalThis.kibotoUser.username = 'Ana';
+    vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    vi.spyOn(api, 'post').mockImplementation(async (url) => {
+      if (url.endsWith('/find')) return null;
+      if (url.endsWith('/init')) return { upload_id: 'mine' };
+      expect(url).toBe('/api/fs/upload/complete');
+      expect(resume.remembered().length).toBe(3);
+      expect(resume.unfinishedCount()).toBe(0);
+      throw new Error('offline');
+    });
+    await expect(sendOne(new File(['12345'], 'a.jpg'), DIR, 'ask', vi.fn(), () => false, { piece: 4 })).rejects.toThrow(
+      'offline'
+    );
+    expect(resume.unfinishedCount()).toBe(1);
+    globalThis.kibotoUser.username = 'Third';
+    expect(resume.unfinishedCount()).toBe(0);
+    delete globalThis.kibotoUser;
+    expect(resume.unfinishedCount()).toBe(0);
+  });
+
   it('sends the pieces with their SHA-256, completes, and forgets the upload', async () => {
     const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
       if (url === '/api/fs/upload/find') return null;
@@ -353,7 +377,9 @@ describe('"Add photos" on a phone (fm-phone-upload)', () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
     const w = fm();
     const dlg = await phone.openPhoneUpload(w);
-    expect(dlg.querySelector('.fph-resume')?.textContent).toContain('1 upload stopped');
+    expect(dlg.querySelector('.fph-resume')?.textContent).toContain(
+      '1 unfinished upload. If a transfer stopped, choose the same files and folder to continue.'
+    );
     const radios = /** @type {NodeListOf<HTMLInputElement>} */ (dlg.querySelectorAll('input[type=radio]'));
     expect(radios[0].checked).toBe(true);
     /** @type {HTMLButtonElement} */ (dlg.querySelector('.fph-photos')).click();

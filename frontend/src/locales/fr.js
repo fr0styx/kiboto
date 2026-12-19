@@ -11958,7 +11958,7 @@ export default {
   "fmph.confirmed": "Dernier envoi : {confirmed} sur {total} confirmés.",
   "fmph.retry": "Pour réessayer, choisissez le même dossier et sélectionnez à nouveau les fichiers manquants.",
   "fmph.title": "Ajouter des photos",
-  "fmph.resume": "{count, plural, one {# envoi s’est arrêté} other {# envois se sont arrêtés}} quand le téléphone s’est mis en veille. Choisissez les mêmes photos pour continuer.",
+  "fmph.resume": "{count, plural, one {# envoi inachevé} other {# envois inachevés}}. Si un transfert s’est arrêté, choisissez les mêmes fichiers et le même dossier pour continuer.",
   "fmph.save_into": "Enregistrer dans",
   "fmph.dest_phone": "Envois du téléphone",
   "fmph.dest_phone_sub": "Un dossier à vous dans votre dossier personnel",

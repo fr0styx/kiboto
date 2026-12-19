@@ -11958,7 +11958,7 @@ export default {
   "fmph.confirmed": "上次上传：共 {total} 项，已确认 {confirmed} 项。",
   "fmph.retry": "如需重试，请选择同一文件夹并重新选择缺少的文件。",
   "fmph.title": "添加照片",
-  "fmph.resume": "{count, plural, other {# 个上传}}在手机休眠时停止了。选择同样的照片即可继续。",
+  "fmph.resume": "{count, plural, other {# 个上传未完成}}。如果传输中断，请选择相同的文件和文件夹以继续。",
   "fmph.save_into": "保存到",
   "fmph.dest_phone": "手机上传",
   "fmph.dest_phone_sub": "你主文件夹中你自己的文件夹",

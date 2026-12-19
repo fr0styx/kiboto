@@ -11958,7 +11958,7 @@ export default {
   "fmph.confirmed": "Last upload: {confirmed} of {total} confirmed.",
   "fmph.retry": "To retry, choose the same folder and select the missing files again.",
   "fmph.title": "Add photos",
-  "fmph.resume": "{count, plural, one {# upload} other {# uploads}} stopped when the phone slept. Choose the same photos to continue.",
+  "fmph.resume": "{count, plural, one {# unfinished upload} other {# unfinished uploads}}. If a transfer stopped, choose the same files and folder to continue.",
   "fmph.save_into": "Save into",
   "fmph.dest_phone": "Phone uploads",
   "fmph.dest_phone_sub": "A folder of your own in your home",
