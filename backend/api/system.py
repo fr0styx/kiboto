@@ -1633,13 +1633,18 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     """
     result = await _check_system_updates_by_version(force=force, channel=channel)
     if result.get("digest_checked"):
-        _note_for_console(result)
-        return result
+        return _offer_update(result)
     from backend.config import variant_tag
 
     tag = variant_tag(CHANNEL_IMAGE_TAG[_channel(result.get("channel"))])
     try:
         remote = await _registry_digest(tag)
+        if remote and result.get("channel") in ("stable", "beta") and not result.get("error"):
+            # During publication a moving tag may already serve the next build. Never
+            # describe it with another version's release notes or rollout deadline.
+            version_digest = await _registry_digest(variant_tag(result["latest_version"]))
+            if version_digest and remote != version_digest:
+                result["error"] = "release_unavailable"
     except Exception as e:
         logger.debug(f"[System Update] Registry digest lookup failed: {e}")
         remote = None
@@ -1659,8 +1664,15 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
             result["note"] = "A newer version exists, but its image is not published for this channel yet."
     else:
         result["update_basis"] = "version"
-    _note_for_console(result)
-    return result
+    return _offer_update(result)
+
+
+def _offer_update(result: dict) -> dict:
+    from backend.services import update_watch
+
+    offer = update_watch.offer(result, time.time())
+    _note_for_console(offer)
+    return offer
 
 
 def _note_for_console(result: dict) -> None:
@@ -1763,14 +1775,11 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.get(url, headers=headers)
+            data = None
             if resp.status_code == 200:
-                data = resp.json()
-                if channel_key == "beta":
-                    data = (
-                        next((r for r in data if isinstance(r, dict) and not r.get("draft")), None)
-                        if isinstance(data, list)
-                        else None
-                    )
+                from backend.services import update_watch
+
+                data = update_watch.candidate(resp.json(), channel_key)
             if resp.status_code == 200 and data:
                 tag = data.get("tag_name", "").strip()
                 clean_tag = tag.lstrip("v")
@@ -1792,32 +1801,7 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
                 }
                 _last_update_check[channel_key] = {"ts": now, "data": result}
                 return result
-            elif channel_key == "beta":
-                # No release published at all: the newest version tag. Never for stable,
-                # where it would skip the install checks.
-                tags_resp = await client.get("https://api.github.com/repos/fr0styx/kiboto/tags", headers=headers)
-                if tags_resp.status_code == 200 and tags_resp.json():
-                    latest_tag = tags_resp.json()[0].get("name", "")
-                    clean_tag = latest_tag.lstrip("v")
-                    update_available = _is_newer_version(clean_tag, __version__)
-                    result = {
-                        "channel": channel_key,
-                        "current_version": __version__,
-                        "current_commit": current_commit,
-                        "latest_version": clean_tag or latest_tag,
-                        "latest_tag": latest_tag,
-                        "update_available": update_available,
-                        "release_name": f"Release {latest_tag}",
-                        "release_url": f"https://github.com/fr0styx/kiboto/releases/tag/{latest_tag}",
-                        "published_at": None,
-                        "release_notes": "",
-                        "checked_at": now,
-                        "error": None,
-                    }
-                    _last_update_check[channel_key] = {"ts": now, "data": result}
-                    return result
-
-            error_msg = f"GitHub API HTTP {resp.status_code}"
+            error_msg = "release_unavailable" if resp.status_code == 200 else f"GitHub API HTTP {resp.status_code}"
     except Exception as e:
         error_msg = str(e)
 

@@ -211,7 +211,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
         channel === 'edge'
           ? t('updates.channel_edge', 'Edge (Latest Commits)')
           : channel === 'beta'
-            ? t('updates.channel_beta_label', 'Beta (3-day test)')
+            ? t('updates.channel_beta_label', 'Beta (early releases)')
             : t('updates.channel_stable', 'Stable');
       if (versionBadge) versionBadge.textContent = `${about.tag || 'v' + about.version}${commitTag} • ${channelLabel}`;
       if (chassisEl) chassisEl.textContent = about.chassis_model || t('sysu.chassis_diy', 'Standard / DIY');
@@ -272,6 +272,20 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
                 version: data.latest_tag || 'v' + data.latest_version,
               });
         }
+      } else if (data.update_basis === 'staged' && data.rollout_at) {
+        if (statusIcon) statusIcon.textContent = '⏳';
+        if (statusTitle) {
+          statusTitle.textContent = t('sysu.staged', 'Stable release pending');
+          statusTitle.style.color = '';
+        }
+        if (statusDesc)
+          statusDesc.textContent = t(
+            'sysu.staged_desc',
+            'Kiboto {version} will be offered after {when}. Installation still needs your approval.',
+            { version: data.latest_tag, when: formatDateTime(data.rollout_at * 1000, undefined, '') }
+          );
+        if (detailsBox) detailsBox.style.display = 'none';
+        if (applyBtn) applyBtn.style.display = 'none';
       } else if (checkFailed(data)) {
         // the check got no answer: that is not "up to date" (SET-10)
         const said = checkFailedText(data);

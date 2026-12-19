@@ -128,6 +128,26 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check now');
   });
 
+  it('explains a delayed release and keeps installation hidden', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?')
+        ? { update_available: false, update_basis: 'staged', rollout_at: 1775685600, latest_tag: 'v2.1.6' }
+        : null
+    );
+    await fetchAndRenderSystemAbout();
+    expect(document.getElementById('update-status-title').textContent).toBe('Stable release pending');
+    expect(document.getElementById('update-status-desc').textContent).toContain('v2.1.6');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+  });
+
+  it('says when a channel has no eligible release yet', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?') ? { update_available: false, error: 'release_unavailable' } : null
+    );
+    await fetchAndRenderSystemAbout();
+    expect(document.getElementById('update-status-desc').textContent).toContain('No published release');
+  });
+
   it('renders update available state with release notes and apply button on stable channel', async () => {
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url === '/api/system/about') {
