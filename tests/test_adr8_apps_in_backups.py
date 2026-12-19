@@ -663,3 +663,78 @@ def test_an_old_file_job_cannot_advance_another_recovery(box):
     box_restore_apps.files_done(old)
     box_restore_apps.files_done(None)
     assert box_restore_apps.state()["state"] == "files_pending"
+
+
+def _other_steps_are_busy():
+    from fastapi import HTTPException
+
+    from backend.api import offsite
+    from backend.services import backup_engine
+
+    with pytest.raises(HTTPException) as closed:
+        offsite.close_restore()
+    assert closed.value.status_code == 409
+    with pytest.raises(backup_engine.RestoreBusy), backup_engine.one_restore():
+        pytest.fail("another settings restore was allowed to stage")
+    with pytest.raises(ob.BusyError):
+        box_restore.start_files_restore("another")
+    with pytest.raises(ob.BusyError):
+        box_restore_apps.start_apps("another", "latest", ["wiki"])
+
+
+def test_file_job_keeps_its_recovery_until_the_swap_finishes(box, monkeypatch):
+    from backend.services import box_restore_swap
+
+    repo = {"id": "usb", "name": "USB", "location": "/l"}
+    monkeypatch.setattr(ob, "get_repo", lambda rid: repo)
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [{"id": "abcd1234", "paths": [str(box.root)]}])
+    monkeypatch.setattr(box_restore_swap, "stop_apps_above", lambda path: [])
+    queue = []
+    monkeypatch.setattr(ob, "_start", lambda rid, fn, *args: queue.append(lambda: fn(*args)))
+    monkeypatch.setattr(ob, "_run", lambda *a, **kw: _other_steps_are_busy())
+    box_restore_apps.begin("/l", "first")
+    box_restore.start_files_restore("usb", apps_overwrite=True)
+    _other_steps_are_busy()
+    queue.pop()()
+    assert box_restore_swap.replaced() == [str(box.root)]
+    assert box_restore_flag.read()["state"] == "apps_pending"
+    assert box_restore_apps.clear()
+    box_restore_apps.begin("/other", "second")
+    assert not box_restore_swap.replaced()
+
+
+def test_app_job_keeps_its_recovery_and_releases_it_on_launch_failure(box, monkeypatch):
+    _version(monkeypatch, {"apps": [{"name": "wiki", "folder": str(box.root / "wiki")}]})
+    box_restore_apps.begin("/l", "first", FILES_ID)
+    box_restore_apps.files_done(box_restore_apps.restore_token())
+
+    def refused(fn):
+        raise RuntimeError("no worker")
+
+    def start(*args):
+        _other_steps_are_busy()
+        return {"status": "started"}
+
+    monkeypatch.setattr(box_restore_apps, "_run_later", refused)
+    with pytest.raises(RuntimeError, match="no worker"):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    assert box_restore_flag.read()["state"] == "apps_pending"
+    queue = []
+    monkeypatch.setattr(box_restore_apps, "_run_later", queue.append)
+    monkeypatch.setattr(box_restore_apps, "restore_one", start)
+    box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    _other_steps_are_busy()
+    queue.pop()()
+    assert box_restore_flag.read()["state"] == "done"
+    assert box_restore_apps.clear()
+
+
+def test_individual_app_swap_cannot_mark_an_unrelated_whole_restore_complete(box, monkeypatch):
+    from backend.services import box_restore_swap
+
+    box_restore_apps.begin("/l", "first")
+    monkeypatch.setattr(box_restore_swap, "stop_apps_above", lambda path: [])
+    with box_restore_flag.recovery_step(), pytest.raises(ob.BusyError):
+        box_restore_swap.replace_folder(str(box.root), lambda stage: pytest.fail("overlap"), origin="app_restore")
+    box_restore_swap.replace_folder(str(box.root), lambda stage: None, origin="app_restore")
+    assert not box_restore_swap.replaced()
