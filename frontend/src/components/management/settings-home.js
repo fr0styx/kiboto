@@ -14,7 +14,7 @@ import { getLanguage, SUPPORTED_LANGUAGES, t } from '../../i18n.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { formatRole, paintAvatar } from '../session.js';
-import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
+import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 import { addLateIcons } from '../../icons/late-icons.js';
 
 addLateIcons(); // the Updates tile's icon is not in the first load (budgetmv)
@@ -229,6 +229,14 @@ export function drivesTile(summary, stats = state.latestStats, user = currentUse
 export function backupTile(p) {
   if (!p || !p.level) return { shown: false };
   const act = () => openPage('backup');
+  if (awaitingFirstCopy(p))
+    return {
+      shown: true,
+      warn: true,
+      big: noConfirmedCopy(),
+      note: t('overview.check_first_copy', 'Check the backup schedule and the last run.'),
+      act,
+    };
   if (p.level === 'none')
     return {
       shown: true,
@@ -239,8 +247,12 @@ export function backupTile(p) {
     };
   return {
     shown: true,
+    warn: p.level === 'stale',
     big: p.last_good ? formatDateTime(p.last_good * 1000) : t('ov.tile_backup_some', 'Copies outside this NAS'),
-    note: t('setx.t_backup_note', 'The newest copy outside this NAS.'),
+    note:
+      p.level === 'stale'
+        ? t('overview.old_copy', 'This copy is out of date. Check the backup schedule and the last run.')
+        : t('setx.t_backup_note', 'The newest copy outside this NAS.'),
     act,
   };
 }
@@ -273,7 +285,9 @@ export function countLine(root = document) {
   if (count)
     count.textContent = warn
       ? t('setx.look_count', '{warn} of {all}', { warn, all: tiles.length })
-      : t('setx.look_none', 'all fine');
+      : el(root, 'mgmt-status-summary')?.hidden === false
+        ? ''
+        : t('setx.look_none', 'all fine');
   return warn;
 }
 
@@ -483,12 +497,16 @@ export async function paintRowLines(
   setRowLine(root, 'mgmt-home-line-you', youLine());
   setRowLine(root, 'mgmt-home-line-network', networkLine());
   const counts = driveCounts(summary);
-  if (counts) {
-    const storage = el(root, 'mgmt-hub-storage-line');
-    if (storage) storage.dataset.tone = counts.look + counts.unread ? 'warn' : 'ok';
+  const storage = el(root, 'mgmt-hub-storage-line');
+  if (storage) {
+    if (counts) storage.dataset.tone = counts.look + counts.unread ? 'warn' : 'ok';
+    else delete storage.dataset.tone;
   }
   const backup = el(root, 'mgmt-hub-backup-line');
-  if (backup && protection?.level) backup.dataset.tone = protection.level === 'none' ? 'warn' : 'ok';
+  if (backup) {
+    if (protection?.level) backup.dataset.tone = protection.level === 'good' ? 'ok' : 'warn';
+    else delete backup.dataset.tone;
+  }
   const system = hasScope(user?.scopes, 'system:view');
   if (Date.now() - _linesAt < LINES_EVERY_MS) return false;
   _linesAt = Date.now();
