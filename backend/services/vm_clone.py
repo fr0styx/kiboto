@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.services import pool_places, vm_names, vm_places, vm_store, vm_tools
+from backend.services import pool_places, vm_names, vm_nics, vm_places, vm_store, vm_tools
 
 IMPORT_EXTS = (".ova", ".ovf", ".vmdk", ".vdi", ".vhdx", ".vhd", ".qcow2", ".img", ".raw")
 QEMU_FORMATS = vm_tools.QEMU_FORMATS
@@ -168,6 +168,8 @@ def clone(
         id=f"vm-{uuid.uuid4().hex[:8]}", name=name, mac=_mac(), state="stopped", autostart=False, ip_address="",
         uptime_seconds=0, last_error=None, created_at=int(time.time()), cloned_from=vm.get("id"),
     )  # fmt: skip
+    if new.get("more_nics"):  # its other adapters get addresses of their own too
+        new["more_nics"] = vm_nics.fresh_macs(vm)
     disks = _disks(vm)
     main = next((d for d in disks if d["role"] == "main"), None)
     by_storage = linked and vm_places.can_link(str(vm["id"]))

@@ -1281,13 +1281,30 @@ def _vm_tap(name: str, bridge: str) -> bool:
     return True
 
 
-def _vm_tap_remove(name: str) -> bool:
-    from backend.proc import run_bounded
+def _vm_tap_at(name: str, bridge: str, index: int, vlan: int) -> bool:
+    """A machine's network adapter `index` (0 to 3) as a tap device on a bridge of Kiboto's list
+    (vm_net.bridges_in: never a container network or a VLAN bridge Kiboto made), with VLAN `vlan`
+    (0: none, else 1 to 4094; vm_tap). Added beside vm.tap, which older Kibotos still call."""
+    from backend.services import vm_net, vm_tap
 
-    if not _TAP.fullmatch(name):
+    if type(index) is not int or not 0 <= index < vm_tap.MAX_ADAPTERS:
+        raise ValueError("a machine has network adapters 0 to 3")
+    vm_tap.checked_vlan(vlan)
+    if not vm_tap.name_fits(name, index) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", bridge):
+        raise ValueError("a machine's tap device on a bridge")
+    if bridge not in vm_net.bridges_in(vm_net.OWN_NET_DIR) or not os.path.isdir(f"/sys/class/net/{bridge}/bridge"):
+        raise ValueError(f"{bridge} is not a bridge a machine may join here")
+    vm_tap.make(name, bridge, vlan, _tap_owner())
+    return True
+
+
+def _vm_tap_remove(name: str) -> bool:
+    """The tap goes, and a VLAN bridge it leaves empty (vm_tap.remove)."""
+    from backend.services import vm_tap
+
+    if not vm_tap.TAP.fullmatch(name):
         raise ValueError("a machine's tap device")
-    if os.path.exists(f"/sys/class/net/{name}"):
-        run_bounded(["ip", "link", "del", "dev", name], timeout=15, capture_output=True, text=True)
+    vm_tap.remove(name)
     return True
 
 
@@ -2093,6 +2110,7 @@ OPERATIONS: dict[str, Operation] = {
     "usb.eject": Operation(_usb("eject"), {"path": TEXT}, max_len=4096),
     "vm.tap": Operation(_vm_tap, {"name": TEXT, "bridge": TEXT}, max_len=32),
     "vm.tap_remove": Operation(_vm_tap_remove, {"name": TEXT}, max_len=32),
+    "vm.tap_at": Operation(_vm_tap_at, {"name": TEXT, "bridge": TEXT, "index": NUMBER, "vlan": NUMBER}, max_len=32),
     # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
     # (cpus: "0,1,...,127" for a machine kept to many cores; the id is checked against _ID there)
     "restore.applied": Operation(_restore_applied, {}, max_len=64),

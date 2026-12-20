@@ -40,10 +40,12 @@ from backend.services import (
     vm_hyperv,
     vm_names,
     vm_net,
+    vm_nics,
     vm_passthrough,
     vm_spice,
     vm_stats,
     vm_store,
+    vm_tap,
     vm_unattend,
     vm_unit,
     vm_usb,
@@ -180,35 +182,58 @@ def _qmp_command(
     return _QMP_ENGINE.execute(vm_id, command, arguments, timeout)
 
 
-def tap_name(vm_id: str) -> str:
-    """The tap device the host door makes for a machine on a bridge (ADR 0006): one per machine."""
-    return "kbt" + hashlib.sha256(vm_id.encode()).hexdigest()[:8]
+def tap_name(vm_id: str, index: int = 0) -> str:
+    """The tap device the host door makes for a machine's adapter on a bridge (ADR 0006)."""
+    return vm_tap.tap_name(vm_id, index)
 
 
-def _door_tap(vm_id: str, bridge: str) -> str:
+def _own_tap(vm_id: str, bridge: str, index: int, vlan: int) -> str:
+    """As root (Companion): a VLAN adapter's tap, made here (qemu-bridge-helper knows no VLANs)."""
+    try:
+        vm_tap.make(tap_name(vm_id, index), bridge, vlan, "root")
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.warning("[VM-%s] no tap device on %s, VLAN %s: %s", vm_id, bridge, vlan, e)
+        return ""
+    return tap_name(vm_id, index)
+
+
+def _door_tap(vm_id: str, bridge: str, index: int = 0, vlan: int = 0) -> str:
     """Once Kiboto is not root, qemu-bridge-helper (set-uid) cannot put a machine on a bridge; the
     host door makes the machine a tap device on it, owned by the account QEMU runs as (kiboto-vm in
-    the machine's own unit). "" where it does not."""
+    the machine's own unit). Adapter 0 without a VLAN asks vm.tap, which every door has; the others
+    vm.tap_at. "" where it does not (as root, only a VLAN adapter gets a tap, made here)."""
     from backend import door
 
     if os.geteuid() == 0 or not door.available():
-        return ""
+        return _own_tap(vm_id, bridge, index, vlan) if vlan and os.geteuid() == 0 else ""
+    name = tap_name(vm_id, index)
     try:
-        door.call("vm.tap", name=tap_name(vm_id), bridge=bridge)
+        if index == 0 and not vlan:
+            door.call("vm.tap", name=name, bridge=bridge)
+        else:
+            door.call("vm.tap_at", name=name, bridge=bridge, index=index, vlan=vlan)
     except (OSError, door.DoorError) as e:
         logger.warning("[VM-%s] no tap device on %s: %s", vm_id, bridge, e)
         return ""
-    return tap_name(vm_id)
+    return name
 
 
 def _door_tap_gone(vm_id: str) -> None:
     from backend import door
 
-    if os.geteuid() != 0 and door.available():
-        try:
-            door.call("vm.tap_remove", name=tap_name(vm_id))
-        except (OSError, door.DoorError) as e:
-            logger.debug("[VM-%s] tap device left: %s", vm_id, e)
+    # adapters 1 to 3 only where their tap is there (each door call is an audit line)
+    more = [tap_name(vm_id, i) for i in range(1, vm_nics.MAX) if os.path.exists(f"{vm_tap.NET}/{tap_name(vm_id, i)}")]
+    if os.geteuid() == 0:
+        for name in [tap_name(vm_id), *more]:  # VLAN taps Kiboto made as root (_own_tap)
+            with contextlib.suppress(OSError):
+                vm_tap.remove(name)
+        return
+    if door.available():
+        for name in [tap_name(vm_id), *more]:
+            try:
+                door.call("vm.tap_remove", name=name)
+            except (OSError, door.DoorError) as e:
+                logger.debug("[VM-%s] tap device left: %s", vm_id, e)
 
 
 def _drain_stderr(proc: subprocess.Popen, log_path: str, err_log_path: str, vm_id: str):
@@ -929,6 +954,7 @@ def _build_qemu_cmd(
     tap: str,
     mac: str,
     force_slirp: bool = False,
+    more_nics: list[dict[str, Any]] | None = None,
 ) -> list[str]:
     """Assemble the full QEMU argv list for a VM launch."""
     vcpus_val = target_vm.get("vcpus", 2)
@@ -982,15 +1008,16 @@ def _build_qemu_cmd(
     # a bridge chosen and not given (missing, or it failed): its card says so (C8). It was only
     # marked when a bridge had been tried, so a missing one fell back without a word
     target_vm["network_fell_back"] = chosen != vm_net.NAT and (not use_bridge or force_slirp)
+    first = vm_nics.adapters(target_vm)[0]
     if use_bridge and not force_slirp:
         target_vm["network_mode"] = "bridge"
-        target_vm["network_note"] = f"Bridged to {bridge_name}"
+        target_vm["network_note"] = f"Bridged to {bridge_name}" + (f", VLAN {first['vlan']}" if first["vlan"] else "")
         netdev = (
             f"tap,id=net0,ifname={tap},script=no,downscript=no"
             if tap
             else f"bridge,id=net0,br={bridge_name},helper={bridge_helper}"
         )
-        c.extend(["-netdev", netdev, "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
+        c.extend(["-netdev", netdev, "-device", vm_nics.device(first["model"], "net0", mac)])
     else:
         target_vm["network_mode"] = "slirp"
         target_vm["network_note"] = (
@@ -998,7 +1025,8 @@ def _build_qemu_cmd(
             if target_vm["network_fell_back"]
             else "Private network: the machine reaches out, nothing reaches it"
         )
-        c.extend(["-netdev", "user,id=net0", "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
+        c.extend(["-netdev", "user,id=net0", "-device", vm_nics.device(first["model"], "net0", mac)])
+    c.extend(_more_nic_args(target_vm, more_nics or [], bridge_helper, force_slirp))
 
     _append_qemu_shares_disks_and_passthrough(c, vm_id, vm_dir, target_vm)
     c.extend(vm_balloon.qemu_args(target_vm, qemu_bin))  # last: no other device moves (memory give-back)
@@ -1014,6 +1042,63 @@ def _build_qemu_cmd(
         if os.path.exists(taskset_bin):
             c = [taskset_bin, "-c", aff_str] + c
     return c
+
+
+def _more_nic_args(
+    target_vm: dict[str, Any], nics: list[dict[str, Any]], bridge_helper: str, force_slirp: bool
+) -> list[str]:
+    """Adapters 1 to 3 (_nic_plan), in their order: one whose bridge it did not get, or whose VLAN
+    got no tap, is on the private network (never untagged on the bridge), and its number is kept in
+    more_nics_fell_back."""
+    out: list[str] = []
+    fell: list[int] = []
+    for n in nics:
+        i = int(n["index"])
+        if n["use_bridge"] and not force_slirp:
+            netdev = (
+                f"tap,id=net{i},ifname={n['tap']},script=no,downscript=no"
+                if n["tap"]
+                else f"bridge,id=net{i},br={n['bridge']},helper={bridge_helper}"
+            )
+        else:
+            netdev = f"user,id=net{i}"
+            if n["bridge"] != vm_net.NAT:
+                fell.append(i)
+        out += ["-netdev", netdev, "-device", vm_nics.device(n["model"], f"net{i}", n["mac"])]
+    target_vm["more_nics_fell_back"] = fell
+    return out
+
+
+def _networks_at_start(vm_id: str, target_vm: dict[str, Any]) -> tuple[str, str, str, bool, list[dict[str, Any]]]:
+    """Network bridge inspection vs user-mode SLIRP fallback: (bridge of adapter 0, bridge helper, its
+    tap, whether it is on its bridge, the other adapters as they start)."""
+    bridge_name = str(target_vm.get("bridge") or vm_net.NAT)  # "nat": the private network, chosen
+    tun_writable = os.path.exists("/dev/net/tun") and os.access("/dev/net/tun", os.R_OK | os.W_OK)
+    bridge_helper = shutil.which("qemu-bridge-helper") or "/usr/lib/qemu/qemu-bridge-helper"
+    has_bridge_helper = os.path.exists(bridge_helper) and os.access(bridge_helper, os.X_OK)
+    active_bridges = vm_host.scan_bridges(use_cache=False)  # a bridge made a moment ago counts
+    vlan0 = int(vm_nics.adapters(target_vm)[0]["vlan"] or 0)
+    tap = _door_tap(vm_id, bridge_name, 0, vlan0) if bridge_name in active_bridges and tun_writable else ""
+    # a VLAN adapter goes on its bridge only through a tap made for its VLAN, never untagged
+    use_bridge = (bridge_name in active_bridges) and tun_writable and (bool(tap) or (has_bridge_helper and not vlan0))
+    more_nics = _nic_plan(vm_id, target_vm, active_bridges, tun_writable, has_bridge_helper)
+    return bridge_name, bridge_helper, tap, use_bridge, more_nics
+
+
+def _nic_plan(
+    vm_id: str, target_vm: dict[str, Any], active: list[str], tun: bool, helper: bool
+) -> list[dict[str, Any]]:
+    """Adapters 1 to 3 as they start: on its bridge when it is here (a VLAN one only with a tap
+    of its own), an address that is not a hardware address replaced with a new one."""
+    out = []
+    for a in vm_nics.adapters(target_vm)[1:]:
+        here = a["bridge"] in active and tun
+        vlan = int(a["vlan"] or 0)
+        tap = _door_tap(vm_id, a["bridge"], a["index"], vlan) if here else ""
+        mac = a["mac"] if vm_store._MAC_RE.fullmatch(a["mac"]) else vm_nics.new_mac()
+        use = here and (bool(tap) or (helper and not vlan))
+        out.append({**a, "mac": mac, "tap": tap, "use_bridge": use})
+    return out
 
 
 _SNAP_NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
@@ -1263,14 +1348,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             with contextlib.suppress(OSError):
                 os.remove(s)
 
-    # Network Bridge inspection vs user-mode SLIRP fallback
-    bridge_name = str(target_vm.get("bridge") or vm_net.NAT)  # "nat": the private network, chosen
-    tun_writable = os.path.exists("/dev/net/tun") and os.access("/dev/net/tun", os.R_OK | os.W_OK)
-    bridge_helper = shutil.which("qemu-bridge-helper") or "/usr/lib/qemu/qemu-bridge-helper"
-    has_bridge_helper = os.path.exists(bridge_helper) and os.access(bridge_helper, os.X_OK)
-    active_bridges = vm_host.scan_bridges(use_cache=False)  # a bridge made a moment ago counts
-    tap = _door_tap(vm_id, bridge_name) if bridge_name in active_bridges and tun_writable else ""
-    use_bridge = (bridge_name in active_bridges) and tun_writable and (has_bridge_helper or bool(tap))
+    bridge_name, bridge_helper, tap, use_bridge, more_nics = _networks_at_start(vm_id, target_vm)
 
     # No port of the NAS leads into the machine. One used to be opened on every network of the NAS
     # for each machine that is not on the home network, without saying so (SET-07).
@@ -1296,6 +1374,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             tap=tap,
             mac=mac,
             force_slirp=force_slirp,
+            more_nics=more_nics,
         )
 
     cmd = _build_cmd(force_slirp=False)
@@ -1304,7 +1383,8 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     vm_store._STOP_ASKED.discard(vm_id)
 
     try:
-        proc, pid, err_msg = _spawn_or_without_memory(target_vm, cmd, _build_cmd, use_bridge, full_log_path)
+        bridged = use_bridge or any(n["use_bridge"] for n in more_nics)
+        proc, pid, err_msg = _spawn_or_without_memory(target_vm, cmd, _build_cmd, bridged, full_log_path)
         if err_msg is not None:
             return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg, prefix="QEMU start failure:\n")
 

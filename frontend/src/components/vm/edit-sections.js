@@ -50,7 +50,7 @@ export function sectionLabel(id) {
  *  a forum uses, so an expert finds the setting; the same in every language. */
 const TERMS = {
   size: 'vCPU · RAM',
-  network: 'NIC · bridge · NAT',
+  network: 'NIC · bridge · NAT · VLAN',
   disks: 'virtio · SATA',
   display: 'VGA · virtio-gpu',
   devices: 'USB · PCI passthrough',

@@ -223,6 +223,16 @@ class VmUpdateRequest(BaseModel):
     cpu_affinity: list[int] | None = None
     pci_passthrough: list[dict[str, Any]] | None = None
     bridge: str | None = Field(None, min_length=2, max_length=15, pattern=BRIDGE_PATTERN)
+    adapters: list[dict[str, Any]] | None = Field(
+        None,
+        min_length=1,
+        max_length=4,
+        description=(
+            "The machine's network adapters in order, the first being the one `bridge` names: "
+            "{bridge, vlan (1-4094 or null), model (virtio or e1000), mac}. An adapter keeps its address "
+            "when it sends one the machine has; a new one gets a new address. Used from the next start."
+        ),
+    )
     secure_boot: bool | None = None
     disk_bus: str | None = Field(None, pattern="^(virtio|sata|nvme)$")
     autostart_order: int | None = Field(None, ge=0, le=999)
@@ -1563,6 +1573,13 @@ def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequ
         target_vm["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)  # [] lets it use any core again
     if req.bridge is not None:
         target_vm["bridge"] = req.bridge  # takes effect at the next start
+    if req.adapters is not None:  # the adapter list (vm_nics), the first one's network included
+        from backend.services import vm_nics
+
+        try:
+            vm_nics.apply(target_vm, req.adapters)
+        except vm_nics.NicRefused as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
     if req.autostart_order is not None:
         target_vm["autostart_order"] = req.autostart_order
     if req.autostart_delay_s is not None:

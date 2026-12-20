@@ -42,7 +42,8 @@ def test_docker_bridges_are_never_offered(net):
 def test_networks_put_the_home_bridge_first_and_default_to_it(net):
     nets = vm_net.networks(str(net), route_iface="", own_dir=str(net), tun_ok=True)
     assert nets[0] == {"id": "nat", "kind": "nat"}
-    assert nets[1] == {"id": "br0", "kind": "home"} and {"id": "virbr0", "kind": "other"} in nets
+    assert nets[1] == {"id": "br0", "kind": "home", "vlan": True}
+    assert {"id": "virbr0", "kind": "other", "vlan": False} in nets  # no port to carry a VLAN tag
     assert vm_net.home_network(nets) == "br0"
     assert vm_net.default_network(nets) == "nat"  # a new machine is private unless it needs home
     assert vm_net.default_network(nets, wants_home=True) == "br0"
@@ -53,8 +54,8 @@ def test_a_bridge_kiboto_cannot_join_here_says_why(net, tmp_path, monkeypatch):
     own = tmp_path / "own"  # Kiboto's own namespace (a container on Docker's network): no br0 there
     os.makedirs(own / "virbr0")
     nets = vm_net.networks(str(net), route_iface="", own_dir=str(own), tun_ok=True)
-    assert nets[1] == {"id": "br0", "kind": "home", "usable": False, "why": "not_here"}
-    assert {"id": "virbr0", "kind": "other"} in nets
+    assert nets[1] == {"id": "br0", "kind": "home", "vlan": True, "usable": False, "why": "not_here"}
+    assert {"id": "virbr0", "kind": "other", "vlan": False} in nets
     no_tun = vm_net.networks(str(net), route_iface="", own_dir=str(net), tun_ok=False)
     assert all(n.get("why") == "no_tun" for n in no_tun[1:]) and no_tun[0] == {"id": "nat", "kind": "nat"}
     assert vm_net.default_network(nets, wants_home=True) == "br0"  # still what it is set to; the form says why

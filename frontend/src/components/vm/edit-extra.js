@@ -10,6 +10,7 @@ import { userMay } from './rdp-offer.js';
 import { autostartOf, bootOf, networkChoiceWords, networkOf } from './words.js';
 import { speedSwitchHtml } from './win-speed.js';
 import { giveBackFieldHtml, giveBackPayload } from './give-back.js';
+import { bindNicList, nicListHtml, nicPayload } from './nic-list.js';
 
 /** The networks to offer: the server's list, else the bridges the host has plus the private one;
  *  with no bridge known, the private one alone (never a bridge that may not be there). */
@@ -23,6 +24,9 @@ export function networkChoices(vm = null) {
   if (current && !nets.some((n) => n.id === current)) nets = [...nets, { id: current, kind: '' }];
   return nets;
 }
+
+/** The networks with their names, for the adapter list (nic-list.js imports no VM module). */
+const namedNetworks = (nets) => nets.map((n) => ({ ...n, label: networkChoiceWords(n) }));
 
 /** Whether this person may make a network bridge (Settings › Network › Ports and wiring checks
  *  system:config). An account not known yet gets no link: it would lead to a page it can't use. */
@@ -102,6 +106,7 @@ export function editExtraHtml(vm) {
       <select id="vm-edit-network" class="tz-select vmx-select">${networkOptionsHtml(networkChoices(vm), currentNetwork(vm))}</select>
       <p class="vmx-hint">${t('vmx.net_edit_hint', 'Used from its next start. On the home network it gets an address from your router, like any other device.')}</p>
       ${bridgeNoteHtml(networkChoices(vm))}
+      ${nicListHtml(vm, namedNetworks(networkChoices(vm)))}
     </div>
     <div>
       <label class="vme-xs-bold-muted" for="vm-edit-disk-bus">${t('vmx.bus_label', 'How the system disk is connected')}</label>
@@ -139,6 +144,7 @@ export function editExtraHtml(vm) {
 /** Wires the block: Secure Boot follows the firmware choice. */
 export function bindEditExtra(modal) {
   bindBridgeLink(modal);
+  bindNicList(modal, namedNetworks(networkChoices()));
   const sb = /** @type {HTMLInputElement | null} */ (modal.querySelector('#vm-edit-secure-boot'));
   modal.querySelectorAll('input[name="vm-edit-firmware"]').forEach((r) =>
     r.addEventListener('change', () => {
@@ -167,6 +173,8 @@ export function editExtraPayload(modal) {
   };
   const out = {};
   if (val('#vm-edit-network')) out.bridge = val('#vm-edit-network').value;
+  const adapters = nicPayload(modal); // the adapter list (nic-list.js), the first one's network included
+  if (adapters) out.adapters = adapters;
   if (val('#vm-edit-disk-bus')) out.disk_bus = val('#vm-edit-disk-bus').value;
   if (val('#vm-edit-secure-boot')) out.secure_boot = !!val('#vm-edit-secure-boot').checked;
   if (val('#vm-edit-clip-channel')) out.clipboard_channel = !!val('#vm-edit-clip-channel').checked;

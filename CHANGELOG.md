@@ -72,6 +72,10 @@ Virtual machines: Fedora, Rocky Linux, AlmaLinux, Alpine, Arch Linux and openSUS
 
 Virtual machines: a machine made from a cloud image can start as a ready-made Docker host, k3s server, k3s agent or dev box; no role stays the default.
 
+Virtual machines: a machine can have up to four network adapters, each on its own network with an optional VLAN number and an adapter type (VirtIO, or Intel e1000 for older systems); machines made before keep their one adapter and address.
+
+Virtual machines: a VLAN on Kiboto's own bridge gets a link and bridge of its own, so the NAS's own network is not changed; a VLAN the NAS itself uses is refused, and an adapter that cannot get its VLAN starts on the private network instead of untagged.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -131,6 +135,8 @@ Encrypted folders' key files are hidden over Windows sharing and can no longer b
 WebDAV and SFTP servers, remote copies and syncs never show an encrypted shared folder's files.
 
 Light machines' settings are written by root only from a fixed list of keys, and every name, folder and choice is checked first, so no typed value can add a setting.
+
+The root service makes a machine's extra adapters through a new, strictly checked operation (adapter 0 to 3, VLAN 1 to 4094, only Kiboto's own bridges); the old one stays as it was for older versions.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

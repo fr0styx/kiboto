@@ -233,6 +233,18 @@ where root acts (December 2026):
   reaches with 9p, never more. Only where Kiboto itself runs as root does it run as root, in its
   own namespaces. Which machines use it is the web process's record; only machines an administrator
   made after virtiofs came use it.
+- **Several network adapters, each with an optional VLAN.** `vm.tap_at` (vmnet-1) takes a tap name,
+  a bridge, the adapter's number (0 to 3, an integer, never a bool) and a VLAN number (0 for none,
+  else 1 to 4094). The name must be the one for that adapter (`kbt` + 8 hex, then `n1` to `n3`), the
+  bridge one of Kiboto's own list (`vm_net.bridges_in`: never a container network or a VLAN bridge
+  Kiboto made). It is an operation of its own: `vm.tap` keeps its two arguments, so a web process of
+  the version before still finds it, and Kiboto asks `vm.tap` for adapter 0 without a VLAN. A VLAN
+  on a bridge that filters by VLAN becomes the tap's untagged VLAN there; on a plain bridge (br0)
+  `vm_tap` makes a VLAN link on the bridge's one network port and a bridge for that VLAN, neither
+  with an address, and refuses a VLAN number the NAS itself uses there, so the NAS's own network is
+  never changed. A VLAN adapter that gets no tap (an older door) starts on the private network,
+  never untagged on the bridge. `vm.tap_remove` also takes the new names, and the VLAN link and
+  bridge go with their last tap.
 - **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
   own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the

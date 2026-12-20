@@ -1049,6 +1049,14 @@
           "note": "Make this a template… in a stopped machine's ⋯ menu, for those who may change machines. It asks first: the choice picked at first makes a template copy (a full copy) and keeps the machine as it is; the other turns the machine itself into the template. A template has a Template badge, its own Templates section in Machines and can't be started; snapshots, going back to one and growing its disk are refused. New machine from this template… makes a linked clone (the default; the template's disk becomes their shared read-only base) or a full copy, with its own name and network address. A Linux machine made with cloud-init also gets a new cloud-init disc: a new instance-id, its name as host name, new SSH host keys and machine-id, and an address from DHCP. For Windows the dialog asks to run sysprep before. A template that linked machines still use can't be deleted: the refusal names them. Only people who may make machines see templates. Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "vm_network_adapters",
+          "name": "Several network adapters per virtual machine, each with an optional VLAN number",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. A machine's settings have a list of up to four network adapters: each on the private network or a bridge, with a VLAN number (1 to 4094, optional), a type (VirtIO, or Intel e1000 for older systems) and a hardware address of its own that stays with it; a copy or a restored machine gets new addresses. Machines made before keep their one adapter, network and address. A VLAN number on Kiboto's own bridge gets a VLAN link on the bridge's network port and a small bridge for that VLAN, with no address of the NAS's own, so the NAS's own network is not changed; on a bridge that already filters by VLAN it is the adapter's untagged VLAN there. A VLAN the NAS itself uses on that port is refused, a bridge with no single network port offers no VLAN, and an adapter that could not get its VLAN starts on the private network, never untagged. On Kiboto OS the root service makes the adapters (a new operation beside the old one, so a version before still works). Tried in tests, not yet on a virtual machine or real hardware."
+        },
+        {
           "name": "Backups and restore",
           "note": "Backup › Get something back opens the Recovery center. Choose Trash, an earlier folder version, a backup or a whole-system restore. Compare file backup and check dates, warnings and the last single-file restore test before opening a backup version. A test of one file does not verify the apps or databases. Partial backups keep older versions. Before removing old versions, Kiboto checks that the new files and their matching settings are both available. An integrity check also verifies that the recorded pair still exists.",
           "beside": "yes",

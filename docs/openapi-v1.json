@@ -87192,6 +87192,24 @@
    },
    "VmUpdateRequest": {
     "properties": {
+     "adapters": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 4,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The machine's network adapters in order, the first being the one `bridge` names: {bridge, vlan (1-4094 or null), model (virtio or e1000), mac}. An adapter keeps its address when it sends one the machine has; a new one gets a new address. Used from the next start.",
+      "title": "Adapters"
+     },
      "autostart": {
       "anyOf": [
        {

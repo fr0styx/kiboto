@@ -13,7 +13,7 @@ import re
 import stat
 from typing import Any
 
-from backend.services import vm_guest, vm_host, vm_net, vm_pending, vm_stats, vm_store, vm_viewers
+from backend.services import vm_guest, vm_host, vm_net, vm_nics, vm_pending, vm_stats, vm_store, vm_viewers
 
 ALIVE = ("running", "paused", "shutting_down")
 SRV = "srv."  # the server texts' key prefix in the locale files
@@ -222,6 +222,10 @@ def full(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     out["ssh_command"] = ssh_command(vm, out["ip"])
     out["clipboard"] = {"channel": bool(vm.get("clipboard_channel"))}
     out["disk_bus"] = vm.get("disk_bus") or "virtio"
+    # the machine's network adapters (vm_nics), first one first; one that did not get its bridge
+    # while it runs says so (adapter 0 in "network")
+    fell = set(vm.get("more_nics_fell_back") or []) if running else set()
+    out["adapters"] = [{**a, "fell_back": a["index"] in fell} for a in vm_nics.adapters(vm)]
     out["disk_used_bytes"] = disk_used(vm, running)  # "41 of 128 GB used" on the machine's page
     # the readings kept while Kiboto runs, so a machine's page draws its graphs at once
     out["stats_history"] = vm_stats.history(str(vm.get("id") or "")) if running else None
@@ -234,7 +238,7 @@ def is_running(vm: dict[str, Any], alive) -> bool:
 
 def strip_for_store(vm: dict[str, Any]) -> dict[str, Any]:
     """A machine as vms.json keeps it: none of the view's fields."""
-    view = ("ip", "network", "stats", "agent", "boot", "clipboard", "held", "pending")
+    view = ("ip", "network", "stats", "agent", "boot", "clipboard", "held", "pending", "adapters")
     out = {k: v for k, v in vm.items() if k not in view}
     if isinstance(out.get("autostart"), dict):
         out["autostart"] = bool(out["autostart"].get("on"))

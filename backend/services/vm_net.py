@@ -22,6 +22,9 @@ NET_DIRS = ("/host/sys/class/net", "/sys/class/net")
 OWN_NET_DIR = "/sys/class/net"  # the bridges in Kiboto's own network namespace
 TUN = "/dev/net/tun"
 _DOCKER_NET = re.compile(r"br-[0-9a-f]{12}")
+# the bridge Kiboto makes for one VLAN of a bridge (vm_tap): a machine's adapter is put there by
+# its VLAN number, never chosen as a network of its own
+VLAN_BRIDGE = re.compile(r"kbb[0-9a-f]{4}v[0-9]{1,4}")
 
 
 def _members(net_dir: str, bridge: str) -> list[str]:
@@ -49,7 +52,37 @@ def bridges_in(net_dir: str) -> list[str]:
         names = os.listdir(net_dir)
     except OSError:
         return []
-    return sorted(n for n in names if _is_bridge(net_dir, n) and not is_container_bridge(n, net_dir))
+    return sorted(
+        n
+        for n in names
+        if _is_bridge(net_dir, n) and not is_container_bridge(n, net_dir) and not VLAN_BRIDGE.fullmatch(n)
+    )
+
+
+def vlan_aware(net_dir: str, bridge: str) -> bool:
+    """The bridge filters by VLAN already (its owner set it up so): a machine's port gets its VLAN
+    number as the one it sends and receives untagged."""
+    try:
+        with open(os.path.join(net_dir, bridge, "bridge", "vlan_filtering"), encoding="ascii") as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def vlan_port(net_dir: str, bridge: str) -> str:
+    """The bridge's one port to the network (a network card or a bond), which a VLAN link is made
+    on; "" when it has none or more than one (then there is no single way out for the tag)."""
+    ports = [
+        m
+        for m in _members(net_dir, bridge)
+        if os.path.exists(os.path.join(net_dir, m, "device")) or os.path.isdir(os.path.join(net_dir, m, "bonding"))
+    ]
+    return ports[0] if len(ports) == 1 else ""
+
+
+def vlan_ok(net_dir: str, bridge: str) -> bool:
+    """A machine's adapter on this bridge can have a VLAN number."""
+    return vlan_aware(net_dir, bridge) or bool(vlan_port(net_dir, bridge))
 
 
 def _default_route_iface(proc_root: str = "/proc") -> str:
@@ -102,7 +135,7 @@ def networks(
     tun = tun_usable() if tun_ok is None else tun_ok
     found: list[dict[str, Any]] = []
     for b in bridges_in(nd):
-        net: dict[str, Any] = {"id": b, "kind": bridge_kind(nd, b, route)}
+        net: dict[str, Any] = {"id": b, "kind": bridge_kind(nd, b, route), "vlan": vlan_ok(nd, b)}
         why = unusable_why(b, tun, own_dir)
         if why:
             net.update(usable=False, why=why)

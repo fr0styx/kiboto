@@ -131,6 +131,21 @@
 /* edit dialog additions */
 .vmx-edit-extra { display: flex; flex-direction: column; gap: 10px; }
 .vmx-auto { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 8px; }
+.vmnic { display: flex; flex-direction: column; gap: var(--kb-space-2); margin-top: var(--kb-space-2); }
+.vmnic-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--kb-space-2); }
+.vmnic-fields .vmx-hint { flex-basis: 100%; margin: 0; }
+.vmnic-field { display: flex; flex-direction: column; gap: var(--kb-space-1); font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.vmnic-field .vmx-select { width: auto; max-width: 100%; }
+.vmnic-title { margin: var(--kb-space-2) 0 0; }
+.vmnic-list { display: flex; flex-direction: column; gap: var(--kb-space-2); margin: 0; padding: 0; list-style: none; }
+.vmnic-list:empty { display: none; }
+.vmnic-row { display: flex; flex-direction: column; gap: var(--kb-space-2); padding: var(--kb-space-2) var(--kb-space-3); border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); }
+.vmnic-head { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); }
+.vmnic > [data-nic-add] { align-self: flex-start; }
+.vmnic-row .vmx-hint.is-warn { color: var(--kb-text-warn); margin: 0; }
+@media (pointer: coarse) {
+  .vmnic [data-nic-add], .vmnic [data-nic-remove], .vmnic .vmx-input, .vmnic .vmx-select { min-height: 44px; }
+}
 .vmx-auto-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
 
 /* ---------- create wizard ---------- */

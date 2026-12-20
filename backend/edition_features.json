@@ -821,6 +821,11 @@
    "linux": "check",
    "os": "check"
   },
+  "vm_network_adapters": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_one_click": {
    "beside": "check",
    "linux": "check",
