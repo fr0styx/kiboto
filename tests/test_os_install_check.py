@@ -328,3 +328,44 @@ def test_a_failed_daily_package_job_shows_what_it_logged(tmp_path):
     assert "logged: -u apt-daily-upgrade -n 30 --no-pager" in out and "-u apt-daily -n" not in out
     rc, out = run("smbd.service loaded failed failed\n")
     assert rc == 1 and "smbd.service" in out and "logged" not in out
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="no shell")
+@pytest.mark.parametrize("mode", ["finishes", "busy", "error"])
+def test_install_waits_for_daily_jobs_without_stopping_services(tmp_path, mode):
+    text = _script()
+    wait = text.split("<<'WAIT_FOR_APT'\n", 1)[1].split("\nWAIT_FOR_APT", 1)[0]
+    assert text.index("<<'WAIT_FOR_APT'") < text.index('$SSH "cat > /root/install.sh" < "$INSTALLER"')
+    stubs = {
+        "systemctl": """echo "$*" >> calls
+case "$1" in
+  stop) exit 0 ;;
+  show)
+    [ "$MODE" != error ] || exit 7
+    if [ "$MODE" = busy ] || [ ! -f slept ]; then
+      printf 'inactive\\nactivating\\n'
+    else
+      printf 'inactive\\ninactive\\n'
+    fi ;;
+  *) exit 8 ;;
+esac""",
+        "sleep": "echo tick >> slept",
+        "fuser": "if [ ! -f locked ]; then echo held > locked; exit 0; fi; exit 1",
+    }
+    for name, body in stubs.items():
+        path = tmp_path / name
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+    env = {**os.environ, "MODE": mode, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    done = subprocess.run(["sh", "-s"], input=wait, cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls[0] == "stop apt-daily.timer apt-daily-upgrade.timer"
+    assert calls[1:] and all(
+        c == "show --property=ActiveState --value apt-daily.service apt-daily-upgrade.service" for c in calls[1:]
+    )
+    if mode == "finishes":
+        assert done.returncode == 0 and len(calls) == 4  # activating, then locked, then clear
+    elif mode == "error":
+        assert done.returncode == 7 and len(calls) == 2
+    else:
+        assert done.returncode == 1 and "Timed out" in done.stderr and len(calls) == 121

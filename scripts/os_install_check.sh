@@ -247,7 +247,22 @@ if [ -n "${KB_OS_FROM:-}" ] && [ -z "${KB_OS_INSTALLER:-}" ]; then
   INSTALLER=$WORK/install-from.sh
   say "with the installer of $(docker run --rm --entrypoint python3 "$KB_OS_FROM" -c 'from backend import __version__; print(__version__)' 2>/dev/null || echo 'that release')"
 fi
-$SSH "systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service 2>/dev/null || true; for _i in \$(seq 1 45); do fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || break; sleep 2; done"
+# Stop only the timers. A daily job can already be starting on first boot.
+# Stopping its service sends TERM and can leave a failed unit and a running apt-get.
+$SSH "sh -s" <<'WAIT_FOR_APT'
+set -eu
+systemctl stop apt-daily.timer apt-daily-upgrade.timer
+for _i in $(seq 1 120); do
+  states=$(systemctl show --property=ActiveState --value apt-daily.service apt-daily-upgrade.service)
+  if ! printf '%s\n' "$states" | grep -Eq '^(activating|active|reloading|deactivating)$' &&
+     ! fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; then
+    exit 0
+  fi
+  sleep 5
+done
+echo "Timed out waiting for Debian package jobs before installation" >&2
+exit 1
+WAIT_FOR_APT
 $SSH "cat > /root/install.sh" < "$INSTALLER"
 # install.sh keeps a kiboto.env that is there: the test machine never sends the weekly report
 if [ "${HEALTH_SIGNAL:-}" = off ]; then
