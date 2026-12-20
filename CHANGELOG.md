@@ -92,6 +92,8 @@ Virtual Machines: a ready-made raw disk (.img, such as OpenWrt's) is listed with
 
 Shared folders: an encrypted shared folder's people list now also limits a share's own Samba valid users, read and write lists, so an administrator not on it never opens it over SMB.
 
+Tests: the IP block list's read cache is cleared fully between tests, so a block written by another process is always read back.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

@@ -1265,7 +1265,8 @@ _ip_block_mod.on_block_change(_sync_samba_ip_blocks)
 from backend import bridge_peers as _bridge_peers_mod  # noqa: E402
 from backend.services import ssrf_guard as _ssrf_guard_mod  # noqa: E402
 
-_bridge_peers_mod.read_networks_with(_ssrf_guard_mod.container_networks)
+# looked up at each call, so the reader is always ssrf_guard's own, whatever was in place when main was imported
+_bridge_peers_mod.read_networks_with(lambda: _ssrf_guard_mod.container_networks())
 from backend.services import change_record as _change_record_wire  # noqa: E402, F401
 from backend.services import drive_alerts as _drive_alerts_wire  # noqa: E402, F401
 from backend.services import nfs_engine as _nfs_engine_wire  # noqa: E402, F401

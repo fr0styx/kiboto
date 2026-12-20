@@ -499,7 +499,7 @@ def _sync_samba() -> None:
 def _reset_for_tests() -> None:
     with _lock:
         _failures.clear()
-        _cache.update(loaded=True, blocks={})
+        _cache.update(loaded=True, blocks={}, mtime=None, checked=0.0)  # nothing of the last test's file or clock
         _policy_cache.update(loaded=False, policy=None, mtime=None, checked=0.0)
 
 

@@ -194,8 +194,10 @@ def test_no_docker_means_no_tunnel(monkeypatch):
     assert bridge_peers._tunnel_addresses() == frozenset()
 
 
-def test_the_app_reads_the_bridges_from_the_address_guard():
+def test_the_app_reads_the_bridges_from_the_address_guard(monkeypatch):
     import backend.main  # noqa: F401  (the wiring happens at import)
     from backend.services import ssrf_guard
 
-    assert bridge_peers._networks[0] is ssrf_guard.container_networks
+    seen = object()
+    monkeypatch.setattr(ssrf_guard, "container_networks", lambda: seen)
+    assert bridge_peers._networks[0]() is seen  # read through the guard at each call, not a copy taken at import
