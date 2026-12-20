@@ -51,6 +51,7 @@ import {
   loadGpus,
   readGaming,
 } from './gaming-pc.js';
+import { newRole, readRole, roleChooserHtml, roleReviewRow, roleStep, syncRoleFields } from './cloud-roles.js';
 
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
@@ -74,7 +75,7 @@ export function newWizardState() {
     network: defaultNetwork(vmState.networks),
     shares: [],
     usb: [],
-    cloud: { user: '', keys: [], password: '', address: '', gateway: '' },
+    cloud: { user: '', keys: [], password: '', address: '', gateway: '', role: newRole() },
     sata: false,
     win: newWinSetup(), // Install Windows for me, off unless ticked
     gaming: false, // the Windows choice as a Gaming PC (gaming-pc.js)
@@ -180,6 +181,7 @@ function detailsCloud(s) {
     <input id="vmx-ci-user" class="vmx-input" type="text" maxlength="32" value="${c.user}" autocomplete="off" />
     <label class="vmx-label" for="vmx-ci-keys">${t('vmx.ci_keys', 'Your SSH public key (one per line)')}</label>
     <textarea id="vmx-ci-keys" class="vmx-input vmx-textarea" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@laptop" data-sample>${c.keys.join('\n')}</textarea>
+    ${roleChooserHtml(c.role)}
     <details class="vmx-more-opts"><summary>${t('vmx.ci_more', 'Password and fixed address (optional)')}</summary>
       <label class="vmx-label" for="vmx-ci-pass">${t('vmx.ci_pass', 'Password (only if you have no SSH key)')}</label>
       <input id="vmx-ci-pass" class="vmx-input" type="password" autocomplete="new-password" value="${c.password}" />
@@ -466,6 +468,7 @@ export function plannedSteps(s) {
   if (s.choice === 'windows' && s.win?.on)
     out.push(t('vmwin.do', 'Install Windows by itself, then the guest tools at the first sign-in'));
   if (s.choice === 'windows' && s.gaming) out.push(gamingStep());
+  if (s.choice === 'cloud' && roleStep(s.cloud.role)) out.push(roleStep(s.cloud.role));
   if (s.startNow) out.push(t('vmx.do_start', 'Start it'));
   return out;
 }
@@ -492,6 +495,7 @@ function stepReview(s) {
       : null,
     s.choice === 'cloud' ? [t('vmx.r_user', 'Sign in as'), s.cloud.user] : null,
     s.choice === 'windows' && s.gaming ? gamingReview(s) : null,
+    s.choice === 'cloud' ? roleReviewRow(s.cloud.role) : null,
   ].filter(Boolean);
   return html`<dl class="vmx-facts-list">${rows.map((r) => html`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`)}</dl>
     <p class="vmx-label">${t('vmx.r_then', 'Create will:')}</p>
@@ -530,6 +534,7 @@ function readDetails(root, s) {
       password: q(root, '#vmx-ci-pass')?.value || '',
       address: (q(root, '#vmx-ci-ip')?.value || '').trim(),
       gateway: (q(root, '#vmx-ci-gw')?.value || '').trim(),
+      role: readRole(root),
     };
   }
   if (s.choice === 'haos') {
@@ -985,6 +990,7 @@ export function openVmCreateWizard(opts = {}) {
     }
     if (el.id === 'vmx-wiz-name') s.nameTouched = true;
     if (el.id === 'vmx-win-auto') toggleWinSetup(stepBox);
+    if (el.name === 'vmx-ci-role') syncRoleFields(stepBox);
     if (el.id === 'vmx-wiz-override') {
       s.hw.override = el.checked;
       const ram = q(stepBox, '#vmx-wiz-ram');

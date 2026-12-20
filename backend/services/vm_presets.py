@@ -5,7 +5,7 @@
   disc attached when it is in the installer folders.
 - home_assistant: Home Assistant OS's ready-made disk, UEFI without Secure Boot (HAOS does not
   start with it), a virtio disk and network on the home bridge, and the USB sticks chosen.
-- cloud: an Ubuntu or Debian cloud image as the disk, started with a cloud-init seed disc
+- cloud: one of the catalog's cloud images as the disk, started with a cloud-init seed disc
   (vm_cloudinit) that makes the user and puts the SSH keys in.
 - android: an Android-x86 or BlissOS disc the person saved into the installer folders (Kiboto
   bundles and downloads none), UEFI without Secure Boot, a SATA disk (every Android-x86 installer
@@ -73,7 +73,7 @@ MINIMUMS = {
     "gaming": {"vcpus": 4, "ram_gb": 8.0, "disk_size_gb": 128},
 }
 BASES = {"windows11": WINDOWS11, "gaming": GAMING, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD, "android": ANDROID}
-CLOUD_IMAGES = ("ubuntu-2404-cloud", "debian-13-cloud")
+CLOUD_IMAGES = tuple(e["id"] for e in vm_catalog.CATALOG if e["kind"] == "cloud")  # Ubuntu's first
 
 
 class PresetError(ValueError):
@@ -150,7 +150,7 @@ def _home_assistant(out: dict[str, Any], sent: set[str], files: list[dict[str, A
 def _cloud(out: dict[str, Any], files: list[dict[str, Any]]) -> None:
     image_id = str(out.get("cloud_image_id") or CLOUD_IMAGES[0])
     if image_id not in CLOUD_IMAGES:
-        raise PresetError("Choose an Ubuntu or Debian cloud image.", "srv.vmx_preset_bad_cloud")
+        raise PresetError("Choose a cloud image from the catalog.", "srv.vmx_preset_bad_cloud")
     path = vm_catalog.find_local(image_id, files)
     if not path:
         name = (vm_catalog.entry(image_id) or {}).get("name") or image_id

@@ -117,3 +117,4 @@ and the OS support scope in sync.
 | Q090 | Encrypted shared folders on ZFS pools (password + recovery key) | Storage | Preview | Lock a folder while a computer has it open over SMB, restart, unlock with the recovery key and compare files. |
 | Q091 | Encrypted shared folders on pools that are not ZFS (password + recovery key) | Storage | Preview | Restart the root service on btrfs and ext4, confirm Locked after update, and that SMB and backups never saw an empty folder. |
 | Q092 | Light machines (LXC containers) | Virtualization | Preview | Make Debian and Alpine light machines on ZFS and btrfs pools, check their account numbers, a shared folder's file owners, the home network and a reboot with start with the NAS. |
+| Q097 | Cloud images: more systems and ready-made roles (Docker, k3s, dev box) | Virtualization | Preview | Start each new cloud image with every role, then join a k3s agent to a server and run a container. |

@@ -771,6 +771,11 @@
    "linux": "check",
    "os": "check"
   },
+  "vm_cloud_roles": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_console_share": {
    "beside": "yes",
    "linux": "yes",

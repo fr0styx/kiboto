@@ -1,5 +1,6 @@
 """A cloud image's first start: cloud-init's NoCloud seed disc (user, SSH keys, an optional password
-and fixed address) for Ubuntu and Debian cloud images.
+and fixed address, and an optional ready-made role from vm_cloud_recipes) for the catalog's cloud
+images. user-data is written with a YAML dumper, so nothing a person types can add keys or lines.
 
 The seed is a small ISO 9660 disc labelled "cidata" holding user-data, meta-data and, for a fixed
 address, network-config. Kiboto's images have no ISO maker (genisoimage, xorriso), so the disc is
@@ -22,6 +23,10 @@ import struct
 import tempfile
 import time
 from typing import Any
+
+import yaml
+
+from backend.services import vm_catalog, vm_cloud_recipes
 
 SRV = "srv."  # the server texts' key prefix in the locale files
 
@@ -105,6 +110,12 @@ def checked(raw: dict[str, Any] | None) -> dict[str, Any]:
     ip = _static_ip(raw.get("static_ip"))
     if ip:
         out["static_ip"] = ip
+    try:
+        role = vm_cloud_recipes.checked(raw.get("role"), bool(keys))
+    except vm_cloud_recipes.RoleError as e:
+        raise SeedError(str(e), e.text_key, **e.params) from e
+    if role:
+        out["role"] = role
     return out
 
 
@@ -163,11 +174,13 @@ def sha512_crypt(password: str, salt: str | None = None, rounds: int = 5000) -> 
 # ---- the files on the disc ----
 
 
-def user_data(settings: dict[str, Any], hostname: str) -> str:
+def user_data(settings: dict[str, Any], hostname: str, entry: dict[str, Any] | None = None) -> str:
+    """The cloud-config for the image's family of systems (its catalog entry; Debian's when none)."""
+    system = vm_cloud_recipes.system_of(entry)
     user: dict[str, Any] = {
         "name": settings["user"],
-        "groups": ["sudo"],
-        "shell": "/bin/bash",
+        "groups": [system["admin"]],
+        "shell": system["shell"],
         "sudo": "ALL=(ALL) NOPASSWD:ALL",
         "lock_passwd": "password" not in settings,
     }
@@ -179,10 +192,9 @@ def user_data(settings: dict[str, Any], hostname: str) -> str:
         "hostname": hostname,
         "users": [user],
         "ssh_pwauth": "password" in settings,
-        "packages": ["qemu-guest-agent"],
-        "runcmd": [["systemctl", "enable", "--now", "qemu-guest-agent"]],
+        **vm_cloud_recipes.first_start(settings, system),
     }
-    return "#cloud-config\n" + json.dumps(doc, indent=2) + "\n"  # JSON is YAML
+    return "#cloud-config\n" + yaml.safe_dump(doc, sort_keys=False, width=1 << 20)
 
 
 def meta_data(vm_id: str, hostname: str) -> str:
@@ -213,7 +225,7 @@ def seed_files(vm: dict[str, Any], settings: dict[str, Any]) -> dict[str, bytes]
     host = hostname_for(str(vm.get("name") or ""))
     files = {
         "meta-data": meta_data(str(vm.get("id")), host).encode(),
-        "user-data": user_data(settings, host).encode(),
+        "user-data": user_data(settings, host, vm_catalog.entry(str(vm.get("cloud_image_id") or ""))).encode(),
     }
     if settings.get("static_ip"):
         files["network-config"] = network_config(settings["static_ip"], str(vm.get("mac") or "")).encode()
