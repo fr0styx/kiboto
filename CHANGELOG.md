@@ -36,6 +36,14 @@ Photos: new installs read JPEG XL photos by default; existing installs keep thei
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
 
+#### Fixes
+
+Virtual machines: a machine's ⋯ menu shows all its items instead of being cut off by the card.
+
+Virtual machines: the ⋯ menus of a machine's page, the backups list and disc images open inside the screen in a small window.
+
+Photos: an album's ⋯ menu opens above the album when it would run past the window, and the arrow keys move in it.
+
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files
 

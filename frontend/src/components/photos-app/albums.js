@@ -11,6 +11,7 @@ import { formatDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
+import { dropMenu, liftMenu } from '../lift-menu.js';
 import { coverUrl, errorText, photosApi } from './api.js';
 import { emptyHtml } from './grid.js';
 import { label } from './nav.js';
@@ -208,6 +209,7 @@ function closeMenus(/** @type {HTMLElement} */ box, focus = false) {
     );
     btn?.setAttribute('aria-expanded', 'false');
     if (focus) btn?.focus();
+    dropMenu(/** @type {HTMLElement} */ (m));
     m.remove();
   });
 }
@@ -363,13 +365,27 @@ function bindAlbums(
     return null;
   });
   box.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && box.querySelector('.pa-al-menu')) {
+    const menu = box.querySelector('.pa-al-menu');
+    if (e.key === 'Escape' && menu) {
       e.stopPropagation();
       closeMenus(box, true);
+    } else if (menu && menu.contains(/** @type {Node} */ (e.target)) && MOVES[e.key]) {
+      e.preventDefault(); // the arrows, Home and End move between the menu's items
+      const items = /** @type {HTMLElement[]} */ ([...menu.querySelectorAll('[role="menuitem"]')]);
+      const at = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+      items[MOVES[e.key](at, items.length)]?.focus();
     }
   });
   return smartForm;
 }
+
+/** @type {Record<string, (at: number, n: number) => number>} the next item for each key */
+const MOVES = {
+  ArrowDown: (at, n) => (at + 1) % n,
+  ArrowUp: (at, n) => (at - 1 + n) % n,
+  Home: () => 0,
+  End: (_at, n) => n - 1,
+};
 
 /** Opens (or closes) one album's ⋯ menu under its button; the first item takes the focus. */
 function toggleMenu(
@@ -387,7 +403,11 @@ function toggleMenu(
   if (!menu) return null;
   btn.insertAdjacentHTML('afterend', String(menu));
   btn.setAttribute('aria-expanded', 'true');
-  /** @type {HTMLElement|null} */ (btn.parentElement?.querySelector('[role="menuitem"]'))?.focus();
+  const el = /** @type {HTMLElement|null} */ (btn.nextElementSibling);
+  const up = el ? liftMenu(el, btn, () => closeMenus(box)) : false; // not cut off by the card or the list
+  /** @type {HTMLElement|null} */ (el?.querySelector('[role="menuitem"]'))?.focus(
+    up ? { preventScroll: true } : undefined
+  );
   return a;
 }
 

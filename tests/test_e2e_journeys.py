@@ -690,6 +690,65 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
         browser.close()
 
 
+# every item of an open menu, at its four corners, is the item itself on screen (nothing covers or cuts it);
+# a menu taller than the room it has scrolls, so each item is first scrolled into the menu's own view
+# (the menu alone: scrolling the card around it would hide a cut)
+_MENU_ITEMS_SEEN = """(sel) => [...document.querySelectorAll(sel + ' [role=menuitem]')].map((it) => {
+  const menu = document.querySelector(sel);
+  menu.scrollTop = it.offsetTop - menu.clientHeight / 2;
+  const r = it.getBoundingClientRect();
+  const seen = r.width > 0 && r.height > 0 && [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2],
+    [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]].every(([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && it.contains(hit);
+    });
+  return [it.dataset.cmd, seen, it.getAttribute('aria-disabled') === 'true'];
+})"""
+
+
+def test_a_machine_menu_shows_every_item_in_a_small_window():
+    """A machine card's "⋯" menu was drawn inside the card, which cut it off after two items
+    ("Delete" half shown, the rest hidden). In a small window every item is now on screen and can
+    be clicked; the keys still work and Escape gives the focus back to the button."""
+    from playwright.sync_api import sync_playwright
+
+    vms = [
+        {"id": f"vm-m{i}", "name": f"box {i}", "state": state, "vcpus": 2, "ram_gb": 2, "disk_size_gb": 20}
+        for i, state in enumerate(["stopped", "running"])
+    ]
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": 800, "height": 520}).new_page()
+        page.route(
+            re.compile(r".*/api/vms(\?.*)?$"),
+            lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(vms)),
+        )
+        _sign_in(page)
+        _close_wizard(page)
+        page.evaluate("() => window.openVmManager && window.openVmManager()")
+        for vm in vms:
+            menu = f"#vmx-more-{vm['id']}"
+            button = page.locator(f"[aria-controls=vmx-more-{vm['id']}]")
+            button.click(timeout=15000)
+            page.wait_for_selector(menu, state="visible", timeout=6000)
+            box = page.locator(menu).bounding_box()
+            assert box and box["y"] >= 0 and box["y"] + box["height"] <= 520 and box["x"] + box["width"] <= 800, box
+            seen = page.evaluate(_MENU_ITEMS_SEEN, menu)
+            assert len(seen) >= 3, seen
+            assert [cmd for cmd, ok, _off in seen if not ok] == [], f"cut off or covered in {vm['state']}: {seen}"
+            for cmd, _ok, off in seen:  # each one takes the pointer where it is drawn (a trial: nothing is done)
+                item = page.locator(f"{menu} [data-cmd='{cmd}']")
+                (item.hover if off else item.click)(trial=True, timeout=3000)  # a held item says why on hover
+            page.keyboard.press("ArrowDown")
+            assert page.evaluate(
+                f"() => document.activeElement === document.querySelectorAll('{menu} [role=menuitem]')[1]"
+            )
+            page.keyboard.press("Escape")
+            page.wait_for_selector(menu, state="hidden", timeout=3000)
+            assert page.evaluate("() => document.activeElement.getAttribute('aria-controls')") == f"vmx-more-{vm['id']}"
+        browser.close()
+
+
 def test_add_a_backup_job_opens_on_a_choice_that_works():
     """SET-06: the form's default was a choice the server always refused, and the passphrase field
     of a settings backup showed for a folder job (a style rule beat `hidden`)."""
