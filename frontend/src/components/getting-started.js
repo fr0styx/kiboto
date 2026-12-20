@@ -90,14 +90,26 @@ const hostName = (h) => {
   return s === 'truenas' ? 'TrueNAS' : s.charAt(0).toUpperCase() + s.slice(1);
 };
 
+// Keep the server's permission-filtered set. A shared folder can be assigned while
+// inviting a person, and a copy elsewhere comes before optional apps.
+const FIRST = ['password', 'two_factor', 'share', 'share_host', 'invite', 'backup', 'alerts'];
+function order(item) {
+  const i = FIRST.indexOf(item.id);
+  return item.done ? FIRST.length + 1 : i < 0 ? FIRST.length : i;
+}
+
 export function checklistHtml(data) {
-  const rows = (data.items || []).map((item) => {
+  const items = [...(data.items || [])].sort((a, b) => order(a) - order(b));
+  const rows = items.map((item, i) => {
+    const destination = ['password', 'two_factor'].includes(item.id) ? 'settings/you/account' : item.open;
     const [tk, tf, dk, df] = ITEMS[item.id] || [item.id, item.id, '', ''];
+    const title = t(tk, tf, { host: hostName(item.host) });
+    const label = i === 0 ? t('gs.next', 'Next') : t('gs.open', 'Open');
     const action = item.done
       ? `<span class="gs-done" role="img" aria-label="${escapeHtml(t('gs.done', 'Done'))}" data-i18n-aria-label="gs.done">✓</span>`
-      : `<button type="button" class="btn-pill-toggle is-primary is-small gs-open" data-gs-open="${escapeHtml(item.open)}">${escapeHtml(t('gs.open', 'Open'))}</button>`;
+      : `<button type="button" class="btn-pill-toggle${i === 0 ? ' is-primary' : ''} is-small gs-open" aria-label="${escapeHtml(label)} · ${escapeHtml(title)}" data-gs-open="${escapeHtml(destination)}">${escapeHtml(label)}</button>`;
     return `<li class="gs-item${item.done ? ' is-done' : ''}">
-      <div class="gs-text"><span class="gs-title">${escapeHtml(t(tk, tf, { host: hostName(item.host) }))}</span><span class="gs-desc">${escapeHtml(t(dk, df, { host: hostName(item.host) }))}</span></div>
+      <div class="gs-text"><span class="gs-title">${escapeHtml(title)}</span><span class="gs-desc">${escapeHtml(t(dk, df, { host: hostName(item.host) }))}</span></div>
       ${action}</li>`;
   });
   return `<div class="gs-head">
@@ -105,7 +117,11 @@ export function checklistHtml(data) {
       <span class="gs-progress">${escapeHtml(t('gs.progress', '{done} of {total} done', { done: data.done, total: data.total }))}</span>
       <button type="button" class="btn-pill-toggle is-ghost is-small gs-hide" data-gs-hide>${escapeHtml(t('gs.hide', 'Hide'))}</button>
     </div>
-    <ul class="gs-list">${rows.join('')}</ul>`;
+    <ul class="gs-list">${rows.join('')}</ul>
+    <div class="gs-refresh">
+      <button type="button" class="btn-pill-toggle is-small" data-gs-check>${escapeHtml(t('gs.check', 'Check progress'))}</button>
+      <span role="status" class="gs-desc" data-gs-status></span>
+    </div>`;
 }
 
 let _lastChecklist = null;
@@ -123,7 +139,7 @@ export async function showGettingStarted({ force = false } = {}) {
   } catch (e) {
     return null;
   }
-  if (!data || (data.complete && !force)) return data;
+  if (!data || (data.complete && !force) || isHidden()) return data;
   let card = document.getElementById('getting-started-card');
   if (!card) {
     card = document.createElement('section');
@@ -132,6 +148,20 @@ export async function showGettingStarted({ force = false } = {}) {
     card.setAttribute('aria-labelledby', 'gs-heading');
     document.body.appendChild(card);
     card.addEventListener('click', (e) => {
+      const check = /** @type {HTMLElement} */ (e.target).closest('[data-gs-check]');
+      if (check) {
+        check.setAttribute('disabled', '');
+        showGettingStarted({ force: true }).then((updated) => {
+          check.removeAttribute('disabled');
+          const status = card.querySelector('[data-gs-status]');
+          if (status)
+            status.textContent = updated
+              ? t('gs.progress', '{done} of {total} done', { done: updated.done, total: updated.total })
+              : t('gs.check_failed', 'Could not refresh. Check your connection and try again.');
+          if (!card.hidden) /** @type {HTMLElement | null} */ (card.querySelector('[data-gs-check]'))?.focus();
+        });
+        return;
+      }
       const open = /** @type {HTMLElement} */ (e.target).closest('[data-gs-open]');
       if (open && typeof window.openManagementSection === 'function') {
         window.openManagementSection(open.dataset.gsOpen);

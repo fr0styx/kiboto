@@ -1,0 +1,31 @@
+name: Hardware runner status
+
+# Independent of the self-hosted queue, including its concurrency group.
+on:
+  schedule:
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  freshness:
+    if: github.repository == 'fr0styx/kiboto' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm a recent completed hardware workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/hardware.yml/runs?branch=main&per_page=30"
+          runs=$(gh api "$endpoint")
+          jq -r '.workflow_runs[:5][] | "- \(.created_at) · [run \(.id)](\(.html_url)) · \(.conclusion // .status)"' \
+            <<< "$runs" >> "$GITHUB_STEP_SUMMARY"
+          if ! jq -e 'any(.workflow_runs[]; .conclusion == "success" and (.created_at | fromdateiso8601) >= now - 172800)' <<< "$runs" > /dev/null; then
+            echo "::error title=Hardware runner::No successful hardware run started in 48 hours. Check the queue, runner label and last measurement in Hardware budgets."
+            exit 1
+          fi

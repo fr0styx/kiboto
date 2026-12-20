@@ -107,3 +107,41 @@ describe('a forgotten password on the sign-in screen (OS9-UI-12)', () => {
     expect(box).toContain('docker exec -it kiboto python -m backend.reset_admin');
   });
 });
+
+describe('household setup', () => {
+  const item = (id, done = false) => ({ id, done, open: id });
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+  it('guides by pending step, opens My account and refreshes without adding hidden tasks', async () => {
+    const items = [item('app'), item('invite'), item('backup'), item('two_factor'), item('share', true)];
+    api.get.mockResolvedValueOnce({ items, done: 1, total: 5 });
+    window.openManagementSection = vi.fn();
+    await showGettingStarted();
+    const card = document.getElementById('getting-started-card');
+    expect(card.querySelectorAll('.is-primary')).toHaveLength(1);
+    card.querySelector('.is-primary').click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('settings/you/account');
+    api.get.mockResolvedValueOnce({ items: [item('app'), item('backup'), item('invite')], done: 0, total: 3 });
+    card.querySelector('[data-gs-check]').click();
+    await vi.waitFor(() => expect(card.querySelector('.is-primary').dataset.gsOpen).toBe('invite'));
+    expect(Array.from(card.querySelectorAll('[data-gs-open]'), (b) => b.dataset.gsOpen)).toEqual([
+      'invite',
+      'backup',
+      'app',
+    ]);
+    expect(document.activeElement).toBe(card.querySelector('[data-gs-check]'));
+  });
+  it('keeps the last list after a failed check and allows retry', async () => {
+    api.get
+      .mockResolvedValueOnce({ items: [item('invite')], done: 0, total: 1 })
+      .mockRejectedValueOnce(new Error('offline'));
+    await showGettingStarted();
+    const check = document.querySelector('[data-gs-check]');
+    check.click();
+    await vi.waitFor(() => expect(check.disabled).toBe(false));
+    expect(document.querySelector('[data-gs-status]').textContent).toContain('try again');
+    expect(document.querySelector('[data-gs-open]').dataset.gsOpen).toBe('invite');
+  });
+});

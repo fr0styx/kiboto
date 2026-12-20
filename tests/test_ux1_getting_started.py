@@ -84,3 +84,21 @@ def test_away_is_done_with_tailscale_or_netbird(monkeypatch):
 
     monkeypatch.setattr(netbird, "status", no_docker)
     assert gs._reachable_away() is False
+
+
+def test_password_progress_belongs_to_the_person_signed_in(monkeypatch):
+    from backend import config, users_db
+
+    users = {
+        "owner": {"id": "admin-00000000-0000-0000-0000-000000000001"},
+        "eve": {"id": "second", "must_change_password": 0},
+        "sam": {"id": "invited", "must_change_password": 1},
+    }
+    monkeypatch.setattr(users_db, "get_user_by_username", users.get)
+    monkeypatch.setattr(config, "is_using_default_password", lambda: True)
+    assert gs.checklist("eve", scopes=[])["items"][0]["done"] is True
+    assert gs._password_changed("owner") is False
+    assert gs._password_changed("unknown") is False
+    monkeypatch.setattr(config, "is_using_default_password", lambda: False)
+    assert gs._password_changed("owner") is True
+    assert gs.checklist("sam", scopes=[])["items"][0]["done"] is False

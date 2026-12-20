@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Budgets (5-minute soak)
         # a hard gate for CPU, spawns and memory (NPERF-1); wakeups and the model servers warn only
-        run: python3 scripts/hardware_budgets.py --seconds 300 --strict idle-cpu,spawns,backend-memory
+        run: python3 scripts/hardware_budgets.py --seconds 300 --require-sample --strict idle-cpu,spawns,backend-memory
 
   spindown:
     # Read-only: kernel counters only, never a command to a drive (PERF-2)
@@ -39,7 +39,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Spin-down (30-minute watch)
-        run: python3 scripts/hardware_spindown.py --minutes 30
+        run: python3 scripts/hardware_spindown.py --minutes 30 --require-sample
 
   vector-bench:
     # The vector index at 100,000 and 1,000,000 synthetic chunks: p95 search time and recall of

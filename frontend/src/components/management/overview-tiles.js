@@ -11,7 +11,7 @@ import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { coolingLine } from '../hw-status.js';
 import { drawRows, networkLine, renderHome } from './settings-home.js';
-import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
+import { awaitingFirstCopy, driveCounts, drivesLook, drivesUnread, noConfirmedCopy } from './status-box.js';
 
 const HEALTHY = new Set(['', 'ok', 'passed', 'healthy', 'good', 'standby']);
 const STOPPED = new Set(['exited', 'dead']);
@@ -63,6 +63,7 @@ export function appsLine(stats) {
 export function backupLine(p) {
   if (!p || !p.level) return '';
   if (p.level === 'none') return t('ov.tile_backup_none', 'No copy outside this NAS yet');
+  if (awaitingFirstCopy(p)) return noConfirmedCopy();
   if (!p.last_good) return t('ov.tile_backup_some', 'Copies outside this NAS');
   return t('ov.tile_backup_when', 'Newest copy outside: {when}', { when: formatDateTime(p.last_good * 1000) });
 }
@@ -99,12 +100,15 @@ export function installHubTiles(root = document) {
 }
 
 /** The Backup row's line and the Overview's tiles and lists (setui-a), after the status box has its answer. */
-export async function renderHubExtras(root, protection, summary = null, watching = null) {
+export async function renderHubExtras(root, protection, summary = null, watching = null, current = () => true) {
   drawRows(root); // the lines' rows, if the Overview's first answer came before them
-  setLine(root, 'mgmt-hub-backup-line', backupLine(protection));
+  const backup = root.getElementById('mgmt-hub-backup-line');
+  if (backup) backup.textContent = backupLine(protection);
+  const storage = root.getElementById('mgmt-hub-storage-line');
+  if (storage && !driveIssues(summary)) storage.textContent = '';
   _driveIssues = driveIssues(summary);
   updateHubTiles(state.latestStats, root);
   await Promise.resolve(watching)
-    .then((watch) => renderHome(root, { summary, protection, watch }))
+    .then((watch) => current() && renderHome(root, { summary, protection, watch }))
     .catch(() => {});
 }

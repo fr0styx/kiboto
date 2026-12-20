@@ -152,7 +152,7 @@ def _run(cmd):
     if cmd[:3] == ["btrfs", "filesystem", "show"]:
         return 0, SHOW, ""
     if cmd[:3] == ["btrfs", "filesystem", "df"]:
-        return 0, "Data, RAID1: total=1, used=1\nMetadata, RAID1: total=1, used=1\n", ""
+        return 0, "Data, RAID1: total=1, used=1\nMetadata, RAID1: total=1\nSystem, RAID1: total=1\n", ""
     if cmd[:3] == ["btrfs", "balance", "status"]:
         return 0, "No balance found", ""
     if cmd[:3] == ["btrfs", "replace", "status"]:

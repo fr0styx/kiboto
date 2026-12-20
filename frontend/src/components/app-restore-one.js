@@ -216,7 +216,10 @@ export async function openAppRestoreOne(app, opts = {}) {
 
   const draw = () => {
     const d = st.data;
-    if (!d.sources.length) {
+    form.onsubmit = null;
+    if (st.picked && (!src() || src().missing)) {
+      form.innerHTML = html`${head}<p class="ag-warn" role="alert">${t('aro.version_unavailable', 'The selected backup version is unavailable. Reopen the version list and choose again.')}</p>${heldHtml(d.held_back)}`;
+    } else if (!d.sources.length) {
       form.innerHTML = html`${head}<p class="ag-help">${t('aro.none', 'No backup holds {app} yet. Back it up now, or let an off-site backup keep apps and their data.', { app })}</p>${heldHtml(d.held_back)}`;
     } else {
       if (!src()) st.picked = (d.sources.find((s) => !s.missing) || {}).id || '';

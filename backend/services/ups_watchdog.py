@@ -681,7 +681,11 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
                     end_battery_pct=charge,
                     min_line_volts=_outage_start_volts,
                     max_load_pct=load_pct,
-                    action_taken="Mains power restored. Normal operation resumed.",
+                    action_taken=(
+                        "Mains power restored. Host shutdown is still in progress."
+                        if _host_shutdown_started
+                        else "Mains power restored. Normal operation resumed."
+                    ),
                     details=f"Outage lasted {duration}s. Battery recovered to {charge}%.",
                 )
                 add_event(
@@ -706,7 +710,10 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
             # comes back must not be told again (B11: the flag was never lowered)
             _step("let the PCs that share this UPS stay up", nut_clear_fsd)
             restart_stopped_apps()
-        resume_copy_after_outage()
+        # The outage record is already clear on later online readings.
+        # Keep storage quiet until powerdown even if mains stays up.
+        if not _host_shutdown_started:
+            resume_copy_after_outage()
 
 
 def resume_copy_after_outage() -> bool:

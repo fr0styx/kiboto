@@ -5,9 +5,7 @@ tests/test_ai_conversations.py — Test suite for Kib multi-turn conversation pe
 import os
 
 import pytest
-from fastapi.testclient import TestClient
 
-from backend.main import app
 from backend.services.ai_conversations_db import (
     append_message,
     clear_all_conversations,
@@ -31,21 +29,6 @@ def temp_conv_db(tmp_path, monkeypatch):
     monkeypatch.setenv("AI_CONVERSATIONS_DB_PATH", db_file)
     init_conversations_db(db_file)
     return db_file
-
-
-@pytest.fixture
-def client():
-    return TestClient(app)
-
-
-@pytest.fixture
-def admin_auth_headers():
-    return {"Authorization": "Bearer test-admin-token", "X-Forwarded-User": "admin"}
-
-
-@pytest.fixture
-def user2_auth_headers():
-    return {"Authorization": "Bearer test-user2-token", "X-Forwarded-User": "charlie"}
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +218,7 @@ def test_cascading_delete_and_clear_all(temp_conv_db):
 # ---------------------------------------------------------------------------
 
 
+# Use the shared client fixture so an earlier password change cannot leak into either API test.
 def test_api_conversations_rest_lifecycle(client, auth_headers, temp_conv_db):
     """Tests the full REST lifecycle: POST, GET, PATCH, DELETE /api/ai/conversations."""
     # 1. Create thread via POST

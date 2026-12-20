@@ -94,6 +94,13 @@ def test_zero_rpm_still_stops_the_fans_while_every_drive_sleeps(rig):
     assert rig.run(asleep, zero_rpm=True) == (0, 0)
 
 
+def test_one_hot_drive_waking_restores_full_cooling(rig):
+    drives = [{"dev": dev, "role": "data", "temp": None, "standby": True} for dev in ("sda", "sdb")]
+    assert rig.run(drives, zero_rpm=True) == (0, 0)
+    drives[1] = {**drives[1], "standby": False, "temp": 52}
+    assert rig.run(drives, zero_rpm=True) == (FAN_MAX_PWM, FAN_MAX_PWM)
+
+
 def test_spinning_drive_without_a_reading_counts_as_hot_after_3_minutes(rig):
     unread = [{"dev": "sda", "role": "data", "temp": None}, {"dev": "sdb", "role": "data", "temp": 38}]
     first = rig.run([dict(d) for d in unread])

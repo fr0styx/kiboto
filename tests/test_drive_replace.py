@@ -3,6 +3,7 @@
 import json
 import threading
 from types import SimpleNamespace
+from unittest.mock import create_autospec
 
 import pytest
 
@@ -241,6 +242,11 @@ class _Adapter:
 
 @pytest.mark.real_confirmations
 def test_replacing_is_confirmed_first_then_started(client, auth_headers, monkeypatch):
+    # Record the request without polling the fake pool after its adapter is gone.
+    from backend.api import storage
+
+    watched = create_autospec(storage._tell_when_rebuilt)
+    monkeypatch.setattr(storage, "_tell_when_rebuilt", watched)
     adapter = _Adapter({"started": True, "pool": "tank", "old": "a", "new": "b"})
     monkeypatch.setattr("backend.api.storage.get_storage_platform", lambda: adapter)
     plan = client.get("/api/storage/pools/tank/replace", headers=auth_headers).json()
@@ -255,6 +261,9 @@ def test_replacing_is_confirmed_first_then_started(client, auth_headers, monkeyp
     ).json()["token"]
     done = client.post("/api/storage/pools/tank/replace", json=body, headers={**auth_headers, "X-Confirm-Token": token})
     assert done.status_code == 200 and adapter.asked == [("tank", "1234567890123", "/dev/vdg")]
+    watched.assert_called_once()
+    # The drive-aware watcher also receives the replacement reported by the adapter.
+    assert watched.call_args.args in (("tank",), ("tank", "b"))
 
 
 def test_a_refused_replacement_is_a_conflict_with_its_reason(client, auth_headers, monkeypatch):
@@ -412,7 +421,7 @@ def test_a_btrfs_rebuild_is_followed_to_its_end_and_mirrored_again(watched, monk
             return super().__call__(cmd)
 
     slept = []
-    m = Rebuilding(df=MIXED)
+    m = Rebuilding(df=MIXED, show="devid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb")
     assert dr.after_rebuild("/mnt/storage/media", m, slept.append) is True
     assert len(slept) == 3  # twice while it ran, once for the last block groups to show
     assert [c for c in m.seen if c[:3] == ["btrfs", "balance", "start"]][0][-1] == "/mnt/storage/media"
@@ -439,3 +448,97 @@ def test_the_rebuild_is_followed_on_a_thread_and_a_failure_there_is_only_noted(m
         if thread.name == "RebuildWatch":
             thread.join(timeout=5)
     assert seen == ["/mnt/storage/media"]
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["canceled on Tuesday", "finished on Tuesday, 1 write errs", "finished on Tuesday, 2 uncorr. read errs", ""],
+)
+def test_interrupted_or_failed_rebuild_neither_announces_recovery_nor_balances(status):
+    whole = "devid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb"
+    machine = Machine(show=whole, df=MIXED, replace_status=status)
+    assert not dr.plan(BTRFS_POOL, machine)["rebuilt"]
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, machine, lambda _: None)
+    assert not any(cmd[:3] == ["btrfs", "balance", "start"] for cmd in machine.seen)
+
+
+def test_suspended_replacement_keeps_its_slot_and_only_a_complete_mirror_is_told():
+    whole = "devid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb"
+    machine = Machine(show=whole, replace_status="Started on Monday, suspended on Tuesday")
+    with pytest.raises(dr.ReplaceError, match="already"):
+        dr.start(BTRFS_POOL, "2", "/dev/vdg", machine)
+    machine.df = "Data, RAID1: total=1\nMetadata, RAID1: total=1\nSystem, RAID1: total=1\n"
+    machine.replace_status = "finished on Wednesday, 0 write errs, 0 uncorr. read errs"
+    assert dr.plan(BTRFS_POOL, machine)["rebuilt"]
+    machine.show = MISSING_SHOW
+    machine.df = MIXED
+    assert not dr.plan(BTRFS_POOL, machine)["rebuilt"]
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, machine, lambda _: None)
+
+    def unavailable(cmd):
+        if cmd[:3] == ["btrfs", "replace", "status"]:
+            return 1, "", "not available"
+        return machine(cmd)
+
+    assert dr.plan(BTRFS_POOL, unavailable)["why"] == "no_status"
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, unavailable, lambda _: None)
+
+
+def test_zfs_historical_scan_cannot_confirm_an_absent_or_still_replacing_drive(monkeypatch):
+    done = "scan: resilvered 1G in 00:05:00 with 0 errors on Monday\n"
+    old = MIRROR.replace("DEGRADED", "ONLINE").replace("UNAVAIL", "ONLINE")
+    swapping = "state: ONLINE\n" + REPLACING.replace("DEGRADED", "ONLINE").replace("REMOVED", "ONLINE")
+    target = "/dev/disk/by-id/virtio-KBTESTDISK6"
+    monkeypatch.setattr(dr.threading, "Thread", lambda target, **kw: SimpleNamespace(start=target))
+
+    def notify(states, expected):
+        reports = iter(dr.plan(ZFS_POOL, Machine(zpool=done + state)) for state in states)
+        notices = []
+        dr.tell_when_rebuilt("tank", reports.__next__, notices.append, sleep=lambda _: None, expected=expected)
+        return notices
+
+    assert notify([old], target) == []
+    assert notify([old], "/dev/nvme0n1") == []  # a cache device is not a data member
+    assert notify([swapping, old], target) == []
+    assert notify([swapping, old.replace("1234567890123", target + "-part1")], target) == ["tank"]
+    assert notify([old.replace("1234567890123", "/dev/nvme2n1p1")], "/dev/nvme2n1") == ["tank"]
+
+
+def test_zfs_completion_needs_a_clean_resilver_and_online_members():
+    healthy = MIRROR.replace("DEGRADED", "ONLINE").replace("UNAVAIL", "ONLINE")
+    assert not dr.plan(ZFS_POOL, Machine(zpool=healthy))["rebuilt"]
+    done = "scan: resilvered 1G in 00:05:00 with 0 errors on Monday\n"
+    assert dr.plan(ZFS_POOL, Machine(zpool=done + healthy))["rebuilt"]
+    assert not dr.plan(ZFS_POOL, Machine(zpool=done + MIRROR))["rebuilt"]
+    assert not dr.plan(ZFS_POOL, Machine(zpool=done.replace("0 errors", "1 error") + healthy))["rebuilt"]
+
+
+@pytest.mark.parametrize("kind", ["Data", "Metadata", "System"])
+def test_completed_replace_waits_for_every_block_group_and_background_balance(kind):
+    whole = "Total devices 2\ndevid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb"
+    clean = "Data, RAID1: total=1\nMetadata, RAID1: total=1\nSystem, RAID1: total=1\n"
+    machine = Machine(show=whole, df=clean + f"{kind}, single: total=1", replace_status="finished")
+    first = dr.plan(BTRFS_POOL, machine)
+    assert not first["rebuilt"] and first["progress"]["running"]
+    assert not dr.plan(BTRFS_POOL, machine, tidy=False)["rebuilt"]
+    machine.df = clean
+
+    def balancing(cmd):
+        if cmd[:3] == ["btrfs", "balance", "status"]:
+            return 0, "Balance on '/pool' is running", ""
+        return machine(cmd)
+
+    mid = dr.plan(BTRFS_POOL, balancing)
+    assert not mid["rebuilt"] and mid["progress"]["running"]
+    assert dr.plan(BTRFS_POOL, machine)["rebuilt"]
+
+
+@pytest.mark.parametrize(
+    "last", ["", "devid 3 unreadable", "devid 2 size 500 used 1 path /dev/vdc", "devid 3 size 500 used 1 path /dev/vda"]
+)
+def test_incomplete_device_list_neither_balances_nor_claims_a_rebuild(last):
+    show = "Total devices 3\ndevid 1 size 500 used 1 path /dev/vda\ndevid 2 size 500 used 1 path /dev/vdb\n" + last
+    machine = Machine(show=show, df=MIXED, replace_status="finished")
+    assert dr.plan(BTRFS_POOL, machine)["why"] == "no_status"
+    assert not dr.after_rebuild(BTRFS_POOL.mountpoint, machine, lambda _: None)
+    assert not any(cmd[:3] == ["btrfs", "balance", "start"] for cmd in machine.seen)
