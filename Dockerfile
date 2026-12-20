@@ -60,6 +60,9 @@ ENV PYTHONUNBUFFERED=1
 # backend's many threads kept the high-water mark of every busy moment (a nightly job, indexing).
 # Two arenas keep it near what is in use (the hardware budget, NPERF-1).
 ENV MALLOC_ARENA_MAX=2
+# Allow glibc to return free pages after bursts of large video frames. Keep this
+# in sync with the native service, where the same backend serves previews.
+ENV MALLOC_TRIM_THRESHOLD_=262144
 # Without /dev/zfs, zpool and zfs wait 10 s for a kernel module a container can't load
 ENV ZFS_MODULE_TIMEOUT=0
 # Kiboto's own Python environment, at the path a machine of its own keeps it under
