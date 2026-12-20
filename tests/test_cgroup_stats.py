@@ -4,6 +4,8 @@ The trees below are built the way the kernel lays them out: cgroup v2 with Docke
 driver, v2 with the systemd driver, and v1; ids and numbers are made up.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from backend.hardware import cgroup_stats as cg
@@ -104,16 +106,20 @@ def test_cpu_percent_needs_two_samples():
     assert cg.cpu_percent(CID, 100, now=104.0) is None  # the counter restarted
 
 
-def test_telemetry_matches_what_docker_stats_gives(tmp_path):
+def test_telemetry_matches_what_docker_stats_gives(tmp_path, monkeypatch):
+    # Only this sampler sees the simulated interval. File I/O and runner load cannot stretch it.
+    now = 100.0
+    monkeypatch.setattr(cg, "time", SimpleNamespace(monotonic=lambda: now, time=cg.time.time))
     root, d = v2(tmp_path)
     proc = proc_tree(tmp_path)
     assert cg.telemetry(CID, 4242, False, root, proc) is None  # first round: dockerd answers
     put(d / "cpu.stat", "usage_usec 3000000\n")
-    cg._PREV[CID] = (cg._PREV[CID][0] - 4.0, 1_000_000)
+    now += 4.0
     t = cg.telemetry(CID, 4242, False, root, proc)
     assert t["source"] == "cgroup" and t["net_rx"] == 1000 and t["net_tx"] == 500
-    assert 49.0 <= t["cpu_pct"] <= 51.0 and t["mem_used"] == 40_000_000
+    assert t["cpu_pct"] == 50.0 and t["mem_used"] == 40_000_000
     assert set(t) >= {"cpu_pct", "mem_used", "mem_limit", "mem_pct", "net_rx", "net_tx", "updated_at"}
+    now += 4.0
     host = cg.telemetry(CID, 0, True, root, proc)  # host network: no counters of its own
     assert host["net_rx"] == 0 and host["net_tx"] == 0
     cg.forget(set())
