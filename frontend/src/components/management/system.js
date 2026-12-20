@@ -35,9 +35,9 @@ export function busyList(body) {
 /** Starts the update; when work is still running (a backup, a restore, a sync), asks first and
  *  only then updates anyway (NREL-14). A version older than this one on Kiboto OS asks for your
  *  password first (OS10-DOOR-7): null when it was not given. */
-export async function postUpdate(channel) {
+export async function postUpdate(channel, confirmed = {}) {
   // the server picks the image: the new name once it has the tag, the old one until then
-  const body = { channel };
+  const body = { channel, ...confirmed };
   try {
     return await postWithOwnPassword('/api/system/updates/apply', body, { confirmed: true });
   } catch (err) {
@@ -211,7 +211,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
         channel === 'edge'
           ? t('updates.channel_edge', 'Edge (Latest Commits)')
           : channel === 'beta'
-            ? t('updates.channel_beta_label', 'Beta (3-day test)')
+            ? t('updates.channel_beta_label', 'Beta (early releases)')
             : t('updates.channel_stable', 'Stable');
       if (versionBadge) versionBadge.textContent = `${about.tag || 'v' + about.version}${commitTag} • ${channelLabel}`;
       if (chassisEl) chassisEl.textContent = about.chassis_model || t('sysu.chassis_diy', 'Standard / DIY');
@@ -236,7 +236,12 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
 
   // 3. Fetch update status
   try {
-    const data = await api.get(`/api/system/updates?channel=${channel}${force ? '&force=true' : ''}`);
+    const answer = await api.get(`/api/system/updates?channel=${channel}${force ? '&force=true' : ''}`);
+    // A version alone cannot pin the image shown in the confirmation dialog.
+    const data =
+      answer?.update_available && answer.digest_checked && !answer.registry_digest
+        ? { ...answer, update_available: false, error: 'release_unavailable' }
+        : answer;
     _lastUpdateData = data;
     refreshPreviousVersions();
     if (data) {
@@ -272,6 +277,20 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
                 version: data.latest_tag || 'v' + data.latest_version,
               });
         }
+      } else if (data.update_basis === 'staged' && data.rollout_at) {
+        if (statusIcon) statusIcon.textContent = '⏳';
+        if (statusTitle) {
+          statusTitle.textContent = t('sysu.staged', 'Stable release pending');
+          statusTitle.style.color = '';
+        }
+        if (statusDesc)
+          statusDesc.textContent = t(
+            'sysu.staged_desc',
+            'Kiboto {version} will be offered after {when}. Installation still needs your approval.',
+            { version: data.latest_tag, when: formatDateTime(data.rollout_at * 1000, undefined, '') }
+          );
+        if (detailsBox) detailsBox.style.display = 'none';
+        if (applyBtn) applyBtn.style.display = 'none';
       } else if (checkFailed(data)) {
         // the check got no answer: that is not "up to date" (SET-10)
         const said = checkFailedText(data);
@@ -479,10 +498,15 @@ export async function applySystemUpdate() {
   const progressDesc = document.getElementById('update-progress-desc');
 
   const channel = _currentUpdateChannel || 'stable';
-  const targetTag = _lastUpdateData?.latest_tag || _lastUpdateData?.latest_version || 'latest';
+  const offer = _lastUpdateData;
+  if (offer?.channel && offer.channel !== channel) return;
+  const targetTag = offer?.latest_tag || offer?.latest_version || 'latest';
+  const confirmed = offer?.latest_version
+    ? { confirmed_version: offer.latest_version, confirmed_digest: offer.registry_digest || '' }
+    : {};
 
   showConfirmToast(
-    t('updates.confirm_title', 'Confirm system update'),
+    `${t('updates.confirm_title', 'Confirm system update')} · ${targetTag}`,
     t(
       'updates.confirm_msg',
       `Update Kiboto to ${targetTag} now? The container will pull the updated image and restart. Your data and settings are safely preserved.`
@@ -498,7 +522,7 @@ export async function applySystemUpdate() {
         );
 
       try {
-        const res = await postUpdate(channel);
+        const res = await postUpdate(channel, confirmed);
         if (res === null) {
           // the password for an older version was not given: nothing was started
           if (progressOverlay) progressOverlay.style.display = 'none';

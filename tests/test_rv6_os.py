@@ -40,6 +40,8 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(nu, "_keep_a_copy", lambda rel, d: None)
 
     def run(cmd, timeout=60, cwd=None, env=None):
+        if cmd[:2] == ["systemctl", "start"] and cmd[-1] == nu.SERVICE:
+            assert not (tmp_path / nu.RESTORING).exists(), "web start while data is being restored"
         if cmd[1:2] == ["show"]:
             return 0, "0"
         cur = os.path.basename(os.path.realpath(tmp_path / "current"))
@@ -305,6 +307,92 @@ def test_going_back_cut_off_after_older_data_came_in_puts_todays_back(box):
     _cut_off(box, {"kind": "back", "to": box.b, "restore": "/snap/today", "data_changed": True})
     assert nu.finish(box.prefix, box.run) == "not_reverted"
     assert "restore today" in box.steps
+
+
+@pytest.mark.parametrize("cut", ["before_link", "after_link"])
+def test_an_interrupted_rollback_cannot_accept_the_failed_release(box, monkeypatch, cut):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"restore": "/snap/s", "earlier": "/older"})
+    marker = nu._marked(box.prefix)
+    point_at = nu.point_at
+
+    def interrupt(rel, prefix):
+        if cut == "after_link":
+            point_at(rel, prefix)
+        raise InterruptedError("power cut")
+
+    with monkeypatch.context() as patch, pytest.raises(InterruptedError):
+        patch.setattr(nu, "point_at", interrupt)
+        nu._undo(marker, "failed", box.prefix, box.run)
+    assert "restore s" in box.steps
+    assert os.path.exists(os.path.join(box.prefix, nu.RESTORING))
+    monkeypatch.setattr(nu, "healthy", lambda *a, **k: pytest.fail("the failed candidate was tried again"))
+    assert nu.finish(box.prefix, box.run) == "rolled_back"
+    assert os.path.realpath(os.path.join(box.prefix, "current")) == box.a
+    assert nu._previous(box.prefix) == "/older"
+    assert box.steps.count("restore s") == (2 if cut == "before_link" else 1)
+    assert box.steps[-1] == "systemctl start:a" and not os.path.exists(box.b)
+    assert nu.finish(box.prefix, box.run) == ""
+
+
+def test_only_an_incomplete_restore_defers_web_start_and_the_door_stays_available(box, tmp_path, monkeypatch):
+    with open(os.path.join(ROOT, "packaging", nu.SERVICE), encoding="utf-8") as f:
+        unit = f.read().split("[Service]")[0]
+    conditions = [line for line in unit.splitlines() if line.startswith("ConditionPathExists=")]
+    assert conditions == [f"ConditionPathExists=|!{nu.PREFIX}/{name}" for name in (nu.SWITCHING, nu.RESTORING)]
+    with open(os.path.join(ROOT, "packaging", "kiboto-door.service"), encoding="utf-8") as f:
+        assert nu.RESTORING not in f.read()
+    # A stale guard with no pending switch cannot prevent the next update's health check.
+    (tmp_path / nu.RESTORING).write_text("true")
+    monkeypatch.setattr(nu, "healthy", lambda *a, **k: (True, "ok"))
+    monkeypatch.setattr(nu, "door_runs", lambda rel: (True, ""))
+    assert nu.apply(box.b, box.data, 8082, "img", box.prefix, box.run) == "updated"
+    assert not (tmp_path / nu.RESTORING).exists()
+
+
+def test_failed_copy_keeps_boot_guard_until_a_retry_succeeds(box, tmp_path, monkeypatch):
+    from backend.services import data_snapshot
+
+    def failed(source, dest):
+        assert (tmp_path / nu.RESTORING).is_file() and nu._marked(box.prefix)
+        box.steps.append("copy failed")
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(data_snapshot, "restore_snapshot", failed)
+        assert nu.back(tmp_snapshot(box, "b"), box.data, 8082, box.prefix, box.run) == "recovery_pending"
+    assert box.steps.count("copy failed") == 2
+    assert (tmp_path / nu.RESTORING).is_file() and nu._marked(box.prefix)
+    assert nu.finish(box.prefix, box.run) == "not_reverted"
+    assert box.steps[-1] == "systemctl start:a"
+    assert not (tmp_path / nu.RESTORING).exists() and nu._marked(box.prefix) is None
+
+
+def test_power_cut_after_revert_link_allows_the_completed_copy_to_start(box, tmp_path, monkeypatch):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"kind": "back", "restore": "/snap/today", "data_changed": True})
+    (tmp_path / nu.RESTORING).write_text("true")
+    monkeypatch.setattr(nu, "healthy", lambda *a, **k: (True, "ok"))
+    assert nu.finish(box.prefix, box.run) == "reverted"
+    assert not (tmp_path / nu.RESTORING).exists()
+    assert box.steps == ["systemctl start:b"]
+
+
+def test_a_partial_restore_during_revert_recovers_todays_data_before_restart(box, monkeypatch):
+    from backend.services import data_snapshot
+
+    snapshot = tmp_snapshot(box, "b")
+
+    def restore(source, destination):
+        if source == snapshot:
+            box.steps.append("partial restore")
+            raise OSError("unreadable file")
+        box.steps.append("recovered " + os.path.basename(source))
+
+    monkeypatch.setattr(data_snapshot, "restore_snapshot", restore)
+    assert nu.back(snapshot, box.data, 8082, box.prefix, box.run) == "not_reverted"
+    assert box.steps.index("partial restore") < box.steps.index("recovered s") < box.steps.index("systemctl start:a")
+    assert "unreadable file" in box.results[-1][1] and nu._marked(box.prefix) is None
 
 
 def test_finishing_with_nothing_left_does_nothing(box, monkeypatch):
@@ -703,3 +791,28 @@ def test_a_locked_encrypted_pool_at_boot_is_no_error_and_is_said_after_the_unloc
     out = capsys.readouterr().out
     assert "vault: there (opened with its key)" in out and "safe: locked (encrypted): waits for its key" in out
     assert "NOT there" not in out
+
+
+def test_stop_failure_preserves_recovery_and_blocks_another_switch(box):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"restore": "/snap/s", "undoing": True})
+    assert nu.finish(box.prefix, lambda cmd, **k: (1, "timeout")) == "recovery_pending"
+    assert not box.steps and not box.results and nu._marked(box.prefix)["undoing"]
+    with pytest.raises(nu.UpdateBusy):
+        nu.apply(box.a, box.data, 8082, "next", box.prefix, box.run)
+    assert nu.finish(box.prefix, box.run) == "rolled_back"
+    assert box.steps.count("restore s") == 1 and nu._marked(box.prefix) is None
+
+
+def test_no_snapshot_if_initial_stop_failed(box):
+    assert nu.apply(box.b, box.data, 8082, "img", box.prefix, lambda cmd, **kw: (1, "timeout")) == "recovery_pending"
+    assert not box.steps and not box.results and nu._marked(box.prefix)
+    assert nu.finish(box.prefix, box.run) == "not_applied"
+
+
+def test_interrupted_return_to_older_build_uses_original_helper(box):
+    nu.point_at(box.b, box.prefix)
+    _cut_off(box, {"kind": "back", "restore": "/snap/s", "undoing": True, "data_changed": True})
+    ran = []
+    assert nu.after_cut_off(box.prefix, lambda cmd, **kw: ran.append(cmd) or (0, ""))
+    assert f"--working-directory={box.a}" in ran[0]

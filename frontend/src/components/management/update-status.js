@@ -18,6 +18,13 @@ export const checkFailed = (data) => !!(data && data.error && !data.update_avail
  * @returns {{ icon: string, title: string, desc: string }}
  */
 export function checkFailedText(data) {
+  if (data?.error === 'release_unavailable') {
+    return {
+      icon: '⏳',
+      title: t('sysu.check_failed', 'Could not check for updates'),
+      desc: t('sysu.no_release', 'No published release matches this channel yet. Check again later.'),
+    };
+  }
   return {
     icon: '⚠️',
     title: t('sysu.check_failed', 'Could not check for updates'),

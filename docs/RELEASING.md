@@ -17,6 +17,19 @@ Each tag also exists with `-core` for the core image. The channel is chosen unde
 System → Updates and kept on the server; until someone chooses, `UPDATE_CHANNEL`
 decides.
 
+## Channel checks and staged offers
+
+Stable ignores drafts and prereleases. Beta accepts published prereleases, skipping
+drafts and tags without a release. If the registry reports different digests for the
+channel and that version, Kiboto waits for them to agree. Download and signature
+verification at installation still apply.
+
+The optional [Stable delay](KIBOTO_OS.md#updates) is local to each machine. For a fix
+that needs immediate attention, begin the changelog entry directly under the version
+heading with `### Urgent security update`. This first heading in the published notes
+makes the offer immediate on delayed machines at their next check. It never skips
+promotion, signature verification or approval to install.
+
 For Kiboto OS beta exit, review the [qualification register](OS_QUALIFICATION.md) before cutting a candidate.
 
 ## Version numbers and changelog entries

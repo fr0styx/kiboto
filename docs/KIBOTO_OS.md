@@ -97,6 +97,11 @@ beside `install.sh`, while Kiboto OS is in beta on the
    live session. An exclamation mark means a requirement needs review. Drivers may still be
    loading. Check again at disk selection. The count includes disks with data and says
    nothing about whether a disk can be erased.
+   At disk selection, run `sh /cdrom/kiboto/check.sh en details` in the same shell to
+   compare the device name, capacity, model and last four serial characters against
+   the drive label. Dashes mean the identifier is unavailable. If two drives still
+   look alike, stop. Shut down and disconnect the data drives before starting again.
+   Device names can change on restart. Check again before accepting the disk overview.
 5. Debian's own installer asks three things only: your keyboard (so the passwords you type next are
    the ones you mean), which disk becomes the system disk (it shows them with size and model, then
    asks before writing) and a root password. No other disk is touched.
@@ -106,7 +111,11 @@ beside `install.sh`, while Kiboto OS is in beta on the
    settings bring ZFS pools back (a few minutes, shown step by step, administrators only). The
    image does not carry ZFS, so a machine installed without internet adds it once it has the
    network.
-   If it stops, for example without a network, the screen says why. Put it right and restart the
+   If setup stops, sign in locally as root and run `sh /root/kiboto-check.sh en details`.
+   For an unplugged port, check both ends of the cable. With a link but no IPv4 address,
+   check the router’s DHCP leases. With an address but no default route, check the
+   gateway. These are local observations only. They do not test DNS or internet access
+   and an offline or IPv6-only installation may still work. Put it right and restart the
    machine to try again. The whole log is in `/var/log/kiboto-install.log`.
 
 Root may sign in over SSH with that password from the home network (an address of a private network,
@@ -280,6 +289,25 @@ updates from Settings take it on a 64-bit PC when the release has one, and only 
 `SHA256SUMS` is signed by this project's build service for that very version and the file has the
 checksum listed there; both are checked before anything of it is unpacked. Otherwise, and for any
 release from before it, Kiboto comes out of its image as before.
+
+For several machines, try the release on one before offering it on the others.
+Leave the first machine on Stable with the usual immediate offers. On the others set
+`KIBOTO_STABLE_DELAY_HOURS=24` or `72` in `/etc/kiboto/kiboto.env` and restart the
+Kiboto service. Valid delays run from 1 to 168 hours after the release was published,
+including its time on Beta. With no setting or an invalid value there is no delay.
+Settings shows when the offer opens. Kiboto checks again before announcing it. Urgent
+security releases bypass the delay. Beta also stays immediate. This stages offers only.
+Installing still requires approval and an administrator can still request a named version.
+
+If power fails while Kiboto is going back, the next start resumes the rollback. Once
+rollback has begun it no longer tries to accept the failed release. If a revert stops
+partway through copying old settings, Kiboto tries to restore the copy it made just
+before the revert. If the helper cannot stop the service or finish the restore,
+it keeps the recovery record and does not request a restart with incomplete data.
+Check disk space and the service logs. Do not start a second update, delete the
+recovery record or force a restart. If power fails during a restore, the web service
+waits at boot while the recovery helper puts the release and its settings back together.
+Older releases may lack this safeguard.
 
 If the page does not come back after an update, use the machine's console (its own screen, or SSH
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and

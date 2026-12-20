@@ -48,7 +48,7 @@ from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
-from backend.logging_config import get_recent_logs, in_this_request, one_line, sanitize_dict, sanitize_string
+from backend.logging_config import get_recent_logs, in_this_request, sanitize_dict, sanitize_string
 from backend.models.schemas import (
     ButtonConfigRequest,
     CopyConfirmRequest,
@@ -1595,12 +1595,10 @@ async def _check_update_signature(target_img: str, expected_digest: str | None, 
     tags_only = releases_only()  # a machine Kiboto runs takes only releases
     result = await asyncio.to_thread(verify_image, digest, tags_only) if digest else SignatureResult(False, "no digest")
     if result.ok:
-        logger.info("[System Update] Signature verified for %s (%s).", one_line(digest), one_line(result.identity))
+        logger.info("[System Update] Image signature verified.")
         return {"checked": True, **result.as_dict()}
     if mode == "warn":
-        logger.warning(
-            "[System Update] Installing %s although its signature failed: %s", one_line(digest), one_line(result.reason)
-        )
+        logger.warning("[System Update] Signature check failed. Continuing in warning mode.")
         add_event(
             "warning",
             "Update signature not verified",
@@ -1608,7 +1606,7 @@ async def _check_update_signature(target_img: str, expected_digest: str | None, 
             event_text("update_sig_unverified", reason=result.reason),
         )
         return {"checked": True, **result.as_dict()}
-    logger.error("[System Update] Refusing %s: %s", one_line(digest), one_line(result.reason))
+    logger.error("[System Update] Installation refused because signature verification failed.")
     if tags_only and "not for a release" in result.reason:  # waiting would not change this
         raise HTTPException(
             status_code=502,
@@ -1633,13 +1631,18 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     """
     result = await _check_system_updates_by_version(force=force, channel=channel)
     if result.get("digest_checked"):
-        _note_for_console(result)
-        return result
+        return _offer_update(result)
     from backend.config import variant_tag
 
     tag = variant_tag(CHANNEL_IMAGE_TAG[_channel(result.get("channel"))])
     try:
         remote = await _registry_digest(tag)
+        if remote and result.get("channel") in ("stable", "beta") and not result.get("error"):
+            # During publication a moving tag may already serve the next build. Never
+            # describe it with another version's release notes or rollout deadline.
+            version_digest = await _registry_digest(variant_tag(result["latest_version"]))
+            if remote != version_digest:
+                result["error"] = "release_unavailable"
     except Exception as e:
         logger.debug(f"[System Update] Registry digest lookup failed: {e}")
         remote = None
@@ -1659,8 +1662,15 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
             result["note"] = "A newer version exists, but its image is not published for this channel yet."
     else:
         result["update_basis"] = "version"
-    _note_for_console(result)
-    return result
+    return _offer_update(result)
+
+
+def _offer_update(result: dict) -> dict:
+    from backend.services import update_watch
+
+    offer = update_watch.offer(result, time.time())
+    _note_for_console(offer)
+    return offer
 
 
 def _note_for_console(result: dict) -> None:
@@ -1763,14 +1773,11 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.get(url, headers=headers)
+            data = None
             if resp.status_code == 200:
-                data = resp.json()
-                if channel_key == "beta":
-                    data = (
-                        next((r for r in data if isinstance(r, dict) and not r.get("draft")), None)
-                        if isinstance(data, list)
-                        else None
-                    )
+                from backend.services import update_watch
+
+                data = update_watch.candidate(resp.json(), channel_key)
             if resp.status_code == 200 and data:
                 tag = data.get("tag_name", "").strip()
                 clean_tag = tag.lstrip("v")
@@ -1792,32 +1799,7 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
                 }
                 _last_update_check[channel_key] = {"ts": now, "data": result}
                 return result
-            elif channel_key == "beta":
-                # No release published at all: the newest version tag. Never for stable,
-                # where it would skip the install checks.
-                tags_resp = await client.get("https://api.github.com/repos/fr0styx/kiboto/tags", headers=headers)
-                if tags_resp.status_code == 200 and tags_resp.json():
-                    latest_tag = tags_resp.json()[0].get("name", "")
-                    clean_tag = latest_tag.lstrip("v")
-                    update_available = _is_newer_version(clean_tag, __version__)
-                    result = {
-                        "channel": channel_key,
-                        "current_version": __version__,
-                        "current_commit": current_commit,
-                        "latest_version": clean_tag or latest_tag,
-                        "latest_tag": latest_tag,
-                        "update_available": update_available,
-                        "release_name": f"Release {latest_tag}",
-                        "release_url": f"https://github.com/fr0styx/kiboto/releases/tag/{latest_tag}",
-                        "published_at": None,
-                        "release_notes": "",
-                        "checked_at": now,
-                        "error": None,
-                    }
-                    _last_update_check[channel_key] = {"ts": now, "data": result}
-                    return result
-
-            error_msg = f"GitHub API HTTP {resp.status_code}"
+            error_msg = "release_unavailable" if resp.status_code == 200 else f"GitHub API HTTP {resp.status_code}"
     except Exception as e:
         error_msg = str(e)
 
@@ -1841,6 +1823,8 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
 class ApplySystemUpdateRequest(BaseModel):
     channel: str = "stable"
     target_image: str | None = None
+    confirmed_version: str = Field(default="", max_length=128)
+    confirmed_digest: str = Field(default="", max_length=80)
     revert: bool = False  # SEC-37: installing an older version must be asked for by name
     anyway: bool = False  # NREL-14: update although work is still running
     # Kiboto OS: an older version only with your own password, checked by the root service (OS10-DOOR-7)
@@ -1982,7 +1966,8 @@ async def _from_native_bundle(
 
     if config.IMAGE_VARIANT == "core" or not native_bundle.fits_this_machine():  # the full image's, for PCs
         return None
-    version = await _release_to_install(target_img, channel)
+    version = req.confirmed_version if channel != "edge" else ""
+    version = version or await _release_to_install(target_img, channel)
     if not version:
         return None
     newer = _is_newer_version(version, __version__)
@@ -1990,8 +1975,8 @@ async def _from_native_bundle(
         return None
     try:
         found = await asyncio.to_thread(native_bundle.published, version)
-    except (native_bundle.Refused, OSError, httpx.HTTPError) as exc:
-        logger.warning("[System Update] %s is installed from its image: %s", one_line(version), one_line(exc))
+    except (native_bundle.Refused, OSError, httpx.HTTPError):
+        logger.warning("[System Update] Native bundle lookup failed. Falling back to the image.")
         return None
     if found is None:
         return None
@@ -1999,7 +1984,7 @@ async def _from_native_bundle(
         return release_floor.password_needed()
     _last_update_check[channel]["data"] = None
     _last_update_check[channel]["ts"] = 0.0
-    logger.info("[System Update] Installing %s from its native bundle %s", one_line(version), found.name)
+    logger.info("[System Update] Installing from the native bundle.")
     signature = {
         "checked": True,
         "verified": True,
@@ -2013,8 +1998,65 @@ async def _from_native_bundle(
     except HTTPException as exc:
         if exc.status_code != 502:
             raise
-        logger.warning("[System Update] The native bundle was not used (%s); the image is downloaded", exc.detail)
+        logger.warning("[System Update] Native bundle installation failed. Falling back to the image.")
         return None
+
+
+async def _confirmed_image(req: ApplySystemUpdateRequest, channel: str) -> str:
+    """Bind the dialog to its original offer, even across a busy-work confirmation."""
+    from backend.services.image_ref import DIGEST_RE
+
+    changed = HTTPException(status_code=409, detail="The update offer changed. Check for updates again.")
+    if not req.confirmed_version or req.target_image or req.revert:
+        raise changed
+    offer = await check_system_updates(force=True, channel=channel)
+    version = offer.get("latest_version")
+    digest = offer.get("registry_digest") or ""
+    if (
+        offer.get("channel") != channel
+        or not offer.get("update_available")
+        or offer.get("error")
+        or version != req.confirmed_version
+        or (channel != "edge" and not _VERSION_TAG.fullmatch(req.confirmed_version))
+        or digest != req.confirmed_digest
+        or not DIGEST_RE.fullmatch(digest)
+    ):
+        raise changed
+    # Pull and recreate by the exact approved digest, even if the tag moves again.
+    tag = config.variant_tag(CHANNEL_IMAGE_TAG[channel])
+    image = await _image_with_tag(tag)
+    return f"{_repo_of(image)}@{digest}"
+
+
+async def _update_target(req: ApplySystemUpdateRequest, channel: str) -> Any:
+    from backend.services import update_watch
+
+    if req.confirmed_version or req.confirmed_digest:
+        target_img = await _confirmed_image(req, channel)
+    elif req.target_image:
+        # Only this project's images: an update must never install an arbitrary image
+        # with full access to the Docker socket and host devices.
+        if not _is_official_image_ref(req.target_image):
+            raise HTTPException(status_code=400, detail=f"Updates can only install {_IMAGE_REPO} images.")
+        target_img = req.target_image
+        tag = target_img.rsplit(":", 1)[1] if ":" in target_img.split("/")[-1] else ""
+        if older_than_running(tag) and not req.revert:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{tag} is older than this version ({__version__}). To go back, ask for a revert.",
+            )
+        if older_than_running(tag) and runtime.managed_host() and not req.current_password:
+            from backend.services import release_floor
+
+            return release_floor.password_needed()  # asked before anything is downloaded
+    else:
+        from backend.config import variant_tag
+
+        # Older clients lack the original offer. Do not let them skip a configured delay.
+        if channel == "stable" and update_watch.delay_hours():
+            raise HTTPException(status_code=409, detail="Check for updates again before installing a staged release.")
+        target_img = await _image_with_tag(variant_tag(CHANNEL_IMAGE_TAG[channel]))
+    return target_img
 
 
 @router.post(
@@ -2048,26 +2090,9 @@ async def post_apply_system_update(
         from backend.errors import ApiError
 
         raise _busy_error(busy)
-    if req.target_image:
-        # Only this project's images: an update must never install an arbitrary image
-        # with full access to the Docker socket and host devices.
-        if not _is_official_image_ref(req.target_image):
-            raise HTTPException(status_code=400, detail=f"Updates can only install {_IMAGE_REPO} images.")
-        target_img = req.target_image
-        tag = target_img.rsplit(":", 1)[1] if ":" in target_img.split("/")[-1] else ""
-        if older_than_running(tag) and not req.revert:
-            raise HTTPException(
-                status_code=409,
-                detail=f"{tag} is older than this version ({__version__}). To go back, ask for a revert.",
-            )
-        if older_than_running(tag) and runtime.managed_host() and not req.current_password:
-            from backend.services import release_floor
-
-            return release_floor.password_needed()  # asked before anything is downloaded
-    else:
-        from backend.config import variant_tag
-
-        target_img = await _image_with_tag(variant_tag(CHANNEL_IMAGE_TAG[channel]))
+    target_img = await _update_target(req, channel)
+    if not isinstance(target_img, str):
+        return target_img
     if runtime.managed_host() and (via := await _from_native_bundle(req, target_img, channel, principal)) is not None:
         return via  # Kiboto OS: the release's native bundle, the image not downloaded (ADR 0027)
 
@@ -2075,36 +2100,33 @@ async def post_apply_system_update(
     _last_update_check[channel]["data"] = None
     _last_update_check[channel]["ts"] = 0.0
 
-    logger.info(
-        "[System Update] User initiated system update on '%s' channel using image '%s'...",
-        one_line(channel),
-        one_line(target_img),
-    )
+    # Log the operation only. The request also carries password confirmation.
+    logger.info("[System Update] Starting image update.")
 
     # 0. The digest the registry serves for this tag right now: the pulled image must be exactly
     #    that one, so the tag can't move between the check and the download (OPS-1)
-    expected_digest = None
+    expected_digest = req.confirmed_digest or None
     tag = target_img.rsplit(":", 1)[1] if ":" in target_img.split("/")[-1] else "latest"
     if "@" not in target_img:
         try:
             expected_digest = await _registry_digest(tag, _repo_of(target_img))
-        except Exception as exc:
-            logger.warning(f"[System Update] Could not look up the digest for '{one_line(tag)}': {one_line(exc)}")
+        except Exception:
+            logger.warning("[System Update] Registry digest lookup failed.")
 
     # 1. Pull the image
     try:
         await asyncio.to_thread(pull_container_image, target_img, 300.0)
     except Exception as exc:
-        logger.error(f"[System Update] Image pull failed: {exc}")
+        logger.error("[System Update] Image pull failed.")
         # 502, not 500: the person is told that the download failed and why, not "something went wrong"
         raise HTTPException(status_code=502, detail=f"The new version could not be downloaded: {exc}") from exc
 
     # 1b. The pulled image must carry a digest from our registry repository.
     try:
         pulled = await asyncio.to_thread(_local_repo_digests, target_img)
-    except Exception as exc:
+    except Exception:
         pulled = []
-        logger.warning(f"[System Update] Could not inspect the pulled image: {exc}")
+        logger.warning("[System Update] Pulled image inspection failed.")
     if not pulled:
         raise HTTPException(status_code=502, detail=f"The downloaded image is not from {_IMAGE_REPO}; not updating.")
     if expected_digest and expected_digest not in pulled:
@@ -2135,7 +2157,12 @@ async def post_apply_system_update(
 
             return release_floor.password_needed()
         return await _apply_natively(
-            target_img, label or tag, channel, signature, principal.user_id or "", req.current_password
+            target_img,
+            label or req.confirmed_version or tag,
+            channel,
+            signature,
+            principal.user_id or "",
+            req.current_password,
         )
 
     # 2. Check if running inside container with docker socket access

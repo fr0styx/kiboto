@@ -1004,7 +1004,7 @@ def replace_pool_drive(
         raise HTTPException(status_code=404, detail=str(e)) from e
     if not res.get("started"):
         raise HTTPException(status_code=409, detail=str(res.get("message") or "The drive could not be replaced."))
-    _tell_when_rebuilt(pool_id)
+    _tell_when_rebuilt(pool_id, res.get("new") or req.new)
     from backend.users_db import log_security_event
 
     log_security_event(
@@ -1018,7 +1018,7 @@ def replace_pool_drive(
     return res
 
 
-def _tell_when_rebuilt(pool_id: str) -> None:
+def _tell_when_rebuilt(pool_id: str, expected: str) -> None:
     """One notification when the new drive is filled (drive_replace.tell_when_rebuilt)."""
     from backend.hardware.pal import drive_replace
     from backend.services.notifications import alert_text, send_notification
@@ -1033,7 +1033,9 @@ def _tell_when_rebuilt(pool_id: str) -> None:
             text=alert_text("rebuild_done", pool=pool),
         )
 
-    drive_replace.tell_when_rebuilt(pool_id, lambda: get_storage_platform().replace_plan(pool_id), tell)
+    drive_replace.tell_when_rebuilt(
+        pool_id, lambda: get_storage_platform().replace_plan(pool_id), tell, expected=expected
+    )
 
 
 class DriveEraseRequest(BaseModel):

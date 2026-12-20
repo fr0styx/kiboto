@@ -30,6 +30,7 @@ def _locale(lang):
         ("container exited (code 137)", "exited", {"code": "137"}),
         ("healthcheck reported unhealthy", "unhealthy", {}),
         ("the app reported a failed part (degraded)", "degraded", {}),
+        ("the machine stopped during rollback", "rollback_interrupted", {}),
         ("timed out waiting for the app to report ok", "timeout", {}),
     ],
 )
