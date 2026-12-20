@@ -16,6 +16,8 @@ Check the [resource and interface worksheet](OS_RESOURCES.md) for each candidate
 
 Run the [independent hardware pilot](OS_PILOT.md) on a fixed candidate.
 
+Review the [beta exit evidence](OS_RELEASE_DECISION.md) before asking for sign-off.
+
 Keep the Q identifier stable when a feature is renamed. When moving a feature out
 of review, update the matrix, preserve the evidence in the release record and remove
 its row here. Do not reuse retired identifiers. Keep the [release procedure](RELEASING.md)

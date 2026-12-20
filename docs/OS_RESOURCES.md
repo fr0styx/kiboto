@@ -14,7 +14,7 @@ It cannot attest which image a machine ran.
 
    ```sh
    umask 077
-   python3 scripts/os_qualification.py "$ISO_SHA256" hardware.json --prepare review.json
+   python3 scripts/os_qualification.py "$ISO_SHA256" hardware.json --prepare resources.json
    ```
 
 3. Run `npm run lint:i18n`, `npm run build` and `npm run budget`. Enter each
@@ -27,6 +27,6 @@ It cannot attest which image a machine ran.
    touch operation. Use the axe checks from `tests/test_e2e_a11y.py` on the same
    screens. Record true only for completed checks without serious or critical
    issues. Keep screenshots and issue references with the private report.
-5. Run `python3 scripts/os_qualification.py "$ISO_SHA256" review.json`. Missing,
+5. Run `python3 scripts/os_qualification.py "$ISO_SHA256" resources.json`. Missing,
    skipped and over-budget results return a nonzero exit. Only the names of
    missing checks are printed. A completed worksheet still needs human review.

@@ -58,18 +58,24 @@ def evaluate(data, candidate, today=None):
         if outcome not in ("unaided", "assisted", "failed", "abandoned"):
             problems.add("unknown outcome")
             continue
+        fields = ("reboot", "share", "backup", "restore", "contents_match")
+        if any(row.get(field) is not None and row.get(field) is not True for field in fields):
+            problems.add("incomplete recovery checks")
+        end = day(row.get("checked"))
+        if row.get("checked") not in (None, "") and (not end or end > today or end < start):
+            problems.add("invalid check date")
+            continue
         if outcome == "unaided":
             unaided += 1
         if outcome in ("failed", "abandoned"):
             continue
-        end = day(row.get("checked"))
         family = row.get("family")
         if not end or end > today or (end - start).days < 30:
             continue
         if not label(family) or type(row.get("diy")) is not bool or not label(row.get("record")):
             problems.add("incomplete hardware evidence")
             continue
-        if any(row.get(key) is not True for key in ("reboot", "share", "backup", "restore", "contents_match")):
+        if any(row.get(key) is not True for key in fields):
             problems.add("incomplete recovery checks")
             continue
         if row["record"] in records:
