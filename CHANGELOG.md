@@ -62,6 +62,10 @@ Shared folders: an encrypted folder on a ZFS pool can get a new recovery key fro
 
 Shared folders: while an encrypted folder on a ZFS pool is locked, SMB serves it to nobody, NFS leaves it out, and scheduled uploads, offsite backups and two-way syncs skip it and say why. It stays locked after a restart.
 
+Virtual machines: light machines (LXC containers) on Kiboto OS, off until an administrator turns them on in Settings: made from the Linux Containers image server's signed list, always unprivileged, with a disk on a chosen pool, the same networks as machines, shared folders, processor and memory limits and start with the NAS.
+
+Virtual machines: Companion can run light machines too, only when its compose file's commented-out LXC lines are turned on and its self-check at start passes; the Settings page says which check failed.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -117,6 +121,8 @@ Photos: an album's ⋯ menu opens above the album when it would run past the win
 Encrypted folders' key files are hidden over Windows sharing and can no longer be deleted or renamed there or in Files.
 
 WebDAV and SFTP servers, remote copies and syncs never show an encrypted shared folder's files.
+
+Light machines' settings are written by root only from a fixed list of keys, and every name, folder and choice is checked first, so no typed value can add a setting.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

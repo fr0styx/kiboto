@@ -431,6 +431,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "lxc_light_machines": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "media_pools": {
    "beside": "no",
    "linux": "no",

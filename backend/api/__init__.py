@@ -28,6 +28,7 @@ from backend.api.chassis import router as chassis_router
 from backend.api.cloud_folders import router as cloud_folders_router
 from backend.api.console_share import router as console_share_router
 from backend.api.contacts_app import router as contacts_app_router
+from backend.api.containers import router as containers_router
 from backend.api.damaged_files import router as damaged_files_router
 from backend.api.ddns import router as ddns_router
 from backend.api.desktop_lock import router as desktop_lock_router
@@ -230,6 +231,7 @@ api_router.include_router(sftp_router)
 api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of /vms/{vm_id}
 api_router.include_router(vm_backup_plans_router)  # before vms: /vms/backup-plans ahead of /vms/{vm_id}
 api_router.include_router(vm_household_router)  # before vms: /vms/household ahead of /vms/{vm_id}
+api_router.include_router(containers_router)  # light machines (LXC containers), administrators only
 api_router.include_router(vm_page_router)  # a machine page's usage ranges and Undo changes
 api_router.include_router(vm_move_router)  # Where machines live › Change, and the save note
 api_router.include_router(vm_compact_router)  # Free N GB on a machine's Disk fact
@@ -309,6 +311,7 @@ __all__ = [
     "vms_more_router",
     "vm_backup_plans_router",
     "vm_household_router",
+    "containers_router",
     "vm_move_router",
     "vm_compact_router",
     "vm_copy_out_router",

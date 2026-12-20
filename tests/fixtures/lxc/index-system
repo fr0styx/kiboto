@@ -1,0 +1,14 @@
+almalinux;10;amd64;default;20261218_23:08;/images/almalinux/10/amd64/default/20261218_23:08/
+alpine;3.22;amd64;default;20261218_13:00;/images/alpine/3.22/amd64/default/20261218_13:00/
+alpine;edge;amd64;default;20261218_13:00;/images/alpine/edge/amd64/default/20261218_13:00/
+archlinux;current;amd64;default;20261218_04:18;/images/archlinux/current/amd64/default/20261218_04:18/
+debian;bookworm;amd64;default;20261218_05:24;/images/debian/bookworm/amd64/default/20261218_05:24/
+debian;trixie;amd64;cloud;20261218_05:24;/images/debian/trixie/amd64/cloud/20261218_05:24/
+debian;trixie;amd64;default;20261218_05:24;/images/debian/trixie/amd64/default/20261218_05:24/
+debian;trixie;arm64;default;20261218_05:24;/images/debian/trixie/arm64/default/20261218_05:24/
+fedora;44;amd64;default;20261218_20:33;/images/fedora/44/amd64/default/20261218_20:33/
+rockylinux;9;amd64;default;20261219_02:06;/images/rockylinux/9/amd64/default/20261219_02:06/
+ubuntu;noble;amd64;default;20261218_07:42;/images/ubuntu/noble/amd64/default/20261218_07:42/
+ubuntu;jammy;amd64;default;20261218_07:42;/elsewhere/ubuntu/jammy/amd64/default/20261218_07:42/
+ubuntu;resolute;amd64;default;2026-12-18;/images/ubuntu/resolute/amd64/default/2026-12-18/
+debian;sid;amd64;default

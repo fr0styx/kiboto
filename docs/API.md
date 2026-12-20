@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1598 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1606 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1872,6 +1872,14 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/console-share/settings` | any of `vms:manage`, `vms:console`, `system:config` | Whether console share links are allowed, the longest a link lives and how many are live |
 | `PUT` | `/api/v1/console-share/settings` | `system:config` | Allows console share links (confirmed first: 428 until then) or stops them all |
+| `GET` | `/api/v1/containers` | `system:config` | The light machines, and whether they can run here (here, why) and are turned on (on) |
+| `POST` | `/api/v1/containers` | `system:config` | Starts making a light machine from the signed image list; the list says "creating" until done |
+| `GET` | `/api/v1/containers/choices` | `system:config` | What a new light machine may get: the signed list's images, pools, networks, limits and the shared folders this administrator may give |
+| `DELETE` | `/api/v1/containers/{name}` | `system:config` | Deletes a stopped light machine; with keep_disk its disk stays on the pool |
+| `PATCH` | `/api/v1/containers/{name}` | `system:config` | New processors, memory, network, shared folders, Docker inside or start with the NAS, used from the next start |
+| `POST` | `/api/v1/containers/{name}/restart` | `system:config` | Restart Container |
+| `POST` | `/api/v1/containers/{name}/start` | `system:config` | Start Container |
+| `POST` | `/api/v1/containers/{name}/stop` | `system:config` | Shuts the light machine down (a minute), or turns it off at once with force |
 | `GET` | `/api/v1/vm-desktop` | any of `vms:read`, `system:config` | Whether Remote desktop (guacd) is on and running |
 | `PUT` | `/api/v1/vm-desktop` | `system:config` | Starts guacd (confirmed first: 428 until then) or removes its container |
 | `GET` | `/api/v1/vms` | any of `vms:read`, `system:config` | Lists configured virtual machines with live states and resource allocations |

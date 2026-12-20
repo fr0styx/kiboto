@@ -16,6 +16,7 @@ This document provides complete, step-by-step instructions for installing and ru
    - [Option E: UGOS (Ugreen NAS) & Observer Platforms](#option-e-ugos-ugreen-nas--observer-platforms)
    - [Option F: Standalone Docker CLI (`docker run`)](#option-f-standalone-docker-cli-docker-run)
    - [Option G: Building the Production Image from Source](#option-g-building-the-production-image-from-source)
+   - [Light machines in Companion](#light-machines-in-companion)
    - [Option H: Kiboto OS, a machine of its own (beta)](#option-h-kiboto-os-a-machine-of-its-own-beta)
 4. [Hardware Device & Capability Mappings](#hardware-device--capability-mappings)
 5. [Headless Server Deployments (No LCD / ARGB)](#headless-server-deployments-no-lcd--argb)
@@ -539,6 +540,43 @@ For developers, homelab maintainers, and air-gapped homelabs building custom ima
    docker compose ps
    curl -s http://localhost:8082/api/health
    ```
+
+---
+
+### Light machines in Companion
+
+Light machines are LXC system containers, offered in Virtual Machines beside virtual machines: a
+whole Linux system (Debian, Ubuntu, Alpine, Arch, Fedora or Rocky) that shares the NAS's kernel,
+starts in a second and uses little memory. Their main home is **Kiboto OS**, where they need nothing
+more than turning on (Virtual Machines › Settings › Light machines).
+
+Companion can run them too, but only when you allow it and only in the full image (`latest`, not
+`latest-core`). They are always unprivileged: the root of a light machine is an ordinary account
+number on the host, never its root. Running containers inside Kiboto's own container needs four
+things Docker does not give by default, and they are already in `docker-compose.yml` and
+`docker-compose.linux.yml`, commented out and marked `# LXC`:
+
+```yaml
+    cgroup: private                 # LXC
+    security_opt:                   # LXC
+      - apparmor=unconfined         # LXC
+    cap_add:
+      - NET_ADMIN                   # LXC: the light machines' network
+```
+
+Remove the `#` in front of them (keep the `cap_add` entries already there) and recreate the
+container with `docker compose up -d`.
+
+**What it costs.** These lines loosen Kiboto's own container's isolation from its host: Kiboto may
+then change its own group of processes (cgroup), make network devices, and is no longer held by
+Docker's AppArmor profile. Kiboto already runs with `SYS_ADMIN` and raw disks, so whoever controls
+Kiboto controls the host either way; still, leave the lines out if you don't need light machines.
+
+**Kiboto checks itself.** At start Kiboto checks that a user namespace can be made, that the cgroup
+v2 namespace is its own and can be written, that AppArmor does not confine it, that it may make
+network devices, and that `newuidmap`, `newgidmap` and the lxc tools are there. Only when all of
+that passes does "Light machine (container)" appear in Virtual Machines; otherwise the Settings
+page says which check failed. In Companion a light machine's disk lives in Kiboto's data folder.
 
 ---
 

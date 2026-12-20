@@ -17,6 +17,9 @@ as they are and started where they were (vm_qemu.shut_down_all). disks_place and
 where NEW machines' disks and new disc images go ("": where they always went); the machines made
 before move only when a person moves them (vm_move).
 
+"Light machines (containers)" (containers) offers LXC containers beside machines; off by default,
+and only where they can run (lxc_probe: Kiboto OS, or a Companion set up for them).
+
 Nothing here restarts the NAS or reads a pool: the file lives in Kiboto's data folder.
 """
 
@@ -56,6 +59,7 @@ DEFAULTS: dict[str, Any] = {
     "shutdown_mode": "shutdown",
     "disks_place": "",
     "images_place": "",
+    "containers": False,  # light machines (LXC containers): offered only where lxc_probe says they can run
 }
 _CHOICES: dict[str, tuple[tuple[Any, ...], str]] = {
     "memory": (MEMORY_MODES, "Memory is automatic or a fixed amount."),

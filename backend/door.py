@@ -56,6 +56,9 @@ LONG = {  # seconds an operation may take, where the default is too short
     "storage.copy_to_spare": 600,  # an encrypted pool's spare is made a LUKS container first (slow on small CPUs)
     "kept_copies.count": 3600,  # a kept copy of a whole share counted
     "kept_copies.delete": 6 * 3600,  # and deleted
+    "lxc.create": 2400,  # an image downloaded, checked and unpacked
+    "lxc.stop": 120,  # a clean shutdown gets a minute
+    "lxc.delete": 900,  # a container's disk removed
 }
 
 

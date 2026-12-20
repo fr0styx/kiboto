@@ -1,0 +1,448 @@
+"""lxc-1: the root side of light machines (lxc_host), with every program it starts replaced by a
+recorder (lxc-create, lxc-start, systemd-run, zfs, btrfs...). It runs in the host door on Kiboto OS
+and in Kiboto itself in Companion. Paths come only from root's own records; the disk lives in the
+pool's own kind of space; a container is always unprivileged; a missing bridge falls back to the
+private network; the door takes only exactly-typed arguments and refuses what lxc_rules refuses."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from backend import fsutil, runtime
+from backend.services import host_door, lxc_host, lxc_images, lxc_rules
+from backend.services.lxc_rules import Refused
+
+
+class Run:
+    """The programs' stand-in: answers by the first words of a command; records every command."""
+
+    def __init__(self):
+        self.calls, self.answers = [], {}
+
+    def answer(self, prefix, rc=0, out=""):
+        self.answers[tuple(prefix)] = (rc, out)
+
+    def __call__(self, cmd, timeout=120):
+        self.calls.append(list(cmd))
+        for n in range(len(cmd), 0, -1):
+            if tuple(cmd[:n]) in self.answers:
+                rc, out = self.answers[tuple(cmd[:n])]
+                return subprocess.CompletedProcess(cmd, rc, out, "boom" if rc else "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    def named(self, word):
+        return [c for c in self.calls if c[0] == word]
+
+
+def _spec(**kw):
+    base = {
+        "name": "web-1",
+        "distro": "debian",
+        "release": "trixie",
+        "cpus": 2,
+        "memory_mb": 1024,
+        "network": "nat",
+        "shares": [],
+        "nesting": False,
+        "autostart": False,
+    }
+    base.update(kw)
+    return base
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    """A machine: Kiboto OS, an empty lxcpath, subuid files, a pool mounted at <tmp>/tank."""
+    lxc = tmp_path / "lxc"
+    pool = tmp_path / "tank"
+    pool.mkdir()
+    (tmp_path / "subuid").write_text("root:100000:65536\n")
+    (tmp_path / "subgid").write_text("root:100000:65536\n")
+    mounts = tmp_path / "mountinfo"
+    mounts.write_text(f"40 1 0:50 / {pool} rw,relatime - ext4 /dev/sdb1 rw\n")
+    monkeypatch.setattr(lxc_host, "OS_LXCPATH", str(lxc))
+    monkeypatch.setattr(lxc_host, "SUBUID", str(tmp_path / "subuid"))
+    monkeypatch.setattr(lxc_host, "SUBGID", str(tmp_path / "subgid"))
+    monkeypatch.setattr(lxc_host, "MOUNTINFO", str(mounts))
+    monkeypatch.setattr(lxc_host, "LXC_NET_DEFAULTS", str(tmp_path / "lxc-net"))
+    monkeypatch.setattr(lxc_host, "NET_DIR", str(tmp_path / "net"))
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(lxc_host, "_ensure_user", lambda: None)
+    monkeypatch.setattr(lxc_host, "_bridges", lambda: ["br0"])
+    monkeypatch.setattr(lxc_rules, "includes", lambda distro, nesting, *a, **k: ["/usr/share/lxc/config/common.conf"])
+    root = str(tmp_path)
+    monkeypatch.setattr(
+        fsutil, "in_storage", lambda p: os.path.realpath(p) if os.path.realpath(p).startswith(root) else None
+    )
+    run = Run()
+    monkeypatch.setattr(lxc_host, "_run", run)
+    images = {"asked": []}
+
+    def signed_index(work, keyring, fetch, r):
+        images["asked"].append("index")
+        return [{"distro": "debian", "release": "trixie", "serial": "20261218_05:24", "path": "/images/x/"}]
+
+    def download(entry, work, keyring, fetch, r):
+        images["asked"].append(entry["serial"])
+        for f in lxc_images.FILES:
+            Path(work, f).write_bytes(b"x")
+        return {f: os.path.join(work, f) for f in lxc_images.FILES}
+
+    monkeypatch.setattr(lxc_images, "signed_index", signed_index)
+    monkeypatch.setattr(lxc_images, "download", download)
+    return {"tmp": tmp_path, "lxc": lxc, "pool": str(pool), "run": run, "images": images, "mounts": mounts}
+
+
+def _made(box, **kw):
+    return lxc_host.create_here(_spec(**kw), box["pool"], "20261218_05:24")
+
+
+# ---- making one
+
+
+def test_a_new_container_is_unprivileged_with_roots_own_record(box):
+    got = _made(box)
+    assert got["name"] == "web-1" and got["pool"] == box["pool"]
+    rec = json.loads((box["lxc"] / "web-1" / "kiboto.json").read_text())
+    assert rec["disk"] == {"rootfs": f"{box['pool']}/lxc/web-1", "backing": "dir", "dataset": ""}
+    assert rec["id_index"] == 0 and rec["id_base"] >= lxc_rules.ID_FLOOR
+    sub = (box["tmp"] / "subuid").read_text().splitlines()
+    assert sub[0] == "root:100000:65536" and sub[1] == f"kiboto-lxc:{rec['id_base']}:{65536 * 64}"
+    assert (box["tmp"] / "subgid").read_text() == (box["tmp"] / "subuid").read_text()
+    (create,) = box["run"].named("lxc-create")
+    assert (
+        create[:4] == ["lxc-create", "-n", "web-1", "-P"]
+        and "-t" in create
+        and create[create.index("-t") + 1] == "local"
+    )
+    assert create[create.index("--dir") + 1] == f"{box['pool']}/lxc/web-1"
+    pairs = lxc_rules.parse_config((box["lxc"] / "web-1" / "config").read_text())
+    assert {k for k, _v in pairs} <= lxc_rules.KEYS
+    assert ("lxc.idmap", f"u 0 {rec['id_base']} 65536") in pairs
+    assert oct(os.stat(box["lxc"] / "web-1" / "kiboto.json").st_mode & 0o777) == "0o600"
+    assert box["images"]["asked"] == ["index", "20261218_05:24"]
+
+
+def test_the_second_gets_the_next_slice_and_the_same_range(box):
+    _made(box)
+    _made(box, name="db")
+    a = json.loads((box["lxc"] / "web-1" / "kiboto.json").read_text())
+    b = json.loads((box["lxc"] / "db" / "kiboto.json").read_text())
+    assert (a["id_index"], b["id_index"]) == (0, 1) and a["id_base"] == b["id_base"]
+    assert (box["tmp"] / "subuid").read_text().count("kiboto-lxc") == 1
+
+
+def test_a_taken_name_or_a_kept_disk_is_refused(box):
+    _made(box)
+    with pytest.raises(Refused, match="already there"):
+        _made(box)
+    os.makedirs(f"{box['pool']}/lxc/kept")
+    with pytest.raises(Refused, match="kept from before"):
+        _made(box, name="kept")
+    assert not (box["lxc"] / "kept").exists()  # nothing left behind
+
+
+def test_a_failed_make_leaves_nothing(box):
+    box["run"].answer(["lxc-create"], rc=1)
+    with pytest.raises(RuntimeError, match="lxc-create"):
+        _made(box)
+    assert not (box["lxc"] / "web-1").exists() and not os.path.exists(f"{box['pool']}/lxc/web-1")
+
+
+def test_a_pool_must_be_a_mount_in_storage_and_no_link(box, tmp_path):
+    for bad in ("/etc", str(tmp_path / "elsewhere"), "relative", box["pool"] + "/", box["pool"] + "/../tank"):
+        with pytest.raises(Refused, match="pool"):
+            lxc_host.create_here(_spec(), bad, "20261218_05:24")
+    link = tmp_path / "link"
+    link.symlink_to(box["pool"])
+    with pytest.raises(Refused):
+        lxc_host.create_here(_spec(), str(link), "20261218_05:24")
+
+
+def test_shared_folders_must_be_real_folders_in_storage(box, tmp_path):
+    (tmp_path / "tank" / "photos").mkdir()
+    (tmp_path / "tank" / "sneaky").symlink_to("/etc")
+    ok = [{"path": str(tmp_path / "tank" / "photos"), "target": "photos", "read_only": True}]
+    _made(box, shares=ok)
+    for bad in ("/etc", str(tmp_path / "tank" / "sneaky"), str(tmp_path / "tank" / "none")):
+        with pytest.raises(Refused):
+            _made(box, name="b", shares=[{"path": bad, "target": "x", "read_only": True}])
+
+
+def test_zfs_pools_get_a_dataset_of_their_own(box):
+    box["mounts"].write_text(
+        f"40 1 0:50 / {box['pool']} rw - zfs tank rw\n41 40 0:51 / {box['pool']}/lxc rw - zfs tank/lxc rw\n"
+    )
+    box["run"].answer(["zfs", "get", "-H", "-o", "value", "mountpoint", "tank/lxc"], out=f"{box['pool']}/lxc\n")
+    box["run"].answer(
+        ["zfs", "get", "-H", "-o", "value", "mountpoint", "tank/lxc/web-1"], out=f"{box['pool']}/lxc/web-1\n"
+    )
+    rec_disk = lxc_host.make_disk("web-1", box["pool"])
+    assert rec_disk == {"rootfs": f"{box['pool']}/lxc/web-1", "backing": "zfs", "dataset": "tank/lxc/web-1"}
+    assert ["zfs", "create", "tank/lxc"] in box["run"].calls and ["zfs", "create", "tank/lxc/web-1"] in box["run"].calls
+    lxc_host.drop_disk(rec_disk, "web-1")
+    assert box["run"].calls[-1] == ["zfs", "destroy", "-r", "tank/lxc/web-1"]
+
+
+def test_a_zfs_dataset_that_lands_elsewhere_is_taken_back(box):
+    box["mounts"].write_text(
+        f"40 1 0:50 / {box['pool']} rw - zfs tank rw\n41 40 0:51 / {box['pool']}/lxc rw - zfs tank/lxc rw\n"
+    )
+    box["run"].answer(["zfs", "get", "-H", "-o", "value", "mountpoint", "tank/lxc"], out=f"{box['pool']}/lxc\n")
+    box["run"].answer(["zfs", "get", "-H", "-o", "value", "mountpoint", "tank/lxc/web-1"], out="/etc\n")
+    with pytest.raises(Refused, match="did not land"):
+        lxc_host.make_disk("web-1", box["pool"])
+    assert ["zfs", "destroy", "tank/lxc/web-1"] in box["run"].calls
+
+
+def test_a_plain_lxc_folder_on_zfs_is_not_taken_over(box):
+    box["mounts"].write_text(f"40 1 0:50 / {box['pool']} rw - zfs tank rw\n")
+    os.makedirs(f"{box['pool']}/lxc")
+    with pytest.raises(Refused, match="folder of its own"):
+        lxc_host.make_disk("web-1", box["pool"])
+
+
+def test_btrfs_pools_get_a_subvolume(box):
+    box["mounts"].write_text(f"40 1 0:50 / {box['pool']} rw - btrfs /dev/sdb rw\n")
+    disk = lxc_host.make_disk("web-1", box["pool"])
+    assert (
+        disk["backing"] == "btrfs" and ["btrfs", "subvolume", "create", f"{box['pool']}/lxc/web-1"] in box["run"].calls
+    )
+    lxc_host.drop_disk(disk, "web-1")
+    assert box["run"].calls[-1] == ["btrfs", "subvolume", "delete", f"{box['pool']}/lxc/web-1"]
+
+
+def test_only_its_own_disk_is_ever_removed(box, tmp_path):
+    for disk in (
+        {"rootfs": "/", "backing": "dir"},
+        {"rootfs": "/mnt/tank/shares", "backing": "dir"},
+        {"rootfs": "/mnt/tank/lxc/other", "backing": "dir"},
+        {"rootfs": "/mnt/tank/lxc/web-1", "backing": "zfs", "dataset": "tank"},
+    ):
+        with pytest.raises(Refused):
+            lxc_host.drop_disk(disk, "web-1")
+    real = tmp_path / "tank" / "lxc" / "web-1"
+    real.mkdir(parents=True)
+    (real / "f").write_text("x")
+    lxc_host.drop_disk({"rootfs": str(real), "backing": "dir"}, "web-1")
+    assert not real.exists()
+
+
+# ---- running it
+
+
+def test_start_runs_it_in_a_unit_of_its_own(box):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    (box["tmp"] / "net" / "lxcbr0").mkdir(parents=True)
+    (box["tmp"] / "lxc-net").write_text(lxc_host.LXC_NET_TEXT)
+    lxc_host.start_here("web-1")
+    (unit,) = box["run"].named("systemd-run")
+    assert unit[unit.index("--unit") + 1] == "kiboto-lxc-web-1" and "Delegate=yes" in unit
+    assert unit[unit.index("--") + 1 :] == ["lxc-start", "-F", "-n", "web-1", "-P", str(box["lxc"])]
+    assert not box["run"].named("lxc-net") and not [c for c in box["run"].calls if c[:2] == ["systemctl", "enable"]]
+
+
+def test_the_private_network_is_brought_up_once(box):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    lxc_host.start_here("web-1")
+    assert (box["tmp"] / "lxc-net").read_text() == 'USE_LXC_BRIDGE="true"\n'
+    assert ["systemctl", "enable", "--now", "lxc-net.service"] in box["run"].calls
+
+
+def test_a_missing_bridge_falls_back_to_the_private_network(box, monkeypatch):
+    _made(box, network="br7")
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    got = lxc_host.start_here("web-1")
+    assert got["link"] == "lxcbr0" and got["fell_back"] is True
+    assert "lxc.net.0.link = lxcbr0" in (box["lxc"] / "web-1" / "config").read_text()
+    monkeypatch.setattr(lxc_host, "_bridges", lambda: ["br0", "br7"])
+    got = lxc_host.start_here("web-1")
+    assert got["link"] == "br7" and got["fell_back"] is False
+    assert "lxc.net.0.link = br7" in (box["lxc"] / "web-1" / "config").read_text()
+
+
+def test_a_running_one_is_not_started_twice(box):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="RUNNING\n")
+    lxc_host.start_here("web-1")
+    assert not box["run"].named("systemd-run")
+
+
+def test_stop_shuts_down_or_turns_off(box):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="RUNNING\n")
+    lxc_host.stop_here("web-1", False)
+    lxc_host.stop_here("web-1", True)
+    stops = box["run"].named("lxc-stop")
+    assert stops[0][-2:] == ["-t", "60"] and stops[1][-1] == "-k"
+
+
+def test_delete_keeps_its_disk_when_asked(box):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="RUNNING\n")
+    with pytest.raises(Refused, match="Shut"):
+        lxc_host.delete_here("web-1", False)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    assert lxc_host.delete_here("web-1", True) == {"deleted": True, "kept": f"{box['pool']}/lxc/web-1"}
+    assert os.path.isdir(f"{box['pool']}/lxc/web-1") and not (box["lxc"] / "web-1").exists()
+    _made(box, name="db")
+    assert lxc_host.delete_here("db", False) == {"deleted": True, "kept": ""}
+    assert not os.path.exists(f"{box['pool']}/lxc/db")
+
+
+def test_changes_are_checked_and_written_for_the_next_start(box):
+    _made(box)
+    got = lxc_host.configure_here("web-1", {"cpus": 4, "autostart": True})
+    assert got["cpus"] == 4 and got["autostart"] is True
+    assert "lxc.cgroup2.cpu.max = 400000 100000" in (box["lxc"] / "web-1" / "config").read_text()
+    for bad in ({"name": "x"}, {"cpus": "4"}, {"network": "br0\nlxc.include = /etc/x"}):
+        with pytest.raises(Refused):
+            lxc_host.configure_here("web-1", bad)
+    with pytest.raises(LookupError):
+        lxc_host.configure_here("nope", {"cpus": 1})
+
+
+def test_the_list_reads_roots_records_and_states(box):
+    _made(box)
+    (box["lxc"] / "junk").mkdir()
+    (box["lxc"] / "junk" / "kiboto.json").write_text("{}")  # not a record of a container named junk
+    box["run"].answer(["lxc-info", "-n", "web-1", "-P", str(box["lxc"]), "-s", "-H"], out="RUNNING\n")
+    box["run"].answer(
+        ["lxc-info", "-n", "web-1", "-P", str(box["lxc"]), "-i", "-H"], out="10.0.3.12\nfe80::1\nnot-ip!\n"
+    )
+    (got,) = lxc_host.list_here()
+    assert got["name"] == "web-1" and got["state"] == "running" and got["ips"] == ["10.0.3.12", "fe80::1"]
+
+
+def test_a_record_with_another_name_is_not_read(box):
+    _made(box)
+    rec = box["lxc"] / "web-1" / "kiboto.json"
+    data = json.loads(rec.read_text())
+    data["spec"]["name"] = "other"
+    rec.write_text(json.dumps(data))
+    assert lxc_host.read_record("web-1") is None
+    rec.write_text("not json")
+    assert lxc_host.read_record("web-1") is None
+
+
+def test_mismatched_ranges_are_refused(box):
+    (box["tmp"] / "subuid").write_text(f"kiboto-lxc:2000000:{65536 * 64}\n")
+    (box["tmp"] / "subgid").write_text("")
+    with pytest.raises(Refused, match="different ranges"):
+        lxc_host.id_base()
+
+
+# ---- Companion: no door, Kiboto is root, the disk in the data folder
+
+
+def test_companion_keeps_the_disk_in_the_data_folder_and_starts_in_the_background(box, monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime, "managed_host", lambda: False)
+    monkeypatch.setattr(lxc_host, "DATA_DIR", str(tmp_path / "data"))
+    (tmp_path / "data").mkdir()
+    cg = []
+    monkeypatch.setattr(lxc_host, "companion_cgroup", lambda: cg.append(1))
+    got = lxc_host.create_here(_spec(), "", "20261218_05:24")
+    assert got["pool"] == ""
+    rec = json.loads((tmp_path / "data" / "lxc" / "web-1" / "kiboto.json").read_text())
+    assert rec["disk"]["rootfs"] == str(tmp_path / "data" / "lxc" / "web-1" / "rootfs")
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    lxc_host.start_here("web-1")
+    assert box["run"].named("lxc-start")[0][:3] == ["lxc-start", "-d", "-n"] and not box["run"].named("systemd-run")
+    assert ["/usr/libexec/lxc/lxc-net", "start"] in box["run"].calls and len(cg) == 2
+    assert lxc_host.delete_here("web-1", True)["kept"] == ""  # no pool to keep it on
+
+
+def test_companion_hands_its_own_cgroup_down(tmp_path, monkeypatch):
+    cg = tmp_path / "cgroup"
+    cg.mkdir()
+    (cg / "cgroup.procs").write_text("1\n7\n")
+    (cg / "cgroup.subtree_control").write_text("")
+    monkeypatch.setattr(lxc_host, "CGROUP", str(cg))
+    run = Run()
+    monkeypatch.setattr(lxc_host, "_run", run)
+    lxc_host.companion_cgroup()
+    assert (cg / "kiboto" / "cgroup.procs").read_text() == "7"  # each pid written in turn (the kernel moves them)
+    assert (cg / "cgroup.subtree_control").read_text() == "+cpu +memory +pids"
+    assert run.calls == []  # writable already: no remount
+
+
+# ---- the door's operations
+
+
+@pytest.fixture
+def audit(tmp_path, monkeypatch):
+    monkeypatch.setattr(host_door, "AUDIT", str(tmp_path / "door-audit.log"))
+
+
+def test_the_door_takes_exactly_typed_arguments(audit, monkeypatch):
+    seen = []
+    monkeypatch.setattr(lxc_host, "start_here", lambda name: seen.append(name) or {"name": name})
+    assert host_door.handle({"op": "lxc.start", "args": {"name": "web-1"}}, 0)["ok"] is True
+    for bad in (
+        {"op": "lxc.start", "args": {"name": 5}},
+        {"op": "lxc.start", "args": {"name": "web-1", "extra": 1}},
+        {"op": "lxc.stop", "args": {"name": "web-1", "force": "yes"}},
+        {"op": "lxc.create", "args": {"spec": "{}", "pool": "/mnt/tank", "serial": "x"}},
+        {"op": "lxc.delete", "args": {"name": "x" * 65, "keep_disk": False}},
+    ):
+        assert host_door.handle(bad, 0)["ok"] is False
+    assert seen == ["web-1"]
+
+
+def test_the_door_says_lxc_rules_refusals_as_refusals(audit, box):
+    got = host_door.handle({"op": "lxc.start", "args": {"name": "web\nlxc.include"}}, 0)
+    assert got["ok"] is False and got["kind"] == "value"
+    spec = _spec(name="x\nlxc.apparmor.profile = unconfined")
+    got = host_door.handle(
+        {"op": "lxc.create", "args": {"spec": spec, "pool": box["pool"], "serial": "20261218_05:24"}}, 0
+    )
+    assert got["ok"] is False and got["kind"] == "value" and not box["run"].calls
+    got = host_door.handle({"op": "lxc.delete", "args": {"name": "nope", "keep_disk": False}}, 0)
+    assert got["ok"] is False and got["kind"] == "lookup"
+
+
+def test_a_shared_folder_swapped_for_a_link_is_not_mounted(box, tmp_path):
+    photos = tmp_path / "tank" / "photos"
+    photos.mkdir()
+    _made(box, shares=[{"path": str(photos), "target": "photos", "read_only": True}])
+    photos.rmdir()
+    photos.symlink_to("/etc")
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    with pytest.raises(Refused, match="not a shared folder"):
+        lxc_host.start_here("web-1")
+    assert not box["run"].named("systemd-run")
+
+
+def test_a_broken_one_is_not_deleted_while_its_state_is_unknown(box):
+    _made(box)
+    box["run"].answer(["lxc-info"], rc=1)
+    with pytest.raises(Refused, match="Shut"):
+        lxc_host.delete_here("web-1", False)
+    assert os.path.isdir(f"{box['pool']}/lxc/web-1")
+
+
+def test_companions_light_machines_stay_out_of_the_settings_copy():
+    from backend.services import backup_engine
+
+    assert not backup_engine._wanted(os.path.join("lxc", "web-1", "rootfs", "etc", "passwd"), 10)
+    assert not backup_engine._wanted(os.path.join("lxc-images", "image-key.gpg"), 10)
+
+
+def test_programs_start_through_the_doors_own_runner(monkeypatch):
+    from backend.services import host_basics
+
+    seen = []
+
+    def run(cmd, timeout=20):
+        seen.append((list(cmd), timeout))
+        return 0, "RUNNING"
+
+    monkeypatch.setattr(host_basics, "run", run)
+    done = lxc_host._run(["lxc-info", "-n", "web-1", "-s", "-H"], 15)
+    assert (done.returncode, done.stdout, done.stderr) == (0, "RUNNING", "")
+    assert seen == [(["lxc-info", "-n", "web-1", "-s", "-H"], 15)]
