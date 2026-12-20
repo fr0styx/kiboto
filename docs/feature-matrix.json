@@ -553,6 +553,14 @@
           "note": "Off until an administrator gives these copies room in Cinema settings (2 to 50 GB for everyone's copies together; off hides the feature). Then Save for offline on a film's page makes a 720p H.264/AAC copy as a background job in Tasks, which can be cancelled; when it is ready a Download button gives it to the phone, which keeps it in its own Files or gallery app. Each person's copies are kept in Kiboto's data folder, never in a media folder, and are listed in Cinema settings with Download and Delete. The job takes the lowest priority (behind every conversion someone watches, at the lowest CPU priority) and waits while the film's drive sleeps, saying so, so it never wakes a drive. Only people who may play the film get a copy, and age limits apply to it; a copy goes when its film changes or is deleted, when its owner may no longer play it, and all of them when the feature is turned off. Videos in an encrypted folder are never copied. Tried in tests, not yet on a real machine."
         },
         {
+          "id": "video_gpu_scale",
+          "name": "Cinema: resizing films on the graphics chip",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an administrator turns on \"Scale on the graphics chip\" in Cinema settings, under \"Use the graphics chip\" (which must be on). Turning it on runs the 5-second test clip made smaller on the chip, from 8-bit and from 10-bit frames, and it stays off with the reason when that fails; Test again checks it too. Then a film converted to a smaller size is resized on the chip (Intel and AMD through VA-API) instead of by the processor; each frame goes up to the chip and comes back at its new size. HDR films, films that keep their size, 10-bit films where their part failed and other picture formats are resized by the processor as before, and an error turns the option off and finishes that film on the processor. Tried in tests, not yet on a real graphics chip."
+        },
+        {
           "id": "video_auto_captions",
           "name": "Captions for a film without subtitles, made by Kib",
           "beside": "yes",

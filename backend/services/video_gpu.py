@@ -14,7 +14,17 @@ each on the GPU alone, with no quiet way back to the processor:
 Each part passes when every frame comes out and each one's brightness matches what went in (a
 driver that hands back black, green or missing frames fails). The setting turns on only when at
 least one part passed, and conversions then use the part (or both) that did; the rest stays on the
-processor. Everything runs in Kiboto's own process with PyAV, so the test starts no program (ADR
+processor.
+
+"Scale on the graphics chip", under it, is off by default too: a film made smaller (a quality below
+its size) is then resized on the GPU instead of by the processor's scaler. The same test clip checks
+it, made smaller to 640x360 on the GPU, once from 8-bit frames and once from 10-bit ones; it turns
+on only when the 8-bit part passed, and 10-bit films are resized on the GPU only when theirs did.
+PyAV hands a filter graph frames in the processor's memory only (its buffer source takes no GPU frames
+context), so each frame goes up to the GPU (hwupload), is resized there (scale_vaapi) and comes back
+at its new size (hwdownload); scale_filters is that chain for each kind of chip. HDR films, other
+pixel formats (4:2:2, 4:4:4, 12-bit) and films that keep their size stay on the processor's scaler, and
+an error while resizing turns the option off and finishes that film on the processor. Everything runs in Kiboto's own process with PyAV, so the test starts no program (ADR
 0006); vainfo stays in the image for a person checking the driver by hand.
 
 The answer is kept in data/video_gpu.json. A test that is still marked as running when no test runs
@@ -49,6 +59,12 @@ TEST_FRAMES = TEST_SECONDS * TEST_FPS
 TEST_LIMIT_S = 60.0  # a test that takes longer than this has not passed, whatever it finds
 LUMA_SLACK = 12  # how far a frame's brightness may drift through a conversion (of 255)
 _HW_FORMATS = {"vaapi", "qsv", "cuda", "vdpau", "drm_prime", "videotoolbox"}
+SCALE_DEVICE = "vaapi"  # the kind of chip Kiboto finds (a render node with a VA-API driver)
+SCALE_TEST_SIZE = (640, 360)
+# each kind of chip's resizing filter; all three take w, h and the format they give back
+SCALE_FILTERS = {"vaapi": "scale_vaapi", "qsv": "scale_qsv", "cuda": "scale_cuda"}
+# the 4:2:0 frames a chip takes, as each one goes up to it: 8-bit as nv12, 10-bit as p010le
+UPLOAD_FORMATS = {"yuv420p": "nv12", "nv12": "nv12", "yuv420p10le": "p010le", "p010le": "p010le"}
 _testing = threading.Lock()  # one test at a time
 
 
@@ -98,7 +114,9 @@ def _state() -> dict[str, Any]:
     """The kept answer; a test marked as running while none runs here ended with Kiboto itself."""
     data = _read()
     if data.get("testing_since") and not _testing.locked():
-        data = _write(on=False, decode=False, encode=False, testing_since=None, reason="crashed", detail="")
+        data = _write(
+            on=False, decode=False, encode=False, scale_on=False, testing_since=None, reason="crashed", detail=""
+        )
     return data
 
 
@@ -117,13 +135,29 @@ def encoder() -> str:
     return ENCODER if active() and _read().get("encode") else ""
 
 
+def scaler() -> tuple[str, bool]:
+    """(SCALE_DEVICE, whether 10-bit frames too) when conversions resize on the GPU (the setting and
+    "Scale on the graphics chip" are on and resizing passed its test clip), else ("", False)."""
+    if not active():
+        return "", False
+    data = _read()
+    if not (data.get("scale_on") and data.get("scale_ok")):
+        return "", False
+    return SCALE_DEVICE, bool(data.get("scale10_ok"))
+
+
 def overview() -> dict[str, Any]:
-    """What Video settings shows: {on, decode, encode, reason, detail, tested_at, testing, chip, forced_off}."""
+    """What Video settings shows: {on, decode, encode, scale, scale10, reason, detail, scale_reason,
+    scale_detail, tested_at, testing, chip, forced_off}."""
     data = _state()
     return {
         "on": bool(data.get("on")),
         "decode": bool(data.get("decode")),
         "encode": bool(data.get("encode")),
+        "scale": bool(data.get("on") and data.get("scale_on") and data.get("scale_ok")),
+        "scale10": bool(data.get("scale10_ok")),
+        "scale_reason": str(data.get("scale_reason") or ""),
+        "scale_detail": str(data.get("scale_detail") or ""),
         "reason": str(data.get("reason") or ""),
         "detail": str(data.get("detail") or ""),
         "tested_at": data.get("tested_at"),
@@ -147,6 +181,41 @@ def stop_after_error(err: object) -> None:
     if _read().get("on"):
         logger.warning("Videos stop using the graphics chip after an error: %s", one_line(err))
         _write(on=False, reason="stopped", detail=one_line(err)[:200])
+
+
+def stop_scaling_after_error(err: object) -> None:
+    """Resizing a film on the GPU failed: "Scale on the graphics chip" goes off with the error (the
+    rest stays on), so the next film is resized by the processor and Video settings says why."""
+    if _read().get("scale_on"):
+        logger.warning("Videos stop resizing on the graphics chip after an error: %s", one_line(err))
+        _write(scale_on=False, scale_reason="stopped", scale_detail=one_line(err)[:200])
+
+
+class NotOn(RuntimeError):
+    """ "Scale on the graphics chip" needs "Use the graphics chip" on."""
+
+
+def set_scale(want: bool) -> dict[str, Any]:
+    """Turns "Scale on the graphics chip" off, or on once the resizing part of the test clip passes
+    (it stays off with the reason when it fails). Raises Testing while a test runs and NotOn while
+    the graphics chip is off."""
+    if not _testing.acquire(blocking=False):
+        raise Testing("A test is running already")
+    try:
+        if not want:
+            _write(scale_on=False, scale_reason="", scale_detail="")
+        elif not active():
+            raise NotOn("The graphics chip is off")
+        else:
+            _write(testing_since=time.time())
+            try:
+                found = _scale_parts()
+            finally:
+                _write(testing_since=None)
+            _write(**found, scale_on=found["scale_ok"])
+    finally:
+        _testing.release()
+    return overview()
 
 
 def turn_on(limit: float = TEST_LIMIT_S) -> dict[str, Any]:
@@ -198,6 +267,7 @@ def _test_and_keep(limit: float) -> None:
     if found["seconds"] > limit:
         found = {**found, "decode": False, "encode": False, "reason": "too_slow"}
     on = bool(found["decode"] or found["encode"])
+    scale_ok = bool(found.get("scale_ok")) and found["reason"] != "too_slow"
     _write(
         on=on,
         decode=found["decode"],
@@ -205,6 +275,11 @@ def _test_and_keep(limit: float) -> None:
         reason="" if on else found["reason"] or "failed",
         detail=found["detail"][:200],
         tested_at=time.time(),
+        scale_ok=scale_ok,
+        scale10_ok=scale_ok and bool(found.get("scale10_ok")),
+        scale_reason=found.get("scale_reason", ""),
+        scale_detail=found.get("scale_detail", ""),
+        scale_on=bool(_read().get("scale_on")) and scale_ok,
     )
     logger.info("Graphics chip test: decoding %s, converting %s", found["decode"], found["encode"])
 
@@ -309,6 +384,98 @@ def _encode_test(data: bytes) -> str:
         return _check(back.decode(video=0))
 
 
+def scale_filters(
+    device: str, frame_format: str, frame_size: tuple[int, int], size: tuple[int, int], pix: str, ten_bit: bool
+) -> list[tuple[str, str]] | None:
+    """The filters that resize a frame on the GPU, as (name, arguments): up to the chip in the format
+    it takes, resized there (and turned to 8-bit nv12), back down, then in the encoder's `pix`. None
+    when the processor resizes it: no resizing is needed, a chip of a kind not listed, a pixel format
+    the chip doesn't take (4:2:2, 4:4:4, 12-bit, RGB), or a 10-bit frame where 10-bit did not pass."""
+    scale, up = SCALE_FILTERS.get(device), UPLOAD_FORMATS.get(frame_format)
+    if scale is None or up is None or tuple(frame_size) == tuple(size) or (up == "p010le" and not ten_bit):
+        return None
+    w, h = size
+    chain = [("format", up), ("hwupload", ""), (scale, f"w={w}:h={h}:format=nv12"), ("hwdownload", "")]
+    chain.append(("format", "nv12"))
+    if pix != "nv12":
+        chain.append(("format", pix))
+    return chain
+
+
+def _device(device: str):
+    """The GPU a resizing filter graph uploads to (the default one of that kind)."""
+    from av.codec.hwaccel import HWDevice
+
+    return HWDevice(device)
+
+
+def scale_graph(device: str, frame, size: tuple[int, int], pix: str, ten_bit: bool):
+    """A filter graph that resizes frames shaped like `frame` on the GPU: (graph, source, sink), or
+    None when scale_filters leaves them to the processor. Raises gpu_errors() when the chip refuses."""
+    import av.filter
+
+    chain = scale_filters(device, frame.format.name, (frame.width, frame.height), size, pix, ten_bit)
+    if chain is None:
+        return None
+    g = av.filter.Graph(hw_device=_device(device))
+    nodes = [
+        g.add_buffer(width=frame.width, height=frame.height, format=frame.format.name, time_base=Fraction(1, 90000)),
+        *(g.add(name, args or None) for name, args in chain),
+        g.add("buffersink"),
+    ]
+    for a, b in zip(nodes, nodes[1:], strict=False):
+        a.link_to(b)
+    g.configure()
+    return g, nodes[0], nodes[-1]
+
+
+def _scaled(data: bytes, pix: str):
+    """The test clip's frames, as `pix`, made smaller on the GPU."""
+    import av
+
+    with av.open(io.BytesIO(data), "r") as src:
+        nodes = None
+        for frame in src.decode(video=0):
+            ready = frame if frame.format.name == pix else frame.reformat(format=pix)
+            nodes = nodes or scale_graph(SCALE_DEVICE, ready, SCALE_TEST_SIZE, "nv12", ten_bit=True)
+            if nodes is None:
+                raise ValueError(f"{pix} frames are not resized on the graphics chip")
+            ready.pts = None
+            nodes[1].push(ready)
+            out = nodes[2].pull()
+            if not isinstance(out, av.VideoFrame):
+                raise TypeError("the graph gave back no picture")
+            if (out.width, out.height) != SCALE_TEST_SIZE:
+                raise ValueError(f"a frame came out {out.width}x{out.height}")
+            yield out
+
+
+def _scale_test(data: bytes) -> str:
+    return _check(_scaled(data, "yuv420p"))
+
+
+def _scale10_test(data: bytes) -> str:
+    return _check(_scaled(data, "yuv420p10le"))
+
+
+def _scale_parts(data: bytes | None = None) -> dict[str, Any]:
+    """{scale_ok, scale10_ok, scale_reason, scale_detail}: resizing the clip on the GPU from 8-bit
+    frames, then (when that passed) from 10-bit ones."""
+    try:
+        data = make_clip() if data is None else data
+    except gpu_errors() as e:
+        return {"scale_ok": False, "scale10_ok": False, "scale_reason": "failed", "scale_detail": one_line(e)[:200]}
+    why = _part(_scale_test, data)
+    why10 = why or _part(_scale10_test, data)
+    detail = f"resizing: {why}" if why else (f"resizing 10-bit: {why10}" if why10 else "")
+    return {
+        "scale_ok": not why,
+        "scale10_ok": not why10,
+        "scale_reason": "failed" if why else "",
+        "scale_detail": detail[:200],
+    }
+
+
 def _part(test, data: bytes) -> str:
     """'' when the part passed, else why not; any error a driver raises counts as failing."""
     try:
@@ -318,7 +485,8 @@ def _part(test, data: bytes) -> str:
 
 
 def run_test() -> dict[str, Any]:
-    """{decode, encode, reason, detail, seconds} for the 5-second clip on this machine's GPU."""
+    """{decode, encode, reason, detail, seconds, scale_ok, scale10_ok, scale_reason, scale_detail} for
+    the 5-second clip on this machine's GPU."""
     began = time.monotonic()
     try:
         data = make_clip()
@@ -326,6 +494,7 @@ def run_test() -> dict[str, Any]:
         return {"decode": False, "encode": False, "reason": "failed", "detail": one_line(e), "seconds": 0.0}
     why_decode = _part(_decode_test, data)
     why_encode = _part(_encode_test, data)
+    scaling = _scale_parts(data)
     detail = "; ".join(f"{name}: {why}" for name, why in (("decoding", why_decode), ("converting", why_encode)) if why)
     return {
         "decode": not why_decode,
@@ -333,4 +502,5 @@ def run_test() -> dict[str, Any]:
         "reason": "" if not (why_decode and why_encode) else "failed",
         "detail": detail,
         "seconds": time.monotonic() - began,
+        **scaling,
     }

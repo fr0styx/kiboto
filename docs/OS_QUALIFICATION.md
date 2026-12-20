@@ -102,3 +102,4 @@ and the OS support scope in sync.
 | Q075 | Front screen | Hardware | Preview | Compare each supported panel with the reported bay status after reboot. |
 | Q076 | Front screen looks | Hardware | Preview | Switch panel layouts, verify brightness persistence and confirm desktop isolation. |
 | Q077 | ZFS added when it is first needed (faster install) | Storage | Preview | Install on demand, update the kernel and reimport a test mirror with matching files. |
+| Q078 | Cinema: resizing films on the graphics chip | Media | Preview | Convert 4K 8-bit and 10-bit films to 720p on an Intel chip and compare speed and colours. |

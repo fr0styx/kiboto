@@ -1,5 +1,6 @@
 """Videos' "Use the graphics chip" (Video settings, for administrators): whether conversions run on
-the GPU, and turning it on, which first runs a 5-second test clip through it. The work is in
+the GPU, and turning it on, which first runs a 5-second test clip through it; "Scale on the graphics
+chip" under it (off by default) resizes films made smaller on the GPU too. The work is in
 backend/services/video_gpu.py; nothing here reads a video or wakes a drive.
 """
 
@@ -27,6 +28,10 @@ class GpuState(BaseModel):
     on: bool
     decode: bool  # conversions decode on the GPU (VA-API)
     encode: bool  # conversions encode on the GPU (Intel Quick Sync)
+    scale: bool  # "Scale on the graphics chip": films made smaller are resized on the GPU (VA-API)
+    scale10: bool  # 10-bit films too (their part of the test passed)
+    scale_reason: str  # why resizing is off: failed, stopped; "" when on or never tried
+    scale_detail: str  # the error behind it, in the driver's words
     reason: str  # why it is off: no_chip, failed, too_slow, crashed, stopped, forced_off; "" when on or never tried
     detail: str  # the error behind the reason, in the driver's words
     tested_at: float | None
@@ -64,4 +69,21 @@ async def gpu_set(body: GpuIn) -> GpuState:
         raise ApiError(409, "A test of the graphics chip is running already.", "already_running") from e
     except TimeoutError:
         state = video_gpu.overview()  # the test goes on in its thread and ends "too slow"
+    return GpuState(**state)
+
+
+@router.put("/videos/gpu/scale", dependencies=[CONFIG])
+async def gpu_scale_set(body: GpuIn) -> GpuState:
+    """Turns "Scale on the graphics chip" off, or on after the test clip, made smaller on the GPU,
+    passes (it stays off with the reason when it fails; 10-bit films only when their part passed).
+    409 while a test runs, and while "Use the graphics chip" is off. A test that takes longer than a
+    minute answers with testing true."""
+    try:
+        state = await asyncio.wait_for(asyncio.to_thread(video_gpu.set_scale, body.on), video_gpu.TEST_LIMIT_S + 5)
+    except video_gpu.Testing as e:
+        raise ApiError(409, "A test of the graphics chip is running already.", "already_running") from e
+    except video_gpu.NotOn as e:
+        raise ApiError(409, "Turn on the graphics chip first.", "gpu_off") from e
+    except TimeoutError:
+        state = video_gpu.overview()  # the test goes on in its thread; resizing stays off until it passes
     return GpuState(**state)

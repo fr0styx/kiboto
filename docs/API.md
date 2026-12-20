@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1584 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1585 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1813,6 +1813,7 @@ request and response schemas.
 | `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | A folder's videos and the folders inside it that hold videos ({path, name, items, folders, kind, can_manage}); without a path, the top fo… |
 | `GET` | `/api/v1/videos/gpu` | `system:config` | Whether conversions use the graphics chip, what its last test found and whether one is passed in |
 | `PUT` | `/api/v1/videos/gpu` | `system:config` | Turns the graphics chip off, or on after a 5-second test clip passes on it (decoding, converting or both) |
+| `PUT` | `/api/v1/videos/gpu/scale` | `system:config` | Turns "Scale on the graphics chip" off, or on after the test clip, made smaller on the GPU, passes (it stays off with the reason when it… |
 | `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why, can_manage, limited}): `up_next` has one card… |
 | `DELETE` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Removes the video's mark; `intro` is what is left (one found by comparing episodes) or null |
 | `PUT` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Marks where the video's intro starts and ends (seconds), for everyone who may watch it; a mark wins over an intro that was found |

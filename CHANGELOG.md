@@ -2,6 +2,12 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
+## Unreleased
+
+#### New
+
+Cinema settings: "Scale on the graphics chip" (off unless turned on, under "Use the graphics chip") resizes films converted to a smaller size on the graphics chip instead of the processor, after the test clip passes resizing there; HDR films and anything the chip can't take stay on the processor.
+
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files
 

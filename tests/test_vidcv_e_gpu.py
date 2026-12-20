@@ -34,7 +34,12 @@ def gpu(monkeypatch, tmp_path):
     monkeypatch.setattr(video_compat, "_encoder_choice", {})
     monkeypatch.setattr(video_pipeline, "_hw_state", {})
     monkeypatch.setattr(video_gpu, "_testing", __import__("threading").Lock())
+    monkeypatch.setattr(video_gpu, "_device", _no_chip)  # the resizing part never opens a real chip
     return monkeypatch
+
+
+def _no_chip(device):
+    raise ValueError(f"no {device} device in tests")
 
 
 def _cpu_decoder(data, **_kw):
