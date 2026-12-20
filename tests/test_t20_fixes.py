@@ -88,8 +88,11 @@ def inbox_share():
 
 def test_big_files_reach_a_send_me_files_link_and_the_phone_inbox(client, auth_headers, inbox_share, monkeypatch):
     from backend import config
+    from backend.api.files import uploads
     from backend.auth import body_limit_for
 
+    # Keep the phone upload in the fixture too, so no admin home survives teardown.
+    monkeypatch.setattr(uploads, "_inbox_dir", lambda principal: os.path.join(inbox_share, "phone"))
     monkeypatch.setattr(config, "MAX_BODY_BYTES", 1024 * 1024)
     big = b"x" * (2 * 1024 * 1024)
     _link("t20-big", inbox_share)

@@ -81,7 +81,7 @@ export function moreCardsHtml() {
   )}${card(
     'stop',
     t('acd.stop', 'Stop apps while backing up'),
-    html`<p class="aps-set-note">${t('offsite.apps_stop_help', 'Databases are saved with a dump before each copy. Tick an app only if it has no other way to make a clean copy: it stops for the copy, a few seconds to minutes, then starts again.')}</p>
+    html`<p class="aps-set-note">${t('offsite.apps_stop_help', 'Kiboto tries to export supported databases first. If an app needs to stop for a consistent copy, select it here. It restarts after the backup.')}</p>
       <div class="aps-set-alerts" id="aps-set-stops"></div>`
   )}`;
 }

@@ -26,6 +26,16 @@ def _rows(listing: dict[str, Any]) -> int:
     return len(listing.get("dirs") or [])
 
 
+def expire() -> None:
+    """Release idle listings, even when nobody returns to the folder. No filesystem reads."""
+    now = time.monotonic()
+    with _LOCK:
+        stale = [key for key, (at, _, _) in _CACHE.items() if now - at > TTL_SECS]
+        removed = [_CACHE.pop(key) for key in stale]
+    # Large listings can take time to release. Keep this outside the lock.
+    removed.clear()
+
+
 def get(key: tuple, mtime_ns: int) -> dict[str, Any] | None:
     """The kept listing, while it is fresh and the folder has not changed since."""
     with _LOCK:

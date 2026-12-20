@@ -2238,6 +2238,9 @@ export function initManagement() {
   // Language switch update: the words drawn in code follow; the page, its pane and where it is scrolled
   // stay (the rest of a language arriving after a refresh jumped Look to its Wallpaper card)
   window.addEventListener('kiboto:lang-changed', () => {
+    // The window exists before its requested page loads. Translating that hidden shell
+    // must not open Overview or start its status requests behind the restored page.
+    if (!overlay.classList.contains('open')) return;
     const activeSection = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
       (c) => /** @type {HTMLElement} */ (c).style.display !== 'none'
     );
@@ -2250,7 +2253,7 @@ export function initManagement() {
     if (activeSection) {
       const pane = at?.dataset.mgmtTarget === activeSection.id ? at.dataset.mgmtPane || null : null;
       showSection(activeSection.id, pane, null, false);
-    } else if (hubView && hubView.style.display !== 'none') {
+    } else if (hubView?.style.display === 'grid') {
       showHub(false);
     }
     if (content) content.scrollTop = scrolled;

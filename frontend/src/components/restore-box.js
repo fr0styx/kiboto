@@ -23,16 +23,41 @@ export function kitHtml() {
     </div>`;
 }
 
+/** Pick the latest matching pair, or the files pinned when these settings came back. */
+export function restorePair({ repo, versions = [], settings = [], flow = null }) {
+  const holding = ['files_pending', 'apps_pending', 'apps_running'].includes(flow?.state);
+  const pinned = holding && flow?.repo === repo?.id && flow?.files_id;
+  const byFiles = new Map();
+  for (const s of settings) {
+    if (s.files_id) byFiles.set(s.files_id, byFiles.has(s.files_id) ? null : s);
+  }
+  const match = versions.find((v) => (pinned ? v.full_id === pinned : byFiles.get(v.full_id)));
+  const newest = pinned ? match : match || versions[0];
+  const copy = byFiles.get(pinned || match?.full_id) || (pinned ? undefined : settings[0]);
+  return { newest, copy, matched: Boolean(match && byFiles.get(match.full_id)), snapshot: newest?.full_id || 'latest' };
+}
+
 /** What is in the backup, and the steps: settings first, then files, then apps. */
 export function planHtml(state) {
-  const { repo, versions = [], settings = [], apps = null, flow = null } = state;
-  const newest = versions[0];
-  const copy = settings[0];
+  const { repo, versions = [], apps = null, flow = null } = state;
+  const { newest, copy, matched } = restorePair(state);
+  const notice =
+    matched && newest !== versions[0]
+      ? t(
+          'restorebox.matched_notice',
+          'Showing the latest matching files and settings. Newer files can be restored separately.'
+        )
+      : !matched && newest && copy
+        ? t(
+            'restorebox.unpaired_notice',
+            'These files and settings could not be matched. Check the dates before restoring them separately.'
+          )
+        : '';
   const settingsLine = copy
     ? t('restorebox.settings_from', 'Settings saved {when}', { when: formatDateTime(copy.time) })
     : t(
         'restorebox.no_settings',
-        'This backup holds no copy of the settings (it was made before Kiboto 2.0). Restore an uploaded settings backup instead, or set people and shares up again.'
+        'This backup holds no copy of the settings. Restore an uploaded settings backup instead, or set people and shares up again.'
       );
   const filesLine = newest
     ? t('restorebox.files_from', 'Files backed up {when}: {paths}', {
@@ -41,6 +66,7 @@ export function planHtml(state) {
       })
     : t('restorebox.no_versions', 'This backup has no versions yet.');
   return `<p class="restorebox-name"><strong>${escapeHtml(repo.name || repo.id)}</strong> <span class="offsite-meta">${escapeHtml(repo.location || '')}</span></p>
+    ${notice ? `<p class="snap-help">${escapeHtml(notice)}</p>` : ''}
     <ol class="restorebox-steps">
       <li><p>${escapeHtml(settingsLine)}</p>
         <p class="snap-help">${escapeHtml(t('restorebox.settings_help', 'People, passwords, shares, apps and backups come back as they were. Kiboto restarts to apply them; then sign in with your old password.'))}</p>
@@ -58,13 +84,14 @@ export function planHtml(state) {
  * key (a field appears for it the first time the server asks). null when nothing was sent through.
  * @param {HTMLElement} dlg
  * @param {string} id the backup's id, encoded for the URL
+ * @param {string} snapshot the settings copy shown in the plan
  */
-export async function bringBackSettings(dlg, id) {
+export async function bringBackSettings(dlg, id, snapshot = 'latest') {
   const field = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#restorebox-reckey'));
   const key = field?.value.trim() || '';
   try {
     return await postWithOwnPassword(`/api/offsite/repos/${id}/restore-settings`, {
-      snapshot: 'latest',
+      snapshot,
       ...(key ? { recovery_key: key } : {}),
     });
   } catch (err) {
@@ -152,7 +179,10 @@ export async function openRestoreBox(repoId = null, onDone = null) {
   };
   const refresh = async () => {
     if (!state.repo?.id || !state.versions.length) return;
-    state = { ...state, ...(await loadApps(state.repo.id)) };
+    const snapshot = restorePair(state).snapshot;
+    state = { ...state, ...(await loadApps(state.repo.id, snapshot)) };
+    const selected = restorePair(state).snapshot;
+    if (selected !== snapshot) state.apps = (await loadApps(state.repo.id, selected)).apps;
     show();
   };
   const afterApps = async (r) => {
@@ -193,8 +223,9 @@ export async function openRestoreBox(repoId = null, onDone = null) {
         return;
       }
       const id = encodeURIComponent(state.repo.id);
+      const { snapshot, copy } = restorePair(state);
       if (act === 'settings') {
-        const r = await bringBackSettings(dlg, id);
+        const r = await bringBackSettings(dlg, id, copy?.full_id);
         if (!r) return;
         body().innerHTML = `<p>${escapeHtml(
           r.restarting
@@ -213,15 +244,15 @@ export async function openRestoreBox(repoId = null, onDone = null) {
           (b) => /** @type {HTMLInputElement} */ (b).value
         );
         if (!names.length) throw new Error(t('restorebox.apps_pick', 'Tick at least one app.'));
-        await afterApps(await startApps(state.repo.id, names));
+        await afterApps(await startApps(state.repo.id, names, [], snapshot));
       } else if (act === 'tag') {
         const app = btn.getAttribute('data-app') || '';
-        await afterApps(await startApps(state.repo.id, [app], [btn.getAttribute('data-image') || '']));
+        await afterApps(await startApps(state.repo.id, [app], [btn.getAttribute('data-image') || ''], snapshot));
       } else if (act === 'close') {
         await api.delete('/api/offsite/restore-state');
         await refresh();
       } else if (act === 'files') {
-        const r = await restoreFiles(state.repo.id);
+        const r = await restoreFiles(state.repo.id, undefined, snapshot);
         if (!r) return;
         showToast(
           t(

@@ -137,15 +137,19 @@ def main(argv=None):
         "--sleep-after", type=float, default=10, help="minutes of no I/O after which a disk counts as asleep"
     )
     ap.add_argument("--results", default=os.environ.get("HW_RESULTS_DIR", "/results"))
+    ap.add_argument("--require-sample", action="store_true", help="report missing measurements to the runner")
     args = ap.parse_args(argv)
 
     disks, pid, samples = measure(args.minutes, args.interval)
     if not disks:
         print("SKIP spindown (no spinning disks visible)")
-        return 0
+        return 2 if args.require_sample else 0
     if not pid:
         print("SKIP spindown (the Kiboto backend is not running)")
-        return 0
+        return 2 if args.require_sample else 0
+    if len(samples) < 2 or any(b is None or not all(d in sectors for d in disks) for _, sectors, b in samples):
+        print("SKIP spindown (incomplete I/O counters)")
+        return 2 if args.require_sample else 0
     report = analyse(samples, disks, args.interval, args.sleep_after * 60)
     wakes = sum(r["wakes"] for r in report.values())
     print(f"{'PASS' if wakes == 0 else 'FAIL'} spindown")
@@ -169,6 +173,8 @@ def main(argv=None):
             )
     except OSError as e:
         print(f"results not saved: {e.strerror}")
+        if args.require_sample:
+            return 2
     return 0
 
 

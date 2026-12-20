@@ -54,7 +54,7 @@ def overdue_backups(now: float | None = None) -> list[dict[str, Any]]:
                 continue
             created = float(repo["created_at"]) if repo.get("created_at") is not None else now
             result = str(repo.get("last_result") or "")
-            if result.startswith("failed") or result.startswith("check failed"):
+            if result.startswith("failed") or result.startswith("check failed") or repo.get("check_failed"):
                 out.append(
                     {"id": repo.get("id"), "name": repo.get("name"), "kind": "offsite", "why": "its last run failed"}
                 )
