@@ -168,6 +168,7 @@ export function initVmManager() {
     makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'), 'vm');
     vmState.window.addEventListener('mousedown', () => bringToFront(vmState.window));
     bindGrid(document.getElementById('vm-grid'));
+    bindGrid(document.getElementById('vm-tpl-grid'));
     // the phone's own Back: a machine's page, Settings, Disc images and Backups go back to Machines
     pageBackByButton(vmState.window, '[data-page-back], [data-set-back], [data-di="back"], [data-ba="back"]');
   }
@@ -270,6 +271,8 @@ function windowHtml() {
               <span>${t('vmcv.new_from', 'From the catalog, a disc image or a disk')}</span>
             </button>
             <p class="vmx-empty" id="vm-no-match" hidden>${t('vmcv.no_match', 'No machine matches this search.')}</p>
+            <h3 class="vmx-tpl-head" id="vm-tpl-head" hidden>${t('vmtpl.section', 'Templates')}</h3>
+            <div class="vmx-grid" id="vm-tpl-grid"></div>
           </div>
           <div class="vmpg" id="vm-page" hidden></div>
           <div class="vmset" id="vm-settings" role="region" aria-labelledby="vmset-title" hidden></div>
@@ -625,8 +628,10 @@ export function renderVmGrid(vms) {
   window.dispatchEvent(new CustomEvent('vm-list-updated'));
   const grid = document.getElementById('vm-grid');
   const emptyState = document.getElementById('vm-empty-state');
-  renderSummary(vms);
-  renderBackupLine(vms || []);
+  // templates never start: their own section, out of the counts (vm_templates)
+  const machines = (vms || []).filter((v) => !v.template);
+  renderSummary(machines);
+  renderBackupLine(machines);
   if (!grid) return;
   recordHistory(vms);
   refreshPage();
@@ -635,14 +640,25 @@ export function renderVmGrid(vms) {
   if (tile) tile.hidden = empty || !mayManageVms();
   const search = document.getElementById('vm-search-box');
   if (search) search.hidden = empty;
+  const templates = (vms || []).filter((v) => v.template);
+  const head = document.getElementById('vm-tpl-head');
+  if (head) head.hidden = !templates.length;
+  const tplGrid = document.getElementById('vm-tpl-grid');
+  if (tplGrid) drawCards(tplGrid, templates);
   if (empty) {
     grid.innerHTML = '';
     if (emptyState) emptyState.hidden = false;
     return;
   }
   if (emptyState) emptyState.hidden = true;
+  drawCards(grid, machines);
+  applySearch();
+  watchThumbs(grid);
+  if (grid.querySelector('img[data-vm-thumb]:not([data-wired])')) refreshShots(grid);
+}
 
-  // Keyed reconciliation (AGENTS.md §1.3): keep each card node between refreshes
+/** Keyed reconciliation (AGENTS.md §1.3): keep each card node between refreshes. */
+function drawCards(grid, vms) {
   reconcileKeyedTable(
     grid,
     vms,
@@ -667,9 +683,6 @@ export function renderVmGrid(vms) {
       wireCard(card);
     }
   );
-  applySearch();
-  watchThumbs(grid);
-  if (grid.querySelector('img[data-vm-thumb]:not([data-wired])')) refreshShots(grid);
 }
 
 // One delegated handler for the buttons on the cards (the menus call runCardAction themselves)
@@ -736,6 +749,8 @@ export function runCardAction(vmId, act) {
     clone: () => openCloneDialog(vm),
     export: () => openExportDialog(vm),
     'copy-out': () => import('./vm/copy-out.js').then((m) => m.openCopyOutDialog(vm)),
+    'make-template': () => import('./vm/templates.js').then((m) => m.openMakeTemplateDialog(vm)),
+    'from-template': () => import('./vm/templates.js').then((m) => m.openFromTemplateDialog(vm)),
     'free-space': () => openFreeSpaceDialog(vm),
     'free-kept': () => openKeptCopyDialog(vm),
     'give-back': () => setGiveBack(vm, true),

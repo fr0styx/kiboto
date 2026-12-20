@@ -1171,6 +1171,8 @@ def _running_or_held(vm_id: str, vm: dict[str, Any] | None = None) -> tuple[bool
         return False, COPYING_SAID
     if vm and vm.get("restore_kept"):
         return False, vm_store.RESTORE_CUT_SAID
+    if vm and vm.get("template"):  # a template never starts, by any way in (vm_templates)
+        return False, vm_store.TEMPLATE_START_SAID
     return None
 
 

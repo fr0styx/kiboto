@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1593 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1594 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1961,6 +1961,7 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/start` | any of `vms:manage`, `system:config` | Starts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |
+| `POST` | `/api/v1/vms/{vm_id}/template` | any of `vms:manage`, `system:config` | Makes a stopped machine a template ({"vm_id": the template, "job_id"}): a full copy named `name` while the machine stays as it was (keep_… |
 | `POST` | `/api/v1/vms/{vm_id}/type` | any of `vms:write`, `vms:manage`, `system:config` | Types the text on the machine's keyboard as key presses, for the keyboard layout the guest uses (en-us, de, fr, es) |
 | `POST` | `/api/v1/vms/{vm_id}/undo-changes` | any of `vms:manage`, `system:config` | Puts back the settings changed while the machine runs, as it started with them |
 | `GET` | `/api/v1/vms/{vm_id}/usage` | any of `vms:read`, `system:config` | A machine's processor, memory, disk and network over the last hour, day or week |

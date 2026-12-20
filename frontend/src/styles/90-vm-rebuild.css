@@ -366,6 +366,7 @@
 #vm-manager-window .vmx-grid-wrap > .vmx-grid { display: contents; }
 #vm-manager-window .vmx-grid-wrap > [hidden], #vm-manager-window .vmx-grid-wrap [data-vm-id][hidden] { display: none; }
 #vm-manager-window .vmx-grid-wrap > .vmx-empty { grid-column: 1 / -1; }
+#vm-manager-window .vmx-grid-wrap > .vmx-tpl-head { grid-column: 1 / -1; margin: 10px 0 0; font-size: var(--kb-fs-title); font-weight: 700; color: var(--kb-text-strong); }
 #vm-manager-window .vmx-card { padding: 0; gap: 0; overflow: hidden; border-radius: 14px; }
 #vm-manager-window .vmx-card[data-problem="1"] { border-color: color-mix(in srgb, var(--kb-text-warn) 45%, transparent); }
 .vmx-screen { position: relative; height: 150px; flex: none; overflow: hidden; background: rgb(var(--kb-scrim-rgb)); }

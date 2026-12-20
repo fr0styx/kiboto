@@ -46,6 +46,12 @@ Virtual machines: New machine › Gaming PC makes Windows 11 with a graphics car
 
 Encrypted folders: open one with its recovery key when the password is forgotten, and change its password with the old password or the recovery key.
 
+Virtual machines: Make this a template… in a stopped machine's ⋯ menu turns it, or a copy of it (the choice picked at first, which keeps the machine as it is), into a template that can't be started and is listed under Templates in Machines.
+
+Virtual machines: New machine from this template… makes a linked clone or a full copy with its own name and network address; a Linux cloud image also gets a new cloud-init identity, and for Windows the template dialog asks to run sysprep first.
+
+Virtual machines: a template that linked machines still use can't be deleted, and the refusal names them.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -143,11 +143,12 @@ def _disks(vm: dict[str, Any]) -> list[dict[str, Any]]:
 # Fields a clone never takes over (OS10-APPSVM-7): the running state, notes about the original's
 # own folder (a kept folder the copy's first good backup would remove, a restore cut off that would
 # stop the copy from starting), and a linked clone's base, which a full copy no longer reads (_link
-# sets it again for a linked one): every backup plan refused a full copy of a linked clone.
+# sets it again for a linked one): every backup plan refused a full copy of a linked clone. A copy
+# of a template is a machine, and a copy of a machine made from one is not linked to the template.
 _NOT_COPIED = (
     "vnc_port", "start_again", "shutdown_asked_at", "loadvm_next_start", "cloning", "last_error",
     "place_kept", "replaced_kept", "restore_kept", "disk_base", "linked_clone", "place_link",
-    "moved_from", "save_failed", "compact_kept", "reclaim",
+    "moved_from", "save_failed", "compact_kept", "reclaim", "template", "template_at", "template_link",
 )  # fmt: skip
 
 

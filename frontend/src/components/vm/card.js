@@ -84,6 +84,13 @@ export function moreItems(vm, manage = mayManageVms(), short = false) {
   const items = [];
   if (isRunning(vm)) items.push({ cmd: 'all', label: t('vmx.c_all', 'All ways to connect…') });
   if (!manage) return items;
+  if (vm?.template) {
+    // a template never starts: new machines are made from it (templates.js)
+    items.push({ cmd: 'from-template', label: t('vmtpl.new_from', 'New machine from this template…') });
+    items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
+    items.push(deleteItem(vm));
+    return items;
+  }
   if (isRunning(vm) && !isRestarting(vm)) {
     items.push({ cmd: 'restart', label: t('vmm.restart', 'Restart') });
     items.push({ cmd: 'stop', label: t('vmm.shutdown', 'Shut down') });
@@ -99,6 +106,7 @@ export function moreItems(vm, manage = mayManageVms(), short = false) {
     // the main button is "See why and fix" (stopped by itself, or short of memory): Start stays here
     if (stoppedByItself(vm) || short) items.unshift({ cmd: 'start', label: t('vm.start', 'Start') });
     items.push({ cmd: 'clone', label: t('vmx.m_clone', 'Make a copy') });
+    items.push({ cmd: 'make-template', label: t('vmtpl.make', 'Make this a template…') });
     items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
     // files come out through the guest tools of a running machine: the item says so (vmcopy)
     items.push({
@@ -107,12 +115,7 @@ export function moreItems(vm, manage = mayManageVms(), short = false) {
       hint: t('vmcp.menu_off', 'Start it first.'),
       disabled: true,
     });
-    // not while it is moved, restored, backed up or copied: the item stays and says why (the server refuses too)
-    items.push(
-      vm.held
-        ? { cmd: 'delete', label: t('vm.delete', 'Delete'), hint: String(vm.held), danger: true, disabled: true }
-        : { cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true }
-    );
+    items.push(deleteItem(vm));
   } else {
     items.push({
       cmd: 'delete-why',
@@ -122,6 +125,15 @@ export function moreItems(vm, manage = mayManageVms(), short = false) {
     });
   }
   return items;
+}
+
+/** Delete, not while it is moved, restored, backed up or copied, or (a template) while linked
+ *  machines use it: the item stays and says why (the server refuses too).
+ *  @returns {import('./menu.js').MenuItem} */
+function deleteItem(vm) {
+  return vm.held
+    ? { cmd: 'delete', label: t('vm.delete', 'Delete'), hint: String(vm.held), danger: true, disabled: true }
+    : { cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true };
 }
 
 /** Fields that change the card's layout. When none change, only the live numbers are patched, so
@@ -151,6 +163,7 @@ export function cardStructKey(vm, index) {
     !!vm.restarting,
     !!vm.restart_late,
     vm.held || '',
+    !!vm.template,
     mayManageVms(),
     vm.acceleration,
     !!liveStats(vm),
@@ -186,7 +199,7 @@ export function sizeShort(vm) {
 export function roomProblem(vm, mem) {
   const free = typeof mem?.safe_headroom_gb === 'number' ? mem.safe_headroom_gb : null;
   const want = Number(vm?.ram_gb);
-  if (free === null || !want || !isOff(vm) || vm?.override_active || want <= free) return '';
+  if (free === null || !want || !isOff(vm) || vm?.override_active || vm?.template || want <= free) return '';
   return t('vmcv.needs_room', 'Needs {want} GB · {free} GB free', { want, free });
 }
 
@@ -255,6 +268,10 @@ function consoleButton(vm, soft) {
  *  header's main one, so it is drawn filled (`strong`). */
 export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole(), strong = false, short = false) {
   const soft = strong ? 'is-primary' : 'is-soft';
+  if (vm?.template)
+    return manage
+      ? html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="from-template">${t('vmtpl.new_short', 'New machine from it')}</button>`
+      : '';
   if (isShuttingDown(vm)) {
     const view = console_ ? consoleButton(vm, soft) : '';
     return manage ? html`${view}${raw(shuttingDownActionsHtml(vm))}` : view;

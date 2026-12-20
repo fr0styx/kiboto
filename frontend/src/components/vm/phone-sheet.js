@@ -55,11 +55,13 @@ export function sheetItems(vm, manage = mayManageVms(), console_ = mayOpenConsol
     tiles.push({ k: 'stop', act: 'stop', label: t('vmm.shutdown', 'Shut down') });
     tiles.push({ k: 'restart', act: 'restart', label: t('vmm.restart', 'Restart') });
   } else if (manage && isPaused(vm)) tiles.push({ k: 'resume', act: 'resume', label: t('vm.resume', 'Resume') });
+  else if (manage && vm.template)
+    tiles.push({ k: 'start', act: 'from-template', label: t('vmtpl.new_short', 'New machine from it') });
   else if (manage && !waiting) tiles.push({ k: 'start', act: 'start', label: t('vm.start', 'Start') });
   tiles.push({ k: 'snapshots', go: 'snapshots', label: t('vm.snapshots', 'Snapshots') });
   tiles.push({ k: 'settings', go: 'settings', label: t('vmx.m_edit', 'Settings') });
   const rows = [];
-  if (manage && !waiting)
+  if (manage && !waiting && !vm.template)
     rows.push({
       k: 'take',
       go: 'snapshots',

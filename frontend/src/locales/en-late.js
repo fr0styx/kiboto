@@ -756,6 +756,8 @@ export default {
   "ev.vm_snap_reverted.title": "VM put back",
   "ev.vm_state.msg": "{name}: {action} done.",
   "ev.vm_state.title": "Virtual machine",
+  "ev.vm_template.msg": "{name} is a template now.",
+  "ev.vm_template.title": "Virtual machine template made",
   "ev.vm_turned_off.msg": "{name} did not shut down within {secs} seconds and was turned off.",
   "ev.vm_turned_off.title": "Virtual machine turned off",
   "ev.vm_updated.msg": "The settings of {name} were saved.",

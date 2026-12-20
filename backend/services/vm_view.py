@@ -22,6 +22,7 @@ _LIGHT_KEYS = (
     "id",
     "name",
     "state",
+    "template",  # a template: the Templates section (vm_templates)
     "os_family",
     "acceleration",
     "uptime_seconds",

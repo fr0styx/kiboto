@@ -42,6 +42,7 @@ export const stoppedByItself = (vm) =>
 
 /** The one state badge: words and a tone (ok, warn, crit or plain). No process numbers. */
 export function stateBadge(vm) {
+  if (vm?.template) return { text: t('vmtpl.badge', 'Template'), tone: 'plain' }; // never starts
   const s = String(vm?.state || 'stopped').toLowerCase();
   if (vm?.restarting) return { text: t('vmpg.st_restarting', 'Restarting'), tone: 'warn' };
   if (s === 'running') return { text: t('vmm.st_running', 'Running'), tone: 'ok' };

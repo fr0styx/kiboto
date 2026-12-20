@@ -220,6 +220,31 @@ def seed_files(vm: dict[str, Any], settings: dict[str, Any]) -> dict[str, bytes]
     return files
 
 
+def fresh_files(vm: dict[str, Any]) -> dict[str, bytes]:
+    """The seed of a machine made from a template (vm_templates): a new instance-id and its own host
+    name, so cloud-init sets it up as a new machine at its first start (new SSH host keys), and a new
+    machine-id from then on. Its people are in the template's disk already: no user is made (an
+    empty list keeps cloud-init's default user out too). A fixed address the template had would
+    clash, so its adapter takes DHCP, by its own new MAC, with the MAC as its DHCP name."""
+    host = hostname_for(str(vm.get("name") or ""))
+    doc = {
+        "hostname": host,
+        "users": [],
+        "runcmd": [["sh", "-c", "rm -f /etc/machine-id /var/lib/dbus/machine-id && systemd-machine-id-setup"]],
+    }
+    net = {
+        "version": 2,
+        "ethernets": {
+            "nic0": {"match": {"macaddress": str(vm.get("mac") or "").lower()}, "dhcp4": True, "dhcp-identifier": "mac"}
+        },
+    }
+    return {
+        "meta-data": meta_data(str(vm.get("id")), host).encode(),
+        "user-data": ("#cloud-config\n" + json.dumps(doc, indent=2) + "\n").encode(),
+        "network-config": (json.dumps(net, indent=2) + "\n").encode(),
+    }
+
+
 # ---- an ISO 9660 disc with Joliet names ----
 
 

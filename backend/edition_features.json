@@ -821,6 +821,11 @@
    "linux": "partly",
    "os": "check"
   },
+  "vm_templates": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_usb_stable_names": {
    "beside": "partly",
    "linux": "partly",

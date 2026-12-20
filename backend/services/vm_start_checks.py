@@ -18,13 +18,21 @@ SRV = "srv."  # the server texts' key prefix in the locale files
 
 
 def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> dict[str, Any] | None:
-    """None when the machine may start, else {"slug", "text", "text_key", "params"}: its folder is
-    being moved or restored (asked first: the other checks read files a move is changing), its disks
-    are still being copied, its main disk has the wrong format, its only boot sources are empty disks, a device it is
-    given is in use by another running machine, or there is not enough free memory or disk space.
+    """None when the machine may start, else {"slug", "text", "text_key", "params"}: it is a
+    template, its folder is being moved or restored (asked first: the other checks read files a move
+    is changing), its disks are still being copied, its main disk has the wrong format, its only
+    boot sources are empty disks, a device it is given is in use by another running machine, or
+    there is not enough free memory or disk space.
     `text` is the English sentence; `text_key` and `params` word it in the reader's language (""
     when the sentence has no key of its own). A move or "Free N GB" both holds the machine and
     marks its disks as being copied: said as the latter, which has words in every language."""
+    if vm.get("template"):  # its disk is the base of the machines made from it (vm_templates)
+        return {
+            "slug": "vm_is_template",
+            "text": vm_store.TEMPLATE_START_SAID,
+            "text_key": SRV + "vmtpl_no_start",
+            "params": {},
+        }
     if vm_clone.still_copying(vm):  # reads no file
         return {
             "slug": "vm_still_copying",
@@ -74,7 +82,7 @@ def is_held_text(text: str | None) -> bool:
     """A start the engine refused because the machine is held (a move or restore that began after
     the start checks): said as such, not as a failed start."""
     return bool(text) and (
-        text in (vm_store.MOVING_SAID, vm_places.TOP_SAID, vm_store.RESTORE_CUT_SAID)
+        text in (vm_store.MOVING_SAID, vm_places.TOP_SAID, vm_store.RESTORE_CUT_SAID, vm_store.TEMPLATE_START_SAID)
         or text in vm_store.HELD_SAID.values()
     )
 

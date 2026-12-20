@@ -301,6 +301,8 @@ MOVING: set[str] = set()
 MOVING_SAID = "The machine is being moved into its own dataset; start it when that is done."
 HELD_SAID: dict[str, str] = {}  # why a machine in MOVING is held, when it is not a move (a restore)
 RESTORE_CUT_SAID = "A restore of this machine was cut off before it finished. Restore it again from its backup."
+TEMPLATE_START_SAID = "A template can't be started. Make a new machine from it."  # vm_templates
+TEMPLATE_FIXED_SAID = "A template's disks don't change. Make a new machine from it and change that one."
 
 
 def still_copying(vm: dict[str, Any]) -> bool:

@@ -86860,6 +86860,31 @@
     "title": "VmSnapshotScheduleRequest",
     "type": "object"
    },
+   "VmTemplateRequest": {
+    "properties": {
+     "keep_original": {
+      "default": true,
+      "title": "Keep Original",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 2,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The template copy's name.",
+      "title": "Name"
+     }
+    },
+    "title": "VmTemplateRequest",
+    "type": "object"
+   },
    "VmTypeRequest": {
     "properties": {
      "layout": {
@@ -157253,7 +157278,7 @@
     ]
    },
    "get": {
-    "description": "Retrieves detailed virtual machine configuration, attachments, and runtime state.",
+    "description": "Retrieves detailed virtual machine configuration, attachments, and runtime state. A template\nis there only for those who may make machines.",
     "operationId": "get_vm_detail_api_v1_vms__vm_id__get",
     "parameters": [
      {
@@ -157764,7 +157789,7 @@
   },
   "/api/v1/vms/{vm_id}/clone": {
    "post": {
-    "description": "A copy of the machine with its own name and network address ({\"vm_id\", \"job_id\"}). linked\nshares the system disk with the original (both write to small disks of their own); a full\nclone copies every disk in a job.",
+    "description": "A copy of the machine with its own name and network address ({\"vm_id\", \"job_id\"}). linked\nshares the system disk with the original (both write to small disks of their own); a full\nclone copies every disk in a job. A copy of a template is a new machine made from it, with its\nown identity inside where Kiboto can give one (vm_templates.new_from: \"fresh\", \"warning\").",
     "operationId": "clone_vm_api_v1_vms__vm_id__clone_post",
     "parameters": [
      {
@@ -160000,6 +160025,64 @@
      }
     },
     "summary": "Stop Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/template": {
+   "post": {
+    "description": "Makes a stopped machine a template ({\"vm_id\": the template, \"job_id\"}): a full copy named\n`name` while the machine stays as it was (keep_original, the default), or the machine itself. A\ntemplate can't start and its disks don't change; new machines are made from it with /clone.",
+    "operationId": "make_template_api_v1_vms__vm_id__template_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmTemplateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Make Template",
     "tags": [
      "Virtual Machines"
     ],

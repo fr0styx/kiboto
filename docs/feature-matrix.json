@@ -1009,6 +1009,14 @@
           "note": "Not in the smaller -core image. A machine with Give unused memory back to the NAS on (Settings › Processor & memory) gets a virtio balloon with free-page reporting: memory the system inside frees goes back to the NAS, where the ZFS cache and the NAS's own work can use it, and comes back to the machine when it needs it. On for new machines; machines made before keep all their memory until someone turns it on, which their page offers in one click. Linux has the driver built in; Windows needs the Balloon driver and service from the virtio-win guest tools disc. Not offered for a machine with a PCI device passed through, whose memory must stay in place, and not used on a QEMU older than 5.1. The Machines memory bar counts what such machines really hold. Used from the next start. Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "vm_templates",
+          "name": "Virtual machine templates",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Make this a template… in a stopped machine's ⋯ menu, for those who may change machines. It asks first: the choice picked at first makes a template copy (a full copy) and keeps the machine as it is; the other turns the machine itself into the template. A template has a Template badge, its own Templates section in Machines and can't be started; snapshots, going back to one and growing its disk are refused. New machine from this template… makes a linked clone (the default; the template's disk becomes their shared read-only base) or a full copy, with its own name and network address. A Linux machine made with cloud-init also gets a new cloud-init disc: a new instance-id, its name as host name, new SSH host keys and machine-id, and an address from DHCP. For Windows the dialog asks to run sysprep before. A template that linked machines still use can't be deleted: the refusal names them. Only people who may make machines see templates. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "name": "Backups and restore",
           "note": "Backup › Get something back opens the Recovery center. Choose Trash, an earlier folder version, a backup or a whole-system restore. Compare file backup and check dates, warnings and the last single-file restore test before opening a backup version. A test of one file does not verify the apps or databases. Partial backups keep older versions. Before removing old versions, Kiboto checks that the new files and their matching settings are both available. An integrity check also verifies that the recorded pair still exists.",
           "beside": "yes",

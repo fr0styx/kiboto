@@ -268,13 +268,21 @@ async def clone_vm(
 ):
     """A copy of the machine with its own name and network address ({"vm_id", "job_id"}). linked
     shares the system disk with the original (both write to small disks of their own); a full
-    clone copies every disk in a job."""
+    clone copies every disk in a job. A copy of a template is a new machine made from it, with its
+    own identity inside where Kiboto can give one (vm_templates.new_from: "fresh", "warning")."""
     target, vms = await asyncio.to_thread(_vm, vm_id)
     running = await asyncio.to_thread(vm_qemu.is_qemu_process_alive, vm_id)
+    from backend.services import vm_templates
+
     try:
-        res = await asyncio.to_thread(
-            vm_clone.clone, target, vms, req.name, req.linked, running, principal.username, _add
-        )
+        if vm_templates.is_template(target):  # "New from template": fresh identifiers too
+            res = await asyncio.to_thread(
+                vm_templates.new_from, target, vms, req.name, req.linked, principal.username, _add
+            )
+        else:
+            res = await asyncio.to_thread(
+                vm_clone.clone, target, vms, req.name, req.linked, running, principal.username, _add
+            )
     except vm_clone.CopyRefused as e:
         raise _said(
             409 if e.text_key in ("srv.vmx_must_be_off", "srv.vmx_name_taken") else 400, e, "vm_clone_refused"
@@ -284,6 +292,44 @@ async def clone_vm(
         "VM Cloned",
         f"{target.get('name')} was cloned as {req.name}.",
         event_text("vm_cloned", name=str(target.get("name")), copy=req.name),
+    )
+    return {"status": "started" if res["job_id"] else "ok", **res}
+
+
+class VmTemplateRequest(BaseModel):
+    keep_original: bool = True  # the safer choice: the template is a full copy
+    name: str | None = Field(None, min_length=2, max_length=64, description="The template copy's name.")
+
+    @field_validator("name")
+    @classmethod
+    def _name_ok(cls, value: str | None) -> str | None:
+        return _name_rule(value)
+
+
+@router.post("/{vm_id}/template", dependencies=[*MANAGE, Depends(pool_first), Depends(no_move_under_way)])
+async def make_template(
+    vm_id: VmId, req: VmTemplateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Makes a stopped machine a template ({"vm_id": the template, "job_id"}): a full copy named
+    `name` while the machine stays as it was (keep_original, the default), or the machine itself. A
+    template can't start and its disks don't change; new machines are made from it with /clone."""
+    from backend.services import vm_templates
+
+    target, vms = await asyncio.to_thread(_vm, vm_id)
+    running = await asyncio.to_thread(vm_qemu.is_qemu_process_alive, vm_id)
+    name = req.name or f"{target.get('name')} template"[:64]
+    try:
+        res = await asyncio.to_thread(
+            vm_templates.make, target, vms, req.keep_original, name, running, principal.username, _add
+        )
+    except vm_clone.CopyRefused as e:
+        raise _said(409, e, "vm_template_refused") from e
+    shown = name if req.keep_original else str(target.get("name"))
+    add_event(
+        "info",
+        "VM Template Made",
+        f"{shown} is a template now.",
+        event_text("vm_template", name=shown),
     )
     return {"status": "started" if res["job_id"] else "ok", **res}
 

@@ -240,9 +240,10 @@ describe('the card and its menus (VM rebuild)', () => {
     expect(moreItems(running, true).find((i) => i.cmd === 'delete-why')).toMatchObject({ disabled: true });
     const off = moreItems(CRASHED, true).map((i) => i.cmd);
     // a machine that stopped by itself: its tile's button is "See why and fix", so Start is here (vmui-a)
-    expect(off).toEqual(['start', 'clone', 'export', 'copy-out', 'delete']);
+    expect(off).toEqual(['start', 'clone', 'make-template', 'export', 'copy-out', 'delete']);
     expect(moreItems({ ...CRASHED, last_error: null }, true).map((i) => i.cmd)).toEqual([
       'clone',
+      'make-template',
       'export',
       'copy-out',
       'delete',

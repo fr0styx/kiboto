@@ -549,14 +549,25 @@ def list_vms(
     the machine's screen (the console ticket's own check)."""
     from backend.services import vm_view
 
-    if launcher:
+    if launcher:  # a template never starts: no launcher shows it
         console = principal.has_any_scope(*CONSOLE_SCOPES)
         saved = read_json(vm_store.VMS_CONFIG_FILE, default=None)
-        return [vm_view.launcher(vm, console) for vm in saved or [] if isinstance(vm, dict) and vm.get("id")]
+        return [
+            vm_view.launcher(vm, console)
+            for vm in saved or []
+            if isinstance(vm, dict) and vm.get("id") and not vm.get("template")
+        ]
     vms = vm_qemu._load_vms()
     build = vm_view.light if light else vm_view.full
+    shown = vms if _may_create(principal) else [vm for vm in vms if not vm.get("template")]
     # held: why Delete is not offered now (delete_hold), "" when it is
-    return [{**build(vm, vm.get("state") in vm_qemu.ALIVE_STATES), "held": delete_hold(vm, vms)} for vm in vms]
+    return [{**build(vm, vm.get("state") in vm_qemu.ALIVE_STATES), "held": delete_hold(vm, vms)} for vm in shown]
+
+
+def _may_create(principal: AuthenticatedPrincipal) -> bool:
+    """Templates are shown to the people who may make machines (vms:manage), as Create's own rule;
+    not to a call without a signed-in person."""
+    return isinstance(principal, AuthenticatedPrincipal) and principal.has_any_scope("vms:manage", "system:config")
 
 
 @router.get("/isos", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -1264,11 +1275,12 @@ async def delete_virtual_machine_backup(backup_id: str):
 
 
 @router.get("/{vm_id}", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def get_vm_detail(vm_id: VmId):
-    """Retrieves detailed virtual machine configuration, attachments, and runtime state."""
+def get_vm_detail(vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Retrieves detailed virtual machine configuration, attachments, and runtime state. A template
+    is there only for those who may make machines."""
     vms = vm_qemu._load_vms()
     target = next((v for v in vms if v["id"] == vm_id), None)
-    if not target:
+    if not target or (target.get("template") and not _may_create(principal)):
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
     from backend.services import vm_snapshots, vm_view
@@ -2335,6 +2347,7 @@ def resize_vm_disk(
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
     no_move_under_way()
     _not_while_copied(target_vm)
+    _not_a_template(target_vm)
 
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     os.makedirs(vm_dir, exist_ok=True)
@@ -2450,8 +2463,9 @@ def delete_vm(
 def delete_hold(vm: dict[str, Any], vms: list[dict[str, Any]]) -> str:
     """Why the machine can't be deleted now, or "": it is being moved into a dataset of its own or
     restored, backed up, or its disks are being filled by a clone or import, or a copy of it is
-    being made from them, or linked copies are clones of its dataset."""
-    from backend.services import vm_backup, vm_clone, vm_places
+    being made from them, or linked copies are clones of its dataset, or it is a template that
+    linked machines made from it use."""
+    from backend.services import vm_backup, vm_clone, vm_places, vm_templates
 
     vm_id = str(vm.get("id") or "")
     if vm_id in vm_store.MOVING:
@@ -2462,6 +2476,9 @@ def delete_hold(vm: dict[str, Any], vms: list[dict[str, Any]]) -> str:
         return "Its disks are still being copied; delete it when the job is done."
     if any(v.get("cloned_from") == vm_id and vm_clone.still_copying(v) for v in vms):
         return "A copy of this machine is being made from its disks; delete it when that is done."
+    linked = vm_templates.linked_machines(vm_id, vms) if vm.get("template") else []
+    if linked:  # they share its disk (or are clones of its dataset)
+        return f"Linked machines made from this template use its disk: {', '.join(linked)}. Delete those first."
     copies = vm_places.linked_copies(vm_id, vms)
     if copies:  # ZFS clones of its snapshot: they need its dataset
         return f"Linked copies use this machine's snapshot: {', '.join(copies)}. Delete those copies first."
@@ -2503,6 +2520,14 @@ def _not_while_copied(target_vm: dict[str, Any]) -> None:
 
     if vm_clone.still_copying(target_vm) or vm_places.busy(str(target_vm.get("id") or "")):
         raise HTTPException(status_code=409, detail=vm_qemu.COPYING_SAID)
+
+
+def _not_a_template(target_vm: dict[str, Any]) -> None:
+    """A template's disks don't change (vm_templates): no snapshot, going back to one or growing."""
+    if target_vm.get("template"):
+        from backend.services import vm_view
+
+        raise vm_view.refusal(409, vm_store.TEMPLATE_FIXED_SAID, "vm_is_template", "srv.vmtpl_fixed", {})
 
 
 async def _qemu_img_snapshot(
@@ -2654,6 +2679,7 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    _not_a_template(target_vm)
 
     name = _snapshot_name(req.name)
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
@@ -2770,6 +2796,7 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str, req: VmRevertReque
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    _not_a_template(target_vm)
 
     name = _snapshot_name(snapshot_name)
     meta = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
