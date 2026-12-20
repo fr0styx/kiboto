@@ -602,6 +602,14 @@ def _rclone_section(remote: str) -> str:
     return "\n".join(lines)
 
 
+KIT_APOSTROPHE = "'\"'\"'"
+
+
+def _kit_quote(value: str) -> str:
+    """One literal shell argument, including spaces and apostrophes."""
+    return "'" + value.replace("'", KIT_APOSTROPHE) + "'"
+
+
 def recovery_kit(repo_id: str) -> str:
     """Everything needed to read this backup on another computer, with plain restic (REL-17):
     the key, where the backup is, the cloud settings it needs, and the commands."""
@@ -623,25 +631,41 @@ def recovery_kit(repo_id: str) -> str:
     if loc.startswith("rclone:"):
         remote = loc.split(":", 2)[1] if loc.count(":") >= 2 else ""
         rclone_conf = _rclone_section(remote)
+    quoted = _kit_quote(loc)
+    tags = " ".join(FILE_TAGS)
     lines += [
-        "To get your files back on any computer:",
-        "  1. Install restic (https://restic.net)" + (" and rclone (https://rclone.org)." if rclone_conf else "."),
+        "To recover files without a working NAS (Linux or macOS terminal):",
+        "  1. Keep restic and this kit on a separate device. Open a new, empty folder on another disk.",
+        "     Leave space for the restored data. Connect the backup drive at the location above.",
+        "     A cloud or network backup still needs a connection to its server.",
+        "     Use a private terminal without saved history. Never share the key or the cloud settings.",
     ]
     if rclone_conf:
-        lines += ["  2. Save the cloud settings below as rclone.conf, then: export RCLONE_CONFIG=./rclone.conf"]
-    step = 3 if rclone_conf else 2
+        lines += [
+            "  2. Install rclone. Save the cloud settings below as rclone.conf, then: export RCLONE_CONFIG=./rclone.conf"
+        ]
+    elif loc.startswith("rclone:"):
+        lines += ["  2. Cloud settings missing. Set up the named remote in rclone before continuing."]
+    step = 3 if loc.startswith("rclone:") else 2
     if loc.startswith("rest:") and repo.get("rest_user"):
         from backend import secret_box
 
         password = secret_box.unseal(repo["rest_password"]) if repo.get("rest_password") else ""
         lines += [
-            f"  {step}. export RESTIC_REST_USERNAME='{repo['rest_user']}' RESTIC_REST_PASSWORD='{password}'",
+            f"  {step}. export RESTIC_REST_USERNAME={_kit_quote(repo['rest_user'])} "
+            f"RESTIC_REST_PASSWORD={_kit_quote(password)}",
         ]
         step += 1
     lines += [
-        f"  {step}. export RESTIC_PASSWORD='{key}'",
-        f"  {step + 1}. See the versions: restic -r '{loc}' snapshots",
-        f"  {step + 2}. Restore the newest: restic -r '{loc}' restore latest --target ./restored",
+        f"  {step}. export RESTIC_PASSWORD={_kit_quote(key)}",
+        f"  {step + 1}. List file versions: restic -r {quoted} snapshots {tags}",
+        "     Check the date and paths. If no file version is listed, stop and check the location.",
+        "     For an earlier version, replace latest with the file snapshot ID from that list.",
+        f"  {step + 2}. Run: restic -r {quoted} restore latest --target ./restored {tags}",
+        "     To rehearse, append --include '/exact/path/to/a/file' using a known file in that version.",
+        "     Open the recovered file and compare it with the original. Keep the original until verified.",
+        "     Check database exports separately before starting apps. Restored files alone do not verify an app.",
+        "     Clear the terminal environment: unset RESTIC_PASSWORD RESTIC_REST_PASSWORD RESTIC_REST_USERNAME RCLONE_CONFIG",
         "",
         "To bring back the whole server on new hardware: install Kiboto, choose 'Restore from a recovery kit'",
         "in the setup wizard and paste this kit ('Recover on new hardware' in BACKUP_GUIDE.md).",

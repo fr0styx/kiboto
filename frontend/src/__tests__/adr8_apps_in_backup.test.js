@@ -26,6 +26,42 @@ describe('ADR 0008: apps and their data in the backups', () => {
     document.body.innerHTML = '';
   });
 
+  it('groups shared volumes once per backup, escapes the names and keeps the guide read-only', () => {
+    const box = el(
+      appsLine(
+        {
+          apps: true,
+          apps_outside: [
+            { app: 'wiki', volumes: ['db', 'db'] },
+            { app: 'notes <b>', volumes: ['db', '<img>'] },
+          ],
+        },
+        APPS
+      )
+    );
+    expect([...box.querySelectorAll('details ul li')].map((li) => li.textContent)).toEqual([
+      'db is used by wiki, notes <b>.',
+      '<img> is used by notes <b>.',
+    ]);
+    expect(box.querySelector('img, b, button, input')).toBeNull();
+    expect(box.querySelector('details').open).toBe(false);
+    expect(box.querySelectorAll('ol li')).toHaveLength(4);
+    const [check, move] = box.querySelectorAll('ol li');
+    expect(check.textContent).toContain('already covers its folder, run it again');
+    expect(check.textContent).toContain('create a separate backup');
+    expect(check.textContent).toContain('shared folder that contains it and “Apps and their data”');
+    expect(move.textContent).toContain('only if you need to move');
+    expect(move.textContent).toContain('Pause new writes');
+    const verify = box.querySelector('ol li:last-child');
+    expect(verify.textContent).toContain('check the data before allowing writes');
+    expect(verify.textContent).toContain('transfer any new changes back to the original before switching back');
+    expect(box.textContent).toContain('test a restore');
+    expect(appsLine({ apps: true, apps_outside: [{ app: 'photos', folders: ['/photos'] }] }, APPS)).not.toContain(
+      'details'
+    );
+    expect(appsLine({ apps: true }, APPS)).not.toContain('details');
+  });
+
   it('a new backup ticks "Apps and their data" when apps are installed', () => {
     expect(appsEntryHtml({ count: 0 })).toBe('');
     const box = el(appsEntryHtml(APPS)).querySelector('input[name="apps"]');

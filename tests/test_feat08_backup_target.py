@@ -3,11 +3,12 @@ the catalog), and back up to one (rest: destinations with their own sign-in)."""
 
 import json
 import os
+import shlex
 
 import pytest
 
 from backend import config, secret_box
-from backend.services import backup_verdict
+from backend.services import backup_verdict, box_restore
 from backend.services import offsite_backup as ob
 from backend.services.catalog_templates import CURATED_APP_CATALOG
 
@@ -142,6 +143,34 @@ def test_the_recovery_kit_carries_the_rest_sign_in(env):
     kit = ob.recovery_kit("friend")
     assert "export RESTIC_REST_USERNAME='backup' RESTIC_REST_PASSWORD='s3cret-pass'" in kit
     assert kit.index("RESTIC_REST_USERNAME") < kit.index("RESTIC_PASSWORD='repo-key'")
+
+
+@pytest.mark.parametrize(
+    "password",
+    ["Pat's backup", " 'two''quotes' ", r"a=1 # $x ; \"", "雪' RESTIC_PASSWORD='text", "a '\nsecond line", ""],
+)
+def test_rest_sign_in_round_trips_through_the_terminal_and_setup(env, password):
+    _save(env, rest_user="backup", rest_password=password)
+    os.makedirs(ob.KEY_DIR, exist_ok=True)
+    with open(ob._key_file("friend"), "w") as f:
+        f.write("synthetic-recovery-key\n")
+    kit = ob.recovery_kit("friend")
+    command = kit.split("  2. ", 1)[1].split("\n  3. ", 1)[0]
+    assert shlex.split(command) == ["export", "RESTIC_REST_USERNAME=backup", f"RESTIC_REST_PASSWORD={password}"]
+    parsed = box_restore.parse_kit(kit.replace("\n", "\r\n"))
+    assert parsed["rest_user"] == "backup"
+    assert parsed["rest_password"] == password
+    assert parsed["key"] == "synthetic-recovery-key"
+
+
+def test_older_kit_keeps_the_entire_unescaped_password():
+    kit = (
+        "Backup location: rest:https://example.invalid/\nRecovery key: synthetic-recovery-key\n"
+        "  2. export RESTIC_REST_USERNAME='backup' RESTIC_REST_PASSWORD='Pat's backup'\n"
+    )
+    assert box_restore.parse_kit(kit)["rest_password"] == "Pat's backup"
+    with pytest.raises(box_restore.KitError, match="sign-in"):
+        box_restore.parse_kit(kit.rstrip()[:-1] + "\n  3. export RESTIC_PASSWORD='synthetic-recovery-key'\n")
 
 
 def test_a_new_secret_key_seals_the_rest_passwords_again(env):
