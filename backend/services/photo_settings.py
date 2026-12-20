@@ -9,7 +9,8 @@ whether it asks for a password (no by default), whether the timeline shows squar
 instead of each photo in its own shape (no by default), and whether the Library opens with a row of
 Memories (yes by default: they come from the person's own photos in the index, nothing else).
 
-Household: which extra kinds of photo Kib reads (RAW beyond DNG and JPEG XL, both off; HEIF and
+Household: which extra kinds of photo Kib reads (RAW beyond DNG, off; JPEG XL, on for a new install
+and off for an install that was set up before, which install_defaults writes down once; HEIF and
 AVIF are always read), whether RAW photos are developed on this NAS with LibRaw (raw_develop: off on
 a new install, on where RAW files were read before; install_defaults writes that down once) and how
 much its developed pictures may keep (2 GB), whether Photos shows each person's Immich library (off), and whether the
@@ -203,13 +204,19 @@ def household(data: dict[str, Any] | None = None) -> dict[str, Any]:
     data = _house_raw() if data is None else data
     return {
         "raw": data.get("raw") is True,
-        "jxl": data.get("jxl") is True,
+        "jxl": _jxl_on(data),
         "immich": data.get("immich") is True,
         # a missing value is a new install's: on (an earlier install had it written down as off)
         "auto_add": data.get("auto_add", True) is not False,
         "develop": data.get("develop") is True,  # off unless turned on (or written down by install_defaults)
         "develop_cache_mb": _cache_mb(data.get("develop_cache_mb")),
     }
+
+
+def _jxl_on(data: dict[str, Any]) -> bool:
+    """JPEG XL is read: a missing value is a new install's, on (an earlier install had it written
+    down as off by install_defaults)."""
+    return data.get("jxl", True) is not False
 
 
 def _cache_mb(value: Any) -> int:
@@ -248,6 +255,15 @@ def keep_auto_add_off() -> None:
             atomic_write_json(_house_file(), data)
 
 
+def keep_jxl_off() -> None:
+    """An install set up before JPEG XL was read on new installs keeps it off (install_defaults)."""
+    with locked_json(_house_file()):
+        data = _house_raw()
+        if "jxl" not in data:
+            data["jxl"] = False
+            atomic_write_json(_house_file(), data)
+
+
 def extra_image_exts() -> frozenset[str]:
     """The kinds of photo Kib reads besides its own list, as the household chose: RAW files through
     the preview the camera stored in them, JPEG XL only where this server can decode it."""
@@ -257,7 +273,7 @@ def extra_image_exts() -> frozenset[str]:
     out: set[str] = set()
     if data.get("raw") is True:
         out |= RAW_EXTRA
-    if data.get("jxl") is True:
+    if _jxl_on(data):
         from backend.services.photo_formats import jxl_decoder
 
         if jxl_decoder():

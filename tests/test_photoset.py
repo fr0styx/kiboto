@@ -78,7 +78,7 @@ def test_a_persons_settings_start_from_the_defaults_and_keep_only_known_values()
 def test_folders_are_added_by_themselves_on_a_new_install_only(files, monkeypatch):
     assert photo_settings.household() == {
         "raw": False,
-        "jxl": False,
+        "jxl": True,  # a new install's too (test_jxl_default)
         "immich": False,
         "auto_add": True,
         "develop": False,

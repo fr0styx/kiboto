@@ -22,6 +22,10 @@ Virtual machines: a machine's Other ways in gives the virtiofs mount command for
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
 
+#### Changed
+
+Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
+
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files
 

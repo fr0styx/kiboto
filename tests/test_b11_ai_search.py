@@ -106,11 +106,14 @@ def _fresh(existing):
 
 def test_an_upgraded_install_keeps_ai_search_for_kids_once():
     path = _fresh(existing=True)
-    assert install_defaults.apply_steps() == ["ai_search", "photos_auto_add", "photos_develop_raw"]
+    assert install_defaults.apply_steps() == ["ai_search", "photos_auto_add", "photos_develop_raw", "photos_jxl"]
     assert _read(path)["ai_search_role_access"] == {"kid": True, "guest": True}
     assert install_defaults.apply_steps() == []  # once
     marker = _read(install_defaults._marker())
-    assert marker["steps"] == ["ai_search", "photos_auto_add", "photos_develop_raw"] and marker["existing"] is True
+    assert (
+        marker["steps"] == ["ai_search", "photos_auto_add", "photos_develop_raw", "photos_jxl"]
+        and marker["existing"] is True
+    )
 
 
 def test_an_upgraded_install_keeps_a_choice_already_made():
@@ -123,7 +126,7 @@ def test_an_upgraded_install_keeps_a_choice_already_made():
 
 def test_a_new_install_only_records_the_step():
     path = _fresh(existing=False)
-    assert install_defaults.apply_steps() == ["ai_search", "photos_auto_add", "photos_develop_raw"]
+    assert install_defaults.apply_steps() == ["ai_search", "photos_auto_add", "photos_develop_raw", "photos_jxl"]
     assert not os.path.exists(path)
 
 

@@ -81,6 +81,13 @@ def _photos_develop_raw() -> None:
     photo_settings.develop_follows_raw()
 
 
+def _photos_jxl_off() -> None:
+    """JPEG XL photos are read on new installs only: an earlier install keeps them off."""
+    from backend.services import photo_settings
+
+    photo_settings.keep_jxl_off()
+
+
 # Steps added after the first B11 release, run once each: on an upgraded install they keep
 # what it had; on a new install they only get recorded as done. "New" is the start that made
 # users.db: every step is recorded then, so a step still missing on a later start means an install
@@ -89,6 +96,7 @@ STEPS = {
     "ai_search": _keep_ai_search,
     "photos_auto_add": _photos_add_no_folders,
     "photos_develop_raw": _photos_develop_raw,
+    "photos_jxl": _photos_jxl_off,
 }
 
 
