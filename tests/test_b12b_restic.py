@@ -101,7 +101,8 @@ def test_unreadable_files_leave_a_backup_and_a_warning(fake, jobs, monkeypatch):
     assert {"percent": 50.0, "detail": "2 of 4 files"} in jobs["update"]
     assert {"detail": "1 files could not be read"} in jobs["update"] and jobs["finish"][-1] == "done"
     order = [c[0] for c in fake()]
-    assert order.index("unlock") < order.index("backup") < order.index("forget")
+    assert order.index("unlock") < order.index("backup")
+    assert "forget" not in order  # an incomplete read preserves all previous versions
 
 
 def test_other_failures_still_fail(fake, monkeypatch):
@@ -115,6 +116,7 @@ def test_backups_keep_one_host_name_and_prune_across_old_ones(fake):
     ob.backup("usb")
     backup = next(c for c in fake() if c[0] == "backup")
     assert backup[backup.index("--host") + 1] == ob.host_id()
+    ob._forget(ob.get_repo("usb"), ob.DEFAULT_KEEP)
     forget = next(c for c in fake() if c[0] == "forget")
     assert forget[forget.index("--group-by") + 1] == "paths,tags"
 

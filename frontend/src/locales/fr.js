@@ -11578,6 +11578,7 @@ export default {
   "offsite.apps_stop_title": "Applications pendant la sauvegarde",
   "offsite.apps_stop_help": "Kiboto tente d’abord d’exporter les bases de données prises en charge. Sélectionnez les applications qui doivent s’arrêter pendant la sauvegarde. Elles redémarrent ensuite.",
   "offsite.apps_stop_label": "Arrêter {app} pendant la sauvegarde",
+  "bk.i_unverified": "Kiboto n’a pas pu vérifier les fichiers et les réglages de {name}. Relancez la sauvegarde.",
   "bk.i_settings_copy": "{name} a enregistré les fichiers sans leurs réglages. Relancez la sauvegarde.",
   "bk.i_database": "{name} n’a pas pu exporter une base de données. Vérifiez l’application avant de relancer la sauvegarde.",
   "bk.i_app_inventory": "{name} n’a pas pu confirmer quelles applications ont été copiées. Vérifiez-les et réessayez.",

@@ -54,6 +54,10 @@ export function issueText(i) {
         name,
         n: i.count || 0,
       });
+    case 'unverified':
+      return t('bk.i_unverified', 'Kiboto could not verify the files and settings in {name}. Run the backup again.', {
+        name,
+      });
     case 'settings_copy':
       return t('bk.i_settings_copy', '{name} saved files without a matching settings copy. Run the backup again.', {
         name,
@@ -94,7 +98,7 @@ export function issueText(i) {
 
 /** The one button for a line: what it does and what it says. */
 export function issueAction(i) {
-  if (['failed', 'late', 'settings_copy'].includes(i.kind) && i.engine === 'offsite' && i.id)
+  if (['failed', 'late', 'settings_copy', 'unverified'].includes(i.kind) && i.engine === 'offsite' && i.id)
     return { act: 'backup', label: t('bk.a_backup', 'Back up now') };
   if (i.kind === 'kit' && i.id) return { act: 'kit', label: t('bk.a_kit', 'Save the recovery kit') };
   return { act: 'open', label: t('bk.a_open', 'Open') };

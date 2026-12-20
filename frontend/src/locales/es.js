@@ -11578,6 +11578,7 @@ export default {
   "offsite.apps_stop_title": "Aplicaciones durante la copia de seguridad",
   "offsite.apps_stop_help": "Kiboto intenta exportar primero las bases de datos compatibles. Elige las aplicaciones que deban detenerse durante la copia. Se reiniciarán al terminar.",
   "offsite.apps_stop_label": "Detener {app} durante la copia de seguridad",
+  "bk.i_unverified": "Kiboto no pudo verificar los archivos y ajustes de {name}. Repite la copia.",
   "bk.i_settings_copy": "{name} guardó los archivos sin sus ajustes. Repite la copia.",
   "bk.i_database": "{name} no pudo exportar una base de datos. Revisa la aplicación antes de repetir la copia.",
   "bk.i_app_inventory": "{name} no pudo confirmar qué aplicaciones se copiaron. Revísalas y vuelve a intentarlo.",
