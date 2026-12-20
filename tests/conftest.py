@@ -297,6 +297,16 @@ def _own_encrypted_places(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _own_encrypted_zfs_shares(monkeypatch, tmp_path):
+    """Each test has its own record of shared folders encrypted on ZFS, and its own count of wrong
+    passwords for them (fzfs-1)."""
+    from backend.services import folder_zfs_shares, folder_zfs_state
+
+    monkeypatch.setattr(folder_zfs_state, "RECORD_FILE", str(tmp_path / "encrypted_shares_zfs.json"))
+    monkeypatch.setattr(folder_zfs_shares, "_wrong", {})
+
+
+@pytest.fixture(autouse=True)
 def _no_app_names_kept(monkeypatch, tmp_path):
     """The apps' own names (mkt-q): their file, the table, the home ranges and the gates are each
     test's own, so a name turned on in one test never sends another test's requests to a gate."""

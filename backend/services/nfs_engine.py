@@ -14,6 +14,7 @@ import sqlite3
 import stat
 import subprocess
 import time
+from collections.abc import Callable
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -357,7 +358,11 @@ class NfsEngine:
 
         from backend.services.encrypted_share_state import is_whole_share
 
+        shut = _locked_test()
         for rule in self._exports.values():
+            if shut(rule.path):  # an encrypted folder that is locked: not exported until it is open
+                logger.info("[NFS] %s is not exported while its encrypted folder is locked", rule.path)
+                continue
             path = held_path(rule.path) if inside_storage_only else rule.path
             if not path:
                 logger.warning(
@@ -383,9 +388,10 @@ class NfsEngine:
 
         if not serves_files():
             return
+        shut = _locked_test()
         for rule in self._exports.values():
             path = held_path(rule.path) if inside_storage_only else rule.path
-            if not path:
+            if not path or shut(rule.path):
                 continue  # the door: a rule for /etc or Kiboto's own folders hands nothing to anyone
             if rule.permission == "rw" and rule.squash == "all_squash" and rule.anonuid == FILE_SERVER_UID:
                 owned.to_people(path, "nobody", "users")
@@ -477,6 +483,17 @@ class NfsEngine:
             exports_file=self._exports_d_file,
             kernel_nfs_supported=kernel_supported,
         )
+
+
+def _locked_test() -> Callable[[str], bool]:
+    """Whether an export's folder is an encrypted folder that is locked (folder_zfs_state)."""
+    from backend.services import folder_zfs_state
+
+    try:
+        return folder_zfs_state.locked_test()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[NFS] Could not tell which encrypted folders are locked: %s", e)
+        return lambda _path: False
 
 
 def exportable(path: str) -> bool:

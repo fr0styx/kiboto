@@ -460,6 +460,17 @@ def _away_test() -> Callable[[str], bool]:
         return lambda _path: False
 
 
+def _locked_test() -> Callable[[str], bool]:
+    """Whether a share's folder is an encrypted ZFS folder that is locked (folder_zfs_state)."""
+    from backend.services import folder_zfs_state
+
+    try:
+        return folder_zfs_state.locked_test()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[SambaEngine] Could not tell which encrypted folders are locked: %s", e)
+        return lambda _path: False
+
+
 def _serves_files() -> bool:
     """Whether the shared folders are Kiboto's own to make (not Unraid's or another host's)."""
     from backend.hardware.pal_storage import get_storage_platform
@@ -769,7 +780,7 @@ class SambaEngine:
         except Exception:
             logger.debug("[SambaEngine] homes section skipped", exc_info=True)
 
-        away = _away_test()
+        away, shut = _away_test(), _locked_test()
         for share in self._shares.values():
             if away(share.path):  # its pool was erased or exported: left out, kept in the record
                 logger.info("[SambaEngine] Share '%s' left out: its pool is not here (%s)", share.name, share.path)
@@ -779,7 +790,8 @@ class SambaEngine:
             except ValueError as e:
                 logger.error("[SambaEngine] Skipping share '%s' with unsafe settings: %s", share.name, e)
                 continue
-            if encrypted_share_state.samba_hold(share.path):  # encrypted and locked: its empty place is never served
+            # encrypted and locked (gocryptfs, or a ZFS dataset not mounted): its empty place is never served
+            if encrypted_share_state.samba_hold(share.path) or shut(share.path):
                 conf_lines += [f"[{share.name}]", f"   path = {share.path}", "   available = no", ""]
                 continue
             if ours and share.force_user:  # the file server writes as that user: the folder is theirs
@@ -802,14 +814,17 @@ class SambaEngine:
             if veto:
                 conf_lines.append("   veto files = " + "".join(f"/{n}/" for n in veto))
                 conf_lines.append("   delete veto files = no")
-            if share.valid_users:
-                conf_lines.append(f"   valid users = {share.valid_users}")
-            if share.read_list:
-                conf_lines.append(f"   read list = {share.read_list}")
-            if share.write_list:
-                conf_lines.append(f"   write list = {share.write_list}")
+            own = [
+                f"   {key} = {names}"
+                for key, names in (
+                    ("valid users", share.valid_users),
+                    ("read list", share.read_list),
+                    ("write list", share.write_list),
+                )
+                if names
+            ]
             try:
-                conf_lines.extend(encrypted_people(share.path, access_lines(share)))
+                conf_lines.extend(encrypted_people(share.path, own + access_lines(share)))
             except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as e:  # never open by accident
                 logger.error("[SambaEngine] Share access for '%s' unreadable, share switched off: %s", share.name, e)
                 conf_lines.append("   available = no")
@@ -1321,16 +1336,22 @@ def encrypted_people(path: str, lines: list[str]) -> list[str]:
         return lines
     wanted = {str(p).lower() for p in people}
     out: list[str] = []
+    limited = False
     for line in lines:
         key, _, names = line.strip().partition(" = ")
-        if key in ("valid users", "read list"):
-            kept = [n for n in names.split() if n.lower() in wanted]
+        if key in ("valid users", "read list", "write list"):
+            kept = [n for n in names.replace(",", " ").split() if n.lower() in wanted]
             if key == "valid users" and not kept:
                 return ["   available = no"]
+            limited = limited or key == "valid users"
             if kept:
                 out.append(f"   {key} = {' '.join(kept)}")
         else:
             out.append(line)
+    if not limited and "   available = no" not in out:  # its own lists named no valid users: its people only
+        if not people:
+            return ["   available = no"]
+        out.append(f"   valid users = {' '.join(sorted(str(p) for p in people))}")
     return out
 
 

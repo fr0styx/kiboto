@@ -1005,6 +1005,9 @@ def _open_encrypted_folders() -> None:
     from backend.services.encrypted_shares import at_start
 
     at_start()  # encrypted shared folders an update or a restart closed say so, and stay unserved
+    from backend.services.folder_zfs_shares import sync_places
+
+    sync_places()  # encrypted shared folders on ZFS stay registered, open or locked
     from backend.services.ups_watchdog import restart_stopped_apps
 
     restart_stopped_apps()  # apps stopped for a power cut that shut the server down (NREL-10)

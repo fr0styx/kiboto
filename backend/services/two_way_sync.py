@@ -502,6 +502,10 @@ def _blocked(pair: dict[str, Any]) -> str | None:
 
     if locked_place(str(pair.get("local") or "")):  # its empty place is not "every file deleted"
         return "The folder is an encrypted folder and is locked; the sync waits until it is unlocked"
+    from backend.services import folder_zfs_state
+
+    if folder_zfs_state.locked(str(pair.get("local") or "")):  # on ZFS: its dataset is not mounted
+        return "The folder is an encrypted folder and is locked; the sync waits until it is unlocked"
     try:
         from backend.services.ransomware_guard import writes_frozen
 

@@ -181,6 +181,11 @@
    "linux": "check",
    "os": "check"
   },
+  "encrypted_zfs_shares": {
+   "beside": "host",
+   "linux": "check",
+   "os": "check"
+  },
   "files_folder": {
    "beside": "check",
    "linux": "check",

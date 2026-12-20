@@ -750,8 +750,14 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         # an encrypted shared folder goes in as its encrypted files and key box, never readable
         skip = [a for p in [".RecycleBin", *encrypted_share_state.inside_paths(paths)] for a in ("--exclude", p)]
         paths = encrypted_share_state.backup_paths(paths)
+        paths, shut = _without_locked(paths)
+        if shut and not paths:
+            raise ResticError("Nothing to back up: every folder of this backup is an encrypted folder that is locked.")
         if not paths:
             raise ResticError("Nothing to back up: the apps' folder is not on the storage yet.")
+        for folder in shut:  # left out: counted as not read, so this run never lets older versions go
+            count[0] += 1
+            unreadable.append(f"{folder}: an encrypted folder that is locked, left out of this run")
         dumps: list[dict[str, Any]] = []
 
         def export() -> None:
@@ -810,6 +816,15 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         if isinstance(e, backup_apps.StopError):
             raise ResticError(str(e)) from e
         raise
+
+
+def _without_locked(paths: list[str]) -> tuple[list[str], list[str]]:
+    """(the folders to back up, the encrypted folders left out because they are locked): a locked
+    folder is an empty one, and a backup of it must never stand for its files."""
+    from backend.services import folder_zfs_state
+
+    is_locked = folder_zfs_state.locked_test()
+    return [p for p in paths if not is_locked(p)], [p for p in paths if is_locked(p)]
 
 
 def _read_all(repo: dict[str, Any], args: list[str], line: Callable[[str], Any]) -> tuple[int, str]:

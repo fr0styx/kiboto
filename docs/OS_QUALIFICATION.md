@@ -114,4 +114,5 @@ and the OS support scope in sync.
 | Q098 | Gaming PC and graphics card options for machines | Virtualization | Preview | On a NAS with a second graphics card, make a Gaming PC, read and upload the vBIOS, play over Sunshine and Moonlight with HDMI audio, then stop and start it twice. |
 | Q089 | Encrypted folders inside a shared folder (password + recovery key) | Storage | Required | Open a test folder with its recovery key, change its password, and confirm Windows sharing hides its key folder. |
 | Q099 | Virtual machine templates | Virtualization | Preview | Make a Linux cloud image and a sysprepped Windows machine templates, make linked and full machines from them, and check new names, MACs and SSH host keys. |
+| Q090 | Encrypted shared folders on ZFS pools (password + recovery key) | Storage | Preview | Lock a folder while a computer has it open over SMB, restart, unlock with the recovery key and compare files. |
 | Q091 | Encrypted shared folders on pools that are not ZFS (password + recovery key) | Storage | Preview | Restart the root service on btrfs and ext4, confirm Locked after update, and that SMB and backups never saw an empty folder. |

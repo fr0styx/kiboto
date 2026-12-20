@@ -2,7 +2,8 @@
  * Shared folders encrypted as a whole: the line on a share card that says whether one is locked,
  * with its Unlock, Lock and password buttons, and the dialogs they open; the recovery key shown
  * once after one is made. The routes are /api/storage/shares/<name>/{unlock,lock,encryption-password},
- * whichever engine encrypts the folder.
+ * whichever engine encrypts the folder (ZFS's own on a ZFS pool, gocryptfs elsewhere); a folder on
+ * ZFS can also get a new recovery key (/recovery-key).
  */
 import { api } from '../api.js';
 import { html } from '../html.js';
@@ -36,12 +37,28 @@ export function encryptedShareRow(s) {
   return html`<div class="share-away share-enc" role="status" data-share-name="${s.name}">
     <strong><span aria-hidden="true">${open ? '🔓' : '🔒'}</span> ${state}</strong>
     ${why ? html`<span>${why}</span>` : ''}
-    <span class="nshare-xs-muted">${t('encshare.card_note', 'Encrypted: shared over SMB only, with no snapshots.')}</span>
+    <span class="nshare-xs-muted"
+      >${
+        enc.engine === 'zfs'
+          ? t(
+              'encshare.card_note_zfs',
+              'Encrypted by ZFS: snapshots, NFS and copies to another server keep working; the copies stay encrypted.'
+            )
+          : t('encshare.card_note', 'Encrypted: shared over SMB only, with no snapshots.')
+      }</span
+    >
     <div class="cv-row-2">
       ${act}
       <button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="password">
         ${t('ef.pw_change', 'Change password')}
       </button>
+      ${
+        enc.recovery
+          ? html`<button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="recovery">
+            ${t('encshare.rk_new', 'New recovery key')}
+          </button>`
+          : ''
+      }
     </div>
   </div>`;
 }
@@ -163,6 +180,29 @@ export function openPasswordDialog(name, done = () => {}) {
   );
 }
 
+/** A new recovery key (ZFS only), given the password or the current key; shown once, like the first. */
+export function openRecoveryDialog(name, done = () => {}) {
+  let key = '';
+  return secretDialog(
+    'encshare-recovery',
+    t('encshare.rk_new_title', 'New recovery key for {name}', { name }),
+    t(
+      'encshare.rk_new_intro',
+      'Type the folder’s password or its current recovery key. The new key replaces the old one, which then no longer opens the folder; copies made before, in snapshots and backups, still open with the old one.'
+    ),
+    [{ name: 'secret', label: t('encshare.what_opens', 'Password or recovery key'), auto: 'current-password' }],
+    t('encshare.rk_new', 'New recovery key'),
+    async (v) => {
+      const made = await api.post(`${base(name)}/recovery-key`, { secret: v.secret });
+      key = made?.recovery_key || '';
+    },
+    () => {
+      done();
+      if (key) openFolderKeyDialog(name, key);
+    }
+  );
+}
+
 /** Lock: SMB stops serving it, then its files are put away. */
 export async function lockShare(name, done = () => {}) {
   try {
@@ -182,6 +222,7 @@ export function onEncryptedButton(btn, done) {
   const what = btn.dataset.enc;
   if (what === 'unlock') return openUnlockDialog(name, done);
   if (what === 'password') return openPasswordDialog(name, done);
+  if (what === 'recovery') return openRecoveryDialog(name, done);
   return lockShare(name, done);
 }
 
@@ -263,8 +304,11 @@ export function wireEncryptChoice(doc = document) {
   sync();
 }
 
-/** The form's encryption choice for the request, or an error to show; {} when not chosen. */
-export function encryptChoice(exportNfs, timeMachine, doc = document) {
+/**
+ * The form's encryption choice for the request, or an error to show; {} when not chosen. NFS is
+ * the server's to refuse: it works on a ZFS pool, not on others.
+ */
+export function encryptChoice(_exportNfs, timeMachine, doc = document) {
   const box = /** @type {HTMLInputElement | null} */ (doc.getElementById('create-share-encrypt'));
   if (!box?.checked) return {};
   const pw = /** @type {HTMLInputElement | null} */ (doc.getElementById('create-share-encrypt-pw'))?.value || '';
@@ -272,7 +316,6 @@ export function encryptChoice(exportNfs, timeMachine, doc = document) {
   if (pw !== again) return { error: t('ef.mismatch', 'The two passwords are not the same.') };
   if (pw.length < 12)
     return { error: t('encshare.too_short', 'Use at least 12 characters: a few words make a good one.') };
-  if (exportNfs) return { error: noNfsWhy() };
   if (timeMachine)
     return {
       error: t(

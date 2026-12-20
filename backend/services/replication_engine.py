@@ -384,7 +384,25 @@ class _Zfs:
     def replicate(self, snap: str) -> int:
         self.check()
         self.snapshot(snap)
-        return self.send(snap)
+        sent = self.send(snap)
+        self.carry_box()
+        return sent
+
+    def carry_box(self) -> None:
+        """An encrypted shared folder's key box (folder_zfs) goes to its replica too: a raw send
+        carries no user properties, and without the box neither its password nor its recovery key
+        would open the copy. Never stops a run that sent its data."""
+        from backend.services import folder_zfs
+
+        props = (folder_zfs.BOX_PROP, folder_zfs.ID_PROP)
+        try:
+            got = _run(["zfs", "get", "-H", "-o", "value", ",".join(props), "--", self.src]).splitlines()
+            values = [v.strip() for v in got]
+            if len(values) != 2 or "-" in values or "" in values:
+                return  # not an encrypted shared folder
+            self.side.run(["zfs", "set", *(f"{k}={v}" for k, v in zip(props, values, strict=True)), self.tgt])
+        except ReplicationError as e:
+            logger.warning("[Replication] the key box of %s did not reach its replica: %s", self.src, e)
 
     def check(self) -> None:
         """What refuses a copy, asked before the snapshot is made: a target that is not this job's

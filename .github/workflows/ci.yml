@@ -393,7 +393,7 @@ jobs:
       - name: Pools of each kind, made, lost and deleted for real
         run: |
           sudo env "PATH=$HOME/.cache/kb-venv/bin:$PATH" KIBOTO_REAL_DISKS=1 TESTING=1 DATA_DIR=/tmp/kb-real-data \
-            "$HOME/.cache/kb-venv/bin/python" -m pytest -p no:cacheprovider -rs tests/test_real_disks.py
+            "$HOME/.cache/kb-venv/bin/python" -m pytest -p no:cacheprovider -rs tests/test_real_disks.py tests/test_fzfs1_real_zfs.py
 
   # The frontend tests in three parts side by side (CI speed-up, 7 Dec 2026), balanced by each test
   # file's recorded time (frontend/test-timings.json, `npm run test:timings` refreshes it; a new file

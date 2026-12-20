@@ -1871,7 +1871,9 @@ export function shareProtocolTags(s, services = {}) {
       tag(
         'NFS',
         'off',
-        s.encryption ? noNfsWhy() : t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'NFS' })
+        s.encryption && !s.encryption.nfs
+          ? noNfsWhy()
+          : t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'NFS' })
       )
     );
   else if (svc(services.nfs) === 'down')

@@ -77899,7 +77899,7 @@
      },
      "encrypt": {
       "default": false,
-      "description": "Encrypted as a whole (gocryptfs, on a pool that is not ZFS)",
+      "description": "Encrypted as a whole: ZFS's own encryption on a ZFS pool, gocryptfs on others",
       "title": "Encrypt",
       "type": "boolean"
      },
@@ -145565,7 +145565,7 @@
   },
   "/api/v1/storage/shares/{name}/lock": {
    "post": {
-    "description": "Locks it: SMB stops serving it, then it is unmounted (refused while a file in it is open).",
+    "description": "Locks it: SMB (and NFS, on ZFS) stop serving it, then it is closed (refused while a file in it\nis open).",
     "operationId": "post_lock_api_v1_storage_shares__name__lock_post",
     "parameters": [
      {
@@ -145674,6 +145674,77 @@
     ],
     "x-required-scopes": [
      "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/recovery-key": {
+   "post": {
+    "description": "A new recovery key, given the password or the current recovery key: shown this once, and the\nold one no longer opens the folder (copies of it made before, in snapshots and backups, still do).\nOn a ZFS pool only.",
+    "operationId": "post_recovery_key_api_v1_storage_shares__name__recovery_key_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptedShareSecretIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Recovery Key Api V1 Storage Shares  Name  Recovery Key Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Recovery Key",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

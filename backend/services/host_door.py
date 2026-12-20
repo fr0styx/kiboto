@@ -501,6 +501,18 @@ def _crypt_unmount(path: str) -> bool:
     return encrypted_folders.unmount_in_door(path)
 
 
+def _fenc(name: str) -> Callable[..., Any]:
+    """An encrypted shared folder's root work on a ZFS pool (folder_zfs): it checks the pool and the
+    folder's name against the kernel's mounts itself; secrets come only as arguments, never logged."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import folder_zfs
+
+        return getattr(folder_zfs, name)(**kw)
+
+    return run
+
+
 def _pools_bring_back() -> dict[str, str]:
     from backend.services import pools_at_boot
 
@@ -2045,6 +2057,21 @@ OPERATIONS: dict[str, Operation] = {
     "crypt.passwd": Operation(
         _crypt_passwd, {"cipher": TEXT, "secret": TEXT, "new_password": TEXT, "with_key": ON}, max_len=4096, at_once=2
     ),
+    # a shared folder encrypted as a whole on a ZFS pool (owner decision 1, 20 Dec): its own dataset,
+    # named by its pool and its folder's name only; the folder key goes to zfs on stdin
+    "fenc.create": Operation(
+        _fenc("create_here"), {"pool_id": TEXT, "name": TEXT, "folder_id": TEXT, "password": TEXT}, max_len=256
+    ),
+    "fenc.unlock": Operation(_fenc("unlock_here"), {"pool_id": TEXT, "name": TEXT, "secret": TEXT}, max_len=256),
+    "fenc.lock": Operation(_fenc("lock_here"), {"pool_id": TEXT, "name": TEXT}, max_len=256),
+    "fenc.password": Operation(
+        _fenc("password_here"), {"pool_id": TEXT, "name": TEXT, "secret": TEXT, "new_password": TEXT}, max_len=256
+    ),
+    "fenc.new_recovery": Operation(
+        _fenc("new_recovery_here"), {"pool_id": TEXT, "name": TEXT, "secret": TEXT}, max_len=256
+    ),
+    # open at start, sealed to the TPM: refused until it is built (batch 4 of the feature)
+    "fenc.seal": Operation(_fenc("seal_here"), {"pool_id": TEXT, "name": TEXT, "secret": TEXT, "on": ON}, max_len=256),
     "files.home": Operation(_home, {"username": TEXT, "quota_bytes": NUMBER, "only_limit": ON}, max_len=64),
     "files.retire_home": Operation(
         _retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT, "aside": ON}, max_len=64
