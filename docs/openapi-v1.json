@@ -42934,6 +42934,17 @@
       ],
       "title": "Clipboard"
      },
+     "containers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Containers"
+     },
      "cpu_kept": {
       "anyOf": [
        {
@@ -45084,6 +45095,209 @@
      "left_out"
     ],
     "title": "LeftOutUpdate",
+    "type": "object"
+   },
+   "LightMachineChange": {
+    "additionalProperties": false,
+    "properties": {
+     "autostart": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Autostart"
+     },
+     "cpus": {
+      "anyOf": [
+       {
+        "maximum": 256.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpus"
+     },
+     "memory_mb": {
+      "anyOf": [
+       {
+        "maximum": 1048576.0,
+        "minimum": 128.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Mb"
+     },
+     "nesting": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nesting"
+     },
+     "network": {
+      "anyOf": [
+       {
+        "maxLength": 15,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Network"
+     },
+     "shares": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LightMachineShare"
+        },
+        "maxItems": 16,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shares"
+     }
+    },
+    "title": "LightMachineChange",
+    "type": "object"
+   },
+   "LightMachineIn": {
+    "additionalProperties": false,
+    "properties": {
+     "autostart": {
+      "default": false,
+      "title": "Autostart",
+      "type": "boolean"
+     },
+     "cpus": {
+      "default": 1,
+      "maximum": 256.0,
+      "minimum": 1.0,
+      "title": "Cpus",
+      "type": "integer"
+     },
+     "distro": {
+      "maxLength": 20,
+      "title": "Distro",
+      "type": "string"
+     },
+     "memory_mb": {
+      "default": 1024,
+      "maximum": 1048576.0,
+      "minimum": 128.0,
+      "title": "Memory Mb",
+      "type": "integer"
+     },
+     "name": {
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$",
+      "title": "Name",
+      "type": "string"
+     },
+     "nesting": {
+      "default": false,
+      "description": "Allow Docker inside (nesting): weakens the wall to the NAS.",
+      "title": "Nesting",
+      "type": "boolean"
+     },
+     "network": {
+      "default": "nat",
+      "maxLength": 15,
+      "title": "Network",
+      "type": "string"
+     },
+     "pool": {
+      "default": "",
+      "description": "A pool's folder from the choices ('' in Companion).",
+      "maxLength": 1024,
+      "title": "Pool",
+      "type": "string"
+     },
+     "release": {
+      "maxLength": 20,
+      "title": "Release",
+      "type": "string"
+     },
+     "serial": {
+      "description": "The build the signed image list names now.",
+      "maxLength": 20,
+      "title": "Serial",
+      "type": "string"
+     },
+     "shares": {
+      "items": {
+       "$ref": "#/components/schemas/LightMachineShare"
+      },
+      "maxItems": 16,
+      "title": "Shares",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "distro",
+     "release",
+     "serial"
+    ],
+    "title": "LightMachineIn",
+    "type": "object"
+   },
+   "LightMachineShare": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "description": "A shared folder this administrator may open.",
+      "maxLength": 1024,
+      "minLength": 2,
+      "title": "Path",
+      "type": "string"
+     },
+     "read_only": {
+      "default": true,
+      "title": "Read Only",
+      "type": "boolean"
+     },
+     "target": {
+      "description": "Shown inside at /mnt/<target>.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "title": "Target",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "target"
+    ],
+    "title": "LightMachineShare",
+    "type": "object"
+   },
+   "LightMachineStop": {
+    "additionalProperties": false,
+    "properties": {
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     }
+    },
+    "title": "LightMachineStop",
     "type": "object"
    },
    "LikeFolderRequest": {
@@ -101658,6 +101872,399 @@
     "summary": "Set Contact Favorite",
     "tags": [
      "Contacts"
+    ]
+   }
+  },
+  "/api/v1/containers": {
+   "get": {
+    "description": "The light machines, and whether they can run here (here, why) and are turned on (on).",
+    "operationId": "list_containers_api_v1_containers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Containers Api V1 Containers Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Containers",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Starts making a light machine from the signed image list; the list says \"creating\" until done.",
+    "operationId": "create_container_api_v1_containers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LightMachineIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Container Api V1 Containers Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/containers/choices": {
+   "get": {
+    "description": "What a new light machine may get: the signed list's images, pools, networks, limits and the\nshared folders this administrator may give.",
+    "operationId": "container_choices_api_v1_containers_choices_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Container Choices Api V1 Containers Choices Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Container Choices",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/containers/{name}": {
+   "delete": {
+    "description": "Deletes a stopped light machine; with keep_disk its disk stays on the pool.",
+    "operationId": "delete_container_api_v1_containers__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "keep_disk",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Keep Disk",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Container Api V1 Containers  Name  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "patch": {
+    "description": "New processors, memory, network, shared folders, Docker inside or start with the NAS, used\nfrom the next start.",
+    "operationId": "change_container_api_v1_containers__name__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LightMachineChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change Container Api V1 Containers  Name  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/containers/{name}/restart": {
+   "post": {
+    "operationId": "restart_container_api_v1_containers__name__restart_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Restart Container Api V1 Containers  Name  Restart Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restart Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/containers/{name}/start": {
+   "post": {
+    "operationId": "start_container_api_v1_containers__name__start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Container Api V1 Containers  Name  Start Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/containers/{name}/stop": {
+   "post": {
+    "description": "Shuts the light machine down (a minute), or turns it off at once with force.",
+    "operationId": "stop_container_api_v1_containers__name__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/LightMachineStop"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Stop Container Api V1 Containers  Name  Stop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Stop Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

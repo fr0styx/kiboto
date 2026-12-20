@@ -79,6 +79,8 @@ HEAVY_BACKUP_DIRS = {
     "photo_undo",  # a turned photo's original for ten minutes (photo_rotate.py): never kept in a backup
     "backup_skipped",  # what this machine's last runs left out (A11-REL-2): about this machine's uploads
     "transfer_skipped",  # what this machine's copies left out (A11-REL-2), beside its transfers
+    "lxc",  # Companion's light machines: their whole disks (lxc_host), never a settings copy
+    "lxc-images",  # the LXC image server's key and list, fetched again when wanted
 }
 # Each person's own wallpapers (wallpapers/.people/<account>/, wallpaper_choice.py) are kept on
 # purpose, whatever their kind: a restore brings back a person's choice, so it brings back the

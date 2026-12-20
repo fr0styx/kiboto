@@ -1291,6 +1291,19 @@ def _vm_tap_remove(name: str) -> bool:
     return True
 
 
+def _lxc(name: str) -> Callable[..., Any]:
+    """Light machines (LXC containers): lxc_host's own root step. lxc_host checks every argument
+    again (lxc_rules: names, choices, folders; the config is written only from its own list of
+    keys) and reads paths only from root's own records, never from the web process's files."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import lxc_host
+
+        return getattr(lxc_host, name)(**kw)
+
+    return run
+
+
 def _btrfs_maint(name: str) -> Callable[..., Any]:
     """btrfs_maintenance's own root operation for a checked Btrfs pool id."""
 
@@ -2157,6 +2170,14 @@ OPERATIONS: dict[str, Operation] = {
     "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),
     "boot.bring_back": Operation(_boot_bring_back, {"name": TEXT}, max_len=96),
+    # light machines (LXC containers, administrators only in the web process): made from the signed
+    # image list, unprivileged, in units of their own
+    "lxc.create": Operation(_lxc("create_here"), {"spec": MAP, "pool": TEXT, "serial": TEXT}, max_len=1024, at_once=2),
+    "lxc.configure": Operation(_lxc("configure_here"), {"name": TEXT, "changes": MAP}, max_len=64),
+    "lxc.start": Operation(_lxc("start_here"), {"name": TEXT}, max_len=64, at_once=4),
+    "lxc.stop": Operation(_lxc("stop_here"), {"name": TEXT, "force": ON}, max_len=64, at_once=4),
+    "lxc.delete": Operation(_lxc("delete_here"), {"name": TEXT, "keep_disk": ON}, max_len=64, at_once=2),
+    "lxc.list": Operation(_lxc("list_here"), {}, at_once=4),
 }
 
 

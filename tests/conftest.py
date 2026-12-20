@@ -487,6 +487,23 @@ def _fresh_cast_reservations(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_light_machine_making(monkeypatch):
+    """No test starts lxc_machines' background make for real (it downloads images and calls the
+    door); tests that want it run it in place."""
+    from backend.services import lxc_machines
+
+    monkeypatch.setattr(lxc_machines, "_spawn", lambda target: None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_light_machine_checks(monkeypatch):
+    """lxc_probe keeps its checks for the process: each test reads them anew."""
+    from backend.services import lxc_probe
+
+    monkeypatch.setattr(lxc_probe, "_kept", {})
+
+
+@pytest.fixture(autouse=True)
 def _no_container_bridges(monkeypatch):
     """No test reads this machine's container bridges or tunnel containers for the per-address
     counters (bridge_peers._cache): a CI runner's Docker bridges held addresses tests lock out.

@@ -1,0 +1,485 @@
+"""Light machines (LXC system containers), the part that runs as root: in the host door on Kiboto
+OS (operations lxc.*), in Kiboto itself in Companion, which has no door and runs as root, as
+machines do there.
+
+Every container is unprivileged (lxc_rules.idmap: a slice of account numbers of its own, written
+down for the kiboto-lxc account in /etc/subuid and /etc/subgid) and made only from an image the
+signed list names (lxc_images). Root's own record of each one lives beside its LXC configuration in
+lxcpath(), a folder only root may write: the web process's files are never read for a path here,
+so delete can only remove the disk root made itself. On Kiboto OS the disk lives on a pool chosen
+at creation, in the pool's own kind of space: a ZFS dataset, a Btrfs subvolume or a folder
+(<pool>/lxc/<name>); in Companion, in Kiboto's data folder.
+
+On Kiboto OS containers run in units of their own (systemd-run, kiboto-lxc-<name>), so a restart
+of the door or of Kiboto never stops them; in Companion, lxc-start runs them in the background.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import stat
+import tempfile
+import time
+from types import SimpleNamespace
+from typing import Any
+
+from backend import runtime
+from backend.config import DATA_DIR, logger
+from backend.services import lxc_images, lxc_rules
+from backend.services.lxc_rules import Refused
+
+OS_LXCPATH = "/var/lib/kiboto-lxc"  # root's, never the web process's data folder
+RECORD = "kiboto.json"
+UNIT = "kiboto-lxc-{}"
+SUBUID, SUBGID = "/etc/subuid", "/etc/subgid"
+LXC_NET_DEFAULTS = "/etc/default/lxc-net"
+LXC_NET_TEXT = 'USE_LXC_BRIDGE="true"\n'
+LXC_NET_SCRIPT = "/usr/libexec/lxc/lxc-net"
+CGROUP = "/sys/fs/cgroup"
+MOUNTINFO = "/proc/self/mountinfo"
+NET_DIR = "/sys/class/net"
+STOP_WAIT = 60
+STATES = ("running", "stopped", "starting", "stopping", "aborting", "freezing", "frozen", "thawed")
+
+
+def _run(cmd: list[str], timeout: float = 120) -> Any:
+    """Starts a program through host_basics.run, the door's own runner (ADR 0006): this module
+    starts none itself. Its answer is the program's output, else its error text."""
+    from backend.services import host_basics
+
+    rc, text = host_basics.run(cmd, timeout)
+    return SimpleNamespace(returncode=rc, stdout=text, stderr="")
+
+
+def _must(cmd: list[str], timeout: float, what: str) -> Any:
+    done = _run(cmd, timeout)
+    if done.returncode != 0:
+        tail = ((done.stderr or "") + (done.stdout or "")).strip()[-300:]
+        raise RuntimeError(f"{what} failed: {tail}")
+    return done
+
+
+def companion() -> bool:
+    return not runtime.managed_host()
+
+
+def lxcpath() -> str:
+    return os.path.join(DATA_DIR, "lxc") if companion() else OS_LXCPATH
+
+
+def _dir_of(name: str) -> str:
+    return os.path.join(lxcpath(), lxc_rules.check_name(name))
+
+
+def _real_dir(path: str) -> bool:
+    """A folder that is itself, not a link to one."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _make_dir(path: str, mode: int = 0o711) -> None:
+    """A folder made by root, or the one there when it is a real folder (never through a link)."""
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(path, mode)
+    if not _real_dir(path) or os.path.realpath(path) != path:
+        raise Refused(f"{path} is not a plain folder.")
+
+
+# --- root's records -----------------------------------------------------------------------------
+
+
+def read_record(name: str) -> dict[str, Any] | None:
+    from backend.fsutil import read_small_file
+
+    raw = read_small_file(os.path.join(_dir_of(name), RECORD), 256 * 1024)
+    try:
+        rec = json.loads(raw) if raw is not None else None
+    except ValueError:
+        return None
+    ok = isinstance(rec, dict) and isinstance(rec.get("spec"), dict) and rec["spec"].get("name") == name
+    return rec if ok else None
+
+
+def _write_record(rec: dict[str, Any]) -> None:
+    from backend.fsutil import atomic_write_text
+
+    atomic_write_text(os.path.join(_dir_of(rec["spec"]["name"]), RECORD), json.dumps(rec, indent=1), 0o600)
+
+
+def records() -> list[dict[str, Any]]:
+    try:
+        names = sorted(os.listdir(lxcpath()))
+    except OSError:
+        return []
+    return [rec for n in names if lxc_rules.NAME.fullmatch(n) and (rec := read_record(n))]
+
+
+# --- what the machine needs once ----------------------------------------------------------------
+
+
+def _text(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
+def id_base() -> int:
+    """The kiboto-lxc account's range of numbers, written down in both files the first time."""
+    from backend.fsutil import atomic_write_text
+
+    subuid, subgid = SUBUID, SUBGID
+    texts = [_text(subuid), _text(subgid)]
+    found = [lxc_rules.own_range(t) for t in texts]
+    if found[0] and found[0] == found[1]:
+        return found[0][0]
+    if found[0] or found[1]:
+        raise Refused("The kiboto-lxc account has different ranges in /etc/subuid and /etc/subgid.")
+    base = lxc_rules.free_base(*texts)
+    add = f"{lxc_rules.LXC_USER}:{base}:{lxc_rules.SLICE * lxc_rules.SLICES}\n"
+    for path, text in zip((subuid, subgid), texts, strict=True):
+        atomic_write_text(path, text + ("" if not text or text.endswith("\n") else "\n") + add, 0o644)
+    return base
+
+
+def _ensure_user() -> None:
+    import pwd
+
+    try:
+        pwd.getpwnam(lxc_rules.LXC_USER)
+    except KeyError:
+        cmd = ["useradd", "--system", "--no-create-home", "--home-dir", "/nonexistent"]
+        _must([*cmd, "--shell", "/usr/sbin/nologin", lxc_rules.LXC_USER], 30, "useradd")
+
+
+def ensure_nat() -> None:
+    """LXC's private network (lxcbr0, lxc-net) is up: on Kiboto OS as its service, in Companion by
+    its own script."""
+    from backend.fsutil import atomic_write_text
+
+    changed = _text(LXC_NET_DEFAULTS) != LXC_NET_TEXT
+    if changed:
+        atomic_write_text(LXC_NET_DEFAULTS, LXC_NET_TEXT, 0o644)
+    if not changed and os.path.isdir(os.path.join(NET_DIR, lxc_rules.NAT_BRIDGE)):
+        return
+    if companion():
+        _must([LXC_NET_SCRIPT, "start"], 60, "lxc-net")
+        return
+    _must(["systemctl", "enable", "--now", "lxc-net.service"], 60, "lxc-net")
+    if changed:
+        _must(["systemctl", "restart", "lxc-net.service"], 60, "lxc-net")
+
+
+def companion_cgroup() -> None:
+    """In Companion, Kiboto's own cgroup namespace handed down to LXC: writable, Kiboto's own
+    processes moved into a child (cgroup v2 lets only an empty group hand controllers down), and
+    cpu, memory and pids handed down. Only what lies in Kiboto's own namespace changes."""
+    cgroup = CGROUP
+    if not os.access(cgroup, os.W_OK):
+        _must(["mount", "-o", "remount,rw", cgroup], 30, "remounting the cgroup folder")
+    own = os.path.join(cgroup, "kiboto")
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(own)
+    for pid in _text(os.path.join(cgroup, "cgroup.procs")).split():
+        with contextlib.suppress(OSError), open(os.path.join(own, "cgroup.procs"), "w", encoding="ascii") as f:
+            f.write(pid)  # a process that ended meanwhile is left out
+    with open(os.path.join(cgroup, "cgroup.subtree_control"), "w", encoding="ascii") as f:
+        f.write("+cpu +memory +pids")
+
+
+def prepare() -> int:
+    """Everything a container needs on this machine, done once; returns the account range's base."""
+    _make_dir(lxcpath(), 0o711)
+    os.chmod(lxcpath(), 0o711)  # the containers' own root reaches its disk's folder, nothing more
+    _ensure_user()
+    base = id_base()
+    if companion():
+        companion_cgroup()
+    return base
+
+
+# --- where the disk lives -----------------------------------------------------------------------
+
+
+def _mount_of(path: str) -> tuple[str, str] | None:
+    """(file system, source) of the mount at exactly `path`."""
+    found = None
+    for raw in _text(MOUNTINFO).splitlines():
+        left, _, right = raw.partition(" - ")
+        parts, rparts = left.split(), right.split()
+        if len(parts) > 4 and len(rparts) > 1 and parts[4].replace("\\040", " ") == path:
+            found = (rparts[0], rparts[1])
+    return found
+
+
+def check_pool(pool: Any) -> str:
+    """A pool's folder: its real path (no link on the way), inside the storage folders, a mount."""
+    from backend.fsutil import in_storage
+
+    ok = isinstance(pool, str) and pool.startswith("/") and os.path.normpath(pool) == pool
+    if not ok or in_storage(pool) != pool or _mount_of(pool) is None:
+        raise Refused("Pick a pool for the light machine's disk.")
+    return pool
+
+
+def _zfs_mountpoint(dataset: str) -> str:
+    return _must(["zfs", "get", "-H", "-o", "value", "mountpoint", dataset], 30, "zfs get").stdout.strip()
+
+
+def _zfs_disk(name: str, pool: str, source: str) -> dict[str, str]:
+    top, rootfs = os.path.join(pool, "lxc"), os.path.join(pool, "lxc", name)
+    top_ds = f"{source}/lxc"
+    if not os.path.lexists(top):
+        _must(["zfs", "create", top_ds], 60, "zfs create")
+    if _mount_of(top) != ("zfs", top_ds) or _zfs_mountpoint(top_ds) != top:
+        raise Refused(f"{top} is a folder of its own, not Kiboto's place for light machines.")
+    ds = f"{top_ds}/{name}"
+    _must(["zfs", "create", ds], 60, "zfs create")
+    if _zfs_mountpoint(ds) != rootfs:
+        _run(["zfs", "destroy", ds], 60)
+        raise Refused("The light machine's dataset did not land where Kiboto put it.")
+    return {"rootfs": rootfs, "backing": "zfs", "dataset": ds}
+
+
+def make_disk(name: str, pool: str) -> dict[str, str]:
+    """The new container's empty disk: {"rootfs", "backing", "dataset"}. In Companion, a folder in
+    Kiboto's data folder (pool ""); on Kiboto OS, in the pool's own kind of space."""
+    if companion():
+        rootfs = os.path.join(_dir_of(name), "rootfs")
+        _make_dir(rootfs, 0o711)
+        return {"rootfs": rootfs, "backing": "dir", "dataset": ""}
+    pool = check_pool(pool)
+    rootfs = os.path.join(pool, "lxc", name)
+    if os.path.lexists(rootfs):
+        raise Refused(f"A disk named {name} is already on that pool (kept from before): choose another name.")
+    fs, source = _mount_of(pool) or ("", "")
+    if fs == "zfs":
+        return _zfs_disk(name, pool, source)
+    _make_dir(os.path.join(pool, "lxc"), 0o711)
+    if fs == "btrfs":
+        _must(["btrfs", "subvolume", "create", rootfs], 60, "btrfs subvolume create")
+        return {"rootfs": rootfs, "backing": "btrfs", "dataset": ""}
+    _make_dir(rootfs, 0o711)
+    return {"rootfs": rootfs, "backing": "dir", "dataset": ""}
+
+
+def drop_disk(disk: dict[str, Any], name: str) -> None:
+    """Removes the disk root made for `name`, as its record says, nothing else."""
+    rootfs, backing = str(disk.get("rootfs") or ""), disk.get("backing")
+    if not (rootfs.endswith(f"/lxc/{name}") or rootfs.endswith(f"/lxc/{name}/rootfs")):
+        raise Refused("That disk is not the light machine's own.")
+    if backing == "zfs":
+        ds = str(disk.get("dataset") or "")
+        if not ds.endswith(f"/lxc/{name}"):
+            raise Refused("That dataset is not the light machine's own.")
+        _must(["zfs", "destroy", "-r", ds], 600, "zfs destroy")
+    elif backing == "btrfs":
+        _must(["btrfs", "subvolume", "delete", rootfs], 600, "btrfs subvolume delete")
+    elif _real_dir(rootfs) and os.path.realpath(rootfs) == rootfs:
+        shutil.rmtree(rootfs)
+
+
+# --- the configuration --------------------------------------------------------------------------
+
+
+def _bridges() -> list[str]:
+    from backend.services import vm_net
+
+    return vm_net.bridges_in(vm_net.OWN_NET_DIR)
+
+
+def config_text(rec: dict[str, Any], link: str) -> str:
+    return lxc_rules.build_config(rec["spec"], rec["disk"]["rootfs"], int(rec["id_base"]), int(rec["id_index"]), link)
+
+
+def write_config(rec: dict[str, Any], link: str) -> None:
+    from backend.fsutil import atomic_write_text
+
+    atomic_write_text(os.path.join(_dir_of(rec["spec"]["name"]), "config"), config_text(rec, link), 0o640)
+
+
+def _free_index() -> int:
+    used = {r.get("id_index") for r in records()}
+    for i in range(lxc_rules.SLICES):
+        if i not in used:
+            return i
+    raise Refused(f"Up to {lxc_rules.SLICES} light machines fit on one NAS.")
+
+
+def _shares_ok(spec: dict[str, Any]) -> None:
+    """Each shared folder is a real folder inside the storage folders (root checks again what the
+    web process checked against the person's own access)."""
+    from backend.fsutil import in_storage
+
+    for s in spec["shares"]:
+        if in_storage(s["path"]) != s["path"] or not _real_dir(s["path"]):
+            raise Refused(f"{s['path']} is not a shared folder here.")
+
+
+# --- the operations -----------------------------------------------------------------------------
+
+
+def _unpack(rec: dict[str, Any], files: dict[str, str], work: str) -> None:
+    """lxc-create's own `local` template unpacks the image inside the container's user namespace,
+    so its files belong to the container's users from the start."""
+    first = os.path.join(work, "first.conf")
+    with open(first, "w", encoding="utf-8") as f:
+        f.write(config_text(rec, lxc_rules.NAT_BRIDGE))
+    name, rootfs = rec["spec"]["name"], rec["disk"]["rootfs"]
+    cmd = ["lxc-create", "-n", name, "-P", lxcpath(), "-f", first, "-t", "local", "-B", "dir", "--dir", rootfs]
+    _must([*cmd, "--", "--metadata", files["meta.tar.xz"], "--fstree", files["rootfs.tar.xz"]], 1800, "lxc-create")
+    write_config(rec, lxc_rules.NAT_BRIDGE)  # the template added lines of its own: Kiboto's alone again
+
+
+def create_here(spec: dict[str, Any], pool: str, serial: str) -> dict[str, Any]:
+    """Makes a container from the signed image list's build `serial` of its system."""
+    spec = lxc_rules.checked_spec(spec)
+    serial = lxc_rules.check_serial(serial)
+    name = spec["name"]
+    if spec["nesting"]:
+        lxc_rules.includes(spec["distro"], True)
+    _shares_ok(spec)
+    base = prepare()
+    if os.path.lexists(_dir_of(name)):
+        raise Refused(f"A light machine named {name} is already there.")
+    if not companion():
+        check_pool(pool)
+    index = _free_index()
+    work_root = os.path.join(lxcpath(), ".images")
+    _make_dir(work_root, 0o700)
+    keyring = os.path.join(work_root, "image-key.gpg")
+    disk: dict[str, str] | None = None
+    made = mine = False
+    try:
+        with tempfile.TemporaryDirectory(dir=work_root) as work:
+            listed = lxc_images.signed_index(work, keyring, lxc_images.fetch_https, _run)
+            entry = lxc_images.find(listed, spec["distro"], spec["release"], serial)
+            files = lxc_images.download(entry, work, keyring, lxc_images.fetch_https, _run)
+            try:
+                os.mkdir(_dir_of(name), 0o711)  # this make's own: another make of the same name stops here
+            except FileExistsError:
+                raise Refused(f"A light machine named {name} is already there.") from None
+            mine = True
+            disk = make_disk(name, pool)
+            rec = {"spec": spec, "pool": pool, "disk": disk, "id_base": base, "id_index": index, "serial": serial}
+            rec["made_at"] = time.time()
+            _write_record(rec)
+            _unpack(rec, files, work)
+            made = True
+    finally:
+        if not made:  # nothing half-made stays: its disk and its folder go
+            if disk:
+                with contextlib.suppress(OSError, RuntimeError, ValueError):
+                    drop_disk(disk, name)
+            if mine:
+                shutil.rmtree(_dir_of(name), ignore_errors=True)
+    logger.info("[Light machines] %s made from %s %s (%s)", name, spec["distro"], spec["release"], serial)
+    return view(rec)
+
+
+def _record_of(name: str) -> dict[str, Any]:
+    rec = read_record(lxc_rules.check_name(name))
+    if rec is None:
+        raise LookupError(f"There is no light machine named {name}.")
+    return rec
+
+
+def configure_here(name: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """New choices, kept for the next start."""
+    rec = _record_of(name)
+    spec = lxc_rules.changed_spec(rec["spec"], changes)
+    if spec["nesting"]:
+        lxc_rules.includes(spec["distro"], True)  # refused now when this LXC has no nesting.conf
+    _shares_ok(spec)
+    rec["spec"] = spec
+    _write_record(rec)
+    write_config(rec, lxc_rules.link_for(spec["network"], _bridges())[0])
+    return view(rec)
+
+
+def state_of(name: str) -> str:
+    done = _run(["lxc-info", "-n", name, "-P", lxcpath(), "-s", "-H"], 15)
+    word = (done.stdout or "").strip().lower() if done.returncode == 0 else ""
+    return word if word in STATES else "unknown"
+
+
+def _ips(name: str) -> list[str]:
+    done = _run(["lxc-info", "-n", name, "-P", lxcpath(), "-i", "-H"], 15)
+    words = (done.stdout or "").split() if done.returncode == 0 else []
+    return [w for w in words if len(w) < 46 and all(c in "0123456789abcdef.:" for c in w.lower())][:8]
+
+
+def _start_unit(name: str) -> None:
+    unit = UNIT.format(name)
+    _run(["systemctl", "reset-failed", unit], 15)  # the last run's end, kept by systemd
+    props = ["Delegate=yes", "KillMode=mixed", f"TimeoutStopSec={STOP_WAIT + 30}"]
+    props.append(f"ExecStop=/usr/bin/lxc-stop -n {name} -P {lxcpath()} -t {STOP_WAIT}")
+    cmd = ["systemd-run", "--unit", unit, "--quiet", "--collect"]
+    for p in props:
+        cmd += ["-p", p]
+    _must([*cmd, "--", "lxc-start", "-F", "-n", name, "-P", lxcpath()], 60, "systemd-run")
+
+
+def start_here(name: str) -> dict[str, Any]:
+    rec = _record_of(name)
+    if state_of(name) == "running":
+        return view(rec)
+    _shares_ok(rec["spec"])  # a shared folder swapped for a link since it was chosen is not mounted
+    link, fell_back = lxc_rules.link_for(rec["spec"]["network"], _bridges())
+    if link == lxc_rules.NAT_BRIDGE:
+        ensure_nat()
+    write_config(rec, link)
+    rec["link"], rec["fell_back"] = link, fell_back
+    _write_record(rec)
+    if companion():
+        companion_cgroup()
+        _must(["lxc-start", "-d", "-n", name, "-P", lxcpath()], 120, "lxc-start")
+    else:
+        _start_unit(name)
+    if fell_back:
+        logger.info(
+            "[Light machines] %s: %s is not here, so it joined the private network", name, rec["spec"]["network"]
+        )
+    return view(rec)
+
+
+def stop_here(name: str, force: bool) -> dict[str, Any]:
+    rec = _record_of(name)
+    if state_of(name) != "stopped":
+        how = ["-k"] if force else ["-t", str(STOP_WAIT)]
+        _must(["lxc-stop", "-n", name, "-P", lxcpath(), *how], STOP_WAIT + 30, "lxc-stop")
+    return view(rec)
+
+
+def delete_here(name: str, keep_disk: bool) -> dict[str, Any]:
+    rec = _record_of(name)
+    if state_of(name) != "stopped":
+        raise Refused("Shut the light machine down first.")
+    kept = ""
+    if keep_disk and not companion():
+        kept = str(rec["disk"]["rootfs"])
+    else:
+        drop_disk(rec["disk"], name)
+    shutil.rmtree(_dir_of(name))
+    logger.info("[Light machines] %s deleted%s", name, f" (its disk kept at {kept})" if kept else "")
+    return {"deleted": True, "kept": kept}
+
+
+def view(rec: dict[str, Any], with_state: bool = False) -> dict[str, Any]:
+    spec = rec["spec"]
+    out = {**spec, "pool": rec.get("pool") or "", "serial": rec.get("serial") or ""}
+    out.update(link=rec.get("link") or "", fell_back=bool(rec.get("fell_back")))
+    if with_state:
+        out["state"] = state_of(spec["name"])
+        out["ips"] = _ips(spec["name"]) if out["state"] == "running" else []
+    return out
+
+
+def list_here() -> list[dict[str, Any]]:
+    return [view(r, with_state=True) for r in records()]

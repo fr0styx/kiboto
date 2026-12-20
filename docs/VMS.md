@@ -55,3 +55,37 @@ format; the file you brought stays as it is, so you can keep it until the machin
 itself. Give the machine the same kind of firmware (UEFI or BIOS) it had before, or it will not
 find its system. An OVA or OVF says which; a bare disk starts with BIOS, so change it in the
 machine's **Settings** if it used UEFI.
+
+## Light machines (containers)
+
+A light machine is an LXC system container: a whole Linux system that shares the NAS's kernel, so
+it starts in a second and needs far less memory than a virtual machine. It can't run Windows or a
+kernel of its own. Light machines are off until an administrator turns on **Light machines
+(containers)** in Settings; then **New machine** offers "Virtual machine" or "Light machine
+(container)", for administrators only.
+
+- **Images** come only from the Linux Containers image server (images.linuxcontainers.org): Debian,
+  Ubuntu, Alpine, Arch, Fedora and Rocky Linux. Kiboto checks the signature of the server's image
+  list and of each image's sums with the server's key (fingerprint
+  `E7FB 0CAE C817 3D66 9066 514C BAEF F88C 22F6 E216`), and the files against those sums.
+- **Unprivileged, always.** Each light machine gets its own range of 65536 account numbers
+  (written down for the `kiboto-lxc` account in `/etc/subuid` and `/etc/subgid`); its root is an
+  ordinary number on the NAS, never the NAS's root.
+- **Its disk** lives on the pool chosen when it is made, in `<pool>/lxc/<name>`: a ZFS dataset of its
+  own, a Btrfs subvolume, or a folder on other pools. Delete can keep the disk.
+- **Network:** the private network (LXC's own `lxcbr0`: it reaches the internet, nothing at home
+  reaches it) or the home bridge, as machines. A chosen bridge that is missing at start gives the
+  private network.
+- **Shared folders** an administrator may open, shown inside at `/mnt/<name>`, read-only unless
+  chosen otherwise. They are idmapped mounts, so a file of the NAS's person 1000 is person 1000's
+  inside too; set-user-ID programs and device files never work from them. The light machine's root
+  acts as root inside the shared folders it is given, so give read-only where reading is enough.
+- **Limits:** processors and memory (cgroups v2), and **Start with the NAS** ("Don't start any
+  machines" holds light machines back too).
+- **Allow Docker inside** (advanced, off): LXC's nesting settings, which let programs inside the
+  light machine do more with the NAS's kernel. Turn it on only for a light machine you trust.
+- Not yet: a console, snapshots and backups of light machines.
+
+On Kiboto OS each light machine runs as a service of its own (`kiboto-lxc-<name>`), so an update or a
+restart of Kiboto leaves it running. Companion can run light machines too, once set up for them:
+see [Light machines in Companion](INSTALLATION.md#light-machines-in-companion).

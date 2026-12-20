@@ -45,6 +45,7 @@ class HouseholdBody(BaseModel):
     shutdown_mode: str | None = Field(None, pattern="^(shutdown|save)$")
     disks_place: str | None = Field(None, max_length=1024)
     images_place: str | None = Field(None, max_length=1024)
+    containers: bool | None = None
 
 
 def _memory(settings: dict[str, Any]) -> dict[str, Any]:
@@ -150,7 +151,19 @@ def household_view() -> dict[str, Any]:
         "users": users,
         "plans": [{"id": p["id"], "name": p.get("name") or p["id"]} for p in vm_backup_plans.list_plans()],
         "advanced": _advanced(vm_host.scan_bridges(fallback=False)),
+        **_containers(),
     }
+
+
+def _containers() -> dict[str, Any]:
+    """Whether light machines (LXC containers) can run here, and if not, why (lxc_probe)."""
+    from backend.services import lxc_probe
+
+    st = lxc_probe.status()
+    out = {"containers_here": st["here"], "containers_edition": st["edition"], "containers_why": st["why"]}
+    if st["edition"] == "companion":
+        out["containers_checks"] = st["checks"]
+    return out
 
 
 @router.get("/household", dependencies=READ)
@@ -171,6 +184,8 @@ async def put_household(body: HouseholdBody):
     for key, kind in (("disks_place", "machines"), ("images_place", "images")):
         if key in changes and not await asyncio.to_thread(move_api.offered, kind, changes[key]):
             raise ApiError(400, "Pick a place on a pool.", "vm_place_not_offered")
+    if changes.get("containers") and not (await asyncio.to_thread(_containers))["containers_here"]:
+        raise ApiError(409, "Light machines can't run here.", "lxc_unavailable")
     if changes.get("backup_plan"):
         from backend.services import vm_backup_plans
 

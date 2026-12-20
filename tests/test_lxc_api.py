@@ -1,0 +1,332 @@
+"""lxc-1: the light machines' routes. Administrators only; only where they can run (Kiboto OS, or a
+Companion whose self-check passed) and only when turned on in Virtual Machines Settings, which is
+off by default. Root's steps are replaced by a recorder here (lxc_machines._root)."""
+
+import pytest
+
+from backend import runtime
+from backend.services import lxc_machines, lxc_probe, vm_household
+from backend.users_db import create_user, create_user_session, get_user_by_username
+
+HERE = {"here": True, "edition": "os", "why": "", "checks": []}
+
+
+def _spec(**kw):
+    base = {
+        "name": "web-1",
+        "distro": "debian",
+        "release": "trixie",
+        "serial": "20261218_05:24",
+        "pool": "/mnt/tank",
+        "cpus": 2,
+        "memory_mb": 1024,
+        "network": "nat",
+        "shares": [],
+        "nesting": False,
+        "autostart": False,
+    }
+    base.update(kw)
+    return base
+
+
+class Root:
+    """The door's stand-in: a list of containers and every step asked."""
+
+    def __init__(self):
+        self.made, self.asked = {}, []
+
+    def __call__(self, op, here, **args):
+        self.asked.append((op, args))
+        if op == "lxc.list":
+            return [dict(c) for c in self.made.values()]
+        if op == "lxc.create":
+            self.made[args["spec"]["name"]] = {**args["spec"], "pool": args["pool"], "state": "stopped", "ips": []}
+            return {}
+        name = args.get("name")
+        if name not in self.made:
+            raise LookupError(f"There is no light machine named {name}.")
+        if op == "lxc.start":
+            self.made[name].update(state="running", link="lxcbr0", ips=["10.0.3.12"])
+        elif op == "lxc.stop":
+            self.made[name]["state"] = "stopped"
+        elif op == "lxc.configure":
+            self.made[name].update(args["changes"])
+        elif op == "lxc.delete":
+            self.made.pop(name)
+            return {"deleted": True, "kept": "/mnt/tank/lxc/" + name if args["keep_disk"] else ""}
+        return {}
+
+
+@pytest.fixture
+def lxc(tmp_path, monkeypatch):
+    monkeypatch.setattr(vm_household, "PATH", str(tmp_path / "vm_household.json"))
+    monkeypatch.setattr(lxc_machines, "PATH", str(tmp_path / "lxc_machines.json"))
+    monkeypatch.setattr(lxc_probe, "status", lambda **kw: dict(HERE))
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)  # Kiboto OS: the disk on a pool
+    root = Root()
+    monkeypatch.setattr(lxc_machines, "_root", root)
+    monkeypatch.setattr(lxc_machines, "_spawn", lambda target: target())
+    monkeypatch.setattr(lxc_machines, "pools", lambda: [{"pool": "tank", "path": "/mnt/tank", "space": None}])
+    allowed = {"/mnt/tank/photos"}
+    monkeypatch.setattr(lxc_machines, "may_use_for", lambda principal: allowed.__contains__)
+    return root
+
+
+def _on():
+    vm_household.update({"containers": True})
+
+
+def _person(role):
+    name = f"lxc{role.replace('_', '')}"
+    user = get_user_by_username(name) or create_user(name, name.title(), "GoodPass123!", role_id=role)
+    token = create_user_session(user["id"], user["username"], ip="192.0.2.31", user_agent="Mozilla/5.0 Firefox/133.0")
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_off_by_default_and_the_list_says_so(client, auth_headers, lxc):
+    assert vm_household.read()["containers"] is False
+    r = client.get("/api/containers", headers=auth_headers)
+    assert r.status_code == 200 and r.json() == {
+        "here": True,
+        "on": False,
+        "why": "",
+        "edition": "os",
+        "containers": [],
+    }
+    r = client.post("/api/containers", json=_spec(), headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "lxc_off"
+    assert lxc.asked == []
+
+
+def test_where_they_cant_run_every_step_says_not_here(client, auth_headers, lxc, monkeypatch):
+    _on()
+    monkeypatch.setattr(
+        lxc_probe,
+        "status",
+        lambda **kw: {"here": False, "edition": "companion", "why": "companion_setup", "checks": []},
+    )
+    r = client.get("/api/containers", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["here"] is False and r.json()["why"] == "companion_setup"
+    for method, url in (
+        ("post", "/api/containers/web-1/start"),
+        ("get", "/api/containers/choices"),
+        ("delete", "/api/containers/web-1"),
+    ):
+        r = getattr(client, method)(url, headers=auth_headers)
+        assert r.status_code == 404 and r.json()["error"] == "lxc_not_here"
+    assert lxc.asked == []
+
+
+@pytest.mark.parametrize("role", ["adult", "share_user", "kid", "storage_admin"])
+def test_only_administrators(client, lxc, role):
+    _on()
+    h = _person(role)
+    for method, url, body in (
+        ("get", "/api/containers", None),
+        ("get", "/api/containers/choices", None),
+        ("post", "/api/containers", _spec()),
+        ("patch", "/api/containers/web-1", {"cpus": 1}),
+        ("post", "/api/containers/web-1/start", None),
+        ("post", "/api/containers/web-1/stop", {"force": True}),
+        ("post", "/api/containers/web-1/restart", None),
+        ("delete", "/api/containers/web-1", None),
+    ):
+        kw = {"headers": h} if body is None else {"headers": h, "json": body}
+        r = getattr(client, method)(url, **kw)
+        assert r.status_code == 403, (method, url, r.status_code)
+    assert lxc.asked == []
+
+
+def test_the_household_switch_is_refused_where_they_cant_run(client, auth_headers, lxc, monkeypatch):
+    monkeypatch.setattr(
+        lxc_probe, "status", lambda **kw: {"here": False, "edition": "other", "why": "not_supported", "checks": []}
+    )
+    r = client.put("/api/vms/household", json={"containers": True}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "lxc_unavailable"
+    assert vm_household.read()["containers"] is False
+
+
+def test_the_household_page_says_whether_they_can_run(client, auth_headers, lxc, monkeypatch):
+    checks = [{"id": "userns", "ok": False}]
+    monkeypatch.setattr(
+        lxc_probe,
+        "status",
+        lambda **kw: {"here": False, "edition": "companion", "why": "companion_setup", "checks": checks},
+    )
+    from backend.api import vm_household as house_api
+
+    got = house_api._containers()
+    assert got == {
+        "containers_here": False,
+        "containers_edition": "companion",
+        "containers_why": "companion_setup",
+        "containers_checks": checks,
+    }
+    monkeypatch.setattr(lxc_probe, "status", lambda **kw: dict(HERE))
+    assert "containers_checks" not in house_api._containers()
+
+
+def test_make_start_change_stop_and_delete(client, auth_headers, lxc):
+    _on()
+    shares = [{"path": "/mnt/tank/photos", "target": "photos", "read_only": True}]
+    r = client.post("/api/containers", json=_spec(shares=shares), headers=auth_headers)
+    assert r.status_code == 202, r.text
+    assert r.json()["name"] == "web-1" and r.json()["created_by"] == "admin"
+    ((op, args),) = [(o, a) for o, a in lxc.asked if o == "lxc.create"]
+    assert op == "lxc.create" and args["pool"] == "/mnt/tank" and args["serial"] == "20261218_05:24"
+    assert set(args["spec"]) == set(lxc_machines.lxc_rules.SPEC_KEYS)
+    (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
+    assert c["state"] == "stopped" and c["network_view"]["mode"] == "nat" and c["error"] == ""
+    r = client.post("/api/containers/web-1/start", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["state"] == "running" and r.json()["ips"] == ["10.0.3.12"]
+    r = client.patch("/api/containers/web-1", json={"cpus": 4, "autostart": True}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["cpus"] == 4
+    r = client.post("/api/containers/web-1/stop", json={"force": True}, headers=auth_headers)
+    assert r.status_code == 200 and ("lxc.stop", {"name": "web-1", "force": True}) in lxc.asked
+    r = client.delete("/api/containers/web-1?keep_disk=true", headers=auth_headers)
+    assert r.status_code == 200 and r.json() == {"deleted": True, "kept": "/mnt/tank/lxc/web-1"}
+
+
+def test_bad_choices_are_refused_before_root_is_asked(client, auth_headers, lxc):
+    _on()
+    for body, code in (
+        (_spec(name="Web_1"), 422),
+        (_spec(name="a\nb"), 422),
+        (_spec(extra=1), 422),
+        (_spec(shares=[{"path": "/mnt/tank/secret", "target": "s", "read_only": True}]), 400),  # not this person's
+        (_spec(shares=[{"path": "/mnt/tank/photos\nlxc.idmap = u 0 0 1", "target": "p", "read_only": True}]), 400),
+        (_spec(pool="/mnt/other"), 400),
+        (_spec(distro="gentoo"), 400),
+        (_spec(network="br0\nlxc.include = /etc/x"), 422),
+        (_spec(serial="latest"), 400),
+    ):
+        r = client.post("/api/containers", json=body, headers=auth_headers)
+        assert r.status_code == code, (body, r.text)
+    assert [a for a, _ in lxc.asked if a != "lxc.list"] == []
+
+
+def test_a_taken_name_and_a_missing_one(client, auth_headers, lxc):
+    _on()
+    assert client.post("/api/containers", json=_spec(), headers=auth_headers).status_code == 202
+    r = client.post("/api/containers", json=_spec(), headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "lxc_name_taken"
+    r = client.post("/api/containers/nope/start", headers=auth_headers)
+    assert r.status_code == 404 and r.json()["error"] == "lxc_not_found"
+    r = client.post("/api/containers/Bad_Name/start", headers=auth_headers)
+    assert r.status_code == 400
+
+
+def test_a_failed_make_is_shown_and_can_be_cleared(client, auth_headers, lxc, monkeypatch):
+    _on()
+    real = lxc.__call__
+
+    def failing(op, here, **args):
+        if op == "lxc.create":
+            raise RuntimeError("lxc-create failed: no space")
+        return real(op, here, **args)
+
+    monkeypatch.setattr(lxc_machines, "_root", failing)
+    assert client.post("/api/containers", json=_spec(), headers=auth_headers).status_code == 202
+    (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
+    assert c["state"] == "failed" and "no space" in c["error"] and c["created_by"] == "admin"
+    r = client.delete("/api/containers/web-1", headers=auth_headers)
+    assert r.status_code == 200 and client.get("/api/containers", headers=auth_headers).json()["containers"] == []
+
+
+def test_a_root_failure_is_said_plainly(client, auth_headers, lxc, monkeypatch):
+    _on()
+    client.post("/api/containers", json=_spec(), headers=auth_headers)
+
+    def broken(op, here, **args):
+        if op == "lxc.start":
+            raise RuntimeError("lxc-start failed: no cgroup")
+        return Root.__call__(lxc, op, here, **args)
+
+    monkeypatch.setattr(lxc_machines, "_root", broken)
+    r = client.post("/api/containers/web-1/start", headers=auth_headers)
+    assert r.status_code == 502 and r.json()["error"] == "lxc_failed" and "cgroup" in r.json()["detail"]
+
+
+def test_autostart_starts_only_those_set_and_minds_dont_start_any(lxc):
+    _on()
+    lxc.made["a"] = {"name": "a", "autostart": True, "state": "stopped"}
+    lxc.made["b"] = {"name": "b", "autostart": False, "state": "stopped"}
+    lxc_machines.autostart()
+    assert [a["name"] for op, a in lxc.asked if op == "lxc.start"] == ["a"]
+    lxc.asked.clear()
+    lxc.made["a"]["state"] = "stopped"
+    vm_household.update({"start_none": True})
+    lxc_machines.autostart()
+    assert not [op for op, _a in lxc.asked if op == "lxc.start"]
+
+
+def test_autostart_does_nothing_while_off(lxc):
+    lxc.made["a"] = {"name": "a", "autostart": True, "state": "stopped"}
+    lxc_machines.autostart()
+    assert lxc.asked == []
+
+
+def test_a_door_lookup_is_a_lookup(monkeypatch):
+    from backend import door
+
+    def refused(op, here, **args):
+        raise door.DoorError("There is no light machine named x.", "lookup")
+
+    monkeypatch.setattr(door, "via", refused)
+    with pytest.raises(LookupError):
+        lxc_machines._root("lxc.start", None, name="x")
+
+
+def test_the_choices_offer_only_folders_this_person_may_give(client, auth_headers, lxc, monkeypatch):
+    _on()
+    from backend.services import app_catalog, lxc_images, vm_host, vm_net
+
+    monkeypatch.setattr(lxc_images, "cached_choices", lambda root, run: ([{"distro": "debian"}], ""))
+    monkeypatch.setattr(vm_net, "networks", lambda: [{"id": "nat", "kind": "nat"}, {"id": "br0", "kind": "home"}])
+    monkeypatch.setattr(vm_host, "host_threads", lambda: 8)
+    monkeypatch.setattr(vm_host, "_get_host_memory_bytes", lambda: 16 * 1024**3)
+    monkeypatch.setattr(
+        app_catalog, "share_mounts", lambda: {"photos": "/mnt/tank/photos", "secret": "/mnt/tank/secret"}
+    )
+    r = client.get("/api/containers/choices", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert got["images"] == [{"distro": "debian"}] and got["images_error"] == ""
+    assert got["shares"] == [{"path": "/mnt/tank/photos", "name": "photos"}]
+    assert got["host_threads"] == 8 and got["memory_mb_max"] == 16384
+    assert [n["id"] for n in got["networks"]] == ["nat", "br0"]
+    assert got["pools"] == [{"pool": "tank", "path": "/mnt/tank", "space": None}]
+
+
+def test_a_share_list_that_cant_be_read_offers_none(monkeypatch):
+    from backend.services import app_catalog
+
+    def broken():
+        raise RuntimeError("no storage platform")
+
+    monkeypatch.setattr(app_catalog, "share_mounts", broken)
+    assert lxc_machines.shares(lambda p: True) == []
+
+
+def test_where_the_disk_may_live(monkeypatch):
+    monkeypatch.setattr(runtime, "managed_host", lambda: False)
+    assert lxc_machines.pools() == [{"pool": "data", "path": "", "space": None}]  # Companion: the data folder
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    from backend.hardware.pal import pool_registry
+
+    rows = [
+        {"name": "tank", "mountpoint": "/mnt/tank"},
+        {"name": "gone", "mountpoint": "/mnt/gone", "ejected": True},
+        {"name": "none", "mountpoint": ""},
+    ]
+    monkeypatch.setattr(pool_registry, "load", lambda: rows)
+    assert lxc_machines.pools() == [{"pool": "tank", "path": "/mnt/tank", "space": None}]
+
+
+def test_a_folder_may_be_given_when_shared_and_open_to_the_person(monkeypatch):
+    from backend.services import path_access, shared_folders
+
+    monkeypatch.setattr(shared_folders, "in_a_shared_folder", lambda p: p.startswith("/mnt/tank/"))
+    monkeypatch.setattr(path_access, "user_can_access_path", lambda p, who: p != "/mnt/tank/private")
+    may = lxc_machines.may_use_for(object())
+    assert may("/mnt/tank/photos") and not may("/mnt/tank/private") and not may("/etc")

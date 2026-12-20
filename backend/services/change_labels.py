@@ -102,6 +102,7 @@ SEGMENTS: dict[str, str] = {
     "vms": "vms",
     "vm-desktop": "vms",
     "console-share": "vms",
+    "containers": "vms",  # light machines (LXC containers) in Virtual Machines
     "storage": "storage",
     "snapshots": "storage",
     "encrypted-folders": "storage",

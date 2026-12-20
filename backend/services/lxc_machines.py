@@ -1,0 +1,285 @@
+"""Light machines (LXC containers) as the Virtual Machines page sees them: what may be chosen, the
+list, and each step asked of root (the host door on Kiboto OS, lxc_host itself in Companion).
+
+Kiboto's own small record (DATA_DIR/lxc_machines.json) holds only what the page shows beside root's
+list: who made a container and when, and a container still being made or whose making failed.
+Root never reads it. Making one downloads about 100 MB, so it runs in the background and the list
+says "creating" until it ends.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+from backend import door
+from backend.config import DATA_DIR, logger
+from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.services import lxc_host, lxc_probe, lxc_rules, vm_household
+from backend.services.lxc_rules import Refused
+
+PATH = os.path.join(DATA_DIR, "lxc_machines.json")
+IMAGES_DIR = os.path.join(DATA_DIR, "lxc-images")
+
+
+class Unavailable(RuntimeError):
+    """Light machines can't run here (why: "not_here"), or are turned off (why: "off")."""
+
+    def __init__(self, why: str):
+        super().__init__("Light machines are turned off." if why == "off" else "Light machines can't run here.")
+        self.why = why
+
+
+class NameTaken(ValueError):
+    pass
+
+
+def _spawn(target: Callable[[], None]) -> None:
+    threading.Thread(target=target, name="LxcCreate", daemon=True).start()
+
+
+def usable() -> None:
+    """Raises Unavailable unless light machines can run here and are turned on."""
+    if not lxc_probe.status()["here"]:
+        raise Unavailable("not_here")
+    if not vm_household.read()["containers"]:
+        raise Unavailable("off")
+
+
+# --- Kiboto's own small record ------------------------------------------------------------------
+
+
+def _notes() -> dict[str, dict[str, Any]]:
+    raw = read_json(PATH, {})
+    return (
+        {k: v for k, v in raw.items() if isinstance(v, dict) and lxc_rules.NAME.fullmatch(k)}
+        if isinstance(raw, dict)
+        else {}
+    )
+
+
+def _note(name: str, **fields: Any) -> None:
+    with locked_json(PATH):
+        notes = _notes()
+        notes[name] = {**notes.get(name, {}), **fields}
+        atomic_write_json(PATH, notes)
+
+
+def _forget(name: str) -> None:
+    with locked_json(PATH):
+        notes = _notes()
+        notes.pop(name, None)
+        atomic_write_json(PATH, notes)
+
+
+# --- root's steps -------------------------------------------------------------------------------
+
+
+def _root(op: str, here: Callable[..., Any], **args: Any) -> Any:
+    try:
+        return door.via(op, here, **args)
+    except door.DoorError as e:
+        if e.kind == "lookup":
+            raise LookupError(str(e)) from None
+        raise
+
+
+def _network_view(c: dict[str, Any]) -> dict[str, Any]:
+    running = c.get("state") == "running"
+    chosen = str(c.get("network") or lxc_rules.NAT)
+    if running and c.get("link"):
+        mode = "nat" if c["link"] == lxc_rules.NAT_BRIDGE else "bridge"
+    else:
+        mode = "nat" if chosen == lxc_rules.NAT else "bridge"
+    return {
+        "mode": mode,
+        "bridge": (c.get("link") if running else chosen) if mode == "bridge" else None,
+        "chosen": chosen,
+        "fell_back": bool(running and c.get("fell_back")),
+    }
+
+
+def _shown(c: dict[str, Any], note: dict[str, Any]) -> dict[str, Any]:
+    keep = ("name", "distro", "release", "cpus", "memory_mb", "network", "shares", "nesting", "autostart", "pool")
+    out = {k: c.get(k) for k in keep}
+    out.update(
+        state=c.get("state") or "unknown",
+        error="",
+        ips=list(c.get("ips") or []),
+        network_view=_network_view(c),
+        created_by=str(note.get("created_by") or ""),
+        created_at=float(note.get("created_at") or 0),
+    )
+    return out
+
+
+def containers() -> list[dict[str, Any]]:
+    """Root's list, with the ones still being made or whose making failed."""
+    notes = _notes()
+    made = _root("lxc.list", lxc_host.list_here) or []
+    out = [_shown(c, notes.get(str(c.get("name")), {})) for c in made if isinstance(c, dict)]
+    names = {c["name"] for c in out}
+    for name, note in sorted(notes.items()):
+        if name in names or note.get("state") not in ("creating", "failed"):
+            continue
+        kept = note.get("spec")
+        spec: dict[str, Any] = kept if isinstance(kept, dict) else {"name": name}
+        row = _shown({**spec, "pool": note.get("pool") or "", "state": note["state"]}, note)
+        row["error"] = str(note.get("error") or "")
+        out.append(row)
+    return out
+
+
+def check_new(spec: Any, pool: str, serial: str, may_use: Callable[[str], bool]) -> dict[str, Any]:
+    """A new container's choices, checked against what this person may give it."""
+    spec = lxc_rules.checked_spec(spec)
+    lxc_rules.check_serial(serial)
+    for s in spec["shares"]:
+        if not may_use(s["path"]):
+            raise Refused(f"You can't give {s['path']} to a light machine.")
+    if spec["name"] in {c["name"] for c in containers()}:
+        raise NameTaken(f"A light machine named {spec['name']} is already there.")
+    if not lxc_host.companion() and not any(p["path"] == pool for p in pools()):
+        raise Refused("Pick a pool for the light machine's disk.")
+    return spec
+
+
+def create(spec: dict[str, Any], pool: str, serial: str, username: str) -> dict[str, Any]:
+    """Starts making the container in the background; returns it as the list shows it now."""
+    name = spec["name"]
+    _note(name, state="creating", error="", spec=spec, pool=pool, created_by=username, created_at=time.time())
+
+    def work() -> None:
+        try:
+            _root("lxc.create", lxc_host.create_here, spec=spec, pool=pool, serial=serial)
+        except (OSError, ValueError, RuntimeError, LookupError) as e:
+            logger.warning("[Light machines] %s was not made: %s", name, e)
+            _note(name, state="failed", error=str(e)[:500])
+            return
+        _note(name, state="made", error="")
+
+    _spawn(work)
+    return next((c for c in containers() if c["name"] == name), {})
+
+
+def one(name: str) -> dict[str, Any]:
+    found = next((c for c in containers() if c["name"] == name), None)
+    if found is None:
+        raise LookupError(f"There is no light machine named {name}.")
+    return found
+
+
+def configure(name: str, changes: dict[str, Any], may_use: Callable[[str], bool]) -> dict[str, Any]:
+    for s in lxc_rules.check_shares(changes.get("shares", [])):
+        if not may_use(s["path"]):
+            raise Refused(f"You can't give {s['path']} to a light machine.")
+    _root("lxc.configure", lxc_host.configure_here, name=lxc_rules.check_name(name), changes=changes)
+    return one(name)
+
+
+def start(name: str) -> dict[str, Any]:
+    _root("lxc.start", lxc_host.start_here, name=lxc_rules.check_name(name))
+    return one(name)
+
+
+def stop(name: str, force: bool) -> dict[str, Any]:
+    _root("lxc.stop", lxc_host.stop_here, name=lxc_rules.check_name(name), force=bool(force))
+    return one(name)
+
+
+def restart(name: str) -> dict[str, Any]:
+    stop(name, False)
+    return start(name)
+
+
+def delete(name: str, keep_disk: bool) -> dict[str, Any]:
+    """Deletes the container (a failed one is only forgotten); its disk stays when asked."""
+    name = lxc_rules.check_name(name)
+    note = _notes().get(name, {})
+    if note.get("state") == "failed" and name not in {c["name"] for c in _root("lxc.list", lxc_host.list_here) or []}:
+        _forget(name)
+        return {"deleted": True, "kept": ""}
+    if note.get("state") == "creating":
+        raise Refused("The light machine is still being made.")
+    done = _root("lxc.delete", lxc_host.delete_here, name=name, keep_disk=bool(keep_disk))
+    _forget(name)
+    return {"deleted": True, "kept": str((done or {}).get("kept") or "")}
+
+
+def autostart() -> None:
+    """At Kiboto's start: the containers set to start with the NAS, unless "Don't start any
+    machines" is on. Never keeps the next one back."""
+    try:
+        usable()
+    except Unavailable:
+        return
+    if vm_household.start_none():
+        return
+    try:
+        found = containers()
+    except (OSError, ValueError, RuntimeError, LookupError) as e:
+        logger.warning("[Light machines] The list was not read at start: %s", e)
+        return
+    for c in found:
+        if c.get("autostart") and c.get("state") == "stopped":
+            try:
+                start(c["name"])
+            except (OSError, ValueError, RuntimeError, LookupError) as e:
+                logger.warning("[Light machines] %s did not start with the NAS: %s", c["name"], e)
+
+
+# --- what the page offers -----------------------------------------------------------------------
+
+
+def pools() -> list[dict[str, Any]]:
+    """Where a new container's disk may live: the pools Kiboto runs (Kiboto OS); Kiboto's data
+    folder in Companion (path ""). No pool is read here (a sleeping drive stays asleep)."""
+    if lxc_host.companion():
+        return [{"pool": "data", "path": "", "space": None}]
+    from backend.hardware.pal import pool_registry
+
+    out = []
+    for row in pool_registry.load():
+        mount = str(row.get("mountpoint") or "")
+        if mount and not row.get("ejected"):
+            out.append({"pool": str(row.get("name") or os.path.basename(mount)), "path": mount, "space": None})
+    return out
+
+
+def shares(may_use: Callable[[str], bool]) -> list[dict[str, str]]:
+    """The shared folders this person may give a container."""
+    from backend.services.app_catalog import share_mounts
+
+    try:
+        found = share_mounts()
+    except (OSError, RuntimeError, ValueError):
+        return []
+    return [{"path": path, "name": name} for name, path in sorted(found.items()) if may_use(path)]
+
+
+def choices(may_use: Callable[[str], bool]) -> dict[str, Any]:
+    from backend.proc import run_bounded
+    from backend.services import lxc_images, vm_host, vm_net
+
+    images, error = lxc_images.cached_choices(IMAGES_DIR, run_bounded)
+    nets = [n for n in vm_net.networks() if n.get("id") != lxc_rules.NAT_BRIDGE]
+    return {
+        "images": images,
+        "images_error": error,
+        "pools": pools(),
+        "networks": nets,
+        "host_threads": vm_host.host_threads(),
+        "memory_mb_max": max(lxc_rules.MEMORY_MB[0], vm_host._get_host_memory_bytes() // (1024 * 1024)),
+        "shares": shares(may_use),
+    }
+
+
+def may_use_for(principal: Any) -> Callable[[str], bool]:
+    """Whether this person may give a folder: one of the shared folders, and one they may open."""
+    from backend.services.path_access import user_can_access_path
+    from backend.services.shared_folders import in_a_shared_folder
+
+    return lambda path: in_a_shared_folder(path) and user_can_access_path(path, principal)

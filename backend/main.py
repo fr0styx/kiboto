@@ -579,8 +579,9 @@ def autostart_vms():
         from backend.services import vm_leftovers
 
         vm_leftovers.sweep_interrupted()  # a disk move or "Free N GB" cut off: its copies settled (A11-REL-16)
-        from backend.services import vm_household
+        from backend.services import lxc_machines, vm_household
 
+        lxc_machines.autostart()  # light machines set to start with the NAS (it minds "Don't start any")
         if vm_household.start_none():  # "Don't start any machines": they stay off until it is turned off
             logger.info('[VM Autostart] No machine starts: "Don\'t start any machines" is on')
             return
