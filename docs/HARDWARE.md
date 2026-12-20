@@ -8,9 +8,11 @@ temperature on their own.
 ## Cooling
 
 **Automatic** follows the temperature and is the one to keep. The other choices trade noise
-for cooling. Whatever you choose, the fans run at full speed when a hard drive reaches 55 °C,
-an NVMe drive 75 °C or the processor 80 °C (or 15 °C under its own limit, when it reports
-one).
+for cooling. In any mode, Kiboto immediately asks the fans it controls for full speed when
+a hard drive reaches 55 °C, an NVMe drive reaches 75 °C or the processor reaches 80 °C.
+A processor with a lower limit can trigger cooling earlier if it stays within 15 °C of
+that limit for six seconds. A lost processor reading keeps the heat override in place
+until a cool reading arrives. Fans managed by the board stay under its control.
 
 ## Quieter at night
 

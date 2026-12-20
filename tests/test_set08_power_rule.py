@@ -107,6 +107,7 @@ def nas(monkeypatch):
     monkeypatch.setattr(wd.os, "sync", lambda: seen["steps"].append("sync"))
     monkeypatch.setattr(wd, "shutdown_owner", lambda: "kiboto")
     monkeypatch.setattr(wd, "signal_host_powerdown", lambda: seen.__setitem__("host_off", seen["host_off"] + 1) or True)
+    monkeypatch.setattr(wd, "_in_background", lambda fn: fn() if fn is wd.restart_stopped_apps else None)
     monkeypatch.setattr(wd, "restart_stopped_apps", lambda: seen.__setitem__("restarted", seen["restarted"] + 1) or [])
     from backend.services import notifications
 

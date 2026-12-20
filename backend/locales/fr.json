@@ -709,6 +709,8 @@
  "ev.update_rolled_back_short.title": "Mise à jour annulée",
  "ev.update_sig_unverified.msg": "Installée bien que la signature n’ait pas pu être vérifiée : {reason}",
  "ev.update_sig_unverified.title": "Signature de la mise à jour non vérifiée",
+ "ev.ups_apps_pending.msg": "Vérifiez ces applications et relancez-les dans Applications : {apps}",
+ "ev.ups_apps_pending.title": "Certaines applications n’ont pas démarré après la coupure de courant",
  "ev.ups_apps_back.msg": "Après l'incident électrique : {apps}",
  "ev.ups_apps_back.title": "Applications relancées",
  "ev.ups_copy_resumed.msg": "Le courant est revenu ; la copie en pause reprend.",

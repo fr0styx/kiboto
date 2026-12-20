@@ -709,6 +709,8 @@
  "ev.update_rolled_back_short.title": "Update zurückgenommen",
  "ev.update_sig_unverified.msg": "Installiert, obwohl die Signatur nicht geprüft werden konnte: {reason}",
  "ev.update_sig_unverified.title": "Update-Signatur nicht geprüft",
+ "ev.ups_apps_pending.msg": "Prüfen Sie diese Apps unter „Apps“ und starten Sie sie erneut: {apps}",
+ "ev.ups_apps_pending.title": "Einige Apps sind nach dem Stromausfall nicht gestartet",
  "ev.ups_apps_back.msg": "Nach dem Stromereignis: {apps}",
  "ev.ups_apps_back.title": "Apps wieder gestartet",
  "ev.ups_copy_resumed.msg": "Der Strom ist zurück; das angehaltene Kopieren geht weiter.",

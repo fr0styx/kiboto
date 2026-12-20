@@ -1286,7 +1286,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS a UPS on a USB cable or behind a NUT server is found by itself. Tried on a virtual machine with a pretend UPS: on battery it warns, at low battery it stops the apps and shuts the machine down, and the apps start again at the next start. If power comes back while the NAS is shutting down, a paused copy stays paused and the outage record says shutdown is still underway. Not yet tried with a real UPS on Kiboto OS. The UPS page's Advanced part also shares the UPS with the household's other computers (a NUT server)."
+          "note": "On Kiboto OS a UPS on a USB cable or behind a NUT server is found by itself. Tried on a virtual machine with a pretend UPS: on battery it warns, at low battery it stops the apps and shuts the machine down, and the apps start again at the next start. When an app fails to start, Activity names it. Kiboto keeps failed starts for another attempt at startup or when power returns after another outage. If power comes back while the NAS is shutting down, a paused copy stays paused and the outage record says shutdown is still underway. Not yet tried with a real UPS on Kiboto OS. The UPS page's Advanced part also shares the UPS with the household's other computers (a NUT server)."
         },
         {
           "id": "notification_center",
@@ -1602,7 +1602,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "When Kiboto controls a stopped fan, a heat alarm calls for full speed from the first moment it starts. If the alarm arrives while the fan is starting, full speed lasts through the cooling delay. A brief temperature drop during startup also respects the delay at lower speeds. On the D4 the kernel keeps the fans, and Kiboto shows them. On a PC that isn't a Zettlab board Kiboto only reads the fans until you turn fan control on and choose which fans cool the drives; when it stops, each fan gets the board's own settings back."
+          "note": "When the processor reaches 80 °C, Kiboto immediately asks every fan it controls for full speed in every mode. A heat alarm also calls for full speed from the first moment a stopped fan starts. If the alarm arrives while the fan is starting, full speed lasts through the cooling delay. A brief temperature drop during startup also respects the delay at lower speeds. On the D4 the kernel keeps the fans, and Kiboto shows them. On a PC that isn't a Zettlab board Kiboto only reads the fans until you turn fan control on and choose which fans cool the drives; when it stops, each fan gets the board's own settings back."
         },
         {
           "id": "light_bar",

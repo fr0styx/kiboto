@@ -5278,6 +5278,8 @@ export default {
   "ev.update_done.title": "更新完成",
   "ev.update_reverted.msg": "当前运行 {version}。",
   "ev.update_reverted.title": "更新已撤销",
+  "ev.ups_apps_pending.msg": "请在“应用”中检查并重新启动以下应用：{apps}",
+  "ev.ups_apps_pending.title": "部分应用在停电后未能启动",
   "ev.ups_apps_back.msg": "电力事件之后：{apps}",
   "ev.ups_apps_back.title": "应用已重新启动",
   "ev.ups_copy_resumed.msg": "市电已恢复，暂停的复制继续进行。",

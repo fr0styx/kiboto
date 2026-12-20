@@ -709,6 +709,8 @@
  "ev.update_rolled_back_short.title": "更新已回滚",
  "ev.update_sig_unverified.msg": "签名无法验证，但仍已安装：{reason}",
  "ev.update_sig_unverified.title": "更新签名未验证",
+ "ev.ups_apps_pending.msg": "请在“应用”中检查并重新启动以下应用：{apps}",
+ "ev.ups_apps_pending.title": "部分应用在停电后未能启动",
  "ev.ups_apps_back.msg": "电力事件之后：{apps}",
  "ev.ups_apps_back.title": "应用已重新启动",
  "ev.ups_copy_resumed.msg": "市电已恢复，暂停的复制继续进行。",
