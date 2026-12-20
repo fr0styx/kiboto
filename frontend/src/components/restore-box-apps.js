@@ -36,7 +36,7 @@ export function appsStepHtml(listing, flow) {
         ? t('restorebox.apps_none', 'This backup holds no apps.')
         : t(
             'restorebox.apps_unlisted',
-            'This backup holds no list of apps: it was made before Kiboto kept one. Start the apps from their folders under Apps.'
+            'No matching app list was found for these files. Start the apps from their folders under Apps.'
           )
     )}</p></li>`;
   const state = (flow && flow.state) || 'none';
@@ -124,32 +124,34 @@ export function askOverwrite(folders) {
 }
 
 /** Starts the files restore; when the apps' folders hold older files, asks first and sends the answer. */
-export async function restoreFiles(repoId, ask = askOverwrite) {
+export async function restoreFiles(repoId, ask = askOverwrite, snapshot = 'latest') {
   const url = `/api/offsite/repos/${encodeURIComponent(repoId)}/restore-all`;
   try {
-    return await api.post(url, { snapshot: 'latest' });
+    return await api.post(url, { snapshot });
   } catch (err) {
     if (err?.status !== 409 || err?.body?.ask !== 'apps_overwrite') throw err;
     const answer = await ask(err.body.folders || []);
     if (answer === null) return null;
-    return api.post(url, { snapshot: 'latest', apps_overwrite: answer });
+    return api.post(url, { snapshot, apps_overwrite: answer });
   }
 }
 
-/** The apps of the newest version and where the restore stands. */
-export async function loadApps(repoId) {
+/** The apps of the selected version and where the restore stands. */
+export async function loadApps(repoId, snapshot = 'latest') {
   const id = encodeURIComponent(repoId);
   const [apps, flow] = await Promise.all([
-    api.get(`/api/offsite/repos/${id}/snapshots/latest/apps`).catch(() => ({ found: false, apps: [] })),
+    api
+      .get(`/api/offsite/repos/${id}/snapshots/${encodeURIComponent(snapshot)}/apps`)
+      .catch(() => ({ found: false, apps: [] })),
     api.get('/api/offsite/restore-state').catch(() => ({ state: 'none' })),
   ]);
   return { apps, flow };
 }
 
-/** Starts apps of the newest version; `useTag` names images whose recorded digest may be replaced. */
-export function startApps(repoId, names, useTag = []) {
+/** Starts apps of the selected version; `useTag` names images whose recorded digest may be replaced. */
+export function startApps(repoId, names, useTag = [], snapshot = 'latest') {
   return api.post(`/api/offsite/repos/${encodeURIComponent(repoId)}/restore-apps`, {
-    snapshot: 'latest',
+    snapshot,
     apps: names,
     use_tag: useTag,
   });

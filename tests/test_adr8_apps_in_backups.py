@@ -262,7 +262,7 @@ def test_apps_wait_while_a_whole_box_restore_brings_their_files_back(box, monkey
     monkeypatch.setattr(apps_back, "waiting", lambda root, request: started.append(root) or [])
     assert apps_back.start_all(request=lambda *a, **k: (200, [])) == {}
     assert started == []  # not even looked for
-    box_restore_apps.files_done()
+    box_restore_apps.files_done(box_restore_apps.restore_token())
     assert box_restore_apps.state()["state"] == "apps_pending" and box_restore_apps.holds_apps()
     assert box_restore_apps.clear() is True and not box_restore_apps.holds_apps()
     assert box_restore_apps.clear() is False
@@ -362,11 +362,16 @@ def test_the_files_restore_puts_the_apps_folder_back_first(box, monkeypatch):
 # ---- the apps step ----
 
 
+FILES_ID = "abcd1234" + "a" * 56
+
+
 def _version(monkeypatch, listing, copies=None):
     repo = {"id": "usb", "location": "/l"}
     monkeypatch.setattr(ob, "get_repo", lambda rid: repo)
     monkeypatch.setattr(
-        ob, "snapshots", lambda rid: [{"id": "abcd1234", "time": "2026-12-03T02:00:05.5+00:00", "paths": ["/p"]}]
+        ob,
+        "snapshots",
+        lambda rid: [{"id": "abcd1234", "full_id": FILES_ID, "time": "2026-12-03T02:00:05.5+00:00", "paths": ["/p"]}],
     )
     monkeypatch.setattr(
         ob,
@@ -375,7 +380,12 @@ def _version(monkeypatch, listing, copies=None):
             copies
             or [
                 {"id": "later111", "time": "2026-12-04T02:00:00Z", "paths": ["/data/s/usb"]},
-                {"id": "same2222", "time": "2026-12-03T02:00:00.999999+00:00", "paths": ["/data/s/usb"]},
+                {
+                    "id": "same2222",
+                    "files_id": FILES_ID,
+                    "time": "2026-12-03T02:00:00.999999+00:00",
+                    "paths": ["/data/s/usb"],
+                },
             ]
         ),
     )
@@ -385,7 +395,7 @@ def _version(monkeypatch, listing, copies=None):
         dumped.append(args)
         if isinstance(listing, Exception):
             raise listing
-        return json.dumps(listing)
+        return json.dumps({"files_id": FILES_ID, **listing})
 
     monkeypatch.setattr(ob, "run_restic", restic)
     return dumped
@@ -404,7 +414,9 @@ def test_the_apps_of_a_version_come_from_the_settings_copy_of_the_same_run(box, 
     monkeypatch.setattr(
         ob,
         "snapshots",
-        lambda rid: [{"id": "abcd1234", "time": "2026-12-03T02:00:05.5+00:00", "paths": [str(box.root)]}],
+        lambda rid: [
+            {"id": "abcd1234", "full_id": FILES_ID, "time": "2026-12-03T02:00:05.5+00:00", "paths": [str(box.root)]}
+        ],
     )
     out = box_restore_apps.version_apps("usb", "latest")
     assert dumped[0] == ["dump", "same2222", "/data/s/usb/apps.json"]  # not the later run's list
@@ -415,7 +427,49 @@ def test_the_apps_of_a_version_come_from_the_settings_copy_of_the_same_run(box, 
         box_restore_apps.version_apps("usb", "../x")
     with pytest.raises(KeyError):
         box_restore_apps.version_apps("usb", "ffffffff")
-    assert box_restore_apps._when("not a time") == 0.0
+
+
+def test_yesterdays_list_is_not_used_when_todays_settings_failed(box, monkeypatch):
+    listing = {"apps": [{"name": "old", "folder": "/p/old"}]}
+    prior = {"id": "abcd1111", "time": "2026-12-02T02:00:00Z", "files_id": "a" * 64}
+    dumped = _version(monkeypatch, listing, copies=[prior])
+    assert not box_restore_apps.version_apps("usb")["found"]
+    assert not dumped
+    # Even at the same instant a legacy copy cannot prove which files it accompanied.
+    dumped = _version(monkeypatch, listing, copies=[{"id": "abcd2222", "time": "2026-12-03T02:00:05.5+00:00"}])
+    assert not box_restore_apps.version_apps("usb")["found"]
+    assert not dumped
+
+
+def test_a_manifest_must_match_the_full_file_id_and_come_from_one_copy(box, monkeypatch):
+    listing = {"apps": [{"name": "old", "folder": "/p/old"}]}
+    _version(monkeypatch, {**listing, "files_id": FILES_ID[:8] + "f" * 56})
+    assert not box_restore_apps.version_apps("usb")["found"]
+    _version(monkeypatch, {**listing, "error": "could not list apps"})
+    assert not box_restore_apps.version_apps("usb")["found"]
+    duplicate = {"files_id": FILES_ID}
+    dumped = _version(monkeypatch, listing, copies=[duplicate, duplicate])
+    assert not box_restore_apps.version_apps("usb")["found"]
+    assert not dumped
+
+
+def test_restore_stays_on_the_files_of_its_settings_after_another_backup(box, monkeypatch):
+    _version(monkeypatch, {"apps": []})
+    extra = {"id": "abcd1234", "full_id": FILES_ID[:8] + "f" * 56}
+    match = {"id": "abcd1234", "full_id": FILES_ID, "paths": [str(box.root)]}
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [extra, match])
+    with pytest.raises(KeyError):  # ambiguous short ID
+        box_restore_apps.version_apps("usb", "abcd1234")
+    assert not box_restore_apps.version_apps("usb", "latest")["found"]
+    box_restore_apps.begin("/l", "same2222", FILES_ID)
+    assert box_restore_apps.version_apps("usb")["found"]
+    _, args, _ = box_restore._files_plan("usb", "latest", apps_overwrite=False)
+    assert args[0][2] == f"{FILES_ID}:{box.root}"
+    with pytest.raises(KeyError):
+        box_restore._files_plan("usb", extra["full_id"])
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [extra])
+    with pytest.raises(KeyError):  # retention removed the matching files
+        box_restore_apps.version_apps("usb")
 
 
 def test_a_version_made_before_the_list_existed_has_no_apps(box, monkeypatch):
@@ -536,6 +590,7 @@ def test_the_apps_step_starts_apps_in_the_shared_start_order(box, monkeypatch, t
     with open(tmp_path / "start_order.json", "w", encoding="utf-8") as f:
         json.dump({"entries": [{**e, "wait": "healthy", "seconds": 0, "limit": 180} for e in order]}, f)
     box_restore_apps.begin("/l", "s1")
+    box_restore_apps.files_done(box_restore_apps.restore_token())
     out = box_restore_apps.start_apps("usb", "latest", names)
     assert seen == ["db", "wiki", "Alpha", "notes", "zeta"] and out["apps"] == seen
     assert start_order.apps_in_order(["b", "A", "c"]) == ["A", "b", "c"]
@@ -582,3 +637,102 @@ def test_the_api_routes_call_through(box, monkeypatch):
     assert offsite.overview()["apps"]["count"] == 2
     ob.save_repo("usb", "USB", str(box.storage / "usb"), [str(box.storage / "family")], hour=None)
     assert offsite.put_repo_apps("usb", offsite.AppsIn(apps=True))["apps"] is True
+
+
+@pytest.mark.parametrize("pin", ["", FILES_ID])
+def test_other_backup_cannot_inherit_a_whole_restore_or_its_overwrite_choice(box, monkeypatch, pin):
+    _version(monkeypatch, {"apps": []})
+    box_restore_apps.begin("/other", "settings", pin)
+    box_restore_apps.mark("files_pending", apps_overwrite="always")
+    with pytest.raises(ValueError, match="another backup"):
+        box_restore._files_plan("usb", "latest", apps_overwrite=False)
+    assert box_restore_apps.state()["apps_overwrite"] == "always"
+    with pytest.raises(ValueError, match="current recovery"):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    box_restore_apps.mark("apps_pending")
+    with pytest.raises(ValueError, match="another backup"):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+
+
+def test_an_old_file_job_cannot_advance_another_recovery(box):
+    box_restore_apps.begin("/l", "first", FILES_ID)
+    old = box_restore_apps.restore_token()
+    box_restore_apps.begin("/l", "second", "e" * 64)
+    box_restore_apps.files_done(old)
+    box_restore_apps.files_done(None)
+    assert box_restore_apps.state()["state"] == "files_pending"
+
+
+def _other_steps_are_busy():
+    from fastapi import HTTPException
+
+    from backend.api import offsite
+    from backend.services import backup_engine
+
+    with pytest.raises(HTTPException) as closed:
+        offsite.close_restore()
+    assert closed.value.status_code == 409
+    with pytest.raises(backup_engine.RestoreBusy), backup_engine.one_restore():
+        pytest.fail("another settings restore was allowed to stage")
+    with pytest.raises(ob.BusyError):
+        box_restore.start_files_restore("another")
+    with pytest.raises(ob.BusyError):
+        box_restore_apps.start_apps("another", "latest", ["wiki"])
+
+
+def test_file_job_keeps_its_recovery_until_the_swap_finishes(box, monkeypatch):
+    from backend.services import box_restore_swap
+
+    repo = {"id": "usb", "name": "USB", "location": "/l"}
+    monkeypatch.setattr(ob, "get_repo", lambda rid: repo)
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [{"id": "abcd1234", "paths": [str(box.root)]}])
+    monkeypatch.setattr(box_restore_swap, "stop_apps_above", lambda path: [])
+    queue = []
+    monkeypatch.setattr(ob, "_start", lambda rid, fn, *args: queue.append(lambda: fn(*args)))
+    monkeypatch.setattr(ob, "_run", lambda *a, **kw: _other_steps_are_busy())
+    box_restore_apps.begin("/l", "first")
+    box_restore.start_files_restore("usb", apps_overwrite=True)
+    _other_steps_are_busy()
+    queue.pop()()
+    assert box_restore_swap.replaced() == [str(box.root)]
+    assert box_restore_flag.read()["state"] == "apps_pending"
+    assert box_restore_apps.clear()
+    box_restore_apps.begin("/other", "second")
+    assert not box_restore_swap.replaced()
+
+
+def test_app_job_keeps_its_recovery_and_releases_it_on_launch_failure(box, monkeypatch):
+    _version(monkeypatch, {"apps": [{"name": "wiki", "folder": str(box.root / "wiki")}]})
+    box_restore_apps.begin("/l", "first", FILES_ID)
+    box_restore_apps.files_done(box_restore_apps.restore_token())
+
+    def refused(fn):
+        raise RuntimeError("no worker")
+
+    def start(*args):
+        _other_steps_are_busy()
+        return {"status": "started"}
+
+    monkeypatch.setattr(box_restore_apps, "_run_later", refused)
+    with pytest.raises(RuntimeError, match="no worker"):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    assert box_restore_flag.read()["state"] == "apps_pending"
+    queue = []
+    monkeypatch.setattr(box_restore_apps, "_run_later", queue.append)
+    monkeypatch.setattr(box_restore_apps, "restore_one", start)
+    box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    _other_steps_are_busy()
+    queue.pop()()
+    assert box_restore_flag.read()["state"] == "done"
+    assert box_restore_apps.clear()
+
+
+def test_individual_app_swap_cannot_mark_an_unrelated_whole_restore_complete(box, monkeypatch):
+    from backend.services import box_restore_guard, box_restore_swap
+
+    box_restore_apps.begin("/l", "first")
+    monkeypatch.setattr(box_restore_swap, "stop_apps_above", lambda path: [])
+    with box_restore_guard.recovery_step(), pytest.raises(ob.BusyError):
+        box_restore_swap.replace_folder(str(box.root), lambda stage: pytest.fail("overlap"), origin="app_restore")
+    box_restore_swap.replace_folder(str(box.root), lambda stage: None, origin="app_restore")
+    assert not box_restore_swap.replaced()

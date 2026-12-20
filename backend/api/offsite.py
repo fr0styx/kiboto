@@ -379,4 +379,4 @@ def restore_state():
 @router.delete("/offsite/restore-state", dependencies=[ADMIN])
 def close_restore():
     """Closes a whole-box restore; apps no longer wait for it."""
-    return {"closed": box_restore_apps.clear()}
+    return {"closed": _errors(box_restore_apps.clear)}
