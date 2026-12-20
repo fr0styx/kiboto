@@ -347,6 +347,17 @@ def offsite(home, monkeypatch, tmp_path):
     return {"repo": repo, "ran": ran, "state": state, "saved": saved}
 
 
+def test_offsite_app_restore_carries_the_full_snapshot_id_from_selection_to_restic(home, offsite, monkeypatch):
+    full_id = "cafe1234" + "f" * 56
+    version = {"id": full_id[:8], "full_id": full_id, "paths": [str(home["apps"])]}
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [version])
+    source = aro.sources(APP)["sources"][0]["id"]
+    assert source == f"offsite:nas2:{full_id}"
+    assert aro.check(APP, source)["source"] == source
+    aro.start(APP, source, "copy")
+    assert offsite["ran"][0][2] == f"{full_id}:{home['folder']}"
+
+
 def test_reconnected_kit_requires_the_matching_app_and_folder(home, offsite, monkeypatch):
     from backend.services import box_restore_apps
 

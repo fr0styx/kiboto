@@ -28,10 +28,31 @@ describe('recovery kit versions', () => {
       flow: { state: 'files_pending', repo: 'usb', files_id: first.full_id },
     };
     expect(restorePair(pending)).toMatchObject({ newest: first, copy: earlier });
-    expect(restorePair({ ...pending, flow: { ...pending.flow, state: 'done' } }).newest).toBe(second);
+    expect(restorePair({ ...pending, flow: { ...pending.flow, state: 'done' } }).newest).toBe(first);
+    expect(restorePair({ ...pending, flow: { state: 'none' } }).newest).toBe(second);
     expect(restorePair({ ...state, settings: [earlier, earlier] }).matched).toBe(false);
     expect(restorePair({ ...pending, versions: [second] }).newest).toBeUndefined();
-    expect(restorePair({ ...pending, repo: { id: 'other' } }).newest).toBe(second);
+    expect(restorePair({ ...pending, repo: { id: 'other' } }).newest).toBeUndefined();
+  });
+
+  it('never offers a stale retry for a different repository, forgotten pair, or older unpinned result', () => {
+    const flow = {
+      state: 'done',
+      repo: 'usb',
+      files_id: first.full_id,
+      results: { wiki: { status: 'needs_tag_ok', image: 'wiki:1' } },
+    };
+    for (const invalid of [
+      { repo: { id: 'elsewhere' } },
+      { versions: [second] },
+      { settings: [] },
+      { flow: { ...flow, files_id: '' } },
+    ]) {
+      const page = planHtml({ ...state, flow, ...invalid });
+      expect(page).not.toContain('data-rb="tag"');
+      expect(page).not.toContain('data-rb="apps"');
+      expect(page).toContain('data-rb="close"');
+    }
   });
 
   it('uses the displayed file ID for every request including the overwrite retry', async () => {

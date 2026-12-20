@@ -340,6 +340,9 @@ def _files_plan(
     if away:  # an app's folder on a pool picked for apps: put back only onto that pool
         raise ValueError(away)
     paths = box_restore_apps.apps_first(paths)
+    # A legacy settings copy may have no pairing. Keep the chosen files across restarts and retries.
+    if chosen.get("full_id") and box_restore_apps.holds_apps():
+        box_restore_apps.pin_files(chosen["full_id"])
     modes = box_restore_apps.overwrite_modes(paths, apps_overwrite)
     sid = chosen.get("full_id") or chosen["id"]
     runs = [["restore", "--json", f"{sid}:{p}", "--target", p, "--overwrite", modes[p]] for p in paths]
@@ -357,8 +360,8 @@ def start_files_restore(
     from backend.services.jobs import job_manager
 
     with box_restore_guard.recovery_step() as worker:
-        token = box_restore_apps.restore_token()
         repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
+        token = box_restore_apps.restore_token()
         rid = repo["id"]
         job = job_manager.register(
             "restore",

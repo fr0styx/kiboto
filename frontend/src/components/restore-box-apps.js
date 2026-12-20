@@ -151,16 +151,12 @@ export async function restoreFiles(repoId, ask = askOverwrite, snapshot = 'lates
   }
 }
 
-/** The apps of the selected version and where the restore stands. */
+/** The apps of the selected version, after the caller has resolved the persisted recovery. */
 export async function loadApps(repoId, snapshot = 'latest') {
   const id = encodeURIComponent(repoId);
-  const [apps, flow] = await Promise.all([
-    api
-      .get(`/api/offsite/repos/${id}/snapshots/${encodeURIComponent(snapshot)}/apps`)
-      .catch(() => ({ found: false, apps: [] })),
-    api.get('/api/offsite/restore-state').catch(() => ({ state: 'none' })),
-  ]);
-  return { apps, flow };
+  return api
+    .get(`/api/offsite/repos/${id}/snapshots/${encodeURIComponent(snapshot)}/apps`)
+    .catch(() => ({ found: false, apps: [] }));
 }
 
 /** Starts apps of the selected version; `useTag` names images whose recorded digest may be replaced. */

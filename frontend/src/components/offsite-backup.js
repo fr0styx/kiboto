@@ -464,7 +464,7 @@ export function versionsHtml(versions) {
         v
       ) => `<li class="offsite-version"><span>${escapeHtml(formatDateTime(v.time))}</span><span class="offsite-meta">${escapeHtml(v.paths.join(', '))}</span>
         <button type="button" class="btn-pill-toggle is-small" data-ver="${escapeHtml(v.id)}" data-path="${escapeHtml(v.paths[0] || '/')}">${escapeHtml(t('offsite.open', 'Open'))}</button>
-        <button type="button" class="btn-pill-toggle is-small is-ghost" data-apps="${escapeHtml(v.id)}">${escapeHtml(t('aro.apps_in', 'Apps in it'))}</button></li>`
+        <button type="button" class="btn-pill-toggle is-small is-ghost" data-apps="${escapeHtml(v.full_id || v.id)}">${escapeHtml(t('aro.apps_in', 'Apps in it'))}</button></li>`
     )
     .join('')}</ul>`;
 }

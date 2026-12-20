@@ -270,7 +270,7 @@ def _repo_rows(repo: dict[str, Any], folder: str, wake: bool) -> tuple[list[dict
         if any(_inside(folder, p) for p in v.get("paths") or []):
             rows.append(
                 {
-                    "id": f"offsite:{repo['id']}:{v['id']}",
+                    "id": f"offsite:{repo['id']}:{v.get('full_id') or v['id']}",
                     "kind": "offsite",
                     "when": _when(v.get("time")),
                     "place": place_of(loc),
