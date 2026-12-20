@@ -128,6 +128,26 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check now');
   });
 
+  it('explains a delayed release and keeps installation hidden', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?')
+        ? { update_available: false, update_basis: 'staged', rollout_at: 1775685600, latest_tag: 'v2.1.6' }
+        : null
+    );
+    await fetchAndRenderSystemAbout();
+    expect(document.getElementById('update-status-title').textContent).toBe('Stable release pending');
+    expect(document.getElementById('update-status-desc').textContent).toContain('v2.1.6');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+  });
+
+  it('says when a channel has no eligible release yet', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?') ? { update_available: false, error: 'release_unavailable' } : null
+    );
+    await fetchAndRenderSystemAbout();
+    expect(document.getElementById('update-status-desc').textContent).toContain('No published release');
+  });
+
   it('renders update available state with release notes and apply button on stable channel', async () => {
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url === '/api/system/about') {
@@ -228,6 +248,46 @@ describe('System About & Software Updates Frontend Component', () => {
       'fix(ci): restore ruff target-version'
     );
     expect(document.getElementById('btn-apply-update-text').textContent).toContain('Install Latest Commit (5c0639d)');
+  });
+
+  it('withholds installation when the registry did not return the digest', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?')
+        ? {
+            channel: 'stable',
+            update_available: true,
+            latest_version: '9.0.0',
+            digest_checked: true,
+            registry_digest: null,
+          }
+        : null
+    );
+    await fetchAndRenderSystemAbout(true);
+    expect(document.getElementById('update-status-desc').textContent).toContain('No published release');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+  });
+
+  it('keeps the version and digest visible when confirmation opened', async () => {
+    const digest = 'sha256:' + '1'.repeat(64);
+    let version = '9.1.0';
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?')
+        ? { channel: 'stable', update_available: true, latest_version: version, registry_digest: digest }
+        : null
+    );
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ auto_restarting: false });
+    await fetchAndRenderSystemAbout(true);
+    await applySystemUpdate();
+    version = '9.2.0';
+    await fetchAndRenderSystemAbout(true);
+    document.getElementById('confirm-toast-ok').click();
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/system/updates/apply',
+        { channel: 'stable', confirmed_version: '9.1.0', confirmed_digest: digest },
+        { confirmed: true }
+      )
+    );
   });
 
   it('triggers in-app system update when applySystemUpdate is called', async () => {

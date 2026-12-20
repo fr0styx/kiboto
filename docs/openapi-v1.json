@@ -2860,6 +2860,18 @@
       "title": "Channel",
       "type": "string"
      },
+     "confirmed_digest": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Confirmed Digest",
+      "type": "string"
+     },
+     "confirmed_version": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Confirmed Version",
+      "type": "string"
+     },
      "current_password": {
       "default": "",
       "maxLength": 256,

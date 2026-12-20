@@ -1168,7 +1168,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Kiboto OS follows the Stable and Beta channels; the container can also follow Edge. On Kiboto OS, an interrupted rollback resumes at startup. A failed partial revert tries to recover the settings saved just before it. During an interrupted restore the web service waits for the matching settings before it starts. Running install.sh again updates through the same updater, with its copy first and its way back. Beside Unraid or Linux the update takes the kiboto-docker container (it holds the Docker socket) to the same version, and Kiboto says at start when the two differ."
+          "note": "Kiboto OS follows Stable and Beta. The container can also follow Edge. Stable and Beta require a published release. A machine can delay routine Stable offers by up to seven days. Urgent security releases bypass this delay. On Kiboto OS, an interrupted rollback resumes at startup. A failed partial revert tries to recover the settings saved just before it. During an interrupted restore the web service waits for the matching settings before it starts. The installer checks that the approved version and image digest still match before it downloads an update. Running install.sh again updates through the same updater, with its copy first and its way back. Beside Unraid or Linux the update takes the kiboto-docker container (it holds the Docker socket) to the same version, and Kiboto says at start when the two differ."
         },
         {
           "id": "system_updates",

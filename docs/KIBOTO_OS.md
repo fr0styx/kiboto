@@ -290,6 +290,15 @@ updates from Settings take it on a 64-bit PC when the release has one, and only 
 checksum listed there; both are checked before anything of it is unpacked. Otherwise, and for any
 release from before it, Kiboto comes out of its image as before.
 
+For several machines, try the release on one before offering it on the others.
+Leave the first machine on Stable with the usual immediate offers. On the others set
+`KIBOTO_STABLE_DELAY_HOURS=24` or `72` in `/etc/kiboto/kiboto.env` and restart the
+Kiboto service. Valid delays run from 1 to 168 hours after the release was published,
+including its time on Beta. With no setting or an invalid value there is no delay.
+Settings shows when the offer opens. Kiboto checks again before announcing it. Urgent
+security releases bypass the delay. Beta also stays immediate. This stages offers only.
+Installing still requires approval and an administrator can still request a named version.
+
 If power fails while Kiboto is going back, the next start resumes the rollback. Once
 rollback has begun it no longer tries to accept the failed release. If a revert stops
 partway through copying old settings, Kiboto tries to restore the copy it made just

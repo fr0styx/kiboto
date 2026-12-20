@@ -202,7 +202,7 @@
   "backend.api.sftp": 1,
   "backend.api.stats": 1,
   "backend.api.storage": 5,
-  "backend.api.system": 8,
+  "backend.api.system": 5,
   "backend.api.vms": 2,
   "backend.api.webdav": 3,
   "backend.api_tokens": 1,

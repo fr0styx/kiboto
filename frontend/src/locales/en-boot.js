@@ -911,7 +911,6 @@ export default {
   "ui.new_conversation": "New conversation",
   "ui.retry": "Retry",
   "ui.sky_blue": "Sky blue",
-  "updates.channel_beta_label": "Beta (early releases)",
   "updates.channel_edge": "Edge",
   "updates.check_btn": "Check now",
   "updates.confirm_msg": "Update Kiboto now? It downloads the new version and restarts. Your data and settings are kept.",
