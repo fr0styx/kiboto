@@ -8,8 +8,8 @@ const { appsEntryHtml, appsLine, appsStopHtml } = await import('../components/ap
 const { appsStepHtml, summaryHtml, restoreFiles, waitForApps, askOverwrite, loadApps } =
   await import('../components/restore-box-apps.js');
 const { planHtml, openRestoreBox } = await import('../components/restore-box.js');
-const { issueText } = await import('../components/backup-verdict.js');
-const { renderOffsite } = await import('../components/offsite-backup.js');
+const { issueText, issueAction } = await import('../components/backup-verdict.js');
+const { renderOffsite, reposHtml } = await import('../components/offsite-backup.js');
 const guide = await import('../components/protect-nas.js');
 
 const APPS = { count: 2, names: ['notes', 'wiki'], stop: ['wiki'] };
@@ -24,6 +24,42 @@ describe('ADR 0008: apps and their data in the backups', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.innerHTML = '';
+  });
+
+  it('groups shared volumes once per backup, escapes the names and keeps the guide read-only', () => {
+    const box = el(
+      appsLine(
+        {
+          apps: true,
+          apps_outside: [
+            { app: 'wiki', volumes: ['db', 'db'] },
+            { app: 'notes <b>', volumes: ['db', '<img>'] },
+          ],
+        },
+        APPS
+      )
+    );
+    expect([...box.querySelectorAll('details ul li')].map((li) => li.textContent)).toEqual([
+      'db is used by wiki, notes <b>.',
+      '<img> is used by notes <b>.',
+    ]);
+    expect(box.querySelector('img, b, button, input')).toBeNull();
+    expect(box.querySelector('details').open).toBe(false);
+    expect(box.querySelectorAll('ol li')).toHaveLength(4);
+    const [check, move] = box.querySelectorAll('ol li');
+    expect(check.textContent).toContain('already covers its folder, run it again');
+    expect(check.textContent).toContain('create a separate backup');
+    expect(check.textContent).toContain('shared folder that contains it and “Apps and their data”');
+    expect(move.textContent).toContain('only if you need to move');
+    expect(move.textContent).toContain('Pause new writes');
+    const verify = box.querySelector('ol li:last-child');
+    expect(verify.textContent).toContain('check the data before allowing writes');
+    expect(verify.textContent).toContain('transfer any new changes back to the original before switching back');
+    expect(box.textContent).toContain('test a restore');
+    expect(appsLine({ apps: true, apps_outside: [{ app: 'photos', folders: ['/photos'] }] }, APPS)).not.toContain(
+      'details'
+    );
+    expect(appsLine({ apps: true }, APPS)).not.toContain('details');
   });
 
   it('a new backup ticks "Apps and their data" when apps are installed', () => {
@@ -96,6 +132,32 @@ describe('ADR 0008: apps and their data in the backups', () => {
     expect(body.apps).toBe(true);
   });
 
+  it('explains gaps, offers a settings retry and escapes names on the backup page', () => {
+    const reasons = ['settings_copy', 'database', 'app_inventory', 'excluded'];
+    const repo = {
+      id: 'usb',
+      name: '<demo>',
+      location: 'usb',
+      paths: [],
+      keep: {},
+      backup_gaps: reasons,
+      database_exports: [{ name: '<wiki-db>', ok: false }],
+      check_failed: true,
+      last_complete_backup: 100,
+    };
+    const shown = el(reposHtml({ available: true, repos: [repo] }));
+    for (const kind of [...reasons, 'check_failed']) {
+      const message = issueText({ kind, name: repo.name });
+      expect(message).not.toEqual(repo.name);
+      expect(shown.textContent).toContain(message);
+    }
+    expect(shown.querySelector('demo, wiki-db')).toBeNull();
+    expect(shown.textContent).toContain('Database export failed for <wiki-db>');
+    expect(shown.textContent).toContain('Last backup without warnings');
+    expect(issueAction({ kind: 'settings_copy', engine: 'offsite', id: 'usb' }).act).toBe('backup');
+    expect(issueAction({ kind: 'excluded', engine: 'offsite', id: 'usb' }).act).toBe('open');
+  });
+
   it('a stop switch the server refuses goes back', async () => {
     api.get.mockImplementation(async (url) =>
       url === '/api/offsite' ? { available: true, apps: APPS, repos: [] } : { shares: [] }
@@ -145,6 +207,22 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
     ],
   };
 
+  it('shows database outcomes and leaves uncertain volumes for review', () => {
+    const listing = {
+      found: true,
+      database_exports: [
+        { name: 'music-db', ok: true },
+        { name: 'wiki-db', ok: false },
+      ],
+      apps: [{ name: 'wiki', in_version: true, volumes: ['wiki-store'] }],
+    };
+    const step = el(appsStepHtml(listing, null));
+    expect(step.textContent).toContain('Database export failed for wiki-db');
+    expect(step.textContent).toContain('Database export saved for music-db');
+    expect(step.textContent).toContain('wiki-store');
+    expect(step.querySelector('input').checked).toBe(false);
+  });
+
   it('lists the apps with ticks, and waits for the files first', () => {
     const step = el(appsStepHtml(LISTING, { state: 'files_pending' }));
     const ticks = [...step.querySelectorAll('input[name="rb-app"]')].map((b) => [b.value, b.checked]);
@@ -157,7 +235,7 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
     expect(step.querySelector('[data-rb="apps"]').disabled).toBe(true);
     expect(el(appsStepHtml(LISTING, { state: 'apps_running' })).textContent).toContain('The apps are starting');
     expect(el(appsStepHtml(LISTING, { state: 'apps_pending' })).querySelector('[data-rb="apps"]').disabled).toBe(false);
-    expect(appsStepHtml({ found: false, apps: [] }, null)).toContain('made before Kiboto kept one');
+    expect(appsStepHtml({ found: false, apps: [] }, null)).toContain('No matching app list');
     expect(appsStepHtml({ found: true, apps: [] }, null)).toContain('holds no apps');
     expect(appsStepHtml(null, null)).toContain('Looking for the apps');
     const plan = planHtml({

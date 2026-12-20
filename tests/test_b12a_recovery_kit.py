@@ -3,6 +3,7 @@ be saved, and files restored from it with plain restic and nothing else from the
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 
@@ -87,12 +88,20 @@ def test_plain_restic_restores_the_files_with_only_the_kit(env, tmp_path):
     where = re.search(r"^Backup location: (.+)$", kit, re.M).group(1)
     target = tmp_path / "second-machine"
     clean_env = {"PATH": os.environ["PATH"], "RESTIC_PASSWORD": key, "HOME": str(tmp_path)}
+    # A settings-only snapshot can be newer than the file snapshot. Use the exact
+    # command printed in the kit, against a different working directory.
+    settings = tmp_path / "settings-only"
+    settings.write_text("settings")
     subprocess.run(
-        ["restic", "-r", where, "restore", "latest", "--target", str(target)],
+        ["restic", "-r", where, "backup", "--tag", ob.SETTINGS_TAG, "--time", "2034-01-01 12:00:00", str(settings)],
         env=clean_env,
         check=True,
         capture_output=True,
     )
+    command = next(line.split("Run: ", 1)[1] for line in kit.splitlines() if "Run: restic" in line)
+    target.mkdir()
+    subprocess.run(shlex.split(command), cwd=target, env=clean_env, check=True, capture_output=True)
+    assert not list(target.rglob("settings-only"))
     restored = list(target.rglob("letter.txt"))
     assert restored and restored[0].read_text() == "Dear Grandma"
     assert where == loc
@@ -138,3 +147,20 @@ def test_the_same_backup_again_is_fine_and_other_errors_are_said(env, monkeypatc
     monkeypatch.setattr(ob, "run_restic", unreadable)
     with pytest.raises(ob.ResticError, match="permission denied"):
         ob.init("usb")
+
+
+def test_kit_keeps_the_location_a_single_argument_and_explains_an_offline_test(env):
+    loc = _repo(env, location=str(env / "Pat's backup"))
+    kit = ob.recovery_kit("usb")
+    command = next(line.split("Run: ", 1)[1] for line in kit.splitlines() if "Run: restic" in line)
+    assert shlex.split(command) == ["restic", "-r", loc, "restore", "latest", "--target", "./restored", *ob.FILE_TAGS]
+    assert "empty folder" in kit and "compare" in kit
+    assert "unset RESTIC_PASSWORD" in kit
+
+
+def test_kit_reports_missing_cloud_settings(env, tmp_path, monkeypatch):
+    monkeypatch.setattr(ob, "RCLONE_CONFIG_FILE", str(tmp_path / "missing"))
+    _repo(env, "cloud", "rclone:mycloud:kiboto")
+    kit = ob.recovery_kit("cloud")
+    assert "Cloud settings missing" in kit
+    assert "export RCLONE_CONFIG" not in kit

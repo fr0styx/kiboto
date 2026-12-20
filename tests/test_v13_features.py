@@ -260,5 +260,43 @@ class TestV13Features(unittest.TestCase):
         self.assertTrue(del_res.json()["success"])
 
 
+def test_monthly_history_streams_one_period_at_a_time(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from backend import db
+
+    periods = []
+    point = db._history_point
+
+    def record(ts, group):
+        periods.append(ts)
+        return point(ts, group)
+
+    def rows():
+        for ts in (0, 10, 7200, 14400):
+            if ts == 14400:
+                assert periods == [0]  # first group was released before reading the third one
+            yield {
+                "ts": ts,
+                "disks_json": '[{"name":"sda","temp":40,"standby":true}]' if not ts else '[{"name":"sda","temp":36}]',
+                "fans_json": "[900, null]",
+                **dict.fromkeys(db._HISTORY_NUMBERS, ts),
+            }
+
+    def execute(query, *params):
+        if query.startswith("PRAGMA"):
+            return SimpleNamespace(fetchall=lambda: [])
+        return rows()
+
+    monkeypatch.setattr(db, "db_read_session", lambda: nullcontext(SimpleNamespace(execute=execute)))
+    monkeypatch.setattr(db, "_history_point", record)
+    chart = query_history("30d")
+    assert periods == [0, 7200, 14400]
+    assert [p["samples"] for p in chart] == [2, 1, 1]
+    assert chart[0]["cpu_temp"] == 5.0 and chart[0]["fans"] == [900, None]
+    assert chart[0]["disks"] == [{"name": "sda", "temp": 36, "standby": False}]
+
+
 if __name__ == "__main__":
     unittest.main()

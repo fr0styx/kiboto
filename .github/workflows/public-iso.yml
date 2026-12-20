@@ -1,0 +1,54 @@
+name: Public install image smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "GitHub release to boot (latest or vX.Y.Z)"
+        type: string
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  public-iso:
+    if: github.repository == 'fr0styx/kiboto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the check script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Install QEMU and text recognition
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios tesseract-ocr tesseract-ocr-eng
+
+      - name: Verify and boot the published ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: python3 scripts/public_iso_check.py "$RELEASE" "$RUNNER_TEMP/public-iso"
+
+      - name: Show the release, digest and last stage
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/public-iso/result.json"; then
+            sed 's/^/    /' "$RUNNER_TEMP/public-iso/result.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the verification and installer screen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-iso-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-iso/
+          retention-days: 30
+          if-no-files-found: warn

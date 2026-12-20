@@ -54,6 +54,20 @@ export function issueText(i) {
         name,
         n: i.count || 0,
       });
+    case 'settings_copy':
+      return t('bk.i_settings_copy', '{name} saved files without a matching settings copy. Run the backup again.', {
+        name,
+      });
+    case 'database':
+      return t('bk.i_database', '{name} could not export a database. Check the app before backing up again.', { name });
+    case 'app_inventory':
+      return t('bk.i_app_inventory', '{name} could not confirm which apps were copied. Check the apps and try again.', {
+        name,
+      });
+    case 'excluded':
+      return t('bk.i_excluded', '{name} may be missing app data. Review the excluded folders and volumes.', { name });
+    case 'check_failed':
+      return t('bk.i_check_failed', '{name} failed its integrity check. Verify the backup again.', { name });
     case 'apps_out':
       return t(
         'bk.i_apps_out',
@@ -80,7 +94,7 @@ export function issueText(i) {
 
 /** The one button for a line: what it does and what it says. */
 export function issueAction(i) {
-  if ((i.kind === 'failed' || i.kind === 'late') && i.engine === 'offsite' && i.id)
+  if (['failed', 'late', 'settings_copy'].includes(i.kind) && i.engine === 'offsite' && i.id)
     return { act: 'backup', label: t('bk.a_backup', 'Back up now') };
   if (i.kind === 'kit' && i.id) return { act: 'kit', label: t('bk.a_kit', 'Save the recovery kit') };
   return { act: 'open', label: t('bk.a_open', 'Open') };
