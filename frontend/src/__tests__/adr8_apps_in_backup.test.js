@@ -8,8 +8,8 @@ const { appsEntryHtml, appsLine, appsStopHtml } = await import('../components/ap
 const { appsStepHtml, summaryHtml, restoreFiles, waitForApps, askOverwrite, loadApps } =
   await import('../components/restore-box-apps.js');
 const { planHtml, openRestoreBox } = await import('../components/restore-box.js');
-const { issueText } = await import('../components/backup-verdict.js');
-const { renderOffsite } = await import('../components/offsite-backup.js');
+const { issueText, issueAction } = await import('../components/backup-verdict.js');
+const { renderOffsite, reposHtml } = await import('../components/offsite-backup.js');
 const guide = await import('../components/protect-nas.js');
 
 const APPS = { count: 2, names: ['notes', 'wiki'], stop: ['wiki'] };
@@ -96,6 +96,32 @@ describe('ADR 0008: apps and their data in the backups', () => {
     expect(body.apps).toBe(true);
   });
 
+  it('explains gaps, offers a settings retry and escapes names on the backup page', () => {
+    const reasons = ['settings_copy', 'database', 'app_inventory', 'excluded'];
+    const repo = {
+      id: 'usb',
+      name: '<demo>',
+      location: 'usb',
+      paths: [],
+      keep: {},
+      backup_gaps: reasons,
+      database_exports: [{ name: '<wiki-db>', ok: false }],
+      check_failed: true,
+      last_complete_backup: 100,
+    };
+    const shown = el(reposHtml({ available: true, repos: [repo] }));
+    for (const kind of [...reasons, 'check_failed']) {
+      const message = issueText({ kind, name: repo.name });
+      expect(message).not.toEqual(repo.name);
+      expect(shown.textContent).toContain(message);
+    }
+    expect(shown.querySelector('demo, wiki-db')).toBeNull();
+    expect(shown.textContent).toContain('Database export failed for <wiki-db>');
+    expect(shown.textContent).toContain('Last backup without warnings');
+    expect(issueAction({ kind: 'settings_copy', engine: 'offsite', id: 'usb' }).act).toBe('backup');
+    expect(issueAction({ kind: 'excluded', engine: 'offsite', id: 'usb' }).act).toBe('open');
+  });
+
   it('a stop switch the server refuses goes back', async () => {
     api.get.mockImplementation(async (url) =>
       url === '/api/offsite' ? { available: true, apps: APPS, repos: [] } : { shares: [] }
@@ -144,6 +170,22 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
       { name: 'gone', in_version: false, here: false },
     ],
   };
+
+  it('shows database outcomes and leaves uncertain volumes for review', () => {
+    const listing = {
+      found: true,
+      database_exports: [
+        { name: 'music-db', ok: true },
+        { name: 'wiki-db', ok: false },
+      ],
+      apps: [{ name: 'wiki', in_version: true, volumes: ['wiki-store'] }],
+    };
+    const step = el(appsStepHtml(listing, null));
+    expect(step.textContent).toContain('Database export failed for wiki-db');
+    expect(step.textContent).toContain('Database export saved for music-db');
+    expect(step.textContent).toContain('wiki-store');
+    expect(step.querySelector('input').checked).toBe(false);
+  });
 
   it('lists the apps with ticks, and waits for the files first', () => {
     const step = el(appsStepHtml(LISTING, { state: 'files_pending' }));

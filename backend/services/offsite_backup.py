@@ -185,17 +185,28 @@ def _check_location(location: str) -> None:
         raise ValueError("A folder destination must be on the storage (for example a USB disk under /mnt/disks).")
 
 
-def _rest_fields(location: str, old: dict[str, Any], user: str, password: str) -> dict[str, Any]:
-    """The REST sign-in kept with a repository: the password sealed, an empty one keeps the last."""
+def _access_fields(location: str, old: dict[str, Any], user: str, password: str) -> dict[str, Any]:
+    """The saved kit includes the REST sign-in. A blank password keeps the last one."""
+    saved = old.get("kit_saved_at")
     if not location.startswith("rest:"):
-        return {}
+        return {"kit_saved_at": saved}
     from backend import secret_box
 
     user = (user or "").strip()
     if user and not re.fullmatch(r"[A-Za-z0-9._@-]{1,64}", user):
         raise ValueError("Use letters, digits, dots, dashes and @ for the REST user name.")
-    sealed = secret_box.seal(password) if password else old.get("rest_password", "")
-    return {"rest_user": user, "rest_password": sealed}
+    previous = old.get("rest_password", "")
+    if user != old.get("rest_user", ""):
+        saved = None
+    elif saved and password:
+        # Sealing the same password twice produces different values.
+        try:
+            if secret_box.unseal(previous) != password:
+                saved = None
+        except secret_box.SecretBoxError:
+            saved = None  # allow replacing an unreadable password
+    sealed = secret_box.seal(password) if password else previous
+    return {"rest_user": user, "rest_password": sealed, "kit_saved_at": saved}
 
 
 def refit_paths(where: Callable[[str], str]) -> tuple[list[tuple[str, str]], list[str]]:
@@ -239,6 +250,41 @@ def get_repo(repo_id: str) -> dict[str, Any]:
     return repo
 
 
+def _scope(repo: dict[str, Any]) -> tuple[str, frozenset[str], bool]:
+    return str(repo.get("location") or ""), frozenset(repo.get("paths") or []), bool(repo.get("apps"))
+
+
+def _clear_stale_results(previous: dict[str, Any], current: dict[str, Any]) -> None:
+    """The old snapshots remain useful, but cannot prove this new selection is protected."""
+    if not previous or _scope(previous) == _scope(current):
+        return
+    current.update(
+        last_backup=None,
+        last_complete_backup=None,
+        last_result="",
+        last_unreadable=0,
+        unreadable_files=[],
+        backup_gaps=[],
+        database_exports=[],
+        apps_seen=0,
+        apps_outside=[],
+        last_drill=None,
+        last_drill_result="",
+        last_drill_verified="",
+        kit_saved_at=None,
+    )
+    if previous.get("location") != current.get("location"):
+        current.update(initialized=False, last_check=None, check_failed=False)
+    if not set(previous.get("paths") or []).issubset(current.get("paths") or []):
+        # A replacement that drops the original source must not retire the old job.
+        current["replaces_job"] = ""
+
+
+def _require_sources(paths: list[str], apps: bool) -> None:
+    if not paths and not apps:
+        raise ValueError("Choose at least one folder on the storage to back up.")
+
+
 def save_repo(
     repo_id: str,
     name: str,
@@ -257,14 +303,13 @@ def save_repo(
         raise ValueError("Use lowercase letters, digits and dashes for the id.")
     _check_location(location or "")
     clean_paths = [p for p in (paths or []) if p.startswith("/") and ".." not in p.split("/") and _in_storage(p)]
-    old_apps = bool(_repos().get(repo_id, {}).get("apps"))
-    if not clean_paths and not (old_apps if apps is None else apps):
-        raise ValueError("Choose at least one folder on the storage to back up.")
     k = {**DEFAULT_KEEP, **{x: max(0, min(int(v), 1000)) for x, v in (keep or {}).items() if x in DEFAULT_KEEP}}
     days = object_lock.lock_days(lock_days) if location.startswith("rclone:") else 0
     with _LOCK:
         repos = _repos()
         old = repos.get(repo_id, {})
+        selected_apps = bool(old.get("apps")) if apps is None else bool(apps)
+        _require_sources(clean_paths, selected_apps)
         repos[repo_id] = {
             "id": repo_id,
             "name": name or repo_id,
@@ -275,34 +320,48 @@ def save_repo(
             "initialized": old.get("initialized", False),
             "last_backup": old.get("last_backup"),
             "last_check": old.get("last_check"),
+            "check_failed": old.get("check_failed", False),
+            "last_unreadable": old.get("last_unreadable", 0),
+            "unreadable_files": old.get("unreadable_files", []),
+            "backup_gaps": old.get("backup_gaps", []),
+            "database_exports": old.get("database_exports", []),
+            "last_complete_backup": old.get("last_complete_backup"),
             "last_result": old.get("last_result", ""),
             "last_drill": old.get("last_drill"),
             "last_drill_result": old.get("last_drill_result", ""),
+            "last_drill_verified": old.get("last_drill_verified", ""),
             "created_at": old.get("created_at") or time.time(),
-            "kit_saved_at": old.get("kit_saved_at"),
             # the server refused deletes once (append-only); a new address is asked again
             "append_only": bool(old.get("append_only")) and old.get("location") == location,
-            **_rest_fields(location, old, rest_user, rest_password),
+            **_access_fields(location, old, rest_user, rest_password),
             # a bucket with Object Lock keeps every write this many days (FEAT-03)
             "lock_days": days,
             "lock_check": old.get("lock_check") if old.get("location") == location else None,
             # a copy job this backup takes over goes off after its first good run (NREL-19)
             "replaces_job": old.get("replaces_job", ""),
             # "Apps and their data" (ADR 0008): never turned on by itself for a backup made before
-            "apps": bool(old.get("apps")) if apps is None else bool(apps),
+            "apps": selected_apps,
             "apps_offered": bool(old.get("apps_offered")) or apps is not None,
             "apps_seen": old.get("apps_seen", 0),
             "apps_outside": old.get("apps_outside", []),
         }
+        _clear_stale_results(old, repos[repo_id])
         _save(repos)
     return _public(repos[repo_id])
 
 
 def set_apps(repo_id: str, on: bool) -> dict[str, Any]:
     """Adds "Apps and their data" to a backup, or answers the offer with no (it is not made again)."""
-    get_repo(repo_id)
-    _update(repo_id, apps=bool(on), apps_offered=True)
-    return _public(get_repo(repo_id))
+    with _LOCK:
+        repos = _repos()
+        if repo_id not in repos:
+            raise KeyError("No such backup.")
+        old = repos[repo_id]
+        _require_sources(old.get("paths") or [], on)
+        repos[repo_id] = {**old, "apps": bool(on), "apps_offered": True}
+        _clear_stale_results(old, repos[repo_id])
+        _save(repos)
+    return _public(repos[repo_id])
 
 
 def reseal_rest_passwords() -> int:
@@ -499,7 +558,7 @@ def init(repo_id: str) -> dict[str, Any]:
         if "already" not in str(e) and "exists" not in str(e):
             raise
         _opens_with_this_key(repo)  # a backup already there must be this one, not one made with another key
-    _update(repo_id, initialized=True)
+    _update(repo_id, expected=repo, initialized=True)
     return {"initialized": True}
 
 
@@ -656,6 +715,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
 
     try:
         from backend.services import backup_apps, backup_hooks
+        from backend.services.backup_coverage import database_exports, run_coverage
 
         started = time.time()
         paths = backup_apps.paths_for(repo)  # with the apps' folders when it holds the apps (ADR 0008)
@@ -682,9 +742,11 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         # RES-7: the kit alone brings a whole box back. Dated at the start of this run, so the
         # files stay the newest version for kits that say plain `restore latest`.
         apps = backup_apps.manifest(paths)
-        settings_copy = backup_settings(repo, at=started, apps=apps, files_id=summary.get("snapshot_id") or "")
+        apps["database_exports"] = database_exports(dumps)
+        files_id = summary.get("snapshot_id") or ""
+        settings_copy = backup_settings(repo, at=started, apps=apps, files_id=files_id)
         result = {
-            "snapshot": summary.get("snapshot_id", "")[:8],
+            "snapshot": files_id[:8],
             "files_new": summary.get("files_new", 0),
             "files_changed": summary.get("files_changed", 0),
             "data_added": summary.get("data_added", 0),
@@ -696,12 +758,12 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         }
         _update(
             repo_id,
-            last_backup=time.time(),
+            expected=repo,
+            **run_coverage(repo, result, apps, backup_apps.outside_lines(apps), files_id),
             last_result="ok",
             last_unreadable=count[0],
             unreadable_files=unreadable,
             apps_seen=len(apps.get("apps") or []),
-            apps_outside=backup_apps.outside_lines(apps),
         )
         if count[0]:
             job_manager.update(job.id, detail=f"{count[0]} files could not be read")
@@ -709,7 +771,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         _log_finished(str(repo.get("name") or repo_id))
         return result
     except ResticError as e:
-        _update(repo_id, last_result=f"failed: {e}"[:300])
+        _update(repo_id, expected=repo, last_result=f"failed: {e}"[:300])
         job_manager.finish(job.id, "error", error=str(e))
         raise
 
@@ -1033,10 +1095,18 @@ def check(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
     try:
         _unlock(repo)
         run_restic(repo, ["check", f"--read-data-subset={pct}%"])
-    except ResticError as e:
-        _update(repo_id, last_check=time.time(), last_result=f"check failed: {e}"[:300])
+    except ResticError:
+        _update(repo_id, expected=repo, last_check=time.time(), check_failed=True)
         raise
-    _update(repo_id, last_check=time.time(), last_result="ok")
+    # An integrity check cannot repair a failed backup. Clear only a legacy check error.
+    with _LOCK:
+        repos = _repos()
+        if repo_id in repos and _scope(repos[repo_id]) == _scope(repo):
+            row = repos[repo_id]
+            row.update(last_check=time.time(), check_failed=False)
+            if str(row.get("last_result") or "").startswith("check failed:"):
+                row["last_result"] = ""
+            _save(repos)
     return {"ok": True, "read_percent": pct}
 
 
@@ -1102,7 +1172,7 @@ def drill(repo_id: str) -> dict[str, Any]:
     out = run_restic(repo, ["ls", "--json", "latest", *FILE_TAGS], timeout=900)
     pick = _pick_file(out)
     if not pick:
-        _update(repo_id, last_drill=time.time(), last_drill_result="no file small enough to test")
+        _update(repo_id, expected=repo, last_drill=time.time(), last_drill_result="no file small enough to test")
         return {"ok": False, "reason": "no file small enough to test"}
     scratch = tempfile.mkdtemp(prefix="kiboto-drill-")
     try:
@@ -1119,12 +1189,13 @@ def drill(repo_id: str) -> dict[str, Any]:
             verified = "sha256"
             ok = digest == _sha256(pick["path"])
     except ResticError as e:
-        _update(repo_id, last_drill=time.time(), last_drill_result=f"failed: {e}"[:300])
+        _update(repo_id, expected=repo, last_drill=time.time(), last_drill_result=f"failed: {e}"[:300])
         raise
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     _update(
         repo_id,
+        expected=repo,
         last_drill=time.time(),
         last_drill_result="ok" if ok else "failed: restored file differs",
         last_drill_verified=verified,
@@ -1142,14 +1213,15 @@ def check_lock(repo_id: str) -> dict[str, Any]:
     except object_lock.LockCheckError as e:
         result = {"ok": False, "error": e.reason}
     result["at"] = time.time()
-    _update(repo_id, lock_check=result)
+    _update(repo_id, expected=repo, lock_check=result)
     return result
 
 
-def _update(repo_id: str, **fields: Any) -> None:
+def _update(repo_id: str, *, expected: dict[str, Any] | None = None, **fields: Any) -> None:
     with _LOCK:
         repos = _repos()
-        if repo_id in repos:
+        # A slow job can finish after its selection or destination was edited.
+        if repo_id in repos and (expected is None or _scope(repos[repo_id]) == _scope(expected)):
             repos[repo_id].update(fields)
             _save(repos)
 

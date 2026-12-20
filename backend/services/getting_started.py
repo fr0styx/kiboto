@@ -6,6 +6,7 @@ from typing import Any
 
 from backend import legacy_names
 from backend.config import logger
+from backend.services.backup_coverage import needs_attention
 
 
 def _safe(check: Callable[[], bool]) -> bool:
@@ -71,6 +72,8 @@ def _has_backup() -> bool:
         from backend.services.offsite_backup import list_repos
 
         for r in list_repos():
+            if needs_attention(r):
+                continue
             if r.get("last_backup") and str(r.get("last_result") or "") == "ok" and _off_box(r.get("location") or ""):
                 return True
     except Exception:

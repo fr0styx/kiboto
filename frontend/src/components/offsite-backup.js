@@ -7,9 +7,22 @@ import { t } from '../i18n.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { openRestoreBox } from './restore-box.js';
-import { appsEntryHtml, appsLine, appsStopHtml } from './apps-in-backup.js';
+import { issueText } from './backup-verdict.js';
+import { appsEntryHtml, appsLine, appsStopHtml, databaseMessages } from './apps-in-backup.js';
 
 const when = (ts) => (ts ? formatDateTime(ts * 1000) : t('offsite.never', 'never'));
+
+function coverageLine(r) {
+  const reasons = new Set(r.backup_gaps || []);
+  if (r.check_failed) reasons.add('check_failed');
+  const messages = Array.from(reasons, (kind) => issueText({ kind, name: r.name }));
+  messages.push(...databaseMessages(r.database_exports));
+  if ((reasons.size || r.last_unreadable || r.last_result?.startsWith('failed')) && r.last_complete_backup)
+    messages.push(
+      t('offsite.last_complete', 'Last backup without warnings on {when}', { when: when(r.last_complete_backup) })
+    );
+  return messages.length ? `<span class="offsite-meta">${escapeHtml(messages.join(' '))}</span>` : '';
+}
 
 export function reposHtml(data) {
   if (!data.available) {
@@ -34,6 +47,7 @@ export function reposHtml(data) {
             ? ` · <strong>${escapeHtml(t('offsite.unreadable', '{n} files could not be read', { n: r.last_unreadable }))}</strong>`
             : ''
         }</span>
+        ${coverageLine(r)}
         ${lockLine(r)}
         ${appsLine(r, data.apps)}
         ${r.append_only ? `<span class="offsite-meta">${escapeHtml(t('offsite.append_only', 'The backup server only adds versions (append-only), so old ones stay there until its owner removes them.'))}</span>` : ''}

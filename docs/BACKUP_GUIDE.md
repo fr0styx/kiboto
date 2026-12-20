@@ -199,10 +199,15 @@ To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if 
 
 ## Recover on new hardware
 
-When the NAS itself is gone (stolen, burnt, or the motherboard died), the **recovery kit** of your
-off-site backup is enough. Each backup run also stores a copy of Kiboto's settings (people and their
-passwords, shares and permissions, apps, VM definitions, the backups themselves and their keys),
-encrypted with the backup's recovery key.
+Keep your **recovery kit** away from the NAS. It connects a new installation to your off-site
+backup. Each run tries to save a copy of your settings alongside the files. Check the backup
+status after the first run. If it reports missing settings, a failed database export or app data
+outside the copy, fix the reported problem and run the backup again before relying on it.
+
+Kiboto shows the newest files and settings it can match to the same run. If a more recent run
+saved only files, you can restore those separately. Older backups may have no recorded link
+between files and settings. Check the dates and restore each separately. Without a matching
+app list, review each app's folders and start it manually under **Apps**.
 
 1. **Install Kiboto on the new hardware** and create the pool (on Unraid: the array and the shares).
 2. **In the setup wizard's first step, choose *Restore from a recovery kit*.** Choose a password for
@@ -226,7 +231,7 @@ The apps are only in a backup that holds **Apps and their data**: new off-site b
 apps are installed, and a backup made before offers *Add your apps to this copy* once.
 
 A backup made before Kiboto 2.0 has no copy of the settings: use the newest settings backup and its
-passphrase with **Restore from a settings backup** (above) instead, then steps 4 and 5.
+passphrase with **Restore from a settings backup** (above), then restore the files and review each app.
 
 Without a working Kiboto at all, the files still come back on any computer. The kit is a text file
 with the key, where the backup is, the cloud settings it needs and the exact commands. With
@@ -240,7 +245,9 @@ For a cloud location, save the kit's `rclone.conf` part to a file, install [rclo
 and run `export RCLONE_CONFIG=./rclone.conf` first.
 
 The Overview shows "Recovery kit not saved" until each off-site backup's kit has been downloaded
-or copied, so nobody finds out on the bad day that the key was only on the NAS.
+or copied, so nobody finds out on the bad day that the key was only on the NAS. If you change the
+REST server user name or password, save a new kit even if the server address stays the same.
+The old kit still contains the previous sign-in details.
 
 ## Back up to another Kiboto box (buddy backups)
 
