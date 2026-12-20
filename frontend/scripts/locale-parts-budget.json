@@ -121,5 +121,10 @@
   "de-splash": 1200,
   "es-splash": 1200,
   "fr-splash": 1200,
-  "zh-splash": 1200
+  "zh-splash": 1200,
+  "en-lxc": 100,
+  "de-lxc": 2300,
+  "zh-lxc": 1900,
+  "fr-lxc": 2300,
+  "es-lxc": 2100
 }

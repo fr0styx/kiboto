@@ -1,0 +1,16 @@
+/* Light machines (LXC containers, Kiboto OS): their tiles in the Machines library, the New machine
+   choice and their form (components/vm/lxc-cards.js, lxc-form.js). Loads with the VM window. */
+#vm-manager-window .vmx-grid-wrap [data-ct][hidden] { display: none; }
+.vmlx-card .vmx-card-head .vmlx-badge { flex: none; }
+.vmlx-kinds { display: grid; gap: var(--kb-space-2); }
+.vmlx-form { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+.vmlx-share { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 220px) auto; align-items: center; gap: var(--kb-space-2); }
+.vmlx-share-target { display: flex; align-items: center; gap: var(--kb-space-1); }
+.vmlx-share-target .vmx-input { min-width: 0; }
+@media (max-width: 600px) {
+  .vmlx-share { grid-template-columns: minmax(0, 1fr); }
+  #vm-manager-window .vmlx-card .vmx-card-head .vmx-menu-wrap { display: block; }
+  #vm-manager-window .vmlx-card .vmx-card-head .vmx-menu-btn.is-icon { width: 44px; min-width: 44px; min-height: 44px; }
+  #vm-manager-window .vmlx-card .vmx-card-body > .vmx-problem { display: block; grid-column: 1 / -1; }
+}
+.vmlx-checks { margin: 0; padding-left: var(--kb-space-5); color: var(--kb-text-warn); }

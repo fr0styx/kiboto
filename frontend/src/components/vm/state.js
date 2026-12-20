@@ -21,6 +21,10 @@ export const vmState = {
   homeForNew: false, // the household gives new machines the home network (Virtual Machines settings)
   /** @type {null | { pool: string, free: number }} where new machines are made and its free space (create-picker.js) */
   newPlace: null,
+  /** @type {null | { here: boolean, on: boolean }} light machines (LXC): Kiboto OS has them, and they are turned on (lxc-cards.js) */
+  lxc: null,
+  /** @type {string[]} the light machines' names, so a new one gets a free name */
+  lxcNames: [],
   loaded: false, // the first read of the list has answered (the library shows tiles, not placeholders)
 };
 
