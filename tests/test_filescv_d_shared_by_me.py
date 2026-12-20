@@ -94,9 +94,9 @@ def test_the_folders_opened_to_people_by_name_or_group_with_their_names(client, 
 
 
 def test_a_name_on_the_shares_own_list_counts_as_opened(client, auth_headers, pool, monkeypatch):
-    from backend.users_db import create_user
-
-    create_user("sbden", "Den", "GoodPass123!", role_id="share_user")
+    # Only this household has a matching account for Music's named reader.
+    den = {"username": "sbden", "display_name": "Den", "role_id": "share_user", "status": "active"}
+    monkeypatch.setattr("backend.users_db.list_users", lambda: [den])
     share_access.save_config({"shares": {}})
     data = client.get("/api/fs/shared-by-me", headers=auth_headers).json()
     assert data["folders"] == [

@@ -11,6 +11,12 @@ from fastapi.testclient import TestClient
 from backend import auth, config
 
 
+@pytest.fixture(autouse=True)
+def _no_samba_retry(monkeypatch):
+    # A retry on login can outlive this test and pick up the next test's storage adapter.
+    monkeypatch.setattr("backend.services.samba_engine.needs_password", lambda username: False)
+
+
 def _admin_headers(client):
     res = client.post("/api/auth/login", json={"password": "admin"})
     assert res.status_code == 200, res.text
