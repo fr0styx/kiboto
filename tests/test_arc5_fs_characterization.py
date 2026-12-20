@@ -450,13 +450,43 @@ def _host_only(path) -> bool:
     return any(path == h or path.startswith(h + "/") for h in HOST_ONLY)
 
 
-@pytest.fixture
-def recorded_host(monkeypatch):
-    import types
+def _recorded_shares(monkeypatch, pool):
+    """This host has one SMB share and no separate platform exports. Without an SMB
+    share, Linux discovery falls back to listing every directory in the sandbox pool."""
+    from backend.hardware import pal_storage
+    from backend.services import samba_engine, share_access
 
+    platform = pal_storage.GenericLinuxStorageAdapter()
+    monkeypatch.setattr(platform, "list_shares", lambda: [])
+    monkeypatch.setattr(pal_storage, "_CACHED_ADAPTER", platform)
+    storage = samba_engine.SambaShareConfig(name="storage", path=os.path.join(pool, "shares"))
+    monkeypatch.setattr(samba_engine, "_SAMBA_ENGINE_INSTANCE", types.SimpleNamespace(list_shares=lambda: [storage]))
+    # Discovery is cached across requests. Neither reuse another test's inventory nor
+    # leave the recorded host's shares in the worker after the session.
+    monkeypatch.setattr(share_access, "_cache", {"ts": 0.0, "shares": []})
+
+
+def test_recorded_shares_do_not_leak_between_hosts(monkeypatch, pool_tree):
+    from backend.services import samba_engine, share_access
+
+    previous = [{"name": "media", "path": os.path.join(pool_tree, "media"), "samba": None}]
+    monkeypatch.setattr(share_access, "_cache", {"ts": time.time(), "shares": previous})
+    monkeypatch.setattr(samba_engine, "_SAMBA_ENGINE_INSTANCE", types.SimpleNamespace(list_shares=lambda: []))
+    with monkeypatch.context() as host:
+        _recorded_shares(host, pool_tree)
+        assert [s["name"] for s in share_access.known_shares()] == ["storage"]
+        share_access.invalidate()
+        assert [s["name"] for s in share_access.known_shares()] == ["storage"]
+    assert share_access.known_shares() == previous
+    assert samba_engine.get_samba_engine().list_shares() == []
+
+
+@pytest.fixture
+def recorded_host(monkeypatch, paths):
     import backend.config as config
     from backend.api.files import browse
 
+    _recorded_shares(monkeypatch, paths["pool"])
     real = os.path
     fake_path = types.SimpleNamespace(**{k: getattr(real, k) for k in dir(real) if not k.startswith("__")})
     fake_path.exists = lambda p: not _host_only(p) and real.exists(p)

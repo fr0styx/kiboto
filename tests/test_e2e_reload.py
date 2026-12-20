@@ -214,6 +214,13 @@ def record_reload(page, context, *, hard=False):
         {"format": "png", "maxWidth": size["width"], "maxHeight": size["height"], "everyNthFrame": 1},
     )
     page.wait_for_timeout(500)
+    # With CPU throttling the first screencast frame can arrive after the warm-up.
+    # Keep the actual pre-refresh frame for the comparison, even on a busy runner.
+    for _ in range(90):
+        if frames:
+            break
+        page.wait_for_timeout(50)
+    assert frames, "no frame received before refreshing"
     if hard:
         with page.expect_navigation(wait_until="commit", timeout=30000):
             cdp.send("Page.reload", {"ignoreCache": True})
