@@ -108,6 +108,16 @@ def test_a_name_on_the_shares_own_list_counts_as_opened(client, auth_headers, po
     ]
 
 
+def test_shared_by_me_reports_the_read_only_role_limit(pool):
+    share_access.save_config({"shares": {"Media": {"users": {"alex": "write", "guest": "write", "blocked": "read"}}}})
+    users = [
+        {"username": name, "role_id": role}
+        for name, role in (("alex", "auditor"), ("guest", "guest"), ("blocked", "unknown"))
+    ]
+    result = share_access.opened_to_people(users)
+    assert [(p["id"], p["level"]) for p in result[0]["people"]] == [("alex", "read"), ("guest", "read")]
+
+
 def test_someone_who_does_not_open_folders_gets_an_empty_list(client, pool):
     sam, headers = _login(client)
     share_access.save_config({"shares": {"Photos": {"users": {sam: "write"}}}})

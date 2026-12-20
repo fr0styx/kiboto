@@ -633,21 +633,7 @@ export function initSetupWizard() {
         // 4. Save Notification Webhook if provided (needs the new session)
         const notifUrl = (/** @type {HTMLInputElement} */
         (document.getElementById('setup-notif-url'))?.value || '').trim();
-        if (notifUrl) {
-          try {
-            // REL-6: add to the saved settings (secrets stay masked and kept), then send a test alert
-            const current = (await api.get('/api/notifications/config').catch(() => null)) || {};
-            const urls = Array.isArray(current.apprise_urls) ? current.apprise_urls : [];
-            await api.post('/api/notifications/config', {
-              ...current,
-              enabled: true,
-              apprise_urls: urls.includes(notifUrl) ? urls : [...urls, notifUrl],
-            });
-            api.post('/api/notifications/test', {}).catch(() => null);
-          } catch (notifErr) {
-            console.warn('[SetupWizard] Failed to save notification URL:', notifErr);
-          }
-        }
+        const alertWarning = notifUrl ? await saveSetupAlert(notifUrl) : '';
 
         localStorage.setItem('kiboto_wizard_completed', '1');
         if (state.stats?.security) {
@@ -666,6 +652,7 @@ export function initSetupWizard() {
           t('setup.success_toast', 'Setup completed! Your new administrator password is now active.'),
           'success'
         );
+        if (alertWarning) showToast(alertWarning, 'warning');
         if (restoreAfter) openRestoreAfterSetup();
         else if (drivesAfter) lookOnDrivesAfterSetup();
         else askHomeThenGettingStarted();
@@ -678,6 +665,37 @@ export function initSetupWizard() {
       }
     });
   }
+}
+
+/** Save without resetting existing channels. Test only the destination just entered. */
+export async function saveSetupAlert(url) {
+  try {
+    const current = await api.get('/api/notifications/config');
+    if (!current || !Array.isArray(current.apprise_urls)) throw new Error('No settings');
+    const urls = current.apprise_urls;
+    await api.post('/api/notifications/config', {
+      ...current,
+      enabled: true,
+      apprise_enabled: true,
+      apprise_urls: urls.includes(url) ? urls : [...urls, url],
+    });
+  } catch {
+    return t('setup.alert_unsaved', 'Alert settings could not be saved. Try again in Notifications.');
+  }
+  try {
+    const result = await api.post('/api/notifications/test', {
+      apprise_urls: [url],
+      apprise_enabled: true,
+      unraid_notify: false,
+    });
+    if (result?.tested_channels?.apprise === true) return '';
+  } catch {
+    // A missing answer is not proof the test arrived.
+  }
+  return t(
+    'setup.alert_unconfirmed',
+    'Alert settings saved. Test delivery is unconfirmed. Try again in Notifications.'
+  );
 }
 
 /** "Keep me signed in" as it was ticked on the sign-in form (ticked when the form has none, as there). */
@@ -700,6 +718,7 @@ export async function askHomeThenGettingStarted() {
     /* the question could not load: setup is done all the same */
   }
   if (typeof window.openGettingStarted === 'function') window.openGettingStarted();
+  else await import('./getting-started.js').then((m) => m.openChecklist());
 }
 
 /** A machine set up for Kiboto keeps a copy of its settings on its pools: after the system disk was

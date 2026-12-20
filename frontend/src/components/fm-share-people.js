@@ -80,6 +80,7 @@ export function peopleModel(share, people, groups, me = '') {
   const rows = [];
   const suggestions = [];
   for (const p of people || []) {
+    if (p.role === 'helper' || p.cap === 'none') continue;
     const id = String(p.username || '');
     const name = String(p.name || id);
     const mine = Boolean(self) && id.toLowerCase() === self;
@@ -93,6 +94,7 @@ export function peopleModel(share, people, groups, me = '') {
       fixed: Boolean(p.admin),
       me: mine,
       guest: p.role === 'guest',
+      readOnly: p.cap === 'read',
     };
     if (p.admin || p.level === 'read' || p.level === 'write') rows.push(row);
     else suggestions.push(row);
@@ -136,7 +138,7 @@ const PERSON_PLUS =
   '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1 M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19 8v6 M16 11h6"></path></svg>';
 
 function rowHtml(r, i) {
-  const levels = r.guest ? ['read'] : ['write', 'read'];
+  const levels = r.guest || r.readOnly ? ['read'] : ['write', 'read'];
   const words = {
     write: t('fmhome.can_change', 'Can change'),
     read: t('fmdet.can_look', 'Can only look'),

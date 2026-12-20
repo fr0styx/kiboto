@@ -23,6 +23,7 @@ import {
   pageHidden,
   pieceSha,
   beginUpload,
+  withUploadLock,
   uploadOwner,
   retryable,
   timing,
@@ -150,8 +151,10 @@ async function sendPieces(file, id, piece, have, onProgress, isCancelled) {
  * The person's own unfinished upload of this file, when they chose it again (ADR 0023).
  * @returns {Promise<{ upload_id: string, received: number[] } | null>}
  */
-async function findUnfinished(file, dir, fp, total) {
-  if (!fp) return null;
+async function findUnfinished(file, dir, fp, total, piece, policy, sort) {
+  // Without Web Locks we cannot tell whether another tab is still sending this file.
+  // Start a separate transfer so cancelling here never removes that tab's pieces.
+  if (!fp || !navigator.locks?.request) return null;
   try {
     const found = await api.post('/api/fs/upload/find', {
       dir,
@@ -160,7 +163,10 @@ async function findUnfinished(file, dir, fp, total) {
       last_modified: file.lastModified || null,
       fingerprint: fp,
     });
-    return found && found.upload_id && found.total_chunks === total ? found : null;
+    if (!found?.upload_id || found.total_chunks !== total || found.chunk_size !== piece) return null;
+    const conflict = sort && policy === 'ask' ? 'keep_both' : policy;
+    // Leave incompatible partial transfers alone. Init checks for name conflicts afresh.
+    return found.on_conflict === conflict && found.sort_by_date === sort ? found : null;
   } catch {
     return null;
   }
@@ -189,7 +195,9 @@ export async function sendOne(file, dir, onConflict, onProgress, isCancelled, op
   }
   const total = Math.max(1, Math.ceil(file.size / piece));
   const fp = await fingerprint(file);
-  const found = await whileUnlocked(() => findUnfinished(file, dir, fp, total));
+  const found = await whileUnlocked(() =>
+    findUnfinished(file, dir, fp, total, piece, onConflict, Boolean(opts.sortByDate))
+  );
   let id = found?.upload_id || '';
   if (!id) {
     const init = await whileUnlocked(() =>
@@ -209,31 +217,33 @@ export async function sendOne(file, dir, onConflict, onProgress, isCancelled, op
     if (!init || !init.upload_id) throw new Error(t('fm.upload_no_start', 'The upload could not be started.'));
     id = init.upload_id;
   }
-  const endUpload = beginUpload({
-    id,
-    owner,
-    name: file.name,
-    size: file.size,
-    lastModified: file.lastModified || 0,
-    dir,
-    fingerprint: fp,
-  });
-  try {
+  return withUploadLock(id, async () => {
+    const endUpload = beginUpload({
+      id,
+      owner,
+      name: file.name,
+      size: file.size,
+      lastModified: file.lastModified || 0,
+      dir,
+      fingerprint: fp,
+    });
     try {
-      await sendPieces(file, id, piece, new Set(found?.received || []), onProgress, isCancelled);
-    } catch (err) {
-      if (isCancelled()) {
-        forgetUpload(id);
-        api.delete(`/api/fs/upload/${encodeURIComponent(id)}`).catch(() => {}); // its pieces and quota go
+      try {
+        await sendPieces(file, id, piece, new Set(found?.received || []), onProgress, isCancelled);
+      } catch (err) {
+        if (isCancelled()) {
+          forgetUpload(id);
+          await api.delete(`/api/fs/upload/${encodeURIComponent(id)}`).catch(() => {}); // its pieces and quota go
+        }
+        throw err;
       }
-      throw err;
+      await whileUnlocked(() => api.post('/api/fs/upload/complete', { upload_id: id }));
+      forgetUpload(id);
+      return { already: false };
+    } finally {
+      endUpload();
     }
-    await whileUnlocked(() => api.post('/api/fs/upload/complete', { upload_id: id }));
-    forgetUpload(id);
-    return { already: false };
-  } finally {
-    endUpload();
-  }
+  });
 }
 
 /**

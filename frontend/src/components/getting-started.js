@@ -5,6 +5,8 @@
  */
 import '../styles/53-getting-started.css';
 import { api } from '../api.js';
+import { isPhone } from '../device.js';
+import { canOpen, currentUser } from '../route-access.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 
@@ -131,6 +133,22 @@ window.addEventListener('kiboto:lang-changed', () => {
   if (card && !card.hidden && _lastChecklist) card.innerHTML = checklistHtml(_lastChecklist);
 });
 
+async function showPhoneSteps(button) {
+  const row = button.closest('li');
+  const guide = row.querySelector('[data-gs-guide]') || document.createElement('div');
+  guide.dataset.gsGuide = '';
+  guide.tabIndex = -1;
+  row.append(guide);
+  guide.textContent = t('appaccess.loading', 'Reading…');
+  try {
+    const { renderPhoneBackup } = await import('./phone-backup.js');
+    await renderPhoneBackup(guide, true);
+  } catch {
+    guide.textContent = t('gs.check_failed', 'Could not refresh. Check your connection and try again.');
+  }
+  guide.focus();
+}
+
 export async function showGettingStarted({ force = false } = {}) {
   if (!force && isHidden()) return null;
   let data;
@@ -140,13 +158,23 @@ export async function showGettingStarted({ force = false } = {}) {
     return null;
   }
   if (!data || (data.complete && !force) || isHidden()) return data;
+  const mobile = isPhone() || document.body.classList.contains('phone-shell');
   let card = document.getElementById('getting-started-card');
+  if (card && mobile !== (card.tagName === 'DIALOG')) {
+    card.remove();
+    card = null;
+  }
   if (!card) {
-    card = document.createElement('section');
+    card = document.createElement(mobile ? 'dialog' : 'section');
     card.id = 'getting-started-card';
-    card.className = 'getting-started-card';
+    card.className = mobile ? 'gs-phone' : 'getting-started-card';
     card.setAttribute('aria-labelledby', 'gs-heading');
     document.body.appendChild(card);
+    const dismiss = () => {
+      const dialog = /** @type {HTMLDialogElement} */ (card);
+      if (dialog.close) dialog.close();
+      else dialog.removeAttribute('open');
+    };
     card.addEventListener('click', (e) => {
       const check = /** @type {HTMLElement} */ (e.target).closest('[data-gs-check]');
       if (check) {
@@ -162,7 +190,12 @@ export async function showGettingStarted({ force = false } = {}) {
         });
         return;
       }
-      const open = /** @type {HTMLElement} */ (e.target).closest('[data-gs-open]');
+      const open = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-gs-open]'));
+      if (open?.dataset.gsOpen === 'settings/backup/devices' && !canOpen('backup', currentUser())) {
+        showPhoneSteps(open);
+        return;
+      }
+      if (mobile && open) dismiss();
       if (open && typeof window.openManagementSection === 'function') {
         window.openManagementSection(open.dataset.gsOpen);
       } else if (open && typeof window.openManagementWindow === 'function') {
@@ -170,6 +203,7 @@ export async function showGettingStarted({ force = false } = {}) {
       }
       if (/** @type {HTMLElement} */ (e.target).closest('[data-gs-hide]')) {
         setHidden(true);
+        if (mobile) dismiss();
         card.hidden = true;
       }
     });
@@ -177,13 +211,20 @@ export async function showGettingStarted({ force = false } = {}) {
   _lastChecklist = data;
   card.innerHTML = checklistHtml(data);
   card.hidden = false;
+  const dialog = /** @type {HTMLDialogElement} */ (card);
+  if (mobile && !dialog.open) {
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }
   return data;
 }
 
+export function openChecklist() {
+  setHidden(false);
+  return showGettingStarted({ force: true });
+}
+
 export function initGettingStarted() {
-  window.openGettingStarted = () => {
-    setHidden(false);
-    return showGettingStarted({ force: true });
-  };
+  window.openGettingStarted = openChecklist;
   setTimeout(() => showGettingStarted(), 1500);
 }

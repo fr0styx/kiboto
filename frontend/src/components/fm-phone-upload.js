@@ -10,7 +10,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showActionToast, showToast } from '../toast.js';
 import { currentUser } from './fm-view-prefs.js';
-import { unfinishedCount, uploadOwner as who } from './fm-upload-resume.js';
+import { pendingUploadCount, uploadOwner as who } from './fm-upload-resume.js';
 import { isImagePath } from './fm-disc-image.js';
 import '../styles/fm-extras-lazy.css';
 
@@ -20,18 +20,18 @@ const DEST_KEY = 'kb.phoneDest';
 export const WEBDAV_PORT = 8084;
 
 /** Where this person sends photos from this device: 'phone' (their Phone uploads) or 'here'. */
-export function savedDestination() {
+export function savedDestination(path) {
   try {
-    return localStorage.getItem(`${DEST_KEY}:${who()}`) === 'here' ? 'here' : 'phone';
+    return path && localStorage.getItem(`${DEST_KEY}:${who()}`) === 'here:' + path ? 'here' : 'phone';
   } catch {
     return 'phone';
   }
 }
 
 /** @param {'phone' | 'here'} choice */
-export function saveDestination(choice) {
+export function saveDestination(choice, path) {
   try {
-    localStorage.setItem(`${DEST_KEY}:${who()}`, choice);
+    localStorage.setItem(`${DEST_KEY}:${who()}`, choice === 'here' && path ? 'here:' + path : 'phone');
   } catch {
     /* a private window remembers nothing */
   }
@@ -166,7 +166,8 @@ export async function openPhoneUpload(fm) {
     dlg.append(receipt);
   }
 
-  const waiting = unfinishedCount();
+  const waiting = await pendingUploadCount();
+  if (who() !== owner) return null;
   if (waiting) {
     dlg.append(
       el(
@@ -193,7 +194,7 @@ export async function openPhoneUpload(fm) {
   toHere.input.disabled = !hereOk;
   toPhone.input.disabled = !phone;
   // A failed lookup must never redirect personal photos into a shared folder.
-  if (savedDestination() === 'here' && hereOk) toHere.input.checked = true;
+  if (phone && savedDestination(here) === 'here' && hereOk) toHere.input.checked = true;
   else if (phone) toPhone.input.checked = true;
   if (!phone)
     where.append(
@@ -218,7 +219,7 @@ export async function openPhoneUpload(fm) {
   const send = async (/** @type {File[]} */ files) => {
     const dir = dest();
     if (!dir || who() !== owner) return null;
-    saveDestination(toHere.input.checked ? 'here' : 'phone');
+    saveDestination(toHere.input.checked ? 'here' : 'phone', here);
     closeDialog(dlg);
     const res = await fm.uploadFiles(files, dir, { sortByDate: sort.checked });
     if (!res || who() !== owner) return null;

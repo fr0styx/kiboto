@@ -81,6 +81,18 @@ def test_what_needs_a_look(world):
     assert bv.verdict(NOW)["level"] == "look"
 
 
+@pytest.mark.parametrize(
+    ("kind", "days", "current"), [("usb", 4, True), ("usb", 7, True), ("usb", 8, False), ("cloud", 4, False)]
+)
+def test_backup_and_overview_agree_on_freshness(world, monkeypatch, kind, days, current):
+    from backend.services import protection_status
+
+    world["copies"] = [copy(kind=kind, last_ok=NOW - days * DAY)]
+    monkeypatch.setattr(protection_status, "copies", lambda: world["copies"])
+    assert protection_status.status(NOW)["level"] == ("good" if current else "stale")
+    assert bv.verdict(NOW)["level"] == ("fine" if current else "look")
+
+
 def test_a_usb_disk_gets_a_week(world):
     world["repos"] = [repo(location="/mnt/disks/usb1/kiboto", last_backup=NOW - 5 * DAY)]
     world["copies"] = [copy(kind="usb", last_ok=NOW - 5 * DAY)]

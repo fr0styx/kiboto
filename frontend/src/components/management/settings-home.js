@@ -199,7 +199,9 @@ export function drivesTile(summary, stats = state.latestStats, user = currentUse
       shown: true,
       warn: true,
       big: drivesLook(counts.look),
-      note: t('setx.t_drives_note', 'Drive health says which one and what to do.'),
+      note: counts.unread
+        ? drivesUnread(counts.unread)
+        : t('setx.t_drives_note', 'Drive health says which one and what to do.'),
       act,
       actText,
     };
@@ -426,17 +428,18 @@ export function awayLine(ra) {
 }
 
 /** [line, tone]: the security check's findings (from the status answer) and the firewall. */
-export function securityLine(summary, fw) {
+export function securityLine(summary, fw, expected = false) {
   const look = (summary?.items || []).find((i) => i.kind === 'security_look');
-  const parts = [
-    summary
-      ? look
-        ? t('setcv.findings', 'Security check: {n} to look at', { n: look.subject || '' })
-        : t('setcv.check_ok', 'Security check passed')
-      : '',
-    fw && fw.possible !== false ? onOff(t('fw.title', 'Firewall'), Boolean(fw.enabled)) : '',
-  ].filter(Boolean);
-  return [parts.join(' · '), summary ? (look ? 'warn' : 'ok') : ''];
+  const first = summary?.items?.some((i) => i.kind === 'default_password');
+  const missed =
+    (!summary && expected) || summary?.unchecked?.some((name) => name === 'security' || name === 'password');
+  let text = '';
+  if (first) text = t('overview.default_password', 'The first-time password is still in use.');
+  else if (missed) text = t('setcv.check_unknown', 'Security check incomplete. Try again in Overview.');
+  else if (look) text = t('setcv.findings', 'Security check: {n} to look at', { n: look.subject || '' });
+  else if (summary) text = t('setcv.check_ok', 'Security check passed');
+  const firewall = fw && fw.possible !== false ? onOff(t('fw.title', 'Firewall'), Boolean(fw.enabled)) : '';
+  return [[text, firewall].filter(Boolean).join(' · '), first || look || missed ? 'warn' : summary ? 'ok' : ''];
 }
 
 /** "E-mail and phone · Quiet from 22:00 to 07:00": where this person's alerts go. */
@@ -480,9 +483,11 @@ export function networkLine(stats = state.latestStats) {
 
 const LINES_EVERY_MS = 5 * 60 * 1000;
 let _linesAt = 0;
+let _firewall = null;
 /** The next drawing reads the cards' lines again (a new sign-in; tests). */
 export const forgetLines = () => {
   _linesAt = 0;
+  _firewall = null;
 };
 
 /**
@@ -508,6 +513,11 @@ export async function paintRowLines(
     else delete backup.dataset.tone;
   }
   const system = hasScope(user?.scopes, 'system:view');
+  // Repaint every status response, even while the extra firewall read is cached.
+  const paintSecurity = () => {
+    if (system) setRowLine(root, 'mgmt-home-line-security', ...securityLine(summary, _firewall, true));
+  };
+  paintSecurity();
   if (Date.now() - _linesAt < LINES_EVERY_MS) return false;
   _linesAt = Date.now();
   const get = (ok, url) => (ok ? api.get(url).catch(() => null) : Promise.resolve(null));
@@ -530,7 +540,8 @@ export async function paintRowLines(
       t('offsite.folders_n', '{n, plural, one {# folder} other {# folders}}', { n: folders.length })
     );
   setRowLine(root, 'mgmt-home-line-away', awayLine(away));
-  setRowLine(root, 'mgmt-home-line-security', ...securityLine(system ? summary : null, fw));
+  _firewall = fw;
+  paintSecurity();
   setRowLine(root, 'mgmt-home-line-notifications', notificationsLine(alerts?.route, user));
   setRowLine(
     root,

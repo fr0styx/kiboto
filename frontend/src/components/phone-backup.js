@@ -9,9 +9,11 @@ import { uiCard } from '../ui/primitives.js';
 
 const CARD_ID = 'phone-backup-card';
 
-export function phoneBackupHtml(s, qrSvg = '') {
+export function phoneBackupHtml(s, qrSvg = '', personal = false) {
   const url = (s && (s.url || s.detected)) || '';
   if (!url) {
+    if (personal)
+      return html`<p class="kb-muted">${t('immich.need_address', 'An administrator sets the Immich address first')}</p>`;
     return html`<p class="kb-muted">${t('phone.no_immich', 'Immich backs up the photos and videos on your phone to this server, automatically. Install it from the app catalog first.')}</p>
       <button type="button" class="btn-pill-toggle is-primary" data-phone-open="catalog">${t('phone.open_catalog', 'Open the app catalog')}</button>`;
   }
@@ -49,27 +51,31 @@ async function qrFor(url) {
   }
 }
 
-export async function renderPhoneBackup(card) {
+export async function renderPhoneBackup(card, personal = false) {
   let s;
   try {
     s = await api.get('/api/immich');
   } catch {
-    card.hidden = true;
+    if (personal) card.textContent = t('gs.check_failed', 'Could not refresh. Check your connection and try again.');
+    else card.hidden = true;
     return;
   }
+  card.hidden = false;
   const url = s.url || s.detected || '';
   const qr = url ? await qrFor(url) : '';
   card.innerHTML = uiCard({
     title: t('phone.title', 'Back up my phone'),
-    body: String(phoneBackupHtml(s, qr)),
+    body: String(phoneBackupHtml(s, qr, personal)),
     variant: 'boxed',
   });
   card.querySelector('[data-phone-done]')?.addEventListener('click', async () => {
     try {
       await api.put('/api/immich/phone', { done: true });
-    } finally {
-      renderPhoneBackup(card);
+    } catch {
+      card.textContent = t('gs.check_failed', 'Could not refresh. Check your connection and try again.');
+      return;
     }
+    renderPhoneBackup(card, personal);
   });
   card.querySelector('[data-phone-open]')?.addEventListener('click', (e) => {
     window.openManagementSection?.(e.currentTarget.dataset.phoneOpen);

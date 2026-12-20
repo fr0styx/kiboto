@@ -1,9 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../api.js', () => ({ api: { get: vi.fn() }, auth: {}, ApiError: class extends Error {} }));
+vi.mock('qrcode', () => ({ default: { toString: async () => '<svg></svg>' } }));
+vi.mock('../api.js', () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
+  auth: {},
+  ApiError: class extends Error {},
+}));
 import { api } from '../api.js';
-import { showGettingStarted } from '../components/getting-started.js';
-import { initWizardStepper, passwordStepProblem } from '../components/setup-wizard.js';
+import { showGettingStarted, openChecklist } from '../components/getting-started.js';
+import { signIn } from './helpers/signed-in.js';
+import { initWizardStepper, passwordStepProblem, saveSetupAlert } from '../components/setup-wizard.js';
 
 describe('Getting started checklist', () => {
   beforeEach(() => {
@@ -32,6 +38,38 @@ describe('Getting started checklist', () => {
     api.get.mockClear();
     await showGettingStarted();
     expect(api.get).not.toHaveBeenCalled(); // stays hidden until reopened
+  });
+});
+
+describe('first-run alerts', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it('keeps every existing channel and tests the selected one alone', async () => {
+    api.get.mockResolvedValueOnce({ apprise_urls: ['previous'], email_enabled: true });
+    api.post.mockResolvedValueOnce({ status: 'ok' }).mockResolvedValueOnce({ tested_channels: { apprise: true } });
+    expect(await saveSetupAlert('example')).toBe('');
+    expect(api.post).toHaveBeenCalledWith('/api/notifications/config', {
+      apprise_urls: ['previous', 'example'],
+      email_enabled: true,
+      enabled: true,
+      apprise_enabled: true,
+    });
+    expect(api.post).toHaveBeenCalledWith('/api/notifications/test', {
+      apprise_urls: ['example'],
+      apprise_enabled: true,
+      unraid_notify: false,
+    });
+  });
+  it('never resets existing settings when their read failed', async () => {
+    api.get.mockRejectedValueOnce(new Error('offline'));
+    expect(await saveSetupAlert('example')).toContain('could not be saved');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+  it('reports an unsuccessful test even when the server replies ok', async () => {
+    api.get.mockResolvedValueOnce({ apprise_urls: [] });
+    api.post
+      .mockResolvedValueOnce({ status: 'ok' })
+      .mockResolvedValueOnce({ status: 'ok', tested_channels: { apprise: false } });
+    expect(await saveSetupAlert('example')).toContain('unconfirmed');
   });
 });
 
@@ -132,6 +170,40 @@ describe('household setup', () => {
       'app',
     ]);
     expect(document.activeElement).toBe(card.querySelector('[data-gs-check]'));
+  });
+  it('opens a phone sheet where a family member can set up their own phone without entering Backup settings', async () => {
+    document.body.classList.add('phone-shell');
+    signIn({ username: 'sam', role: 'share_user', scopes: ['shares:read', 'shares:user_write'] });
+    try {
+      window.openManagementSection = vi.fn();
+      let done = false;
+      api.get.mockImplementation(async (url) => {
+        if (url === '/api/setup/checklist')
+          return { items: [{ id: 'phone_backup', open: 'settings/backup/devices' }], total: 1, done: 0 };
+        if (url === '/api/immich') return { url: 'http://example.invalid', phone_done: done };
+        return {};
+      });
+      api.put.mockImplementation(async (url, body) => {
+        if (url === '/api/immich/phone') done = body.done;
+        return { done };
+      });
+      await openChecklist();
+      const dlg = document.querySelector('dialog.gs-phone[open]');
+      dlg.querySelector('[data-gs-open]').click();
+      expect(dlg.querySelector('[data-gs-guide]')).not.toBeNull();
+      await vi.waitFor(() => expect(dlg.querySelector('[data-phone-done]'), dlg.textContent).not.toBeNull());
+      dlg.querySelector('[data-phone-done]').click();
+      await vi.waitFor(() => expect(dlg.textContent).toContain('You said your phone backs up here'));
+      expect(window.openManagementSection).not.toHaveBeenCalled();
+      expect(api.put).toHaveBeenCalledWith('/api/immich/phone', { done: true });
+      dlg.querySelector('[data-gs-hide]').click();
+      expect(dlg.open).toBe(false);
+    } finally {
+      signIn(null);
+      api.get.mockReset();
+      api.put.mockReset();
+      document.body.classList.remove('phone-shell');
+    }
   });
   it('keeps the last list after a failed check and allows retry', async () => {
     api.get

@@ -339,10 +339,17 @@ def opened_to_people(users: list[dict[str, Any]]) -> list[dict[str, Any]]:
     from backend.services.people_groups import list_groups
 
     groups = list_groups()
+    from backend import helper_access
+    from backend.services.samba_engine import capped_level, files_admin_roles, role_caps
+
+    caps = role_caps()
+    admins = files_admin_roles()
     people = {
         str(u.get("username") or "").lower(): u
         for u in users
-        if (u.get("status") or "active") == "active" and str(u.get("role_id") or "") not in ADMIN_ROLES
+        if (u.get("status") or "active") == "active"
+        and u.get("role_id") not in admins
+        and u.get("role_id") != helper_access.ROLE
     }
     out = []
     for share in known_shares():
@@ -353,7 +360,11 @@ def opened_to_people(users: list[dict[str, Any]]) -> list[dict[str, Any]]:
             samba = share.get("samba") or {}
             on_samba = any(name in (samba.get(k) or ()) for k in ("valid", "read", "write"))
             level = named.get(name) or (_samba_level(samba, name) if on_samba else None)
-            if level in ("read", "write"):
+            role = str(people[name].get("role_id") or "")
+            cap = caps.get(role, "none")
+            if role == "guest":
+                cap = capped_level(cap, "read")
+            if level and (level := capped_level(level, cap)) in ("read", "write"):
                 who = people[name]
                 rows.append({"kind": "person", "id": name, "name": who.get("display_name") or name, "level": level})
         for group, level in sorted((entry.get("groups") or {}).items()):

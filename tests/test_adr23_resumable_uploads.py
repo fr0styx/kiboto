@@ -106,6 +106,7 @@ def test_a_repicked_file_finds_its_upload_and_only_the_owner_sees_it(client, aut
     ask = {"dir": updir, "filename": "IMG_1.HEIC", "size": len(data), "fingerprint": fp}
     found = client.post("/api/fs/upload/find", json=ask, headers=auth_headers).json()
     assert found["upload_id"] == uid and found["received"] == [1]
+    assert found["on_conflict"] == "keep_both" and not found["sort_by_date"]
     other = client.post("/api/fs/upload/find", json={**ask, "fingerprint": "f1:other-file"}, headers=auth_headers)
     assert other.json() == {"upload_id": None}
 

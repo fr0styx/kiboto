@@ -43,6 +43,7 @@ beforeEach(() => {
   globalThis.kibotoUser = { username: 'Ana', preferences: {} };
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   delete globalThis.kibotoUser;
 });
 
@@ -182,14 +183,89 @@ describe('pieces that survive (sendOne)', () => {
     expect(resume.remembered()).toEqual([]);
   });
 
+  const canClaimUpload = () => vi.stubGlobal('navigator', { locks: { request: (name, opts, fn) => fn({ name }) } });
+
   it('carries on from the last piece when the same file is chosen again', async () => {
+    canClaimUpload();
     vi.spyOn(api, 'post').mockImplementation(async (url) =>
-      url === '/api/fs/upload/find' ? { upload_id: 'u9', total_chunks: 3, received: [0, 1] } : { status: 'ok' }
+      url === '/api/fs/upload/find'
+        ? { upload_id: 'u9', total_chunks: 3, chunk_size: 4, on_conflict: 'ask', sort_by_date: false, received: [0, 1] }
+        : { status: 'ok' }
     );
     const postRaw = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
     await sendOne(new File(['0123456789'], 'clip.mov'), DIR, 'ask', vi.fn(), () => false, { piece: 4 });
     expect(postRaw).toHaveBeenCalledTimes(1);
     expect(postRaw.mock.calls[0][0]).toContain('upload_id=u9&chunk_index=2');
+  });
+
+  it('never takes over or cancels a transfer another tab holds, then resumes after it closes', async () => {
+    const found = {
+      upload_id: 'shared',
+      total_chunks: 3,
+      chunk_size: 4,
+      on_conflict: 'ask',
+      sort_by_date: false,
+      received: [0, 1],
+    };
+    const post = vi
+      .spyOn(api, 'post')
+      .mockImplementation(async (url) => (url.endsWith('/find') ? found : { status: 'ok' }));
+    const send = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    const remove = vi.spyOn(api, 'delete').mockResolvedValue({});
+    let held = [{ name: 'kb.upload:shared' }];
+    const locks = {
+      query: async () => ({ held }),
+      request: (name, opts, fn) => fn(held.some((lock) => lock.name === name) && opts.ifAvailable ? null : { name }),
+    };
+    vi.stubGlobal('navigator', { locks });
+    resume.remember({ id: 'shared', name: 'film', size: 10, dir: DIR, lastModified: 1, fingerprint: 'f1:x' });
+    expect(await resume.pendingUploadCount()).toBe(0);
+    const file = new File(['0123456789'], 'film');
+    await expect(sendOne(file, DIR, 'ask', vi.fn(), () => true, { piece: 4 })).rejects.toThrow('already running');
+    expect(send).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
+    held = [];
+    expect(await resume.pendingUploadCount()).toBe(1);
+    await sendOne(file, DIR, 'ask', vi.fn(), () => false, { piece: 4 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await resume.pendingUploadCount()).toBe(0);
+  });
+
+  it.each([{ on_conflict: 'replace' }, { sort_by_date: true }, { chunk_size: 5 }])(
+    'does not silently resume an incompatible transfer: %j',
+    async (changed) => {
+      canClaimUpload();
+      const found = {
+        upload_id: 'old',
+        total_chunks: 3,
+        chunk_size: 4,
+        on_conflict: 'ask',
+        sort_by_date: false,
+        received: [0, 1],
+        ...changed,
+      };
+      const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+        if (url.endsWith('/find')) return found;
+        if (url.endsWith('/init')) return { upload_id: 'new' };
+        return { status: 'ok' };
+      });
+      const send = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+      await sendOne(new File(['0123456789'], 'film'), DIR, 'ask', vi.fn(), () => false, { piece: 4 });
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(post).toHaveBeenCalledWith('/api/fs/upload/complete', { upload_id: 'new' });
+    }
+  );
+
+  it('cancels only a fresh transfer when the browser cannot coordinate tabs', async () => {
+    vi.stubGlobal('navigator', {});
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ upload_id: 'fresh' });
+    const remove = vi.spyOn(api, 'delete').mockResolvedValue({});
+    await expect(
+      sendOne(new File(['0123456789'], 'film'), DIR, 'ask', vi.fn(), () => true, { piece: 4 })
+    ).rejects.toThrow();
+    expect(post.mock.calls.map(([url]) => url)).toEqual(['/api/fs/upload/init']);
+    expect(remove).toHaveBeenCalledWith('/api/fs/upload/fresh');
   });
 
   it('skips a file that is there already', async () => {
@@ -357,10 +433,10 @@ describe('"Add photos" on a phone (fm-phone-upload)', () => {
   });
 
   it('remembers the destination per person on this device and the date sorting in the account', async () => {
-    expect(phone.savedDestination()).toBe('phone');
-    phone.saveDestination('here');
-    expect(localStorage.getItem('kb.phoneDest:ana')).toBe('here');
-    expect(phone.savedDestination()).toBe('here');
+    expect(phone.savedDestination(DIR)).toBe('phone');
+    phone.saveDestination('here', DIR);
+    expect(phone.savedDestination(DIR)).toBe('here');
+    expect(phone.savedDestination('/mnt/user/Shared')).toBe('phone');
     expect(phone.sortsByDate()).toBe(false);
     const put = vi.spyOn(api, 'put').mockResolvedValue({});
     expect(await phone.saveSortByDate(true)).toBe(true);
@@ -397,7 +473,7 @@ describe('"Add photos" on a phone (fm-phone-upload)', () => {
 
   it('"This folder" and "Choose from Files" send the originals into the open folder', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({ path: '/mnt/user/home/ana/Phone uploads' });
-    phone.saveDestination('here');
+    phone.saveDestination('here', fm().currentPath);
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
     const w = fm();
     const dlg = await phone.openPhoneUpload(w);
@@ -446,6 +522,7 @@ describe('"Add photos" on a phone (fm-phone-upload)', () => {
   });
 
   it('requires an explicit choice before sending to a shared folder when home is unavailable', async () => {
+    phone.saveDestination('here', fm().currentPath);
     vi.spyOn(api, 'get').mockResolvedValue({});
     const dlg = await phone.openPhoneUpload(fm());
     expect(dlg.querySelector(':checked')).toBeNull();

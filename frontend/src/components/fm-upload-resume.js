@@ -104,12 +104,38 @@ export function uploadOwner() {
 }
 
 const sending = new Set();
+const lockName = (id) => 'kb.upload:' + id;
+
+/** Only the tab holding the transfer may send, finish or cancel its pieces.
+ * Web Locks are released by the browser when a page closes. */
+export async function withUploadLock(id, send) {
+  const busy = () => new Error(t('fmup.in_progress', 'This upload is already running. Check the other window.'));
+  if (sending.has(id)) throw busy();
+  if (!navigator.locks?.request) return send();
+  return navigator.locks.request(lockName(id), { ifAvailable: true }, (lock) => {
+    if (!lock) throw busy();
+    return send();
+  });
+}
+
+/** Exclude transfers held by other tabs in this browser too. */
+export async function pendingUploadCount() {
+  if (!navigator.locks?.query) return unfinishedCount();
+  try {
+    const { held } = await navigator.locks.query();
+    return unfinishedCount(new Set(held?.map((lock) => lock.name)));
+  } catch {
+    return unfinishedCount();
+  }
+}
 
 /** Other accounts and old records without an owner stay out of the reminder.
  * The server can still resume a reselected file by fingerprint. */
-export function unfinishedCount() {
+export function unfinishedCount(held = new Set()) {
   const owner = uploadOwner();
-  return owner ? remembered().filter((e) => e.owner === owner && !sending.has(e.id)).length : 0;
+  return owner
+    ? remembered().filter((e) => e.owner === owner && !sending.has(e.id) && !held.has(lockName(e.id))).length
+    : 0;
 }
 
 /** @param {Kept} entry */
