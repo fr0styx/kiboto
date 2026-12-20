@@ -13732,6 +13732,43 @@
     "title": "EnabledIn",
     "type": "object"
    },
+   "EncryptedSharePasswordIn": {
+    "properties": {
+     "new_password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "New Password",
+      "type": "string"
+     },
+     "secret": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "secret",
+     "new_password"
+    ],
+    "title": "EncryptedSharePasswordIn",
+    "type": "object"
+   },
+   "EncryptedShareSecretIn": {
+    "properties": {
+     "secret": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "secret"
+    ],
+    "title": "EncryptedShareSecretIn",
+    "type": "object"
+   },
    "EnergyPriceIn": {
     "properties": {
      "price": {
@@ -77858,6 +77895,19 @@
      "comment": {
       "default": "",
       "title": "Comment",
+      "type": "string"
+     },
+     "encrypt": {
+      "default": false,
+      "description": "Encrypted as a whole (gocryptfs, on a pool that is not ZFS)",
+      "title": "Encrypt",
+      "type": "boolean"
+     },
+     "encrypt_password": {
+      "default": "",
+      "description": "The encrypted folder's password",
+      "maxLength": 256,
+      "title": "Encrypt Password",
       "type": "string"
      },
      "export_nfs": {
@@ -145332,6 +145382,77 @@
     ]
    }
   },
+  "/api/v1/storage/shares/{name}/encryption-password": {
+   "post": {
+    "description": "A new password, given the old one or the recovery key.",
+    "operationId": "post_password_api_v1_storage_shares__name__encryption_password_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptedSharePasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Password Api V1 Storage Shares  Name  Encryption Password Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Password",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/shares/{name}/limit": {
    "get": {
     "description": "A shared folder's size limit as chosen (B14).",
@@ -145438,6 +145559,60 @@
     ],
     "x-required-scopes": [
      "shares:manage",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/lock": {
+   "post": {
+    "description": "Locks it: SMB stops serving it, then it is unmounted (refused while a file in it is open).",
+    "operationId": "post_lock_api_v1_storage_shares__name__lock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Lock Api V1 Storage Shares  Name  Lock Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Lock",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
      "storage:admin"
     ]
    }
@@ -145559,6 +145734,77 @@
     ],
     "x-required-scopes": [
      "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/unlock": {
+   "post": {
+    "description": "Opens it with its password or its recovery key.",
+    "operationId": "post_unlock_api_v1_storage_shares__name__unlock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptedShareSecretIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Unlock Api V1 Storage Shares  Name  Unlock Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Unlock",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

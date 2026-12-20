@@ -19,6 +19,15 @@ import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
 import { addLateIcons } from '../icons/late-icons.js';
 import { wireMixedPath } from './pool-mixed.js';
+import {
+  encryptChoice,
+  encryptedShareRow,
+  noNfsWhy,
+  onEncryptedButton,
+  openFolderKeyDialog,
+  refreshEncryptedRow,
+  wireEncryptChoice,
+} from './encrypted-share.js';
 
 addLateIcons(); // the NVMe icon is not in the first load (budgetmv)
 
@@ -1858,7 +1867,13 @@ export function shareProtocolTags(s, services = {}) {
     );
   else out.push(tag('SMB', 'on', t('share.proto_on', 'Shared over {proto}', { proto: 'SMB' })));
   if (!s.export_nfs)
-    out.push(tag('NFS', 'off', t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'NFS' })));
+    out.push(
+      tag(
+        'NFS',
+        'off',
+        s.encryption ? noNfsWhy() : t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'NFS' })
+      )
+    );
   else if (svc(services.nfs) === 'down')
     out.push(
       tag(
@@ -1923,6 +1938,7 @@ function buildShareCardInner(s, canManageShares) {
     </div>
 
     ${sharePrivateWarning(s, canManageShares)}
+    ${encryptedShareRow(s)}
     ${
       s.on_system_disk && !s.pool_away
         ? `<div class="share-away share-system-disk" role="status">${escapeHtml(t('share.on_system_disk', 'This folder is on the system disk. If that disk fails, its files are lost: move them into a folder on a pool.'))}</div>`
@@ -1994,6 +2010,7 @@ function updateShareCard(card, s, canManageShares) {
     fill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
     fill.style.background = barColor;
   }
+  refreshEncryptedRow(card, s); // locked or open now
 }
 
 function bindSharesGridEvents(grid, container) {
@@ -2019,6 +2036,13 @@ function bindSharesGridEvents(grid, container) {
           root: spaceBtn.dataset.path || '',
         })
       );
+      return;
+    }
+
+    const encBtn = e.target.closest('.btn-share-enc');
+    if (encBtn) {
+      e.stopPropagation();
+      onEncryptedButton(encBtn, () => fetchAndRenderNetworkShares(container)); // lock, unlock, password
       return;
     }
 
@@ -4055,6 +4079,8 @@ export function openCreateNetworkShareModal(onSuccess) {
     toggleNfs();
   }
 
+  wireEncryptChoice(); // "Encrypt this folder", off each time the form opens
+
   const usersMatrix = null; // the people list called an address that does not exist and never loaded (SET-14)
 
   // Shares R1, step 1: pick the folder instead of typing its path; the browser asks before it wakes
@@ -4120,6 +4146,14 @@ export function openCreateNetworkShareModal(onSuccess) {
         }
         return;
       }
+      const enc = encryptChoice(exportNfs, isTm);
+      if (enc.error) {
+        if (errorBox) {
+          errorBox.textContent = enc.error;
+          errorBox.style.display = 'block';
+        }
+        return;
+      }
       if (!(await confirmOpenShare(security === 'public', exportNfs && nfsClients === '*'))) return;
 
       if (submitBtn) {
@@ -4128,7 +4162,8 @@ export function openCreateNetworkShareModal(onSuccess) {
       }
 
       try {
-        await api.post('/api/storage/shares', {
+        const created = await api.post('/api/storage/shares', {
+          ...(enc.body || {}),
           name,
           path,
           comment,
@@ -4153,6 +4188,7 @@ export function openCreateNetworkShareModal(onSuccess) {
           'info'
         );
         if (onSuccess) onSuccess();
+        if (created?.recovery_key) await openFolderKeyDialog(name, created.recovery_key, created.unlocked !== false);
         // Shares R1, step 2: who may open it, in the same window the card's "Change" opens
         import('./share-who.js').then((m) => m.openWhoWindow(name, onSuccess)).catch(() => {});
       } catch (err) {

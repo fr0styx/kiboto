@@ -1247,6 +1247,14 @@ def _reset_embed_breaker():
     rag_embeddings._EMBED_BREAKER["until"] = 0.0
 
 
+@pytest.fixture(autouse=True)
+def _reset_encrypted_share_guesses(monkeypatch):
+    """Wrong passwords counted for an encrypted shared folder stay with the test that typed them."""
+    from backend.services import encrypted_shares
+
+    monkeypatch.setattr(encrypted_shares, "_wrong", {})
+
+
 @pytest.fixture
 def search_as_system(monkeypatch):
     """For tests of ranking and indexing, not of permissions: a search without a principal sees

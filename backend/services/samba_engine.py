@@ -719,7 +719,7 @@ class SambaEngine:
             glob += "\n" + SIDECAR_GLOBAL
         conf_lines = [glob]
         from backend import door
-        from backend.services import ip_block
+        from backend.services import encrypted_share_state, ip_block
         from backend.services.ransomware_guard import frozen_on_disk, get_guard
 
         blocked = [b["ip"] for b in ip_block.list_blocks()]
@@ -779,6 +779,9 @@ class SambaEngine:
             except ValueError as e:
                 logger.error("[SambaEngine] Skipping share '%s' with unsafe settings: %s", share.name, e)
                 continue
+            if encrypted_share_state.samba_hold(share.path):  # encrypted and locked: its empty place is never served
+                conf_lines += [f"[{share.name}]", f"   path = {share.path}", "   available = no", ""]
+                continue
             if ours and share.force_user:  # the file server writes as that user: the folder is theirs
                 owned.to_people(share.path, share.force_user, share.force_group or "users")
             conf_lines.append(f"[{share.name}]")
@@ -806,7 +809,7 @@ class SambaEngine:
             if share.write_list:
                 conf_lines.append(f"   write list = {share.write_list}")
             try:
-                conf_lines.extend(access_lines(share))
+                conf_lines.extend(encrypted_people(share.path, access_lines(share)))
             except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as e:  # never open by accident
                 logger.error("[SambaEngine] Share access for '%s' unreadable, share switched off: %s", share.name, e)
                 conf_lines.append("   available = no")
@@ -1304,6 +1307,31 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
     if readers and not share.read_only:
         lines.append(f"   read list = {' '.join(readers)}")
     return lines
+
+
+def encrypted_people(path: str, lines: list[str]) -> list[str]:
+    """access_lines of a shared folder encrypted as a whole (either engine), kept to the people on
+    its own list (owner's decision 4, 20 Dec: an administrator not on it does not open it either).
+    A list nobody on it may use switches the share off."""
+    from backend import encrypted_places
+
+    place = encrypted_places.places().get(os.path.normpath(path))
+    people = place.get("people") if place else None
+    if people is None:
+        return lines
+    wanted = {str(p).lower() for p in people}
+    out: list[str] = []
+    for line in lines:
+        key, _, names = line.strip().partition(" = ")
+        if key in ("valid users", "read list"):
+            kept = [n for n in names.split() if n.lower() in wanted]
+            if key == "valid users" and not kept:
+                return ["   available = no"]
+            if kept:
+                out.append(f"   {key} = {' '.join(kept)}")
+        else:
+            out.append(line)
+    return out
 
 
 _LEVEL_RANK = {"none": 0, "list": 1, "read": 2, "write": 3}

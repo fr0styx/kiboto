@@ -280,7 +280,9 @@ class NfsEngine:
         """Adds or updates an export rule and applies changes to host exportfs. SaidError for
         settings that would let a client act as root, or newly reach into private folders."""
         refuse_unsafe(rule.squash, rule.anonuid, rule.anongid)
-        from backend.services import share_homes
+        from backend.services import encrypted_share_state, share_homes
+
+        encrypted_share_state.refuse_nfs(rule.path)  # an encrypted shared folder on gocryptfs: SMB only
 
         share_homes.refuse_nfs(rule, self._exports.get(rule.name), (FILE_SERVER_UID, FILE_SERVER_GID))  # FM-25a
         self._exports[rule.name] = rule
@@ -353,12 +355,17 @@ class NfsEngine:
             "",
         ]
 
+        from backend.services.encrypted_share_state import is_whole_share
+
         for rule in self._exports.values():
             path = held_path(rule.path) if inside_storage_only else rule.path
             if not path:
                 logger.warning(
                     "[NFS] %s is not exported: it is outside the storage folders or a link leads there", rule.path
                 )
+                continue
+            if is_whole_share(path):  # nfsd re-exporting gocryptfs gives stale handles; locked, it is empty
+                logger.warning("[NFS] %s is not exported: it is an encrypted shared folder", rule.path)
                 continue
             if rule.comment:
                 lines.append(f"# {rule.comment}")

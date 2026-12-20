@@ -318,6 +318,7 @@ def _local_sides(src: str, dst: str, action: str) -> list[str]:
     destination what the source has not, and a move empties its source. A sync from the cloud into
     /mnt/user or a drive's top folder would have deleted every other share and app folder there.
     Returns rclone filters that leave Kiboto's own data out on every local side."""
+    from backend import encrypted_places
     from backend.fsutil import protected_rclone_excludes
     from backend.services.shared_folders import in_a_shared_folder
 
@@ -331,7 +332,7 @@ def _local_sides(src: str, dst: str, action: str) -> list[str]:
     flags: list[str] = []
     for local in (src, dst):
         if local.startswith("/"):
-            flags += protected_rclone_excludes(local)
+            flags += protected_rclone_excludes(local, encrypted_places.roots())
     return flags
 
 

@@ -533,14 +533,15 @@ def prune_protected(dirpath: str, dirnames: list[str]) -> None:
     dirnames[:] = [n for n in dirnames if not is_protected(os.path.join(dirpath, n))]
 
 
-def protected_rclone_excludes(base: str) -> list[str]:
-    """rclone filter flags hiding the app folders that lie under `base` (an rclone serve root)."""
+def protected_rclone_excludes(base: str, also: Iterable[str] = ()) -> list[str]:
+    """rclone filter flags hiding the app folders that lie under `base` (an rclone serve root), and
+    the folders in `also` (the shared folders encrypted as a whole: encrypted_places.roots())."""
     base_real = os.path.realpath(base) if base else ""
     # the encrypted files of encrypted folders, wherever they are (NSEC-5)
     flags: list[str] = [x for n in ENCRYPTED_HIDDEN_NAMES for x in ("--exclude", f"**/{n}/**", "--exclude", f"**/{n}")]
     # and their readable files: one serve answers everyone, so a folder's own list of people can't
     # hold there; they open in Files only
-    for d in (*protected_dirs(), ENCRYPTED_ROOT):
+    for d in (*protected_dirs(), ENCRYPTED_ROOT, *(a.rstrip(os.sep) for a in also if a.strip(os.sep))):
         if base_real and _inside(d, base_real) and d != base_real:
             rel = os.path.relpath(d, base_real).replace(os.sep, "/")
             flags += ["--exclude", f"/{rel}/**", "--exclude", f"/{rel}"]
@@ -569,8 +570,10 @@ def safe_serve_root(path: str, pool_path: str) -> str | None:
 
 ENCRYPTED_ROOT = "/mnt/encrypted"  # open encrypted folders (FEAT-13), inside the container only
 ENCRYPTED_HIDDEN = ".kiboto-encrypted"  # their encrypted files, in a share
+# the encrypted files and key boxes of shared folders encrypted as a whole, beside them
+ENCRYPTED_SHARES_HIDDEN = ".kiboto-crypt"
 # the same, in a share whose folder was not renamed yet: refused and left out alike
-ENCRYPTED_HIDDEN_NAMES = (ENCRYPTED_HIDDEN, legacy_names.OLD_ENCRYPTED_HIDDEN)
+ENCRYPTED_HIDDEN_NAMES = (ENCRYPTED_HIDDEN, legacy_names.OLD_ENCRYPTED_HIDDEN, ENCRYPTED_SHARES_HIDDEN)
 
 
 def open_encrypted() -> set[str]:

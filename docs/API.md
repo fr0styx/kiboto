@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1594 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1597 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1441,6 +1441,9 @@ request and response schemas.
 | `POST` | `/api/v1/encrypted-folders/{name}/unlock-with-key` | `shares:manage` ⏱ | Opens it with its recovery key, for a forgotten password; wrong keys count toward the folder's guess limit |
 | `GET` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Whether this shared folder's changes are recorded, and over which protocols they can be here |
 | `PUT` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Turns recording on or off for this shared folder, with the reads tick and the people left out |
+| `POST` | `/api/v1/storage/shares/{name}/encryption-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new password, given the old one or the recovery key |
+| `POST` | `/api/v1/storage/shares/{name}/lock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Locks it: SMB stops serving it, then it is unmounted (refused while a file in it is open) |
+| `POST` | `/api/v1/storage/shares/{name}/unlock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Opens it with its password or its recovery key |
 
 ### Storage Replication
 

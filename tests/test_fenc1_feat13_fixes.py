@@ -386,7 +386,9 @@ def test_samba_hides_the_key_folder_and_never_deletes_it(tmp_path, monkeypatch):
     engine._shares = {"media": SambaShareConfig(name="media", path=str(pool / "media"))}
     section = engine.generate_and_save_conf().split("[media]", 1)[1]
     assert "veto files = /.kiboto-encrypted/" in section and "delete veto files = no" in section
-    assert samba_engine.shares_veto_names(str(pool / "media"))[-2:] == list(fsutil.ENCRYPTED_HIDDEN_NAMES)
+    assert samba_engine.shares_veto_names(str(pool / "media"))[-len(fsutil.ENCRYPTED_HIDDEN_NAMES) :] == list(
+        fsutil.ENCRYPTED_HIDDEN_NAMES
+    )
 
 
 def test_files_never_deletes_or_renames_the_key_folder(client, monkeypatch, tmp_path):

@@ -4519,6 +4519,24 @@
           <input class="nshare-size" type="checkbox" id="create-share-readonly" />
           <span data-i18n="storage.readonly_label">Read-only share</span>
         </label>
+        <label class="nshare-row-xs-strong" for="create-share-encrypt">
+          <input class="nshare-size" type="checkbox" id="create-share-encrypt" />
+          <span data-i18n="encshare.encrypt_label">Encrypt this folder</span>
+        </label>
+      </div>
+
+      <div class="nshare-box" id="create-share-encrypt-opts" hidden>
+        <p class="nshare-xs-muted" data-i18n="encshare.encrypt_hint">Its files are stored encrypted. While it is locked nobody can read them, an administrator included; it opens with its password or its recovery key. Lose both and the files are lost. It is shared over SMB only, with no snapshots.</p>
+        <div class="nshare-grid-2">
+          <div>
+            <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-pw" data-i18n="ef.password">Password</label>
+            <input type="password" id="create-share-encrypt-pw" autocomplete="new-password" maxlength="256" class="tz-select-input nshare-xs-strong-box-2" />
+          </div>
+          <div>
+            <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-again" data-i18n="ef.again">Password again</label>
+            <input type="password" id="create-share-encrypt-again" autocomplete="new-password" maxlength="256" class="tz-select-input nshare-xs-strong-box-2" />
+          </div>
+        </div>
       </div>
 
       <!-- Collapsible NFS Options Section -->
