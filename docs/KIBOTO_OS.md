@@ -71,13 +71,13 @@ Keep the raw output of `hardware_report.sh` private. Device names and logs may i
 
 ## Install from the USB image
 
-From 2.0.8 on, each release carries the image as `kiboto-<version>-install.iso` (about 800 MB)
+From 2.0.8 on, each release carries the image as `kiboto-<version>-install.iso` (about 1.4 GB for v2.1.5)
 beside `install.sh`, while Kiboto OS is in beta on the
 [releases page](https://github.com/fr0styx/kiboto/releases) (2.0.7 was not published).
 
 1. Download the image, `SHA256SUMS` and `SHA256SUMS.sigstore.json` from the release page, and
    [check them](#check-the-download).
-2. Write the image to a USB stick of 1 GB or more. balenaEtcher (Windows, Mac, Linux) or Rufus in
+2. Write the image to a USB stick larger than the image (at least 2 GB for v2.1.5). balenaEtcher (Windows, Mac, Linux) or Rufus in
    "DD image" mode (Windows) do it in a few clicks. On Linux:
    `sudo dd if=kiboto-<version>-install.iso of=/dev/sdX bs=4M conv=fsync status=progress`, where
    `/dev/sdX` is the stick (everything on it is lost).
@@ -89,6 +89,13 @@ beside `install.sh`, while Kiboto OS is in beta on the
    that already had ZFS when Kiboto was installed asks at the next start after the install, as before.
 4. Start the machine from the stick (the firmware's boot menu, often F12, F11 or Esc at power-on).
    "Install Kiboto" is chosen after ten seconds.
+   At the keyboard question press Ctrl+Alt+F2 and Enter, then run
+   `sh /cdrom/kiboto/check.sh` for a read-only check before choosing a disk. Append
+   `de`, `es`, `fr` or `zh` for another language. Return with Ctrl+Alt+F5 for the graphical
+   installer. On older media without the check, run `sh scripts/usb_check.sh` from a Debian
+   live session. An exclamation mark means a requirement needs review. Drivers may still be
+   loading. Check again at disk selection. The count includes disks with data and says
+   nothing about whether a disk can be erased.
 5. Debian's own installer asks three things only: your keyboard (so the passwords you type next are
    the ones you mean), which disk becomes the system disk (it shows them with size and model, then
    asks before writing) and a root password. No other disk is touched.
