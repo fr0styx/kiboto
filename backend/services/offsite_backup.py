@@ -185,17 +185,28 @@ def _check_location(location: str) -> None:
         raise ValueError("A folder destination must be on the storage (for example a USB disk under /mnt/disks).")
 
 
-def _rest_fields(location: str, old: dict[str, Any], user: str, password: str) -> dict[str, Any]:
-    """The REST sign-in kept with a repository: the password sealed, an empty one keeps the last."""
+def _access_fields(location: str, old: dict[str, Any], user: str, password: str) -> dict[str, Any]:
+    """The saved kit includes the REST sign-in. A blank password keeps the last one."""
+    saved = old.get("kit_saved_at")
     if not location.startswith("rest:"):
-        return {}
+        return {"kit_saved_at": saved}
     from backend import secret_box
 
     user = (user or "").strip()
     if user and not re.fullmatch(r"[A-Za-z0-9._@-]{1,64}", user):
         raise ValueError("Use letters, digits, dots, dashes and @ for the REST user name.")
-    sealed = secret_box.seal(password) if password else old.get("rest_password", "")
-    return {"rest_user": user, "rest_password": sealed}
+    previous = old.get("rest_password", "")
+    if user != old.get("rest_user", ""):
+        saved = None
+    elif saved and password:
+        # Sealing the same password twice produces different values.
+        try:
+            if secret_box.unseal(previous) != password:
+                saved = None
+        except secret_box.SecretBoxError:
+            saved = None  # allow replacing an unreadable password
+    sealed = secret_box.seal(password) if password else previous
+    return {"rest_user": user, "rest_password": sealed, "kit_saved_at": saved}
 
 
 def refit_paths(where: Callable[[str], str]) -> tuple[list[tuple[str, str]], list[str]]:
@@ -239,6 +250,41 @@ def get_repo(repo_id: str) -> dict[str, Any]:
     return repo
 
 
+def _scope(repo: dict[str, Any]) -> tuple[str, frozenset[str], bool]:
+    return str(repo.get("location") or ""), frozenset(repo.get("paths") or []), bool(repo.get("apps"))
+
+
+def _clear_stale_results(previous: dict[str, Any], current: dict[str, Any]) -> None:
+    """The old snapshots remain useful, but cannot prove this new selection is protected."""
+    if not previous or _scope(previous) == _scope(current):
+        return
+    current.update(
+        last_backup=None,
+        last_complete_backup=None,
+        last_result="",
+        last_unreadable=0,
+        unreadable_files=[],
+        backup_gaps=[],
+        database_exports=[],
+        apps_seen=0,
+        apps_outside=[],
+        last_drill=None,
+        last_drill_result="",
+        last_drill_verified="",
+        kit_saved_at=None,
+    )
+    if previous.get("location") != current.get("location"):
+        current.update(initialized=False, last_check=None, check_failed=False)
+    if not set(previous.get("paths") or []).issubset(current.get("paths") or []):
+        # A replacement that drops the original source must not retire the old job.
+        current["replaces_job"] = ""
+
+
+def _require_sources(paths: list[str], apps: bool) -> None:
+    if not paths and not apps:
+        raise ValueError("Choose at least one folder on the storage to back up.")
+
+
 def save_repo(
     repo_id: str,
     name: str,
@@ -257,14 +303,13 @@ def save_repo(
         raise ValueError("Use lowercase letters, digits and dashes for the id.")
     _check_location(location or "")
     clean_paths = [p for p in (paths or []) if p.startswith("/") and ".." not in p.split("/") and _in_storage(p)]
-    old_apps = bool(_repos().get(repo_id, {}).get("apps"))
-    if not clean_paths and not (old_apps if apps is None else apps):
-        raise ValueError("Choose at least one folder on the storage to back up.")
     k = {**DEFAULT_KEEP, **{x: max(0, min(int(v), 1000)) for x, v in (keep or {}).items() if x in DEFAULT_KEEP}}
     days = object_lock.lock_days(lock_days) if location.startswith("rclone:") else 0
     with _LOCK:
         repos = _repos()
         old = repos.get(repo_id, {})
+        selected_apps = bool(old.get("apps")) if apps is None else bool(apps)
+        _require_sources(clean_paths, selected_apps)
         repos[repo_id] = {
             "id": repo_id,
             "name": name or repo_id,
@@ -275,34 +320,49 @@ def save_repo(
             "initialized": old.get("initialized", False),
             "last_backup": old.get("last_backup"),
             "last_check": old.get("last_check"),
+            "check_failed": old.get("check_failed", False),
+            "last_unreadable": old.get("last_unreadable", 0),
+            "unreadable_files": old.get("unreadable_files", []),
+            "backup_gaps": old.get("backup_gaps", []),
+            "database_exports": old.get("database_exports", []),
+            "last_complete_backup": old.get("last_complete_backup"),
             "last_result": old.get("last_result", ""),
             "last_drill": old.get("last_drill"),
             "last_drill_result": old.get("last_drill_result", ""),
+            "last_drill_verified": old.get("last_drill_verified", ""),
             "created_at": old.get("created_at") or time.time(),
-            "kit_saved_at": old.get("kit_saved_at"),
+            "restored_from_kit": old.get("restored_from_kit") if old.get("location") == location else None,
             # the server refused deletes once (append-only); a new address is asked again
             "append_only": bool(old.get("append_only")) and old.get("location") == location,
-            **_rest_fields(location, old, rest_user, rest_password),
+            **_access_fields(location, old, rest_user, rest_password),
             # a bucket with Object Lock keeps every write this many days (FEAT-03)
             "lock_days": days,
             "lock_check": old.get("lock_check") if old.get("location") == location else None,
             # a copy job this backup takes over goes off after its first good run (NREL-19)
             "replaces_job": old.get("replaces_job", ""),
             # "Apps and their data" (ADR 0008): never turned on by itself for a backup made before
-            "apps": bool(old.get("apps")) if apps is None else bool(apps),
+            "apps": selected_apps,
             "apps_offered": bool(old.get("apps_offered")) or apps is not None,
             "apps_seen": old.get("apps_seen", 0),
             "apps_outside": old.get("apps_outside", []),
         }
+        _clear_stale_results(old, repos[repo_id])
         _save(repos)
     return _public(repos[repo_id])
 
 
 def set_apps(repo_id: str, on: bool) -> dict[str, Any]:
     """Adds "Apps and their data" to a backup, or answers the offer with no (it is not made again)."""
-    get_repo(repo_id)
-    _update(repo_id, apps=bool(on), apps_offered=True)
-    return _public(get_repo(repo_id))
+    with _LOCK:
+        repos = _repos()
+        if repo_id not in repos:
+            raise KeyError("No such backup.")
+        old = repos[repo_id]
+        _require_sources(old.get("paths") or [], on)
+        repos[repo_id] = {**old, "apps": bool(on), "apps_offered": True}
+        _clear_stale_results(old, repos[repo_id])
+        _save(repos)
+    return _public(repos[repo_id])
 
 
 def reseal_rest_passwords() -> int:
@@ -499,7 +559,7 @@ def init(repo_id: str) -> dict[str, Any]:
         if "already" not in str(e) and "exists" not in str(e):
             raise
         _opens_with_this_key(repo)  # a backup already there must be this one, not one made with another key
-    _update(repo_id, initialized=True)
+    _update(repo_id, expected=repo, initialized=True)
     return {"initialized": True}
 
 
@@ -542,6 +602,14 @@ def _rclone_section(remote: str) -> str:
     return "\n".join(lines)
 
 
+KIT_APOSTROPHE = "'\"'\"'"
+
+
+def _kit_quote(value: str) -> str:
+    """One literal shell argument, including spaces and apostrophes."""
+    return "'" + value.replace("'", KIT_APOSTROPHE) + "'"
+
+
 def recovery_kit(repo_id: str) -> str:
     """Everything needed to read this backup on another computer, with plain restic (REL-17):
     the key, where the backup is, the cloud settings it needs, and the commands."""
@@ -563,25 +631,41 @@ def recovery_kit(repo_id: str) -> str:
     if loc.startswith("rclone:"):
         remote = loc.split(":", 2)[1] if loc.count(":") >= 2 else ""
         rclone_conf = _rclone_section(remote)
+    quoted = _kit_quote(loc)
+    tags = " ".join(FILE_TAGS)
     lines += [
-        "To get your files back on any computer:",
-        "  1. Install restic (https://restic.net)" + (" and rclone (https://rclone.org)." if rclone_conf else "."),
+        "To recover files without a working NAS (Linux or macOS terminal):",
+        "  1. Keep restic and this kit on a separate device. Open a new, empty folder on another disk.",
+        "     Leave space for the restored data. Connect the backup drive at the location above.",
+        "     A cloud or network backup still needs a connection to its server.",
+        "     Use a private terminal without saved history. Never share the key or the cloud settings.",
     ]
     if rclone_conf:
-        lines += ["  2. Save the cloud settings below as rclone.conf, then: export RCLONE_CONFIG=./rclone.conf"]
-    step = 3 if rclone_conf else 2
+        lines += [
+            "  2. Install rclone. Save the cloud settings below as rclone.conf, then: export RCLONE_CONFIG=./rclone.conf"
+        ]
+    elif loc.startswith("rclone:"):
+        lines += ["  2. Cloud settings missing. Set up the named remote in rclone before continuing."]
+    step = 3 if loc.startswith("rclone:") else 2
     if loc.startswith("rest:") and repo.get("rest_user"):
         from backend import secret_box
 
         password = secret_box.unseal(repo["rest_password"]) if repo.get("rest_password") else ""
         lines += [
-            f"  {step}. export RESTIC_REST_USERNAME='{repo['rest_user']}' RESTIC_REST_PASSWORD='{password}'",
+            f"  {step}. export RESTIC_REST_USERNAME={_kit_quote(repo['rest_user'])} "
+            f"RESTIC_REST_PASSWORD={_kit_quote(password)}",
         ]
         step += 1
     lines += [
-        f"  {step}. export RESTIC_PASSWORD='{key}'",
-        f"  {step + 1}. See the versions: restic -r '{loc}' snapshots",
-        f"  {step + 2}. Restore the newest: restic -r '{loc}' restore latest --target ./restored",
+        f"  {step}. export RESTIC_PASSWORD={_kit_quote(key)}",
+        f"  {step + 1}. List file versions: restic -r {quoted} snapshots {tags}",
+        "     Check the date and paths. If no file version is listed, stop and check the location.",
+        "     For an earlier version, replace latest with the file snapshot ID from that list.",
+        f"  {step + 2}. Run: restic -r {quoted} restore latest --target ./restored {tags}",
+        "     To rehearse, append --include '/exact/path/to/a/file' using a known file in that version.",
+        "     Open the recovered file and compare it with the original. Keep the original until verified.",
+        "     Check database exports separately before starting apps. Restored files alone do not verify an app.",
+        "     Clear the terminal environment: unset RESTIC_PASSWORD RESTIC_REST_PASSWORD RESTIC_REST_USERNAME RCLONE_CONFIG",
         "",
         "To bring back the whole server on new hardware: install Kiboto, choose 'Restore from a recovery kit'",
         "in the setup wizard and paste this kit ('Recover on new hardware' in BACKUP_GUIDE.md).",
@@ -656,6 +740,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
 
     try:
         from backend.services import backup_apps, backup_hooks
+        from backend.services.backup_coverage import database_exports, run_coverage
 
         started = time.time()
         paths = backup_apps.paths_for(repo)  # with the apps' folders when it holds the apps (ADR 0008)
@@ -682,9 +767,11 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         # RES-7: the kit alone brings a whole box back. Dated at the start of this run, so the
         # files stay the newest version for kits that say plain `restore latest`.
         apps = backup_apps.manifest(paths)
-        settings_copy = backup_settings(repo, at=started, apps=apps)
+        apps["database_exports"] = database_exports(dumps)
+        files_id = summary.get("snapshot_id") or ""
+        settings_copy = backup_settings(repo, at=started, apps=apps, files_id=files_id)
         result = {
-            "snapshot": summary.get("snapshot_id", "")[:8],
+            "snapshot": files_id[:8],
             "files_new": summary.get("files_new", 0),
             "files_changed": summary.get("files_changed", 0),
             "data_added": summary.get("data_added", 0),
@@ -696,12 +783,12 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         }
         _update(
             repo_id,
-            last_backup=time.time(),
+            expected=repo,
+            **run_coverage(repo, result, apps, backup_apps.outside_lines(apps), files_id),
             last_result="ok",
             last_unreadable=count[0],
             unreadable_files=unreadable,
             apps_seen=len(apps.get("apps") or []),
-            apps_outside=backup_apps.outside_lines(apps),
         )
         if count[0]:
             job_manager.update(job.id, detail=f"{count[0]} files could not be read")
@@ -709,7 +796,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         _log_finished(str(repo.get("name") or repo_id))
         return result
     except ResticError as e:
-        _update(repo_id, last_result=f"failed: {e}"[:300])
+        _update(repo_id, expected=repo, last_result=f"failed: {e}"[:300])
         job_manager.finish(job.id, "error", error=str(e))
         raise
 
@@ -834,6 +921,7 @@ def snapshots(repo_id: str) -> list[dict[str, Any]]:
     return [
         {
             "id": s.get("short_id") or s["id"][:8],
+            "full_id": s["id"],
             "time": s.get("time"),
             "paths": s.get("paths", []),
             "hostname": s.get("hostname"),
@@ -1032,10 +1120,18 @@ def check(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
     try:
         _unlock(repo)
         run_restic(repo, ["check", f"--read-data-subset={pct}%"])
-    except ResticError as e:
-        _update(repo_id, last_check=time.time(), last_result=f"check failed: {e}"[:300])
+    except ResticError:
+        _update(repo_id, expected=repo, last_check=time.time(), check_failed=True)
         raise
-    _update(repo_id, last_check=time.time(), last_result="ok")
+    # An integrity check cannot repair a failed backup. Clear only a legacy check error.
+    with _LOCK:
+        repos = _repos()
+        if repo_id in repos and _scope(repos[repo_id]) == _scope(repo):
+            row = repos[repo_id]
+            row.update(last_check=time.time(), check_failed=False)
+            if str(row.get("last_result") or "").startswith("check failed:"):
+                row["last_result"] = ""
+            _save(repos)
     return {"ok": True, "read_percent": pct}
 
 
@@ -1101,7 +1197,7 @@ def drill(repo_id: str) -> dict[str, Any]:
     out = run_restic(repo, ["ls", "--json", "latest", *FILE_TAGS], timeout=900)
     pick = _pick_file(out)
     if not pick:
-        _update(repo_id, last_drill=time.time(), last_drill_result="no file small enough to test")
+        _update(repo_id, expected=repo, last_drill=time.time(), last_drill_result="no file small enough to test")
         return {"ok": False, "reason": "no file small enough to test"}
     scratch = tempfile.mkdtemp(prefix="kiboto-drill-")
     try:
@@ -1118,12 +1214,13 @@ def drill(repo_id: str) -> dict[str, Any]:
             verified = "sha256"
             ok = digest == _sha256(pick["path"])
     except ResticError as e:
-        _update(repo_id, last_drill=time.time(), last_drill_result=f"failed: {e}"[:300])
+        _update(repo_id, expected=repo, last_drill=time.time(), last_drill_result=f"failed: {e}"[:300])
         raise
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     _update(
         repo_id,
+        expected=repo,
         last_drill=time.time(),
         last_drill_result="ok" if ok else "failed: restored file differs",
         last_drill_verified=verified,
@@ -1141,14 +1238,15 @@ def check_lock(repo_id: str) -> dict[str, Any]:
     except object_lock.LockCheckError as e:
         result = {"ok": False, "error": e.reason}
     result["at"] = time.time()
-    _update(repo_id, lock_check=result)
+    _update(repo_id, expected=repo, lock_check=result)
     return result
 
 
-def _update(repo_id: str, **fields: Any) -> None:
+def _update(repo_id: str, *, expected: dict[str, Any] | None = None, **fields: Any) -> None:
     with _LOCK:
         repos = _repos()
-        if repo_id in repos:
+        # A slow job can finish after its selection or destination was edited.
+        if repo_id in repos and (expected is None or _scope(repos[repo_id]) == _scope(expected)):
             repos[repo_id].update(fields)
             _save(repos)
 
@@ -1308,7 +1406,18 @@ SETTINGS_FILE = "kiboto-settings.kibak"
 KEEP_SETTINGS = 30
 
 
-def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[str, Any] | None = None) -> str | None:
+# File retention groups by paths and tags. Only the settings snapshot gets a unique tag.
+FILES_TAG = "kiboto-files-"
+
+
+def _files_id(tags: list[str]) -> str:
+    matches = [tag[len(FILES_TAG) :] for tag in tags if tag.startswith(FILES_TAG)]
+    return matches[0] if len(matches) == 1 and re.fullmatch("[0-9a-f]{64}", matches[0]) else ""
+
+
+def backup_settings(
+    repo: dict[str, Any], at: float | None = None, apps: dict[str, Any] | None = None, files_id: str = ""
+) -> str | None:
     """After a backup run: stores Kiboto's settings, encrypted with the recovery key, as their own
     snapshot, and keeps the newest KEEP_SETTINGS of them. Returns the snapshot id, or None when it
     could not be made (the backup itself still counts). `at` dates the snapshot (a second before
@@ -1333,14 +1442,16 @@ def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[st
             f.write(data)
         os.replace(tmp, path)
         listed = os.path.join(folder, backup_apps.MANIFEST)
+        # The full restic snapshot ID survives reconnecting the kit on another machine.
+        pair = ["--tag", FILES_TAG + files_id] if re.fullmatch("[0-9a-f]{64}", files_id) else []
         if apps is not None:
-            backup_apps.write_manifest(folder, apps)
+            backup_apps.write_manifest(folder, {**apps, "files_id": files_id})
         elif os.path.exists(listed):
             os.remove(listed)  # never the list of an earlier run
         keep_data_key(folder)
         out = run_restic(
             repo,
-            ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *_dated(at), folder],
+            ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *pair, *_dated(at), folder],
             timeout=1800,
         )
         snap = ""
@@ -1403,6 +1514,12 @@ def settings_copies(repo_id: str) -> list[dict[str, Any]]:
     except ValueError:
         return []
     return [
-        {"id": s.get("short_id") or s["id"][:8], "time": s.get("time"), "paths": s.get("paths", [])}
+        {
+            "id": s.get("short_id") or s["id"][:8],
+            "full_id": s["id"],
+            "files_id": _files_id(s.get("tags") or []),
+            "time": s.get("time"),
+            "paths": s.get("paths", []),
+        }
         for s in sorted(snaps, key=lambda s: s.get("time", ""), reverse=True)
     ]

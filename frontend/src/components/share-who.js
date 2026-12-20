@@ -3,13 +3,39 @@
 // network shares (Unraid, TrueNAS), the sentence says it is about Files and that the host decides
 // for the network.
 import { api } from '../api.js';
-import { keptEntry } from './share-access.js';
+import { keptEntry, saveShareAccess, shareConflict } from './share-access.js';
 import { t } from '../i18n.js';
 import { currentLocale } from '../format.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
 
 const MANY = 4;
+
+function shownLevel(person, level) {
+  if (person.role === 'helper' || person.cap === 'none') return 'none';
+  return (person.role === 'guest' || person.cap === 'read') && level === 'write' ? 'read' : level;
+}
+
+function accessReason(p) {
+  if (p.role === 'guest') return t('who.guest_cap', 'Guests can only view files.');
+  if (p.cap === 'read') return t('who.read_cap', 'This role can only view files.');
+  switch (p.source) {
+    case 'person':
+      return t('who.personal', 'Personal rule overrides inherited access.');
+    case 'group':
+      return t('who.group', 'Highest access from their groups.');
+    case 'samba':
+      return t('who.network', 'From the SMB access list.');
+    case 'folder':
+      return t('who.folder', 'Shared folder default.');
+    case 'role':
+      return t('who.role', 'Default for their role.');
+    case 'default':
+      return t('who.default', 'Default for everyone.');
+    default:
+      return '';
+  }
+}
 
 /** "Anna, Ben and Mia" in the page's language. */
 export function nameList(names, locale = currentLocale()) {
@@ -22,7 +48,7 @@ export function nameList(names, locale = currentLocale()) {
 
 /** The sentence for one folder's people. */
 export function whoSentence(people, host = '', locale = currentLocale()) {
-  const names = (level) => people.filter((p) => p.level === level).map((p) => p.name || p.username);
+  const names = (level) => people.filter((p) => shownLevel(p, p.level) === level).map((p) => p.name || p.username);
   const write = names('write');
   const read = names('read');
   const said = [];
@@ -46,15 +72,29 @@ const LEVEL_WORDS = () => ({
 export function whoRowsHtml(people) {
   const words = LEVEL_WORDS();
   return people
+    .filter((p) => p.role !== 'helper')
     .map((p) => {
       const name = escapeHtml(p.name || p.username);
       if (p.admin)
         return `<li class="who-row"><span>${name}</span><span class="who-fixed">${escapeHtml(t('who.l_admin', 'Can view and change (administrator)'))}</span></li>`;
-      const levels = p.role === 'guest' ? ['none', 'read'] : ['none', 'read', 'write'];
-      const value = levels.includes(p.level) ? p.level : 'read';
-      return `<li class="who-row"><label for="who-${escapeHtml(p.username)}">${name}</label><select id="who-${escapeHtml(p.username)}" class="tz-select-input" data-who-user="${escapeHtml(p.username)}">${levels
-        .map((l) => `<option value="${l}"${l === value ? ' selected' : ''}>${escapeHtml(words[l])}</option>`)
-        .join('')}</select></li>`;
+      if (p.cap === 'none')
+        return `<li class="who-row"><span>${name}</span><span class="who-fixed">${escapeHtml(t('who.none_cap', 'This role cannot open shared folders.'))}</span></li>`;
+      const levels = p.role === 'guest' || p.cap === 'read' ? ['none', 'read'] : ['none', 'read', 'write'];
+      const inherited = shownLevel(p, p.inherited);
+      const reason = accessReason(p);
+      const id = escapeHtml(p.username);
+      const effective = shownLevel(p, p.level);
+      const value = p.source && p.source !== 'person' && levels.includes(inherited) ? 'inherit' : effective;
+      const options = levels.includes(inherited) ? ['inherit', ...levels] : levels;
+      const inheritedLabel = t('who.inherited', 'Inherited · {level}', { level: words[inherited] });
+      return `<li class="who-row"><label for="who-${id}">${name}</label>
+        <select id="who-${id}" class="tz-select-input" data-who-user="${id}" aria-describedby="why-${id}">${options
+          .map(
+            (l) =>
+              `<option value="${l}"${l === value ? ' selected' : ''}>${escapeHtml(l === 'inherit' ? inheritedLabel : words[l])}</option>`
+          )
+          .join('')}</select>
+        <span class="who-fixed who-reason" id="why-${id}">${escapeHtml(reason)}</span></li>`;
     })
     .join('');
 }
@@ -63,7 +103,13 @@ export function whoRowsHtml(people) {
 export function savedWith(access, share, chosen) {
   const shares = {};
   for (const s of access.shares || []) shares[s.name] = keptEntry(s); // groups (E6) kept too
-  shares[share] = { ...(shares[share] || {}), users: { ...((shares[share] || {}).users || {}), ...chosen } };
+  const users = { ...shares[share]?.users };
+  for (const [person, level] of Object.entries(chosen)) {
+    const name = person.toLowerCase();
+    if (level === 'inherit') delete users[name];
+    else users[name] = level;
+  }
+  shares[share] = { ...shares[share], users };
   return { shares };
 }
 
@@ -75,6 +121,11 @@ export async function openWhoWindow(share, onSaved = null) {
     [access, who] = await Promise.all([api.get('/api/storage/share-access'), api.get('/api/storage/share-access/who')]);
   } catch (err) {
     showToast(/** @type {Error} */ (err).message, 'error');
+    return false;
+  }
+  const conflict = () => showToast(shareConflict(), 'error');
+  if (access.revision !== who.revision) {
+    conflict();
     return false;
   }
   const people = ((who.shares || []).find((s) => s.name === share) || {}).people || [];
@@ -95,23 +146,43 @@ export async function openWhoWindow(share, onSaved = null) {
       resolve(saved);
     };
     dlg.addEventListener('cancel', () => done(false));
+    dlg.addEventListener('change', (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLSelectElement)) return;
+      const p = people.find((person) => person.username === el.dataset.whoUser);
+      const line = el.closest('li')?.querySelector('.who-reason');
+      if (line && p)
+        line.textContent = el.selectedOptions[0]?.defaultSelected
+          ? accessReason(p)
+          : el.value === 'inherit'
+            ? t('who.remove', 'Saving removes the personal rule.')
+            : t('who.override', 'Saving sets a personal rule.');
+    });
     dlg.onclick = async (e) => {
       const b = /** @type {HTMLElement} */ (e.target).closest('button');
       if (!b) return;
       if (b.hasAttribute('data-who-close')) done(false);
       else if (b.hasAttribute('data-who-save')) {
+        // A displayed group/default level must never turn into a personal override on Save.
         const chosen = Object.fromEntries(
-          [...dlg.querySelectorAll('select[data-who-user]')].map((s) => [
-            /** @type {HTMLElement} */ (s).dataset.whoUser,
-            /** @type {HTMLSelectElement} */ (s).value,
-          ])
+          [...dlg.querySelectorAll('select[data-who-user]')]
+            .filter((el) => !(/** @type {HTMLSelectElement} */ (el).selectedOptions[0]?.defaultSelected))
+            .map((s) => [/** @type {HTMLElement} */ (s).dataset.whoUser, /** @type {HTMLSelectElement} */ (s).value])
         );
+        if (!Object.keys(chosen).length) return done(false);
+        const { shares } = savedWith(access, share, chosen);
+        b.disabled = true;
         try {
-          await api.put('/api/storage/share-access', savedWith(access, share, chosen));
+          await saveShareAccess(access, { shares }, [share]);
           showToast(t('who.saved', 'Saved. "{share}" opens for the people you chose.', { share }), 'success');
           if (onSaved) onSaved();
           done(true);
         } catch (err) {
+          if (/** @type {{status?: number}} */ (err).status === 412) {
+            conflict();
+            return done(false);
+          }
+          b.disabled = false;
           showToast(/** @type {Error} */ (err).message, 'error');
         }
       }

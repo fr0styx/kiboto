@@ -3,6 +3,10 @@ import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
 import { settingsIndexPlugin } from './frontend/scripts/settings-index-build.mjs';
 import { localePartsPlugin } from './frontend/scripts/build-en-boot.mjs';
 
+// Date fixtures expect UTC. Set it before Vitest starts the vmThreads workers so the
+// same timestamps show the same day and time on every developer machine and in CI.
+process.env.TZ = 'UTC';
+
 export default defineConfig({
   plugins: [mgmtSectionsPlugin({ iconize: false }), settingsIndexPlugin(), localePartsPlugin()],
   test: {
