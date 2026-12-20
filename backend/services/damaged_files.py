@@ -18,7 +18,7 @@ ZFS itself lists as damaged is never tried. The copy lands beside the file as "<
 
 from __future__ import annotations
 
-import calendar
+import datetime
 import errno
 import hashlib
 import os
@@ -87,7 +87,6 @@ _SCRUB_PATH = re.compile(
     r"length \d+,? links \d+ \(path: (.*)\)\s*$"
 )
 _FIXED = re.compile(r"fixed up error at logical (\d+)")
-_UNFIXED = re.compile(r"unable to fixup \(regular\) error at logical (\d+)")
 
 
 def _line_time(line: str) -> float | None:
@@ -104,36 +103,34 @@ def parse_btrfs_kernel(lines: list[str]) -> list[dict[str, Any]]:
     """The files a btrfs scrub wrote to the kernel's log as damaged and did not repair: device,
     root (subvolume id), inode, path within that subvolume, when. A block it fixed from the other
     copy ("fixed up error at logical …") is not damage that stays."""
-    fixed, unfixed = set(), set()
-    found: dict[tuple[str, str, str], dict[str, Any]] = {}
-    for line in lines or []:
-        if m := _FIXED.search(line):
-            fixed.add(m.group(1))
-        elif m := _UNFIXED.search(line):
-            unfixed.add(m.group(1))
-        elif m := _SCRUB_PATH.search(line):
-            dev = _DEVICE.search(line)
+    # Logical addresses are local to a filesystem. A repair on a second pool
+    # at the same offset must never conceal the first pool's damaged file.
+    repaired_at: dict[tuple[str, str], int] = {}
+    reports = []
+    for index, line in enumerate(lines or []):
+        dev = _DEVICE.search(line) or re.search(r" on dev (\S+?)(?:,|\s|$)", line)
+        if m := _SCRUB_PATH.search(line):
             logical, on_dev, root, inode, path = m.groups()
-            key = (dev.group(1) if dev else os.path.basename(on_dev), root, path)
-            seen = found.setdefault(
-                key,
-                {
-                    "device": key[0],
-                    "member": os.path.basename(on_dev),
-                    "root": int(root),
-                    "inode": int(inode),
-                    "path": path,
-                    "found_at": _line_time(line),
-                    "logical": set(),
-                },
-            )
-            seen["logical"].add(logical)
-    out = []
-    for e in found.values():
-        logical = e.pop("logical")
-        if logical & unfixed or not logical <= fixed:
-            out.append(e)
-    return out
+            device = dev.group(1) if dev else os.path.basename(on_dev)
+            reports.append((index, (device, logical), root, inode, path, on_dev, line))
+        elif dev and (m := _FIXED.search(line)):
+            repaired_at[(dev.group(1), m.group(1))] = index
+
+    # A repair only clears earlier reports. The same block may later belong to another file.
+    # Keep the latest unresolved details per path, even when another block of that file was fixed.
+    found: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for index, block, root, inode, path, on_dev, line in reports:
+        if repaired_at.get(block, -1) > index:
+            continue
+        found[(block[0], root, path)] = {
+            "device": block[0],
+            "member": os.path.basename(on_dev),
+            "root": int(root),
+            "inode": int(inode),
+            "path": path,
+            "found_at": _line_time(line),
+        }
+    return list(found.values())
 
 
 def _disk_of(dev: str) -> str:
@@ -142,11 +139,20 @@ def _disk_of(dev: str) -> str:
     return m.group(1) if m else dev
 
 
-def _of_pool(e: dict[str, Any], check: dict[str, Any], only: bool) -> bool:
-    devices = {d for d in check.get("devices") or [] if d}
-    mine = devices | {_disk_of(d) for d in devices}
-    said = {e.get("device") or "", e.get("member") or ""}
-    return bool(said & mine or {_disk_of(d) for d in said if d} & mine) or (only and not devices)
+def _report_pool(report: dict[str, Any], pools: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Prefer an exact partition. Only use a whole-drive name when just one pool fits."""
+    devices = [{os.path.basename(d) for d in p.get("devices") or [] if d} for p in pools]
+    said = {os.path.basename(d) for d in (report.get("device"), report.get("member")) if d}
+    exact = [pool for pool, names in zip(pools, devices, strict=True) if said & names]
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+    # sdb and sdb1 can refer to the same drive. sdb1 and sdb2 are distinct.
+    matches = [
+        pool
+        for pool, names in zip(pools, devices, strict=True)
+        if any(_disk_of(d) in names for d in said) or any(_disk_of(d) in said for d in names)
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _subvolume_paths(pool_id: str) -> dict[int, str]:
@@ -162,11 +168,15 @@ def _subvolume_paths(pool_id: str) -> dict[int, str]:
     return {int(r["id"]): str(r.get("path") or "") for r in rows or [] if isinstance(r, dict) and "id" in r}
 
 
-def btrfs_entries(check: dict[str, Any], found: list[dict[str, Any]], only: bool) -> list[dict[str, Any]]:
+def btrfs_entries(
+    check: dict[str, Any], found: list[dict[str, Any]], only: bool, *, pools: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """One btrfs pool's damaged files from the scrub's log lines (parse_btrfs_kernel); `only`: this
     is the one btrfs pool whose check found errors, so a line naming no drive of it is its."""
     pool, top = str(check.get("name") or check.get("id") or ""), str(check.get("mountpoint") or "")
-    mine = [e for e in found if _of_pool(e, check, only)]
+    mine = (
+        found if only and not check.get("devices") else [e for e in found if _report_pool(e, pools or [check]) is check]
+    )
     subvols = _subvolume_paths(str(check.get("id") or "")) if any(e["root"] != 5 for e in mine) else {}
     out = []
     for e in mine:
@@ -196,14 +206,15 @@ def entries() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
 
     checked = pool_alerts.checks()
     out: list[dict[str, Any]] = []
-    btrfs = [c for c in checked if c.get("fs_type") == "btrfs" and int(c.get("errors") or 0) > 0]
+    pools = [c for c in checked if c.get("fs_type") == "btrfs"]
+    btrfs = [c for c in pools if int(c.get("errors") or 0) > 0]
     for c in checked:
         if (c.get("damaged") or {}).get("count") or (c.get("damaged") or {}).get("unnamed"):
             out.extend(zfs_entries(c))
     if btrfs:
         found = parse_btrfs_kernel(_kernel_lines())
         for c in btrfs:
-            out.extend(btrfs_entries(c, found, len(btrfs) == 1))
+            out.extend(btrfs_entries(c, found, len(pools) == 1, pools=pools))
     return out, checked
 
 
@@ -450,11 +461,13 @@ def _snapshot_sources(path: str, bad: set[tuple[str, str]]) -> list[dict[str, An
 
 
 def _iso_time(text: Any) -> float:
-    """A backup version's time as restic gives it ("2026-12-10T02:00:00.123+01:00"), to the second
-    and taken as UTC: the order of the copies is what it decides."""
+    """Compare Restic versions with local snapshots by instant, including UTC offsets."""
     try:
-        return float(calendar.timegm(time.strptime(str(text or "")[:19], "%Y-%m-%dT%H:%M:%S")))
-    except ValueError:
+        at = datetime.datetime.fromisoformat(str(text or ""))
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=datetime.UTC)
+        return at.timestamp()
+    except (ValueError, OverflowError, OSError):
         return 0.0
 
 
@@ -479,7 +492,11 @@ def _backup_sources(path: str) -> list[dict[str, Any]]:
         except (OSError, RuntimeError, ValueError, LookupError):
             logger.info("[Damaged] the versions of backup %s could not be read", repo.get("id"), exc_info=True)
             continue
-        for v in [v for v in versions if _covers(v.get("paths") or [], path)][:BACKUP_VERSIONS]:
+        # Restic may have recorded snapshots in different time zones. Sort
+        # before limiting the attempts so the newest usable copy isn't omitted.
+        covered = [v for v in versions if _covers(v.get("paths") or [], path)]
+        covered.sort(key=lambda v: _iso_time(v.get("time")), reverse=True)
+        for v in covered[:BACKUP_VERSIONS]:
             out.append(
                 {
                     "kind": "backup",

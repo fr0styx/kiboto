@@ -10,7 +10,8 @@ nothing you need. Every build is also installed in a fresh Debian 13 virtual mac
 before and after a restart, before it is signed or published.
 
 What it can do today, beside what Kiboto Companion (the container) can do, is in the
-[feature list](FEATURES.md).
+[feature list](FEATURES.md). For your first machine, follow the
+[installation and support checklist](OS_SUPPORT.md).
 
 1. [What it runs on](#what-it-runs-on)
 2. [What we promise while it is in beta](#what-we-promise-while-it-is-in-beta)
@@ -43,12 +44,17 @@ and a settings backup.
 | Security chip | Optional: a TPM 2.0 | With one, the key for the AI chats and search index is sealed to the machine; without one, to its system disk. |
 | Fans, front screen, light bar | Driven on the reference box only | Elsewhere Kiboto shows the temperatures and the fans stay with the firmware. |
 
-**Before you buy or wipe anything**, start the machine from any Debian 13 live USB and run
-`sh hardware_report.sh > report.txt` (it is in `scripts/` in this repository). It only reads: nothing
-is mounted, written, installed or sent, no drive is asked anything, and serial numbers and network
-addresses are left out, so you can share the report. It lists the processor, memory, firmware mode,
-TPM, every drive controller and network port with its driver. Reports of what does and does not
-work are welcome as an issue.
+**Before you buy or wipe anything**, check the [hardware matrix](HARDWARE_MATRIX.md) for your
+model and release. For a local inventory draft on a Debian 13 live USB, run the following from
+the repository root as an ordinary user.
+
+```sh
+sh scripts/hardware_report.sh | python3 scripts/hardware_matrix.py draft
+```
+
+The draft lists the boot mode and recognized storage buses and network drivers.
+Keep the raw output of `hardware_report.sh` private. Device names and logs may identify the machine.
+[Create a report for review](HARDWARE_RUNNER.md#physical-test-reports) to share what you tested.
 
 ## What we promise while it is in beta
 

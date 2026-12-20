@@ -22,6 +22,8 @@ upgraded from an earlier version had "write" written down for it, so nothing cha
 for its families until an admin tightens it (the Security Advisor offers that).
 """
 
+import hashlib
+import json
 import logging
 import os
 import re
@@ -30,7 +32,7 @@ import time
 from typing import Any, Optional
 
 from backend import config, places
-from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
 from backend.ignored_errors import ignored
 from backend.services import rights_watch
 
@@ -57,6 +59,26 @@ def load_config() -> dict[str, Any]:
     }
 
 
+def revision(cfg: dict[str, Any]) -> str:
+    """Strong validator for the saved rules shared by both permission views."""
+    return '"' + hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest() + '"'
+
+
+def update_config(body: dict[str, Any], expected: str | None) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Check and save together. Conditional per-folder edits leave other folders alone."""
+    with locked_json(_file()):
+        current = load_config()
+        if expected is not None:
+            if expected != revision(current):
+                return None
+            body["shares"] = {**current["shares"], **body["shares"]}
+        body["default_level"] = body["default_level"] or current["default_level"]
+        if body["role_defaults"] is None:
+            body["role_defaults"] = current["role_defaults"]
+        return current, save_config(body)
+
+
+@json_locked(lambda cfg: _file())
 def save_config(cfg: dict[str, Any]) -> dict[str, Any]:
     clean: dict[str, Any] = {"default_level": cfg.get("default_level", "none"), "shares": {}}
     if clean["default_level"] not in LEVELS:
@@ -94,6 +116,7 @@ def save_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
+@json_locked(lambda username, levels: _file())
 def grant(username: str, levels: dict[str, str]) -> dict[str, Any]:
     """Gives one person these levels on these shares ({share: "read" | "write"}), keeping the rest.
     For an invite's folders (SET-19)."""
@@ -104,6 +127,7 @@ def grant(username: str, levels: dict[str, str]) -> dict[str, Any]:
     return save_config(cfg)
 
 
+@json_locked(lambda share, people: _file())
 def grant_many(share: str, people: dict[str, str]) -> dict[str, Any]:
     """Gives these people these levels on one share ({username: "read" | "write"}), keeping the rest.
     For the people chosen when a share is made (Shares R4)."""
@@ -134,17 +158,19 @@ def remove_group(name: str) -> bool:
     from backend.services import app_access_store
 
     app_access_store.without(group=name)  # and off every app's lists (ADR 0010)
-    cfg = load_config()
-    touched = False
-    for entry in cfg["shares"].values():
-        if name in (entry.get("groups") or {}):
-            entry["groups"].pop(name)
-            touched = True
-    if touched:
-        save_config(cfg)
+    with locked_json(_file()):
+        cfg = load_config()
+        touched = False
+        for entry in cfg["shares"].values():
+            if name in (entry.get("groups") or {}):
+                entry["groups"].pop(name)
+                touched = True
+        if touched:
+            save_config(cfg)
     return True
 
 
+@json_locked(lambda name: _file())
 def forget_share(name: str) -> bool:
     """A shared folder that is removed takes its levels with it (B18): they are kept by name, so a
     new share of the same name took over who could open the old one. True when there were some."""
@@ -193,36 +219,70 @@ OWN_NETWORK = ("zettos", "generic_linux")
 
 def levels_for_person(user: dict[str, Any], shares: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, str]:
     """{share name: level} for one person, in the order grants_for() uses; administrators "write"."""
+    return {name: decision["level"] for name, decision in _access_details(user, shares, cfg).items()}
+
+
+def _access_details(user: dict, shares: list[dict], cfg: dict) -> dict[str, dict[str, str]]:
+    """Explain the winning rule without returning any other person's group memberships."""
     name = str(user.get("username") or "").lower()
     role = str(user.get("role_id") or "")
     if role in ADMIN_ROLES:
-        return {s["name"]: "write" for s in shares}
-    role_default = cfg["role_defaults"].get(role)
+        return {s["name"]: {"level": "write", "source": "admin"} for s in shares}
     from backend.services.people_groups import list_groups
 
     groups = list_groups()
     out = {}
     for share in shares:
         entry = cfg["shares"].get(share["name"], {})
-        out[share["name"]] = (
-            (entry.get("users") or {}).get(name)
-            or group_level(entry, name, groups)
-            or _samba_level(share["samba"], name)
-            or entry.get("default")
-            or role_default
-            or cfg["default_level"]
-        )
+        personal = (entry.get("users") or {}).get(name)
+        for source, level in (
+            ("group", group_level(entry, name, groups)),
+            ("samba", _samba_level(share["samba"], name)),
+            ("folder", entry.get("default")),
+            ("role", cfg["role_defaults"].get(role)),
+            ("default", cfg["default_level"]),
+        ):
+            if level:
+                out[share["name"]] = {
+                    "level": personal or level,
+                    "source": "person" if personal else source,
+                    "inherited": level,
+                }
+                break
     return out
 
 
 def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, Any]:
     """Each shared folder with every active person's level (SET-22, Shares 2). "host" names the
     system that decides the network side when that is not Kiboto."""
+    from backend import helper_access
+    from backend.services.samba_engine import capped_level, files_admin_roles, role_caps
+
     cfg = load_config()
     shares = known_shares()
-    people = [u for u in users if (u.get("status") or "active") == "active"]
-    levels = {str(u.get("username")): levels_for_person(u, shares, cfg) for u in people}
+    people = [u for u in users if (u.get("status") or "active") == "active" and u.get("role_id") != helper_access.ROLE]
+    # Use the same upper bounds as the file server. Keep the saved rules intact so a
+    # preview or saving someone else's changes cannot rewrite a personal override.
+    caps = role_caps()
+    admins = files_admin_roles()
+    levels = {}
+    for person in people:
+        role = str(person.get("role_id") or "")
+        if role in admins:
+            details = {sh["name"]: {"level": "write", "source": "admin", "cap": "write"} for sh in shares}
+        else:
+            cap = caps.get(role, "none")
+            if role == "guest":
+                cap = capped_level(cap, "read")
+            details = _access_details(person, shares, cfg)
+            for decision in details.values():
+                decision["cap"] = cap
+                decision["level"] = capped_level(decision["level"], cap)
+                if "inherited" in decision:
+                    decision["inherited"] = capped_level(decision["inherited"], cap)
+        levels[str(person.get("username"))] = details
     return {
+        "revision": revision(cfg),
         "host": "" if not platform or platform in OWN_NETWORK else platform,
         "shares": [
             {
@@ -232,8 +292,8 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
                         "username": u.get("username"),
                         "name": u.get("display_name") or u.get("username"),
                         "role": u.get("role_id"),
-                        "admin": str(u.get("role_id") or "") in ADMIN_ROLES,
-                        "level": levels[str(u.get("username"))][sh["name"]],
+                        "admin": str(u.get("role_id") or "") in admins,
+                        **levels[str(u.get("username"))][sh["name"]],
                     }
                     for u in people
                 ],

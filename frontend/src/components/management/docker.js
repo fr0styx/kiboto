@@ -20,7 +20,7 @@ import { offeredPicks, renderShareFolders, shareFolderPicks } from '../share-fol
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
 import { catalogApp, knownCatalogApp } from '../catalog-trust.js';
-import { noteInstall } from '../app-installs.js';
+import { bindInstallCheck, noteInstall, unconfirmedStart } from '../app-installs.js';
 
 /** An app's name for people (the catalog's), never its id in capitals (appui-a): the one this page
  *  knows at once, else its id until the catalog answers. */
@@ -260,8 +260,9 @@ export async function openAppDeployModal(appId, opts = null) {
             <!-- Success Callout -->
             <div class="kb-box adm-note-ok" id="adm-success-box" style="display: none; padding: 12px 14px; align-items: center; justify-content: space-between; gap: 12px;">
               <div>
-                <div style="font-weight: 700; font-size: var(--kb-fs-xs);">🚀 ${t('catalog.live', 'The app is running')}</div>
-                <div class="dkd-xs-soft-2" id="adm-success-msg">${t('catalog.live_desc', 'It is installed and started.')}</div>
+                <div style="font-weight: 700; font-size: var(--kb-fs-xs);">${t('catalog.installed', 'Installed')}</div>
+                <div class="dkd-xs-soft-2" id="adm-success-msg" role="status"></div>
+                <button type="button" class="btn-pill-toggle is-small" data-install-check>${t('catalog.check_health', 'Check app health')}</button>
               </div>
               <a id="adm-webui-launch-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-weight: 700; font-size: var(--kb-fs-xs); padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                 🌐 ${t('catalog.open_app', 'Open the app')} ↗
@@ -855,21 +856,24 @@ export async function openAppDeployModal(appId, opts = null) {
       }
       noteInstall(appId, { percent: data.percent }); // App Center's card and page follow it
     }
-    if (data.message) {
-      const said = serverSaid(data, data.message); // the server says how it made the line (SET-14)
+    const warning = unconfirmedStart(data, appName);
+    if (data.message || warning) {
+      const said = warning || serverSaid(data, data.message); // the server says how it made the line (SET-14)
       if (progressStatus) progressStatus.textContent = said;
-      logDeployLine(said, data.step === 'error' ? 'error' : data.step === 'success' ? 'success' : 'info');
+      logDeployLine(said, data.step === 'error' ? 'error' : data.step === 'success' && !warning ? 'success' : 'info');
     }
 
     if (data.step === 'success') {
       if (progressFill) progressFill.style.width = '100%';
       if (progressPct) {
         progressPct.textContent = t('preview.actual_size', '100%');
-        progressPct.dataset.tone = 'ok';
+        progressPct.dataset.tone = warning ? 'plain' : 'ok';
       }
-      if (progressTitle) progressTitle.textContent = `✓ ${t('dk.installed', '{app} is installed', { app: appName })}`;
+      const installed = t('dk.installed', '{app} is installed', { app: appName });
+      const title = warning ? installed : `✓ ${installed}`;
+      if (progressTitle) progressTitle.textContent = title;
       if (progressSpinner) {
-        progressSpinner.textContent = '✅';
+        progressSpinner.textContent = warning ? '?' : '✅';
         progressSpinner.style.animation = 'none';
       }
 
@@ -884,6 +888,7 @@ export async function openAppDeployModal(appId, opts = null) {
         webuiBtn.style.display = data.has_webui === false ? 'none' : '';
       }
       noteInstall(appId, { percent: 100, done: true, ok: true, url: data.has_webui === false ? '' : webUrl });
+      bindInstallCheck(successBox, data.container_id || data.container_name, (url) => api.get(url));
       showDeployCredentials(successBox, data, `${window.location.hostname}:${data.port || suggestedPort}`);
       // "Connect Radarr to Prowlarr?" for the apps it works with (catalog wires)
       import('../catalog-trust.js')
@@ -928,7 +933,7 @@ export async function openAppDeployModal(appId, opts = null) {
       modal._isDeploying = false;
 
       if (DockManager && DockManager.windows['app-deploy']) {
-        DockManager.windows['app-deploy'].title = `✓ ${t('dk.installed', '{app} is installed', { app: appName })}`;
+        DockManager.windows['app-deploy'].title = title;
         DockManager.render();
       }
       if (
@@ -943,7 +948,7 @@ export async function openAppDeployModal(appId, opts = null) {
 
       KibotoEventBus.emit('docker:containers:refresh'); // the Apps window reloads its list (SET-25)
 
-      showToast(t('dk.installed', '{app} is installed', { app: appName }), 'success');
+      showToast(warning || installed, warning ? 'warn' : 'success');
     } else if (data.step === 'error') {
       modal._isDeploying = false;
       noteInstall(appId, { done: true, ok: false });

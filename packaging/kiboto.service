@@ -21,6 +21,9 @@ Environment=HOST_DEV=/dev
 Environment=POOL_PATH=/mnt/storage
 Environment=PORT=8082
 Environment=PYTHONUNBUFFERED=1
+# Match the container's arena and free-page limits for bursts of media work.
+Environment=MALLOC_ARENA_MAX=2
+Environment=MALLOC_TRIM_THRESHOLD_=262144
 # what the person changes goes here, so an update never overwrites it
 # which build this is (written when a version is taken from its image)
 EnvironmentFile=-/opt/kiboto/current/build.env

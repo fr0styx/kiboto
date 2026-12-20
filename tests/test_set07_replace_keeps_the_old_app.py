@@ -91,6 +91,20 @@ def test_the_old_app_comes_back_when_the_new_one_does_not_start(tmp_path, fault)
         assert docker.asked("DELETE /containers/new123456789abc"), docker.calls
 
 
+@pytest.mark.parametrize("aside_status", [200, 500])
+def test_an_existing_or_unknown_spare_name_leaves_both_apps_alone(tmp_path, aside_status):
+    docker = Docker()
+
+    def respond(method, path, *args, **kwargs):
+        if path == f"/containers/{ASIDE}/json":
+            return aside_status, {"Id": "previous"}
+        return docker(method, path, *args, **kwargs)
+
+    last = _install(respond, tmp_path)[-1]
+    assert last["step"] == "error"
+    assert not any(docker.asked(action) for action in ("DELETE", "/stop", "/rename", "/containers/create"))
+
+
 def test_an_app_docker_will_not_rename_is_started_again_and_nothing_is_created(tmp_path):
     docker = Docker(rename=409)
     events = _install(docker, tmp_path)
@@ -116,3 +130,56 @@ def test_closing_the_window_between_create_and_start_brings_the_old_app_back(tmp
     assert docker.asked("DELETE /containers/new123456789abc"), docker.calls
     assert f"POST /containers/{ASIDE}/rename?name={NAME}" in docker.calls
     assert not docker.asked(f"DELETE /containers/{ASIDE}"), docker.calls
+
+
+@pytest.mark.parametrize("runs", [False, True])
+def test_a_fresh_install_only_reports_a_confirmed_start(tmp_path, runs):
+    docker = Docker(runs=runs)
+
+    def fresh(method, path, *args, **kwargs):
+        if path.startswith(f"/containers/{NAME}/json"):
+            return 404, {}
+        return docker(method, path, *args, **kwargs)
+
+    with (
+        patch.object(app_catalog, "_docker_request", side_effect=fresh),
+        patch.object(app_catalog, "check_port_available_detailed", return_value=(True, "")),
+        patch.object(app_catalog.time, "sleep"),
+    ):
+        last = list(app_catalog.stream_deploy_catalog_app(NAME, host_port=3001, storage_root=str(tmp_path)))[-1]
+    assert last["step"] == "success", last
+    assert last["is_running"] is runs
+    assert last["text"]["msg_key"] == ("install.done" if runs else "install.unverified")
+    assert ("running" in last["message"]) is runs
+
+
+@pytest.mark.parametrize(
+    "inspect",
+    [
+        (500, {}),
+        (404, None),
+        (200, []),
+        (200, {"State": {"Running": "false"}}),
+        (200, {"State": {"Running": True, "Restarting": True}}),
+        (200, {"State": {"Running": True, "Status": "restarting"}}),
+        (200, {"State": {"Running": True, "Status": "running"}, "RestartCount": 1}),
+        (200, {"State": {"Running": True, "Paused": True}}),
+    ],
+)
+@pytest.mark.parametrize("restore", [True, False])
+def test_no_replacement_without_a_confirmed_start(tmp_path, inspect, restore):
+    docker = Docker()
+
+    def respond(method, path, *args, **kwargs):
+        if path == "/containers/new123456789abc/json":
+            return inspect
+        if not restore and path == f"/containers/{ASIDE}/rename?name={NAME}":
+            return 409, {}
+        return docker(method, path, *args, **kwargs)
+
+    last = _install(respond, tmp_path)[-1]
+    assert last["step"] == "error"
+    assert last["text"]["msg_key"] == ("install.reverted" if restore else "install.check_previous")
+    assert not docker.asked(f"DELETE /containers/{ASIDE}")
+    assert docker.asked("DELETE /containers/new123456789abc?force=true&v=false")
+    assert bool(docker.asked(f"POST /containers/{NAME}/start")) is restore

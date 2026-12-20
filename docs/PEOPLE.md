@@ -3,6 +3,13 @@
 **Settings → People** lists everyone who can use this Kiboto. Each person has their own
 page: who they are, what they can use, how they sign in, and their data.
 
+## Getting started together
+
+On the desktop, **Getting started** puts your sign-in first. Create a shared folder before
+adding people so you can choose who gets access during setup. Use **Check progress** to
+see the next step without reloading. A pending invitation counts towards setup. Confirm
+that the person can sign in and open the intended folder before putting files there.
+
 ## Adding a person
 
 **Add a person** takes three steps:
