@@ -176,6 +176,11 @@
    "linux": "check",
    "os": "check"
   },
+  "encrypted_shares_gocryptfs": {
+   "beside": "no",
+   "linux": "check",
+   "os": "check"
+  },
   "files_folder": {
    "beside": "check",
    "linux": "check",

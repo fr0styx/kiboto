@@ -1351,6 +1351,21 @@ def _backup_notice(
     }
 
 
+def _encrypted_source(pal: Any, pool_id: str, subvol: str) -> str:
+    """The encrypted files of a shared folder encrypted with gocryptfs, when that is the job's
+    source; "" for any other."""
+    from backend.services.encrypted_share_state import backup_source
+
+    if not subvol:
+        return ""
+    pool_path = pal.get_pool_path(pool_id)
+    for cand in (os.path.join(pool_path, "@shares", subvol), os.path.join(pool_path, subvol)):
+        found = backup_source(cand)
+        if found:
+            return found
+    return ""
+
+
 def _resolve_backup_source_dir(pal: Any, pool_id: str, subvol: str, snap_result: Any) -> str:
     """Resolve and validate the backup source directory, preferring an atomic read-only snapshot."""
     source_dir = None
@@ -1478,6 +1493,16 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
     snap_result = None
     snap_name = None
     dest_target = ""
+    encrypted = _encrypted_source(pal, pool_id, subvol) if job.get("kind") != "config" else ""
+    if encrypted and dest_type != "remote":
+        why = (
+            "Skipped: this folder is an encrypted shared folder, which has no snapshots. Back it up to "
+            "another place instead: its encrypted files are copied."
+        )
+        _update_job_status(job_id, last_status="skipped", last_error=why)
+        history_record.update(completed_at=time.time(), status="skipped", error=why)
+        record_backup_history(history_record)
+        return history_record
 
     try:
         if job.get("kind") == "config":
@@ -1486,7 +1511,9 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
             # Step 0: databases in the source write a dump first, so the snapshot holds one (REL-20)
             history_record["dumps"] = _dump_databases(pal, pool_id, subvol)
             # Step 1: Create atomic local filesystem snapshot
-            if subvol:
+            if encrypted:  # its encrypted files and key box, open or locked; a snapshot would be of its empty place
+                snap_result = {"path": encrypted}
+            elif subvol:
                 snap_name = job_snapshot_name(subvol)
                 history_record["snapshot_name"], snap_result = _job_snapshot(
                     pal, pool_id, subvol, snap_name, snapshot_only=dest_type != "remote"

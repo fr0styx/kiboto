@@ -264,7 +264,12 @@ def _own_place(cipher: str, plain: str) -> None:
 
 
 def mount_key_in_door(cipher: str, plain: str, master_key: str, read_only: bool) -> bool:
-    """The door's side (crypt.mount_key): as mount_in_door, with the recovery key."""
+    """The door's side (crypt.mount_key): as mount_in_door, with the recovery key. A shared folder
+    encrypted as a whole opens with its key too (encrypted_shares, which checks it by its shape)."""
+    from backend.services import encrypted_shares
+
+    if encrypted_shares.is_whole_share(plain):
+        return encrypted_shares.mount_in_door(cipher, plain, master_key, read_only)
     _own_place(cipher, plain)
     if not tidy_key(master_key):
         raise ValueError("that is not a recovery key")
@@ -579,10 +584,14 @@ def _clear_dead(plain: str) -> None:
 
 
 def unmount_in_door(path: str) -> bool:
-    """The door's side (crypt.unmount): only one of Kiboto's own mount points for these folders."""
+    """The door's side (crypt.unmount): only one of Kiboto's own mount points for these folders,
+    or a shared folder encrypted as a whole (encrypted_shares, which checks it by its shape)."""
     from backend.fsutil import open_encrypted
     from backend.proc import run_bounded
+    from backend.services import encrypted_shares
 
+    if encrypted_shares.is_whole_share(path):
+        return encrypted_shares.unmount_in_door(path)
     if os.path.dirname(os.path.normpath(path)) != ei.ROOT or not os.path.basename(path):
         raise ValueError("only an encrypted folder's own mount point")
     if path in open_encrypted():

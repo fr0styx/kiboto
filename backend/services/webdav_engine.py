@@ -254,8 +254,12 @@ class WebdavEngine:
                 # given to rclone through its environment, never on the command line (SEC-12)
                 proc_env = {**os.environ, "RCLONE_USER": username, "RCLONE_PASS": password}
 
-            # the app's own folders stay hidden whatever a user's root is (SEC-3)
-            cmd += protected_rclone_excludes(config.POOL_PATH if os.path.exists(proxy_script) else root)
+            from backend import encrypted_places
+
+            # the app's own folders stay hidden whatever a user's root is (SEC-3), and so does every
+            # shared folder encrypted as a whole: one serve answers everyone (decision 4)
+            serve_root = config.POOL_PATH if os.path.exists(proxy_script) else root
+            cmd += protected_rclone_excludes(serve_root, encrypted_places.roots())
             if proc_env is not None and os.path.exists(proxy_script):
                 from backend.services import share_homes
 

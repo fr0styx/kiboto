@@ -89,6 +89,14 @@
           "note": "An encrypted folder (gocryptfs) inside a shared folder opens with its password and, when the password is forgotten, with its recovery key; an administrator can change its password with the old password or the recovery key, and the change, the opening with the key and a change of who may open it go into the security record. Copies made before, in snapshots and backups, still open with the old password. While it is open, only the people on its list browse it in Kiboto's Files and WebDAV page, administrators too; it is never shown over the WebDAV or SFTP servers, and photos, videos, music, search, look-alike finding and Kib never read it, open or locked. The folder holding its key files is hidden over Windows sharing (SMB) by Kiboto's own file server and can't be deleted or renamed there or in Files; NFS still lists it, and a file server run by the NAS system beside Kiboto is not changed. Tried in tests."
         },
         {
+          "id": "encrypted_shares_gocryptfs",
+          "name": "Encrypted shared folders on pools that are not ZFS (password + recovery key)",
+          "beside": "no",
+          "linux": "check",
+          "os": "check",
+          "note": "Off unless chosen: an administrator can tick Encrypt this folder when making a new shared folder on a btrfs, ext4, XFS or merged pool. Its files are kept encrypted by gocryptfs in a hidden folder beside it, with its key box, and appear at the folder's usual place only while it is unlocked. It opens with its password or its recovery key, shown once when it is made (never with an administrator's password; without both the files are lost), and Lock and Unlock are on its card in Shared folders, for administrators and the people on its list. Lock stops Windows sharing (SMB) for it first and says so when a file is still open. It is shared over SMB only, to the people on its list: no NFS, guests, Time Machine, snapshots or Previous Versions. An update that restarts Kiboto's root service locks it, and its card says Locked after update. While it is locked, SMB doesn't offer it, syncs wait, a restore from an offsite copy is refused there, and backups copy its encrypted files, never its empty place. Its files are never shown by the WebDAV or SFTP servers, and photos, videos, music, search and Kib never read it. Only a new, empty folder can be encrypted. Not beside another NAS system, whose own file server shares the folders. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "zfs_aux_vdevs",
           "name": "ZFS cache (L2ARC), write log (SLOG), and hot spare drives",
           "beside": "host",

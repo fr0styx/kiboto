@@ -336,7 +336,9 @@ CONFLICT_FLAGS_SINCE = (1, 66, 0)  # the rclone that has --conflict-resolve, --c
 
 
 def _exclude_flags(pair: dict[str, Any]) -> list[str]:
-    flags = list(protected_rclone_excludes(str(pair.get("local") or "")))
+    from backend import encrypted_places
+
+    flags = list(protected_rclone_excludes(str(pair.get("local") or ""), encrypted_places.roots()))
     for pat in normalize_ignore_filters(pair.get("ignore_filters") or []):
         flags.append(f"--exclude={pat}")
     return flags
@@ -496,6 +498,10 @@ def parse(text: str, direction: str = "two-way") -> dict[str, Any]:
 
 
 def _blocked(pair: dict[str, Any]) -> str | None:
+    from backend.services.encrypted_share_state import locked_place
+
+    if locked_place(str(pair.get("local") or "")):  # its empty place is not "every file deleted"
+        return "The folder is an encrypted folder and is locked; the sync waits until it is unlocked"
     try:
         from backend.services.ransomware_guard import writes_frozen
 

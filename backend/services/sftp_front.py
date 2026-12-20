@@ -108,7 +108,7 @@ def internal_port(public: int) -> int:
 def rclone_command(internal: int, cache_dir: str, hidden: list[str] | None = None) -> list[str]:
     """rclone's SFTP server behind the front. `hidden`: the filter flags of share_homes.hidden_homes,
     worked out once with the environment that tells the auth proxy what they hide."""
-    from backend import rclone_bin
+    from backend import encrypted_places, rclone_bin
     from backend.config import POOL_PATH
     from backend.fsutil import protected_rclone_excludes
     from backend.services.webdav_front import SERVE_CACHE_FLAGS, auth_proxy_command
@@ -125,7 +125,7 @@ def rclone_command(internal: int, cache_dir: str, hidden: list[str] | None = Non
         "--auth-proxy",
         # "sftp": the proxy then follows SFTP's own sign-in setting (passwords, keys or both)
         auth_proxy_command(os.path.join(SCRIPT_DIR, "rclone_auth_proxy.py")) + " sftp",
-        *protected_rclone_excludes(POOL_PATH),
+        *protected_rclone_excludes(POOL_PATH, encrypted_places.roots()),
         *(hidden or []),
     ]
 

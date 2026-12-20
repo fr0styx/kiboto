@@ -142,6 +142,9 @@ def save_schedule(
     if not ok:
         raise ValueError(why)
     _keeps_snapshots(share, pool_id)
+    from backend.services.encrypted_share_state import refuse_snapshots
+
+    refuse_snapshots(share)  # an encrypted shared folder on gocryptfs: a snapshot holds only its empty place
     keep = max(1, min(int(keep), 1000))
     lowered = False
     with _LOCK:

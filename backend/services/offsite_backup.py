@@ -742,11 +742,14 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
             summary.update(msg)
 
     try:
-        from backend.services import backup_apps, backup_hooks
+        from backend.services import backup_apps, backup_hooks, encrypted_share_state
         from backend.services.backup_coverage import database_exports, run_coverage
 
         started = time.time()
         paths = backup_apps.paths_for(repo)  # with the apps' folders when it holds the apps (ADR 0008)
+        # an encrypted shared folder goes in as its encrypted files and key box, never readable
+        skip = [a for p in [".RecycleBin", *encrypted_share_state.inside_paths(paths)] for a in ("--exclude", p)]
+        paths = encrypted_share_state.backup_paths(paths)
         if not paths:
             raise ResticError("Nothing to back up: the apps' folder is not on the storage yet.")
         dumps: list[dict[str, Any]] = []
@@ -760,7 +763,7 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         with backup_apps.stopped_for_backup(paths, export=export) as stopped:  # only apps a person marked
             code, _out = _read_all(
                 repo,
-                ["backup", "--json", "--host", host_id(), "--tag", FILE_TAG, "--exclude", ".RecycleBin", *paths],
+                ["backup", "--json", "--host", host_id(), "--tag", FILE_TAG, *skip, *paths],
                 line,
             )
         if code == WARN_EXIT and not count[0]:
@@ -1097,6 +1100,9 @@ def _target_fits(target: str) -> None:
     away = pool_registry.away_pool_of(target)
     if away:
         raise ValueError(f"The pool {away} is not connected. Connect it, or restore into a folder on another pool.")
+    from backend.services.encrypted_share_state import refuse_locked
+
+    refuse_locked(target)  # never unencrypted into a locked folder's empty place
     if system_disk.on_it(target):
         raise ValueError("That folder is on the system disk, not on a pool. Choose a folder on a pool.")
 

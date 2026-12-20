@@ -52,6 +52,10 @@ Virtual machines: New machine from this template… makes a linked clone or a fu
 
 Virtual machines: a template that linked machines still use can't be deleted, and the refusal names them.
 
+Shared folders: a new shared folder on a pool that is not ZFS can be encrypted, opened with its password or a recovery key shown once; off unless chosen.
+
+Shared folders: an encrypted shared folder is locked and unlocked from its card, and says when it was locked by an update.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -101,6 +105,8 @@ Photos: an album's ⋯ menu opens above the album when it would run past the win
 #### Security
 
 Encrypted folders' key files are hidden over Windows sharing and can no longer be deleted or renamed there or in Files.
+
+WebDAV and SFTP servers, remote copies and syncs never show an encrypted shared folder's files.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

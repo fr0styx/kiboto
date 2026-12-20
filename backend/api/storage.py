@@ -108,6 +108,8 @@ class StorageShareCreateRequest(BaseModel):
     nfs_clients: str = Field(default="", description="Allowed client host or CIDR subnet; empty = this home network")
     timemachine: bool = Field(default=False, description="A Time Machine destination; needs SMB and a size limit")
     nfs_allow_everyone: bool = Field(default=False, description="True to export to every host (*), chosen explicitly")
+    encrypt: bool = Field(default=False, description="Encrypted as a whole (gocryptfs, on a pool that is not ZFS)")
+    encrypt_password: str = Field(default="", max_length=256, description="The encrypted folder's password")
 
 
 def nfs_clients_for(clients: str, allow_everyone: bool) -> str:
@@ -255,6 +257,10 @@ def get_storage_shares(principal: AuthenticatedPrincipal = Depends(get_current_p
     shares = adapter.list_shares()
     observer = adapter.get_capabilities().is_observer_mode
     rows = [s.model_dump() for s in shares]
+    from backend.services.encrypted_shares import states
+
+    locks = states()  # encrypted shared folders: open or locked, and why
+    rows = [{**r, "encryption": locks[r["name"]]} if r["name"] in locks else r for r in rows]
     # a share made before the rule that opens people's private folders as one account (FM-25a):
     # said only to those who can fix it; the others never see the warning and can do nothing about it
     if principal.has_scope("shares:manage"):
@@ -648,16 +654,20 @@ def create_storage_share(
             status_code=400,
             detail="Give a Time Machine folder a size limit, so the backups cannot fill the storage.",
         )
+    from backend.api.encrypted_shares import abandon, finish, ready
+
+    enc = ready(adapter, req, principal.username or "") if req.encrypt else None
+    created: dict[str, Any] | None = None
     try:
         created = adapter.create_share(
             name=req.name,
-            path=req.path,
+            path=enc["path"] if enc else req.path,
             comment=req.comment,
             security=req.security,
             read_only=req.read_only,
             export_smb=req.export_smb,
             export_nfs=req.export_nfs,
-            quota_gb=req.quota_gb or 0,
+            quota_gb=0 if enc else req.quota_gb or 0,  # an encrypted one's limit is on its encrypted files
             user_permissions=req.user_permissions or {},
             nfs_squash=req.nfs_squash,
             nfs_anonuid=req.nfs_anonuid,
@@ -671,6 +681,12 @@ def create_storage_share(
         # a folder outside the allowed places, a reserved name, a bad client list: say which (SET-01),
         # in the reader's language where the refusal says how
         raise ApiError(400, str(e), "invalid_share", text=getattr(e, "text", None)) from e
+    finally:
+        if created is None:
+            abandon(enc)
+    made: dict[str, Any] = created if created is not None else {}
+    if enc:
+        made.update(finish(adapter, enc))
     if req.quota_gb and not req.timemachine:  # the card shows the limit chosen when it was made (B14)
         from backend.services import share_limits
 
@@ -687,14 +703,16 @@ def create_storage_share(
         # no default snapshots: Time Machine deletes its own old backups to make room, and a
         # snapshot would keep what it deleted until the pool is full
         _make_time_machine(req.name, int(req.quota_gb or 0))
-        return created
+        return made
+    if enc:  # a snapshot of an encrypted shared folder would hold only its empty, locked place
+        return made
     try:
         from backend.services import snapshot_service
 
         snapshot_service.ensure_default(req.name)  # snapshots on by default (FEAT-02)
     except Exception as e:
         logger.warning(f"[Storage] No default snapshots for {one_line(req.name)}: {one_line(e)}")
-    return created
+    return made
 
 
 GIB = 1024**3
@@ -1368,11 +1386,19 @@ def delete_storage_share(name: str) -> dict[str, Any]:
             status_code=403,
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
+    from backend.services import encrypted_shares
+
+    try:
+        encrypted_shares.refuse_while_open(name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "encshare_open") from e
     try:
         done = adapter.delete_share(name=name)
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     from backend.services import share_access, share_limits, snapshot_service
+
+    encrypted_shares.forget(name)  # its encrypted files and key box stay beside its folder
 
     # its levels, its limit and its snapshot schedule go with it: a new share of the same name
     # starts with no one's (B18), and no schedule fails every hour. Its folder, its files and their

@@ -1,0 +1,596 @@
+"""Shared folders encrypted as a whole with gocryptfs: "Encrypted shared folder" on pools that are not
+ZFS (btrfs, ext4, XFS, mergerfs/SnapRAID media pools) and on the Companion. ZFS pools use ZFS's own
+encryption instead. Off unless chosen when a shared folder is made, by an administrator.
+
+Where things are (encrypted_share_state.py): the encrypted files and the folder's key box sit in a
+hidden folder beside the shared folder, <parent>/.kiboto-crypt/<name>; the readable files are mounted
+at the shared folder's own path while it is unlocked. Locked, that path is an empty folder that is
+root's, mode 000, and immutable where the file system allows, so nothing lands there unencrypted.
+
+Keys: a random folder key is gocryptfs's master key. It is kept only wrapped, in the key box
+(folder_keyslots), by the folder's password and by its recovery key, which is shown once. Kiboto
+opens the folder with the key on stdin (crypt.mount_key through the host door on Kiboto OS); the
+password inside gocryptfs's own gocryptfs.conf is a random one that is thrown away. Changing the
+password re-wraps the box only.
+
+What it is not offered with: NFS (a FUSE folder re-exported by nfsd gives stale handles), snapshots
+and Windows Previous Versions (a snapshot of the place holds only the empty locked folder), and apps.
+Backups copy the encrypted files with the key box, open or locked (encrypted_share_state).
+
+An update that changes the host door's code restarts it, which ends the gocryptfs it started: the
+folder is then locked. At the next start it says so ("Locked after update"), its dead mount is let
+go, and Samba, backups and syncs never take its empty place for a folder whose files were deleted.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import re
+import secrets
+import shutil
+import time
+from typing import Any
+
+from backend.config import logger
+from backend.fsutil import atomic_write_json, json_locked
+from backend.services import encrypted_share_state as st
+
+TOOL_SECS = 120  # gocryptfs -init derives a key with scrypt: a few seconds on a slow CPU
+MIN_PASSWORD = 12  # the box sits beside the files, where it can be tried offline (as FEAT-13)
+GUESS_LIMIT, GUESS_WINDOW = 10, 15 * 60  # wrong passwords or keys per folder, whoever asks
+_ID = re.compile(r"^[a-f0-9]{16}$")
+_wrong: dict[str, list[float]] = {}
+
+
+class EncryptedShareError(Exception):
+    """Something the person is told: `key` names the sentence for the screen."""
+
+    def __init__(self, message: str, key: str = "failed"):
+        super().__init__(message)
+        self.key = key
+
+
+# --- what this machine offers ----------------------------------------------------------------------
+def why_not_here() -> str:
+    """Why shared folders can't be encrypted with gocryptfs here; "" when they can. Beside another
+    NAS system its own file server shares the folders, and would never see what Kiboto mounts."""
+    from backend.hardware.pal_storage import get_storage_platform
+
+    if not callable(getattr(get_storage_platform(), "make_share_folder", None)):
+        return "not_here"
+    if not shutil.which("gocryptfs") or not shutil.which("gocryptfs-xray"):
+        return "no_tool"
+    if not os.path.exists("/dev/fuse"):
+        return "no_fuse"
+    return ""
+
+
+WHY_NOT = {
+    "not_here": "Shared folders are encrypted this way only where Kiboto runs the storage and file sharing.",
+    "no_tool": "This server can't encrypt shared folders: gocryptfs is missing here.",
+    "no_fuse": "This server can't encrypt shared folders: /dev/fuse is missing here.",
+}
+
+
+def refuse_new(path: str, *, nfs: bool = False, timemachine: bool = False) -> None:
+    """ValueError (with `key`) when a new shared folder at `path` can't be encrypted this way."""
+    from backend.hardware.pal.generic_linux import fs_of
+
+    def no(key: str, text: str) -> None:
+        e = ValueError(text)
+        e.key = key  # type: ignore[attr-defined]
+        raise e
+
+    why = why_not_here()
+    if why:
+        no(why, WHY_NOT[why])
+    if nfs:
+        no("no_nfs", "An encrypted shared folder on this pool is shared over SMB only: turn NFS off for it.")
+    if timemachine:
+        no("no_timemachine", "A Time Machine folder can't be encrypted here: Time Machine encrypts its own backups.")
+    norm = os.path.normpath(path)
+    if not os.path.isabs(norm) or norm == os.sep or st.HIDDEN in norm.split(os.sep):
+        no("bad_path", "Choose a folder on a pool for the encrypted shared folder.")
+    parent = os.path.dirname(norm)
+    if fs_of(parent) == "zfs":
+        no("zfs", "On a ZFS pool, a shared folder is encrypted by ZFS itself, not here.")
+    from backend import merged_folders
+
+    if merged_folders.of(norm) is not None:
+        no("merged", "A folder shown from two pools can't be encrypted.")
+    from backend import encrypted_places
+
+    if encrypted_places.inside_encrypted(norm) or encrypted_places.inside_encrypted(parent):
+        no("inside", "That folder is inside an encrypted folder already.")
+    if os.path.lexists(norm) and (not os.path.isdir(norm) or os.path.islink(norm) or os.listdir(norm)):
+        no("not_empty", "Only a new, empty folder can be encrypted. Make a new shared folder for the files.")
+    if os.path.lexists(st.cipher_root(norm)):
+        no("taken", "There are encrypted files for a folder of that name here already.")
+
+
+# --- the record --------------------------------------------------------------------------------------
+def _save(shares: dict[str, dict[str, Any]]) -> None:
+    atomic_write_json(st.RECORD_FILE, {"version": 1, "shares": shares})
+
+
+def _version() -> str:
+    from backend import __version__
+
+    return str(__version__)
+
+
+def state(name: str) -> dict[str, Any] | None:
+    """What the share list shows of an encrypted shared folder; None for any other."""
+    r = st.record().get(name)
+    if not r:
+        return None
+    path = str(r.get("path") or "")
+    unlocked = st.is_open(path)
+    return {
+        "engine": "gocryptfs",
+        "unlocked": unlocked,
+        "reason": "" if unlocked else str(r.get("reason") or ""),
+        "people": r.get("people"),
+        "nfs": False,
+        "snapshots": False,
+    }
+
+
+def states() -> dict[str, dict[str, Any]]:
+    return {n: s for n in st.record() if (s := state(n)) is not None}
+
+
+@json_locked(lambda *a, **k: st.RECORD_FILE)
+def prepare(name: str, path: str, people: list[str] | None) -> str:
+    """Before the shared folder is made: its record, and its place among the encrypted ones, so
+    nothing that indexes or serves files ever takes it for a plain folder (encrypted_places' rule:
+    registered before the first readable file can appear). Returns its id."""
+    from backend import encrypted_places
+
+    shares = st.record()
+    if name in shares:
+        raise ValueError(f"There is already an encrypted shared folder called {name}.")
+    folder_id = secrets.token_hex(8)
+    norm = os.path.normpath(path)
+    shares[name] = {"id": folder_id, "path": norm, "created": time.time(), "people": people, "making": True}
+    _save(shares)
+    encrypted_places.register(norm, "gocryptfs", folder_id, people)
+    return folder_id
+
+
+@json_locked(lambda *a, **k: st.RECORD_FILE)
+def abandon(name: str) -> None:
+    """A folder whose making failed is taken off again, only while it never held a readable file."""
+    from backend import encrypted_places
+
+    shares = st.record()
+    r = shares.get(name)
+    if not r or not r.get("making") or st.is_open(str(r.get("path") or "")):
+        return
+    del shares[name]
+    _save(shares)
+    encrypted_places.unregister(str(r["path"]))
+
+
+@json_locked(lambda *a, **k: st.RECORD_FILE)
+def _update(name: str, **fields: Any) -> None:
+    """Fields of a folder's record set, and those given as None taken out."""
+    shares = st.record()
+    if name in shares:
+        shares[name].update({k: v for k, v in fields.items() if v is not None})
+        for k in [k for k, v in fields.items() if v is None]:
+            shares[name].pop(k, None)
+        _save(shares)
+
+
+# --- making one ----------------------------------------------------------------------------------------
+def check_password(password: str) -> None:
+    from backend.password_policy import password_problem
+
+    if len(password or "") < MIN_PASSWORD:
+        raise ValueError(f"Use at least {MIN_PASSWORD} characters: a few words make a good one.")
+    problem = password_problem(password)
+    if problem:
+        raise ValueError(problem)
+
+
+def _gocryptfs(args: list[str], feed: str, tool: str = "gocryptfs") -> tuple[int, str]:
+    """gocryptfs (or gocryptfs-xray) with `feed` on stdin: secrets never on a command line. Started
+    through machine_key.run, a runner ADR 0006 already counts (it feeds stdin too)."""
+    from backend import machine_key
+
+    exe = shutil.which(tool)
+    if not exe:
+        raise EncryptedShareError("This server has no gocryptfs, so it can't encrypt shared folders.", "no_tool")
+    code, out, err = machine_key.run([exe, *args], feed + "\n", TOOL_SECS)
+    return code, (out + err).strip()
+
+
+def _init_cipher(path: str, quota_bytes: int) -> bytes:
+    """The hidden folder beside the shared folder, gocryptfs's files in it, and its master key."""
+    from backend import owned
+    from backend.hardware.pal_storage import get_storage_platform
+
+    root = st.cipher_root(path)
+    # made as a shared folder's own folder is (the door checks the place); its size limit is the
+    # shared folder's, since the files really are here
+    make: Any = get_storage_platform()  # Kiboto's own storage only (why_not_here)
+    make.make_share_folder(root, quota_bytes)
+    owned.to_people(root, "nobody", "users", 0o770)
+    data = st.cipher_dir(path)
+    os.mkdir(data, 0o700)
+    throwaway = secrets.token_urlsafe(32)  # gocryptfs.conf's own password: never kept, never needed
+    code, out = _gocryptfs(["-init", "-q", data], throwaway)
+    if code != 0:
+        raise EncryptedShareError(f"The encrypted folder couldn't be made: {out[:200] or code}")
+    code, out = _gocryptfs(["-dumpmasterkey", os.path.join(data, st.CONF)], throwaway, tool="gocryptfs-xray")
+    raw = out.strip().lower()
+    if code != 0 or not re.fullmatch(r"[0-9a-f]{64}", raw):
+        raise EncryptedShareError("The encrypted folder's key couldn't be read.")
+    return bytes.fromhex(raw)
+
+
+def create(name: str, password: str, quota_bytes: int = 0) -> dict[str, Any]:
+    """After prepare() and once the shared folder's (empty) folder is made: its encrypted files,
+    its key box, and the folder opened. Returns its recovery key, shown this once."""
+    from backend.services import folder_keyslots as fk
+
+    check_password(password)
+    r = st.record().get(name)
+    if not r or not r.get("making"):
+        raise KeyError(name)
+    path, folder_id = str(r["path"]), str(r["id"])
+    try:
+        key = _init_cipher(path, quota_bytes)
+    except (OSError, ValueError, RuntimeError, EncryptedShareError):
+        _tidy_failed(path)
+        raise
+    recovery = fk.new_recovery_key()
+    box = fk.create(folder_id, key, password, recovery)
+    fk.write_box(st.box_path(path), box)
+    _update(name, box=box, making=None)  # a second copy, for a key box deleted beside the files
+    _protect_place(path)
+    out: dict[str, Any] = {"name": name, "recovery_key": recovery, "unlocked": True}
+    try:
+        _open(name, path, key)
+    except EncryptedShareError as e:  # it is made and locked: its recovery key must still be shown
+        logger.warning("[Encrypted shares] %s was made but not opened: %s", name, e)
+        out.update(unlocked=False, error=str(e))
+    logger.info("[Encrypted shares] %s made", name)
+    return out
+
+
+def _tidy_failed(path: str) -> None:
+    """What a making that failed left beside the folder, gone when it holds nothing of anyone's."""
+    root = st.cipher_root(path)
+    with contextlib.suppress(OSError):
+        data = st.cipher_dir(path)
+        if os.path.isdir(data) and set(os.listdir(data)) <= {st.CONF, "gocryptfs.diriv"}:
+            shutil.rmtree(data)
+        os.rmdir(root)
+
+
+# --- opening and locking ---------------------------------------------------------------------------
+def _through_door() -> bool:
+    from backend import door
+
+    return os.geteuid() != 0 and door.available()
+
+
+def _box(name: str, path: str) -> str:
+    """The key box beside the files; the copy in the record when that one is gone."""
+    from backend.services import folder_keyslots as fk
+
+    try:
+        return fk.read_box(st.box_path(path))
+    except OSError:
+        kept = str(st.record().get(name, {}).get("box") or "")
+        if not kept:
+            raise EncryptedShareError("This folder's key box is missing.", "no_box") from None
+        logger.warning("[Encrypted shares] %s: the key box beside the files is gone; using Kiboto's copy", name)
+        return kept
+
+
+def _guarded(name: str) -> None:
+    now = time.time()
+    recent = [t for t in _wrong.get(name, []) if now - t < GUESS_WINDOW]
+    _wrong[name] = recent
+    if len(recent) >= GUESS_LIMIT:
+        wait = int(GUESS_WINDOW - (now - recent[0])) // 60 + 1
+        raise EncryptedShareError(f"Too many wrong tries for this folder. Try again in {wait} minutes.", "rate_limited")
+
+
+def _key_of(name: str, path: str, secret: str) -> bytes:
+    """The folder key from its password or its recovery key; wrong ones count toward the limit."""
+    from backend.services import folder_keyslots as fk
+
+    r = st.record()[name]
+    _guarded(name)
+    try:
+        key = fk.unwrap(_box(name, path), str(r["id"]), secret)
+    except fk.WrongSecret:
+        _wrong.setdefault(name, []).append(time.time())
+        raise EncryptedShareError("That password or recovery key is wrong.", "wrong_secret") from None
+    _wrong.pop(name, None)
+    return key
+
+
+def _open(name: str, path: str, key: bytes) -> None:
+    from backend.services import folder_keyslots as fk
+
+    hexkey = fk.as_gocryptfs(key)
+    if _through_door():
+        from backend import door
+
+        try:
+            door.call("crypt.mount_key", cipher=st.cipher_dir(path), plain=path, master_key=hexkey, read_only=False)
+        except door.DoorError as e:
+            raise EncryptedShareError(f"The folder couldn't be opened: {e}") from None
+    else:
+        mount_here(st.cipher_dir(path), path, hexkey)
+    _update(name, opened_in=_version(), reason=None)
+    _serve()
+
+
+def unlock(name: str, secret: str) -> dict[str, Any]:
+    """Opens it with its password or its recovery key."""
+    r = st.record().get(name)
+    if not r or r.get("making"):
+        raise KeyError(name)
+    path = str(r["path"])
+    if not st.is_open(path):
+        _clear(path)
+        _open(name, path, _key_of(name, path, secret))
+    return {"name": name, "unlocked": True}
+
+
+def lock(name: str) -> dict[str, Any]:
+    """Locks it: Samba stops serving it first, then it is unmounted. Something that still has a
+    file open in it keeps it open, and Samba serves it again."""
+    r = st.record().get(name)
+    if not r or r.get("making"):
+        raise KeyError(name)
+    path = str(r["path"])
+    if st.is_open(path):
+        _update(name, locking=True)
+        try:
+            _serve(close_sessions=True)
+            if not _unmount(path):
+                time.sleep(1)  # Samba lets go of its open files a moment after it is told
+                if not _unmount(path):
+                    raise EncryptedShareError(
+                        "Something still has a file open in it. Close it and lock the folder again.", "busy"
+                    )
+        finally:
+            _update(name, locking=None)
+            _serve()
+    else:
+        _clear(path)
+    _update(name, opened_in=None, reason=None)
+    return {"name": name, "unlocked": False}
+
+
+def change_password(name: str, secret: str, new_password: str) -> dict[str, Any]:
+    """A new password, given the old one or the recovery key: the key box is wrapped again, nothing
+    else changes. Copies of the box made before (backups) still open with the old password."""
+    from backend.services import folder_keyslots as fk
+
+    check_password(new_password)
+    r = st.record().get(name)
+    if not r or r.get("making"):
+        raise KeyError(name)
+    path = str(r["path"])
+    _guarded(name)
+    try:
+        box = fk.change_password(_box(name, path), str(r["id"]), secret, new_password)
+    except fk.WrongSecret:
+        _wrong.setdefault(name, []).append(time.time())
+        raise EncryptedShareError("That password or recovery key is wrong.", "wrong_secret") from None
+    _wrong.pop(name, None)
+    fk.write_box(st.box_path(path), box)
+    _update(name, box=box)
+    logger.info("[Encrypted shares] %s has a new password", name)
+    return {"name": name, "changed": True}
+
+
+@json_locked(lambda *a, **k: st.RECORD_FILE)
+def forget(name: str) -> bool:
+    """The shared folder is deleted: only while locked. Its encrypted files and key box stay."""
+    from backend import encrypted_places
+
+    shares = st.record()
+    r = shares.get(name)
+    if not r:
+        return False
+    if st.is_open(str(r.get("path") or "")):
+        raise ValueError("Lock the encrypted folder before you stop sharing it.")
+    del shares[name]
+    _save(shares)
+    encrypted_places.unregister(str(r["path"]))
+    return True
+
+
+def refuse_while_open(name: str) -> None:
+    r = st.record().get(name)
+    if r and st.is_open(str(r.get("path") or "")):
+        raise ValueError("Lock the encrypted folder before you stop sharing it.")
+
+
+def _serve(close_sessions: bool = False) -> None:
+    """Samba's settings again, so it serves the open folders and none that is locked or locking."""
+    try:
+        from backend.services.samba_engine import get_samba_engine
+
+        eng = get_samba_engine()
+        eng.generate_and_save_conf()
+        eng.reload_service(close_sessions=close_sessions)
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Encrypted shares] Samba was not told: %s", e)
+
+
+def _unmount(path: str) -> bool:
+    if _through_door():
+        from backend import door
+
+        try:
+            return bool(door.call("crypt.unmount", path=path))
+        except door.DoorError as e:
+            logger.info("[Encrypted shares] %s stays open: %s", path, e)
+            return False
+    try:
+        return unmount_here(path)
+    except RuntimeError as e:
+        logger.info("[Encrypted shares] %s stays open: %s", path, e)
+        return False
+
+
+def _clear(path: str) -> None:
+    """A dead mount (its gocryptfs ended) let go, and the empty place closed again."""
+    if st.is_dead(path) or not st.is_open(path):
+        _unmount(path)
+
+
+def _protect_place(path: str) -> None:
+    if not _through_door():
+        protect(path)  # through the door, crypt.unmount closes it
+
+
+# --- at start ------------------------------------------------------------------------------------------
+def at_start() -> int:
+    """Kiboto started: every encrypted shared folder is registered as one, and each that was open and
+    is not now (an update restarted the host door, or the machine restarted) is let go and says so.
+    Returns how many are locked now."""
+    from backend import encrypted_places
+
+    shares = st.record()
+    encrypted_places.sync_engine("gocryptfs", {str(r["path"]): str(r["id"]) for r in shares.values() if r.get("path")})
+    locked = 0
+    for name, r in shares.items():
+        path = str(r.get("path") or "")
+        if not path or r.get("making") or st.is_open(path):
+            continue
+        locked += 1
+        _clear(path)
+        was = r.get("opened_in")
+        if was:
+            _update(name, opened_in=None, reason="update" if str(was) != _version() else "restart")
+            logger.warning("[Encrypted shares] %s is locked: it was open before Kiboto restarted", name)
+    if locked:
+        _serve()
+    return locked
+
+
+# --- the work as root: here, or in the host door ---------------------------------------------------------
+def pair_checked(cipher: str, plain: str) -> tuple[str, str]:
+    """For the host door: an encrypted shared folder's files and its readable place, from their shape
+    alone (no file the web process writes): <parent>/.kiboto-crypt/<name>/data and <parent>/<name>,
+    inside the storage roots, off the system disk, through no link, and gocryptfs's own files there."""
+    from backend.services.samba_engine import validate_share_path
+
+    plain, cipher = os.path.normpath(plain or ""), os.path.normpath(cipher or "")
+    if not os.path.isabs(plain) or ".." in plain.split(os.sep) or cipher != st.cipher_dir(plain):
+        raise ValueError("an encrypted shared folder opens only at its own place")
+    if os.path.basename(plain) in ("", st.HIDDEN):
+        raise ValueError("an encrypted shared folder opens only at its own place")
+    for p in (plain, cipher):
+        if os.path.realpath(p) != p:
+            raise ValueError("an encrypted shared folder is not reached through a link")
+        validate_share_path(p)
+    from backend.hardware.pal_storage import get_storage_platform
+
+    off_system = getattr(get_storage_platform(), "_not_on_the_system_disk", None)
+    if off_system:
+        off_system(plain)
+    if not st.is_whole_share(plain):
+        raise ValueError("that is not an encrypted shared folder")
+    return cipher, plain
+
+
+def is_whole_share(path: str) -> bool:
+    return st.is_whole_share(os.path.normpath(path or "/"))
+
+
+def mount_in_door(cipher: str, plain: str, master_key: str, read_only: bool) -> bool:
+    """crypt.mount_key for an encrypted shared folder: onto its own empty place only, so no folder
+    with files in it is ever hidden under a mount."""
+    cipher, plain = pair_checked(cipher, plain)
+    try:
+        mount_here(cipher, plain, master_key, read_only)
+    except EncryptedShareError as e:
+        raise RuntimeError(str(e)) from None
+    return True
+
+
+def unmount_in_door(path: str) -> bool:
+    """crypt.unmount for an encrypted shared folder: unmounted (refused while busy), and its empty
+    place closed."""
+    pair_checked(st.cipher_dir(path), path)
+    return unmount_here(os.path.normpath(path))
+
+
+_HEX_KEY = re.compile(r"^(?:[0-9a-f]{8}-){7}[0-9a-f]{8}$")
+
+
+def _tool(*cmd: str) -> bool:
+    """umount or chattr, as root (in the door, or in a Companion that runs as root); True when it
+    worked. Started through host_basics.run, the door's own runner (ADR 0006)."""
+    from backend.services import host_basics
+
+    return host_basics.run(list(cmd), 30)[0] == 0
+
+
+def mount_here(cipher: str, plain: str, master_key: str, read_only: bool = False) -> None:
+    if not _HEX_KEY.match(master_key or ""):
+        raise EncryptedShareError("That is not a folder key.")
+    if st.is_dead(plain):
+        _tool("umount", "-l", plain)
+    if st.is_open(plain):
+        return
+    if not os.path.isdir(plain) or os.path.islink(plain) or os.listdir(plain):
+        raise EncryptedShareError("The folder's place is not empty, so it is not opened over it.", "not_empty")
+    flags = ["-q", "-masterkey=stdin", "-allow_other", *(["-ro"] if read_only else [])]
+    code, out = _gocryptfs([*flags, cipher, plain], master_key)
+    if code != 0 or not st.is_open(plain):
+        raise EncryptedShareError(f"The folder couldn't be opened: {out[:200] or code}")
+
+
+def unmount_here(path: str) -> bool:
+    """Unmounted, a dead mount let go, and the empty place closed. RuntimeError while busy."""
+    if st.is_dead(path):
+        _tool("umount", "-l", path)
+    elif st.is_open(path) and not _tool("umount", path):
+        raise RuntimeError("Something still has a file open in it.")
+    if st.mount_type(path) == st.FS_TYPE:
+        raise RuntimeError("Something still has a file open in it.")
+    protect(path)
+    return True
+
+
+def protect(path: str) -> bool:
+    """The empty place of a locked folder: root's, mode 000, immutable where the file system allows,
+    so nothing can be written there unencrypted, by Samba or by anything running as root. A place
+    with something in it is left as it is. True when closed."""
+    from backend.services.dir_fds import open_dir_nofollow
+
+    if os.geteuid() != 0 or st.mount_type(path):
+        return False
+    try:
+        fd = open_dir_nofollow(os.sep, os.path.normpath(path))
+    except OSError:
+        return False
+    try:
+        if os.listdir(fd):
+            logger.warning("[Encrypted shares] %s is locked but not empty: left as it is", path)
+            return False
+        was = os.fstat(fd)
+        if (was.st_uid, was.st_gid, was.st_mode & 0o7777) != (0, 0, 0):
+            os.fchown(fd, 0, 0)
+            os.fchmod(fd, 0)
+    except OSError as e:  # an immutable place can't be changed: it was closed before
+        logger.debug("[Encrypted shares] %s not changed: %s", path, e)
+    finally:
+        os.close(fd)
+    if shutil.which("chattr"):
+        _tool("chattr", "+i", path)
+    return True
