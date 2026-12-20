@@ -105,3 +105,4 @@ and the OS support scope in sync.
 | Q078 | Cinema: resizing films on the graphics chip | Media | Preview | Convert 4K 8-bit and 10-bit films to 720p on an Intel chip and compare speed and colours. |
 | Q079 | Copy files out of a running virtual machine onto the NAS | Virtualization | Preview | Copy a file and a folder out of Linux and Windows guests, then compare checksums. |
 | Q080 | All audio tracks in one stream | Media | Preview | Switch sound tracks of a converted film in Firefox and Safari and confirm the picture never restarts. |
+| Q081 | JPEG XL photos: thumbnails, the viewer and Photos | Photos | Preview | Open sample lossless, lossy and sideways JPEG XL photos in Files, the viewer and Photos. |

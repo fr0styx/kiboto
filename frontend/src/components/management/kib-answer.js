@@ -38,7 +38,7 @@ function sourcesWord(n) {
 function sourceCard(c) {
   const name = c.name || (c.path ? String(c.path).split('/').pop() : t('kibc.document', 'Document'));
   const part = [c.breadcrumb, citationPage(c)].filter(Boolean).join(' · ');
-  const isPhoto = /\.(jpe?g|png|heic|heif|webp|avif|gif)$/i.test(String(c.path || ''));
+  const isPhoto = /\.(jpe?g|png|heic|heif|jxl|webp|avif|gif)$/i.test(String(c.path || ''));
   return `<button type="button" class="kibc-src ai-citation-card" data-action="open-file-preview" data-path="${esc(c.path || '')}" data-name="${esc(name)}" title="${esc(c.excerpt || name)}">
       <span class="kibc-src-ico">${ki(isPhoto ? 'photo' : 'doc', 18)}</span>
       <span class="kibc-src-words"><b>${esc(name)}</b><span>${esc(folderTrail(c.path) || '—')}</span>${part ? `<code>${esc(part)}</code>` : ''}</span>

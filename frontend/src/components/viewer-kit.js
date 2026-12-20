@@ -42,8 +42,9 @@ export const ICONS = {
 // next/previous and the explorer's thumbnails find every photo of a folder
 const extsRe = (list) => new RegExp(`\\.(${list.join('|')})$`, 'i');
 const IMAGE_RE = extsRe(PHOTO_IMAGE);
-// files the server decodes for a thumbnail (GIF, SVG and ICO are shown as they are; JPEG XL needs a plugin)
-const THUMB_IMAGE_RE = extsRe(PHOTO_IMAGE.filter((e) => !['gif', 'svg', 'ico', 'jxl'].includes(e)));
+// files the server decodes for a thumbnail (GIF, SVG and ICO are shown as they are; JPEG XL where the
+// server has libjxl, else its thumbnail is refused and the file keeps its icon)
+const THUMB_IMAGE_RE = extsRe(PHOTO_IMAGE.filter((e) => !['gif', 'svg', 'ico'].includes(e)));
 // files a browser can't show as they are: the server's picture of them instead
 const COPY_RE = extsRe([...PHOTO_CONVERT, ...PHOTO_RAW]);
 const MEDIA_RE = /\.(mp4|mkv|webm|mov|avi|m4v|m2ts|mts|wmv|mpe?g|3gp|ogv|mp3|wav|ogg|oga|flac|aac|m4a|opus)$/i;

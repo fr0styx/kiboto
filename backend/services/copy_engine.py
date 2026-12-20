@@ -332,6 +332,7 @@ def _get_exif_date(filepath):
             ".dng",
             ".heic",
             ".heif",
+            ".jxl",
             ".rw2",
             ".orf",
             ".raf",

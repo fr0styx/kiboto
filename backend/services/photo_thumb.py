@@ -21,7 +21,8 @@ from PIL import Image, ImageOps
 EDGE = 512  # the owner's choice (8 Dec 2026): sharp at ~200 px rows on a 2x screen
 QUALITY = 80  # WebP: a 4:3 photo's picture is about 25-35 kB at this edge
 OLD_EDGE = 224  # what the index kept before; the app assumes it where no edge is recorded
-UPRIGHT_ALREADY = ("HEIF", "HEIC")  # pillow-heif applies the turn the file asks for (Pillow's AVIF does not)
+# pillow-heif and libjxl (jxl_image.py) apply the turn the file asks for (Pillow's AVIF does not)
+UPRIGHT_ALREADY = ("HEIF", "HEIC", "JXL")
 
 
 def orientation_of(img: Any) -> int:

@@ -87,6 +87,7 @@ describe('the cleaner list', () => {
     expect(rowOf('beach.jpg').querySelector('.fm-col-type').textContent).toBe('Picture');
     expect(rowOf('Photos').querySelector('.fm-col-type').textContent).toBe('');
     expect(kindWord({ name: 'notes.xyz' })).toBe('XYZ file');
+    expect(kindWord({ name: 'IMG_0042.jxl' })).toBe('Picture');
     expect(kindWord({ name: 'README' })).toBe('File');
     expect(kindWord({ name: 'x', is_dir: true })).toBe('');
   });

@@ -33,7 +33,7 @@ from backend.services import thumbs
 
 logger = logging.getLogger("kiboto.photo_import")
 
-MEDIA_EXTS = thumbs.IMAGE_EXTS | thumbs.VIDEO_EXTS
+MEDIA_EXTS = thumbs.IMAGE_EXTS | {".jxl"} | thumbs.VIDEO_EXTS  # a JPEG XL photo comes home as it is
 _CHUNK = 1 << 20
 # Google gives an edited copy its own name and no sidecar of its own, in the account's language
 _EDITED = re.compile(r"-(edited|bearbeitet|modifié|editado|编辑|已编辑)(?=\.[^.]+$)", re.I)

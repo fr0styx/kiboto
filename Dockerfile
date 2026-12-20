@@ -132,9 +132,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends libaio1t64 libi
 # the household turns it on (backend/services/raw_develop.py), as its own process, never as root.
 # About 4 MB with the libraries it loads (libraw23t64, libgomp1, liblcms2-2, libjpeg62-turbo). Its
 # licence text goes beside Kiboto's other media programs' (packaging/bin/licences, below).
-RUN apt-get update && apt-get install -y --no-install-recommends libraw-bin \
+# libjxl0.11 (BSD-3-Clause, about 1 MB with libhwy1t64): JPEG XL photos, read by the web process
+# itself through backend/services/jxl_image.py for thumbnails, screen copies and Photos.
+RUN apt-get update && apt-get install -y --no-install-recommends libraw-bin libjxl0.11 \
     && rm -rf /var/lib/apt/lists/* \
-    && test -x /usr/bin/dcraw_emu && test -f /usr/share/doc/libraw-bin/copyright
+    && test -x /usr/bin/dcraw_emu && test -f /usr/share/doc/libraw-bin/copyright \
+    && ls /usr/lib/*-linux-gnu/libjxl.so.0.11 /usr/lib/*-linux-gnu/libjxl_threads.so.0.11
 
 # Multi-arch Playwright support (linux/amd64 and linux/arm64)
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1

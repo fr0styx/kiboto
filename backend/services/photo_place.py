@@ -26,7 +26,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-EXIF_EXTENSIONS = (".jpg", ".jpeg", ".tiff", ".tif", ".webp", ".heic", ".heif", ".png", ".dng")
+EXIF_EXTENSIONS = (".jpg", ".jpeg", ".tiff", ".tif", ".webp", ".heic", ".heif", ".png", ".dng", ".jxl")
 PLACES_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "geodata", "places.tsv.gz")
 MAX_PLACE_KM = 40.0  # farther from any town than this: no name rather than a wrong one
 _CELL = 1.0  # degrees per grid cell of the place index
@@ -43,7 +43,7 @@ _heif_ready = False
 
 
 def ensure_heif() -> None:
-    """Lets Pillow open HEIC/HEIF photos (iPhone pictures)."""
+    """Lets Pillow open HEIC/HEIF photos (iPhone pictures), and JPEG XL where libjxl is installed."""
     global _heif_ready
     if _heif_ready:
         return
@@ -54,6 +54,9 @@ def ensure_heif() -> None:
         pillow_heif.register_heif_opener()
     except Exception:
         logger.debug("[PhotoPlace] pillow-heif not available", exc_info=True)
+    from backend.services import photo_formats
+
+    photo_formats.jxl_decoder()
 
 
 def _ratio(v: Any) -> float:

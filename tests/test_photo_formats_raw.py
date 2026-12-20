@@ -50,12 +50,12 @@ def test_the_list_names_every_format_the_viewer_promises():
     assert table["formats"]["gif"]["animated"] and table["formats"]["webp"]["animated"]
     assert table["formats"]["heic"]["server_copy"] and table["formats"]["tif"]["server_copy"]
     assert not table["formats"]["svg"]["thumbnail"]
-    # JPEG XL needs a Pillow plugin the image doesn't have: no copy is promised without it
+    # JPEG XL needs libjxl (jxl_image.py; the image and Kiboto OS have it): no copy is promised without it
     assert table["formats"]["jxl"]["server_copy"] == photo_formats.jxl_decoder()
 
 
 def test_thumbnails_and_the_viewer_share_the_list():
-    assert set(photo_formats.decodable()) == thumbs.IMAGE_EXTS
+    assert {e for e in photo_formats.IMAGE_EXTS if thumbs.kind("a" + e) == "image"} == set(photo_formats.decodable())
     assert ".cr3" in thumbs.IMAGE_EXTS and ".svg" not in thumbs.IMAGE_EXTS
     assert photo_formats.server_copy("/a/b.NEF") and not photo_formats.server_copy("/a/b.jpg")
 

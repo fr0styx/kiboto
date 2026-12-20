@@ -614,6 +614,13 @@
           "note": "Shows JPEG, PNG, GIF and WebP (animations kept), AVIF, HEIC, TIFF, BMP, SVG and the RAW files of 18 camera makes (their embedded preview). A photo shows at once and its details follow; 100% is the real photo: the original, a full-size copy the NAS makes where the browser can't show the original, or deep zoom tiles for pictures over 50 megapixels, and a label says which. Turning or mirroring changes the file without losing quality (the orientation tag of a JPEG or TIFF, lossless re-writing of PNG and lossless WebP) and can be undone for 10 minutes (photos up to 64 MB, not inside an encrypted folder); a RAW file is never written: its turn goes into its XMP sidecar (tiff:Orientation, as Lightroom, darktable and digiKam keep it, every other field left as it was), which its small pictures and the viewer follow, and a RAW + JPEG pair turns both; other formats can be turned as an edit instead. Favourite, stars, tags, caption and crop or straighten edits go into an XMP sidecar beside the photo that digiKam, darktable and Lightroom read (colour labels as in Files); the photo itself is never written to, and the sidecar follows its photo when it is renamed, moved, copied, sent to Trash or restored. The details show what Kib's photo index knows (caption, text in the photo, the place on a map drawn without internet map tiles). Trash with Undo, rename, move, share link, copy as picture, slideshow and full screen from the viewer; on a phone, swipe down to close and up for details. RAW+JPEG, Live Photos, Motion Photos and bursts show as one photo; a timeline by day, two photos side by side with linked zoom, and a look-alikes review with a suggested keeper, none of it waking sleeping drives."
         },
         {
+          "name": "JPEG XL photos: thumbnails, the viewer and Photos",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "JPEG XL (.jxl) photos get thumbnails in Files and, in the viewer, a copy every browser shows, made on the NAS with libjxl, which Kiboto's image and Kiboto OS now carry. A photo stored sideways comes out upright, and its size and the date it was taken show in its details. Photos and Kib read JPEG XL photos when an administrator turns them on in Photo settings (off, as before); imports from Google Photos and iCloud bring them home. Without libjxl a JPEG XL file keeps its icon. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "photos_app",
           "name": "Photos: a Library that keeps each photo's shape, Memories, Collections, selection, places, things, a map, look-alikes and search",
           "beside": "check",

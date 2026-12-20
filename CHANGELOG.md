@@ -12,6 +12,8 @@ Virtual Machines: Copy files out… in a running machine's ⋯ menu copies a fil
 
 Cinema settings: "All audio tracks in one stream" (For me, Playback; off unless turned on) puts every sound track of a converted film into its one stream, so choosing another language in the player switches at once without restarting the picture; only the track you hear is converted, and films with one sound track play as before.
 
+Photos: JPEG XL (.jxl) photos get thumbnails in Files and open in the picture viewer in every browser, upright and with their date; Kiboto's image and Kiboto OS now carry the libjxl decoder, and without it a JPEG XL file keeps its icon.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

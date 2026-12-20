@@ -33,7 +33,7 @@ SMALL = 64
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # an upload from the computer or the phone
 MAX_PHOTO_BYTES = 64 * 1024 * 1024  # a photo chosen from Kiboto Photos
 MAX_PIXELS = 50_000_000  # more than any phone's camera; a decompression bomb is refused before decoding
-FORMATS = frozenset({"JPEG", "MPO", "PNG", "WEBP", "GIF", "HEIF", "AVIF", "BMP", "TIFF"})
+FORMATS = frozenset({"JPEG", "MPO", "PNG", "WEBP", "GIF", "HEIF", "AVIF", "BMP", "TIFF", "JXL"})
 # the colours a person picks for the initial shown when they have no picture: the design tokens'
 # names (frontend: [data-avatar-color] in 30-users-lock-screen.css); "" is the theme's own
 COLORS = ("", "teal", "amber", "green", "blue", "coral", "gold", "violet", "slate")
@@ -153,6 +153,7 @@ def _open(data: bytes) -> Any:
     from backend.services import photo_formats
 
     photo_formats.heif_decoder()  # photos from an iPhone
+    photo_formats.jxl_decoder()  # JPEG XL where libjxl is installed
     try:
         img = Image.open(io.BytesIO(data))  # reads the header only
     except Image.DecompressionBombError:

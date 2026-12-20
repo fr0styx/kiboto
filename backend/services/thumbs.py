@@ -56,7 +56,7 @@ def is_mpeg_ts(path: str) -> bool:
 
 def kind(path: str) -> str | None:
     ext = os.path.splitext(path)[1].lower()
-    if ext in IMAGE_EXTS:
+    if ext in IMAGE_EXTS or (ext == ".jxl" and photo_formats.jxl_decoder()):
         return "image"
     if ext in VIDEO_EXTS or (ext == ".ts" and is_mpeg_ts(path)):
         return "video"
@@ -270,6 +270,7 @@ def _open_image(path: str, limit: int):
             pillow_heif.register_heif_opener()
         except Exception:
             logger.debug("HEIF support unavailable", exc_info=True)
+        photo_formats.jxl_decoder()  # JPEG XL where libjxl is installed
         _heif_ready = True
     img = Image.open(path)
     try:

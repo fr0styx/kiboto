@@ -18,7 +18,7 @@ export function shownFolderName(name) {
 
 /** @type {Array<[RegExp, string, string]>} */
 const KINDS = [
-  [/^(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif|dng|raw|cr2|nef|arw|svg|ico)$/, 'fmw.kind_photo', 'Picture'],
+  [/^(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif|jxl|dng|raw|cr2|nef|arw|svg|ico)$/, 'fmw.kind_photo', 'Picture'],
   [/^(mp4|m4v|mov|mkv|webm|avi|3gp|mts|m2ts|wmv|mpe?g)$/, 'fmw.kind_video', 'Video'],
   [/^(mp3|flac|wav|m4a|aac|ogg|opus|wma|aiff?)$/, 'fmw.kind_audio', 'Music or sound'],
   [/^pdf$/, 'fmw.kind_pdf', 'PDF document'],

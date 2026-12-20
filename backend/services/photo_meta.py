@@ -414,9 +414,9 @@ def orientation_info(value: int) -> dict[str, Any]:
 def stored_size(img: Any) -> tuple[int, int, int]:
     """(width, height, orientation) of an opened picture as stored. Pillow turns a TIFF by its
     tag as it opens it (its size is already the shown one); HEIF and AVIF are turned by their own
-    transform boxes, whatever an EXIF tag says."""
+    transform boxes and JPEG XL by its header, whatever an EXIF tag says."""
     fmt = (img.format or "").upper()
-    if fmt in ("HEIF", "AVIF"):
+    if fmt in ("HEIF", "AVIF", "JXL"):
         return img.size[0], img.size[1], 1
     try:
         orientation = int(img.getexif().get(0x0112) or 1)
@@ -472,6 +472,7 @@ def extract_image_metadata(file_path: str) -> dict[str, Any]:
                 _sizes(meta, *size)
         else:
             photo_formats.heif_decoder()
+            photo_formats.jxl_decoder()
             _pillow_meta(file_path, meta)
     except Exception:
         logger.debug(f"[PhotoMeta] Could not open {file_path}", exc_info=True)

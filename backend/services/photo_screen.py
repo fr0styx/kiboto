@@ -74,6 +74,7 @@ def open_large(path: str) -> Iterator[Any]:
     from PIL import Image
 
     photo_formats.heif_decoder()
+    photo_formats.jxl_decoder()
     with _PIXELS_LOCK:
         was = Image.MAX_IMAGE_PIXELS
         Image.MAX_IMAGE_PIXELS = max(was, LARGE_PIXELS) if was else None

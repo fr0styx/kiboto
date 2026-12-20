@@ -42,7 +42,8 @@ KERNEL="linux-image-amd64 linux-headers-amd64"
 # what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines, and
 # videos on the GPU (the image's VA-API drivers with vainfo: Intel's, with Quick Sync's runtime, and
 # Mesa's for AMD and others; Debian's own Intel driver, from main, where the image has the non-free one),
-# RAW photos developed with LibRaw's dcraw_emu (libraw-bin), and media pools' safety copy (snapraid;
+# RAW photos developed with LibRaw's dcraw_emu (libraw-bin), JPEG XL photos read with libjxl0.11 (by the
+# web process, backend/services/jxl_image.py), and media pools' safety copy (snapraid;
 # mergerfs, already here for merged folders, joins their drives; xfsprogs for drives made XFS).
 # rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1).
 # zstd unpacks a version's native bundle, at the install and at each update (ADR 0027).
@@ -50,7 +51,7 @@ TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fs
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid xfsprogs zstd"
+vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs zstd"
 # What else the first start installs: systemd-resolved for the network move. A release's install image
 # carries it and TOOLS with all they need, as Debian's own packages (scripts/offline_pool.sh reads both
 # lists from here).

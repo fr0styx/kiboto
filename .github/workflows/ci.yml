@@ -299,8 +299,9 @@ jobs:
         id: debpy
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git gpgv
-          # gpgv: Debian 13's, the one the image's rclone stage checks the makers' signature with
+          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git gpgv libjxl0.11
+          # gpgv: Debian 13's, the one the image's rclone stage checks the makers' signature with;
+          # libjxl0.11: the JPEG XL decoder the image and Kiboto OS have (backend/services/jxl_image.py)
           echo "ver=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")')" >> "$GITHUB_OUTPUT"
 
       - name: Checkout code
@@ -337,6 +338,7 @@ jobs:
         env:
           TESTING: "1"
           KIBOTO_NEEDS_GPGV: "1"  # the rclone signature test may not skip here
+          KIBOTO_NEEDS_LIBJXL: "1"  # nor the JPEG XL decoding tests
           KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/2
           PYTHONPATH: .
         run: |

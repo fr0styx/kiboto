@@ -737,6 +737,7 @@ STORED_EXTS = frozenset(
         ".heic",
         ".heif",
         ".avif",
+        ".jxl",
         ".mp4",
         ".mov",
         ".mkv",

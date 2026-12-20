@@ -8,6 +8,7 @@ import {
   loadFolderGallery,
   displayImageUrl,
   attachGestures,
+  thumbKind,
 } from '../components/viewer-kit.js';
 
 function memStore() {
@@ -66,6 +67,12 @@ describe('viewer kit', () => {
   it('shows big photos as screen-sized WebP but keeps GIFs as they are', () => {
     expect(displayImageUrl('/p/a.jpg', 2000)).toBe('/api/fs/preview/image?path=%2Fp%2Fa.jpg&max_dim=2000');
     expect(displayImageUrl('/p/a.gif', 2000)).toBe('/api/fs/download?path=%2Fp%2Fa.gif');
+  });
+
+  it('asks the server for a JPEG XL thumbnail like any photo (no libjxl: the icon stays)', () => {
+    expect(thumbKind('IMG_0042.jxl')).toBe('image');
+    expect(thumbKind('IMG_0042.JXL')).toBe('image');
+    expect(thumbKind('logo.svg')).toBe('vector');
   });
 
   it('turns a horizontal swipe into next/previous only when not zoomed', () => {

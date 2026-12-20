@@ -268,6 +268,14 @@ describe('an answer', () => {
     expect(box.querySelector('.x')).not.toBeNull();
   });
 
+  it('draws a JPEG XL source as a photo, and a source without a path as a document', () => {
+    const box = document.createElement('div');
+    box.innerHTML = answer.sourcesHtml([{ path: '/p/IMG_1.jxl' }, { name: 'Notes' }]);
+    const icons = [...box.querySelectorAll('.kibc-src-ico')].map((i) => i.innerHTML);
+    expect(icons[0]).not.toBe(icons[1]);
+    expect(box.querySelectorAll('.kibc-src b')[1].textContent).toBe('Notes');
+  });
+
   it('keeps a short answer short: one source, one photo, nothing else', () => {
     const box = document.createElement('div');
     box.innerHTML = answer.answerHtml(

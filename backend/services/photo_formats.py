@@ -4,8 +4,9 @@ Three groups:
 
 - shown as they are: every current browser draws them (JPEG, PNG, GIF, WebP, AVIF, BMP, ICO, SVG).
   An animated GIF, WebP, PNG or AVIF stays animated because the file itself is sent.
-- shown through a copy the server makes: HEIC/HEIF (iPhone), TIFF and JPEG XL. Safari draws some
-  of them itself; the page decides, the server only says what it can make.
+- shown through a copy the server makes: HEIC/HEIF (iPhone), TIFF and JPEG XL (through libjxl,
+  jxl_image.py). Safari draws some of them itself; the page decides, the server only says what it
+  can make.
 - RAW camera files: the JPEG preview the camera stored inside the file (raw_preview.py), never a
   development of the sensor data.
 
@@ -46,7 +47,7 @@ RAW_EXTS = frozenset(
 ANIMATED_EXTS = frozenset({".gif", ".webp", ".png", ".avif"})  # may hold more than one frame
 IMAGE_EXTS = NATIVE_EXTS | CONVERT_EXTS | RAW_EXTS
 NOT_DECODED = frozenset({".svg", ".ico"})  # drawn by the browser only; no thumbnail is made
-DECODED_EXTS = IMAGE_EXTS - NOT_DECODED - {".jxl"}  # known without loading Pillow's plugins
+DECODED_EXTS = IMAGE_EXTS - NOT_DECODED - {".jxl"}  # known without loading libjxl (jxl_decoder)
 
 MIME = {
     ".jpg": "image/jpeg",
@@ -86,11 +87,15 @@ def native(path: str) -> bool:
 
 @functools.cache
 def jxl_decoder() -> bool:
-    """Whether this Pillow can read JPEG XL (a plugin such as pillow-jxl; not in the image today)."""
+    """Whether this server reads JPEG XL, and lets Pillow open it: Debian's libjxl (in the image and on
+    Kiboto OS) through jxl_image.py, or another Pillow plugin. Without either a JPEG XL file keeps
+    its icon."""
     try:
         from PIL import Image
 
-        return ".jxl" in Image.registered_extensions()
+        from backend.services import jxl_image
+
+        return jxl_image.register() or ".jxl" in Image.registered_extensions()
     except ImportError:
         return False
 
@@ -108,7 +113,7 @@ def heif_decoder() -> bool:
 
 def decodable() -> frozenset[str]:
     """The extensions the server can turn into a picture (thumbnails, screen copies): HEIC through
-    pillow-heif (a requirement), JPEG XL only with a plugin."""
+    pillow-heif (a requirement), JPEG XL where libjxl is installed."""
     return DECODED_EXTS | ({".jxl"} if jxl_decoder() else frozenset())
 
 

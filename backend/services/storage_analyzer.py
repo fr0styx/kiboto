@@ -34,6 +34,7 @@ KINDS: dict[str, set[str]] = {
         "png",
         "heic",
         "heif",
+        "jxl",
         "gif",
         "webp",
         "tif",
