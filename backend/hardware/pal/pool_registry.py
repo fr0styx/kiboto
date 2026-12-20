@@ -104,14 +104,18 @@ def _file() -> str:
     return os.path.join(DATA_DIR, "storage", "pools.json")
 
 
-def load() -> list[dict[str, Any]]:
+def load(*, strict: bool = False) -> list[dict[str, Any]]:
     """Every recorded pool, oldest first. A file that cannot be read is no pools, and says so."""
     try:
         with open(_file(), encoding="utf-8") as f:
             rows = json.load(f)
+        if not isinstance(rows, list):
+            raise ValueError("Invalid storage pool list.")
     except FileNotFoundError:
         return []
     except (OSError, ValueError) as e:
+        if strict:
+            raise
         logger.error("[Storage] The record of pools could not be read: %s", e)
         return []
     return [r for r in rows if isinstance(r, dict) and r.get("name") and r.get("fs_type") in KINDS]
@@ -215,6 +219,63 @@ def set_ejected(name: str, ejected: bool) -> None:
             return
 
 
+def begin_change(name: str, kind: str, target: str, serial: str, devid: str = "") -> dict[str, Any] | None:
+    """Reserve a recorded pool before dispatch. An interrupted command has an unknown outcome."""
+    with locked_json(_file()):
+        rows = load(strict=True)
+        for row in rows:
+            if row["name"] != name or row["fs_type"] != "btrfs":
+                continue
+            if row.get("pending_change"):
+                raise ValueError("The previous drive change has not been verified.")
+            change = {
+                "kind": kind,
+                "target": target,
+                "serial": serial,
+                "devid": devid,
+                "started": time.time_ns(),
+                "expected_count": len(row["members"]) + int(kind == "mirror"),
+            }
+            row["pending_change"] = change
+            _save(rows)
+            return change
+    return None  # an externally managed pool has no Kiboto membership record
+
+
+def record_dispatch(name: str, change: dict[str, Any] | None, accepted: bool) -> None:
+    """Record a confirmed add or explicit refusal. No response leaves the reservation intact."""
+    if not change:
+        return
+    with locked_json(_file()):
+        rows = load(strict=True)
+        for row in rows:
+            if row["name"] != name or row.get("pending_change") != change:
+                continue
+            if not accepted:
+                row.pop("pending_change")
+            elif change["kind"] == "mirror":
+                row["profile"] = "single"
+                if change["target"] not in row["members"]:
+                    row["members"].append(change["target"])
+            _save(rows)
+            return
+
+
+def finish_change(name: str, change: dict[str, Any], members: list[str]) -> bool:
+    """An older watcher must never complete a subsequent job or notify twice."""
+    with locked_json(_file()):
+        rows = load()
+        for row in rows:
+            if row["name"] == name and row.get("pending_change") == change:
+                row.pop("pending_change")
+                row["members"] = members
+                if change["kind"] == "mirror":
+                    row["profile"] = "raid1"
+                _save(rows)
+                return True
+    return False
+
+
 def set_members(name: str, members: list[str], profile: str = "") -> None:
     """The drives a pool is on now: after one was replaced or added from the app. `profile` when the
     pool's kind changed with it (a btrfs drive made a mirror)."""
@@ -263,7 +324,7 @@ def lasting_members(row: dict[str, Any], run: Runner) -> list[str] | None:
     nothing is to change or it can't be told yet (the pool away, a drive without a by-id link)."""
     members = [str(m) for m in row.get("members") or []]
     uuid = str(row.get("uuid") or "")
-    if row.get("fs_type") == "zfs" or row.get("luks") or not uuid:
+    if row.get("fs_type") == "zfs" or row.get("luks") or row.get("pending_change") or not uuid:
         return None
     if not any(_KERNEL_NAME.fullmatch(m) for m in members):
         return None

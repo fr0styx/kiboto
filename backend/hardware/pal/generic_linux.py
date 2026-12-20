@@ -422,25 +422,6 @@ def zfs_names_by_folder(adapter: "GenericLinuxStorageAdapter", tops: list[str]) 
     return found
 
 
-def _luks_members(row: dict[str, Any]) -> list[str] | None:
-    """An encrypted pool's drives: the ones under its LUKS containers (the record's UUIDs, already
-    switched by the replace or the copy), by their lasting names. None when one of them is not
-    there now: the record then stays as it was."""
-    from backend.hardware.pal import drive_replace, pool_luks
-
-    try:
-        ids = pool_luks.uuids(row)
-    except ValueError:
-        return None
-    drives = []
-    for u in ids:
-        link = os.path.join(pool_luks.BY_UUID, u)
-        if not os.path.exists(link):
-            return None
-        drives.append(drive_replace.by_id(os.path.realpath(link)))
-    return drives or None
-
-
 def members_after_replace(name: str, old: str, new: str) -> list[str] | None:
     """The record of a pool Kiboto made follows a replacement: the drive replaced goes, the new one
     comes. A btrfs drive that was missing has no name: the record keeps the drives the kernel still
@@ -451,7 +432,9 @@ def members_after_replace(name: str, old: str, new: str) -> list[str] | None:
     if row.get("luks"):
         # an encrypted pool: old and new are its containers (/dev/mapper/kb-<pool>-<n>, which keep
         # their names), and the kernel lists only those; the record names the drives under them
-        members = _luks_members(row)
+        from backend.hardware.pal import drive_replace
+
+        members = drive_replace.luks_members(row)
         if members is not None:
             pool_registry.set_members(name, members)
         return members
@@ -1379,7 +1362,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             status="MISSING",
             mountpoint=row["mountpoint"],
             members=members,
-            parity_protected=protected,
+            parity_protected=protected and not row.get("pending_change"),
         )
         if row.get("luks"):  # btrfs or ext4 on LUKS (B16): locked until its drives are opened
             from backend.hardware.pal import pool_encryption
@@ -1414,7 +1397,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 gone = "missing" in shown.lower()
                 if gone:  # which one: a drive of the record that btrfs no longer lists
                     pool.members = members = btrfs_missing_members(members, shown)
-        pool.status = "DEGRADED" if gone else "HEALTHY"
+        pool.status = "DEGRADED" if gone or row.get("pending_change") else "HEALTHY"
         pool.compression = pool_compression(fs, row["mountpoint"])
         return pool
 
@@ -1997,7 +1980,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             )
         else:
             done = _through_door("storage.replace_drive", self._replace_drive_here, pool_id=pool_id, old=old, new=new)
-        if isinstance(done, dict) and done.get("started"):
+        if isinstance(done, dict) and done.get("started") and not done.get("pending"):
             members_after_replace(pool_id, str(done.get("old") or ""), str(done.get("new") or ""))
         return done
 
@@ -2109,7 +2092,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         done = _through_door(
             "storage.grow_pool", self._grow_pool_here, pool_id=pool_id, way=way, to=to, drives=list(drives)
         )
-        if isinstance(done, dict) and done.get("started"):
+        if isinstance(done, dict) and done.get("started") and not (way == "mirror" and done.get("profile") == "single"):
             members_after_grow(pool_id, [str(d) for d in done.get("added") or []], str(done.get("profile") or ""))
         return done
 

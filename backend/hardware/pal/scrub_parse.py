@@ -116,6 +116,7 @@ def parse_btrfs_scrub(text: str) -> dict[str, Any] | None:
         except ValueError:
             at = None
     state = status.group(1).lower()
+    started_at = at
     # The start of an interrupted check is not proof of a completed scrub.
     duration = re.search(r"^\s*Duration:\s*(\d+):([0-5]\d):([0-5]\d)\s*$", text, re.M)
     if state != "finished":
@@ -124,6 +125,8 @@ def parse_btrfs_scrub(text: str) -> dict[str, Any] | None:
         hours, minutes, seconds = map(int, duration.groups())
         at += (hours * 60 + minutes) * 60 + seconds
     out: dict[str, Any] = {"state": state, "errors": errors, "finished_at": at}
+    if started_at is not None:
+        out["started_at"] = started_at
     if state == "running":  # "Bytes scrubbed: 12.34GiB (45.67%)" in btrfs-progs 6.x
         done = re.search(r"scrubbed:.*?\((\d+(?:\.\d+)?)%\)", text)
         out["percent"] = float(done.group(1)) if done else None

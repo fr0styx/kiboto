@@ -15,6 +15,7 @@
  */
 import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
+import { checkWarning } from './damaged-checks.js';
 import { formatBytes, formatDate, formatTime } from '../format.js';
 import { labelText, summaryText } from './drive-health-report.js';
 import { baySlots } from './drive-health-bays.js';
@@ -782,6 +783,9 @@ const dayTime = (ts) => `${formatDate(ts, { day: 'numeric', month: 'short' })}, 
 /** What the pools' last checks (scrubs) found damaged (mkt-b, GET /api/storage/damaged-files/list):
  *  none, or how many, with the button that opens the list; null when no pool keeps checks. */
 export function damagedLine(damaged) {
+  const warning = checkWarning(damaged);
+  if (warning)
+    return ['warn', warning, ...(damaged.items?.length || damaged.handled ? [t('dmf.see', 'See the files')] : [])];
   if (!damaged || !(damaged.checks || []).some((c) => c.state)) return null;
   const at = Number(damaged.checked_at) || 0;
   const date = at ? formatDate(at, { day: 'numeric', month: 'short' }) : '';

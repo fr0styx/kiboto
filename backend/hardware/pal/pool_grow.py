@@ -204,6 +204,8 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
         return {**base, "why": "cannot_grow", "progress": {"running": False, "percent": None}}
     if progress.get("running"):
         return {**base, "progress": progress}
+    if (pool_registry.find(pool.id) or {}).get("pending_change"):
+        return {**base, "progress": progress, "why": "pending_change"}
     if why or not ways:
         return {**base, "why": why or "cannot_grow", "progress": progress}
     return {**base, "ways": ways, "drives": dr.free_drives(run), "progress": progress}
@@ -214,6 +216,10 @@ def start(pool: Any, way: str, to: str, drives: list[str], run: Run) -> dict[str
     """Adds the empty drives `drives` (paths from plan) the way `way` (with `to`, from plan) says."""
     if getattr(pool, "read_only", False):
         raise GrowError("read_only", "Allow changes to this pool first.")
+    from backend.hardware.pal import pool_registry
+
+    if (pool_registry.find(pool.id) or {}).get("pending_change"):
+        raise GrowError("busy", "The previous drive change has not been verified. Check the pool first.")
     p = plan(pool, run)
     if p["progress"].get("running"):
         raise GrowError("busy", "This pool is copying onto a drive already. Add the next one when it has finished.")
@@ -235,7 +241,7 @@ def start(pool: Any, way: str, to: str, drives: list[str], run: Run) -> dict[str
         _zfs_add(pool, chosen, targets, run)
         profile = str(chosen.get("makes") or "")
     else:
-        profile = _btrfs_add(pool, chosen, targets, run)
+        profile = _btrfs_add(pool, chosen, targets, run, free[drives[0]].get("serial", ""))
     return {"started": True, "pool": pool.id, "way": way, "added": targets, "profile": profile}
 
 
@@ -256,13 +262,23 @@ def _zfs_add(pool: Any, way: dict[str, Any], targets: list[str], run: Run) -> No
     _refused(*run(cmd), "add the drive")
 
 
-def _btrfs_add(pool: Any, way: dict[str, Any], targets: list[str], run: Run) -> str:
+def _btrfs_add(pool: Any, way: dict[str, Any], targets: list[str], run: Run, serial: str) -> str:
     """Adds the drive, then starts the balance that makes use of it. Answers the pool's profile now."""
     mount = str(pool.mountpoint)
-    _refused(*run(["btrfs", "device", "add", targets[0], mount]), "add the drive")
-    if way["way"] == "mirror":
+    from backend.hardware.pal import pool_registry
+
+    mirror = way["way"] == "mirror"
+    try:
+        change = pool_registry.begin_change(pool.id, "mirror", targets[0], serial) if mirror else None
+    except (ValueError, OSError) as e:
+        raise GrowError("busy", "The drive change could not be recorded. Check the pool first.") from e
+    answer = run(["btrfs", "device", "add", targets[0], mount])
+    if answer[0] in (0, 1):
+        pool_registry.record_dispatch(pool.id, change, accepted=answer[0] == 0)
+    _refused(*answer, "add the drive")
+    if mirror:
         balance = ["btrfs", "balance", "start", "--bg", "-dconvert=raid1", "-mconvert=raid1", mount]
-        profile = "raid1"
+        profile = "single"  # the target is verified separately after balance finishes
     elif way.get("profile") in dr.REDUNDANT_BTRFS:
         balance = ["btrfs", "balance", "start", "--bg", "--full-balance", mount]  # copies need room on two drives
         profile = str(way.get("profile"))

@@ -24,6 +24,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -37,6 +38,7 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 KINDS_NO_FILE = ("metadata", "object")  # nothing to put back: pool metadata, a file ZFS names by number only
 BACKUP_VERSIONS = 5  # the newest versions of each backup that are looked in
 KEPT_MARKS = 2000
+_PROCESS = time.time_ns()
 # a copy whose read failed its checksum: ZFS and btrfs answer EIO (ZFS's own ECKSUM is EBADE inside)
 DAMAGED_READ = {errno.EIO, getattr(errno, "EBADE", 52), getattr(errno, "EILSEQ", 84)}
 NO_ROOM = {errno.ENOSPC, getattr(errno, "EDQUOT", 122), errno.EROFS}
@@ -180,6 +182,8 @@ def btrfs_entries(
     subvols = _subvolume_paths(str(check.get("id") or "")) if any(e["root"] != 5 for e in mine) else {}
     out = []
     for e in mine:
+        if check.get("started_at") and (not e["found_at"] or e["found_at"] < check["started_at"]):
+            continue  # older or undated lines cannot identify this check's errors
         raw = f"root {e['root']}:{e['path']}"
         entry: dict[str, Any] = {"pool": pool, "raw": raw, "found_at": e["found_at"] or check.get("finished_at")}
         below = "" if e["root"] == 5 else subvols.get(e["root"])
@@ -187,7 +191,8 @@ def btrfs_entries(
             entry.update(kind="file", path=os.path.normpath(os.path.join(top, below, e["path"].lstrip("/"))))
         else:
             entry.update(kind="unreachable", path="")
-        entry["id"] = _id(pool, raw)
+        entry["inode"] = e["inode"]
+        entry["id"] = _id(pool, f"{e['inode']}:{raw}")
         out.append(entry)
     return out
 
@@ -265,6 +270,8 @@ def _note_put_back(entry_id: str, record: dict[str, Any]) -> None:
     with locked_json(_state_file()):
         data = _state()
         table = data.setdefault("put_back", {})
+        if record.get("state") != "running" and entry_id in table and table[entry_id].get("job") != record.get("job"):
+            return  # a newer attempt owns the row
         table.pop(entry_id, None)
         table[entry_id] = record
         _trim(table)
@@ -346,6 +353,31 @@ def _sees(principal: Any, entry: dict[str, Any], awake: bool, admin: bool) -> bo
     return user_can_access_path(entry["path"], principal)
 
 
+def _same_file(entry: dict[str, Any]) -> bool:
+    """A kernel report belongs to a Btrfs inode, not the next file at its path."""
+    if not entry.get("inode") or not entry["path"]:
+        return True
+    try:
+        current = os.lstat(entry["path"])
+    except FileNotFoundError:
+        return True  # a separate restore can still fill an empty name
+    except OSError:
+        return False
+    return (
+        current.st_ino == entry["inode"]
+        and stat.S_ISREG(current.st_mode)
+        and (not entry.get("found_at") or int(current.st_mtime) <= entry["found_at"])
+    )
+
+
+def _current_attempt(entry: dict[str, Any], record: Any) -> dict[str, Any] | None:
+    if not isinstance(record, dict) or record.get("found") != entry.get("found_at"):
+        return None
+    if record.get("state") == "running" and record.get("process") != _PROCESS:
+        return {**record, "state": "failed", "error": "broken"}
+    return record
+
+
 def listing(principal: Any, rights: Rights, include_handled: bool = False) -> dict[str, Any]:
     """The damaged files this person may see, each with what they may do (`rights(path)`: may
     put back a copy, may replace), and each pool's last check for the empty state."""
@@ -359,8 +391,17 @@ def listing(principal: Any, rights: Rights, include_handled: bool = False) -> di
     awake = {c["name"]: not _pool_asleep(c.get("mountpoint") or "") for c in checked}
     shares = _shares() if any(e["path"] for e in found) else {}
     items, handled, asleep = [], 0, False
+    named: dict[str, int] = {}
+    stale: set[str] = set()
     for e in found:
         pool_awake = awake.get(e["pool"], True)
+        if pool_awake and not _same_file(e):
+            stale.add(e["pool"])
+            continue
+        if e["path"]:
+            named[e["pool"]] = named.get(e["pool"], 0) + 1
+        elif e.get("inode"):
+            stale.add(e["pool"])
         if not _sees(principal, e, pool_awake, admin):
             asleep = asleep or (not pool_awake and bool(e["path"]))
             continue
@@ -368,10 +409,21 @@ def listing(principal: Any, rights: Rights, include_handled: bool = False) -> di
         handled += int(hidden)
         if hidden and not include_handled:
             continue
-        items.append(_item(e, shares, pool_awake, admin, rights, hidden, put.get(e["id"])))
+        items.append(_item(e, shares, pool_awake, admin, rights, hidden, _current_attempt(e, put.get(e["id"]))))
+    # Btrfs reports damaged blocks, not an exact file count. More errors than
+    # current paths mean the list may be incomplete, even with some matches.
+    for check in checked:
+        if check.get("fs_type") == "btrfs" and int(check.get("errors") or 0) > named.get(check["name"], 0):
+            stale.add(check["name"])
     return {
         "checks": [
-            {"pool": c["name"], "state": c.get("state") or "", "finished_at": c.get("finished_at")} for c in checked
+            {
+                "pool": c["name"],
+                "state": c.get("state") or "",
+                "finished_at": c.get("finished_at"),
+                **({"unlocated": True} if c["name"] in stale or (c.get("errors") and c["name"] not in named) else {}),
+            }
+            for c in checked
         ],
         "checked_at": max((float(c["finished_at"]) for c in checked if c.get("finished_at")), default=None),
         "items": items,
@@ -429,7 +481,7 @@ def _item(
 
 def find(entry_id: str) -> dict[str, Any] | None:
     found, _checked = entries()
-    return next((e for e in found if e["id"] == entry_id), None)
+    return next((e for e in found if e["id"] == entry_id and _same_file(e)), None)
 
 
 def sees(principal: Any, entry: dict[str, Any]) -> bool:
@@ -509,7 +561,9 @@ def _backup_sources(path: str) -> list[dict[str, Any]]:
     return out
 
 
-def _from_backup(src: dict[str, Any], path: str, overwrite: bool, binned: list[str], beside: str) -> str:
+def _from_backup(
+    src: dict[str, Any], path: str, overwrite: bool, binned: list[str], beside: str, expected_inode: int | None = None
+) -> str:
     """One file out of a backup version (restic checks each piece's hash as it restores), made
     whole in a hidden folder beside the file, then put in place."""
     from backend.services import file_versions, offsite_backup
@@ -528,7 +582,7 @@ def _from_backup(src: dict[str, Any], path: str, overwrite: bool, binned: list[s
             before: os.stat_result | None = os.lstat(path)
         except OSError:
             before = None
-        return file_versions.put_in_place(got, path, overwrite, binned, beside, before)
+        return file_versions.put_in_place(got, path, overwrite, binned, beside, before, expected_inode=expected_inode)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
@@ -538,6 +592,8 @@ def put_back(
     overwrite: bool,
     bad: set[tuple[str, str]] | None = None,
     on_try: Callable[[dict[str, Any], int, int], Any] | None = None,
+    *,
+    expected_inode: int | None = None,
 ) -> dict[str, Any]:
     """Puts back the newest copy that reads back whole: {state: "done", to, source, in_bin} or
     {state: "failed", error, tried}. error: no_copy (nothing keeps a copy), no_good_copy (every
@@ -559,9 +615,11 @@ def put_back(
         tried += 1
         try:
             if src["kind"] == "snapshot":
-                dest = file_versions.restore_version(path, src["id"], overwrite=overwrite, binned=binned, beside=beside)
+                dest = file_versions.restore_version(
+                    path, src["id"], overwrite=overwrite, binned=binned, beside=beside, expected_inode=expected_inode
+                )
             else:
-                dest = _from_backup(src, path, overwrite, binned, beside)
+                dest = _from_backup(src, path, overwrite, binned, beside, expected_inode)
         except FileExistsError as e:
             return {
                 "state": "failed",
@@ -609,6 +667,8 @@ def start_put_back(
         "by": username,
         "how": "replace" if overwrite else "beside",
         "job": job.id,
+        "found": entry.get("found_at"),
+        "process": _PROCESS,
     }
     _note_put_back(entry["id"], record)
 
@@ -625,7 +685,8 @@ def start_put_back(
     def work() -> None:
         result: dict[str, Any] = {"state": "failed", "error": "broken", "tried": 0}
         try:
-            result = put_back(path, overwrite, bad, on_try)
+            if _same_file(entry):
+                result = put_back(path, overwrite, bad, on_try, expected_inode=entry.get("inode"))
         except (OSError, RuntimeError, ValueError, LookupError, TypeError) as e:
             logger.warning("[Damaged] putting back %s failed: %s", path, e)
         finally:  # the job and the list say it ended, whatever broke

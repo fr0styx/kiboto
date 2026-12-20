@@ -294,3 +294,22 @@ describe('Drive Health and the links that lead to the list', () => {
     expect(canOpen('drives/damaged', { role_id: 'guest', scopes: ['shares:read'] })).toBe(false);
   });
 });
+
+it('keeps unlocated errors visible beside a second pool’s files and never calls an interrupted check clean', () => {
+  const data = {
+    checks: [...CHECKS, { pool: 'Media', state: 'finished', unlocated: true }],
+    checked_at: FOUND,
+    items: [],
+  };
+  expect(D.summaryText(data)).toContain('errors in Media');
+  expect(home.damagedLine(data)[0]).toBe('warn');
+  const both = { ...data, items: [FILE] };
+  expect(String(D.listHtml(both))).toContain('errors in Media');
+  expect(String(D.listHtml(both))).toContain(FILE.name);
+  expect(home.damagedLine(both)[2]).toBe('See the files');
+  for (const state of ['running', 'paused', 'canceled']) {
+    const interrupted = { ...data, checks: [...CHECKS, { pool: 'Media', state }] };
+    expect(home.damagedLine(interrupted)[0]).toBe('warn');
+    expect(D.summaryText(interrupted)).toContain('hasn’t finished for Media');
+  }
+});

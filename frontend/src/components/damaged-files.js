@@ -15,6 +15,7 @@ import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { checkWarning } from './damaged-checks.js';
 import { formatBytes, formatDate } from '../format.js';
 import { showConfirmToast } from '../toast.js';
 
@@ -31,6 +32,8 @@ function lastCheck(data) {
 
 /** What the list says when there is nothing to list, or above it. */
 export function summaryText(data) {
+  const warning = checkWarning(data);
+  if (warning) return warning;
   const at = lastCheck(data);
   const n = (data?.items || []).filter((i) => !i.handled).length;
   if (n)
@@ -201,8 +204,8 @@ export function listHtml(data, state = {}) {
   const more = Number(data?.more) || 0;
   return html`<h2 id="dmf-title" class="drive-guide-title">${t('dmf.title', 'These files were damaged')}</h2>
     <p class="drive-guide-who">${t('dmf.lead', 'A check of the pools found these files damaged: they can’t be read back as they were. Put back an earlier version from a snapshot or a backup.')}</p>
-    ${summary && !items.length ? html`<p class="dmf-empty" role="status">${summary}</p>` : ''}
-    ${data?.asleep ? html`<p class="dh-hint">${t('dmf.asleep', 'Some drives are asleep. Their files show here once the drives are awake.')}</p>` : ''}
+    ${summary && (!items.length || checkWarning(data)) ? html`<p class="dmf-empty" role="status">${summary}</p>` : ''}
+    ${data?.asleep && items.length ? html`<p class="dh-hint">${t('dmf.asleep', 'Some drives are asleep. Their files show here once the drives are awake.')}</p>` : ''}
     ${items.length ? html`<ul class="dmf-list" aria-labelledby="dmf-title">${items.map((i) => itemHtml(i, state.opened || '', data.can_mark !== false))}</ul>` : ''}
     ${more ? html`<p class="dh-hint">${t('dmf.more', 'More damaged files that ZFS does not list here: {n}', { n: more })}</p>` : ''}
     ${
