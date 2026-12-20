@@ -138,6 +138,9 @@ export async function openAppRestoreOne(app, opts = {}) {
   else dlg.setAttribute('open', '');
   const q = (sel) => /** @type {any} */ (form.querySelector(sel));
   const st = { data: null, picked: opts.source || '', how: 'copy', plan: null, wake: false };
+  // Each check belongs to a single selection, even if the person switches away and back.
+  let generation = 0;
+  const active = (id) => dlg.isConnected && dlg.open && generation === id;
   const src = () => (st.data?.sources || []).find((s) => s.id === st.picked);
   const say = (text) => {
     if (q('#aro-msg')) q('#aro-msg').textContent = text;
@@ -155,26 +158,42 @@ export async function openAppRestoreOne(app, opts = {}) {
   };
 
   const check = async (wake = st.wake) => {
+    const id = ++generation;
     st.plan = null;
     drawGo();
     const s = src();
-    if (!s || (s.asleep && !wake)) return null;
+    if (!s || s.missing || (s.asleep && !wake)) return null;
     say(t('appaccess.loading', 'Reading…'));
     try {
       const params = new URLSearchParams({ source: s.id, how: st.how, wake: String(!!wake) });
-      st.plan = await api.get(restoreUrl(app, `/check?${params}`));
+      const plan = await api.get(restoreUrl(app, `/check?${params}`));
+      if (!active(id)) return null;
+      if (plan?.source !== s.id || plan?.how !== st.how) {
+        say(
+          t(
+            'aro.version_unavailable',
+            'The selected backup version is unavailable. Reopen the version list and choose again.'
+          )
+        );
+        return null;
+      }
+      st.plan = plan;
       say('');
     } catch (err) {
+      if (!active(id)) return null;
       say(refusedWords(err, app));
     }
     drawGo();
     return st.plan;
   };
 
-  const start = async () => {
-    const s = src();
+  const start = async (id, request) => {
+    if (!active(id)) return;
+    generation++;
+    const controls = form.querySelectorAll('fieldset, #aro-go, #aro-wake-look');
+    controls.forEach((el) => el.setAttribute('disabled', ''));
     try {
-      const res = await api.post(restoreUrl(app), { source: s.id, how: st.how, wake: st.wake });
+      const res = await api.post(restoreUrl(app), request);
       form.innerHTML = html`${head}
         <p class="ag-help" role="status">${t('aro.started', 'Restoring {app}. Follow it in Tasks; Cancel there leaves {app} as it was.', { app })}</p>
         ${res.copy_name ? html`<p class="aro-meta">${t('aro.copy_name', 'The copy will be called {name}.', { name: res.copy_name })}</p>` : ''}
@@ -184,6 +203,7 @@ export async function openAppRestoreOne(app, opts = {}) {
         shut();
       });
     } catch (err) {
+      controls.forEach((el) => el.removeAttribute('disabled'));
       const why = refusedWords(err, app);
       say(why);
       showToast(t('aro.failed', 'Not restored: {error}', { error: why }), 'error');
@@ -193,11 +213,15 @@ export async function openAppRestoreOne(app, opts = {}) {
   const go = async () => {
     const s = src();
     if (!s) return;
+    let plan = st.plan;
     if (s.asleep && !st.wake) {
       st.wake = true; // Wake and restore: reading it now wakes the drive
-      if (!(await check(true))?.fits) return;
+      plan = await check(true);
     }
-    if (st.how !== 'replace') return start();
+    if (!plan?.fits || plan !== st.plan || q('#aro-go')?.disabled) return;
+    const id = generation;
+    const request = { source: plan.source, how: plan.how, wake: st.wake };
+    if (request.how !== 'replace') return start(id, request);
     showDangerConfirm(
       t('aro.confirm_title', 'Replace {app}?', { app }),
       t(
@@ -208,7 +232,7 @@ export async function openAppRestoreOne(app, opts = {}) {
           date: dateOf(s),
         }
       ),
-      start,
+      () => start(id, request),
       null,
       { okText: t('aro.replace', 'Replace this app'), cancelText: t('common.cancel', 'Cancel') }
     );
@@ -258,10 +282,16 @@ export async function openAppRestoreOne(app, opts = {}) {
   };
 
   const load = async (wake = false) => {
+    const id = ++generation;
+    st.plan = null;
+    drawGo();
     try {
-      st.data = await api.get(restoreUrl(app, `/sources?wake=${wake}`));
+      const data = await api.get(restoreUrl(app, `/sources?wake=${wake}`));
+      if (!active(id)) return;
+      st.data = data;
       draw();
     } catch (err) {
+      if (!active(id)) return;
       form.innerHTML = html`${head}<p class="ag-warn" role="alert">${refusedWords(err, app)}</p>`;
     }
   };

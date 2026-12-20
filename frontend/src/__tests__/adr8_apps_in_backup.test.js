@@ -315,22 +315,32 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
     expect(flow.state).toBe('done');
     expect(api.get).toHaveBeenCalledWith('/api/offsite/restore-state');
     api.get.mockRejectedValue(new Error('down'));
-    expect(await loadApps('usb')).toEqual({ apps: { found: false, apps: [] }, flow: { state: 'none' } });
+    expect(await loadApps('usb')).toEqual({ found: false, apps: [] });
   });
 
   it('the restore window starts the ticked apps, agrees to a tag and finishes the restore', async () => {
-    const versions = [{ id: 'abcd1234', time: '2026-12-03T02:00:00Z', paths: ['/mnt/pool/appdata'] }];
-    let flow = { state: 'apps_pending' };
+    const snapshot = 'a'.repeat(64);
+    const versions = ['b'.repeat(64), snapshot].map((full_id) => ({
+      full_id,
+      time: '2026-12-03T02:00:00Z',
+      paths: ['/mnt/pool/appdata'],
+    }));
+    const copies = versions.map((v) => ({ files_id: v.full_id, full_id: v.full_id.toUpperCase() }));
+    let flow = { state: 'apps_pending', repo: 'usb', files_id: snapshot };
     api.get.mockImplementation(async (url) => {
       if (url === '/api/offsite') return { repos: [{ id: 'usb', name: 'USB', location: '/l' }] };
       if (url.endsWith('/snapshots')) return { snapshots: versions };
-      if (url.endsWith('/settings-copies')) return { copies: [] };
-      if (url.endsWith('/snapshots/latest/apps')) return LISTING;
+      if (url.endsWith('/settings-copies')) return { copies };
+      if (url.endsWith('/apps')) return LISTING;
       if (url === '/api/offsite/restore-state') return flow;
       return {};
     });
     api.post.mockImplementation(async () => {
-      flow = { state: 'done', results: { db: { status: 'needs_tag_ok', image: 'postgres:16', error: 'gone' } } };
+      flow = {
+        ...flow,
+        state: 'done',
+        results: { db: { status: 'needs_tag_ok', image: 'postgres:16', error: 'gone' } },
+      };
       return { apps: ['wiki'] };
     });
     api.delete.mockResolvedValue({ closed: true });
@@ -345,14 +355,14 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
       click(dlg.querySelector('[data-rb="apps"]'));
       await until(() => dlg.querySelector('[data-rb="tag"]'));
       expect(api.post).toHaveBeenCalledWith('/api/offsite/repos/usb/restore-apps', {
-        snapshot: 'latest',
+        snapshot,
         apps: ['wiki'],
         use_tag: [],
       });
       click(dlg.querySelector('[data-rb="tag"]'));
       await until(() => api.post.mock.calls.length === 2 && dlg.querySelector('[data-rb="close"]'));
       expect(api.post).toHaveBeenLastCalledWith('/api/offsite/repos/usb/restore-apps', {
-        snapshot: 'latest',
+        snapshot,
         apps: ['db'],
         use_tag: ['postgres:16'],
       });

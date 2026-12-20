@@ -105,6 +105,12 @@ def restore_token() -> tuple[Any, ...] | None:
     return (flow.get("location"), flow.get("settings_at"), flow.get("settings"), flow.get("files_id"))
 
 
+def pin_files(files_id: str) -> None:
+    flow = _read()
+    if flow.get("state") in HOLDING and not flow.get("files_id"):
+        mark(flow["state"], files_id=files_id)
+
+
 def files_done(token: tuple[Any, ...] | None) -> None:
     if token is not None and token == restore_token() and _read().get("state") == "files_pending":
         mark("apps_pending", files_at=time.time())
@@ -192,15 +198,22 @@ def apps_first(paths: list[str]) -> list[str]:
 # ---- the apps step ----
 
 
-def pick_version(repo: dict[str, Any], versions: list[dict[str, Any]], snapshot_id: str) -> dict[str, Any]:
+def pick_version(
+    repo: dict[str, Any], versions: list[dict[str, Any]], snapshot_id: str, *, inspect_only: bool = False
+) -> dict[str, Any]:
     """Stay on the version whose settings came back, including after a restart or another backup."""
     if not _SNAPSHOT.fullmatch(snapshot_id or ""):
         raise ValueError("Pick a backup version.")
     flow = _read()
-    holding = flow.get("state") in HOLDING
-    if holding and flow.get("location") != repo.get("location"):
+    # Explicit, read-only inventory remains available after the job finishes.
+    # A restore and any request for latest still use the persisted source.
+    if inspect_only and snapshot_id != "latest" and flow.get("state") == "done":
+        flow = {}
+    if flow and flow.get("location") != repo.get("location"):
         raise ValueError("Finish or close the current recovery before using another backup.")
-    pinned = flow.get("files_id") if holding else ""
+    pinned = flow.get("files_id")
+    if not pinned and (flow.get("state") == "done" or flow.get("interrupted_at")):
+        raise ValueError("Finish this recovery and select the backup version again.")
     if snapshot_id == "latest":
         if not pinned and versions:
             return versions[0]
@@ -229,7 +242,7 @@ def _listing(repo: dict[str, Any], copy: dict[str, Any]) -> dict[str, Any] | Non
     return data if isinstance(data, dict) else None
 
 
-def version_apps(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
+def version_apps(repo_id: str, snapshot_id: str = "latest", *, inspect_only: bool = False) -> dict[str, Any]:
     """Use only an exact pairing. Older kits still restore settings and files independently,
     but timestamps alone cannot prove which database or image belonged to a file backup."""
     from backend.services import offsite_backup as ob
@@ -237,7 +250,7 @@ def version_apps(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
     from backend.services.backup_coverage import database_exports
 
     repo = ob.get_repo(repo_id)
-    version = pick_version(repo, ob.snapshots(repo_id), snapshot_id)
+    version = pick_version(repo, ob.snapshots(repo_id), snapshot_id, inspect_only=inspect_only)
     files_id = version.get("full_id")
     out: dict[str, Any] = {"version": version["id"], "time": version.get("time"), "found": False, "apps": []}
     if not files_id:
@@ -252,7 +265,7 @@ def version_apps(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any]:
             continue
         folder = str(app["folder"])
         out["apps"].append({**app, "in_version": _inside(folder, paths), "here": bool(compose_file(folder))})
-    out.update(found=True, listed=copies[0].get("time"), edition=data.get("edition") or "")
+    out.update(found=True, files_id=files_id, listed=copies[0].get("time"), edition=data.get("edition") or "")
     out["database_exports"] = database_exports(data.get("database_exports") or [])
     return out
 
@@ -347,7 +360,16 @@ def start_apps(
             "restore", "Start the restored apps", owner=owner, title_id="jobs.t.restore_apps", title_params={}
         )
         previous = _read()
-        _write({**previous, "state": "apps_running", "run": flag.RUN, "location": ob.get_repo(repo_id).get("location")})
+        # App-only launches have no earlier settings step to persist the exact snapshot.
+        _write(
+            {
+                **previous,
+                "state": "apps_running",
+                "run": flag.RUN,
+                "location": ob.get_repo(repo_id).get("location"),
+                "files_id": listing["files_id"],
+            }
+        )
 
         @worker
         def work() -> None:

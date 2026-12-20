@@ -13,7 +13,10 @@ vi.mock('../api.js', () => ({
   api: {
     get: async (url) => {
       calls.push(['GET', url]);
-      return answer(`GET ${url}`);
+      const reply = await answer(`GET ${url}`);
+      if (!url.includes('/check?') || !reply) return reply;
+      const params = new URLSearchParams(url.split('?')[1]);
+      return { source: params.get('source'), how: params.get('how'), ...reply };
     },
     post: async (url, body) => {
       calls.push(['POST', url, body]);
@@ -28,6 +31,7 @@ vi.mock('../toast.js', () => ({
   showConfirmToast: vi.fn(),
   showDangerConfirm: (title, msg, ok) => {
     confirmed.asked.push([title, msg]);
+    confirmed.accept = ok;
     if (confirmed.yes) ok();
   },
 }));
@@ -171,6 +175,81 @@ describe('the list', () => {
   });
 });
 
+describe('keeping the checked backup', () => {
+  it.each(['copy', 'replace'])('discards a late wake check after switching sources in %s', async (how) => {
+    answers[`GET ${base}/sources?wake=false`] = sources({ sources: [{ ...ARCHIVE, asleep: true }, OFFSITE] });
+    let release;
+    answers[checkUrl(ARCHIVE.id, how, true)] = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    answers[checkUrl(OFFSITE.id, how)] = { ...PLAN, copy_name: 'chosen' };
+    await aro.openAppRestoreOne('kuma', { source: ARCHIVE.id });
+    if (how === 'replace') pick('aro-how', how);
+    await submit();
+    expect(release).toBeTypeOf('function');
+    pick('aro-src', OFFSITE.id);
+    await vi.waitFor(() => expect(dlg().textContent).toContain('chosen'));
+    release(PLAN);
+    await tick();
+    expect(dlg().textContent).toContain('chosen');
+    expect(confirmed.asked).toEqual([]);
+    expect(calls.filter(([method]) => method === 'POST')).toEqual([]);
+    await submit();
+    expect(calls).toContainEqual(['POST', base, { source: OFFSITE.id, how, wake: false }]);
+  });
+
+  it('discards a delayed confirmation even after switching mode away and back', async () => {
+    answers[checkUrl(ARCHIVE.id)] = PLAN;
+    answers[checkUrl(ARCHIVE.id, 'replace')] = PLAN;
+    await aro.openAppRestoreOne('kuma', { source: ARCHIVE.id });
+    pick('aro-how', 'replace');
+    await vi.waitFor(() => expect(dlg().querySelector('#aro-go').disabled).toBe(false));
+    confirmed.yes = false;
+    await submit();
+    const accept = confirmed.accept;
+    pick('aro-how', 'copy');
+    pick('aro-how', 'replace');
+    await vi.waitFor(() => expect(dlg().querySelector('#aro-go').disabled).toBe(false));
+    accept();
+    expect(calls.some(([method]) => method === 'POST')).toBe(false);
+  });
+
+  it('rejects mismatched checks and late failures from a previous selection', async () => {
+    let fail;
+    answers[checkUrl(OFFSITE.id)] = () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      });
+    answers[checkUrl(ARCHIVE.id)] = { ...PLAN, source: OFFSITE.id };
+    await aro.openAppRestoreOne('kuma');
+    pick('aro-src', ARCHIVE.id);
+    await tick();
+    expect(dlg().querySelector('#aro-go').disabled).toBe(true);
+    await submit();
+    fail(new Error('stale'));
+    await tick();
+    expect(dlg().textContent).not.toContain('stale');
+    expect(dlg().textContent).toContain('selected backup version is unavailable');
+    expect(calls.some(([m]) => m === 'POST')).toBe(false);
+  });
+
+  it('does not submit after the dialog closes during a wake check', async () => {
+    answers[`GET ${base}/sources?wake=false`] = sources({ sources: [{ ...ARCHIVE, asleep: true }] });
+    let release;
+    answers[checkUrl(ARCHIVE.id, 'copy', true)] = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    await aro.openAppRestoreOne('kuma');
+    await submit();
+    dlg().remove();
+    release(PLAN);
+    await tick();
+    expect(calls.some(([m]) => m === 'POST')).toBe(false);
+  });
+});
+
 describe('restoring', () => {
   it('as a copy: starts the job and points to Jobs', async () => {
     answers[checkUrl(OFFSITE.id)] = PLAN;
@@ -292,6 +371,9 @@ describe('Backup › an off-site version', () => {
     expect([...document.querySelectorAll('[data-aro]')].map((b) => b.dataset.aro)).toEqual(['kuma']);
     expect(versionAppsHtml({ found: false, apps: [] })).toContain('No matching app list');
     expect(versionAppsHtml({ apps: [] })).toContain('This version holds no apps.');
+    expect(versionsHtml([{ id: 'cafe1234', full_id: 'a'.repeat(64), paths: ['/mnt'] }])).toContain(
+      `data-apps="${'a'.repeat(64)}"`
+    );
     expect(versionsHtml([{ id: 'cafe1234', time: '2026-12-12T03:00:00Z', paths: ['/mnt'] }])).toContain(
       'data-apps="cafe1234"'
     );

@@ -25,8 +25,12 @@ export function kitHtml() {
 
 /** Pick the latest matching pair, or the files pinned when these settings came back. */
 export function restorePair({ repo, versions = [], settings = [], flow = null }) {
-  const holding = ['files_pending', 'apps_pending', 'apps_running'].includes(flow?.state);
-  const pinned = holding && flow?.repo === repo?.id && flow?.files_id;
+  const recovering = flow?.state && flow.state !== 'none';
+  const pinned = recovering && flow.files_id;
+  const elsewhere = recovering && flow.repo !== undefined && flow.repo !== repo?.id;
+  if (elsewhere || (!pinned && (flow?.state === 'done' || flow?.interrupted_at))) {
+    return { blocked: true, elsewhere, snapshot: '' };
+  }
   const byFiles = new Map();
   for (const s of settings) {
     if (s.files_id) byFiles.set(s.files_id, byFiles.has(s.files_id) ? null : s);
@@ -34,19 +38,46 @@ export function restorePair({ repo, versions = [], settings = [], flow = null })
   const match = versions.find((v) => (pinned ? v.full_id === pinned : byFiles.get(v.full_id)));
   const newest = pinned ? match : match || versions[0];
   const copy = byFiles.get(pinned || match?.full_id) || (pinned ? undefined : settings[0]);
-  return { newest, copy, matched: Boolean(match && byFiles.get(match.full_id)), snapshot: newest?.full_id || 'latest' };
+  return {
+    newest,
+    copy,
+    matched: Boolean(match && byFiles.get(match.full_id)),
+    snapshot: pinned || newest?.full_id || newest?.id || '',
+    blocked: Boolean(pinned && !match),
+    elsewhere: false,
+  };
 }
 
 /** What is in the backup, and the steps: settings first, then files, then apps. */
 export function planHtml(state) {
   const { repo, versions = [], apps = null, flow = null } = state;
-  const { newest, copy, matched } = restorePair(state);
-  const notice =
-    matched && newest !== versions[0]
+  const { newest, copy, matched, blocked, elsewhere } = restorePair(state);
+  const missing = t(
+    'restorebox.pair_missing',
+    'The original backup version is unavailable. Reconnect it or finish this restore before choosing another version.'
+  );
+  if (blocked) {
+    const reason = elsewhere
       ? t(
-          'restorebox.matched_notice',
-          'Showing the latest matching files and settings. Newer files can be restored separately.'
+          'restorebox.other_backup',
+          'This restore uses a different backup. Open that backup to continue or finish this restore to start another.'
         )
+      : missing;
+    return `<p class="snap-help" role="alert">${escapeHtml(reason)}</p>${summaryHtml({ ...flow, results: {} })}`;
+  }
+  const missingList = flow?.files_id && !matched;
+  const notice = missingList
+    ? missing
+    : matched && newest !== versions[0]
+      ? flow?.files_id
+        ? t(
+            'restorebox.pinned',
+            'This restore still uses the version you chose. Finish the restore to choose another version.'
+          )
+        : t(
+            'restorebox.matched_notice',
+            'Showing the latest matching files and settings. Newer files can be restored separately.'
+          )
       : !matched && newest && copy
         ? t(
             'restorebox.unpaired_notice',
@@ -74,8 +105,8 @@ export function planHtml(state) {
       <li><p>${escapeHtml(filesLine)}</p>
         <p class="snap-help">${escapeHtml(t('restorebox.files_help', 'Every folder goes back where it was. Files that are already there stay as they are, so this can run again if it stops.'))}</p>
         <button type="button" class="btn-pill-toggle" data-rb="files"${newest ? '' : ' disabled'}>${escapeHtml(t('restorebox.files_btn', 'Bring back the files'))}</button></li>
-      ${newest ? appsStepHtml(apps, flow) : ''}
-    </ol>${summaryHtml(flow)}`;
+      ${newest && !missingList ? appsStepHtml(apps, flow) : ''}
+    </ol>${summaryHtml(missingList ? { ...flow, results: {} } : flow)}`;
 }
 
 /**
@@ -173,16 +204,17 @@ export async function openRestoreBox(repoId = null, onDone = null) {
   dlg.innerHTML = `<header class="snap-head"><h2>${escapeHtml(t('restorebox.title', 'Restore from a recovery kit'))}</h2>
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
     <div class="snap-body">${repoId ? escapeHtml(t('ui.loading', 'Loading…')) : kitHtml()}</div>`;
-  const body = () => /** @type {HTMLElement} */ (dlg.querySelector('.snap-body'));
+  // Capture this panel. An earlier request must never redraw a newly opened recovery.
+  const body = /** @type {HTMLElement} */ (dlg.querySelector('.snap-body'));
   const show = () => {
-    body().innerHTML = planHtml(state);
+    body.innerHTML = planHtml(state);
   };
   const refresh = async () => {
-    if (!state.repo?.id || !state.versions.length) return;
-    const snapshot = restorePair(state).snapshot;
-    state = { ...state, ...(await loadApps(state.repo.id, snapshot)) };
-    const selected = restorePair(state).snapshot;
-    if (selected !== snapshot) state.apps = (await loadApps(state.repo.id, selected)).apps;
+    body.textContent = t('ui.loading', 'Loading…');
+    const flow = await api.get('/api/offsite/restore-state');
+    const { snapshot, blocked } = restorePair({ ...state, flow });
+    const apps = !blocked && snapshot ? await loadApps(state.repo.id, snapshot) : null;
+    state = { ...state, apps, flow };
     show();
   };
   const afterApps = async (r) => {
@@ -192,10 +224,12 @@ export async function openRestoreBox(repoId = null, onDone = null) {
       }),
       'info'
     );
-    state = { ...state, flow: { state: 'apps_running' } };
+    const { snapshot } = restorePair(state);
+    state = { ...state, flow: { state: 'apps_running', repo: state.repo.id, files_id: snapshot } };
     show();
-    state = { ...state, flow: await waitForApps() };
-    show();
+    const flow = await waitForApps();
+    if (flow.state === 'apps_running') return;
+    await refresh();
   };
   dlg.onchange = async (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);
@@ -217,7 +251,6 @@ export async function openRestoreBox(repoId = null, onDone = null) {
       if (act === 'connect') {
         const kit = /** @type {HTMLTextAreaElement} */ (dlg.querySelector('#restorebox-kit')).value;
         state = await api.post('/api/offsite/connect-kit', { kit });
-        show();
         if (onDone) onDone();
         await refresh();
         return;
@@ -225,9 +258,9 @@ export async function openRestoreBox(repoId = null, onDone = null) {
       const id = encodeURIComponent(state.repo.id);
       const { snapshot, copy } = restorePair(state);
       if (act === 'settings') {
-        const r = await bringBackSettings(dlg, id, copy?.full_id);
+        const r = await bringBackSettings(dlg, id, copy?.full_id || copy?.id);
         if (!r) return;
-        body().innerHTML = `<p>${escapeHtml(
+        body.innerHTML = `<p>${escapeHtml(
           r.restarting
             ? t(
                 'restorebox.restarting',
@@ -281,10 +314,9 @@ export async function openRestoreBox(repoId = null, onDone = null) {
         api.get(`/api/offsite/repos/${id}/settings-copies`),
       ]);
       state = { repo: repos.find((r) => r.id === repoId) || { id: repoId }, versions: snapshots, settings: copies };
-      show();
       await refresh();
     } catch (err) {
-      body().textContent = err.message || String(err);
+      body.textContent = err.message || String(err);
     }
   }
   return dlg;

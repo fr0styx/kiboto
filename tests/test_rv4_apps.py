@@ -748,7 +748,9 @@ def test_the_apps_step_notes_its_run(monkeypatch, tmp_path):
 
     monkeypatch.setattr(box_restore_flag, "FLAG_FILE", str(tmp_path / "box_restore.json"))
     box_restore_flag.write({"state": "apps_pending", "location": "/x"})
-    monkeypatch.setattr(box_restore_apps, "version_apps", lambda r, s: {"found": True, "apps": [{"name": "web"}]})
+    monkeypatch.setattr(
+        box_restore_apps, "version_apps", lambda r, s: {"found": True, "files_id": "a" * 64, "apps": [{"name": "web"}]}
+    )
     monkeypatch.setattr(ob, "get_repo", lambda r: {"location": "/x"})
     later = []
     monkeypatch.setattr(box_restore_apps, "_run_later", lambda fn: later.append(fn))

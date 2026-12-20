@@ -359,7 +359,7 @@ def restore_all(repo_id: str, req: FilesIn, principal: AuthenticatedPrincipal = 
 @router.get("/offsite/repos/{repo_id}/snapshots/{snapshot_id}/apps", dependencies=[READ])
 def version_apps(repo_id: str, snapshot_id: str):
     """The apps of a backup version, from the list stored with its settings copy (ADR 0008)."""
-    return _errors(box_restore_apps.version_apps, repo_id, snapshot_id)
+    return _errors(box_restore_apps.version_apps, repo_id, snapshot_id, inspect_only=True)
 
 
 @router.post("/offsite/repos/{repo_id}/restore-apps", dependencies=[ADMIN])

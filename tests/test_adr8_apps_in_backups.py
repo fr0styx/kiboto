@@ -474,6 +474,74 @@ def test_restore_stays_on_the_files_of_its_settings_after_another_backup(box, mo
         box_restore_apps.version_apps("usb")
 
 
+@pytest.mark.parametrize("settings_first", [True, False])
+def test_app_retries_keep_the_exact_version_until_explicitly_finished(box, monkeypatch, settings_first):
+    listing = {"apps": [{"name": "wiki", "folder": str(box.root / "wiki")}]}
+    _version(monkeypatch, listing)
+    if settings_first:
+        box_restore_apps.begin("/l", "same2222", FILES_ID)
+        box_restore_apps.files_done(box_restore_apps.restore_token())
+    monkeypatch.setattr(box_restore_apps, "_run_later", lambda fn: fn())
+    monkeypatch.setattr(ob, "list_repos", lambda: [{"id": "usb", "location": "/l"}])
+    seen = []
+
+    def restore(app, tags):
+        seen.append(tags)
+        return {"status": "started"} if tags else {"status": "needs_tag_ok", "image": "wiki:2"}
+
+    monkeypatch.setattr(box_restore_apps, "restore_one", restore)
+    box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    assert box_restore_apps.state()["files_id"] == FILES_ID
+    assert box_restore_apps.state()["state"] == "done"
+    assert not box_restore_apps.holds_apps()
+    monkeypatch.setattr(box_restore_flag, "RUN", "after-restart")
+    original = ob.snapshots("usb")[0]
+    newer = {**original, "full_id": FILES_ID[:8] + "b" * 56}
+    versions = [newer, original]
+    monkeypatch.setattr(ob, "snapshots", lambda rid: versions)
+    repo = ob.get_repo("usb")
+    from backend.api import offsite
+
+    assert box_restore_apps.pick_version(repo, versions, "latest") == original
+    assert offsite.version_apps("usb", newer["full_id"])["found"] is False
+    assert offsite.version_apps("usb", "latest")["files_id"] == FILES_ID
+    assert box_restore_apps.state()["files_id"] == FILES_ID
+    with pytest.raises(ValueError, match="another backup"):
+        box_restore_apps.pick_version({"location": "/other"}, versions, "latest")
+    with pytest.raises(KeyError):
+        box_restore_apps.start_apps("usb", newer["full_id"], ["wiki"], ["wiki:2"])
+    box_restore_apps.start_apps("usb", "latest", ["wiki"], ["wiki:2"])
+    assert seen == [[], ["wiki:2"]]
+    versions.remove(original)
+    with pytest.raises(KeyError):
+        box_restore_apps.start_apps("usb", "latest", ["wiki"])
+    assert seen == [[], ["wiki:2"]]
+    assert box_restore_apps.clear()
+    assert box_restore_apps.pick_version(repo, versions, "latest") == newer
+
+
+def test_restarted_app_job_and_old_unpinned_summary_never_choose_newer_files(box, monkeypatch):
+    repo = {"location": "/l"}
+    versions = [{"full_id": "b" * 64}, {"full_id": FILES_ID}]
+    box_restore_flag.write({"location": "/l", "state": "apps_running", "run": "old", "files_id": FILES_ID})
+    assert box_restore_flag.settle_stale()
+    assert box_restore_apps.pick_version(repo, versions, "latest") == versions[1]
+    box_restore_apps.mark("done", files_id="")
+    with pytest.raises(ValueError, match="select"):
+        box_restore_apps.pick_version(repo, versions, "latest")
+
+
+def test_legacy_settings_keep_the_selected_files_for_the_apps_step(box, monkeypatch):
+    _version(monkeypatch, {"apps": []})
+    first = {"id": "abcd1234", "full_id": FILES_ID, "paths": [str(box.root)]}
+    newer = {**first, "full_id": "c" * 64}
+    monkeypatch.setattr(ob, "snapshots", lambda rid: [newer, first])
+    box_restore_apps.begin("/l", "legacy")
+    box_restore._files_plan("usb", FILES_ID, apps_overwrite=False)
+    box_restore_apps.files_done(box_restore_apps.restore_token())
+    assert box_restore_apps.version_apps("usb", "latest")["files_id"] == FILES_ID
+
+
 def test_a_version_made_before_the_list_existed_has_no_apps(box, monkeypatch):
     _version(monkeypatch, ob.ResticError("path not found"))
     out = box_restore_apps.version_apps("usb", "abcd1234")
@@ -628,7 +696,9 @@ def test_files_restore_answers_409_with_the_question(monkeypatch):
 def test_the_api_routes_call_through(box, monkeypatch):
     from backend.api import offsite
 
-    monkeypatch.setattr(box_restore_apps, "version_apps", lambda rid, sid: {"found": False, "apps": [], "rid": rid})
+    monkeypatch.setattr(
+        box_restore_apps, "version_apps", lambda rid, sid, **kw: {"found": False, "apps": [], "rid": rid}
+    )
     monkeypatch.setattr(box_restore_apps, "start_apps", lambda *a: {"status": "started", "args": a})
     assert offsite.version_apps("usb", "latest")["rid"] == "usb"
     req = offsite.RestoreAppsIn(snapshot="latest", apps=["wiki"], use_tag=["wiki:2"])
