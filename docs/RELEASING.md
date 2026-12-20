@@ -88,6 +88,19 @@ upload failed), the release stays, because the container does not need the image
 red and the promotion does not start: run that job again, and it builds and attaches the image
 and then starts the promotion.
 
+## Check the public installer
+
+Run **Public install image smoke test** in Actions with `latest` for GitHub’s current stable
+release or a specific tag such as `v2.1.3` to check a published version, including a prerelease.
+It checks the signature of `SHA256SUMS` against that exact tag, checks the public ISO download
+against the signed digest and boots the unchanged image as a read-only CD in a networkless VM
+with no system disk. A pass means Debian’s graphical installer reached the keyboard question.
+
+The run keeps the release and asset IDs, digest, last stage, signed checksums and available
+screen and VM log for 30 days, including on failure. Check the screen if text recognition
+missed the prompt. Promotion is separate and still tests a full installation using a rebuilt
+image with answers supplied for the VM.
+
 ## Stopping a release
 
 Set the repository variable `HOLD_RELEASES` (Settings > Secrets and variables > Actions >

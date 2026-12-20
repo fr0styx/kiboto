@@ -233,6 +233,36 @@ def test_new_video_types_are_media_and_typescript_stays_text(client, auth_header
     assert thumbs.kind(ts_video) == "video" and thumbs.kind(ts_code) is None
 
 
+def test_preview_workers_limit_frame_decode_and_conversion(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    calls = []
+
+    class Frame:
+        time = 0.0
+
+        def to_image(self, **kwargs):
+            calls.append(kwargs)
+            return Image.new("RGB", (160, 120))
+
+    stream = SimpleNamespace(codec_context=SimpleNamespace(), thread_count=0)
+    container = SimpleNamespace(
+        duration=None,
+        start_time=None,
+        streams=SimpleNamespace(video=[stream]),
+        decode=lambda s: iter([Frame()]),
+        seek=lambda *a, **k: None,
+    )
+    monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
+    assert thumbs._video_frame("preview.mp4").size == (160, 120)
+    assert stream.thread_count == 1
+    stream.thread_count = 0
+    assert len(trickplay._tiles("preview.mp4", 1, 1)) == 1
+    assert stream.thread_count == 1
+    assert calls == [{"threads": 1}, {"threads": 1}]
+
+
 def test_the_thumbnail_is_a_tenth_of_the_way_in(here):
     path = os.path.join(here, "long.mp4")
     with av.open(path, "w") as out:
