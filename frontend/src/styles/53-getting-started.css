@@ -45,3 +45,5 @@
 @media (max-width: 768px) {
   .getting-started-card { left: 16px; right: 16px; width: auto; }
 }
+.gs-refresh { display: flex; align-items: center; flex-wrap: wrap; gap: var(--kb-space-2); margin-top: var(--kb-space-3); }
+.gs-refresh .gs-desc { flex: 1 1 10rem; }
