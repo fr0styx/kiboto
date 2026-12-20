@@ -17,9 +17,18 @@ import pytest
 from backend.services import desktop_sync
 
 KEY = "abcDEF0123456789abcDEF0123456789"
-NAS = "-".join(["NASNASN"] * 8)
-LAPTOP = "-".join(["LAPTOP2"] * 8)
-DESK = "-".join(["DESKTOP"] * 8)
+
+
+def _id(seed: str) -> str:
+    """A Syncthing ID with the right check characters, from a 7-letter seed (Syncthing checks them too)."""
+    raw = (seed * 8)[:52]
+    full = "".join(p + desktop_sync._check_char(p) for p in (raw[i * 13 : i * 13 + 13] for i in range(4)))
+    return "-".join(full[i : i + 7] for i in range(0, 56, 7))
+
+
+NAS = _id("NASNASN")
+LAPTOP = _id("LAPTOP2")
+DESK = _id("DESKTOP")
 
 
 class FakeSyncthing:
@@ -32,6 +41,7 @@ class FakeSyncthing:
         self.db: dict[str, dict] = {}
         self.completion: dict[str, float] = {}
         self.calls: list[tuple[str, str]] = []
+        self.stats: dict | None = None  # /rest/stats/device; None answers 404 as an older Syncthing might
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.headers.get("X-API-Key") != KEY:
@@ -66,6 +76,8 @@ class FakeSyncthing:
             return httpx.Response(200, json=self.db.get(request.url.params["folder"], {"state": "idle"}))
         if path == "/rest/db/completion":
             return httpx.Response(200, json={"completion": self.completion.get(request.url.params["device"], 100)})
+        if path == "/rest/stats/device" and self.stats is not None:
+            return httpx.Response(200, json=self.stats)
         return httpx.Response(404)
 
 
@@ -250,9 +262,9 @@ def test_computers_and_folders_show_their_state_and_only_to_their_person(st):
     desktop_sync.connect("admin")
     desktop_sync.add_computer(_who("samds"), LAPTOP, "Laptop", [str(st["homes"] / "samds")])
     desktop_sync.add_computer(_who("samds"), DESK, "Desk", [str(st["family"])])
-    desktop_sync.add_computer(_who("alex"), "-".join(["ALEXPC2"] * 8), "Alex PC", [str(st["homes"] / "alex")])
+    desktop_sync.add_computer(_who("alex"), _id("ALEXPC2"), "Alex PC", [str(st["homes"] / "alex")])
     fake = st["fake"]
-    fake.devices.append({"deviceID": "-".join(["OTHERPC"] * 8), "name": "Added in Syncthing"})
+    fake.devices.append({"deviceID": _id("OTHERPC"), "name": "Added in Syncthing"})
     home_id = fake.folders[0]["id"]
     fake.connected = {LAPTOP: True, DESK: True}
     fake.completion = {DESK: 42.0}
@@ -414,7 +426,7 @@ def test_an_odd_completion_reads_as_syncing_and_a_failed_log_stops_nothing(monke
 
 # --- mkt-r: a person who can no longer change a folder stops syncing it ------------------------------
 
-OTHER = "-".join(["OTHERPC"] * 8)
+OTHER = _id("OTHERPC")
 
 
 @pytest.fixture
@@ -481,11 +493,11 @@ def test_a_person_turned_off_or_removed_stops_syncing_everything(people):
 def test_an_administrators_own_computer_and_folders_outside_syncthings_mounts_are_left(people):
     people["accounts"]["admin"] = {"id": "u-adm", "username": "admin", "role_id": "admin", "status": "active"}
     people["accounts"]["admin"]["scopes"] = ["*"]
-    desktop_sync.add_computer(_who("admin", admin=True), "-".join(["ADMINPC"] * 8), "Admin", [str(people["family"])])
+    desktop_sync.add_computer(_who("admin", admin=True), _id("ADMINPC"), "Admin", [str(people["family"])])
     people["fake"].folders.append({"id": "x", "path": "/elsewhere", "devices": [{"deviceID": LAPTOP}]})
     people["may"]["samds"].clear()
     assert desktop_sync.follow_rights() == 3  # Sam's two in Family, his laptop in his home
-    assert _devices(people, "/data1") == [NAS, OTHER, "-".join(["ADMINPC"] * 8)]
+    assert _devices(people, "/data1") == [NAS, OTHER, _id("ADMINPC")]
     assert _devices(people, "/elsewhere") == [LAPTOP]  # not a folder Kiboto gave: whose it is is unknown
 
 
@@ -584,3 +596,163 @@ def test_startup_follows_people_their_status_and_the_lists(monkeypatch):
     assert [rights_watch.changed] == users_db._PEOPLE_HOOKS
     assert [rights_watch.status_changed] == users_db._STATUS_HOOKS
     assert [desktop_sync.tick] == rights_watch._HOOKS
+
+
+# --- synccard: My account › Sync with your computer, for adults only --------------------------------
+
+# Syncthing's own examples of a device ID (its documentation): the check characters are right
+SYNCTHING_DOC_IDS = (
+    "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD",
+    "P56IOI7-MZJNU2Y-IQGDREY-DM2MGTI-MGL3BXN-PQ6W5BM-TBBZ4TJ-XZWICQ2",
+)
+
+
+def test_a_mistyped_character_in_a_device_id_is_caught():
+    for real in SYNCTHING_DOC_IDS:
+        assert desktop_sync.device_id(real.lower()) == real
+        typo = real[:9] + ("A" if real[9] != "A" else "B") + real[10:]
+        with pytest.raises(ValueError, match="has a typo"):
+            desktop_sync.device_id(typo)
+        swapped = real[:-1] + ("A" if real[-1] != "A" else "B")  # a wrong check character itself
+        with pytest.raises(ValueError, match="has a typo"):
+            desktop_sync.device_id(swapped)
+
+
+def test_only_adults_count_as_adults():
+    for role, grown in (("share_user", True), ("admin", True), (None, True), ("kid", False), ("guest", False)):
+        assert desktop_sync.adult(types.SimpleNamespace(role_id=role)) is grown
+
+
+def test_each_computer_says_when_it_was_last_seen_and_which_folders_it_has(st):
+    desktop_sync.connect("admin")
+    sam = _who("samds")
+    desktop_sync.add_computer(sam, LAPTOP, "Laptop", [str(st["homes"] / "samds"), str(st["family"])])
+    desktop_sync.add_computer(sam, DESK, "Desk", [str(st["family"])])
+    fake = st["fake"]
+    rows = {c["name"]: c for c in desktop_sync.status(sam)["computers"]}
+    assert rows["Laptop"]["last_seen"] is None  # a Syncthing that does not say: the list still shows
+    assert rows["Laptop"]["paths"] == sorted([str(st["family"]), str(st["homes"] / "samds")])
+    assert rows["Desk"]["paths"] == [str(st["family"])]
+    fake.stats = {
+        LAPTOP: {"lastSeen": "2026-12-20T10:00:00.123456789+01:00"},
+        DESK: {"lastSeen": "1970-01-01T00:00:00Z"},  # Syncthing's "never"
+    }
+    rows = {c["name"]: c for c in desktop_sync.status(sam)["computers"]}
+    assert rows["Laptop"]["last_seen"] == pytest.approx(1797757200.123, abs=0.01)
+    assert rows["Desk"]["last_seen"] is None
+    assert desktop_sync._when("not a time") is None and desktop_sync._when(None) is None
+    assert [m for m, p in fake.calls if p == "/rest/stats/device"].count("GET") == 2  # once a read, not per computer
+
+
+def test_a_person_picks_the_folders_their_computer_syncs(st, monkeypatch):
+    from backend import users_db
+
+    logged = []
+    monkeypatch.setattr(users_db, "log_security_event", lambda event, status, **kw: logged.append((event, kw)))
+    desktop_sync.connect("admin")
+    sam = _who("samds")
+    desktop_sync.add_computer(sam, LAPTOP, "Laptop", [str(st["homes"] / "samds")])
+    fake = st["fake"]
+    # a folder Sam is not offered (Alex's home) also has his laptop: Sam's choice leaves it alone
+    fake.folders.append({"id": "alexhome", "path": "/homes/alex", "devices": [{"deviceID": LAPTOP}]})
+    fake.calls.clear()
+    desktop_sync.set_folders(sam, LAPTOP.lower(), [str(st["family"])])
+
+    def has(inside):
+        folder = next(f for f in fake.folders if f["path"] == inside)
+        return LAPTOP in [d["deviceID"] for d in folder["devices"]]
+
+    assert has("/data1") and not has("/homes/samds") and has("/homes/alex")
+    assert {f["path"] for f in fake.folders} == {"/homes/samds", "/data1", "/homes/alex"}  # no folder deleted
+    assert not [m for m, _p in fake.calls if m == "DELETE"]
+    assert [kw["details"] for e, kw in logged if e == "desktop_sync.folders_changed"] == [
+        {"computer": "Laptop", "folders": 1}
+    ]
+    logged.clear()
+    fake.calls.clear()
+    desktop_sync.set_folders(sam, LAPTOP, [str(st["family"])])  # the same again: Syncthing is not changed
+    assert not [m for m, _p in fake.calls if m in ("PUT", "PATCH")] and not logged
+
+
+def test_folders_and_computers_a_person_may_not_choose_are_refused_before_syncthing_changes(st):
+    desktop_sync.connect("admin")
+    sam, alex = _who("samds"), _who("alex")
+    desktop_sync.add_computer(sam, LAPTOP, "Laptop", [str(st["homes"] / "samds")])
+    fake = st["fake"]
+    fake.calls.clear()
+    for paths in ([str(st["homes"] / "alex")], [str(st["media"])], [], ["/etc"]):
+        with pytest.raises(ValueError, match="folders listed"):
+            desktop_sync.set_folders(sam, LAPTOP, paths)
+    with pytest.raises(PermissionError):  # another person's computer
+        desktop_sync.set_folders(alex, LAPTOP, [str(st["homes"] / "alex")])
+    with pytest.raises(PermissionError):  # one added in Syncthing's own page: no person, administrators only
+        desktop_sync.set_folders(sam, DESK, [str(st["family"])])
+    with pytest.raises(ValueError, match="not a Syncthing ID"):
+        desktop_sync.set_folders(sam, "LAPTOP", [str(st["family"])])
+    assert not [m for m, _p in fake.calls if m in ("PUT", "PATCH", "DELETE")]
+    desktop_sync._keep_computer(DESK, "samds", "Desk")  # kept, but no longer in Syncthing
+    with pytest.raises(ValueError, match="no longer has this computer"):
+        desktop_sync.set_folders(sam, DESK, [str(st["family"])])
+    # an administrator may change a person's computer, among the folders offered to the administrator
+    desktop_sync.set_folders(_who("admin", admin=True), LAPTOP, [str(st["family"])])
+    assert desktop_sync._computers()[LAPTOP]["owner"] == "samds"
+
+
+def test_a_person_who_becomes_a_kid_or_guest_stops_syncing_everything(people):
+    people["accounts"]["samds"]["role_id"] = "kid"
+    assert desktop_sync.follow_rights() == 3
+    assert _devices(people, "/data1") == [NAS, OTHER]
+    assert _devices(people, "/homes/samds") == [NAS]
+
+
+def _sign_in_as(client, auth_headers, name, role):
+    made = client.post(
+        "/api/users",
+        headers=auth_headers,
+        json={"username": name, "display_name": name, "password": "P@ssword123!", "role_id": role},
+    )
+    assert made.status_code == 200, made.text
+    tok = client.post("/api/auth/login", json={"username": name, "password": "P@ssword123!"}).json()["token"]
+    return {"Authorization": f"Bearer {tok}"}
+
+
+def test_the_server_keeps_kids_guests_and_other_people_out(client, auth_headers, st):
+    assert client.post("/api/desktop-sync/connect", headers=auth_headers).status_code == 200
+    # the stand-in's file rights: Sam his Family folder (an adult), the kid and the guest the same
+    for name in ("samdsc", "anadsc", "gusdsc"):
+        st["may"][name] = {str(st["family"])}
+    sam = _sign_in_as(client, auth_headers, "samdsc", "share_user")
+    kid = _sign_in_as(client, auth_headers, "anadsc", "kid")
+    guest = _sign_in_as(client, auth_headers, "gusdsc", "guest")
+    add = {"device_id": LAPTOP, "name": "Laptop", "folders": [str(st["family"])]}
+    folders = {"folders": [str(st["family"])]}
+    for who in (kid, guest):
+        r = client.get("/api/desktop-sync", headers=who)
+        assert r.status_code == 403 and "Only an adult" in r.text
+        assert client.post("/api/desktop-sync/computers", headers=who, json=add).status_code == 403
+        assert client.put(f"/api/desktop-sync/computers/{LAPTOP}/folders", headers=who, json=folders).status_code == 403
+        assert client.delete(f"/api/desktop-sync/computers/{LAPTOP}", headers=who).status_code == 403
+    assert not [m for m, _p in st["fake"].calls if m in ("PUT", "PATCH", "DELETE")]
+
+    r = client.post("/api/desktop-sync/computers", headers=sam, json=add)
+    assert r.status_code == 200, r.text
+    (pc,) = r.json()["computers"]
+    assert pc["paths"] == [str(st["family"])] and pc["last_seen"] is None
+    # a folder the person can't change is refused by the server
+    r = client.put(f"/api/desktop-sync/computers/{LAPTOP}/folders", headers=sam, json={"folders": [str(st["media"])]})
+    assert r.status_code == 400 and "folders listed" in r.text
+    r = client.put(f"/api/desktop-sync/computers/{LAPTOP}/folders", headers=sam, json=folders)
+    assert r.status_code == 200 and r.json()["computers"][0]["paths"] == [str(st["family"])]
+    r = client.put(f"/api/desktop-sync/computers/{LAPTOP}/folders", headers=sam, json={"folders": []})
+    assert r.status_code == 422
+    # another person's computer: the administrator's is refused to Sam, both to change and to take out
+    admin_pc = _id("ADMINPC")
+    r = client.post("/api/desktop-sync/computers", headers=auth_headers, json={**add, "device_id": admin_pc})
+    assert r.status_code == 200
+    r = client.put(f"/api/desktop-sync/computers/{admin_pc}/folders", headers=sam, json=folders)
+    assert r.status_code == 403
+    assert client.delete(f"/api/desktop-sync/computers/{admin_pc}", headers=sam).status_code == 403
+    assert [c["name"] for c in client.get("/api/desktop-sync", headers=sam).json()["computers"]] == ["Laptop"]
+    typo = LAPTOP[:3] + ("A" if LAPTOP[3] != "A" else "B") + LAPTOP[4:]
+    r = client.post("/api/desktop-sync/computers", headers=sam, json={**add, "device_id": typo})
+    assert r.status_code == 400 and "typo" in r.text

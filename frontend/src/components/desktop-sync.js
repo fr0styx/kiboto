@@ -7,7 +7,8 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
-import { showToast } from '../toast.js';
+import { showDangerConfirm, showToast } from '../toast.js';
+import { formatDateTime } from '../format.js';
 import '../styles/desktop-sync-lazy.css'; // tokens only
 
 export const GET_PAGE = 'https://syncthing.net/downloads/';
@@ -29,6 +30,31 @@ export function stateWord(state) {
   return t('dsync.s_none', 'On no computer yet');
 }
 
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+/** Syncthing's check character for 13 characters of an ID (its own Luhn mod 32, factor 1 first). */
+function checkChar(part) {
+  let factor = 1;
+  let total = 0;
+  for (const ch of part) {
+    const addend = factor * B32.indexOf(ch);
+    factor = factor === 2 ? 1 : 2;
+    total += Math.floor(addend / 32) + (addend % 32);
+  }
+  return B32[(32 - (total % 32)) % 32];
+}
+
+/** What is wrong with a computer's Syncthing ID as typed: '' (nothing), 'shape' or 'typo' (a check
+ *  character does not match). The server checks the same. */
+export function idProblem(text) {
+  const raw = String(text || '')
+    .replace(/[\s-]/g, '')
+    .toUpperCase();
+  if (!/^[A-Z2-7]{56}$/.test(raw)) return 'shape';
+  for (let i = 0; i < 4; i++) if (checkChar(raw.slice(i * 14, i * 14 + 13)) !== raw[i * 14 + 13]) return 'typo';
+  return '';
+}
+
 const tag = (state) => html`<span class="kb-tag ${TAGS[state] || 'kb-tag--plain'} dsy-tag">${stateWord(state)}</span>`;
 
 /** Syncthing's own page as this browser reaches it ('' when it publishes no port). */
@@ -36,16 +62,49 @@ export function webUrl(s, host = window.location.hostname) {
   return s && s.web_port && host ? `http://${host}:${s.web_port}/` : '';
 }
 
+/** When the computer was last there, in words. */
+export function seenWords(pc) {
+  if (pc.state === 'up_to_date' || pc.state === 'syncing') return t('dsync.seen_now', 'Connected now');
+  if (!pc.last_seen) return t('dsync.seen_never', 'Not seen yet');
+  return t('dsync.seen_at', 'Last seen {when}', { when: formatDateTime(pc.last_seen) });
+}
+
 function computerRow(pc, admin) {
   const folders = pc.folders.length ? pc.folders.join(', ') : t('dsync.no_folders', 'No folders of yours');
-  return html`<li class="dsy-row">
+  return html`<li class="dsy-row" data-pc="${pc.id}">
     <div class="dsy-name">
       <span class="dsy-strong">${pc.name}</span>
       <span class="dsy-soft">${folders}${admin && pc.owner ? ` · ${pc.owner}` : ''}</span>
+      <span class="dsy-soft dsy-seen">${seenWords(pc)}</span>
     </div>
     ${tag(pc.state)}
-    <button type="button" class="btn-pill-toggle is-small dsy-remove" data-dsy="remove" data-id="${pc.id}" aria-label="${t('dsync.remove_named', 'Stop syncing with {name}', { name: pc.name })}">${t('dsync.remove', 'Stop syncing')}</button>
+    <div class="dsy-acts">
+      <button type="button" class="btn-pill-toggle is-small" data-dsy="edit" data-id="${pc.id}" aria-expanded="false" aria-label="${t('dsync.edit_named', 'Choose the folders {name} syncs', { name: pc.name })}">${t('dsync.edit', 'Folders')}</button>
+      <button type="button" class="btn-pill-toggle is-small is-danger" data-dsy="remove" data-id="${pc.id}" aria-label="${t('dsync.remove_named', 'Stop syncing with {name}', { name: pc.name })}">${t('dsync.remove', 'Stop syncing')}</button>
+    </div>
   </li>`;
+}
+
+/** The folders one computer syncs, ticked, under its row. pre: the card's id prefix. */
+export function editHtml(s, pc, pre = 'dsy') {
+  const has = new Set(pc.paths || []);
+  return html`<form class="dsy-form dsy-edit" data-dsy="folders" data-id="${pc.id}" novalidate>
+    <fieldset class="dsy-picks">
+      <legend class="dsy-soft">${t('dsync.edit_legend', 'Folders {name} syncs', { name: pc.name })}</legend>
+      ${s.folders.map(
+        (f, i) => html`<label class="dsy-pick" for="${pre}-e-${i}">
+          <input type="checkbox" id="${pre}-e-${i}" name="folders" value="${f.path}" ${has.has(f.path) ? 'checked' : ''} />
+          <span>${f.label}</span>
+        </label>`
+      )}
+    </fieldset>
+    <p class="bk-desc">${t('dsync.edit_note', 'A folder you untick stops syncing to this computer. Its files stay on the computer.')}</p>
+    <p class="dsy-said" role="alert" hidden></p>
+    <div class="dsy-acts">
+      <button type="submit" class="btn-pill-toggle is-primary">${t('dsync.edit_save', 'Save folders')}</button>
+      <button type="button" class="btn-pill-toggle" data-dsy="edit-cancel">${t('dsync.edit_cancel', 'Keep as it was')}</button>
+    </div>
+  </form>`;
 }
 
 function folderRow(f) {
@@ -65,6 +124,11 @@ export function stepsHtml(s, qrSvg = '', pre = 'dsy') {
       <li>
         ${t('dsync.step_get', 'On the computer, download Syncthing for Windows, Mac or Linux from its official page and start it:')}
         <code class="dsy-code">${GET_PAGE}</code>
+        <ul class="dsy-os">
+          <li><span class="dsy-strong">Windows</span> ${t('dsync.os_win', 'SyncTrayzor or Syncthing Windows Setup put Syncthing beside the clock and start it with Windows.')}</li>
+          <li><span class="dsy-strong">macOS</span> ${t('dsync.os_mac', 'Syncthing for macOS runs in the menu bar. Drag it to Applications and open it.')}</li>
+          <li><span class="dsy-strong">Linux</span> ${t('dsync.os_linux', 'Install the syncthing package from your distribution, then start it with: systemctl --user enable --now syncthing')}</li>
+        </ul>
       </li>
       <li>
         ${t('dsync.step_nas', 'In Syncthing on the computer, choose Add Remote Device and enter this NAS’s ID:')}
@@ -152,22 +216,29 @@ async function qrFor(text) {
 
 const title = () => t('dsync.title', 'Sync with your computer');
 
-/** My account's view of an answer: the reader's own computers, no administrator's tools; an administrator
- *  is told where the household's setup is. me: the reader's account name. */
+/** My account's view of an answer: the reader's own computers, no administrator's tools. Until Syncthing is
+ *  installed, running and connected an adult sees nothing ('': the section hides) and an administrator one
+ *  line: Set up desktop sync in App Center, or where the household's setup goes on. me: the account name. */
 export function mineHtml(s, me) {
-  const own = { ...s, admin: false, computers: (s.computers || []).filter((pc) => pc.owner === me) };
-  const where =
-    s.admin && (!s.installed || !s.running || !s.connected)
-      ? html`<p class="bk-desc">${t('dsync.where', 'Set it up in Settings › Shared folders › Ways to connect.')}</p>`
-      : '';
-  return html`${desktopSyncHtml(own, window.location.hostname, 'dsym')}${where}`;
+  if (s.installed && s.running && s.connected) {
+    const own = { ...s, admin: false, computers: (s.computers || []).filter((pc) => pc.owner === me) };
+    return html`${desktopSyncHtml(own, window.location.hostname, 'dsym')}`;
+  }
+  if (!s.admin) return '';
+  if (!s.installed)
+    return html`<button type="button" class="btn-pill-toggle is-ghost dsy-solo" data-dsy="setup">${t('dsync.setup_app_center', 'Set up desktop sync in App Center')}</button>`;
+  return html`<p class="bk-desc">${t('dsync.where', 'Set it up in Settings › Shared folders › Ways to connect.')}</p>`;
 }
 
 const me = () => String(/** @type {any} */ (globalThis).kibotoUser?.username || '').toLowerCase();
 
 function draw(mount, s) {
-  if (mount.dataset.dsyMine) mount.innerHTML = String(mineHtml(s, me()));
-  else
+  if (mount.dataset.dsyMine) {
+    const body = String(mineHtml(s, me()));
+    mount.innerHTML = body;
+    const section = /** @type {HTMLElement | null} */ (mount.closest('section'));
+    if (section) section.hidden = !body; // nothing to show an adult until it is set up
+  } else
     mount.innerHTML = html`<h3 class="offsite-title">${title()}</h3>
       <div class="dsy-body" aria-live="polite">${desktopSyncHtml(s)}</div>`;
   mount.hidden = false;
@@ -216,12 +287,80 @@ async function addComputer(mount, form) {
     said.hidden = false;
   };
   if (!body.device_id) return say(t('dsync.need_id', 'Paste the computer’s ID.'));
+  const wrong = idProblem(body.device_id);
+  if (wrong === 'shape')
+    return say(
+      t('dsync.bad_id', 'That is not a Syncthing ID. In Syncthing on the computer, choose Actions, then Show ID.')
+    );
+  if (wrong === 'typo')
+    return say(
+      t('dsync.typo_id', 'That Syncthing ID has a typo. Copy it again from Actions, then Show ID on the computer.')
+    );
   if (!body.folders.length) return say(t('dsync.need_folder', 'Tick at least one folder.'));
   const btn = /** @type {HTMLButtonElement} */ (form.querySelector('[type="submit"]'));
   btn.disabled = true;
   try {
     draw(mount, await api.post('/api/desktop-sync/computers', body));
     showToast(t('dsync.added', 'The computer is added. Accept the folders on it.'), 'success');
+  } catch (err) {
+    say(err?.message || t('dsync.not_done', 'This did not work. Try again.'));
+    btn.disabled = false;
+  }
+}
+
+const computerOf = (mount, id) => (answers.get(mount)?.computers || []).find((pc) => pc.id === id);
+
+function confirmRemove(mount, id) {
+  const pc = computerOf(mount, id);
+  const name = pc?.name || id.slice(0, 7);
+  showDangerConfirm(
+    t('dsync.remove_q', 'Stop syncing with {name}?', { name }),
+    t(
+      'dsync.remove_msg',
+      'Its folders stop syncing. The files stay on this NAS and on the computer. You can add it again later.'
+    ),
+    () => act(mount, () => api.delete(`/api/desktop-sync/computers/${encodeURIComponent(id)}`)),
+    () => {},
+    { confirmText: t('dsync.remove', 'Stop syncing'), allowHtml: false }
+  );
+}
+
+function closeEdit(mount) {
+  mount.querySelector('.dsy-edit')?.remove();
+  for (const b of mount.querySelectorAll('[data-dsy="edit"][aria-expanded="true"]')) {
+    b.setAttribute('aria-expanded', 'false');
+    /** @type {HTMLElement} */ (b).focus();
+  }
+}
+
+/** Opens (or closes) the folder choice under one computer's row; one at a time. */
+function toggleEdit(mount, btn) {
+  const open = btn.getAttribute('aria-expanded') === 'true';
+  closeEdit(mount);
+  if (open) return;
+  const s = answers.get(mount) || {};
+  const pc = computerOf(mount, btn.dataset.id || '');
+  const row = btn.closest('.dsy-row');
+  if (!pc || !row) return;
+  row.insertAdjacentHTML('beforeend', String(editHtml(s, pc, mount.dataset.dsyMine ? 'dsym' : 'dsy')));
+  btn.setAttribute('aria-expanded', 'true');
+  /** @type {HTMLElement | null} */ (row.querySelector('.dsy-edit input'))?.focus();
+}
+
+async function saveFolders(mount, form) {
+  const said = /** @type {HTMLElement} */ (form.querySelector('.dsy-said'));
+  const folders = new FormData(form).getAll('folders').map(String);
+  const say = (text) => {
+    said.textContent = text;
+    said.hidden = false;
+  };
+  if (!folders.length) return say(t('dsync.need_folder', 'Tick at least one folder.'));
+  const btn = /** @type {HTMLButtonElement} */ (form.querySelector('[type="submit"]'));
+  btn.disabled = true;
+  const id = encodeURIComponent(form.dataset.id || '');
+  try {
+    draw(mount, await api.put(`/api/desktop-sync/computers/${id}/folders`, { folders }));
+    showToast(t('dsync.edit_done', 'The folders are saved. Accept any new one on the computer.'), 'success');
   } catch (err) {
     say(err?.message || t('dsync.not_done', 'This did not work. Try again.'));
     btn.disabled = false;
@@ -248,12 +387,15 @@ function bind(mount) {
         t('dsync.connected', 'Kiboto is connected to Syncthing.')
       );
     else if (what === 'disconnect') act(mount, () => api.post('/api/desktop-sync/disconnect', {}));
-    else if (what === 'remove')
-      act(mount, () => api.delete(`/api/desktop-sync/computers/${encodeURIComponent(el?.dataset.id || '')}`));
+    else if (what === 'remove' && el) confirmRemove(mount, el.dataset.id || '');
+    else if (what === 'edit' && el) toggleEdit(mount, el);
+    else if (what === 'edit-cancel') closeEdit(mount);
   });
   mount.addEventListener('submit', (e) => {
     e.preventDefault();
-    addComputer(mount, /** @type {HTMLFormElement} */ (e.target));
+    const form = /** @type {HTMLFormElement} */ (e.target);
+    if (form.dataset.dsy === 'folders') saveFolders(mount, form);
+    else addComputer(mount, form);
   });
 }
 

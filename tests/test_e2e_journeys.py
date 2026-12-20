@@ -965,3 +965,106 @@ def test_the_first_seconds_stay_within_their_byte_budget():
     assert after_kb <= FIRST_10S_KB, (
         f"{after_kb:.0f} kB in the 10 s after signing in (budget {FIRST_10S_KB}): {biggest}"
     )
+
+
+# synccard: My account › Sync with your computer. Syncthing is played by the test (the machine that runs
+# it has none): the person's computer with its last-seen line and folders, the folder choice, and Add a
+# computer with the QR code and a mistyped ID caught before anything is sent, at desktop and phone width.
+SYNC_LAPTOP = "LAPTOP2-LAPTOPH-2LAPTOP-2LAPTOQ-P2LAPTO-P2LAPTO-OP2LAPT-OP2LAPZ"  # check characters right
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (390, 844)])
+def test_sync_with_your_computer_in_my_account(width, height):
+    from playwright.sync_api import sync_playwright
+
+    nas = "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD"
+    folders = [
+        {"path": "/mnt/user/Family", "label": "Family", "state": "up_to_date"},
+        {"path": "/mnt/user/homes/admin", "label": "admin", "state": "not_shared"},
+    ]
+    pc = {
+        "id": SYNC_LAPTOP,
+        "name": "Den laptop",
+        "owner": "admin",
+        "state": "offline",
+        "folders": ["Family"],
+        "paths": ["/mnt/user/Family"],
+        "last_seen": 1797757200,
+    }
+    answer = {
+        "installed": True,
+        "running": True,
+        "connected": True,
+        "admin": True,
+        "web_port": 8384,
+        "device_id": nas,
+        "folders": folders,
+        "computers": [pc],
+        "problem": "",
+    }
+    sent = []
+
+    def sync(route):
+        req = route.request
+        if req.method != "GET":
+            sent.append((req.method, req.url.split("/api/desktop-sync", 1)[1], json.loads(req.post_data or "{}")))
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(answer))
+
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": width, "height": height}).new_page()
+        page.route(re.compile(r".*/api/desktop-sync(/[^?]*)?(\?.*)?$"), sync)
+        _sign_in(page)
+        _close_wizard(page)
+        page.evaluate("() => window.openManagementWindow && window.openManagementWindow('mgmt-pane-account')")
+        mine = page.locator("#account-dsync-mount")
+        row = mine.locator(f'.dsy-row[data-pc="{SYNC_LAPTOP}"]')
+        row.wait_for(timeout=15000)
+        row.scroll_into_view_if_needed()
+        assert "Den laptop" in row.inner_text() and "Last seen" in row.inner_text()
+        assert "Not connected" in row.locator(".dsy-tag").inner_text()
+
+        # Folders: the computer's folders ticked; the new choice is sent
+        row.locator('[data-dsy="edit"]').click()
+        assert mine.locator("#dsym-e-0").is_checked() and not mine.locator("#dsym-e-1").is_checked()
+        mine.locator('label[for="dsym-e-1"]').click()
+        mine.locator("form.dsy-edit [type=submit]").click()
+        page.wait_for_function("() => !document.querySelector('#account-dsync-mount form.dsy-edit')", timeout=6000)
+        assert sent == [("PUT", f"/computers/{SYNC_LAPTOP}/folders", {"folders": [f["path"] for f in folders]})]
+
+        # Add a computer: this NAS's ID as text and QR; a mistyped ID is said and nothing is sent
+        mine.locator('[data-dsy="steps"]').click()
+        mine.locator("#dsym-steps .dsy-qr svg").wait_for(timeout=8000)
+        assert mine.locator("#dsym-steps .dsy-id").inner_text() == nas
+        systems = [x.strip() for x in mine.locator(".dsy-os .dsy-strong").all_inner_texts()]
+        assert systems == ["Windows", "macOS", "Linux"]
+        form = mine.locator('form[data-dsy="add"]')
+        form.locator('[name="device_id"]').fill(SYNC_LAPTOP.replace("LAPTOPH", "LAPTOPA"))
+        form.locator('[name="name"]').fill("Den desk")
+        mine.locator('label[for="dsym-f-0"]').click()
+        form.locator("[type=submit]").click()
+        assert "typo" in form.locator(".dsy-said").inner_text()
+        assert len(sent) == 1
+        form.locator('[name="device_id"]').fill(SYNC_LAPTOP)
+        form.locator("[type=submit]").click()
+        page.wait_for_function("() => !document.querySelector('#account-dsync-mount form[data-dsy=add]')", timeout=6000)
+        assert sent[1] == (
+            "POST",
+            "/computers",
+            {"device_id": SYNC_LAPTOP, "name": "Den desk", "folders": [folders[0]["path"]]},
+        )
+
+        # nothing runs past the card's right edge; buttons are big enough to tap on a phone
+        wide = page.evaluate(
+            """() => { const m = document.getElementById('account-dsync-mount');
+              const r = m.getBoundingClientRect();
+              return [...m.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > r.right + 1).length; }"""
+        )
+        assert wide == 0, f"{wide} elements run past the card at {width} px"
+        if width < 600:
+            small = page.evaluate(
+                """() => [...document.querySelectorAll('#account-dsync-mount button')]
+                  .filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).length"""
+            )
+            assert small == 0, f"{small} buttons under 44 px on a phone"
+        browser.close()

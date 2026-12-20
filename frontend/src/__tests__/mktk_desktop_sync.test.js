@@ -13,7 +13,7 @@ const ds = await import('../components/desktop-sync.js');
 await import('../components/management/card-state.js'); // loaded by a failed read: from the cache here
 
 const NAS = Array(8).fill('NASNASN').join('-');
-const LAPTOP = Array(8).fill('LAPTOP2').join('-');
+const LAPTOP = 'LAPTOP2-LAPTOPH-2LAPTOP-2LAPTOQ-P2LAPTO-P2LAPTO-OP2LAPT-OP2LAPZ'; // check characters right
 const BASE = {
   installed: true,
   running: true,
@@ -27,9 +27,16 @@ const BASE = {
     { path: '/mnt/user/homes/sam', label: 'sam', state: 'not_shared' },
   ],
   computers: [
-    { id: LAPTOP, name: 'Sam <laptop>', owner: 'sam', state: 'syncing', folders: ['Family'] },
-    { id: 'X', name: 'Desk', owner: 'sam', state: 'error', folders: [] },
-    { id: 'Y', name: 'Old', owner: '', state: 'offline', folders: ['sam'] },
+    {
+      id: LAPTOP,
+      name: 'Sam <laptop>',
+      owner: 'sam',
+      state: 'syncing',
+      folders: ['Family'],
+      paths: ['/mnt/user/Family'],
+    },
+    { id: 'X', name: 'Desk', owner: 'sam', state: 'error', folders: [], paths: [], last_seen: null },
+    { id: 'Y', name: 'Old', owner: '', state: 'offline', folders: ['sam'], paths: [], last_seen: 1797757200 },
   ],
 };
 const page = (s) => {
@@ -150,7 +157,8 @@ describe('what the card does', () => {
     expect(/** @type {HTMLElement} */ (mount().querySelector('#dsy-steps')).hidden).toBe(true);
   });
 
-  it('Stop syncing removes the computer; a refusal is said', async () => {
+  it('Stop syncing asks first, then removes the computer; a refusal is said', async () => {
+    const asked = vi.spyOn(toast, 'showDangerConfirm').mockImplementation((_t, _m, yes) => yes());
     vi.spyOn(api, 'get').mockResolvedValue(BASE);
     const del = vi
       .spyOn(api, 'delete')
@@ -161,6 +169,8 @@ describe('what the card does', () => {
     click('[data-dsy="remove"]');
     await vi.waitFor(() => expect(mount().textContent).toContain('No computers yet.'));
     expect(del).toHaveBeenCalledWith(`/api/desktop-sync/computers/${LAPTOP}`);
+    expect(asked.mock.calls[0][0]).toBe('Stop syncing with Sam <laptop>?');
+    expect(asked.mock.calls[0][1]).toContain('The files stay on this NAS and on the computer.');
     await ds.renderDesktopSync(mount());
     vi.spyOn(api, 'get').mockResolvedValue(BASE);
     mount().innerHTML = String(ds.desktopSyncHtml(BASE));
@@ -235,14 +245,32 @@ describe('My account › Sync with your computer', () => {
     );
   });
 
-  it('an administrator is told where the setup is; a person is told to ask', () => {
+  it('until it is set up an adult sees nothing and an administrator one line', () => {
     const box = document.createElement('div');
     box.innerHTML = String(ds.mineHtml({ ...BASE, connected: false, admin: true }, 'sam'));
     expect(box.textContent).toContain('Settings › Shared folders › Ways to connect');
     expect(box.querySelector('[data-dsy="connect"]')).toBeNull();
-    box.innerHTML = String(ds.mineHtml({ ...BASE, installed: false, computers: undefined }, 'sam'));
-    expect(box.textContent).toContain('An administrator sets this up first.');
-    expect(box.textContent).not.toContain('Ways to connect');
+    box.innerHTML = String(ds.mineHtml({ ...BASE, installed: false, admin: true, computers: undefined }, 'sam'));
+    expect(box.querySelector('[data-dsy="setup"]')?.textContent).toBe('Set up desktop sync in App Center');
+    expect(box.children).toHaveLength(1);
+    for (const s of [{ installed: false }, { running: false }, { connected: false }])
+      expect(String(ds.mineHtml({ ...BASE, ...s, computers: undefined }, 'sam'))).toBe('');
+  });
+
+  it('an adult’s section stays hidden until Syncthing is connected; an administrator opens App Center', async () => {
+    document.body.innerHTML = services();
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', role_id: 'share_user' };
+    vi.spyOn(api, 'get').mockResolvedValue({ ...BASE, installed: false });
+    await ds.installMyDesktopSync();
+    expect(/** @type {HTMLElement} */ (own().closest('section')).hidden).toBe(true);
+    expect(own().innerHTML).toBe('');
+    document.body.innerHTML = services();
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', role_id: 'admin' };
+    vi.spyOn(api, 'get').mockResolvedValue({ ...BASE, installed: false, admin: true });
+    await ds.installMyDesktopSync();
+    expect(/** @type {HTMLElement} */ (own().closest('section')).hidden).toBe(false);
+    /** @type {HTMLElement} */ (own().querySelector('[data-dsy="setup"]')).click();
+    await vi.waitFor(() => expect(deploy).toHaveBeenCalledWith('syncthing', {}));
   });
 
   it('kids, guests and a page with no account see nothing', async () => {
@@ -257,5 +285,114 @@ describe('My account › Sync with your computer', () => {
     /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', role_id: 'share_user' };
     expect(await ds.installMyDesktopSync()).toBeNull();
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+// synccard: last seen, the steps per system, a checked device ID, and the folders of a computer chosen again
+describe('Sync with your computer: computers and their folders', () => {
+  it('says when each computer was last there', () => {
+    const words = [...page(BASE).querySelectorAll('.dsy-seen')].map((e) => e.textContent);
+    expect(words[0]).toBe('Connected now');
+    expect(words[1]).toBe('Not seen yet');
+    expect(words[2]).toMatch(/^Last seen .*2026/);
+  });
+
+  it('the steps name what to install on Windows, Mac and Linux', () => {
+    const box = document.createElement('div');
+    box.innerHTML = String(ds.stepsHtml(BASE));
+    const os = [...box.querySelectorAll('.dsy-os > li')].map((li) => li.querySelector('.dsy-strong')?.textContent);
+    expect(os).toEqual(['Windows', 'macOS', 'Linux']);
+    expect(box.textContent).toContain('SyncTrayzor');
+    expect(box.textContent).toContain('systemctl --user enable --now syncthing');
+  });
+
+  it('checks the computer’s ID as Syncthing does', () => {
+    expect(ds.idProblem(LAPTOP)).toBe('');
+    expect(ds.idProblem(LAPTOP.toLowerCase().replaceAll('-', ' '))).toBe('');
+    expect(ds.idProblem('MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD')).toBe(''); // Syncthing's own
+    expect(ds.idProblem(LAPTOP.replace('LAPTOPH', 'LAPTOPA'))).toBe('typo');
+    expect(ds.idProblem(LAPTOP.slice(0, -1))).toBe('shape');
+    expect(ds.idProblem(LAPTOP.replace('2', '1'))).toBe('shape');
+  });
+
+  it('a mistyped ID is said in the form and nothing is sent', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(BASE);
+    const post = vi.spyOn(api, 'post');
+    await ds.renderDesktopSync(mount());
+    click('[data-dsy="steps"]');
+    await vi.waitFor(() => expect(mount().querySelector('form[data-dsy="add"]')).not.toBeNull());
+    const form = /** @type {HTMLFormElement} */ (mount().querySelector('form[data-dsy="add"]'));
+    const field = /** @type {HTMLInputElement} */ (form.querySelector('[name="device_id"]'));
+    /** @type {HTMLInputElement} */ (form.querySelector('#dsy-f-0')).checked = true;
+    field.value = 'not an id';
+    form.requestSubmit();
+    expect(form.querySelector('.dsy-said')?.textContent).toContain('That is not a Syncthing ID.');
+    field.value = LAPTOP.replace('LAPTOPH', 'LAPTOPA');
+    form.requestSubmit();
+    expect(form.querySelector('.dsy-said')?.textContent).toContain('has a typo');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('Folders opens the computer’s folders ticked, and Save sends the new choice', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(BASE);
+    const put = vi
+      .spyOn(api, 'put')
+      .mockRejectedValueOnce(new ApiError('Pick at least one of the folders listed.', { status: 400 }))
+      .mockResolvedValueOnce(BASE);
+    const said = vi.spyOn(toast, 'showToast').mockImplementation(() => {});
+    await ds.renderDesktopSync(mount());
+    const btn = /** @type {HTMLElement} */ (mount().querySelector(`[data-dsy="edit"][data-id="${LAPTOP}"]`));
+    expect(btn.getAttribute('aria-label')).toBe('Choose the folders Sam <laptop> syncs');
+    btn.click();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const form = /** @type {HTMLFormElement} */ (mount().querySelector('form.dsy-edit'));
+    expect(form.closest('.dsy-row')?.getAttribute('data-pc')).toBe(LAPTOP);
+    const box = (i) => /** @type {HTMLInputElement} */ (form.querySelector(`#dsy-e-${i}`));
+    expect([box(0).checked, box(1).checked]).toEqual([true, false]);
+    expect(document.activeElement).toBe(box(0));
+    box(0).checked = false;
+    form.requestSubmit();
+    expect(form.querySelector('.dsy-said')?.textContent).toBe('Tick at least one folder.');
+    expect(put).not.toHaveBeenCalled();
+    box(1).checked = true;
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(form.querySelector('.dsy-said')?.textContent).toBe('Pick at least one of the folders listed.')
+    );
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(said).toHaveBeenCalledWith('The folders are saved. Accept any new one on the computer.', 'success')
+    );
+    expect(put).toHaveBeenLastCalledWith(`/api/desktop-sync/computers/${LAPTOP}/folders`, {
+      folders: ['/mnt/user/homes/sam'],
+    });
+    expect(mount().querySelector('form.dsy-edit')).toBeNull(); // drawn again from the answer
+  });
+
+  it('one choice is open at a time; Keep as it was and a second click close it', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(BASE);
+    await ds.renderDesktopSync(mount());
+    const edit = (id) => /** @type {HTMLElement} */ (mount().querySelector(`[data-dsy="edit"][data-id="${id}"]`));
+    edit(LAPTOP).click();
+    edit('X').click();
+    expect(mount().querySelectorAll('form.dsy-edit')).toHaveLength(1);
+    expect(edit(LAPTOP).getAttribute('aria-expanded')).toBe('false');
+    click('[data-dsy="edit-cancel"]');
+    expect(mount().querySelector('form.dsy-edit')).toBeNull();
+    expect(document.activeElement).toBe(edit('X'));
+    edit('X').click();
+    edit('X').click();
+    expect(mount().querySelector('form.dsy-edit')).toBeNull();
+  });
+
+  it('in My account the choice has ids of its own', async () => {
+    document.body.innerHTML =
+      '<section id="acc-g-services"><section class="account-section" data-admin-only></section></section>';
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', role_id: 'share_user' };
+    vi.spyOn(api, 'get').mockResolvedValue(BASE);
+    const mine = /** @type {HTMLElement} */ (await ds.installMyDesktopSync());
+    /** @type {HTMLElement} */ (mine.querySelector('[data-dsy="edit"]')).click();
+    expect(mine.querySelector('#dsym-e-0')).not.toBeNull();
+    delete (/** @type {any} */ (globalThis).kibotoUser);
   });
 });

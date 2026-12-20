@@ -36,6 +36,7 @@ import sqlite3
 import tarfile
 import threading
 import time
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -248,13 +249,38 @@ def _audit(event: str, actor: str, details: dict[str, Any]) -> None:
 # --- what a person may sync -------------------------------------------------------------------------
 
 
+_B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+
+def _check_char(part: str) -> str:
+    """The check character Syncthing puts after each 13 characters of an ID (its own Luhn mod 32: the
+    factor starts at 1 on the left, unlike the usual Luhn)."""
+    factor, total = 1, 0
+    for ch in part:
+        addend = factor * _B32.index(ch)
+        factor = 1 if factor == 2 else 2
+        total += addend // 32 + addend % 32
+    return _B32[(32 - total % 32) % 32]
+
+
 def device_id(text: str) -> str:
-    """A computer's Syncthing ID as Syncthing writes it, or ValueError."""
+    """A computer's Syncthing ID as Syncthing writes it, or ValueError. Its four check characters
+    must match, so a mistyped character is caught here rather than by Syncthing."""
     raw = re.sub(r"[\s-]", "", str(text or "")).upper()
     dashed = "-".join(raw[i : i + 7] for i in range(0, len(raw), 7))
     if not _DEVICE.match(dashed):
         raise ValueError("That is not a Syncthing ID. In Syncthing on the computer, choose Actions › Show ID.")
+    if any(_check_char(raw[i * 14 : i * 14 + 13]) != raw[i * 14 + 13] for i in range(4)):
+        raise ValueError("That Syncthing ID has a typo. Copy it again from Actions › Show ID on the computer.")
     return dashed
+
+
+NOT_ADULT = ("kid", "guest")  # kids and guests never sync folders with a computer
+
+
+def adult(principal: Any) -> bool:
+    """Whether this reader is an adult of the household (an API token or the system counts as one)."""
+    return str(getattr(principal, "role_id", "") or "") not in NOT_ADULT
 
 
 def offered(c: dict[str, Any], principal: Any) -> list[dict[str, str]]:
@@ -310,6 +336,26 @@ def _is_admin(principal: Any) -> bool:
     return has_scope(list(getattr(principal, "scopes", None) or []), "system:config")
 
 
+def _last_seen(client: Client) -> dict[str, Any]:
+    """Syncthing's {device ID: {lastSeen, ...}}; {} when it can't say (the list shows without it)."""
+    try:
+        found = client.call("GET", "/rest/stats/device")
+    except Refused:
+        raise
+    except SyncError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _when(text: Any) -> float | None:
+    """Syncthing's time as seconds since 1970; None for never (Syncthing writes 1970 then) or unreadable."""
+    try:
+        at = datetime.fromisoformat(str(text or "")).timestamp()
+    except ValueError:
+        return None
+    return at if at > 86400 else None
+
+
 def _view(c: dict[str, Any], principal: Any) -> dict[str, Any]:
     client = _client(c)
     me = client.call("GET", "/rest/system/status") or {}
@@ -330,23 +376,27 @@ def _view(c: dict[str, Any], principal: Any) -> dict[str, Any]:
     admin, who = _is_admin(principal), str(getattr(principal, "username", "") or "").lower()
     kept = _computers()
     computers = []
+    seen: dict[str, Any] | None = None
     for d in client.items("/rest/config/devices"):
         did = str(d.get("deviceID") or "")
         owner = str((kept.get(did) or {}).get("owner") or "")
         if did == me.get("myID") or not (admin or (owner and owner == who)):
             continue
         theirs = [x for x in folders if any(e.get("deviceID") == did for e in x.get("devices") or [])]
-        labels = [inside[p]["label"] for x in theirs if (p := os.path.normpath(str(x.get("path") or ""))) in inside]
+        mine_there = [inside[p] for x in theirs if (p := os.path.normpath(str(x.get("path") or ""))) in inside]
         up = bool((online.get(did) or {}).get("connected"))
         done = client.call("GET", "/rest/db/completion", {"device": did}) if up else {}
         f_states = [states[str(x.get("id"))] for x in theirs if str(x.get("id")) in states]
+        seen = _last_seen(client) if seen is None else seen
         computers.append(
             {
                 "id": did,
                 "name": str(d.get("name") or (kept.get(did) or {}).get("name") or did[:7]),
                 "owner": owner,
                 "state": _device_state(up, done, f_states),
-                "folders": sorted(labels, key=str.lower),
+                "folders": sorted((f["label"] for f in mine_there), key=str.lower),
+                "paths": sorted(f["path"] for f in mine_there),
+                "last_seen": _when(((seen or {}).get(did) or {}).get("lastSeen")),
             }
         )
     computers.sort(key=lambda x: x["name"].lower())
@@ -403,21 +453,64 @@ def add_computer(principal: Any, did: str, name: str, paths: list[str]) -> None:
     if did == str((client.call("GET", "/rest/system/status") or {}).get("myID") or ""):
         raise ValueError("That is this NAS's own ID. Type the computer's ID.")
     client.call("PUT", f"/rest/config/devices/{did}", body={"deviceID": did, "name": name})
-    folders = client.items("/rest/config/folders")
-    for p in paths:
-        inside = picks[p]["inside"]
-        found = next((x for x in folders if os.path.normpath(str(x.get("path") or "")) == inside), None)
-        if found is None:
-            fid = "kb-" + hashlib.sha256(inside.encode()).hexdigest()[:12]
-            folder = {"id": fid, "label": picks[p]["label"], "path": inside, "type": "sendreceive"}
-            client.call("PUT", f"/rest/config/folders/{fid}", body={**folder, "devices": [{"deviceID": did}]})
-            continue
-        devices = [e for e in found.get("devices") or [] if isinstance(e, dict)]
-        if not any(e.get("deviceID") == did for e in devices):
-            fid = quote(str(found.get("id") or ""), safe="")
-            client.call("PATCH", f"/rest/config/folders/{fid}", body={"devices": [*devices, {"deviceID": did}]})
+    _share(client, did, [picks[p] for p in paths], [])
     _keep_computer(did, owner or who, name)
     _audit("desktop_sync.computer_added", who, {"computer": name, "folders": len(paths)})
+
+
+def _share(client: Client, did: str, give: list[dict[str, str]], take: list[dict[str, str]]) -> int:
+    """The computer gets each folder in give (made in Syncthing when it has none yet) and leaves each one
+    in take; Syncthing's other folders and computers stay as they are. How many folders changed."""
+    folders = client.items("/rest/config/folders")
+    changed = 0
+    for f, joins in [(f, True) for f in give] + [(f, False) for f in take]:
+        found = next((x for x in folders if os.path.normpath(str(x.get("path") or "")) == f["inside"]), None)
+        if found is None:
+            if joins:
+                fid = "kb-" + hashlib.sha256(f["inside"].encode()).hexdigest()[:12]
+                folder = {"id": fid, "label": f["label"], "path": f["inside"], "type": "sendreceive"}
+                client.call("PUT", f"/rest/config/folders/{fid}", body={**folder, "devices": [{"deviceID": did}]})
+                changed += 1
+            continue
+        devices = [e for e in found.get("devices") or [] if isinstance(e, dict)]
+        has = any(e.get("deviceID") == did for e in devices)
+        if has == joins:
+            continue
+        kept = [*devices, {"deviceID": did}] if joins else [e for e in devices if e.get("deviceID") != did]
+        fid = quote(str(found.get("id") or ""), safe="")
+        client.call("PATCH", f"/rest/config/folders/{fid}", body={"devices": kept})
+        changed += 1
+    return changed
+
+
+def set_folders(principal: Any, did: str, paths: list[str]) -> None:
+    """The folders a computer syncs, among those offered to this person: ticked ones are shared with it,
+    the others it leaves (its files stay on it). Folders not offered to this person are left as they
+    are. Only the person who added the computer, or an administrator."""
+    did = device_id(did)
+    c = _running()
+    picks = {f["path"]: f for f in offered(c, principal)}
+    if not paths or any(p not in picks for p in paths):
+        raise ValueError("Pick at least one of the folders listed.")
+    who = str(getattr(principal, "username", "") or "").lower()
+    rec = _computers().get(did) or {}
+    owner = str(rec.get("owner") or "")
+    if owner != who and not _is_admin(principal):
+        raise PermissionError("Only the person who added this computer, or an administrator, can change it.")
+    client = _client(c)
+    if not any(str(d.get("deviceID") or "") == did for d in client.items("/rest/config/devices")):
+        raise ValueError("Syncthing no longer has this computer. Add it again.")
+    wanted = set(paths)
+    changed = _share(
+        client,
+        did,
+        [f for p, f in picks.items() if p in wanted],
+        [f for p, f in picks.items() if p not in wanted],
+    )
+    if changed:
+        _audit(
+            "desktop_sync.folders_changed", who, {"computer": str(rec.get("name") or did[:7]), "folders": len(paths)}
+        )
 
 
 @json_locked(lambda *a, **k: _file())
@@ -485,8 +578,8 @@ def _may_write(owner: str) -> Any:
     from backend.users_db import get_user_by_username
 
     user = get_user_by_username(owner)
-    if not user or user.get("status") != "active":
-        return lambda _path: False
+    if not user or user.get("status") != "active" or str(user.get("role_id") or "") in NOT_ADULT:
+        return lambda _path: False  # removed, turned off, or now a kid or guest: no folder at all
     principal = AuthenticatedPrincipal(
         {
             "user_id": user["id"],

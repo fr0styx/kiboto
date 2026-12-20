@@ -20,6 +20,8 @@ Virtual machines: a machine's Other ways in gives the virtiofs mount command for
 
 Files can show a folder tree in its sidebar: turn on Show folder tree in Files' Settings (For me, Look). It is off until turned on, opens one level at a time, marks the folder you are in, works with the arrow keys and Enter, takes drops like the places above it, never wakes a sleeping drive by itself, and is not shown on phones.
 
+My account › Sync with your computer: each computer shows when it was last seen, Folders changes which of your folders it syncs, the add steps name what to install on Windows, Mac and Linux, and a mistyped computer ID is caught before anything changes.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -27,6 +29,10 @@ Notes: the window's minimise, maximise and close buttons now have the same colou
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
+
+#### Changes
+
+Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

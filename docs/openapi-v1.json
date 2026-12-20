@@ -78619,6 +78619,18 @@
       "title": "Id",
       "type": "string"
      },
+     "last_seen": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When Syncthing last saw it (seconds since 1970); null for never",
+      "title": "Last Seen"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -78628,6 +78640,15 @@
       "description": "Who added it (empty for one added in Syncthing's own page)",
       "title": "Owner",
       "type": "string"
+     },
+     "paths": {
+      "default": [],
+      "description": "Those folders on this NAS, as the folder list writes them",
+      "items": {
+       "type": "string"
+      },
+      "title": "Paths",
+      "type": "array"
      },
      "state": {
       "description": "up_to_date, syncing, error or offline",
@@ -78748,6 +78769,24 @@
      "state"
     ],
     "title": "SyncFolderOut",
+    "type": "object"
+   },
+   "SyncFoldersIn": {
+    "properties": {
+     "folders": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Folders",
+      "type": "array"
+     }
+    },
+    "required": [
+     "folders"
+    ],
+    "title": "SyncFoldersIn",
     "type": "object"
    },
    "SyncHistoryOut": {
@@ -101908,6 +101947,68 @@
      }
     },
     "summary": "Sync Remove",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/desktop-sync/computers/{device_id}/folders": {
+   "put": {
+    "description": "Sets which of the reader's folders their computer syncs; a folder left out stops syncing to it (its files stay)",
+    "operationId": "sync_folders_api_v1_desktop_sync_computers__device_id__folders_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "device_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 52,
+       "title": "Device Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncFoldersIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sync Folders",
     "tags": [
      "Files"
     ],

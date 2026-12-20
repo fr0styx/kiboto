@@ -145,6 +145,7 @@ const WORDS = {
   'desktop_sync.disconnect': ['seclog.dsync_disconnect', '{user} disconnected Kiboto from Syncthing'],
   'desktop_sync.computer_added': ['seclog.dsync_added', '{user} added a computer to sync folders with'],
   'desktop_sync.computer_removed': ['seclog.dsync_removed', '{user} stopped syncing with a computer'],
+  'desktop_sync.folders_changed': ['seclog.dsync_changed', '{user} changed which folders a computer syncs'],
   'desktop_sync.folder_unshared': [
     'seclog.dsync_unshared',
     '{user}’s computer stopped syncing a folder they may no longer change',

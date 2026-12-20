@@ -31,6 +31,8 @@ class SyncComputerOut(BaseModel):
     owner: str = Field("", description="Who added it (empty for one added in Syncthing's own page)")
     state: str = Field(description="up_to_date, syncing, error or offline")
     folders: list[str] = Field(description="The names of the person's folders it syncs")
+    paths: list[str] = Field([], description="Those folders on this NAS, as the folder list writes them")
+    last_seen: float | None = Field(None, description="When Syncthing last saw it (seconds since 1970); null for never")
 
 
 class DesktopSyncOut(BaseModel):
@@ -52,8 +54,21 @@ class AddComputerIn(BaseModel):
     folders: list[str] = Field(min_length=1, max_length=desktop_sync.MAX_FOLDERS)
 
 
+class SyncFoldersIn(BaseModel):
+    folders: list[str] = Field(min_length=1, max_length=desktop_sync.MAX_FOLDERS)
+
+
 def _who(principal: AuthenticatedPrincipal) -> str:
     return str(getattr(principal, "username", "") or "")
+
+
+def _adult(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> None:
+    """Kids and guests never sync folders with a computer: the server refuses them, not only the page."""
+    if not desktop_sync.adult(principal):
+        raise HTTPException(403, "Only an adult of the household syncs folders with a computer.")
+
+
+ADULT = [Depends(_adult)]
 
 
 def _refused(e: Exception) -> HTTPException:
@@ -64,7 +79,7 @@ def _refused(e: Exception) -> HTTPException:
     return HTTPException(409, str(e))
 
 
-@router.get("", response_model=DesktopSyncOut, dependencies=READ)
+@router.get("", response_model=DesktopSyncOut, dependencies=[*READ, *ADULT])
 async def sync_state(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """Syncthing on this NAS: whether it is installed and connected, the reader's folders and computers"""
     return await asyncio.to_thread(desktop_sync.status, principal)
@@ -87,7 +102,7 @@ async def sync_disconnect(principal: AuthenticatedPrincipal = Depends(get_curren
     return await asyncio.to_thread(desktop_sync.status, principal)
 
 
-@router.post("/computers", response_model=DesktopSyncOut, dependencies=WRITE)
+@router.post("/computers", response_model=DesktopSyncOut, dependencies=[*WRITE, *ADULT])
 async def sync_add(
     body: AddComputerIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
@@ -99,7 +114,7 @@ async def sync_add(
     return await asyncio.to_thread(desktop_sync.status, principal)
 
 
-@router.delete("/computers/{device_id}", response_model=DesktopSyncOut, dependencies=WRITE)
+@router.delete("/computers/{device_id}", response_model=DesktopSyncOut, dependencies=[*WRITE, *ADULT])
 async def sync_remove(
     device_id: str = Path(..., min_length=52, max_length=80),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -107,6 +122,20 @@ async def sync_remove(
     """Takes the reader's computer out of Syncthing; the files on both sides stay"""
     try:
         await asyncio.to_thread(desktop_sync.remove_computer, principal, device_id)
+    except (ValueError, PermissionError, desktop_sync.SyncError) as e:
+        raise _refused(e) from e
+    return await asyncio.to_thread(desktop_sync.status, principal)
+
+
+@router.put("/computers/{device_id}/folders", response_model=DesktopSyncOut, dependencies=[*WRITE, *ADULT])
+async def sync_folders(
+    body: SyncFoldersIn,
+    device_id: str = Path(..., min_length=52, max_length=80),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Sets which of the reader's folders their computer syncs; a folder left out stops syncing to it (its files stay)"""
+    try:
+        await asyncio.to_thread(desktop_sync.set_folders, principal, device_id, body.folders)
     except (ValueError, PermissionError, desktop_sync.SyncError) as e:
         raise _refused(e) from e
     return await asyncio.to_thread(desktop_sync.status, principal)
