@@ -450,6 +450,16 @@ def _fresh_kept_views(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _vm_copies_inline(monkeypatch):
+    """A copy out of a machine (vm_copy_out) runs inside the test, never on a thread that outlives it,
+    and no machine stays marked as being copied from (vm_copy_out._BUSY)."""
+    from backend.services import vm_copy_out
+
+    monkeypatch.setattr(vm_copy_out, "_spawn", lambda work, name: work())
+    monkeypatch.setattr(vm_copy_out, "_BUSY", set())
+
+
+@pytest.fixture(autouse=True)
 def _fresh_cast_reservations(monkeypatch):
     """No device stays reserved for a film one test was sending (cast_session._starting)."""
     from backend.services import cast_session

@@ -7338,6 +7338,90 @@
     "title": "CopyConfirmResponse",
     "type": "object"
    },
+   "CopyOutReply": {
+    "description": "The copy runs as a job; it lands in the folder under a free name.",
+    "properties": {
+     "job_id": {
+      "description": "The job in the Jobs centre (GET /api/jobs).",
+      "title": "Job Id",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name it is copied as (a free one, '(2)', if that is taken).",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id",
+     "name"
+    ],
+    "title": "CopyOutReply",
+    "type": "object"
+   },
+   "CopyOutRequest": {
+    "properties": {
+     "destination_dir": {
+      "description": "The NAS folder to copy into.",
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Destination Dir",
+      "type": "string"
+     },
+     "path": {
+      "description": "The full path inside the machine.",
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "destination_dir"
+    ],
+    "title": "CopyOutRequest",
+    "type": "object"
+   },
+   "CopyOutStatusReply": {
+    "description": "Whether files can be copied out of the machine now.",
+    "properties": {
+     "folders": {
+      "default": false,
+      "description": "A whole folder can be copied too (Linux with find); else single files.",
+      "title": "Folders",
+      "type": "boolean"
+     },
+     "max_bytes": {
+      "description": "The most one copy may take, in bytes.",
+      "title": "Max Bytes",
+      "type": "integer"
+     },
+     "ready": {
+      "description": "The machine runs and its guest tools can read files.",
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "reason": {
+      "default": "",
+      "description": "Why not: off (not running), no_agent (no guest tools), no_file_access (file reading off).",
+      "title": "Reason",
+      "type": "string"
+     },
+     "system": {
+      "description": "windows or unix: the form of a path inside the machine.",
+      "title": "System",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "system",
+     "max_bytes"
+    ],
+    "title": "CopyOutStatusReply",
+    "type": "object"
+   },
    "CreateAppKeyResponse": {
     "additionalProperties": true,
     "description": "POST /ai/apps/keys",
@@ -157607,6 +157691,114 @@
     ],
     "x-required-scopes": [
      "vms:write",
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/copy-out": {
+   "get": {
+    "description": "Whether files can be copied out of the machine now: it must run with its guest tools, and\nthose must allow reading files. Asks the guest tools, so it may take up to two seconds.",
+    "operationId": "copy_out_status_api_v1_vms__vm_id__copy_out_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CopyOutStatusReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Copy Out Status",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Copies a file (or, in a Linux machine, a folder) out of the running machine into a NAS folder\nthe person may write to, as a job of the Jobs centre. 409 with text_key when the machine is off,\nhas no guest tools, or they don't allow reading files; 404 when the path can't be opened.",
+    "operationId": "copy_out_start_api_v1_vms__vm_id__copy_out_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CopyOutRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CopyOutReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Copy Out Start",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
      "vms:manage",
      "system:config"
     ]

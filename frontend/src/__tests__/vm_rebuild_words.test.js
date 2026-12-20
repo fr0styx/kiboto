@@ -236,12 +236,18 @@ describe('the card and its menus (VM rebuild)', () => {
 
   it('keeps "⋯" short: power, copies and Delete; the rest is on the machine page (VM redesign)', () => {
     const on = moreItems(running, true).map((i) => i.cmd);
-    expect(on).toEqual(['all', 'restart', 'stop', 'pause', 'force_restart', 'force_off', 'delete-why']);
+    expect(on).toEqual(['all', 'restart', 'stop', 'pause', 'copy-out', 'force_restart', 'force_off', 'delete-why']);
     expect(moreItems(running, true).find((i) => i.cmd === 'delete-why')).toMatchObject({ disabled: true });
     const off = moreItems(CRASHED, true).map((i) => i.cmd);
     // a machine that stopped by itself: its tile's button is "See why and fix", so Start is here (vmui-a)
-    expect(off).toEqual(['start', 'clone', 'export', 'delete']);
-    expect(moreItems({ ...CRASHED, last_error: null }, true).map((i) => i.cmd)).toEqual(['clone', 'export', 'delete']);
+    expect(off).toEqual(['start', 'clone', 'export', 'copy-out', 'delete']);
+    expect(moreItems({ ...CRASHED, last_error: null }, true).map((i) => i.cmd)).toEqual([
+      'clone',
+      'export',
+      'copy-out',
+      'delete',
+    ]);
+    expect(moreItems(CRASHED, true).find((i) => i.cmd === 'copy-out')).toMatchObject({ disabled: true });
   });
 
   it('shows Delete held, with the reason, while the machine is moved, restored, backed up or copied (8)', () => {

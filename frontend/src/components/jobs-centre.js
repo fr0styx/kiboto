@@ -67,6 +67,7 @@ const KIND = {
   vm_clone: ['jobs.kind_vm', 'Virtual machine'],
   vm_move: ['jobs.kind_vm', 'Virtual machine'],
   vm_compact: ['jobs.kind_vm', 'Virtual machine'],
+  vm_copy_out: ['jobs.kind_vm', 'Virtual machine'],
   vm_export: ['jobs.kind_vm', 'Virtual machine'],
   vm_import: ['jobs.kind_vm', 'Virtual machine'],
   vm_place: ['jobs.kind_vm', 'Virtual machine'],

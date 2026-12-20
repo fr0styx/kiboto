@@ -86,6 +86,7 @@ export function moreItems(vm, manage = mayManageVms(), short = false) {
     items.push({ cmd: 'restart', label: t('vmm.restart', 'Restart') });
     items.push({ cmd: 'stop', label: t('vmm.shutdown', 'Shut down') });
     items.push({ cmd: 'pause', label: t('vm.pause', 'Pause') });
+    items.push({ cmd: 'copy-out', label: t('vmcp.menu', 'Copy files out…') });
   }
   if (isPaused(vm)) items.push({ cmd: 'stop', label: t('vmm.shutdown', 'Shut down') });
   if (isRunning(vm) || isRestarting(vm))
@@ -97,6 +98,13 @@ export function moreItems(vm, manage = mayManageVms(), short = false) {
     if (stoppedByItself(vm) || short) items.unshift({ cmd: 'start', label: t('vm.start', 'Start') });
     items.push({ cmd: 'clone', label: t('vmx.m_clone', 'Make a copy') });
     items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
+    // files come out through the guest tools of a running machine: the item says so (vmcopy)
+    items.push({
+      cmd: 'copy-out',
+      label: t('vmcp.menu', 'Copy files out…'),
+      hint: t('vmcp.menu_off', 'Start it first.'),
+      disabled: true,
+    });
     // not while it is moved, restored, backed up or copied: the item stays and says why (the server refuses too)
     items.push(
       vm.held

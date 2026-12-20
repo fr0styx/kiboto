@@ -729,6 +729,7 @@ export function runCardAction(vmId, act) {
     room: () => openRoomProblem(vmId, { onEdit: () => openMachinePage(vmId, 'settings') }),
     clone: () => openCloneDialog(vm),
     export: () => openExportDialog(vm),
+    'copy-out': () => import('./vm/copy-out.js').then((m) => m.openCopyOutDialog(vm)),
     'free-space': () => openFreeSpaceDialog(vm),
     'free-kept': () => openKeptCopyDialog(vm),
     eject: () => ejectDisc(vm),

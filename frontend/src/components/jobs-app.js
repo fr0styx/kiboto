@@ -133,6 +133,7 @@ const KIND_APP = {
   captions: 'videos',
   vm_download: 'vm',
   vm_clone: 'vm',
+  vm_copy_out: 'vm',
 };
 /** What to do when a job of this kind failed: [key, words] by the app it lives in. */
 const ADVICE = {

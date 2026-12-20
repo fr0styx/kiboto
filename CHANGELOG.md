@@ -8,6 +8,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 Cinema settings: "Scale on the graphics chip" (off unless turned on, under "Use the graphics chip") resizes films converted to a smaller size on the graphics chip instead of the processor, after the test clip passes resizing there; HDR films and anything the chip can't take stay on the processor.
 
+Virtual Machines: Copy files out… in a running machine's ⋯ menu copies a file (on Linux a whole folder too) from inside the machine into a NAS folder you may write to, through its guest tools, as a task you can follow and cancel; a machine that is off or has no guest tools says what to do instead.
+
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files
 

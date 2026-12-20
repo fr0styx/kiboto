@@ -121,6 +121,7 @@ from backend.api.videos_offline import router as videos_offline_router
 from backend.api.videos_online import router as videos_online_router
 from backend.api.vm_backup_plans import router as vm_backup_plans_router
 from backend.api.vm_compact import router as vm_compact_router
+from backend.api.vm_copy_out import router as vm_copy_out_router
 from backend.api.vm_desktop import router as vm_desktop_router
 from backend.api.vm_household import router as vm_household_router
 from backend.api.vm_move import router as vm_move_router
@@ -230,6 +231,7 @@ api_router.include_router(vm_household_router)  # before vms: /vms/household ahe
 api_router.include_router(vm_page_router)  # a machine page's usage ranges and Undo changes
 api_router.include_router(vm_move_router)  # Where machines live › Change, and the save note
 api_router.include_router(vm_compact_router)  # Free N GB on a machine's Disk fact
+api_router.include_router(vm_copy_out_router)  # Copy files out of a running machine
 api_router.include_router(vms_router)
 api_router.include_router(console_share_router)  # console share links (ADR 0016)
 api_router.include_router(vm_desktop_router)  # remote desktop and the SPICE file (ADR 0017)
@@ -306,6 +308,7 @@ __all__ = [
     "vm_household_router",
     "vm_move_router",
     "vm_compact_router",
+    "vm_copy_out_router",
     "vm_page_router",
     "ai_apps_router",
     "ai_pack_router",

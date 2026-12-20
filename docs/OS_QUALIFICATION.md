@@ -103,3 +103,4 @@ and the OS support scope in sync.
 | Q076 | Front screen looks | Hardware | Preview | Switch panel layouts, verify brightness persistence and confirm desktop isolation. |
 | Q077 | ZFS added when it is first needed (faster install) | Storage | Preview | Install on demand, update the kernel and reimport a test mirror with matching files. |
 | Q078 | Cinema: resizing films on the graphics chip | Media | Preview | Convert 4K 8-bit and 10-bit films to 720p on an Intel chip and compare speed and colours. |
+| Q079 | Copy files out of a running virtual machine onto the NAS | Virtualization | Preview | Copy a file and a folder out of Linux and Windows guests, then compare checksums. |
