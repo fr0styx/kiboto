@@ -1,12 +1,17 @@
 name: Nightly random order
 
 # The unit suite in a shuffled order (ARC-13), to find tests that only pass because an
-# earlier test left something behind. A failure prints the seed; re-run locally with
-#   pytest --random-order=<seed>
+# earlier test left something behind. A re-run uses the same order. Supply the old
+# run ID as a seed to replay it on a fix.
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      seed:
+        description: "Numeric shuffle seed (defaults to this run's ID)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -37,4 +42,29 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends restic
 
       - name: Pytest in random order
-        run: pytest -q -rfE --random-order --deselect tests/test_e2e_integration.py
+        env:
+          SEED: ${{ inputs.seed || github.run_id }}
+          HEALTH_SIGNAL: "off"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$SEED" =~ ^[0-9]{1,20}$ ]]; then
+            echo "::error::Use a shuffle seed of 1 to 20 digits."
+            exit 2
+          fi
+          # Report before collection, even if a test hangs or the interpreter stops.
+          args=(-q -rfE --color=no "--random-order=$SEED" --deselect tests/test_e2e_integration.py)
+          printf 'Commit %s, %s, %s\n\n    pytest %s\n' \
+            "$GITHUB_SHA" "$(python --version)" "$(pytest --version)" "${args[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          log="$RUNNER_TEMP/random-order.log"
+          if ! pytest "${args[@]}" 2>&1 | tee "$log"; then
+            # Surface the failed node IDs without publishing captured output in annotations.
+            failures=$(awk '/^(FAILED|ERROR) tests\// {sub(/ - .*/, ""); print}' "$log")
+            failures=${failures:-"No test IDs reported. Check the pytest log."}
+            failures=${failures:0:3000}
+            printf '\n%s\n' "$failures" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+            failures=${failures//'%'/'%25'}
+            failures=${failures//$'\r'/'%0D'}
+            echo "::error title=Random order seed $SEED::${failures//$'\n'/'%0A'}"
+            exit 1
+          fi

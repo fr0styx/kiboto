@@ -25,6 +25,7 @@ import time
 from typing import Any
 
 from backend.config import logger
+from backend.services.dir_fds import current_entries
 from backend.services.dir_fds import drop_stage as _drop_stage
 from backend.services.dir_fds import fd_path as _fd_path
 from backend.services.dir_fds import open_dir_nofollow as _open_dir_nofollow
@@ -240,7 +241,7 @@ def _swap_entries(dir_fd: int, stage_fd: int, stage_name: str, real: str, root: 
     folder itself stays (a container's bind keeps pointing at it), its contents are the backup's,
     and nothing that was there is deleted. On a failure everything goes back. Returns the kept
     folder's path ("" when the folder was empty)."""
-    live = [e for e in os.listdir(dir_fd) if e != stage_name]
+    live = [e for e in current_entries(dir_fd) if e != stage_name]
     parent_fd = undo_fd = -1
     kept, moved, placed = "", [], []
     try:
@@ -251,7 +252,7 @@ def _swap_entries(dir_fd: int, stage_fd: int, stage_name: str, real: str, root: 
             for e in live:
                 os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=undo_fd)
                 moved.append(e)
-            for e in os.listdir(stage_fd):
+            for e in current_entries(stage_fd):
                 os.rename(e, e, src_dir_fd=stage_fd, dst_dir_fd=dir_fd)
                 placed.append(e)
         except OSError:

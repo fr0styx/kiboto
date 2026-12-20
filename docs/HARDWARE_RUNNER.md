@@ -23,6 +23,58 @@ Kiboto install runs four every night (`.github/workflows/hardware.yml`), in this
    install uses, compared with this machine's own last result. It only sends questions; it never
    installs, pulls or changes a model.
 
+## Physical test reports
+
+The [Kiboto OS hardware matrix](HARDWARE_MATRIX.md) tracks individual hardware and release
+combinations. A Debian live USB can identify drivers. Only a physical Kiboto OS test can supply
+a result. Keep VM runs, Companion installations and the runner's private measurements separate.
+
+### Prepare a draft locally
+
+Use an existing report from `scripts/hardware_report.sh` for the machine under test. Keep
+the raw report private, including any kernel messages. From the repository root run
+
+```sh
+python3 scripts/hardware_matrix.py draft < report.txt
+```
+
+The converter reads standard input offline and prints a draft with the boot mode, recognized
+storage buses and network drivers. It sends nothing. Check the output before sharing it.
+An empty list means no recognized value was found. Leave any unperformed check as `untested`.
+
+### Describe what you observed
+
+Only use a spare machine and disposable disks for beta tests. In a public Kiboto issue, name
+the commercial model or board, Kiboto OS release and test date. State what passed and what
+failed. Omit identifiers, addresses, file paths and logs. Never paste a raw report.
+
+| Check | What counts as a pass |
+| --- | --- |
+| Install | Setup finished and the first sign-in worked. |
+| Restart | The machine started again from its system disk with settings intact. |
+| Ethernet | A second device reached the desktop over the wired connection. |
+| Drives | Each expected storage disk appeared separately and a test file could be read back. |
+| Sleep | A rotational disk was observed staying asleep during idle monitoring. A quiet counter alone is inconclusive. |
+| Update | The issue identifies the previous release and the test file remained readable after the update. |
+| Rollback | The previous version started and the test file remained readable. |
+
+### Review and publish
+
+Verify each observation against its public issue. Add the reviewed draft to
+[`docs/hardware-reports.json`](hardware-reports.json) with the target key from
+[`TARGETS`](../scripts/hardware_matrix.py), `physical` set to `true`, the tested `version`
+(such as `2.1.5`), `date` in YYYY-MM-DD format and numeric `issue`. Use one issue per
+report. Set each result to `pass`, `fail` or `untested`. Add a new model to `TARGETS` only
+after reviewing its public name. Keep earlier failures visible when adding a retest.
+
+```sh
+python3 scripts/hardware_matrix.py write
+python3 scripts/hardware_matrix.py check
+```
+
+CI checks the source and generated page together. The checks run offline. A reviewer still
+needs to verify that each issue exists and supports the recorded results.
+
 ## Safety
 
 - The workflow runs only on its schedule or by hand, from `main`. It has no `pull_request`
