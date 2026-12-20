@@ -87,11 +87,11 @@ def _stat(pid, proc=HOST_PROC):
     return stat[stat.rfind(")") + 2 :].split() if stat else []
 
 
-def cpu_ticks(pid, proc=HOST_PROC):
+def cpu_ticks(pid, proc=HOST_PROC, *, missing=0):
     """utime + stime, and cutime + cstime: the CPU of the children it has reaped (short tools)."""
     fields = _stat(pid, proc)
     if len(fields) <= 12:
-        return 0
+        return missing
     own = int(fields[11]) + int(fields[12])
     return own + (int(fields[13]) + int(fields[14]) if len(fields) > 14 else 0)
 
@@ -237,6 +237,7 @@ def measure(
     hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
     members = Members(pid, scope, proc)
     root_start = started(pid, proc)
+    observed = root_start.isdigit()
     first = {}  # (pid, start) -> (ticks, wakeups) at its first sample; zero for one born mid-soak
     last = {}
     born = set()
@@ -247,8 +248,23 @@ def measure(
     end = t0 + seconds
     sample = 0
     while True:
-        for key in members.current():
-            now = (cpu_ticks(key[0], proc), wakeups(key[0], proc))
+        current = members.current()
+        if (pid, root_start) not in current:
+            observed = False
+        for key in current:
+            if key[0] == pid:
+                # A vanished counter is not an idle process. The main thread must
+                # still have its own status even when worker threads exit.
+                main_status = _read(os.path.join(proc, pid, "task", pid, "status"))
+                ticks_now = cpu_ticks(pid, proc, missing=None)
+                if ticks_now is None or not any(
+                    s.startswith("voluntary_ctxt_switches:") for s in main_status.splitlines()
+                ):
+                    observed = False
+                    continue
+                now = (ticks_now, wakeups(pid, proc))
+            else:
+                now = (cpu_ticks(key[0], proc), wakeups(key[0], proc))
             if key not in first:
                 first[key] = now if sample == 0 else (0, 0)
                 if sample:
@@ -272,6 +288,7 @@ def measure(
         "restarted": restarted,
         "viewers": seen,
         "processes": len(last),
+        "backend_sampled": observed and sample >= 2 and not restarted,
         "idle-cpu": round(100 * ticks / hz / elapsed, 2),
         "wakeups": round(woke / elapsed * 60),
         "spawns": round(spawned / elapsed * 60, 1),
@@ -285,6 +302,10 @@ def skip_reason(values, name):
     """Why a budget can't be judged this time, or None."""
     if values.get("restarted") and name in BACKEND_BUDGETS:
         return "the backend restarted during the soak"
+    if name in BACKEND_BUDGETS and (values.get("backend_sampled") is False or values.get("processes") == 0):
+        return "the backend process counters were unavailable"
+    if name == "backend-memory" and not values.get(name):
+        return "the backend memory counter was unavailable"
     if values.get("viewers") and name in IDLE_BUDGETS:
         return "someone was using the app"
     return None
@@ -315,6 +336,7 @@ def main(argv=None):
         help="exit 1 when a budget fails (a hard gate); optionally only for these comma-separated ones",
     )
     ap.add_argument("--show", action="store_true", help="print the numbers too (never on the private server)")
+    ap.add_argument("--require-sample", action="store_true", help="a skipped strict budget is not a measurement")
     args = ap.parse_args(argv)
     budgets = BUDGETS
     if args.only:
@@ -341,6 +363,11 @@ def main(argv=None):
             json.dump({"values": values, "budgets": budgets, "pass": ok}, f, indent=1)
     except OSError as e:
         print(f"results not saved: {e.strerror}")
+        if args.require_sample:
+            return 2
+    if args.require_sample and any(ok.get(name) is None for name in strict):
+        print("::error title=Hardware budget::Missing required sample. Retry when the server is idle.")
+        return 2
     return 1 if any(ok.get(name) is False for name in strict) else 0
 
 

@@ -45,6 +45,21 @@ def _names(listing):
     return [e["name"] for e in listing["dirs"]]
 
 
+def test_idle_folder_expires_without_another_read_or_touching_storage(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(listing_cache.time, "monotonic", lambda: now[0])
+    older = ("a", "", "/older", False)
+    newer = ("a", "", "/newer", False)
+    listing_cache.put(older, 1, {"dirs": [1, 2, 3]})
+    now[0] += listing_cache.TTL_SECS
+    listing_cache.put(newer, 2, {"dirs": [4]})
+    listing_cache.expire()
+    assert list(listing_cache._CACHE) == [older, newer]
+    now[0] += 1
+    listing_cache.expire()
+    assert list(listing_cache._CACHE) == [newer]
+
+
 def test_a_folder_size_is_null_and_the_listing_says_who_may_write(client, auth_headers, tree):
     listing = _get(client, auth_headers, tree, "")
     by = {e["name"]: e for e in listing["dirs"]}
