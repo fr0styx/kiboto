@@ -11,6 +11,7 @@ import { formatBytes } from '../../format.js';
 import { osHue, osLetter } from './card.js';
 import { networkChoices } from './edit-extra.js';
 import { networkChoiceWords } from './words.js';
+import { routerAbout, routerName, routerTile, routerWarnHtml } from './create-router.js';
 import { catalogMatch, shelfChipsHtml, shelfOf } from './catalog-shelves.js';
 import { gamingTile, mayMakeGamingPc } from './gaming-pc.js';
 import { choiceCards } from './create-choices.js';
@@ -24,6 +25,7 @@ const isDrivers = (e) => e?.category === 'drivers' || e?.id === 'virtio-win';
 
 /** Which of the wizard's ways a catalog entry takes. */
 export function choiceForEntry(e) {
+  if (e?.id === 'opnsense') return 'router'; // the router recipe: two networks, starts first
   if (isHaos(e)) return 'haos';
   if (isCloud(e)) return 'cloud';
   if (isWindowsEntry(e)) return 'windows';
@@ -61,6 +63,8 @@ export function systemTiles(catalog) {
       group: 'desktop',
     });
   if (mayMakeGamingPc()) tiles.push(gamingTile()); // Windows with a graphics card (vm_gpu)
+  // a router and firewall even when the catalog has no OPNsense (pfSense from the person's own disc)
+  if (!tiles.some((x) => x.choice === 'router')) tiles.push(routerTile());
   // Android from the person's own disc: Kiboto bundles and downloads none
   tiles.push({
     key: 'android:',
@@ -204,14 +208,15 @@ export function gridHtml(s) {
 }
 
 /** The choices the about box and the Express setup are drawn for. */
-const SHOWN = ['download', 'cloud', 'haos', 'windows', 'android'];
+const SHOWN = ['download', 'cloud', 'haos', 'windows', 'android', 'router'];
 
 /** What the chosen system is, and the steps Kiboto takes for it. */
 function aboutHtml(s, planned) {
   if (!SHOWN.includes(s.choice)) return '';
   const android = s.choice === 'android';
   const windows = s.gaming ? t('vmgpu.tile', 'Gaming PC') : choiceCard('windows').title;
-  const name = s.entry?.name || (android ? choiceCard('android').title : windows);
+  const router = s.choice === 'router';
+  const name = s.entry?.name || (android ? choiceCard('android').title : router ? routerName() : windows);
   const spec = s.entry?.recommended_specs || (android ? { min_vcpus: 2, min_ram_gb: 4, min_disk_gb: 32 } : {});
   const rec = [
     spec.min_vcpus ? t('vmcv.rec_cpu', '{n} CPU', { n: spec.min_vcpus }) : '',
@@ -220,7 +225,8 @@ function aboutHtml(s, planned) {
   ].filter(Boolean);
   return html`<section class="vmcr-about" aria-label="${t('vmcv.about', 'About {name}', { name })}">
     <div><h3>${t('vmcv.about', 'About {name}', { name })}</h3>
-      <p>${s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of the NAS’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || choiceCard('windows').desc}</p>
+      ${router ? routerWarnHtml() : ''}
+      <p>${(router && !s.entry ? routerAbout() : '') || s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of the NAS’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || choiceCard('windows').desc}</p>
       ${rec.length ? html`<span class="vmx-muted">${t('vmcv.rec', 'Recommended: {list}', { list: rec.join(' · ') })}</span>` : ''}</div>
     <div><h3>${t('vmcv.will', 'Kiboto will')}</h3>
       <ol class="vmcr-will">${planned.map((p) => html`<li>${p}</li>`)}</ol></div>

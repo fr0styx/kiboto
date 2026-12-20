@@ -128,6 +128,7 @@ NOT_CONTACTED = {
     "apple.com",
     "www.vmware.com",
     "www.microsoft.com",  # the Windows 11 page a person opens; Kiboto downloads nothing from it
+    "www.pfsense.org",  # the pfSense download page a person opens for a router (vmnet-2); Kiboto downloads nothing
     # vendor checksum pages a disc image's pinned checksum was read from; only the repository's weekly check
     # (scripts/check_disc_catalog.py) reads them again, never the NAS
     "api.pop-os.org",

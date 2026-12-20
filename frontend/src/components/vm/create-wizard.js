@@ -40,6 +40,15 @@ import {
   sshKeysFrom,
   suggestName,
 } from './create-choices.js';
+import {
+  loadNetCards,
+  readRouter,
+  routerDefaults,
+  routerDetailsHtml,
+  routerFirstStep,
+  routerProblem,
+  routerReviewRows,
+} from './create-router.js';
 import { choiceForEntry, expressHtml, expressOk, gridHtml, newMachinePlace, pickerHtml } from './create-picker.js';
 import { newWinSetup, readWinSetup, toggleWinSetup, winSetupHtml, winSetupProblem } from './win-setup.js';
 import {
@@ -76,6 +85,7 @@ export function newWizardState() {
     shares: [],
     usb: [],
     cloud: { user: '', keys: [], password: '', address: '', gateway: '', role: newRole() },
+    router: routerDefaults([], []),
     sata: false,
     win: newWinSetup(), // Install Windows for me, off unless ticked
     gaming: false, // the Windows choice as a Gaming PC (gaming-pc.js)
@@ -305,6 +315,7 @@ function stepDetails(s) {
     haos: detailsHaos,
     own: detailsOwn,
     import: detailsImport,
+    router: (x) => html`${routerDetailsHtml(x, namedNetworks(), isoOptions)}${nameField(x)}`,
   };
   return (by[s.choice] || detailsOwn)(s);
 }
@@ -416,7 +427,10 @@ function stepSize(s) {
             <input id="vmx-wiz-disk-gb" class="vmx-input is-num" type="number" min="5" max="4096" value="${s.hw.disk_size_gb}" />`
       }
     </div>
-    <fieldset class="vmx-choices"><legend>${t('vmx.f_network', 'Network')}</legend>
+    ${
+      s.choice === 'router' // its LAN and WAN were chosen on the step before
+        ? ''
+        : html`<fieldset class="vmx-choices"><legend>${t('vmx.f_network', 'Network')}</legend>
       ${nets.map(
         (
           n
@@ -426,7 +440,8 @@ function stepSize(s) {
           }</span></label>`
       )}
       ${bridgeNoteHtml(nets)}
-    </fieldset>
+    </fieldset>`
+    }
     <fieldset class="vmx-choices"><legend>${t('vmx.share_title', 'Share a NAS folder')}</legend>
       ${
         win
@@ -449,6 +464,9 @@ function stepSize(s) {
 
 // ---------- step 4: review ----------
 
+/** The networks with their names, for the router's pickers (create-router.js imports no VM module). */
+const namedNetworks = () => networkChoices().map((n) => ({ ...n, label: networkChoiceWords(n) }));
+
 /** What will happen, in order, for the review page. */
 export function plannedSteps(s) {
   const out = [];
@@ -469,6 +487,7 @@ export function plannedSteps(s) {
     out.push(t('vmwin.do', 'Install Windows by itself, then the guest tools at the first sign-in'));
   if (s.choice === 'windows' && s.gaming) out.push(gamingStep());
   if (s.choice === 'cloud' && roleStep(s.cloud.role)) out.push(roleStep(s.cloud.role));
+  if (s.choice === 'router') out.push(routerFirstStep());
   if (s.startNow) out.push(t('vmx.do_start', 'Start it'));
   return out;
 }
@@ -482,10 +501,14 @@ function stepReview(s) {
       t('vmx.r_size', 'Size'),
       `${t('vmx.vcpus', '{n, plural, one {# processor} other {# processors}}', { n: s.hw.vcpus })} · ${t('vmx.ram_gb', '{gb} GB memory', { gb: s.hw.ram_gb })}${s.choice === 'import' ? '' : ` · ${t('vmx.disk_gb', '{gb} GB disk', { gb: s.hw.disk_size_gb })}`}`,
     ],
-    [
-      t('vmx.f_network', 'Network'),
-      networkChoiceWords(networkChoices().find((n) => n.id === s.network) || { id: s.network }),
-    ],
+    ...(s.choice === 'router'
+      ? routerReviewRows(namedNetworks(), s.router, s.data.netCards || [])
+      : [
+          [
+            t('vmx.f_network', 'Network'),
+            networkChoiceWords(networkChoices().find((n) => n.id === s.network) || { id: s.network }),
+          ],
+        ]),
     s.shares.length ? [t('vmx.share_title', 'Share a NAS folder'), s.shares.map((x) => x.name).join(', ')] : null,
     s.usb.length
       ? [t('vmx.r_usb', 'USB devices'), s.usb.map((u) => u.description || `${u.vendor_id}:${u.product_id}`).join(', ')]
@@ -513,6 +536,7 @@ function readDetails(root, s) {
   const picked = q(root, 'input[name="vmx-entry"]:checked');
   if (picked) s.entry = s.data.catalog.find((e) => e.id === picked.value) || null;
   if (s.choice === 'haos') s.entry = catalogFor('haos', s.data.catalog)[0] || null;
+  if (s.choice === 'router') readRouter(root, s);
   if (['windows', 'own', 'android'].includes(s.choice)) s.isoPath = q(root, '#vmx-wiz-iso')?.value || '';
   if (s.choice === 'windows') {
     s.sata = !!q(root, '#vmx-wiz-sata')?.checked;
@@ -616,6 +640,10 @@ export function stepProblem(s) {
   if (s.choice === 'own' && !s.isoPath && !s.diskImagePath)
     return t('vmx.need_file', 'Choose an installer or a disk file.');
   if (s.choice === 'import' && !s.importPath) return t('vmx.need_import', 'Choose the file to import.');
+  if (s.choice === 'router') {
+    const why = routerProblem(s.router, s.isoPath);
+    if (why) return why;
+  }
   if (s.choice === 'cloud') {
     const why = cloudProblem(s.cloud);
     if (why) return why;
@@ -914,6 +942,17 @@ export function openVmCreateWizard(opts = {}) {
             }))
           : [];
       chooseDefaults(s);
+      if (choice === 'router') {
+        s.router = routerDefaults(networkChoices(), s.data.catalog);
+        s.autostart = true; // a router starts with the NAS
+        if (!s.data.netCards)
+          loadNetCards().then((cards) => {
+            s.data.netCards = cards;
+            if (s.step !== 2 || s.choice !== 'router') return;
+            readDetails(stepBox, s); // keep what was typed
+            render();
+          });
+      }
     }
     render();
   };

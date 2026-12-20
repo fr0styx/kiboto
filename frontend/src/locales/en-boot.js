@@ -885,6 +885,7 @@ export default {
   "srv.vmx_preset_no_android": "Save an Android-x86 or BlissOS disc into the ISO folder first.",
   "srv.vmx_preset_no_image": "Download {name} first.",
   "srv.vmx_preset_no_windows": "Save the Windows 11 disc from Microsoft's page into the ISO folder first.",
+  "srv.vmx_preset_router_two": "A router needs two networks: one to your internet modem (WAN) and your home network (LAN).",
   "srv.vmx_restart_not_running": "{name} is not running, so it can't be restarted. Start it instead.",
   "srv.vmx_sched_failed": "The last scheduled snapshot was not taken: {error}",
   "srv.vmx_sched_skipped": "The last scheduled snapshot was skipped.",

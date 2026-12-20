@@ -86086,6 +86086,23 @@
    },
    "VmCreateRequest": {
     "properties": {
+     "adapters": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 4,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adapters"
+     },
      "autostart": {
       "default": false,
       "title": "Autostart",
@@ -86349,7 +86366,7 @@
      "preset": {
       "anyOf": [
        {
-        "pattern": "^(windows11|gaming|home_assistant|cloud|android)$",
+        "pattern": "^(windows11|gaming|home_assistant|cloud|android|router)$",
         "type": "string"
        },
        {
@@ -156475,7 +156492,7 @@
     ]
    },
    "post": {
-    "description": "Provisions a new virtual machine with dynamic headroom validation and volume mappings.\npreset \"windows11\", \"home_assistant\", \"cloud\" (with cloud_init) or \"android\" fills in the rest.",
+    "description": "Provisions a new virtual machine with dynamic headroom validation and volume mappings.\npreset \"windows11\", \"home_assistant\", \"cloud\" (with cloud_init), \"android\" or \"router\" (OPNsense, or\npfSense from the person's own disc, with two networks: `adapters`, or a network card in\npci_passthrough) fills in the rest.",
     "operationId": "create_vm_api_v1_vms_post",
     "requestBody": {
      "content": {

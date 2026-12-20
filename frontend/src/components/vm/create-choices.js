@@ -6,10 +6,11 @@
 import { loadTexts, t } from '../../i18n.js';
 import { winSetupPayload } from './win-setup.js';
 import { roleProblem, rolePayload } from './cloud-roles.js';
+import { routerAdapters, routerCardText, routerCards, routerName } from './create-router.js';
 // the new-machine wizard's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('vmnew');
 
-export const CHOICE_IDS = ['download', 'windows', 'cloud', 'haos', 'own', 'import', 'android'];
+export const CHOICE_IDS = ['download', 'windows', 'cloud', 'haos', 'own', 'import', 'android', 'router'];
 
 /** The six first choices, in words. */
 export function choiceCards() {
@@ -55,6 +56,11 @@ export function choiceCards() {
         'vmand.card_d',
         'Android-x86, BlissOS or similar from a disc you bring. Kiboto sets up UEFI, a SATA disk and a tablet pointer.'
       ),
+    },
+    {
+      id: 'router',
+      title: routerName(),
+      desc: routerCardText(),
     },
     {
       id: 'import',
@@ -133,6 +139,9 @@ export function defaultsFor(choice, entry = null) {
   // Android-x86 and BlissOS: every installer sees a SATA disk; the virtio screen keeps a VGA fallback
   if (choice === 'android')
     return { ...base, vcpus: 2, ram_gb: 4, disk_size_gb: 32, firmware: 'uefi', disk_bus: 'sata' };
+  // a router (OPNsense, pfSense): FreeBSD, the plain screen its console uses, 2 CPU, 4 GB, 20 GB
+  if (choice === 'router')
+    return { ...base, os_family: 'bsd', vcpus: 2, ram_gb: 4, disk_size_gb: 20, video_adapter: 'vga' };
   if (choice === 'cloud')
     return {
       ...base,
@@ -287,6 +296,13 @@ export function createPayload(s) {
   if (s.choice === 'android') body.preset = 'android'; // the server adds the tablet pointer (vm_presets)
   const winSetup = s.choice === 'windows' ? winSetupPayload(s.win) : null;
   if (winSetup) body.windows_setup = winSetup; // Install Windows for me (vm_unattend)
+  if (s.choice === 'router' && s.router) {
+    // LAN and WAN (vm_presets' router: two networks, first in the start order)
+    body.preset = 'router';
+    body.adapters = routerAdapters(s.router);
+    body.bridge = body.adapters[0].bridge;
+    body.pci_passthrough = routerCards(s.router);
+  }
   if (s.choice === 'cloud' && s.cloud) {
     const ci = { user: s.cloud.user, ssh_keys: s.cloud.keys };
     if (s.cloud.password) ci.password = s.cloud.password;

@@ -1721,7 +1721,11 @@ def autostart_plan(vms: list[dict[str, Any]], skip: set[str] | None = None) -> l
         for v in vms
         if v.get("id") and str(v.get("id")) not in skip and (vm_view.autostart_view(v)["on"] or v.get("start_again"))
     ]
-    return sorted(picked, key=lambda v: (int(v.get("autostart_order") or 0), str(v.get("name") or "").lower()))
+    # a router (vm_presets) first of all: the machines after it may need its network
+    return sorted(
+        picked,
+        key=lambda v: (not v.get("starts_first"), int(v.get("autostart_order") or 0), str(v.get("name") or "").lower()),
+    )
 
 
 load_vms = _load_vms

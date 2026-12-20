@@ -1057,6 +1057,14 @@
           "note": "Not in the smaller -core image. A machine's settings have a list of up to four network adapters: each on the private network or a bridge, with a VLAN number (1 to 4094, optional), a type (VirtIO, or Intel e1000 for older systems) and a hardware address of its own that stays with it; a copy or a restored machine gets new addresses. Machines made before keep their one adapter, network and address. A VLAN number on Kiboto's own bridge gets a VLAN link on the bridge's network port and a small bridge for that VLAN, with no address of the NAS's own, so the NAS's own network is not changed; on a bridge that already filters by VLAN it is the adapter's untagged VLAN there. A VLAN the NAS itself uses on that port is refused, a bridge with no single network port offers no VLAN, and an adapter that could not get its VLAN starts on the private network, never untagged. On Kiboto OS the root service makes the adapters (a new operation beside the old one, so a version before still works). Tried in tests, not yet on a virtual machine or real hardware."
         },
         {
+          "id": "vm_router_one_click",
+          "name": "Router and firewall virtual machine in one click (OPNsense, or pfSense from your own disc)",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. New machine › Router and firewall makes an OPNsense machine from the catalog's checked download, or a pfSense CE machine from an installer you download from Netgate yourself (Netgate asks for an account, so Kiboto downloads none). It gets a home side (LAN, the first adapter) and an internet side (WAN): a second adapter on a bridge, each with an optional VLAN number, or a network card of its own given to it whole. It starts with the NAS at once and before every other machine, and the page says plainly that the home's internet goes down while the NAS restarts or is off. Tried in tests, not yet on a virtual machine or real hardware."
+        },
+        {
           "name": "Backups and restore",
           "note": "Backup › Get something back opens the Recovery center. Choose Trash, an earlier folder version, a backup or a whole-system restore. Compare file backup and check dates, warnings and the last single-file restore test before opening a backup version. A test of one file does not verify the apps or databases. Partial backups keep older versions. Before removing old versions, Kiboto checks that the new files and their matching settings are both available. An integrity check also verifies that the recorded pair still exists.",
           "beside": "yes",

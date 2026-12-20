@@ -7,6 +7,10 @@
   start with it), a virtio disk and network on the home bridge, and the USB sticks chosen.
 - cloud: one of the catalog's cloud images as the disk, started with a cloud-init seed disc
   (vm_cloudinit) that makes the user and puts the SSH keys in.
+- router: a router and firewall (OPNsense from the catalog, or pfSense from a disc the person
+  brings: Netgate's installer needs an account, so Kiboto downloads none). It must have two
+  networks, two adapters (WAN and LAN) or a passed-through network card for the WAN; it starts
+  with the NAS, at once and before every other machine (starts_first).
 - android: an Android-x86 or BlissOS disc the person saved into the installer folders (Kiboto
   bundles and downloads none), UEFI without Secure Boot, a SATA disk (every Android-x86 installer
   sees it), the standard virtio screen (std VGA fallback inside) and a tablet pointer, so the mouse
@@ -63,6 +67,17 @@ ANDROID = {
     "tablet_input": True,
 }
 GAMING = {**WINDOWS11, "windows_speed": True}
+ROUTER = {
+    "os_family": "bsd",
+    "firmware": "seabios",
+    "disk_bus": "virtio",
+    "video_adapter": "vga",
+    "boot_order": "iso",
+    "autostart": True,
+    "autostart_order": 0,
+    "autostart_delay_s": 0,
+}
+ROUTER_CATALOG_ID = "opnsense"  # the catalog's OPNsense installer (vm_catalog)
 # the file names Android-x86, BlissOS and their kin publish their discs under
 ANDROID_FIND = ["android-x86*.iso", "bliss*.iso", "*android*.iso"]
 MINIMUMS = {
@@ -71,8 +86,16 @@ MINIMUMS = {
     "cloud": {"vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
     "android": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 32},
     "gaming": {"vcpus": 4, "ram_gb": 8.0, "disk_size_gb": 128},
+    "router": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 20},
 }
-BASES = {"windows11": WINDOWS11, "gaming": GAMING, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD, "android": ANDROID}
+BASES = {
+    "windows11": WINDOWS11,
+    "gaming": GAMING,
+    "home_assistant": HOME_ASSISTANT,
+    "cloud": CLOUD,
+    "android": ANDROID,
+    "router": ROUTER,
+}
 CLOUD_IMAGES = tuple(e["id"] for e in vm_catalog.CATALOG if e["kind"] == "cloud")  # Ubuntu's first
 
 
@@ -111,6 +134,8 @@ def apply(
         _home_assistant(out, sent, files)
     elif preset == "android":
         _android(out, sent, isos)
+    elif preset == "router":
+        _router(out, sent, files)
     else:
         _cloud(out, files)
     out["preset"] = preset
@@ -138,6 +163,24 @@ def _android(out: dict[str, Any], sent: set[str], isos: list[dict[str, Any]]) ->
         out["iso_path"] = found["path"] if found else None
     if not out.get("iso_path"):
         raise PresetError("Save an Android-x86 or BlissOS disc into the ISO folder first.", "srv.vmx_preset_no_android")
+
+
+def _router(out: dict[str, Any], sent: set[str], files: list[dict[str, Any]]) -> None:
+    """OPNsense from the catalog unless the person chose a disc of their own (pfSense); two
+    networks, one of them may be a network card of its own; first in the start order."""
+    from backend.services import vm_nics
+
+    if "iso_path" not in sent or not out.get("iso_path"):
+        out["iso_path"] = vm_catalog.find_local(ROUTER_CATALOG_ID, files)
+    if not out.get("iso_path"):
+        raise PresetError("Download OPNsense first.", "srv.vmx_preset_no_image", name="OPNsense")
+    cards = [d for d in out.get("pci_passthrough") or [] if isinstance(d, dict) and d.get("slot")]
+    if len(vm_nics.adapters(out)) + len(cards) < 2:
+        raise PresetError(
+            "A router needs two networks: one to your internet modem (WAN) and your home network (LAN).",
+            "srv.vmx_preset_router_two",
+        )
+    out["starts_first"] = True  # before every other machine when the NAS starts (vm_qemu.autostart_plan)
 
 
 def _home_assistant(out: dict[str, Any], sent: set[str], files: list[dict[str, Any]]) -> None:

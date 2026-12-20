@@ -186,8 +186,10 @@ class VmCreateRequest(BaseModel):
     # memory give-back (vm_balloon): left out, on unless a PCI device is passed through
     memory_give_back: bool | None = None
     # one-click machines (vm_presets): Windows 11, a Gaming PC (Windows with a graphics card), Home
-    # Assistant OS, a cloud image with cloud-init, or Android from the person's own disc
-    preset: str | None = Field(None, pattern="^(windows11|gaming|home_assistant|cloud|android)$")
+    # Assistant OS, a cloud image with cloud-init, Android from the person's own disc, or a router
+    preset: str | None = Field(None, pattern="^(windows11|gaming|home_assistant|cloud|android|router)$")
+    # the new machine's network adapters (vm_nics), first one first; a router's WAN and LAN
+    adapters: list[dict[str, Any]] | None = Field(None, min_length=1, max_length=4)
     cloud_image_id: str | None = Field(None, max_length=64)
     # the catalog entry the machine starts from (downloaded first by the page); a cloud image's id
     # stands for cloud_image_id
@@ -957,6 +959,13 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
     }
     if req.cpu_affinity:
         fields["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)
+    if req.adapters:  # its adapters (vm_nics), the first one's network included
+        from backend.services import vm_nics
+
+        try:
+            vm_nics.apply(fields, req.adapters)
+        except vm_nics.NicRefused as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
     if req.preset:
         try:
             fields = vm_presets.apply(
@@ -1052,7 +1061,9 @@ def _windows_seed(new_vm: dict[str, Any], raw: dict[str, Any]) -> None:
 @vm_qemu.locked
 def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Provisions a new virtual machine with dynamic headroom validation and volume mappings.
-    preset "windows11", "home_assistant", "cloud" (with cloud_init) or "android" fills in the rest."""
+    preset "windows11", "home_assistant", "cloud" (with cloud_init), "android" or "router" (OPNsense, or
+    pfSense from the person's own disc, with two networks: `adapters`, or a network card in
+    pci_passthrough) fills in the rest."""
     vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
     vm_store._validate_vm_inputs([], req.driver_iso_path, [])
     vm_store._validate_vm_inputs([], req.disk_image_path, [])

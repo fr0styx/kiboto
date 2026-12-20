@@ -130,6 +130,7 @@ describe('the create wizard (VM rebuild)', () => {
       'windows:win11',
       'cloud:deb-cloud',
       'windows:', // the Gaming PC (vm_gpu)
+      'router:',
       'android:',
     ]);
     expect(wiz().querySelector('.vmx-dlg-foot > [data-wiz="next"]').hidden).toBe(true); // nothing chosen yet

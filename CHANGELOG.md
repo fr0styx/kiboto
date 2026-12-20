@@ -76,6 +76,10 @@ Virtual machines: a machine can have up to four network adapters, each on its ow
 
 Virtual machines: a VLAN on Kiboto's own bridge gets a link and bridge of its own, so the NAS's own network is not changed; a VLAN the NAS itself uses is refused, and an adapter that cannot get its VLAN starts on the private network instead of untagged.
 
+Virtual machines: New machine › Router and firewall makes an OPNsense machine from the catalog's checked download, or a pfSense CE machine from an installer you download from Netgate yourself, with a home side (LAN) and an internet side (WAN) on a bridge with an optional VLAN number or on a network card of its own.
+
+Virtual machines: a router machine starts with the NAS at once and before every other machine, and the page says plainly that the home's internet goes down while the NAS restarts or is off.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

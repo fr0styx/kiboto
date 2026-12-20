@@ -84,12 +84,13 @@ describe('the systems of the picker', () => {
       'cloud:server',
       'windows:desktop',
       'windows:desktop', // the Gaming PC: Windows with a graphics card (vm_gpu)
+      'router:network',
       'android:desktop',
     ]);
     expect(tiles[0].version).toBe('13.2');
     expect(tiles[1].version).toBe(''); // the name says it already
     expect(filterTiles(tiles, 'home').map((x) => x.name)).toEqual(['Home Assistant OS 16.3']);
-    expect(filterTiles(tiles, 'network').map((x) => x.name)).toEqual(['OpenWrt']);
+    expect(filterTiles(tiles, 'network').map((x) => x.name)).toEqual(['OpenWrt', 'Router and firewall']);
     expect(filterTiles(tiles, 'all', 'steady').map((x) => x.name)).toEqual(['Debian 13']);
     // another name finds it too, and the shelf's own name
     const omarchy = {
@@ -103,8 +104,8 @@ describe('the systems of the picker', () => {
     expect(filterTiles(more, 'desktop', 'dhh').map((x) => x.name)).toEqual(['Omarchy 4.6.1']);
     expect(filterTiles(more, 'server', 'dhh')).toEqual([]);
     expect(filterTiles(more, 'all', 'home automation').map((x) => x.name)).toEqual(['Home Assistant OS 16.3']);
-    expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(3);
-    expect(systemTiles(null).map((x) => x.key)).toEqual(['windows:', 'windows:gaming', 'android:']);
+    expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(4);
+    expect(systemTiles(null).map((x) => x.key)).toEqual(['windows:', 'windows:gaming', 'router:', 'android:']);
   });
 
   it('offers Express only for a system that needs no more answers, and checks memory and the download', () => {
@@ -150,7 +151,7 @@ describe('the new machine screen (VMCreate)', () => {
       'Home automation',
     ]); // only the shelves something stands on
     $('[data-filter="network"]').click();
-    expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => b.dataset.entry)).toEqual(['openwrt']);
+    expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => b.dataset.entry)).toEqual(['openwrt', '']);
     expect($('[data-filter="network"]').getAttribute('aria-pressed')).toBe('true');
     const box = /** @type {HTMLInputElement} */ ($('#vmcr-search'));
     box.focus();

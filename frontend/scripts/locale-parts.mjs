@@ -57,6 +57,8 @@ export const PARTS = {
   vmnew: ['src/components/vm/create-choices.js', 'src/components/vm/win-setup.js', 'src/components/vm/cloud-roles.js'],
   // a machine's network adapters (vmnet): opened from the VM window, with words of their own
   vmnet: ['src/components/vm/nic-list.js'],
+  // the router and firewall of New machine (vmnet-2): its own words, like the adapters'
+  vmrouter: ['src/components/vm/create-router.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

@@ -841,6 +841,11 @@
    "linux": "partly",
    "os": "yes"
   },
+  "vm_router_one_click": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_spice_app": {
    "beside": "partly",
    "linux": "partly",
