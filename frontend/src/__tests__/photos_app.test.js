@@ -825,6 +825,51 @@ describe('shared albums', () => {
     main.remove();
   });
 
+  it('a card’s ⋯ menu is lifted above the list (no card cuts it off) and the arrows move in it', async () => {
+    const mine = { id: 'a1', title: 'Summer', owner: 'ann', users: ['ben'], can_manage: true, count: 1 };
+    answers['/api/photos/shared-albums'] = { albums: [mine] };
+    const show = vi.fn();
+    const hide = vi.fn();
+    HTMLElement.prototype.showPopover = show;
+    HTMLElement.prototype.hidePopover = hide;
+    const main = document.createElement('div');
+    document.body.appendChild(main);
+    // an open popover is shown; jsdom's cascade lets its own [popover] rule hide one the stub opened
+    const style = document.createElement('style');
+    style.textContent = '.pa-al-menu { display: flex !important; }';
+    document.head.appendChild(style);
+    try {
+      await albums.renderAlbums(ctxOf(main), { only: 'shared' });
+      const more = main.querySelector('[data-al-menu="a1"]');
+      more.click();
+      const menu = main.querySelector('.pa-al-menu');
+      expect(show).toHaveBeenCalledTimes(1);
+      expect([menu.getAttribute('popover'), menu.style.position]).toEqual(['manual', 'fixed']);
+      const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      const at = () => document.activeElement.dataset.alAct;
+      expect(at()).toBe('add');
+      key('ArrowDown');
+      expect(at()).toBe('remove');
+      key('End');
+      expect(at()).toBe('delete');
+      key('ArrowDown');
+      expect(at()).toBe('add'); // round to the first
+      key('ArrowUp');
+      expect(at()).toBe('delete');
+      key('Home');
+      expect(at()).toBe('add');
+      key('Escape');
+      expect(hide).toHaveBeenCalledTimes(1);
+      expect(main.querySelector('.pa-al-menu')).toBeNull();
+      expect(document.activeElement).toBe(more);
+    } finally {
+      delete HTMLElement.prototype.showPopover;
+      delete HTMLElement.prototype.hidePopover;
+      style.remove();
+      main.remove();
+    }
+  });
+
   it('makes one album however often "Make the album" is pressed while it is on its way', async () => {
     answers['/api/photos/shared-albums'] = { albums: [] };
     answers['/api/photos/invitees'] = { users: [], groups: [] };

@@ -3,8 +3,10 @@
  * click, Enter, Space or the down arrow; the arrows, Home and End move between the items; Escape
  * closes it and gives the focus back to its button. Colours come from the theme (VM rebuild: the
  * old Connect popover was divs on a hard-coded background and opened only for some machines).
+ * An open list is lifted above everything (lift-menu.js), so the card it sits in no longer cuts it off.
  */
 import { html } from '../../html.js';
+import { dropMenu, liftMenu } from '../lift-menu.js';
 
 /**
  * @typedef {{ cmd: string, label: string, hint?: string, danger?: boolean, disabled?: boolean }} MenuItem
@@ -57,6 +59,7 @@ export function closeMenu(wrap, focusButton = false) {
   const menu = /** @type {HTMLElement | null} */ (wrap?.querySelector('.vmx-menu'));
   if (!btn || !menu) return;
   btn.setAttribute('aria-expanded', 'false');
+  dropMenu(menu);
   menu.hidden = true;
   if (focusButton) btn.focus();
 }
@@ -74,9 +77,10 @@ function openMenu(wrap, focusLast = false) {
   const menu = /** @type {HTMLElement} */ (wrap.querySelector('.vmx-menu'));
   btn.setAttribute('aria-expanded', 'true');
   menu.hidden = false;
+  const up = liftMenu(menu, btn, () => closeMenu(wrap));
   const items = itemsOf(menu);
   const to = focusLast ? items[items.length - 1] : items[0];
-  to?.focus();
+  to?.focus(up ? { preventScroll: true } : undefined);
 }
 
 function moveFocus(menu, delta, to = null) {
