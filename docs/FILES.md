@@ -73,6 +73,13 @@ Trash and **Keep both** keeps both.
 
 ## Copies, moves and uploads
 
+On a phone, **Add photos** shows how many files Kiboto confirmed, including those already
+there. Open the folder to check them before deleting originals. Reopen **Add photos** in
+the same Files window to see the last count again. Select missing files again with the
+same destination and date sorting. Keep the page open while sending. This count cannot
+confirm a second backup. If your personal folder is unavailable, Kiboto waits for a folder
+choice unless you previously chose **This folder** on this device.
+
 Copies, moves, uploads and deletes show in **Tasks**, the ⇅ button in the top bar, with the
 other work running in the background: under **Now** while they run, with pause, resume and
 cancel, and under **Finished** after. Files' **Transfers** button opens it on your own.

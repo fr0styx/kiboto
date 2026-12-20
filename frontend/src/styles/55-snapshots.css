@@ -30,6 +30,11 @@ body.mobile-mode .snap-entry, body.phone-shell .snap-entry { flex: 1 1 100%; min
 .offsite-note, .offsite-meta { color: var(--muted); font-size: var(--kb-fs-xs); }
 .offsite-list { list-style: none; margin: 0 0 var(--kb-space-3); padding: 0; display: flex; flex-direction: column; gap: var(--kb-space-2); }
 .offsite-repo, .offsite-version, .offsite-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); padding: var(--kb-space-2); border-radius: var(--kb-radius-sm); background: var(--kb-glaze-4); }
+.offsite-repo-main > .offsite-meta { overflow-wrap: anywhere; }
+.offsite-move { line-height: 1.45; }
+.offsite-move summary { cursor: pointer; color: var(--fg); font-weight: 600; padding-block: var(--kb-space-2); }
+.offsite-move :is(ul, ol) { padding-inline-start: var(--kb-space-5); }
+.offsite-move li { margin-block-end: var(--kb-space-2); }
 .offsite-repo-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 240px; }
 .offsite-repo-name { font-weight: 700; }
 .offsite-actions { display: flex; flex-wrap: wrap; gap: var(--kb-space-1); }

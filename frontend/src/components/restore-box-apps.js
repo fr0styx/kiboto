@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { databaseMessages } from './apps-in-backup.js';
 import { showConfirmToast } from '../toast.js';
 
 /** One app in the list: ticked when its files are in the copy or already here. */
@@ -19,7 +20,15 @@ function appRow(a) {
         folders: a.outside.join(', '),
       })
     );
-  const ticked = a.in_version || a.here ? ' checked' : '';
+  if (a.volumes?.length)
+    notes.push(
+      t(
+        'restorebox.check_volumes',
+        'Check these volumes before starting the app. Their data may be missing. {volumes}',
+        { volumes: a.volumes.join(', ') }
+      )
+    );
+  const ticked = (a.in_version || a.here) && !a.volumes?.length ? ' checked' : '';
   return `<li><label class="offsite-check"><input type="checkbox" name="rb-app" value="${escapeHtml(a.name)}"${ticked}> ${escapeHtml(a.name)}</label>${
     notes.length ? ` <span class="offsite-meta">${escapeHtml(notes.join(' '))}</span>` : ''
   }</li>`;
@@ -36,7 +45,7 @@ export function appsStepHtml(listing, flow) {
         ? t('restorebox.apps_none', 'This backup holds no apps.')
         : t(
             'restorebox.apps_unlisted',
-            'This backup holds no list of apps: it was made before Kiboto kept one. Start the apps from their folders under Apps.'
+            'No matching app list was found for these files. Start the apps from their folders under Apps.'
           )
     )}</p></li>`;
   const state = (flow && flow.state) || 'none';
@@ -53,6 +62,9 @@ export function appsStepHtml(listing, flow) {
             )
           : '';
   return `<li><p>${escapeHtml(t('restorebox.apps_from', '{n, plural, one {# app} other {# apps}} in this backup', { n: apps.length }))}</p>
+    ${databaseMessages(listing.database_exports)
+      .map((msg) => `<p class="offsite-meta">${escapeHtml(msg)}</p>`)
+      .join('')}
     <ul class="restorebox-apps">${apps.map(appRow).join('')}</ul>
     <p class="snap-help">${escapeHtml(t('restorebox.apps_help', 'Each app starts again with its old data, at the version it ran. An app that asks for access to the machine itself waits for your OK.'))}</p>
     ${why ? `<p class="offsite-meta">${escapeHtml(why)}</p>` : ''}
@@ -124,32 +136,34 @@ export function askOverwrite(folders) {
 }
 
 /** Starts the files restore; when the apps' folders hold older files, asks first and sends the answer. */
-export async function restoreFiles(repoId, ask = askOverwrite) {
+export async function restoreFiles(repoId, ask = askOverwrite, snapshot = 'latest') {
   const url = `/api/offsite/repos/${encodeURIComponent(repoId)}/restore-all`;
   try {
-    return await api.post(url, { snapshot: 'latest' });
+    return await api.post(url, { snapshot });
   } catch (err) {
     if (err?.status !== 409 || err?.body?.ask !== 'apps_overwrite') throw err;
     const answer = await ask(err.body.folders || []);
     if (answer === null) return null;
-    return api.post(url, { snapshot: 'latest', apps_overwrite: answer });
+    return api.post(url, { snapshot, apps_overwrite: answer });
   }
 }
 
-/** The apps of the newest version and where the restore stands. */
-export async function loadApps(repoId) {
+/** The apps of the selected version and where the restore stands. */
+export async function loadApps(repoId, snapshot = 'latest') {
   const id = encodeURIComponent(repoId);
   const [apps, flow] = await Promise.all([
-    api.get(`/api/offsite/repos/${id}/snapshots/latest/apps`).catch(() => ({ found: false, apps: [] })),
+    api
+      .get(`/api/offsite/repos/${id}/snapshots/${encodeURIComponent(snapshot)}/apps`)
+      .catch(() => ({ found: false, apps: [] })),
     api.get('/api/offsite/restore-state').catch(() => ({ state: 'none' })),
   ]);
   return { apps, flow };
 }
 
-/** Starts apps of the newest version; `useTag` names images whose recorded digest may be replaced. */
-export function startApps(repoId, names, useTag = []) {
+/** Starts apps of the selected version; `useTag` names images whose recorded digest may be replaced. */
+export function startApps(repoId, names, useTag = [], snapshot = 'latest') {
   return api.post(`/api/offsite/repos/${encodeURIComponent(repoId)}/restore-apps`, {
-    snapshot: 'latest',
+    snapshot,
     apps: names,
     use_tag: useTag,
   });

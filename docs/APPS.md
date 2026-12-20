@@ -22,6 +22,15 @@ must be lower-case letters, digits, `-` or `_`; the app's files live in
 `appdata/<name>`. You can also paste a `docker run` command: Kiboto turns it into a Compose
 file (it never runs the command) and names options that need a closer look.
 
+If the installer cannot confirm startup, it says so even when installation completed.
+After a catalog install, **Check app health** reads the installed container's current state.
+An app can run without providing a health check. Open it and try a real task before sharing it.
+If the check fails, open **Apps → Installed**, choose the app and read **Logs**.
+
+When moving an app, keep a backup of its data. Importing Compose describes the app and where
+to find its files. Transfer its data separately, check the folder paths in the preview, and
+confirm that your files open on the new system before removing the old copy.
+
 ## Updates
 
 - **Catalog apps** offer an update when a Kiboto release ships a newer version that was

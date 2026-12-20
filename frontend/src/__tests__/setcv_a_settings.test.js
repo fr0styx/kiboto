@@ -204,15 +204,124 @@ describe('the Overview as the board draws it', () => {
     expect(byId('l').textContent).toBe('y'); // nothing to say: the line keeps what it had
   });
 
-  it('the status box is read but shows only when it cannot say; the problems are the tiles’', async () => {
+  it('a drive already covered by a tile does not produce a duplicate list', async () => {
     document.body.innerHTML = '<div id="management-hub-view"><h2 class="mgmt-hub-heading">Overview</h2></div>';
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url === '/api/system/status-summary') return { items: [{ kind: 'drive_failing', level: 'critical' }] };
+      if (url === '/api/system/protection') return { level: 'good' };
       return {};
     });
     await renderStatusSummary(document);
     expect(byId('mgmt-status-summary').hidden).toBe(true);
     expect(byId('mgmt-status-summary').textContent).not.toBe(''); // still there for the screen reader's sentence
+  });
+
+  it('shows non-tile warnings with only the actions allowed by the server', async () => {
+    document.body.innerHTML = '<div id="management-hub-view"><span id="mgmt-home-look-count"></span></div>';
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/system/status-summary')
+        return {
+          items: [
+            { kind: 'pool_missing', level: 'critical', subject: 'Archive', open: 'storage' },
+            { kind: 'on_battery', level: 'warning', tell_admin: true, open: null },
+          ],
+        };
+      return { level: 'good' };
+    });
+    await renderStatusSummary(document);
+    const box = byId('mgmt-status-summary');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain('Storage pool Archive was not found');
+    expect(box.textContent).toContain('Tell the person who manages Kiboto.');
+    expect(box.querySelectorAll('[data-ov-open]')).toHaveLength(1);
+    expect(box.querySelector('[data-ov-open="storage"]')).toBeTruthy();
+    sh.countLine(document);
+    expect(byId('mgmt-home-look-count').textContent).not.toContain('all fine');
+  });
+
+  it('explains missed checks, suppresses a healthy drive verdict, and recovers on retry', async () => {
+    document.body.innerHTML = '<div id="management-hub-view"></div>';
+    let recovered = false;
+    const incomplete = { items: [], unchecked: ['drives'] };
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/system/status-summary') return recovered ? { items: [] } : incomplete;
+      if (url === '/api/system/protection' && !recovered) throw new Error('offline');
+      return { level: 'good' };
+    });
+    await renderStatusSummary(document);
+    const box = byId('mgmt-status-summary');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain('Drive health is unknown');
+    expect(box.textContent).toContain('could not check for copies');
+    expect(sh.drivesTile(incomplete).shown).toBe(false);
+    recovered = true;
+    box.querySelector('[data-ov-retry]').click();
+    await vi.waitFor(() => expect(box.hidden).toBe(true));
+    expect(box.querySelector('[data-ov-retry]')).toBeNull();
+  });
+
+  it('distinguishes a job with no successful run from an existing older copy', async () => {
+    const { backupLine } = await import('../components/management/overview-tiles.js');
+    const { protectionRow } = await import('../components/management/status-box.js');
+    const pending = { level: 'stale', last_good: null };
+    const message = 'No confirmed copy outside this NAS yet';
+    expect(sh.backupTile(pending)).toMatchObject({
+      warn: true,
+      big: message,
+      note: 'Check the backup schedule and the last run.',
+    });
+    expect(backupLine(pending)).toBe(message);
+    expect(protectionRow(pending, FAMILY).text).toBe(message);
+    expect(sh.backupTile({ ...pending, last_good: 1 }).note).toContain('out of date');
+  });
+
+  it.each(['drive', 'backup'])('keeps a %s warning visible for a viewer without its tile', async (kind) => {
+    signIn(FAMILY);
+    document.body.innerHTML = '<div id="management-hub-view"><span id="mgmt-home-look-count"></span></div>';
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/system/status-summary')
+        return {
+          items:
+            kind === 'drive' ? [{ kind: 'drive_failing', level: 'critical', subject: 'Disk 1', tell_admin: true }] : [],
+        };
+      if (url === '/api/system/protection')
+        return kind === 'backup' ? { level: 'stale', last_good: null } : { level: 'good' };
+      return {};
+    });
+    await renderStatusSummary(document);
+    const box = byId('mgmt-status-summary');
+    expect(box.hidden).toBe(false);
+    expect(box.textContent).toContain(
+      kind === 'drive' ? 'Drive Disk 1 is failing' : 'No confirmed copy outside this NAS yet'
+    );
+    expect(box.textContent).toContain('Tell the person who manages Kiboto.');
+    expect(box.querySelector('[data-ov-open],[data-ov-protect]')).toBeNull();
+    sh.countLine(document);
+    expect(byId('mgmt-home-look-count').textContent).not.toContain('all fine');
+  });
+
+  it('flags an old copy and never lets an earlier healthy response hide a new problem', async () => {
+    expect(sh.backupTile({ level: 'stale', last_good: 1 }).warn).toBe(true);
+    document.body.innerHTML = '<div id="management-hub-view"></div>';
+    let finish;
+    const slow = new Promise((resolve) => {
+      finish = resolve;
+    });
+    let first = true;
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url !== '/api/system/status-summary') return { level: 'good' };
+      if (first) {
+        first = false;
+        return slow;
+      }
+      return { items: [{ kind: 'writes_frozen', level: 'critical' }] };
+    });
+    const pending = renderStatusSummary(document);
+    await renderStatusSummary(document);
+    finish({ items: [] });
+    await pending;
+    expect(byId('mgmt-status-summary').hidden).toBe(false);
+    expect(byId('mgmt-status-summary').textContent).toContain('Changes to files are paused');
   });
 
   it('Getting started is not on the Overview, the heading only for screen readers', () => {

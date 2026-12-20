@@ -1,0 +1,53 @@
+name: Kiboto OS installation or recovery
+description: Report a problem with installation, startup, hardware or recovery.
+title: "[Kiboto OS] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. For security or unintended access use [private reporting](https://github.com/fr0styx/kiboto/blob/main/SECURITY.md).
+        Leave out names, addresses, serial numbers, file paths, sign-in codes, keys, recovery kits and raw diagnostics.
+        Keep the original data safe. Do not repeat an erase or rebuild for a report.
+  - type: input
+    id: release
+    attributes:
+      label: Kiboto version and installation method
+      placeholder: "2.1.5, USB installer, UEFI"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Model family, controller and network type
+      description: General model names only. Leave out unique identifiers.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it stop?
+      options:
+        - USB boot or disk selection
+        - Network or first sign-in
+        - Storage or file sharing
+        - Backup or recovery
+        - Update or rollback
+        - Another step
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Are the original files safe?
+      options:
+        - Unsure
+        - Yes, I have a verified copy
+        - No, files may be missing or changed
+        - Disposable test data only
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What happened?
+      description: Include the last successful step, what you expected and what you saw. Summarize messages in your own words.
+    validations:
+      required: true

@@ -347,6 +347,29 @@ def offsite(home, monkeypatch, tmp_path):
     return {"repo": repo, "ran": ran, "state": state, "saved": saved}
 
 
+def test_reconnected_kit_requires_the_matching_app_and_folder(home, offsite, monkeypatch):
+    from backend.services import box_restore_apps
+
+    offsite["repo"].update(apps=False, restored_from_kit=1)
+    source = "offsite:nas2:cafe1234"
+    assert source in [s["id"] for s in aro.sources(APP)["sources"]]
+    item = {"name": APP, "folder": str(home["folder"]), "in_version": True}
+
+    def listing(repo, version):
+        assert (repo, version) == ("nas2", "cafe1234")
+        return {"found": True, "apps": [item]}
+
+    monkeypatch.setattr(box_restore_apps, "version_apps", listing)
+    assert aro.check(APP, source)["size_bytes"] == 4000
+    for field, wrong in [("folder", "/other"), ("name", "other"), ("in_version", False)]:
+        previous, item[field] = item[field], wrong
+        with pytest.raises(aro.Refused) as refused:
+            aro.start(APP, source, "copy")
+        assert refused.value.code == "not_in_backup"
+        item[field] = previous
+    assert not offsite["ran"]
+
+
 def test_an_off_site_version_comes_back_as_a_copy_with_the_households_key(home, offsite):
     plan = aro.check(APP, "offsite:nas2:cafe1234")
     assert plan["size_bytes"] == 4000 and plan["need_bytes"] == 4400

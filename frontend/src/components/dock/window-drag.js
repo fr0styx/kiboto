@@ -270,11 +270,16 @@ export function makeDraggable(dragEl, handleEl, customId) {
         if (!canPersistResize()) return;
         const rect = dragEl.getBoundingClientRect();
         if (rect.width > 50 && rect.height > 50 && winId !== 'copy-toast') {
-          saveWindowBounds(winId, {
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-          });
-          saveOpenWindowsState();
+          // The observer also fires when a window first appears after a reload. Keep
+          // its size without making this the last active tab. Pointer-up saves user resizes.
+          saveWindowBounds(
+            winId,
+            {
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+            },
+            { passive: true }
+          );
         }
       }, 250);
     });

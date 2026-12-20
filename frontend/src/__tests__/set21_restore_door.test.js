@@ -25,13 +25,14 @@ describe('Get something back (SET-21 stage 2)', () => {
     expect(Object.keys(rd.groupSnapshots(SNAPS, true))).toEqual(['photos']);
   });
 
-  it('three buttons and the Recycle Bin first', () => {
+  it('four choices and the Recycle Bin first', () => {
     const openBin = vi.fn();
     const mount = /** @type {HTMLElement} */ (document.getElementById('m'));
     rd.installRestoreDoor(mount, { openBin });
     expect([...mount.querySelectorAll('.rd-choice')].map((b) => b.getAttribute('data-rd'))).toEqual([
       'file',
       'folder',
+      'copies',
       'all',
     ]);
     /** @type {HTMLElement} */ (mount.querySelector('[data-rd="bin"]')).click();
@@ -77,8 +78,62 @@ describe('Get something back (SET-21 stage 2)', () => {
     await vi.waitFor(() => expect(openRestoreBox).toHaveBeenCalled());
   });
 
+  it('retries a failed lookup instead of reporting that no versions exist', async () => {
+    get.mockRejectedValueOnce(new Error('500')).mockResolvedValueOnce({ snapshots: SNAPS });
+    const mount = document.body;
+    rd.installRestoreDoor(mount);
+    mount.querySelector('[data-rd=file]').click();
+    await vi.waitFor(() => expect(mount.textContent).toContain('couldn’t load'));
+    expect(mount.textContent).not.toContain('No earlier versions');
+    mount.querySelector('[data-rd-pick] [data-rd=file]').click();
+    await vi.waitFor(() => expect(mount.querySelector('[data-rd-folder=photos]')).toBeTruthy());
+  });
+
+  it('opens a chosen repository only on demand and ignores late local results', async () => {
+    let finish;
+    get
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      )
+      .mockResolvedValueOnce({
+        available: true,
+        repos: [{ id: 'usb', name: '<img>', last_result: 'failed', initialized: true, last_unreadable: 1 }],
+      });
+    const openVersions = vi.fn();
+    const mount = document.body;
+    rd.installRestoreDoor(mount, {
+      offsite: async () => ({ openVersions, coverageMessages: () => ['Missing app data'] }),
+    });
+    expect(get).not.toHaveBeenCalled();
+    const pending = mount.onclick({ target: mount.querySelector('[data-rd=file]') });
+    mount.querySelector('[data-rd=copies]').click();
+    await vi.waitFor(() => expect(mount.textContent).toContain('Missing app data'));
+    finish({ snapshots: SNAPS });
+    await pending;
+    expect(mount.querySelector('img')).toBeNull();
+    expect(mount.textContent).toContain('Recovery kit not saved');
+    expect(mount.textContent).toContain('last backup failed');
+    expect(openVersions).not.toHaveBeenCalled();
+    mount.querySelector('[data-rd-repo]').click();
+    await vi.waitFor(() => expect(openVersions).toHaveBeenCalledWith('usb'));
+  });
+
+  it('distinguishes content checks, size checks, failures and missing evidence', () => {
+    const r = { last_drill: 1800000000, last_drill_result: 'ok' };
+    expect(rd.drillText({ ...r, last_drill_verified: 'sha256' })).toContain('original content');
+    expect(rd.drillText({ ...r, last_drill_verified: 'size' })).toContain('contents weren’t checked');
+    expect(rd.drillText({ ...r, last_drill_result: 'failed: differs', last_drill_verified: 'sha256' })).toContain(
+      'could not be restored'
+    );
+    expect(rd.drillText(r)).toContain('No confirmed');
+    expect(rd.drillText({})).toContain('No confirmed');
+  });
+
   it('no earlier versions points to the off-site backups', async () => {
-    get.mockRejectedValueOnce(new Error('500'));
+    get.mockResolvedValueOnce({ snapshots: [] });
     const mount = /** @type {HTMLElement} */ (document.getElementById('m'));
     rd.installRestoreDoor(mount);
     /** @type {HTMLElement} */ (mount.querySelector('[data-rd="file"]')).click();

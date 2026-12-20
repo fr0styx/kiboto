@@ -8,8 +8,8 @@ import { formatBytes } from '../../format.js';
 import { t } from '../../i18n.js';
 import { ROUTES } from '../../router.js';
 import { announceChange } from '../../a11y.js';
-import { currentUser } from '../../route-access.js';
-import { markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
+import { canOpen, currentUser } from '../../route-access.js';
+import { driveCounts, markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
 
 const MESSAGES = {
   drive_failing: () =>
@@ -159,6 +159,7 @@ export function statusSentence(summary, protection = null, user = currentUser())
 
 const STATUS_EVERY_MS = 60000;
 let _statusTimer = null;
+const activeChecks = new WeakMap();
 
 /** The box is read again once a minute while the Overview is on screen (it was read once per visit). */
 function keepStatusCurrent(root) {
@@ -210,39 +211,59 @@ export async function renderStatusSummary(root = document) {
       if (btn && ROUTES[btn.dataset.ovOpen]) ROUTES[btn.dataset.ovOpen]();
     });
   }
-  // the box is read as before (the tiles, the Storage mark and the screen reader's sentence use its
-  // answer) but shows only when the status can't be read: the tiles of Needs a look say the rest
-  // (setcv-a: the box's list repeated them)
-  if (!box.dataset.read) box.innerHTML = statusBoxHtml(statusState({}));
-  box.hidden = true;
+  // A retry or a second visit can finish before an earlier request. Keep the latest result,
+  // including when the update check used by the tiles is slower than the status request.
+  const check = Symbol();
+  activeChecks.set(box, check);
+  const current = () => activeChecks.get(box) === check && root.getElementById('mgmt-status-summary') === box;
+  if (!box.dataset.read) {
+    box.innerHTML = statusBoxHtml(statusState({}));
+    box.hidden = false;
+  }
+  box.setAttribute('aria-busy', 'true');
+  const retry = box.querySelector('[data-ov-retry]');
+  if (retry) retry.setAttribute('disabled', '');
   keepStatusCurrent(root);
   const [summaryRes, protectionRes] = await Promise.allSettled([
     api.get('/api/system/status-summary'),
     api.get('/api/system/protection'),
   ]);
-  if (summaryRes.status === 'rejected') {
+  if (!current()) return null;
+  box.removeAttribute('aria-busy');
+  if (summaryRes.status === 'rejected' || !Array.isArray(summaryRes.value?.items)) {
     // no box read as "nothing wrong": it now says that the status is not known, and why
-    const state = statusState({ error: summaryRes.reason });
+    const state = statusState({
+      error:
+        (summaryRes.status === 'rejected' && summaryRes.reason) ||
+        new Error(t('overview.unknown_desc', 'The status could not be read. That does not mean all is well.')),
+    });
     box.innerHTML = statusBoxHtml(state);
     box.hidden = false;
     delete box.dataset.read;
     announceChange('status-summary', statusSaid(state));
     hubTiles()
-      .then((m) => m.renderHubExtras(root, null, null))
+      .then((m) => current() && m.renderHubExtras(root, null, null, null, current))
       .catch(() => {});
     return null;
   }
   const summary = summaryRes.value;
   // the mark on System (decision 5); its answer is the Overview's Updates tile too
   const watching = import('../update-mark.js').then((m) => m.refreshUpdateMark(root)).catch(() => null);
-  const protection = protectionRes.status === 'fulfilled' ? protectionRes.value : null;
+  const protection = protectionRes.status === 'fulfilled' && protectionRes.value?.level ? protectionRes.value : null;
+  const unchecked = [...(summary.unchecked || [])];
+  if (!protection) unchecked.push('offsite');
+  // Only suppress warnings that this account can see in a dedicated tile.
+  const user = currentUser();
+  const drivesShown = canOpen('storage', user) && driveCounts(summary) !== null;
+  const other = { unchecked, items: summary.items.filter((i) => !drivesShown || !String(i.kind).startsWith('drive_')) };
+  const copyWarning = !canOpen('backup', user) && protection?.level !== 'good' ? protection : null;
   box.dataset.read = '1';
-  box.innerHTML = statusHtml(summary, protection) + protectionHtml(protection);
-  box.hidden = true;
-  markStorage(summary, root); // the Storage mark in the sidebar
+  box.innerHTML = statusHtml(other, copyWarning, user);
+  box.hidden = !other.items.length && !unchecked.length && !copyWarning;
+  markStorage(summary, root);
   hubTiles()
-    .then((m) => m.renderHubExtras(root, protection, summary, watching))
+    .then((m) => current() && m.renderHubExtras(root, protection, summary, watching, current))
     .catch(() => {});
-  announceChange('status-summary', statusSentence(summary, protection)); // UX-28: only when it changes
+  announceChange('status-summary', statusSentence({ ...summary, unchecked }, protection));
   return summary;
 }

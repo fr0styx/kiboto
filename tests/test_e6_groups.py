@@ -177,3 +177,62 @@ def test_the_route_forgets_the_levels_after_the_share_goes(client, auth_headers,
     res = client.delete("/api/storage/shares/media", headers=auth_headers)
     assert res.status_code == 200, res.text
     assert gone == ["media"] and "media" not in share_access.load_config()["shares"] and refreshed
+
+
+def test_who_explains_precedence_and_preview_without_changing_access(family):
+    cfg = share_access.save_config(
+        {
+            "default_level": "none",
+            "role_defaults": {"kid": "read"},
+            "shares": {"media": {"users": {"gr_ben": "none"}, "groups": {"family": "write"}, "default": "read"}},
+        }
+    )
+    users = [
+        {"username": "gr_anna", "role_id": "share_user"},
+        {"username": "gr_ben", "role_id": "share_user"},
+        {"username": "gr_cleo", "role_id": "kid"},
+        {"username": "admin", "role_id": "superadmin"},
+    ]
+    rows = {row["name"]: row["people"] for row in share_access.who_can_open(users)["shares"]}
+    assert [p["source"] for p in rows["media"]] == ["group", "person", "folder", "admin"]
+    assert rows["media"][1]["inherited"] == "write"
+    assert rows["media"][1]["level"] == "none"
+    assert [p["source"] for p in rows["work"]] == ["default", "default", "role", "admin"]
+    assert share_access.levels_for_person(users[1], share_access.known_shares(), cfg)["media"] == "none"
+
+
+def test_who_limits_personal_and_inherited_rules_to_the_role(family, monkeypatch):
+    from backend.services import samba_engine
+
+    monkeypatch.setattr(samba_engine, "role_caps", lambda: {"viewer": "read", "helper": "write", "custom": "write"})
+    monkeypatch.setattr(samba_engine, "files_admin_roles", lambda: {"custom"})
+    share_access.save_config({"default_level": "write", "shares": {"media": {"users": {"gr_anna": "write"}}}})
+    users = [
+        {"username": "gr_anna", "role_id": "viewer"},
+        {"username": "gr_ben", "role_id": "helper", "status": "active"},
+        {"username": "gr_cleo", "role_id": "unknown"},
+        {"username": "manager", "role_id": "custom"},
+    ]
+    rows = {row["name"]: row["people"] for row in share_access.who_can_open(users)["shares"]}
+    viewer, blocked, manager = rows["media"]
+    assert viewer["level"] == viewer["inherited"] == viewer["cap"] == "read"
+    assert viewer["source"] == "person"
+    assert blocked["level"] == blocked["inherited"] == blocked["cap"] == "none"
+    assert manager["admin"] and manager["level"] == "write"
+    assert share_access.load_config()["shares"]["media"]["users"]["gr_anna"] == "write"
+
+
+def test_stale_folder_dialog_cannot_restore_revoked_access(family, client, auth_headers, monkeypatch):
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: None)
+    share_access.save_config({"shares": {"media": {"users": {"gr_ben": "write"}}, "work": {"default": "read"}}})
+    url = "/api/storage/share-access"
+    revision = client.get(url, headers=auth_headers).json()["revision"]
+    assert client.get(url + "/who", headers=auth_headers).json()["revision"] == revision
+    headers = {**auth_headers, "If-Match": revision}
+    revoked = {"shares": {"media": {"users": {"gr_ben": "none"}}}}
+    assert client.put(url, headers=headers, json=revoked).status_code == 200
+    stale = {"shares": {"media": {"users": {"gr_ben": "write", "gr_anna": "read"}}}}
+    assert client.put(url, headers=headers, json=stale).status_code == 412
+    current = share_access.load_config()["shares"]
+    assert current["media"]["users"] == {"gr_ben": "none"}
+    assert current["work"]["default"] == "read"

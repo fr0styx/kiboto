@@ -9,6 +9,7 @@ from typing import Any
 
 from backend.services import backup_engine as be
 from backend.services import offsite_backup
+from backend.services.backup_coverage import needs_attention
 
 
 def migrate_to_offsite(job_id: str) -> dict[str, Any]:
@@ -52,6 +53,8 @@ def retire_replaced_jobs() -> list[str]:
     for repo in offsite_backup.list_repos():
         job_id = str(repo.get("replaces_job") or "")
         if not job_id or repo.get("last_result") != "ok" or not repo.get("last_backup"):
+            continue
+        if needs_attention(repo):
             continue
         be._update_job_status(job_id, enabled=False)
         offsite_backup._update(repo["id"], replaces_job="")

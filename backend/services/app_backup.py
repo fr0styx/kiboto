@@ -23,7 +23,7 @@ from typing import Any, Optional
 from backend.config import DATA_DIR, POOL_PATH, logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.ignored_errors import ignored
-from backend.services import pool_places
+from backend.services import backup_mounts, pool_places
 from backend.services.compose_synthesizer import format_compose_yaml, synthesize_compose_spec
 from backend.services.container_mutator import _docker_request
 
@@ -486,13 +486,7 @@ def resume_left_paused() -> list[str]:
 def volume_folder(name: str) -> str:
     """The folder a named volume keeps its files in, when it is one of an app's own (C2: a local
     volume bound to a folder); "" for a volume of Docker's own."""
-    if not name:
-        return ""
-    st, vol = _docker_request("GET", f"/volumes/{name}")
-    if st != 200 or not isinstance(vol, dict):
-        return ""
-    opts = vol.get("Options") or {}
-    return str(opts.get("device") or "") if "bind" in str(opts.get("o") or "") else ""
+    return backup_mounts.volume_folder(name, _docker_request) or ""
 
 
 # a folder an update's copy leaves as it is: a shared folder (or one inside it) an app only uses
@@ -795,7 +789,9 @@ def _swap_pinned(parent_fd: int, dir_fd: int, stage_fd: int, stage_name: str, sr
     """What the folder holds moves into a kept folder, then what was unpacked takes its place, all
     by renames through the pinned fds: the folder itself stays and nothing is deleted; on a failure
     everything goes back. Returns the kept folder ("" when the folder was empty)."""
-    live = [e for e in os.listdir(dir_fd) if e != stage_name]
+    from backend.services.dir_fds import current_entries
+
+    live = [e for e in current_entries(dir_fd) if e != stage_name]
     holder, kept_name, kept = _kept_dir(parent_fd, dir_fd, src) if live else (-1, "", "")
     live = [e for e in live if not (holder == dir_fd and e == kept_name)]
     kept_fd = os.open(kept_name, _DIR_FLAGS, dir_fd=holder) if kept else -1
@@ -805,7 +801,7 @@ def _swap_pinned(parent_fd: int, dir_fd: int, stage_fd: int, stage_name: str, sr
         for e in live:
             os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=kept_fd)
             moved.append(e)
-        for e in os.listdir(stage_fd):
+        for e in current_entries(stage_fd):
             os.rename(e, e, src_dir_fd=stage_fd, dst_dir_fd=dir_fd)
             placed.append(e)
     except OSError:

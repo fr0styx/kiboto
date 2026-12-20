@@ -1668,11 +1668,11 @@ def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | Non
     one, and it can come back. None when Docker would not rename it (it is then started again)."""
     aside = service_name + ASIDE_SUFFIX
     st, _ = _docker_request("GET", f"/containers/{aside}/json")
-    if st == 200:
-        # an earlier replace was cut off: what it set aside is the app to bring back, and the
-        # container under the name is its unfinished successor
-        _docker_request("DELETE", f"/containers/{service_name}?force=true&v=false")
-        return {"name": aside, "was_running": True}
+    if st != 404:
+        # A left-over name does not establish which container is the working one.
+        # In particular the previous cleanup may have failed after a successful install.
+        logger.warning("app_catalog: could not confirm that %s is free", aside)
+        return None
     was_running = bool(old_c.get("State", {}).get("Running"))
     if was_running:
         _docker_request("POST", f"/containers/{service_name}/stop?t=5")
@@ -1684,17 +1684,24 @@ def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | Non
     return {"name": aside, "was_running": was_running}
 
 
-def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | None) -> None:
+def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | None) -> bool:
     """Undoes a replace that did not work: the new container goes, the old one gets its name back
     and is started if it ran before. Without an old app nothing is touched."""
     if not aside:
-        return
+        return False
     if new_cid:
         _docker_request("DELETE", f"/containers/{new_cid}?force=true&v=false")
-    _docker_request("POST", f"/containers/{aside['name']}/rename?name={service_name}")
+    status, _ = _docker_request("POST", f"/containers/{aside['name']}/rename?name={service_name}")
+    if status not in (200, 204):
+        logger.warning("app_catalog: could not restore the name of %s", service_name)
+        return False
     if aside["was_running"]:
-        _docker_request("POST", f"/containers/{service_name}/start")
+        status, _ = _docker_request("POST", f"/containers/{service_name}/start")
+        if status not in (204, 304):
+            logger.warning("app_catalog: could not restart %s", service_name)
+            return False
     logger.warning("app_catalog: replacing %s did not work, the previous app is back", service_name)
+    return True
 
 
 def password_reasons_for(app_id: str) -> tuple[str, list[str]]:
@@ -1750,7 +1757,6 @@ def _swap_in(
     if refused:
         yield refused
         return None
-    back = " The previous app is back." if old_c else ""
     aside = None
     if old_c:
         yield {
@@ -1771,7 +1777,7 @@ def _swap_in(
     )
     cid = create_resp.get("Id") if st == 201 and isinstance(create_resp, dict) else None
     if not cid:
-        _put_back(service_name, aside, None)
+        back = " The previous app is back." if _put_back(service_name, aside, None) else ""
         if st != 201:
             yield _err(f"Container creation failed: {create_resp}.{back}", str(create_resp))
         else:
@@ -1790,15 +1796,26 @@ def _swap_in(
         raise
     st, start_resp = _docker_request("POST", f"/containers/{cid}/start")
     if st not in (204, 304):
-        _put_back(service_name, aside, cid)
+        back = " The previous app is back." if _put_back(service_name, aside, cid) else ""
         yield _err(f"Failed to start container '{service_name}': {start_resp}.{back}", str(start_resp))
         return None
     time.sleep(0.5)
     st, inspect_resp = _docker_request("GET", f"/containers/{cid}/json")
-    is_running = inspect_resp.get("State", {}).get("Running", False) if st == 200 else False
-    if aside and st == 200 and not is_running:
-        _put_back(service_name, aside, cid)
-        yield _err(f"The new '{service_name}' stopped right after it started.{back}", "Stopped at once")
+    state = inspect_resp.get("State") if st == 200 and isinstance(inspect_resp, dict) else None
+    running = state.get("Running") if isinstance(state, dict) else None
+    # Docker can report Running during the backoff between failed starts. A
+    # restart count also catches a brand-new container between two such failures.
+    is_running = (
+        isinstance(state, dict)
+        and running is True
+        and state.get("Status", "running") == "running"
+        and not any(state.get(flag) for flag in ("Restarting", "Paused", "Dead"))
+        and inspect_resp.get("RestartCount", 0) == 0
+    )
+    if aside and not is_running:
+        restored = _put_back(service_name, aside, cid)
+        key = "reverted" if restored else "check_previous"
+        yield _err(INSTALL_SAID[key].format(name=service_name), "Stopped at once" if running is False else "Unverified")
         return None
     if aside:
         _docker_request("DELETE", f"/containers/{aside['name']}?v=false")
@@ -2210,7 +2227,7 @@ def _deploy_steps(
     yield {
         "step": "success",
         "percent": 100,
-        "message": f"✓ {app['name']} deployed and running successfully!",
+        "message": INSTALL_SAID["done" if is_running else "unverified"].format(app=app["name"]),
         "container_id": cid,
         "container_name": service_name,
         "port": port,
@@ -2227,6 +2244,8 @@ def _deploy_steps(
 # SET-11's pattern): an event whose English matches one gets text = {msg_key, params}. Lines that
 # pass on another text (Docker's own error, a folder check) match none and are shown as sent.
 INSTALL_SAID: dict[str, str] = {
+    "reverted": "Kiboto could not confirm that {name} started. The previous app is back.",
+    "check_previous": "Kiboto could not confirm that {name} started or restore the previous app. Check both containers.",
     "preparing_service": "Preparing {name} ({image})...",
     "started_service": "Started {name}.",
     "set_aside": "Setting the existing '{name}' aside. It comes back if the new one does not start.",
@@ -2250,6 +2269,7 @@ INSTALL_SAID: dict[str, str] = {
     "pulled": "Image {image} successfully downloaded and verified.",
     "pull_error": "Image pull error: {error}",
     "creating": "Creating container '{name}' with port bindings...",
+    "unverified": "{app} is installed. Kiboto could not confirm that it started. Check app health.",
     "done": "\u2713 {app} deployed and running successfully!",
 }
 
