@@ -97,6 +97,11 @@ beside `install.sh`, while Kiboto OS is in beta on the
    live session. An exclamation mark means a requirement needs review. Drivers may still be
    loading. Check again at disk selection. The count includes disks with data and says
    nothing about whether a disk can be erased.
+   At disk selection, run `sh /cdrom/kiboto/check.sh en details` in the same shell to
+   compare the device name, capacity, model and last four serial characters against
+   the drive label. Dashes mean the identifier is unavailable. If two drives still
+   look alike, stop. Shut down and disconnect the data drives before starting again.
+   Device names can change on restart. Check again before accepting the disk overview.
 5. Debian's own installer asks three things only: your keyboard (so the passwords you type next are
    the ones you mean), which disk becomes the system disk (it shows them with size and model, then
    asks before writing) and a root password. No other disk is touched.
@@ -106,7 +111,11 @@ beside `install.sh`, while Kiboto OS is in beta on the
    settings bring ZFS pools back (a few minutes, shown step by step, administrators only). The
    image does not carry ZFS, so a machine installed without internet adds it once it has the
    network.
-   If it stops, for example without a network, the screen says why. Put it right and restart the
+   If setup stops, sign in locally as root and run `sh /root/kiboto-check.sh en details`.
+   For an unplugged port, check both ends of the cable. With a link but no IPv4 address,
+   check the router’s DHCP leases. With an address but no default route, check the
+   gateway. These are local observations only. They do not test DNS or internet access
+   and an offline or IPv6-only installation may still work. Put it right and restart the
    machine to try again. The whole log is in `/var/log/kiboto-install.log`.
 
 Root may sign in over SSH with that password from the home network (an address of a private network,

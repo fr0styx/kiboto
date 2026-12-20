@@ -5,6 +5,8 @@
 set -e
 cp /cdrom/kiboto/install.sh /target/root/kiboto-install.sh
 chmod 700 /target/root/kiboto-install.sh
+cp /cdrom/kiboto/check.sh /target/root/kiboto-check.sh
+chmod 700 /target/root/kiboto-check.sh
 
 # root may sign in over SSH with the password typed during the install, from the home network (below),
 # until the first sign-in to Kiboto's page, which turns password sign-in off (keys keep working;
@@ -161,6 +163,7 @@ It stopped here:
 
 Put that right, then restart with Ctrl+Alt+Del: setup starts again by itself and keeps what is done.
 If something could not be downloaded, check the network cable.
+  sh /root/kiboto-check.sh en details
 ${E}[90mDetails: sign in as root and read $LOG${E}[0m"
 else
   # what the install medium brought along (up to 2 GB) is not needed once Kiboto runs

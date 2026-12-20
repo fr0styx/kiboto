@@ -1672,7 +1672,7 @@
           "beside": "no",
           "linux": "no",
           "os": "yes",
-          "note": "A read-only shell check on the installer compares the CPU, memory, fixed disks and wired ports with the requirements. Tested with simulated hardware. The USB stick's menu is Kiboto's (Debian's own entries under More options); Debian's installer shows Kiboto's banner, colours and type; the installed machine's boot menu says Kiboto OS; a splash with Kib's face shows the first setup's steps; the console shows Kiboto's mark in block characters, the address, pools, updates and SSH, and the first sign-in code while it waits. Tried on a virtual machine, not yet on real hardware."
+          "note": "A read-only shell check on the installer compares the CPU, memory, fixed disks and wired ports with the requirements. Local details show disk models and available serial suffixes, plus Ethernet link, IPv4 and gateway hints on the installer and at first start. Tested with simulated hardware. The USB stick's menu is Kiboto's (Debian's own entries under More options); Debian's installer shows Kiboto's banner, colours and type; the installed machine's boot menu says Kiboto OS; a splash with Kib's face shows the first setup's steps; the console shows Kiboto's mark in block characters, the address, pools, updates and SSH, and the first sign-in code while it waits. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "offline_mirror_iso",
