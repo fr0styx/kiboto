@@ -755,6 +755,8 @@ def test_the_apps_step_notes_its_run(monkeypatch, tmp_path):
     box_restore_apps.start_apps("r1", "latest", ["web"])
     assert box_restore_flag.read()["run"] == box_restore_flag.RUN
     assert box_restore_flag.settle_stale() is False
+    monkeypatch.setattr(box_restore_apps, "restore_one", lambda *_: {"status": "started"})
+    later.pop()()  # finish the queued job and release its restore reservation
 
 
 # ---------------------------------------------------------------- AV-24: Git fetches

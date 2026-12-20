@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from backend.config import logger
+from backend.services.backup_coverage import gaps
 from backend.services.protection_status import FRESH_SECS, copies, kind_of
 
 USB_FRESH_SECS = 7 * 86400
@@ -35,6 +36,10 @@ def _repo_issues(repo: dict[str, Any], now: float) -> list[dict[str, Any]]:
         last = repo.get("last_backup")
         if not last or now - float(last) > allowance(kind):
             out.append({**who, "kind": "late", "since": last})
+    if repo.get("check_failed"):
+        out.append({**who, "kind": "check_failed"})
+    for gap in gaps(repo):
+        out.append({**who, "kind": gap})
     if repo.get("same_disk"):
         out.append({**who, "kind": "same_disk"})
     elif kind == "here":
@@ -122,7 +127,7 @@ def verdict(now: float | None = None) -> dict[str, Any]:
     newest = max(good, key=lambda c: float(c["last_ok"]), default=None)
     if not set_up:
         level = "none"
-    elif any(i["kind"] in ("failed", "snap_failed") for i in issues):
+    elif any(i["kind"] in ("failed", "snap_failed", "check_failed") for i in issues):
         level = "failed"
     elif fresh and not issues:
         level = "fine"

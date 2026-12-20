@@ -10,6 +10,7 @@
  * the server refuses a locked session's requests, and those refusals are not counted as failures.
  */
 import { t } from '../i18n.js';
+import { currentUser } from './fm-view-prefs.js';
 
 export const FINGERPRINT_SPAN = 1024 * 1024;
 const STORE = 'kb.uploads';
@@ -74,7 +75,7 @@ export async function fingerprint(file) {
   }
 }
 
-/** @typedef {{ id: string, name: string, size: number, lastModified: number, dir: string, fingerprint: string, at?: number }} Kept */
+/** @typedef {{ id: string, name: string, size: number, lastModified: number, dir: string, fingerprint: string, owner?: string, at?: number }} Kept */
 
 /** The unfinished uploads this browser knows of. @returns {Kept[]} */
 export function remembered() {
@@ -97,9 +98,30 @@ function save(list) {
   }
 }
 
+export function uploadOwner() {
+  const user = currentUser();
+  return String(user?.username || user?.user?.username || '').toLowerCase();
+}
+
+const sending = new Set();
+
+/** Other accounts and old records without an owner stay out of the reminder.
+ * The server can still resume a reselected file by fingerprint. */
+export function unfinishedCount() {
+  const owner = uploadOwner();
+  return owner ? remembered().filter((e) => e.owner === owner && !sending.has(e.id)).length : 0;
+}
+
+/** @param {Kept} entry */
+export function beginUpload(entry) {
+  remember(entry);
+  sending.add(entry.id);
+  return () => sending.delete(entry.id);
+}
+
 /** @param {Kept} entry */
 export function remember(entry) {
-  save([...remembered().filter((e) => e.id !== entry.id), { ...entry, at: Date.now() }]);
+  save([...remembered().filter((e) => e.id !== entry.id), { owner: uploadOwner(), ...entry, at: Date.now() }]);
 }
 
 /** @param {string} id */

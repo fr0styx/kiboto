@@ -151,6 +151,28 @@ describe('Share access keeps groups (E6)', () => {
     expect(collectShareAccess(root).shares.media).toEqual({ users: {}, groups: { family: 'write', office: 'read' } });
   });
 
+  it('checks the revision when adding a person or saving the Share access table', async () => {
+    const { openShareAccessModal } = await import('../components/share-access.js');
+    const revision = '"older"';
+    const options = { headers: { 'If-Match': revision } };
+    const access = { revision, shares: [{ name: 'media', users: { anna: 'read' } }, { name: 'work' }] };
+    get.mockResolvedValueOnce(access);
+    await grantShares('ben', { media: 'write' });
+    expect(put).toHaveBeenCalledWith(
+      '/api/storage/share-access',
+      { shares: { media: { users: { anna: 'read', ben: 'write' } } } },
+      options
+    );
+    get.mockResolvedValueOnce(access).mockResolvedValueOnce(USERS).mockResolvedValueOnce(GROUPS);
+    put.mockRejectedValueOnce({ status: 412 });
+    await openShareAccessModal();
+    document.querySelector('#share-access-save').click();
+    await flush();
+    expect(put).toHaveBeenLastCalledWith('/api/storage/share-access', expect.any(Object), options);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Permissions changed'), 'error');
+    expect(document.querySelector('#share-access-modal')).toBeNull();
+  });
+
   it('keeps groups when one person or one folder is saved', async () => {
     const access = {
       shares: [{ name: 'media', users: { anna: 'read' }, groups: { family: 'write' }, default: 'none' }],
@@ -167,4 +189,78 @@ describe('Share access keeps groups (E6)', () => {
     await grantShares('ben', { media: 'write' });
     expect(put.mock.calls[0][1].shares.media.groups).toEqual({ family: 'write' });
   });
+});
+
+it('explains saved access and edits only the selected rule, leaving inherited levels live', async () => {
+  const { openWhoWindow, whoSentence } = await import('../components/share-who.js');
+  const people = [
+    { username: 'anna', source: 'person', level: 'none', inherited: 'write' },
+    { username: 'ben', source: 'group', level: 'write', inherited: 'write' },
+    { username: 'guest', role: 'guest', source: 'folder', level: 'write', inherited: 'write' },
+  ];
+  const access = { shares: [{ name: 'media', users: { anna: 'none', other: 'read' }, groups: { family: 'write' } }] };
+  get.mockResolvedValueOnce(access).mockResolvedValueOnce({ shares: [{ name: 'media', people }] });
+  put.mockReset().mockResolvedValue({});
+  const pending = openWhoWindow('media');
+  await vi.waitFor(() => expect(document.getElementById('who-anna')).not.toBeNull());
+  const select = document.getElementById('who-anna');
+  expect(select.closest('li').textContent).toContain('Personal rule');
+  expect(document.getElementById('why-ben').textContent).toContain('groups');
+  expect(document.getElementById('who-guest').textContent).not.toContain('change');
+  expect(whoSentence([people[2]])).toContain('can view');
+  select.value = 'inherit';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(document.getElementById('why-anna').textContent).toContain('removes');
+  document.querySelector('[data-who-save]').click();
+  expect(await pending).toBe(true);
+  expect(put.mock.calls[0][1].shares.media).toEqual({ users: { other: 'read' }, groups: { family: 'write' } });
+});
+
+it('keeps helper accounts out and shows only what each role can actually do', async () => {
+  const { whoRowsHtml, whoSentence } = await import('../components/share-who.js');
+  const people = [
+    { username: 'helper', role: 'helper', level: 'write' },
+    { username: 'viewer', cap: 'read', source: 'person', level: 'read', inherited: 'read' },
+    { username: 'blocked', cap: 'none', level: 'none' },
+  ];
+  const rows = whoRowsHtml(people);
+  expect(rows).not.toContain('helper');
+  expect(rows).not.toContain('value="write"');
+  expect(rows).not.toContain('data-who-user="blocked"');
+  expect(rows).toContain('This role cannot open shared folders');
+  expect(rows).toContain('Inherited · Can view');
+  expect(whoSentence(people)).toBe('viewer can view it.');
+});
+
+it('skips untouched rules and rejects saves from an out-of-date permission dialog', async () => {
+  const { openWhoWindow } = await import('../components/share-who.js');
+  const revision = '"abc"';
+  const access = {
+    revision,
+    shares: [
+      { name: 'media', users: { anna: 'read' } },
+      { name: 'work', users: { ben: 'write' } },
+    ],
+  };
+  const who = {
+    revision,
+    shares: [{ name: 'media', people: [{ username: 'anna', source: 'person', level: 'read', inherited: 'none' }] }],
+  };
+  put.mockReset().mockRejectedValueOnce({ status: 412 });
+  get.mockResolvedValueOnce(access).mockResolvedValueOnce({ ...who, revision: '"other"' });
+  expect(await openWhoWindow('media')).toBe(false);
+  for (const edit of [false, true]) {
+    get.mockResolvedValueOnce(access).mockResolvedValueOnce(who);
+    const pending = openWhoWindow('media');
+    await vi.waitFor(() => expect(document.getElementById('who-anna')).not.toBeNull());
+    if (edit) document.getElementById('who-anna').value = 'none';
+    document.querySelector('[data-who-save]').click();
+    expect(await pending).toBe(false);
+    if (!edit) expect(put).not.toHaveBeenCalled();
+  }
+  expect(put).toHaveBeenCalledExactlyOnceWith(
+    '/api/storage/share-access',
+    { shares: { media: { users: { anna: 'none' } } } },
+    { headers: { 'If-Match': revision } }
+  );
 });

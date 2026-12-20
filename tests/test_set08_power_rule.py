@@ -93,7 +93,13 @@ def nas(monkeypatch):
     ):
         monkeypatch.setattr(wd, name, value)
     monkeypatch.setattr(wd, "load_ups_config", lambda: dict(CFG))
-    monkeypatch.setattr(wd, "log_ups_event", lambda **kw: seen["events"].append(kw["event_type"] + ":" + kw["status"]))
+
+    def record(**kw):
+        seen["events"].append(kw["event_type"] + ":" + kw["status"])
+        if kw["event_type"] == "OUTAGE_RECOVERED":
+            seen["on_return"] = kw["action_taken"]
+
+    monkeypatch.setattr(wd, "log_ups_event", record)
     monkeypatch.setattr(wd, "add_event", lambda level, title, *a, **k: seen["events"].append(title))
     monkeypatch.setattr(wd, "nut_forced_shutdown", lambda: seen["steps"].append("pcs"))
     monkeypatch.setattr(wd, "_machines_first", lambda: seen["steps"].append("machines"))
@@ -131,11 +137,19 @@ def test_a_power_cut_step_by_step(nas):
     assert nas["host_off"] == 1
 
 
-def test_mains_returning_during_the_shutdown_starts_nothing_again(nas):
+def test_mains_returning_during_the_shutdown_starts_nothing_again(nas, monkeypatch):
+    monkeypatch.setattr(wd.Z_STATE, "copy_active", True)
+    monkeypatch.setattr(wd.Z_STATE, "copy_paused", False)
     wd.check_ups_power_watchdog(reading("OB", 30, 4), 0)
     wd.check_ups_power_watchdog(reading("OB", 30, 4), 6)
     assert nas["host_off"] == 1
-    wd.check_ups_power_watchdog(reading("OL CHRG", 31, 5), 20)  # the NAS is going down
+    assert wd.Z_STATE.copy_paused
+    # Only the first "online" reading has an outage record to clear.
+    for t in (20, 26, 60):
+        wd.check_ups_power_watchdog(reading("OL CHRG", 31, 5), t)
+        assert wd.Z_STATE.copy_paused
+    assert "shutdown is still in progress" in nas["on_return"]
+    assert "Normal operation resumed" not in nas["on_return"]
     assert nas["restarted"] == 0  # apps were started into the shutdown, and their list deleted
     assert wd._failsafe_engaged is True
 
@@ -155,11 +169,17 @@ def test_a_short_flicker_starts_nothing_and_apps_come_back_after_a_handed_over_c
     wd.check_ups_power_watchdog(reading("OB LB", 5, 1), 0)
     wd.check_ups_power_watchdog(reading("OB LB", 5, 1), 4)  # under five seconds
     assert nas["host_off"] == 0
+    monkeypatch.setattr(wd.Z_STATE, "copy_active", True)
+    monkeypatch.setattr(wd.Z_STATE, "copy_paused", False)
+    monkeypatch.setattr(wd, "nut_clear_fsd", lambda: None)
     monkeypatch.setattr(wd, "shutdown_owner", lambda: "unraid")  # the host's own UPS service shuts down
     wd.check_ups_power_watchdog(reading("OB LB", 5, 1), 6)
     assert nas["steps"] == ["pcs", "machines", "apps", "sync"] and nas["host_off"] == 0
+    assert wd.Z_STATE.copy_paused
     wd.check_ups_power_watchdog(reading("OL CHRG", 6, 2), 60)  # mains came back before the host went down
+    assert "Normal operation resumed" in nas["on_return"]
     assert nas["restarted"] == 1 and wd._failsafe_engaged is False
+    assert not wd.Z_STATE.copy_paused
 
 
 def test_a_failing_step_does_not_cancel_the_shutdown(nas, monkeypatch, caplog):

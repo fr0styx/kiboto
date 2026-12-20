@@ -52,6 +52,10 @@ def storage(tmp_path, monkeypatch):
 @needs_restic
 def test_the_kit_alone_brings_back_settings_and_files(tmp_path, monkeypatch, storage):
     # the old box: a setting, a family folder, a nightly backup to a USB disk
+    from backend.services import backup_apps
+
+    # A healthy inventory with no apps. This test never contacts a host Docker daemon.
+    monkeypatch.setattr(backup_apps, "_docker", lambda: lambda *args, **kwargs: (200, []))
     old = _box(tmp_path, "old", monkeypatch)
     _write(old / "identity.json", json.dumps({"server_name": "Attic"}))
     _write(old / "cache" / "thumbs" / "a.webp", "x" * 1000)  # rebuilt by itself: not in the copy
@@ -76,6 +80,8 @@ def test_the_kit_alone_brings_back_settings_and_files(tmp_path, monkeypatch, sto
     assert connected["repo"]["hour"] is None  # nothing is written into the old backup by itself
     assert [v["paths"] for v in connected["versions"]] == [[str(fam)]]
     assert len(connected["settings"]) == 1
+    assert connected["settings"][0]["files_id"] == newest["id"] == connected["versions"][0]["full_id"]
+    assert box_restore_apps.version_apps(rid)["found"]
 
     out = box_restore.restore_settings(rid)
     assert out["restarting"] is False
@@ -98,6 +104,40 @@ def test_the_kit_alone_brings_back_settings_and_files(tmp_path, monkeypatch, sto
 
     with pytest.raises(box_restore.KitError, match="already connected"):
         box_restore.connect(kit)
+
+
+@needs_restic
+def test_partial_run_does_not_borrow_the_previous_app_list(tmp_path, monkeypatch, storage):
+    from backend.services import backup_apps
+
+    _box(tmp_path, "first", monkeypatch)
+    folder = storage / "family"
+    _write(folder / "photo.txt", "first")
+    ob.save_repo("usb", "USB", str(storage / "usb"), [str(folder)], hour=None)
+    listing = {"apps": [{"name": "first-app", "folder": str(folder)}]}
+    monkeypatch.setattr(backup_apps, "manifest", lambda paths: listing)
+    ob.backup("usb")
+    complete = ob.get_repo("usb")["last_complete_backup"]
+    _write(folder / "photo.txt", "second")
+    listing["apps"][0]["name"] = "second-app"
+    monkeypatch.setattr(ob, "backup_settings", lambda *a, **kw: None)
+    ob.backup("usb")
+    assert complete and ob.get_repo("usb")["last_complete_backup"] == complete
+    kit = ob.recovery_kit("usb")
+    _box(tmp_path, "replacement", monkeypatch)
+    connected = box_restore.connect(kit)
+    rid = connected["repo"]["id"]
+    newer, older = connected["versions"]
+    assert not box_restore_apps.version_apps(rid, newer["full_id"])["found"]
+    first = box_restore_apps.version_apps(rid, older["full_id"])
+    assert [a["name"] for a in first["apps"]] == ["first-app"]
+
+    # Simulate retention in the disposable repository. The old settings still exist.
+    repo = ob.get_repo(rid)
+    ob.run_restic(repo, ["forget", older["full_id"]])
+    assert len(ob.settings_copies(rid)) == 1
+    assert not box_restore_apps.version_apps(rid)["found"]
+    assert ob.run_restic(repo, ["dump", newer["full_id"], str(folder / "photo.txt")]) == "second"
 
 
 @needs_restic

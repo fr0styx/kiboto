@@ -6,6 +6,7 @@ from typing import Any
 
 from backend import legacy_names
 from backend.config import logger
+from backend.services.backup_coverage import needs_attention
 
 
 def _safe(check: Callable[[], bool]) -> bool:
@@ -16,10 +17,15 @@ def _safe(check: Callable[[], bool]) -> bool:
         return False
 
 
-def _password_changed() -> bool:
+def _password_changed(username: str) -> bool:
     from backend import config
+    from backend.users_db import get_user_by_username
 
-    return not config.is_using_default_password()
+    user = get_user_by_username(username)
+    if not user or user.get("must_change_password"):
+        return False
+    # Only the built-in owner has the system's first-time password, even if renamed.
+    return user["id"] != "admin-00000000-0000-0000-0000-000000000001" or not config.is_using_default_password()
 
 
 def _host_managed() -> str:
@@ -71,6 +77,8 @@ def _has_backup() -> bool:
         from backend.services.offsite_backup import list_repos
 
         for r in list_repos():
+            if needs_attention(r):
+                continue
             if r.get("last_backup") and str(r.get("last_result") or "") == "ok" and _off_box(r.get("location") or ""):
                 return True
     except Exception:
@@ -155,7 +163,7 @@ def checklist(username: str, is_admin: bool = False, scopes: list[str] | None = 
         logger.debug("[GettingStarted] platform unknown", exc_info=True)
         host = ""
     items = [
-        ("password", "system", _safe(_password_changed), True),
+        ("password", "system", _safe(lambda: _password_changed(username)), True),
         ("two_factor", "system", _safe(lambda: _two_factor(username)), False),
         ("share_host" if host else "share", "mgmt-pane-storage-shares", _safe(_has_share), True),
         ("invite", "mgmt-pane-users", _safe(_invited_someone), True),

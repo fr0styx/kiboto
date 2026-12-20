@@ -72969,11 +72969,11 @@
       "type": "string"
      },
      "paths": {
+      "description": "May be empty when the backup includes apps.",
       "items": {
        "type": "string"
       },
       "maxItems": 50,
-      "minItems": 1,
       "title": "Paths",
       "type": "array"
      },

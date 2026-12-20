@@ -172,7 +172,7 @@ def test_the_route_and_the_door_carry_the_key(client, auth_headers, monkeypatch)
             return {"started": True, "pool": pool_id, "old": old, "new": new}
 
     monkeypatch.setattr("backend.api.storage.get_storage_platform", lambda: Platform())
-    monkeypatch.setattr("backend.api.storage._tell_when_rebuilt", lambda pool_id: None)
+    monkeypatch.setattr("backend.api.storage._tell_when_rebuilt", lambda pool_id, expected: None)
     body = {"old": "2", "new": "/dev/vdg", "key": KEY}
     r = client.post("/api/storage/pools/vault/replace", json=body, headers=auth_headers)
     assert r.status_code == 200 and seen == [KEY]

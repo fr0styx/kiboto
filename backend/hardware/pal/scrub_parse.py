@@ -39,7 +39,12 @@ def parse_zpool_scan(text: str) -> dict[str, Any] | None:
         if "in progress" in line or "scrub paused" in line:
             block = [line]
             for more in lines[i + 1 :]:
-                if not more.startswith(("\t", " ")) or more.strip().endswith(":") or ":" in more.split()[0]:
+                if (
+                    not more.strip()
+                    or not more.startswith(("\t", " "))
+                    or more.strip().endswith(":")
+                    or ":" in more.split()[0]
+                ):
                     break
                 block.append(more.strip())
             kind = "resilver" if "resilver" in line else "scrub"
@@ -111,7 +116,14 @@ def parse_btrfs_scrub(text: str) -> dict[str, Any] | None:
         except ValueError:
             at = None
     state = status.group(1).lower()
-    out: dict[str, Any] = {"state": "finished" if state == "finished" else state, "errors": errors, "finished_at": at}
+    # The start of an interrupted check is not proof of a completed scrub.
+    duration = re.search(r"^\s*Duration:\s*(\d+):([0-5]\d):([0-5]\d)\s*$", text, re.M)
+    if state != "finished":
+        at = None
+    elif at is not None and duration:
+        hours, minutes, seconds = map(int, duration.groups())
+        at += (hours * 60 + minutes) * 60 + seconds
+    out: dict[str, Any] = {"state": state, "errors": errors, "finished_at": at}
     if state == "running":  # "Bytes scrubbed: 12.34GiB (45.67%)" in btrfs-progs 6.x
         done = re.search(r"scrubbed:.*?\((\d+(?:\.\d+)?)%\)", text)
         out["percent"] = float(done.group(1)) if done else None

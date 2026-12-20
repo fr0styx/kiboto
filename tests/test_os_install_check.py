@@ -151,6 +151,54 @@ def test_the_waiter_installs_only_a_digest_and_stops_when_the_build_fails():
     assert "KB_WAIT_MINUTES:-40" in src
 
 
+@pytest.mark.parametrize("variant", ["core", "full"])
+@pytest.mark.parametrize(
+    ("rows", "failure"),
+    [
+        ("Build multi-arch image (${{ matrix.variant }})\tcompleted\tskipped", "completed skipped"),
+        (
+            "Build multi-arch image (${{ matrix.variant }})\tcompleted\tskipped\n"
+            "Build multi-arch image (VARIANT)\tin_progress\t",
+            "",
+        ),
+        ("Build multi-arch image (OTHER)\tcompleted\tfailure", ""),
+        ("Build multi-arch image (VARIANT)\tcompleted\tfailure", "completed failure"),
+        ("Build multi-arch image (VARIANT)\tin_progress\t", ""),
+        ("Build multi-arch image (VARIANT)\tcompleted\tsuccess", ""),
+        ("", ""),
+    ],
+)
+def test_waiter_recognizes_an_unexpanded_skipped_matrix(tmp_path, variant, rows, failure):
+    """GitHub does not substitute the variant when an upstream build prevents matrix expansion."""
+    gh = tmp_path / "gh"
+    gh.write_text(
+        r"""#!/bin/sh
+case "$*" in
+  *artifacts*) echo 0 ;;
+  *jobs*) printf "%s\n" "$JOBS" ;;
+  *) exit 1 ;;
+esac
+"""
+    )
+    gh.chmod(0o700)
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.defpath}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_REPOSITORY": "sample/fixture",
+        "GITHUB_RUN_ID": "1",
+        "KB_WAIT_MINUTES": "0",
+        "JOBS": rows.replace("VARIANT", variant).replace("OTHER", "full" if variant == "core" else "core"),
+    }
+    script = os.path.join(ROOT, "scripts", "ci_wait_build.sh")
+    name = f"Build multi-arch image ({variant})"
+    r = subprocess.run(["sh", script, f"digest-{variant}", name], env=env, text=True, capture_output=True, timeout=10)
+    assert r.returncode == 1 and not r.stdout
+    if failure:
+        assert f'"{name}" ended ({failure})' in r.stderr
+    else:
+        assert "after 0 minutes" in r.stderr  # keep waiting for a real digest or a terminal failure
+
+
 def test_wait_needs_a_command_and_a_vm_image(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("KB_OS_")}
     r = subprocess.run(

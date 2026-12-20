@@ -108,6 +108,19 @@ def _zfs_ways(pool: Any, run: Run) -> tuple[list[dict[str, Any]], dict[str, Any]
     def size(leaf: dict[str, Any]) -> int:
         return sizes.get(os.path.realpath(dr._whole(leaf["name"])), 0)
 
+    # A missing size must never reduce the minimum to zero and admit a smaller target.
+    leaves = [leaf for group in groups for leaf in group["drives"]]
+    if any(size(leaf) <= 0 for leaf in leaves):
+        # Pools imported by partition path may not use a by-id link. Use the
+        # whole drive's size, just as for a by-id name ending in -part1.
+        for disk in dr._tree(run):
+            if disk.get("type") != "disk":
+                continue
+            for part in disk.get("children") or []:
+                if part.get("type") == "part" and part.get("path"):
+                    sizes[os.path.realpath(part["path"])] = sizes.get(os.path.realpath(disk.get("path") or ""), 0)
+        if any(size(leaf) <= 0 for leaf in leaves):
+            return [], zfs_progress(status), "no_status"
     ways = []
     for g in groups:
         if g["kind"] == "lone":
@@ -140,12 +153,31 @@ def _btrfs_ways(pool: Any, run: Run) -> tuple[list[dict[str, Any]], dict[str, An
     if code != 0 or code2 != 0:
         return [], {"running": False, "percent": None}, "no_status"
     devices = dr.btrfs_devices(show)
-    progress = btrfs_progress(run(["btrfs", "balance", "status", mount])[1])
+    balance_code, balance, _ = run(["btrfs", "balance", "status", mount])
+    progress = btrfs_progress(balance)
+    if progress["running"]:
+        return [], progress, ""
     if not devices or any(d["missing"] for d in devices):
         return [], progress, "not_healthy"
-    if dr.btrfs_progress(run(["btrfs", "replace", "status", "-1", mount])[1])["running"]:
+    replace_code, replacing, _ = run(["btrfs", "replace", "status", "-1", mount])
+    if dr.btrfs_progress(replacing)["running"]:
         return [], {"running": True, "percent": None}, ""
-    profile = dr.btrfs_profile(df)
+    if balance_code or replace_code:
+        return [], progress, "no_status"
+    # The RAID1 estimate pairs bytes on different drives. Never count a duplicate,
+    # a partial device list or single-copy groups left by an interrupted conversion.
+    profiles = set(dr.btrfs_profiles(df))
+    if not dr.complete_btrfs_devices(show, devices) or len(profiles) != 1:
+        return [], progress, "no_status"
+    profile = profiles.pop()
+    # A full balance redistributes blocks without changing their copy count.
+    # Require a redundant profile for every kind before expanding a redundant pool.
+    for kind in ("Metadata", "System"):
+        groups = set(dr.btrfs_profiles(df, kind))
+        if len(groups) > 1 or (profile in dr.REDUNDANT_BTRFS and not groups & dr.REDUNDANT_BTRFS):
+            return [], progress, "no_status"
+    if profile == "raid1" and len(devices) < 2:
+        return [], progress, "not_healthy"
     smallest = min(d["size_bytes"] for d in devices)
     ways = []
     if profile == "single" and len(devices) == 1:
@@ -197,6 +229,8 @@ def start(pool: Any, way: str, to: str, drives: list[str], run: Run) -> dict[str
         if free[path]["size_bytes"] < chosen["min"]:
             raise GrowError("too_small", "That drive is smaller than the pool's drives.")
     targets = [dr.by_id(path) for path in drives]
+    if len(set(targets)) != len(targets):
+        raise GrowError("count", f"Choose {chosen['count']} different empty drive(s).")
     if p["fs"] == "zfs":
         _zfs_add(pool, chosen, targets, run)
         profile = str(chosen.get("makes") or "")
