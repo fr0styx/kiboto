@@ -285,6 +285,7 @@ def measure(
     counted = spawned_after is not None and spawned_after >= spawned_before
     spawned = (spawned_after - spawned_before) if counted else len(born)
     return {
+        "duration_seconds": elapsed,
         "restarted": restarted,
         "viewers": seen,
         "processes": len(last),
