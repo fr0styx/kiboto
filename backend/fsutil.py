@@ -13,13 +13,22 @@ import stat
 import tempfile
 import threading
 import time
+import weakref
+from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from typing import Any
 
 from backend import legacy_names
 
 Stamp = tuple[int, int, int]
-_JSON_CACHE: dict[str, tuple[Stamp | None, Any, float]] = {}  # stamp None: the file was missing
+# Every save, including a one-off preview or backup manifest, updates the cache. Bound
+# both the number of paths (including missing files) and the bytes of JSON on disk.
+# The stamp already has that size, so no second encoding or file access is needed.
+_JSON_CACHE_MAX_PATHS = 256
+_JSON_CACHE_MAX_BYTES = 4 * 1024 * 1024
+_JSON_CACHE: OrderedDict[str, tuple[Stamp | None, Any, float]] = OrderedDict()
+_JSON_CACHE_BYTES = 0
+_JSON_CACHE_LOCK = threading.Lock()
 
 
 def file_stamp(path: str) -> Stamp:
@@ -39,7 +48,31 @@ SETTINGS_RECHECK_SECS = 30.0
 
 
 def clear_json_cache() -> None:
-    _JSON_CACHE.clear()
+    global _JSON_CACHE_BYTES
+    with _JSON_CACHE_LOCK:
+        _JSON_CACHE.clear()
+        _JSON_CACHE_BYTES = 0
+
+
+def _forget_json(path: str) -> None:
+    """Called with the cache lock held."""
+    global _JSON_CACHE_BYTES
+    old = _JSON_CACHE.pop(path, None)
+    if old and old[0] is not None:
+        _JSON_CACHE_BYTES -= old[0][1]
+
+
+def _cache_json(path: str, stamp: Stamp | None, data: Any, now: float) -> None:
+    global _JSON_CACHE_BYTES
+    size = stamp[1] if stamp is not None else 0
+    with _JSON_CACHE_LOCK:
+        _forget_json(path)
+        if size > _JSON_CACHE_MAX_BYTES:
+            return  # never leave the previous, smaller value behind
+        _JSON_CACHE[path] = (stamp, data, now)
+        _JSON_CACHE_BYTES += size
+        while len(_JSON_CACHE) > _JSON_CACHE_MAX_PATHS or _JSON_CACHE_BYTES > _JSON_CACHE_MAX_BYTES:
+            _forget_json(next(iter(_JSON_CACHE)))
 
 
 def _fsync_dir(directory: str) -> None:
@@ -114,20 +147,23 @@ def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
             f.flush()
             os.fsync(f.fileno())
         _hand_over(tmp_path, path)
-        os.replace(tmp_path, path)
-        _fsync_dir(directory)  # the rename itself survives a power cut (NARC-7)
-        now = time.time()
-        try:
-            _JSON_CACHE[path] = (file_stamp(path), data, now)
-        except OSError:
-            _JSON_CACHE.pop(path, None)  # read from the file next time
+        # Publish the new file and its cached value together. Only this path waits on I/O.
+        with locked_json(path):
+            os.replace(tmp_path, path)
+            _fsync_dir(directory)  # the rename itself survives a power cut (NARC-7)
+            try:
+                _cache_json(path, file_stamp(path), data, time.time())
+            except OSError:
+                with _JSON_CACHE_LOCK:
+                    _forget_json(path)  # read from the file next time
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
         raise
 
 
-_JSON_LOCKS: dict[str, threading.RLock] = {}
+# Holders and waiters keep the lock alive. One-off paths disappear with their last user.
+_JSON_LOCKS: weakref.WeakValueDictionary[str, threading.RLock] = weakref.WeakValueDictionary()
 _JSON_LOCKS_GUARD = threading.Lock()
 
 
@@ -305,32 +341,25 @@ def quarantine_corrupt(path: str) -> str | None:
 
 def read_json_cached(path: str, default: Any = None, max_age: float = 3.0) -> Any:
     """Read JSON from `path` with in-memory caching to eliminate redundant disk I/O on hot loops."""
-    try:
+    with locked_json(path):
         now = time.time()
-        cached = _JSON_CACHE.get(path)
-        if cached:
-            cached_stamp, cached_data, checked_at = cached
-            if (now - checked_at) < max_age:
-                # a file that was missing stays missing until the next check (PERF-22)
-                return default if cached_stamp is None else cached_data
+        with _JSON_CACHE_LOCK:
+            cached = _JSON_CACHE.get(path)
+            if cached:
+                _JSON_CACHE.move_to_end(path)
+        if cached and now - cached[2] < max_age:
+            return default if cached[0] is None else cached[1]
+        try:
             stamp = file_stamp(path)
-            if stamp == cached_stamp:
-                _JSON_CACHE[path] = (cached_stamp, cached_data, now)
-                return cached_data
-            data = read_json(path, default)
-            _JSON_CACHE[path] = (stamp, data, now)
-            return data
-        stamp = file_stamp(path)
-        data = read_json(path, default)
-        _JSON_CACHE[path] = (stamp, data, now)
+            data = cached[1] if cached and stamp == cached[0] else read_json(path, default)
+        except FileNotFoundError:
+            # Optional settings are often absent: remember it to avoid repeated stats (PERF-22).
+            _cache_json(path, None, None, now)
+            return default
+        except (OSError, json.JSONDecodeError):
+            return default
+        _cache_json(path, stamp, data, now)
         return data
-    except FileNotFoundError:
-        # optional settings files are often absent: remember it, instead of a stat on every
-        # call (FUSE on Unraid; PERF-22)
-        _JSON_CACHE[path] = (None, None, time.time())
-        return default
-    except (OSError, json.JSONDecodeError):
-        return default
 
 
 # --- The app's own folders (SEC-3) -------------------------------------------------------
