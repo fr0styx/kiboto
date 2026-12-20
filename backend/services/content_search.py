@@ -17,7 +17,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.db_crypto import sqlite3 as index_sqlite
-from backend.fsutil import ENCRYPTED_ROOT
+from backend.encrypted_places import roots as encrypted_roots
 from backend.services.remote_guard import under_remotes
 
 HIT_START = "\x02"
@@ -82,17 +82,18 @@ def find(conn: Any, roots: list[str], raw_query: str, principal: Any, limit: int
         return []
     rbac_sql, rbac_args = RagSearchMixin._build_rbac_clause(principal, "f")
     sub_sql, sub_args = _subtrees(roots)
+    enc = encrypted_roots()  # never in the index; as if one had slipped in
+    not_enc = " ".join("AND substr(f.canonical_path, 1, ?) != ?" for _ in enc)
     sql = (
         "SELECT f.canonical_path, f.file_name, f.size_bytes, f.mtime_ns, "
         "snippet(rag_chunks_fts, 2, ?, ?, '…', 16) AS snip "
         "FROM rag_chunks_fts JOIN document_chunks c ON c.chunk_id = rag_chunks_fts.rowid "
         "JOIN indexed_files f ON f.file_id = c.file_id "
-        f"WHERE rag_chunks_fts MATCH ? AND f.parse_status = 'ok' AND {rbac_sql} AND {sub_sql} "
-        "AND substr(f.canonical_path, 1, ?) != ? "
+        f"WHERE rag_chunks_fts MATCH ? AND f.parse_status = 'ok' AND {rbac_sql} AND {sub_sql} {not_enc} "
         "ORDER BY bm25(rag_chunks_fts, 5.0, 3.0, 1.0, 2.0) LIMIT ?"
     )
-    enc = ENCRYPTED_ROOT.rstrip("/") + "/"
-    args = [HIT_START, HIT_END, match, *rbac_args, *sub_args, len(enc), enc, max(1, limit) * 4]
+    enc_args = [a for prefix in enc for a in (len(prefix), prefix)]
+    args = [HIT_START, HIT_END, match, *rbac_args, *sub_args, *enc_args, max(1, limit) * 4]
     rows = conn.execute(sql, args).fetchall()
     may_open = RagSearchMixin._post_rbac_checker(principal)
     out: list[dict[str, Any]] = []
@@ -190,13 +191,14 @@ def covered(path: str | None, watched: list[str], excluded: list[str]) -> bool:
 def encrypted_in(roots: list[str], principal: Any) -> bool:
     """Whether an encrypted folder this person may open lies in (or holds) the folders searched:
     its files are never in the index, so the results say so."""
+    from backend import encrypted_places
     from backend.services import encrypted_index
+    from backend.services.encrypted_access import may_browse_place
 
     username = str(getattr(principal, "username", "") or "")
-    for name in encrypted_index.folders():
-        if not encrypted_index.may_open(name, username):
-            continue
-        plain = encrypted_index.plain_path(name)
+    tops = [encrypted_index.plain_path(n) for n in encrypted_index.folders() if encrypted_index.may_open(n, username)]
+    tops += [p for p in encrypted_places.places() if may_browse_place(username, p)]
+    for plain in tops:
         for root in roots:
             r = os.path.normpath(root)
             if r == plain or plain.startswith(r.rstrip("/") + "/") or r.startswith(plain + "/"):

@@ -177,6 +177,16 @@ def protected_veto_names(share_path: str) -> list[str]:
     return names
 
 
+def shares_veto_names(share_path: str) -> list[str]:
+    """What a share never shows nor lets be deleted over SMB: the app folders inside it, and the
+    folder holding encrypted folders' files (a person who may write to the share could otherwise
+    delete their keys, and nobody could open the folders again)."""
+    from backend.fsutil import ENCRYPTED_HIDDEN_NAMES
+
+    names = protected_veto_names(share_path)
+    return [*names, *(n for n in ENCRYPTED_HIDDEN_NAMES if n not in names)]
+
+
 def validate_share(share: "SambaShareConfig") -> None:
     """Rejects settings that would let a share expose system paths or inject smb.conf lines (SEC-06)."""
     for field in ("name", "path", "comment", "force_user", "force_group", "valid_users", "read_list", "write_list"):
@@ -785,7 +795,7 @@ class SambaEngine:
             if share.force_group:
                 conf_lines.append(f"   force group = {share.force_group}")
 
-            veto = protected_veto_names(share.path)
+            veto = shares_veto_names(share.path)
             if veto:
                 conf_lines.append("   veto files = " + "".join(f"/{n}/" for n in veto))
                 conf_lines.append("   delete veto files = no")

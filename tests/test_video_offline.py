@@ -261,7 +261,7 @@ def test_three_at_a_time_per_person_and_no_encrypted_folders(client, auth_header
         index[p] = _entry(p)
         r = client.post("/api/videos/offline", json={"path": p}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == "offline_busy"
-    monkeypatch.setattr(videos_offline, "ENCRYPTED_ROOT", folder)
+    monkeypatch.setattr(videos_offline, "inside_encrypted", lambda p, resolve=True: p.startswith(folder + "/"))
     r = client.post("/api/videos/offline", json={"path": path}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == "offline_encrypted"
 

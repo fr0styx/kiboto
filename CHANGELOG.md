@@ -44,6 +44,8 @@ Virtual machines: a card's vBIOS can be uploaded as a .rom file, or read from th
 
 Virtual machines: New machine › Gaming PC makes Windows 11 with a graphics card and the Windows speed settings, with links to Sunshine and Moonlight.
 
+Encrypted folders: open one with its recovery key when the password is forgotten, and change its password with the old password or the recovery key.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -78,6 +80,10 @@ Virtual machines: the Memory bar counts what machines that give memory back real
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
 
+Encrypted folders: while one is open, only the people on its list can browse it in Files and on the WebDAV page, administrators too.
+
+Encrypted folders are never read by Photos, Videos, music, search, look-alike finding or Kib, open or locked.
+
 #### Fixes
 
 Virtual machines: a machine's ⋯ menu shows all its items instead of being cut off by the card.
@@ -85,6 +91,10 @@ Virtual machines: a machine's ⋯ menu shows all its items instead of being cut 
 Virtual machines: the ⋯ menus of a machine's page, the backups list and disc images open inside the screen in a small window.
 
 Photos: an album's ⋯ menu opens above the album when it would run past the window, and the arrow keys move in it.
+
+#### Security
+
+Encrypted folders' key files are hidden over Windows sharing and can no longer be deleted or renamed there or in Files.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

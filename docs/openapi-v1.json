@@ -53716,6 +53716,33 @@
     "title": "NewInviteResponseInviteSigninHours",
     "type": "object"
    },
+   "NewPasswordIn": {
+    "properties": {
+     "new_password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "New Password",
+      "type": "string"
+     },
+     "secret": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Secret",
+      "type": "string"
+     },
+     "with_key": {
+      "default": false,
+      "title": "With Key",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "secret",
+     "new_password"
+    ],
+    "title": "NewPasswordIn",
+    "type": "object"
+   },
    "NewPlaceIn": {
     "properties": {
      "folder": {
@@ -88215,6 +88242,21 @@
     "title": "FavoriteRequest",
     "type": "object"
    },
+   "backend__api__encrypted_folders__KeyIn": {
+    "properties": {
+     "recovery_key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Recovery Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "recovery_key"
+    ],
+    "title": "KeyIn",
+    "type": "object"
+   },
    "backend__api__family_access__InviteIn": {
     "properties": {
      "user_id": {
@@ -110000,9 +110042,76 @@
     ]
    }
   },
+  "/api/v1/encrypted-folders/{name}/password": {
+   "put": {
+    "description": "A new password, given the old one or the recovery key (`with_key`). Copies of the folder made\nbefore (snapshots, backups) still open with the old password.",
+    "operationId": "put_password_api_v1_encrypted_folders__name__password_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewPasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Password Api V1 Encrypted Folders  Name  Password Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Put Password",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
   "/api/v1/encrypted-folders/{name}/people": {
    "put": {
-    "description": "Who may open and lock it: these accounts, or (null) everyone who may use its share.",
+    "description": "Who may open and lock it: these accounts, or (null) everyone who may use its share. Only they\nbrowse it in Kiboto while it is open, administrators included.",
     "operationId": "put_people_api_v1_encrypted_folders__name__people_put",
     "parameters": [
      {
@@ -110184,6 +110293,73 @@
     "tags": [
      "Storage"
     ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/encrypted-folders/{name}/unlock-with-key": {
+   "post": {
+    "description": "Opens it with its recovery key, for a forgotten password; wrong keys count toward the\nfolder's guess limit. A new password can be set next (PUT .../password).",
+    "operationId": "post_unlock_with_key_api_v1_encrypted_folders__name__unlock_with_key_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__encrypted_folders__KeyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Unlock With Key Api V1 Encrypted Folders  Name  Unlock With Key Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Unlock With Key",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
     "x-required-scopes": [
      "shares:manage"
     ]

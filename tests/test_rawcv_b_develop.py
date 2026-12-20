@@ -208,15 +208,15 @@ def test_one_that_waited_takes_the_picture_made_meanwhile(here, monkeypatch):
 
 
 def test_encrypted_and_cloud_folders_are_never_developed(here, monkeypatch):
-    from backend import fsutil
+    from backend import encrypted_places
     from backend.services import remote_guard
 
     photo = _nef(here[1] / "LOCKED.NEF")
-    monkeypatch.setattr(fsutil, "inside_encrypted", lambda p: True)
+    monkeypatch.setattr(encrypted_places, "inside_encrypted", lambda p, resolve=True: True)
     with pytest.raises(raw_develop.NotDeveloped) as e:
         raw_develop.develop(photo)
     assert e.value.code == "not_here"
-    monkeypatch.setattr(fsutil, "inside_encrypted", lambda p: False)
+    monkeypatch.setattr(encrypted_places, "inside_encrypted", lambda p, resolve=True: False)
     monkeypatch.setattr(remote_guard, "under_remotes", lambda p: True)
     assert raw_develop.left_alone(photo) and not here[0].calls
 

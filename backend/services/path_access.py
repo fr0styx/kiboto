@@ -120,6 +120,7 @@ def check_user_path_access(
         if not all(within_token_folders(p, folders, allow_list) for p in paths):
             raise HTTPException(status_code=403, detail="This API token is limited to other folders.")
     refuse_others_cloud(req_path, principal)
+    _refuse_unlisted_encrypted(req_path, principal)
     if _is_files_admin(principal):
         _refuse_private_without_pass(req_path, principal)
         return
@@ -162,6 +163,15 @@ def check_user_path_access(
         raise HTTPException(status_code=403, detail="You don't have access to this folder.")
     if write and level != "write":
         raise HTTPException(status_code=403, detail="You have read-only access to this folder.")
+
+
+def _refuse_unlisted_encrypted(req_path: str, principal: AuthenticatedPrincipal) -> None:
+    """An open encrypted folder is browsed only by the people on its list, administrators too."""
+    from backend.services.encrypted_access import refuse_unlisted
+
+    raw = str(req_path or "").strip()
+    path = raw if os.path.isabs(raw) else (resolve_within(raw, ALLOWED_BROWSE_ROOTS) if raw else "")
+    refuse_unlisted(principal, path or "")
 
 
 def _refuse_private_without_pass(req_path: str, principal: AuthenticatedPrincipal) -> None:
@@ -219,8 +229,15 @@ def refuse_system_folder(path: str) -> None:
     parts = real.split(os.sep)
     top = len(parts) == 4 and parts[1] == "mnt" and parts[3].lower() in SYSTEM_FOLDERS
     holds_ours = any(d == real or d.startswith(real + os.sep) for d in protected_dirs())
+    from backend.fsutil import ENCRYPTED_HIDDEN_NAMES
     from backend.services.private_pass import holds_homes
 
+    # the files of encrypted folders inside it: moved or deleted, nobody could open those again
+    if any(os.path.isdir(os.path.join(real, n)) for n in ENCRYPTED_HIDDEN_NAMES):
+        raise HTTPException(
+            status_code=403,
+            detail="This folder holds the files of encrypted folders, so it is not deleted, renamed or moved here.",
+        )
     # the homes folder, or one above it: everyone's private folders would go along (FM-1)
     if top or holds_ours or holds_homes(path) or os.path.ismount(real):
         raise HTTPException(

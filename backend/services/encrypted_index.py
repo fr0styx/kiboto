@@ -46,11 +46,17 @@ def grant_paths() -> dict[str, str]:
     return {plain_path(n): str(f.get("share") or "") for n, f in folders().items()}
 
 
+def in_views(real: str) -> bool:
+    """Below the place the folders open at (FEAT-13's own mount points, not every encrypted
+    folder: encrypted_places.inside_encrypted answers that)."""
+    return real.startswith(ROOT + "/")
+
+
 def bin_for(path: str) -> str | None:
     """The Recycle Bin for a file in an open encrypted folder: inside the folder, so a deleted
     file stays encrypted. None for paths elsewhere."""
     real = os.path.realpath(path)
-    if not real.startswith(ROOT + "/"):
+    if not in_views(real):
         return None
     parts = real[len(ROOT) + 1 :].split("/")
     if len(parts) < 2 or BIN in parts:

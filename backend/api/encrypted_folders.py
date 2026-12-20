@@ -2,17 +2,17 @@
 
 Who may open and lock one: the people on its own list (its maker at first, NSEC-5), or, for a
 folder without a list, anyone who may write to its share; seeing it needs read on the share too.
-Making one, choosing its people, keeping its password for the next start and taking it off need
-shares:manage."""
+Making one, choosing its people, keeping its password for the next start, opening it with its
+recovery key, changing its password and taking it off need shares:manage."""
 
 import asyncio
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.rate_limit import rate_limit
 
 router = APIRouter(prefix="/encrypted-folders", tags=["Storage"])
@@ -31,6 +31,16 @@ class CreateIn(BaseModel):
 
 class PasswordIn(BaseModel):
     password: str = Field(min_length=1, max_length=256)
+
+
+class KeyIn(BaseModel):
+    recovery_key: str = Field(min_length=1, max_length=128)
+
+
+class NewPasswordIn(BaseModel):
+    secret: str = Field(min_length=1, max_length=256)  # the old password, or the recovery key
+    new_password: str = Field(min_length=1, max_length=256)
+    with_key: bool = False  # `secret` is the recovery key
 
 
 class PeopleIn(BaseModel):
@@ -71,7 +81,7 @@ def _errors(fn: Any, *args: Any) -> Any:
         text = str(e)
         slug = (
             "wrong_password"
-            if "password is wrong" in text
+            if "password is wrong" in text or "key is wrong" in text
             else "rate_limited"
             if "Too many wrong" in text
             else "folder_busy"
@@ -117,12 +127,57 @@ async def post_encrypted_folder(
     )
 
 
+def _logged(request: Request, principal: AuthenticatedPrincipal, event: str, name: str, **details: Any) -> None:
+    """In the security log (History -> Sign-ins and security): who did it, to which folder."""
+    from backend.users_db import log_security_event
+
+    log_security_event(
+        event,
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=client_ip(request),
+        details={"folder": name, **details},
+    )
+
+
 @router.put("/{name}/people", dependencies=[MANAGE])
-async def put_people(name: str, req: PeopleIn) -> dict[str, Any]:
-    """Who may open and lock it: these accounts, or (null) everyone who may use its share."""
+async def put_people(
+    name: str, req: PeopleIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Who may open and lock it: these accounts, or (null) everyone who may use its share. Only they
+    browse it in Kiboto while it is open, administrators included."""
     from backend.services import encrypted_folders as ef
 
-    return await asyncio.to_thread(_errors, ef.set_people, name, req.people)
+    out = await asyncio.to_thread(_errors, ef.set_people, name, req.people)
+    _logged(request, principal, "encrypted.people_changed", name, people=out.get("people"))
+    return out
+
+
+@router.post("/{name}/unlock-with-key", dependencies=[MANAGE, Depends(rate_limit("ef.unlock_key", 5, 60))])
+async def post_unlock_with_key(
+    name: str, req: KeyIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Opens it with its recovery key, for a forgotten password; wrong keys count toward the
+    folder's guess limit. A new password can be set next (PUT .../password)."""
+    from backend.services import encrypted_folders as ef
+
+    out = await asyncio.to_thread(_errors, ef.unlock_with_key, name, req.recovery_key)
+    _logged(request, principal, "encrypted.recovery_open", name)
+    return out
+
+
+@router.put("/{name}/password", dependencies=[MANAGE, Depends(rate_limit("ef.password", 5, 60))])
+async def put_password(
+    name: str, req: NewPasswordIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """A new password, given the old one or the recovery key (`with_key`). Copies of the folder made
+    before (snapshots, backups) still open with the old password."""
+    from backend.services import encrypted_folders as ef
+
+    out = await asyncio.to_thread(_errors, ef.change_password, name, req.secret, req.new_password, req.with_key)
+    _logged(request, principal, "encrypted.password_changed", name, with_key=req.with_key)
+    return out
 
 
 @router.post("/adopt", dependencies=[MANAGE])

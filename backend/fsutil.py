@@ -538,7 +538,9 @@ def protected_rclone_excludes(base: str) -> list[str]:
     base_real = os.path.realpath(base) if base else ""
     # the encrypted files of encrypted folders, wherever they are (NSEC-5)
     flags: list[str] = [x for n in ENCRYPTED_HIDDEN_NAMES for x in ("--exclude", f"**/{n}/**", "--exclude", f"**/{n}")]
-    for d in protected_dirs():
+    # and their readable files: one serve answers everyone, so a folder's own list of people can't
+    # hold there; they open in Files only
+    for d in (*protected_dirs(), ENCRYPTED_ROOT):
         if base_real and _inside(d, base_real) and d != base_real:
             rel = os.path.relpath(d, base_real).replace(os.sep, "/")
             flags += ["--exclude", f"/{rel}/**", "--exclude", f"/{rel}"]
@@ -595,12 +597,6 @@ def encrypted_refused(real: str) -> bool:
         top = os.path.join(ENCRYPTED_ROOT, real[len(ENCRYPTED_ROOT) + 1 :].split(os.sep)[0])
         return top not in open_encrypted()
     return False
-
-
-def inside_encrypted(path: str) -> bool:
-    """Whether `path` is inside an open encrypted folder. Nothing read from one is kept readable
-    outside it: no cached copies, previews, undo copies or file names on the system disk (NSEC-3)."""
-    return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep)
 
 
 def is_encrypted_mount(real: str) -> bool:

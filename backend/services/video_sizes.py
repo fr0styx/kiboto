@@ -47,7 +47,7 @@ def remember(
     path: str, size: int, mtime_ns: int, reader: Callable[[str], tuple[int, int, float] | None] = read
 ) -> bool:
     """Keeps the size and length of a video the indexer is reading now; False when none was kept."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
     from backend.services import watch_progress
 
     if inside_encrypted(path):

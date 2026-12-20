@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from backend.config import DATA_DIR, logger
+from backend.encrypted_places import inside_encrypted
 from backend.fsutil import atomic_write_json, is_protected, locked_json, read_json
 from backend.services.storage_analyzer import SKIP_DIRS, kind_of
 
@@ -108,7 +109,8 @@ def walk(
             out.errors += 1
             continue
         for e in entries:
-            if skipped_name(e.name) or is_protected(e.path):
+            # an encrypted folder's names and fingerprints would be kept in the result outside it
+            if skipped_name(e.name) or is_protected(e.path) or inside_encrypted(e.path, resolve=False):
                 continue
             try:
                 if e.is_dir(follow_symlinks=False):

@@ -54,10 +54,10 @@ def _left_alone(path: str) -> bool:
     """Photos this pass never reads: an open encrypted folder's (its pictures are not kept
     readable) and a cloud folder's (reading one downloads it). From the path's words alone (the
     index keeps real paths): asked before the standby check, it must not touch the drive."""
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
     from backend.services.remote_guard import is_remote
 
-    return os.path.normpath(path).startswith(ENCRYPTED_ROOT + os.sep) or is_remote(path)
+    return inside_encrypted(path, resolve=False) or is_remote(path)
 
 
 def remake(path: str) -> dict[str, Any] | None:

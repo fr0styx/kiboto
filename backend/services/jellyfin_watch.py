@@ -169,7 +169,7 @@ def _to_jellyfin(client: jellyfin_tv.Client, jf_id: str, j: dict[str, Any], k: d
 def _gate(username: str, user: dict[str, Any]) -> Any:
     """Whether a video may be touched for this person: one they may open (and watch, with an age
     limit), not inside an encrypted folder, on a drive that is awake."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
     from backend.services import video_library, video_ratings
     from backend.services.path_access import indexed_path_checker
 

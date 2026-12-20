@@ -14,6 +14,7 @@ shows its recovery key once; with it the files can be read even if the password 
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -224,6 +225,172 @@ def _mount_here(cipher: str, plain: str, password: str, read_only: bool = False,
         raise EncryptedFolderError(f"The folder couldn't be opened: {out.strip()[:200] or code}")
 
 
+def tidy_key(typed: str) -> str:
+    """A recovery key as gocryptfs takes it (eight groups of eight hex digits); "" when what was
+    typed can't be one. Spaces, dashes and capitals as written down are fine."""
+    raw = re.sub(r"[\s-]+", "", typed or "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", raw):
+        return ""
+    return "-".join(raw[i : i + 8] for i in range(0, 64, 8))
+
+
+def _mount_key(cipher: str, plain: str, master_key: str, read_only: bool = False) -> None:
+    """Opens a folder with its recovery key (gocryptfs -masterkey, read from stdin)."""
+    if _through_door():
+        from backend import door
+
+        try:
+            door.call("crypt.mount_key", cipher=cipher, plain=plain, master_key=master_key, read_only=bool(read_only))
+        except door.DoorError as e:
+            raise EncryptedFolderError(str(e)) from None
+        return
+    _mount_key_here(cipher, plain, master_key, read_only)
+
+
+def _own_place(cipher: str, plain: str) -> None:
+    """The door's checks for a mount: Kiboto's own mount point for these folders, and an encrypted
+    folder's files inside the storage, reached without a link."""
+    from backend.services.samba_engine import validate_share_path
+
+    if os.path.dirname(os.path.normpath(plain)) != ei.ROOT or not os.path.basename(plain) or ".." in plain.split("/"):
+        raise ValueError("an encrypted folder opens only in Kiboto's own place for it")
+    if os.path.realpath(cipher) != os.path.normpath(cipher):
+        raise ValueError("an encrypted folder's files are not reached through a link")
+    validate_share_path(cipher)
+    if not os.path.isfile(os.path.join(cipher, "gocryptfs.conf")) or os.path.islink(
+        os.path.join(cipher, "gocryptfs.conf")
+    ):
+        raise ValueError("that is not an encrypted folder")
+
+
+def mount_key_in_door(cipher: str, plain: str, master_key: str, read_only: bool) -> bool:
+    """The door's side (crypt.mount_key): as mount_in_door, with the recovery key."""
+    _own_place(cipher, plain)
+    if not tidy_key(master_key):
+        raise ValueError("that is not a recovery key")
+    _clear_dead(plain)
+    try:
+        _mount_key_here(cipher, plain, tidy_key(master_key), read_only, others=True)
+    except EncryptedFolderError as e:
+        raise RuntimeError(str(e)) from None
+    return True
+
+
+WRONG_KEY = "That recovery key is wrong."
+EMPTY_KEY = "This folder has no files yet, so its recovery key can't be checked. Open it with its password."
+
+
+def _key_opens(cipher: str, master_key: str) -> bool:
+    """Whether the key is this folder's. gocryptfs takes any key with -masterkey and only reading
+    tells: a wrong one decrypts no name and no file. Read-only, in a place of its own, let go after.
+    EncryptedFolderError when there is nothing to read yet."""
+    import tempfile
+
+    names = [n for n in os.listdir(cipher) if n not in ("gocryptfs.conf", "gocryptfs.diriv")]
+    if not names:
+        raise EncryptedFolderError(EMPTY_KEY)
+    probe = tempfile.mkdtemp(prefix="kiboto-key-check-")
+    try:
+        code, _out = _run(["-q", "-ro", "-masterkey=stdin", cipher, probe], master_key)
+        if code != 0:
+            return False
+        try:
+            return _reads(probe)
+        finally:
+            _unmount_here(probe)
+    finally:
+        with contextlib.suppress(OSError):  # still mounted: left for the next start
+            os.rmdir(probe)
+
+
+def _reads(plain: str) -> bool:
+    """Names came out, and the first file with content reads (each file is checked with the key)."""
+    try:
+        entries = list(os.scandir(plain))
+    except OSError:
+        return False
+    if not entries:
+        return False
+    for e in entries:
+        try:
+            if not e.is_file(follow_symlinks=False) or e.stat(follow_symlinks=False).st_size == 0:
+                continue
+            with open(e.path, "rb") as f:
+                f.read(1)
+        except OSError:
+            return False
+        break
+    return True
+
+
+def _unmount_here(path: str, fallback: bool = True) -> bool:
+    """A folder this process mounted closed: FUSE's own way, then (with `fallback`) umount, root's."""
+    from backend.proc import run_bounded
+
+    for cmd in (["fusermount3", "-u", path], ["umount", path])[: 2 if fallback else 1]:
+        if run_bounded(cmd, timeout=30, capture_output=True, text=True).returncode == 0:
+            return True
+    return False
+
+
+def _mount_key_here(cipher: str, plain: str, master_key: str, read_only: bool = False, others: bool = False) -> None:
+    if not _key_opens(cipher, master_key):
+        raise EncryptedFolderError(WRONG_KEY)
+    os.makedirs(plain, exist_ok=True)
+    flags = ["-q", "-masterkey=stdin", *(["-ro"] if read_only else []), *(["-allow_other"] if others else [])]
+    code, out = _run([*flags, cipher, plain], master_key)
+    if code != 0:
+        raise EncryptedFolderError(f"The folder couldn't be opened: {out.strip()[:200] or code}")
+
+
+def _passwd(cipher: str, secret: str, new_password: str, with_key: bool) -> None:
+    """A new password for the folder (gocryptfs -passwd), given the old one or the recovery key."""
+    if _through_door():
+        from backend import door
+
+        try:
+            door.call("crypt.passwd", cipher=cipher, secret=secret, new_password=new_password, with_key=bool(with_key))
+        except door.DoorError as e:
+            raise EncryptedFolderError(str(e)) from None
+        return
+    _passwd_here(cipher, secret, new_password, with_key)
+
+
+def passwd_in_door(cipher: str, secret: str, new_password: str, with_key: bool) -> bool:
+    """The door's side (crypt.passwd): only an encrypted folder's own files in the storage, never
+    through a link; the old password or the recovery key, checked before anything changes."""
+    from backend.services.samba_engine import validate_share_path
+
+    if os.path.realpath(cipher) != os.path.normpath(cipher):
+        raise ValueError("an encrypted folder's files are not reached through a link")
+    validate_share_path(cipher)
+    if not os.path.isfile(os.path.join(cipher, "gocryptfs.conf")) or os.path.islink(
+        os.path.join(cipher, "gocryptfs.conf")
+    ):
+        raise ValueError("that is not an encrypted folder")
+    _check_password(new_password)
+    if with_key and not tidy_key(secret):
+        raise ValueError("that is not a recovery key")
+    try:
+        _passwd_here(cipher, tidy_key(secret) if with_key else secret, new_password, with_key)
+    except EncryptedFolderError as e:
+        raise RuntimeError(str(e)) from None
+    return True
+
+
+def _passwd_here(cipher: str, secret: str, new_password: str, with_key: bool) -> None:
+    # gocryptfs takes any key with -masterkey: a wrong one would lock the files away for good
+    if with_key and not _key_opens(cipher, secret):
+        raise EncryptedFolderError(WRONG_KEY)
+    # both on stdin, a line each: the old password (or the key), then the new one
+    flags = ["-q", "-passwd", *(["-masterkey=stdin"] if with_key else [])]
+    code, out = _run([*flags, cipher], f"{secret}\n{new_password}")
+    if code == 12:
+        raise EncryptedFolderError("That password is wrong.")
+    if code != 0:
+        raise EncryptedFolderError(f"The password couldn't be changed: {out.strip()[:200] or code}")
+
+
 MIN_PASSWORD = 12  # its encrypted files sit in the share, where they can be tried offline (NSEC-4)
 
 
@@ -321,6 +488,58 @@ def unlock(name: str, password: str) -> dict[str, Any]:
     return {"name": name, "unlocked": True}
 
 
+def unlock_with_key(name: str, recovery_key: str) -> dict[str, Any]:
+    """Opens a folder with its recovery key, for a forgotten password. Wrong keys count toward the
+    folder's guess limit, as wrong passwords do."""
+    f = _settings()["folders"].get(name)
+    if not f:
+        raise KeyError(name)
+    key = tidy_key(recovery_key)
+    if not key:
+        raise ValueError("A recovery key is 64 letters a-f and digits, in eight groups.")
+    if not is_unlocked(name):
+        _guarded(name)
+        try:
+            _mount_key(cipher_path(_share_path(f["share"]), name), plain_path(name), key)
+        except EncryptedFolderError as e:
+            if "is wrong" in str(e):
+                _wrong.setdefault(name, []).append(time.time())
+            raise
+        _wrong.pop(name, None)
+    return {"name": name, "unlocked": True}
+
+
+@json_locked(lambda *a, **k: ei.SETTINGS_FILE)
+def change_password(name: str, secret: str, new_password: str, with_key: bool = False) -> dict[str, Any]:
+    """A new password, given the old one or (with_key) the recovery key. The old password still
+    opens copies of the folder made before (snapshots and backups hold its old key file). A kept
+    password for "open when Kiboto starts" becomes the new one."""
+    from backend import secret_box
+
+    s = _settings()
+    f = s["folders"].get(name)
+    if not f:
+        raise KeyError(name)
+    _check_password(new_password)
+    if with_key and not tidy_key(secret):
+        raise ValueError("A recovery key is 64 letters a-f and digits, in eight groups.")
+    _guarded(name)
+    try:
+        _passwd(
+            cipher_path(_share_path(f["share"]), name), tidy_key(secret) if with_key else secret, new_password, with_key
+        )
+    except EncryptedFolderError as e:
+        if "is wrong" in str(e):
+            _wrong.setdefault(name, []).append(time.time())
+        raise
+    _wrong.pop(name, None)
+    if f.get("password"):
+        f["password"] = secret_box.seal(new_password)
+        atomic_write_json(ei.SETTINGS_FILE, s)
+    logger.info("[Encrypted folders] %s has a new password", name)
+    return {"name": name, "changed": True}
+
+
 def lock(name: str) -> dict[str, Any]:
     from backend.proc import run_bounded
 
@@ -343,9 +562,7 @@ def _unmount(path: str) -> bool:
         except door.DoorError as e:
             logger.info("[Encrypted folders] %s stays open: %s", path, e)
             return False
-    from backend.proc import run_bounded
-
-    return run_bounded(["fusermount3", "-u", path], timeout=30, capture_output=True, text=True).returncode == 0
+    return _unmount_here(path, fallback=False)
 
 
 def _clear_dead(plain: str) -> None:

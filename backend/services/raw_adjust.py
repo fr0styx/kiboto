@@ -92,7 +92,7 @@ def save(path: str, wanted: dict[str, Any] | None, user: str) -> dict[str, Any]:
     """Writes the adjustments (None: Reset, all taken out) to the RAW file's sidecar. Returns
     {adjust (state()), sidecar, undo}. Raises ValueError for a sidecar that can't be read or changed
     safely, PermissionError for one that can't be written."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     if wanted is None and not raw_look.signature(raw_look.adjustments(path)):
         return {"adjust": state(path), "sidecar": None, "undo": None}  # nothing to reset

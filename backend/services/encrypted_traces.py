@@ -1,7 +1,7 @@
 """Names of files inside encrypted folders that were kept before NSEC-3 reached the media caches
 and watch progress (FM-1), forgotten once after the upgrade.
 
-Since then nothing new is written (fsutil.inside_encrypted gates each cache). What older versions
+Since then nothing new is written (encrypted_places.inside_encrypted gates each cache). What older versions
 left stays until size pruning, so the first media sweep after a start does this once:
 
 - watch progress keeps each place, with only the encrypted folder as its path

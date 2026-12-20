@@ -171,6 +171,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "encrypted_folders": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "files_folder": {
    "beside": "check",
    "linux": "check",

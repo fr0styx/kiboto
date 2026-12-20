@@ -288,6 +288,15 @@ def _fresh_health_check():
 
 
 @pytest.fixture(autouse=True)
+def _own_encrypted_places(monkeypatch, tmp_path):
+    """The register of shared folders encrypted as a whole is each test's own: one registered in one
+    test never hides another test's files from its indexers."""
+    from backend import encrypted_places
+
+    monkeypatch.setattr(encrypted_places, "PLACES_FILE", str(tmp_path / "encrypted_places.json"))
+
+
+@pytest.fixture(autouse=True)
 def _no_app_names_kept(monkeypatch, tmp_path):
     """The apps' own names (mkt-q): their file, the table, the home ranges and the gates are each
     test's own, so a name turned on in one test never sends another test's requests to a gate."""

@@ -250,7 +250,7 @@ def _out_channels(track: dict, opts: Options) -> int:
 
 def offered(path: str) -> bool:
     """Whether HLS sessions are made for this file: not inside an encrypted folder."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     return not inside_encrypted(path)
 

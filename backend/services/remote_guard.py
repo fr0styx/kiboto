@@ -292,19 +292,14 @@ def delete(path: str, timeout: float | None = None, run: Any = None) -> None:
 def leaves_encryption(sources: list[str], destination_dir: str) -> bool:
     """Whether files would go from an open encrypted folder into a cloud folder or server that does
     not encrypt them (anything but an rclone crypt remote): the person is asked first."""
-    from backend.services import encrypted_index
+    from backend.encrypted_places import inside_encrypted
 
     if not is_remote(destination_dir):
         return False
     info = describe(destination_dir) or {}
     if info.get("crypt"):
         return False
-    plain = [p.rstrip("/") for p in encrypted_index.grant_paths()]
-    for src in sources:
-        norm = os.path.normpath(str(src))
-        if any(norm == p or norm.startswith(p + "/") for p in plain if p):
-            return True
-    return False
+    return any(inside_encrypted(str(src), resolve=False) for src in sources)
 
 
 UNREACHABLE_SECS = 600.0  # how long "Can't reach it" is shown after a failed open or read

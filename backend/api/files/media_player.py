@@ -19,8 +19,8 @@ from pydantic import BaseModel
 from backend import page_key
 from backend.api.files.common import contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.encrypted_places import inside_encrypted
 from backend.errors import ApiError, said
-from backend.fsutil import inside_encrypted
 from backend.services import (
     hls,
     media_art,

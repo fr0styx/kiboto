@@ -112,3 +112,4 @@ and the OS support scope in sync.
 | Q084 | Disc images: a larger catalog of official downloads, with a search and shelves | Virtualization | Preview | Download each new catalog disc, confirm its checksum passes, and boot its installer in a machine. |
 | Q100 | Machines give unused memory back to the NAS | Virtualization | Preview | Free memory in Linux and Windows guests and confirm QEMU's resident memory drops and the ZFS cache grows. |
 | Q098 | Gaming PC and graphics card options for machines | Virtualization | Preview | On a NAS with a second graphics card, make a Gaming PC, read and upload the vBIOS, play over Sunshine and Moonlight with HDMI audio, then stop and start it twice. |
+| Q089 | Encrypted folders inside a shared folder (password + recovery key) | Storage | Required | Open a test folder with its recovery key, change its password, and confirm Windows sharing hides its key folder. |

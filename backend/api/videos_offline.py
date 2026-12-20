@@ -16,8 +16,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.encrypted_places import inside_encrypted
 from backend.errors import ApiError
-from backend.fsutil import ENCRYPTED_ROOT
 from backend.services import video_catalog, video_offline
 
 router = APIRouter(tags=["Videos"])
@@ -117,7 +117,7 @@ def offline_start(body: OfflineIn, principal: AuthenticatedPrincipal = Depends(g
     centre; it waits while the film's drive sleeps. 507 while everyone's copies fill the cap."""
     _on()
     target = _film(body.path, principal)
-    if os.path.normpath(target).startswith(ENCRYPTED_ROOT + os.sep):  # by name: the drive may sleep
+    if inside_encrypted(target, resolve=False):  # by name: the drive may sleep
         raise ApiError(409, "Videos in an encrypted folder can't be copied.", "offline_encrypted")
     video_offline.sweep(_user(principal), _may_play(principal))
     try:

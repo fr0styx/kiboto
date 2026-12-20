@@ -209,10 +209,15 @@ def _page(items: list[list[Any]], offset: int, limit: int) -> dict[str, Any]:
 
 
 def timeline(folder: str, recursive: bool, principal: Any, offset: int, limit: int, asleep: bool) -> dict[str, Any]:
+    from backend.encrypted_places import inside_encrypted
+
     readable = photo_index.readable(principal)
     rows = photo_index.folder_rows(folder, recursive, principal)
     known = {r["path"]: r["taken_at"] for r in rows}
-    items, fresh = _cached(folder, recursive, not asleep)
+    hidden = inside_encrypted(folder)  # read now and never kept: its names stay inside it
+    items, fresh = (
+        (scan(folder, recursive, known), True) if hidden and not asleep else _cached(folder, recursive, not asleep)
+    )
     if asleep:
         state = "asleep"
     elif fresh:

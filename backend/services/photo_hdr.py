@@ -237,12 +237,12 @@ def _cached(hit: str, none: str) -> tuple[bytes | None, bool]:
 
 
 def _left_alone(path: str) -> bool:
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
     from backend.services import remote_guard
 
     if not path.lower().endswith(HDR_EXTS):
         return True
-    return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep) or remote_guard.under_remotes(path)
+    return inside_encrypted(path) or remote_guard.under_remotes(path)
 
 
 def _read(path: str) -> bytes | None:

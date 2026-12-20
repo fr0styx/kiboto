@@ -36,7 +36,7 @@ def turn(path: str, turns: int, flip: str | None, user: str) -> dict[str, Any]:
     """Turns the RAW file `path` in its sidecar. Returns {orientation, before, sidecar, undo}.
     Raises ValueError for a sidecar that can't be read or changed safely, PermissionError for one
     that can't be written."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     before = shown(path)
     value = photo_rotate.combine(before, turns, flip)

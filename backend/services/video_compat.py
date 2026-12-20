@@ -556,7 +556,7 @@ def ready(path: str) -> dict[str, bool]:
 
 def keeps(path: str) -> bool:
     """Whether a converted copy of this file may be kept: not inside an encrypted folder."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     return not inside_encrypted(path)
 

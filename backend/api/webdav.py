@@ -510,6 +510,11 @@ async def webdav_proxy_subpath(request: Request, path: str):
     if hide is not None and hide(abs_target):
         # an administrator opens other people's private folders only in Files, after their password
         raise HTTPException(status_code=404, detail="The requested file or directory does not exist.")
+    from backend.services.encrypted_access import may_browse
+
+    if not may_browse(str(user_info.get("username") or ""), abs_target):
+        # an open encrypted folder: only the people on its list, administrators too
+        raise HTTPException(status_code=404, detail="The requested file or directory does not exist.")
 
     # Target directory -> Render Kiboto WebDAV Cloud Portal UI
     if os.path.isdir(abs_target):

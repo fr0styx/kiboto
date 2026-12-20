@@ -521,11 +521,11 @@ def test_a_delete_that_hangs_says_so(place):
 
 
 def test_files_leaving_an_encrypted_folder_ask_first(place, monkeypatch):
+    from backend import fsutil
     from backend.api.files import operations
-    from backend.services import encrypted_index
 
     conf(place.conf, {"g": {"type": "drive"}, "safe": {"type": "crypt", "remote": "g:v"}})
-    monkeypatch.setattr(encrypted_index, "grant_paths", lambda: {"/mnt/enc/plain/tax": "family"})
+    monkeypatch.setattr(fsutil, "ENCRYPTED_ROOT", "/mnt/enc/plain")  # where the open folders are
     with pytest.raises(ApiError) as e:
         operations.ask_before_leaving_encryption(["/mnt/enc/plain/tax/2024.pdf"], f"{place.root}/g", False)
     assert e.value.status_code == 409 and e.value.error == "leaves_encryption" and "Google Drive" in e.value.detail

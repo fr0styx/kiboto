@@ -72,12 +72,11 @@ def _who(principal: Any) -> tuple[str, str]:
 
 def _outside_encryption(path: str, target: str, detail: str) -> tuple[str, str, str]:
     """Names inside an encrypted folder stay inside it: the log keeps only the folder (NSEC-3)."""
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import place_of
 
     def folder(p: str) -> tuple[str, bool]:
-        if not p.startswith(ENCRYPTED_ROOT + "/"):
-            return p, False
-        return "/".join(p.split("/")[:4]), True
+        top = place_of(p, resolve=False) if p else None
+        return (top, True) if top else (p, False)
 
     path, hid = folder(path or "")
     target, hid_t = folder(target or "")

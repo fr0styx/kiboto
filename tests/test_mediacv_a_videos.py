@@ -143,11 +143,11 @@ def test_sizes_are_read_from_the_headers_and_named(tmp_path):
 
 
 def test_kept_only_while_the_indexer_reads_and_only_for_the_same_file(tree, tmp_path, monkeypatch):
-    from backend import fsutil
+    from backend import encrypted_places
 
     assert video_sizes.remember("/mnt/x/a.mkv", 10, 5, reader=lambda p: (1920, 1080, 60.0))
     assert not video_sizes.remember("/mnt/x/b.mkv", 10, 5, reader=lambda p: None)
-    monkeypatch.setattr(fsutil, "inside_encrypted", lambda p: p.startswith("/mnt/encrypted/"))
+    monkeypatch.setattr(encrypted_places, "inside_encrypted", lambda p, resolve=True: p.startswith("/mnt/encrypted/"))
     assert not video_sizes.remember("/mnt/encrypted/box/c.mkv", 10, 5, reader=lambda p: pytest.fail("read"))
     kept = video_sizes.known()
     assert kept == {"/mnt/x/a.mkv": (10, 5, 1920, 1080, 60.0)}

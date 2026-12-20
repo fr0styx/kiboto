@@ -417,7 +417,7 @@ def sweep(now: float | None = None, force: bool = False) -> int:
 def stash(path: str, before: os.stat_result) -> str | None:
     """Copies the photo as it is now into the undo folder, before it is changed; returns the copy's
     token, or None when no undo is kept (too large, or inside an encrypted folder)."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     if before.st_size > MAX_UNDO_BYTES or inside_encrypted(path):
         return None

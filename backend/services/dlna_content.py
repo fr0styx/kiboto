@@ -112,14 +112,15 @@ def left_out(path: str, private: Callable[[str], bool] | None = None) -> bool:
     anything in a person's private folder, whatever folder was picked (FM-15: a TV or a guest's phone
     signs in to nothing and keeps no age limit). `private`: file_activity.private_check, made once."""
     from backend import places
-    from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, ENCRYPTED_ROOT, is_protected
+    from backend.encrypted_places import inside_encrypted
+    from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, is_protected
 
     parts = [p for p in path.split("/") if p]
     if any(p.startswith(".") for p in parts) or set(ENCRYPTED_HIDDEN_NAMES) & set(parts):
         return True
     if any(path == r or path.startswith(r.rstrip("/") + "/") for r in places.homes_roots(resolve=False)):
         return True  # read from the recorded place, not the disk: a TV browsing wakes no drive
-    if path.startswith(ENCRYPTED_ROOT + "/") or is_protected(path):
+    if inside_encrypted(path, resolve=False) or is_protected(path):
         return True
     if private is None:
         from backend.services.file_activity import private_check

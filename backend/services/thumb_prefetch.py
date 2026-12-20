@@ -52,9 +52,9 @@ _saved_at = 0.0
 
 
 def _encrypted(path: str) -> bool:
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
 
-    return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep)
+    return inside_encrypted(path)
 
 
 def folder_media(folder: str) -> list[str]:

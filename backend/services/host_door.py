@@ -483,6 +483,18 @@ def _crypt_mount(cipher: str, plain: str, password: str, read_only: bool) -> boo
     return encrypted_folders.mount_in_door(cipher, plain, password, read_only)
 
 
+def _crypt_mount_key(cipher: str, plain: str, master_key: str, read_only: bool) -> bool:
+    from backend.services import encrypted_folders
+
+    return encrypted_folders.mount_key_in_door(cipher, plain, master_key, read_only)
+
+
+def _crypt_passwd(cipher: str, secret: str, new_password: str, with_key: bool) -> bool:
+    from backend.services import encrypted_folders
+
+    return encrypted_folders.passwd_in_door(cipher, secret, new_password, with_key)
+
+
 def _crypt_unmount(path: str) -> bool:
     from backend.services import encrypted_folders
 
@@ -2025,6 +2037,14 @@ OPERATIONS: dict[str, Operation] = {
         _crypt_mount, {"cipher": TEXT, "plain": TEXT, "password": TEXT, "read_only": ON}, max_len=4096
     ),
     "crypt.unmount": Operation(_crypt_unmount, {"path": TEXT}, max_len=4096),
+    # an encrypted folder opened with its recovery key, and its password changed (with the old one
+    # or the key): the key and passwords go to gocryptfs on stdin only, never on its command line
+    "crypt.mount_key": Operation(
+        _crypt_mount_key, {"cipher": TEXT, "plain": TEXT, "master_key": TEXT, "read_only": ON}, max_len=4096, at_once=2
+    ),
+    "crypt.passwd": Operation(
+        _crypt_passwd, {"cipher": TEXT, "secret": TEXT, "new_password": TEXT, "with_key": ON}, max_len=4096, at_once=2
+    ),
     "files.home": Operation(_home, {"username": TEXT, "quota_bytes": NUMBER, "only_limit": ON}, max_len=64),
     "files.retire_home": Operation(
         _retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT, "aside": ON}, max_len=64

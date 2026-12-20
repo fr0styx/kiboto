@@ -113,7 +113,7 @@ def cached(path: str, mode: str = "shot") -> str | None:
 def left_alone(path: str) -> bool:
     """A photo in an open encrypted folder or a cloud folder is never developed (nothing of it is
     kept outside it)."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
     from backend.services import remote_guard
 
     return inside_encrypted(path) or remote_guard.under_remotes(path)

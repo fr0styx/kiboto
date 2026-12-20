@@ -364,7 +364,7 @@ def _read_track(path: str, index: int) -> dict:
 def track(path: str, index: int) -> dict:
     """The text subtitle track `index` of the video, read once and kept in the cache (read each
     time, and kept nowhere, inside an encrypted folder)."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     if inside_encrypted(path):
         return _read_track(path, index)

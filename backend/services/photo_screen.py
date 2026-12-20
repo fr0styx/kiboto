@@ -174,9 +174,9 @@ def _from_cache(key: str) -> tuple[bytes, str] | None:
 
 
 def encrypted(path: str) -> bool:
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
 
-    return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep)
+    return inside_encrypted(path)
 
 
 def copy(path: str, limit: int, edit: dict[str, Any] | None = None, develop: bool = False) -> tuple[bytes, str] | None:

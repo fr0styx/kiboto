@@ -424,6 +424,8 @@
 .ef-field { display: grid; grid-template-columns: minmax(110px, 30%) 1fr; gap: 8px; align-items: center; }
 .ef-keep { display: inline-flex; gap: 4px; align-items: center; }
 .ef-hint { margin: 0; line-height: 1.4; }
+.ef-row > .ef-secret { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.ef-row > .ef-secret .ef-actions { justify-content: flex-start; }
 .ef-adopt { margin-top: 8px; font-size: var(--kb-fs-xs); }
 .ef-recovery { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--warn); border-radius: 8px; font-size: var(--kb-fs-xs); }
 .ef-key { font-family: var(--font-mono); word-break: break-all; padding: 6px 8px; background: var(--card-hi); border-radius: 6px; user-select: all; }

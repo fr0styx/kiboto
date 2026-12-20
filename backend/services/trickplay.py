@@ -88,7 +88,7 @@ def vtt(path: str, sheet_url: Callable[[int], str]) -> str | None:
 
 def offered(path: str) -> bool:
     """Whether the video may have seek previews: not inside an encrypted folder."""
-    from backend.fsutil import inside_encrypted
+    from backend.encrypted_places import inside_encrypted
 
     return not inside_encrypted(path)
 

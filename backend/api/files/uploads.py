@@ -439,9 +439,9 @@ def _chunk_plan(req: UploadInitRequest) -> tuple[int, int]:
 
 def _hidden_names(folder: str) -> bool:
     """A destination inside an open encrypted folder: its file names are not written outside it."""
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
 
-    return os.path.realpath(folder).startswith(ENCRYPTED_ROOT + os.sep)
+    return inside_encrypted(folder)
 
 
 def _per_person_limits(owner: str, size: int) -> None:

@@ -69,9 +69,9 @@ def source(path: str, kind: str, username: str = "", info: dict | None = None) -
 
 
 def _encrypted(path: str) -> bool:
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
 
-    return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep)
+    return inside_encrypted(path)
 
 
 def _cover_webp(path: str, limit: int) -> bytes | None:

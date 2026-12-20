@@ -76,9 +76,11 @@ def _files_under(folder):
 
 
 def test_the_shared_helper_knows_an_encrypted_folder(enc):
-    assert fsutil.inside_encrypted(os.path.join(enc["inside"], "film.mkv"))
-    assert not fsutil.inside_encrypted(os.path.join(enc["plain"], "film.mkv"))
-    assert not fsutil.inside_encrypted(fsutil.ENCRYPTED_ROOT)  # the root itself holds no file
+    from backend.encrypted_places import inside_encrypted
+
+    assert inside_encrypted(os.path.join(enc["inside"], "film.mkv"))
+    assert not inside_encrypted(os.path.join(enc["plain"], "film.mkv"))
+    assert not inside_encrypted(fsutil.ENCRYPTED_ROOT)  # the root itself holds no file
 
 
 def test_seek_previews_are_never_made_inside(enc, monkeypatch):

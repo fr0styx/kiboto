@@ -117,10 +117,12 @@ def is_video(path: str) -> bool:
 
 
 def _left_out(path: str) -> bool:
-    """Hidden files and folders, Recycle Bins and app folders are not shown."""
+    """Hidden files and folders, Recycle Bins, app folders and encrypted folders are not shown."""
+    from backend.encrypted_places import inside_encrypted
     from backend.fsutil import is_protected
 
-    return any(part.startswith(".") for part in path.split("/") if part) or is_protected(path)
+    hidden = any(part.startswith(".") for part in path.split("/") if part)
+    return hidden or is_protected(path) or inside_encrypted(path, resolve=False)
 
 
 def poster_url(path: str, mtime_ns: int | None = None) -> str:

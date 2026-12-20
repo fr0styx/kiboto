@@ -19,7 +19,6 @@ from backend.db_crypto import (  # noqa: F401
     sqlite3,
 )
 from backend.fsutil import (  # noqa: F401
-    ENCRYPTED_ROOT,
     atomic_write_json,
     is_protected,
     locked_json,
@@ -76,8 +75,11 @@ def _core():
 
 
 def in_encrypted(path: str) -> bool:
-    """An open encrypted folder's files are never indexed (NSEC-3)."""
-    return path.startswith(ENCRYPTED_ROOT + os.sep)
+    """An encrypted folder's files are never indexed, open or locked (NSEC-3). By the path's words:
+    the walk's paths are real already, and asking must not wake a drive."""
+    from backend.encrypted_places import inside_encrypted
+
+    return inside_encrypted(path, resolve=False)
 
 
 def left_out(path: str) -> bool:

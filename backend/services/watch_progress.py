@@ -109,21 +109,18 @@ def connect():
 
 
 def _kept_path(path: str) -> str:
-    """The path written down for a file: the open encrypted folder (/mnt/encrypted/<name>) for a
-    file inside one, the file's own path otherwise."""
-    from backend.fsutil import ENCRYPTED_ROOT, inside_encrypted
+    """The path written down for a file: the encrypted folder for a file inside one, the file's
+    own path otherwise."""
+    from backend.encrypted_places import place_of
 
-    if not inside_encrypted(path):
-        return path
-    rest = os.path.realpath(path)[len(ENCRYPTED_ROOT) + 1 :]
-    return f"{ENCRYPTED_ROOT}/{rest.split('/')[0]}"
+    return place_of(path) or path
 
 
 def _hidden(stored: str) -> bool:
     """A place whose path is only an encrypted folder (its file's name was never written down)."""
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
 
-    return stored.startswith(ENCRYPTED_ROOT + "/")
+    return inside_encrypted(stored, resolve=False)
 
 
 def _row(r) -> dict[str, Any]:
@@ -344,19 +341,23 @@ def forget_encrypted_names() -> int:
     each keeps its place, with only the encrypted folder as its path (as put() writes it now).
     The database is compacted after a change, so the old names leave its free pages too.
     Returns how many places changed; a second run changes none."""
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import place_of, roots
 
     if not os.path.exists(db_path()):
         return 0
-    root = ENCRYPTED_ROOT + "/"
     conn = _conn()
     try:
-        rows = conn.execute(
-            "SELECT user, file_id, path FROM progress WHERE substr(path, 1, ?) = ?", (len(root), root)
-        ).fetchall()
+        found = {
+            (r["user"], r["file_id"]): r
+            for root in roots()
+            for r in conn.execute(
+                "SELECT user, file_id, path FROM progress WHERE substr(path, 1, ?) = ?", (len(root), root)
+            ).fetchall()
+        }
+        rows = list(found.values())
         changed = 0
         for r in rows:
-            folder = root + r["path"][len(root) :].split("/")[0]
+            folder = place_of(r["path"], resolve=False) or r["path"]
             if folder != r["path"]:
                 conn.execute("UPDATE progress SET path=? WHERE user=? AND file_id=?", (folder, r["user"], r["file_id"]))
                 changed += 1

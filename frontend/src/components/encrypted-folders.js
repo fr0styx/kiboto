@@ -104,6 +104,125 @@ export async function peopleForm(mount, row) {
   return form;
 }
 
+/** Opening a folder with its recovery key (a forgotten password), in place of its row's actions. */
+export function keyForm(mount, row) {
+  const name = row.dataset.name || '';
+  const form = el('form', { className: 'ef-people ef-secret' });
+  form.dataset.efForm = 'key';
+  const key = el('input', {
+    type: 'text',
+    name: 'key',
+    autocomplete: 'off',
+    spellcheck: false,
+    maxLength: 128,
+    ariaLabel: t('ef.key_label', 'Recovery key'),
+  });
+  form.append(
+    el('p', {
+      className: 'muted ef-hint',
+      textContent: t(
+        'ef.key_hint',
+        'For a forgotten password. The recovery key was shown once, when the folder was made. Set a new password afterwards.'
+      ),
+    }),
+    field(t('ef.key_label', 'Recovery key'), key),
+    el(
+      'div',
+      { className: 'ef-actions' },
+      el('button', {
+        type: 'submit',
+        className: 'btn-pill-toggle is-small is-primary',
+        textContent: t('ef.key_go', 'Open it'),
+      }),
+      cancelButton(mount)
+    )
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    act(
+      mount,
+      () => api.post(`/api/encrypted-folders/${encodeURIComponent(name)}/unlock-with-key`, { recovery_key: key.value }),
+      t('ef.key_opened', 'The folder is open. Give it a new password with Change password.')
+    );
+  });
+  swapActions(row, form);
+  return form;
+}
+
+/** A new password, given the current one or the recovery key. */
+export function passwordForm(mount, row) {
+  const name = row.dataset.name || '';
+  const form = el('form', { className: 'ef-people ef-secret' });
+  form.dataset.efForm = 'password';
+  const current = passwordInput('current', t('ef.pw_current', 'Current password'));
+  const currentLabel = field(t('ef.pw_current', 'Current password'), current);
+  const useKey = el('input', { type: 'checkbox', name: 'with_key' });
+  useKey.addEventListener('change', () => {
+    const words = useKey.checked ? t('ef.key_label', 'Recovery key') : t('ef.pw_current', 'Current password');
+    currentLabel.firstChild.textContent = words;
+    current.type = useKey.checked ? 'text' : 'password';
+    current.ariaLabel = words;
+    current.placeholder = words;
+  });
+  const fresh = passwordInput('new', t('ef.pw_new', 'New password'));
+  const again = passwordInput('again', t('ef.again', 'Password again'));
+  form.append(
+    currentLabel,
+    el('label', { className: 'ef-keep' }, useKey, ' ', t('ef.pw_use_key', 'I have the recovery key instead')),
+    field(t('ef.pw_new', 'New password'), fresh),
+    field(t('ef.again', 'Password again'), again),
+    el('p', {
+      className: 'muted ef-hint',
+      textContent: t(
+        'ef.pw_hint',
+        'Copies of this folder made before, in snapshots and backups, still open with the old password.'
+      ),
+    }),
+    el(
+      'div',
+      { className: 'ef-actions' },
+      el('button', {
+        type: 'submit',
+        className: 'btn-pill-toggle is-small is-primary',
+        textContent: t('ef.who_save', 'Save'),
+      }),
+      cancelButton(mount)
+    )
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (fresh.value !== again.value) {
+      showToast(t('ef.mismatch', 'The two passwords are not the same.'), 'error');
+      return;
+    }
+    const body = { secret: current.value, new_password: fresh.value, with_key: useKey.checked };
+    act(
+      mount,
+      () => api.put(`/api/encrypted-folders/${encodeURIComponent(name)}/password`, body),
+      t('ef.pw_changed', 'The folder has a new password.')
+    );
+  });
+  swapActions(row, form);
+  return form;
+}
+
+function cancelButton(mount) {
+  const cancel = el('button', {
+    type: 'button',
+    className: 'btn-pill-toggle is-small',
+    textContent: t('ef.who_cancel', 'Cancel'),
+  });
+  cancel.addEventListener('click', () => renderEncryptedFolders(mount));
+  return cancel;
+}
+
+function swapActions(row, form) {
+  const actions = row.querySelector('.ef-actions');
+  if (actions) actions.replaceWith(form);
+  else row.append(form);
+  /** @type {HTMLElement | null} */ (form.querySelector('input'))?.focus();
+}
+
 function folderRow(f, canManage) {
   const row = el('div', { className: 'ef-row' });
   row.dataset.name = f.name;
@@ -121,6 +240,7 @@ function folderRow(f, canManage) {
     el('div', { className: 'ef-where muted ef-who', textContent: whoText(f) })
   );
   row.dataset.people = JSON.stringify(f.people ?? null);
+  if (f.path) row.dataset.path = f.path;
   const actions = el('div', { className: 'ef-actions' });
   if (f.unlocked) {
     actions.append(button(t('ef.show', 'Show in Files'), 'files'), button(t('ef.lock', 'Lock'), 'lock'));
@@ -136,6 +256,8 @@ function folderRow(f, canManage) {
     const keep = el('input', { type: 'checkbox', name: 'keep', checked: !!f.unlock_at_start });
     actions.append(el('label', { className: 'ef-keep' }, keep, ' ', t('ef.keep', 'Open when Kiboto starts')));
     actions.append(button(t('ef.who_change', 'Who may open it'), 'people'));
+    actions.append(button(t('ef.pw_change', 'Change password'), 'password'));
+    if (!f.unlocked) actions.append(button(t('ef.key_open', 'Open with recovery key'), 'key'));
     if (!f.unlocked) actions.append(button(t('ef.remove', 'Remove from the list'), 'forget'));
   }
   row.append(actions);
@@ -316,6 +438,8 @@ function onClick(mount, e) {
   else if (action === 'lock')
     act(mount, () => api.post(`${path(name)}/lock`, {}), t('ef.locked_now', 'The folder is locked.'));
   else if (action === 'people') peopleForm(mount, row);
+  else if (action === 'key') keyForm(mount, row);
+  else if (action === 'password') passwordForm(mount, row);
   else if (action === 'forget') {
     showConfirmToast(
       t('ef.remove_title', 'Remove {name} from the list', { name }),
@@ -333,7 +457,8 @@ function onClick(mount, e) {
       null,
       { allowHtml: false }
     );
-  } else if (action === 'files') /** @type {any} */ (window).openFileManager?.(`/mnt/encrypted/${name}`);
+  } else if (action === 'files')
+    /** @type {any} */ (window).openFileManager?.(row.dataset.path || `/mnt/encrypted/${name}`);
   else if (action === 'create' || action === 'adopt') submitForm(mount, action);
   else if (action === 'copy') {
     const write = navigator.clipboard?.writeText(mount.querySelector('.ef-key').textContent);

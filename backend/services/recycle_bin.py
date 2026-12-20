@@ -113,7 +113,7 @@ def bin_for(path: str) -> str | None:
     real = os.path.realpath(path)
     from backend.services import encrypted_index
 
-    if real.startswith(encrypted_index.ROOT + "/"):
+    if encrypted_index.in_views(real):
         return encrypted_index.bin_for(real)  # inside the folder, so it stays encrypted (FEAT-13)
     homes = _homes()
     if real.startswith(homes + "/"):

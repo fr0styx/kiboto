@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1591 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1593 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1434,9 +1434,11 @@ request and response schemas.
 | `POST` | `/api/v1/encrypted-folders/adopt` | `shares:manage` | Adds back one whose encrypted files are already in the share |
 | `DELETE` | `/api/v1/encrypted-folders/{name}` | `shares:manage` | Takes a locked folder off Kiboto; its encrypted files stay in the share |
 | `POST` | `/api/v1/encrypted-folders/{name}/lock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Post Lock |
+| `PUT` | `/api/v1/encrypted-folders/{name}/password` | `shares:manage` ⏱ | A new password, given the old one or the recovery key (`with_key`) |
 | `PUT` | `/api/v1/encrypted-folders/{name}/people` | `shares:manage` | Who may open and lock it: these accounts, or (null) everyone who may use its share |
 | `POST` | `/api/v1/encrypted-folders/{name}/unlock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Post Unlock |
 | `PUT` | `/api/v1/encrypted-folders/{name}/unlock-at-start` | `shares:manage` | Put Unlock At Start |
+| `POST` | `/api/v1/encrypted-folders/{name}/unlock-with-key` | `shares:manage` ⏱ | Opens it with its recovery key, for a forgotten password; wrong keys count toward the folder's guess limit |
 | `GET` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Whether this shared folder's changes are recorded, and over which protocols they can be here |
 | `PUT` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Turns recording on or off for this shared folder, with the reads tick and the people left out |
 

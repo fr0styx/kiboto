@@ -130,6 +130,16 @@ def test_the_folder_searched_limits_the_text_hits(index):
     assert len(everything) == 3  # every home for an administrator (the hidden folder stays out)
 
 
+def test_a_shared_folder_encrypted_as_a_whole_is_never_found_either(index, monkeypatch, tmp_path):
+    from backend import encrypted_places
+
+    monkeypatch.setattr(encrypted_places, "PLACES_FILE", str(tmp_path / "places.json"))
+    _add(index, "/mnt/user/secret/plan.txt", ["boiler plan"])  # as if it had slipped in
+    assert any(h["path"] == "/mnt/user/secret/plan.txt" for h in cs.find(index, ["/"], "boiler", _admin()))
+    encrypted_places.register("/mnt/user/secret", "zfs", "secret-1")
+    assert all("/mnt/user/secret/" not in h["path"] for h in cs.find(index, ["/"], "boiler", _admin()))
+
+
 def test_encrypted_folders_are_never_found_and_the_answer_says_so(index, monkeypatch):
     from backend.services import encrypted_index
 

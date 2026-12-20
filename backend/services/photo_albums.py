@@ -464,14 +464,14 @@ def link_thumb(link: dict[str, Any], n: int) -> bytes | None:
     keeps (no metadata), so a page of them wakes no drive. The photo must be one link_paths()
     gives (the index's read and write rules for the maker), never in an encrypted folder nor in
     another person's own cloud; None when the index has no picture of it."""
-    from backend.fsutil import ENCRYPTED_ROOT
+    from backend.encrypted_places import inside_encrypted
     from backend.services.remote_meta import others_personal
 
     paths = link_paths(link)
     if not 0 <= n < len(paths):
         return None
     path = paths[n]
-    if path.startswith(ENCRYPTED_ROOT + "/") or others_personal(path, str(link.get("created_by") or "")):
+    if inside_encrypted(path, resolve=False) or others_personal(path, str(link.get("created_by") or "")):
         return None
     return photo_index.thumb_of(path)
 

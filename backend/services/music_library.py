@@ -166,10 +166,15 @@ def read_tags(path: str) -> dict[str, Any]:
 
 
 def _walk(root: str) -> Iterator[tuple[str, os.stat_result, str]]:
-    """(path, stat, the folder's picture) of each song under root; links are never followed."""
+    """(path, stat, the folder's picture) of each song under root; links are never followed, and an
+    encrypted folder is never read: its songs' names would be kept outside it."""
+    from backend.encrypted_places import inside_encrypted
+
     stack = [(root, 0)]
     while stack:
         folder, depth = stack.pop()
+        if inside_encrypted(folder, resolve=False):
+            continue
         try:
             with os.scandir(folder) as it:
                 entries = sorted(it, key=lambda e: e.name)
