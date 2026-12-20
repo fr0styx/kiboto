@@ -11580,6 +11580,7 @@ export default {
   "offsite.apps_stop_label": "{app} während der Sicherung anhalten",
   "bk.i_unverified": "Kiboto konnte die Dateien und Einstellungen in {name} nicht prüfen. Starten Sie die Sicherung erneut.",
   "bk.i_settings_copy": "{name} hat Dateien ohne passende Einstellungen gesichert. Starten Sie die Sicherung erneut.",
+  "bk.i_recovery_key": "{name} konnte die Wiederherstellungsdaten für dieses Gerät nicht sichern. Prüfen Sie das Wiederherstellungspaket und versuchen Sie es erneut.",
   "bk.i_database": "{name} konnte eine Datenbank nicht exportieren. Prüfen Sie die App vor der nächsten Sicherung.",
   "bk.i_app_inventory": "{name} konnte nicht bestätigen, welche Apps gesichert wurden. Prüfen Sie die Apps und versuchen Sie es erneut.",
   "bk.i_excluded": "In {name} fehlen möglicherweise App-Daten. Prüfen Sie die ausgeschlossenen Ordner und Volumes.",

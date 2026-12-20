@@ -163,7 +163,8 @@ def test_an_offsite_backup_dumps_its_databases_first(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "run_restic", lambda *a, **k: "")
     monkeypatch.setattr(ob, "_run_full", lambda *a, **k: (0, "", ""))  # the retention step
     assert ob.backup("usb")["dumps"] == [{"name": "pg", "ok": True}]
-    assert order[0] == ("dumps", [str(storage / "appdata")]) and order[1:] == [("unlock",), ("backup",)]
+    # Finish lock housekeeping before pausing writers. Export still precedes the file copy.
+    assert order == [("unlock",), ("dumps", [str(storage / "appdata")]), ("backup",)]
 
 
 def test_a_copy_job_dumps_the_folder_it_reads(tmp_path, monkeypatch):

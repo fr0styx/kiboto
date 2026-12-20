@@ -10,7 +10,7 @@ import { databaseMessages } from './apps-in-backup.js';
 import { showConfirmToast } from '../toast.js';
 
 /** One app in the list: ticked when its files are in the copy or already here. */
-function appRow(a) {
+function appRow(a, failedExport) {
   const notes = [];
   if (!a.in_version && !a.here)
     notes.push(t('restorebox.app_not_in_copy', 'Its files are not in this copy: install it again from the App Store.'));
@@ -28,7 +28,8 @@ function appRow(a) {
         { volumes: a.volumes.join(', ') }
       )
     );
-  const ticked = (a.in_version || a.here) && !a.volumes?.length ? ' checked' : '';
+  const ticked =
+    (a.in_version || a.here) && !a.volumes?.length && !a.outside?.length && !failedExport ? ' checked' : '';
   return `<li><label class="offsite-check"><input type="checkbox" name="rb-app" value="${escapeHtml(a.name)}"${ticked}> ${escapeHtml(a.name)}</label>${
     notes.length ? ` <span class="offsite-meta">${escapeHtml(notes.join(' '))}</span>` : ''
   }</li>`;
@@ -48,6 +49,8 @@ export function appsStepHtml(listing, flow) {
             'No matching app list was found for these files. Start the apps from their folders under Apps.'
           )
     )}</p></li>`;
+  // Older manifests have no reliable mapping from an export to its app.
+  const failedExport = listing.database_exports?.some((entry) => entry.ok === false);
   const state = (flow && flow.state) || 'none';
   const wait = state === 'files_pending' || state === 'apps_running';
   const why =
@@ -65,7 +68,7 @@ export function appsStepHtml(listing, flow) {
     ${databaseMessages(listing.database_exports)
       .map((msg) => `<p class="offsite-meta">${escapeHtml(msg)}</p>`)
       .join('')}
-    <ul class="restorebox-apps">${apps.map(appRow).join('')}</ul>
+    <ul class="restorebox-apps">${apps.map((app) => appRow(app, failedExport)).join('')}</ul>
     <p class="snap-help">${escapeHtml(t('restorebox.apps_help', 'Each app starts again with its old data, at the version it ran. An app that asks for access to the machine itself waits for your OK.'))}</p>
     ${why ? `<p class="offsite-meta">${escapeHtml(why)}</p>` : ''}
     <button type="button" class="btn-pill-toggle" data-rb="apps"${wait ? ' disabled' : ''}>${escapeHtml(t('restorebox.apps_btn', 'Start the apps'))}</button></li>`;

@@ -11,8 +11,8 @@ the Compose file's hash, the images with the digest they ran, and the data folde
 the backed-up folders. A whole-box restore reads that list to start the apps again
 (box_restore_apps.py).
 
-Databases are dumped before every copy (backup_hooks.py). An app marked "stop while backing up"
-is stopped for the copy and started again after it, for software that has no dump support.
+For apps marked "stop while backing up", stop writers before exporting databases
+(backup_hooks.py). Restart database containers before the rest of each selected app.
 
 Which apps there are is asked of Docker, never by listing the pools, so the Backup page does not
 wake a sleeping drive.
@@ -189,6 +189,7 @@ def _mounts(
 ) -> tuple[list[str], list[str], list[str]]:
     """Data folders, folders outside the copy, and named volumes we cannot count as covered."""
     used: set[str] = set()
+    outside: set[str] = set()
     volumes: set[str] = set()
     for c in rows:
         for m in c.get("Mounts") or []:
@@ -199,10 +200,19 @@ def _mounts(
                     used.add(folder)
                 else:
                     volumes.add(name)
-            elif m.get("Type") == "bind" and _in_storage(str(m.get("Source") or "")):
-                used.add(os.path.normpath(str(m["Source"])))  # sockets and /etc/localtime are not data
-    outside = sorted(p for p in used if not _inside(p, backed_up))
-    return sorted(used), outside, sorted(volumes - {""})
+            elif m.get("Type") == "bind":
+                source = str(m.get("Source") or "")
+                if backup_mounts.host_metadata(source):
+                    continue
+                folder = os.path.normpath(source) if os.path.isabs(source) else ""
+                managed = bool(folder and _inside(folder, config.ALLOWED_BROWSE_ROOTS) and _in_storage(folder))
+                if managed:
+                    used.add(folder)
+                if managed and backup_mounts.covered_folder(folder, backed_up):
+                    continue
+                if managed or m.get("RW") is not False:
+                    outside.add(folder or str(m.get("Destination") or "?"))
+    return sorted(used), sorted(outside), sorted(volumes - {""})
 
 
 def _entry(name: str, app: dict[str, Any], backed_up: list[str], request: Request) -> dict[str, Any]:
@@ -223,7 +233,7 @@ def _entry(name: str, app: dict[str, Any], backed_up: list[str], request: Reques
     return {
         "name": name,
         "folder": app["folder"],
-        "in_copy": _inside(app["folder"], backed_up),
+        "in_copy": backup_mounts.covered_folder(app["folder"], backed_up),
         "compose_sha256": compose_hash,
         "images": images,
         "folders": used,
@@ -272,17 +282,17 @@ def outside_lines(data: dict[str, Any]) -> list[dict[str, Any]]:
 # ---- "stop while backing up" ----
 
 
-def _running(app: dict[str, Any]) -> list[str]:
-    return [str(c.get("Id")) for c in app["containers"] if str(c.get("State") or "").lower() == "running"]
+class StopError(RuntimeError):
+    """A requested consistent copy could not start."""
 
 
-def _post(request: Request, path: str) -> bool:
+def _post(request: Request, path: str) -> int:
     try:
         status, _ = request("POST", path, timeout=120)
     except _down() as e:
         logger.warning("[Backup] Docker did not answer %s: %s", path, e)
-        return False
-    return status in (204, 304)
+        return 0
+    return status
 
 
 def _tell_not_started(name: str) -> None:
@@ -302,27 +312,64 @@ def _tell_not_started(name: str) -> None:
         logger.warning("[Backup] could not tell that %s did not start", name, exc_info=True)
 
 
-@contextmanager
-def stopped_for_backup(paths: list[str], request: Request | None = None) -> Iterator[list[str]]:
-    """Stops the running apps marked "stop while backing up" whose folder is in `paths`, for the
-    copy, and starts the containers it stopped again afterwards, whatever happened in between."""
-    request = request or _docker()
+def _stop_order(paths: list[str], request: Request) -> list[tuple[bool, str, str]]:
+    from backend.services.backup_hooks import database_kind
+
     wanted = set(stop_list())
-    stopped: dict[str, list[str]] = {}
-    if wanted:
-        for name, app in sorted(_apps(request).items()):
-            if name in wanted and _inside(app["folder"], paths):
-                ids = [cid for cid in _running(app) if _post(request, f"/containers/{cid}/stop?t=60")]
-                if ids:
-                    stopped[name] = ids
-                    logger.info("[Backup] %s stopped while it is backed up", name)
+    if not wanted:
+        return []
+    rows = backup_mounts.containers(request, all_states=True)
+    if rows is None:
+        raise StopError("Unable to check which apps to stop. Check Apps and retry the backup.")
+    plan = []
+    for name, app in projects(rows, _roots(), _managed_host()).items():
+        if name not in wanted or not _inside(app["folder"], paths):
+            continue
+        if not backup_mounts.covered_folder(app["folder"], paths):
+            raise StopError("An app folder is linked. Select the original folder and retry the backup.")
+        for c in app["containers"]:
+            state = str(c.get("State") or "").lower()
+            if state == "restarting":
+                raise StopError("An app is restarting. Wait for it to finish and retry the backup.")
+            if state == "running":
+                plan.append((database_kind(c) is not None, name, str(c["Id"])))
+    return sorted(plan)
+
+
+@contextmanager
+def stopped_for_backup(
+    paths: list[str], request: Request | None = None, *, export: Callable[[], None] | None = None
+) -> Iterator[list[str]]:
+    """For opt-in apps, stop writers before export and restart database containers first."""
+    from backend.services.backup_hooks import COPY_LOCK
+
+    # The per-repository lock does not protect a single app copied to two
+    # destinations. Inventory must see the state after the previous restart.
+    with COPY_LOCK, _paused(paths, request or _docker(), export) as stopped:
+        yield stopped
+
+
+@contextmanager
+def _paused(paths: list[str], request: Request, export: Callable[[], None] | None) -> Iterator[list[str]]:
+    plan = _stop_order(paths, request)
+    stopped: list[tuple[str, str]] = []
     try:
-        yield sorted(stopped)
+        for databases in (False, True):
+            if databases and export:
+                export()
+            for is_db, name, cid in plan:
+                if is_db != databases:
+                    continue
+                status = _post(request, f"/containers/{cid}/stop?t=60")
+                if status == 204:
+                    stopped.append((name, cid))
+                elif status != 304:  # another operator already stopped it
+                    raise StopError("An app could not be stopped. Check Apps and retry the backup.")
+        yield sorted({name for name, _ in stopped})
     finally:
-        for name, ids in stopped.items():
-            failed = [cid for cid in ids if not _post(request, f"/containers/{cid}/start")]
-            if failed:
-                logger.error("[Backup] %s did not start again after the backup; start it under Apps", name)
-                _tell_not_started(name)
-            else:
-                logger.info("[Backup] %s started again after the backup", name)
+        failed = {
+            name for name, cid in reversed(stopped) if _post(request, f"/containers/{cid}/start") not in (204, 304)
+        }
+        for name in sorted(failed):
+            logger.error("[Backup] %s did not start again after the backup; start it under Apps", name)
+            _tell_not_started(name)

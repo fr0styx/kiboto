@@ -11580,6 +11580,7 @@ export default {
   "offsite.apps_stop_label": "Arrêter {app} pendant la sauvegarde",
   "bk.i_unverified": "Kiboto n’a pas pu vérifier les fichiers et les réglages de {name}. Relancez la sauvegarde.",
   "bk.i_settings_copy": "{name} a enregistré les fichiers sans leurs réglages. Relancez la sauvegarde.",
+  "bk.i_recovery_key": "{name} n’a pas pu enregistrer les données de récupération de cet appareil. Vérifiez le kit de récupération et réessayez.",
   "bk.i_database": "{name} n’a pas pu exporter une base de données. Vérifiez l’application avant de relancer la sauvegarde.",
   "bk.i_app_inventory": "{name} n’a pas pu confirmer quelles applications ont été copiées. Vérifiez-les et réessayez.",
   "bk.i_excluded": "Il manque peut-être des données d’application dans {name}. Vérifiez les dossiers et volumes exclus.",

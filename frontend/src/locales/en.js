@@ -11580,6 +11580,7 @@ export default {
   "offsite.apps_stop_label": "Stop {app} while backing up",
   "bk.i_unverified": "Kiboto could not verify the files and settings in {name}. Run the backup again.",
   "bk.i_settings_copy": "{name} saved files without a matching settings copy. Run the backup again.",
+  "bk.i_recovery_key": "{name} could not save the recovery information for this machine. Check the recovery kit and try again.",
   "bk.i_database": "{name} could not export a database. Check the app before backing up again.",
   "bk.i_app_inventory": "{name} could not confirm which apps were copied. Check the apps and try again.",
   "bk.i_excluded": "{name} may be missing app data. Review the excluded folders and volumes.",

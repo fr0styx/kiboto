@@ -62,6 +62,12 @@ export function issueText(i) {
       return t('bk.i_settings_copy', '{name} saved files without a matching settings copy. Run the backup again.', {
         name,
       });
+    case 'recovery_key':
+      return t(
+        'bk.i_recovery_key',
+        '{name} could not save the recovery information for this machine. Check the recovery kit and try again.',
+        { name }
+      );
     case 'database':
       return t('bk.i_database', '{name} could not export a database. Check the app before backing up again.', { name });
     case 'app_inventory':
