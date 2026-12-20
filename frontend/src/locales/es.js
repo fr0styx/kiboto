@@ -5278,6 +5278,8 @@ export default {
   "ev.update_done.title": "Actualización completada",
   "ev.update_reverted.msg": "Ahora se ejecuta {version}.",
   "ev.update_reverted.title": "Actualización deshecha",
+  "ev.ups_apps_pending.msg": "Revisa estas aplicaciones y vuelve a iniciarlas en Aplicaciones: {apps}",
+  "ev.ups_apps_pending.title": "Algunas aplicaciones no se iniciaron tras el corte de luz",
   "ev.ups_apps_back.msg": "Tras el corte de luz: {apps}",
   "ev.ups_apps_back.title": "Apps iniciadas de nuevo",
   "ev.ups_copy_resumed.msg": "Ha vuelto la luz; la copia en pausa continúa.",

@@ -5278,6 +5278,8 @@ export default {
   "ev.update_done.title": "Aktualisierung fertig",
   "ev.update_reverted.msg": "Jetzt läuft {version}.",
   "ev.update_reverted.title": "Aktualisierung zurückgenommen",
+  "ev.ups_apps_pending.msg": "Prüfen Sie diese Apps unter „Apps“ und starten Sie sie erneut: {apps}",
+  "ev.ups_apps_pending.title": "Einige Apps sind nach dem Stromausfall nicht gestartet",
   "ev.ups_apps_back.msg": "Nach dem Stromereignis: {apps}",
   "ev.ups_apps_back.title": "Apps wieder gestartet",
   "ev.ups_copy_resumed.msg": "Der Strom ist zurück; das angehaltene Kopieren geht weiter.",

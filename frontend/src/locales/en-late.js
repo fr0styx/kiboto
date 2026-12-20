@@ -698,6 +698,8 @@ export default {
   "ev.update_sig_unverified.title": "Update signature not verified",
   "ev.ups_apps_back.msg": "After the power event: {apps}",
   "ev.ups_apps_back.title": "Apps started again",
+  "ev.ups_apps_pending.msg": "Check these apps and start them again under Apps: {apps}",
+  "ev.ups_apps_pending.title": "Some apps did not start after the power cut",
   "ev.ups_copy_resumed.msg": "Mains power is back; the paused copy carries on.",
   "ev.ups_copy_resumed.title": "Copy carries on",
   "ev.ups_drill.msg": "Practising a power cut for {secs} s. Nothing will be shut down.",

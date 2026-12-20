@@ -201,38 +201,84 @@ def _remember_stopped(names: list[str]) -> None:
 
     try:
         with locked_json(_stopped_file()):
-            before = (read_json(_stopped_file(), {}) or {}).get("apps") or []
-            atomic_write_json(_stopped_file(), {"apps": sorted({*names, *map(str, before)}), "at": time.time()})
+            record = read_json(_stopped_file(), {}) or {}
+            before = record.get("apps") or []
+            # A new stop of the same app must survive a late response from an earlier start.
+            stopped_at = {**(record.get("stopped_at") or {}), **dict.fromkeys(names, time.time_ns())}
+            atomic_write_json(
+                _stopped_file(),
+                {"apps": sorted({*names, *map(str, before)}), "at": time.time(), "stopped_at": stopped_at},
+            )
     except OSError:
         logger.warning("[UPS] could not record the stopped apps", exc_info=True)
 
 
-def restart_stopped_apps() -> list[str]:
-    """Starts the apps Kiboto stopped for a power event: when mains is back, or at the next
-    start after a real shutdown. Docker won't, for a container stopped before (NREL-10)."""
-    from backend.fsutil import read_json
+_restart_lock = threading.Lock()
 
-    path = _stopped_file()
-    names = list((read_json(path, {}) or {}).get("apps") or [])
-    if not names:
-        return []
-    from backend.hardware.docker_stats import container_action
 
-    started = []
-    for name in names:
-        try:
-            if (container_action(name, "start") or {}).get("success", True):
-                started.append(name)
-        except (OSError, RuntimeError, ValueError):
-            logger.warning("[UPS] could not start %s again", name, exc_info=True)
+def _forget_started(path: str, started: list[str], attempted: dict[str, int]) -> None:
+    """Keep unresolved and newly recorded stops. Never hold the file lock while waiting on Docker."""
+    from backend.fsutil import atomic_write_json, locked_json, read_json
+
     try:
-        os.remove(path)
+        with locked_json(path):
+            record = read_json(path, {}) or {}
+            stopped_at = record.get("stopped_at") or {}
+            resolved = {name for name in started if attempted.get(name) == stopped_at.get(name)}
+            remaining = [name for name in record.get("apps") or [] if name not in resolved]
+            if remaining:
+                stamps = {name: stopped_at[name] for name in remaining if name in stopped_at}
+                atomic_write_json(path, {**record, "apps": remaining, "stopped_at": stamps})
+            elif record:
+                os.remove(path)
     except OSError:
-        logger.debug("[UPS] stopped-apps list already gone", exc_info=True)
+        logger.warning("[UPS] could not update the stopped apps after recovery", exc_info=True)
+
+
+def restart_stopped_apps() -> list[str]:
+    """Retry unresolved starts on mains return or startup. Docker start is idempotent (304 if running)."""
+    from backend.fsutil import read_json
+    from backend.hardware.docker_stats import container_action
+    from backend.services import backup_engine, box_restore_flag
+
+    # Startup and mains recovery may overlap. A new outage can record more stops in parallel.
+    with _restart_lock:
+        path = _stopped_file()
+        record = read_json(path, {}) or {}
+        names = list(dict.fromkeys(record.get("apps") or []))
+        started: list[str] = []
+        failed: list[str] = []
+        for name in names:
+            try:
+                # Never race the files step, including while a settings restore waits for reboot.
+                # Take the nonblocking reservation per app so a restore can proceed between starts.
+                with backup_engine.one_restore():
+                    if box_restore_flag.holds_apps() or _host_shutdown_started or _outage_start_ts is not None:
+                        break
+                    if (container_action(name, "start") or {}).get("success") is True:
+                        started.append(name)
+                        continue
+            except backup_engine.RestoreBusy:
+                logger.info("[UPS] Leaving app starts pending during a restore")
+                break
+            except (OSError, RuntimeError, ValueError):
+                logger.warning("[UPS] could not start %s again", name, exc_info=True)
+            failed.append(name)
+        if started:
+            _forget_started(path, started, record.get("stopped_at") or {})
     if started:
         apps = ", ".join(started)
         add_event(
             "info", "Apps started again", "After the power event: " + apps, event_text("ups_apps_back", apps=apps)
+        )
+    if failed:
+        apps = ", ".join(failed)
+        logger.warning("[UPS] app starts still pending after power returned: %s", apps)
+        add_event(
+            "error",
+            "Some apps did not start after the power cut",
+            f"Check these apps and start them again under Apps: {apps}",
+            event_text("ups_apps_pending", apps=apps),
         )
     return started
 
@@ -562,7 +608,7 @@ def _grace_seconds() -> int:
 
 
 def _in_background(fn) -> None:
-    threading.Thread(target=fn, daemon=True, name="ups-grace-stop").start()
+    threading.Thread(target=fn, daemon=True, name="ups-apps").start()
 
 
 def _stop_apps_early(grace: int) -> None:
@@ -694,6 +740,7 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
                     f"Mains power restored after {duration}s. Battery charge: {charge}%.",
                     event_text("ups_power_back", secs=duration, charge=charge),
                 )
+            practice = _outage_is_drill
             _outage_start_ts = None
             _outage_start_charge = None
             _outage_start_volts = None
@@ -709,7 +756,10 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
             # the PCs that share this UPS were told to shut down; with the NAS staying up, a PC that
             # comes back must not be told again (B11: the flag was never lowered)
             _step("let the PCs that share this UPS stay up", nut_clear_fsd)
-            restart_stopped_apps()
+            if not practice:
+                # The collector also drives the fans and reads the next UPS sample. Never wait
+                # for a Docker start or another recovery worker on this thread.
+                _step("schedule app restarts", _in_background, restart_stopped_apps)
         # The outage record is already clear on later online readings.
         # Keep storage quiet until powerdown even if mains stays up.
         if not _host_shutdown_started:

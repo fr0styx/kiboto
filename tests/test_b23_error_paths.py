@@ -79,6 +79,10 @@ def test_power_cut_list_errors(tmp_path, monkeypatch):
 
     import json
 
+    monkeypatch.setattr(ups_watchdog, "_outage_start_ts", None)
+    monkeypatch.setattr(ups_watchdog, "_host_shutdown_started", False)
+    monkeypatch.setattr("backend.services.box_restore_flag.FLAG_FILE", str(tmp_path / "restore.json"))
+    monkeypatch.setattr("backend.services.backup_engine.DATA_DIR", str(tmp_path))
     path = tmp_path / "stopped.json"
     path.write_text(json.dumps({"apps": ["immich", "gone"]}))
     monkeypatch.setattr(ups_watchdog, "_stopped_file", lambda: str(path))

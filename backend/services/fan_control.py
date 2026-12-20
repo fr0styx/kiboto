@@ -4,6 +4,7 @@ and the critical-temperature override). It runs inside the 2-second stats loop
 safety logic (ARC-5). tests/test_arc5_fan_control_characterization.py pins its behaviour.
 """
 
+import math
 import time
 
 from backend import drive_health
@@ -82,21 +83,19 @@ def fan_settings():
     }
 
 
-CPU_CRITICAL_C = 80  # when the processor reports no limit of its own
+CPU_CRITICAL_C = 80  # hard ceiling, including on processors rated for higher temperatures
 CPU_LIMIT_MARGIN_C = 15  # otherwise critical this far under the hardware thermal limit
 
 
 def cpu_critical_c() -> float:
-    """Where the processor counts as critical: 15 °C under the hardware limit it reports, else 80 °C.
-    Processors with higher thermal limits (e.g., 105-110 °C) can sit near 75-80 °C under routine load,
-    so a fixed 80 °C threshold would otherwise trigger repeated full-speed fan overrides."""
+    """A lower hardware limit can trigger cooling earlier, never later than 80 °C."""
     from backend.hardware.cpu import read_cpu_limit
 
     limit = read_cpu_limit()
-    return limit - CPU_LIMIT_MARGIN_C if limit else CPU_CRITICAL_C
+    return min(CPU_CRITICAL_C, limit - CPU_LIMIT_MARGIN_C) if limit else CPU_CRITICAL_C
 
 
-# Require sustained critical CPU temperature so brief 1-2s burst spikes do not lock fans at 100%.
+# Only the earlier, chip-specific threshold waits for a sustained reading.
 CPU_SUSTAIN_SECS = 6
 # Hysteresis margin below the NVMe ceiling before fans may stop again, avoiding short start/stop cycling.
 NVME_RELEASE_C = 8
@@ -119,15 +118,19 @@ def _drive_curve_temp(temp, profile):
 
 
 def _cpu_critical(cpu_temp, active) -> bool:
-    """The processor at its critical temperature for CPU_SUSTAIN_SECS (at once while the override
-    already runs: it then ends only CPU_RELEASE_C under it). A drive at its limit needs no wait."""
-    if cpu_temp is None or cpu_temp < cpu_critical_c() - (CPU_RELEASE_C if active else 0):
+    """Clamp immediately at 80 °C. A lost reading cannot confirm that a hot CPU cooled."""
+    if cpu_temp is None:
+        if active and Z_STATE.cpu_hot_since:
+            return True
+        Z_STATE.cpu_hot_since = 0.0
+        return False
+    if cpu_temp < cpu_critical_c() - (CPU_RELEASE_C if active else 0):
         Z_STATE.cpu_hot_since = 0.0
         return False
     now = time.time()
     if not Z_STATE.cpu_hot_since:
         Z_STATE.cpu_hot_since = now
-    return active or now - Z_STATE.cpu_hot_since >= CPU_SUSTAIN_SECS
+    return cpu_temp >= CPU_CRITICAL_C or active or now - Z_STATE.cpu_hot_since >= CPU_SUSTAIN_SECS
 
 
 def nvme_too_warm(t_nvme, has_nvme: bool, ceiling) -> bool:
@@ -364,8 +367,9 @@ def run_fan_control(
         raw_pwm1 = max(raw_pwm1, default_nvme_pwm)
         raw_pwm2 = max(raw_pwm2, default_nvme_pwm)
 
-    if cpu_temp is None or cpu_temp <= 0:
-        raw_pwm3 = FAN_FAILSAFE_PWM
+    if cpu_temp is None or not math.isfinite(cpu_temp) or cpu_temp <= 0:
+        cpu_temp = None
+        raw_pwm3 = max(FAN_MIN_PWM, min(FAN_MAX_PWM, FAN_FAILSAFE_PWM))
     elif cpu_curve:
         raw_pwm3 = calc_curve_pwm(
             cpu_temp,
@@ -377,7 +381,7 @@ def run_fan_control(
             allow_zero=False,
             zone_key="cpu",
         )
-    elif cpu_temp >= 80:
+    elif cpu_temp >= CPU_CRITICAL_C:
         raw_pwm3 = FAN_MAX_PWM
     elif cpu_temp >= 70:
         raw_pwm3 = 145
@@ -509,12 +513,11 @@ def run_fan_control(
     else:
         pct_map = {"quiet": 67, "balanced": 120, "performance": 155, "full": FAN_MAX_PWM}
         man_pwm = pct_map.get(profile, int((fan_cfg.get("manual_pct", 60) / 100.0) * FAN_MAX_PWM))
-        if critical_override:
-            man_pwm = FAN_MAX_PWM
         man_pwm = max(FAN_MIN_PWM, floor, min(FAN_MAX_PWM, man_pwm))
         active_pwm1 = apply_zone_pwm(1, man_pwm, hold_secs=disk_hold_secs, allow_zero=False)
         active_pwm2 = apply_zone_pwm(2, man_pwm, hold_secs=disk_hold_secs, allow_zero=False)
-        active_pwm3 = apply_zone_pwm(3, man_pwm, hold_secs=cpu_hold_secs, allow_zero=False) if ctrl_cpu_fan else 0
+        cpu_pwm = max(man_pwm, raw_pwm3) if cpu_temp is None else man_pwm
+        active_pwm3 = apply_zone_pwm(3, cpu_pwm, hold_secs=cpu_hold_secs, allow_zero=False) if ctrl_cpu_fan else 0
         custom_pwms = {"pwm1": active_pwm1, "pwm2": active_pwm2}
         if ctrl_cpu_fan:
             custom_pwms["pwm3"] = active_pwm3

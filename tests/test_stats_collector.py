@@ -147,15 +147,48 @@ class TestFanControl:
         assert ("error", "Critical Temperature Threshold Reached") in hw["events"]
         assert Z_STATE.critical_temp_active
 
-    def test_a_critical_cpu_forces_full_speed_and_recovers(self, hw, monkeypatch):
-        monkeypatch.setattr(fc, "CPU_SUSTAIN_SECS", 0)  # the wait itself: tests/test_fan_run_fixes.py
+    @pytest.mark.parametrize("limit", [105, None])
+    @pytest.mark.parametrize("profile", [*fc.CURVE_PROFILES, "manual", "full"])
+    def test_cpu_ceiling_overrides_every_profile_on_the_first_tick(self, hw, monkeypatch, profile, limit):
+        monkeypatch.setattr("backend.hardware.cpu.read_cpu_limit", lambda: limit)
+        monkeypatch.setattr(Z_STATE, "cpu_hot_since", 0.0)
+        run(
+            [],
+            cpu_temp=80,
+            ctrl_cpu_fan=True,
+            profile=profile,
+            fan_cfg={"manual_pct": 60, "cpu_curve_points": [[40, 20], [90, 30]]},
+            zero_rpm_enabled=True,
+            zero_rpm_stop_delay=0,
+        )
+        _, write = hw["set"][0]
+        assert write["custom_pwms"] == {"pwm1": 183, "pwm2": 183, "pwm3": 183}
+        assert not write["zero_rpm_allowed"]
+
+    @pytest.mark.parametrize("missing", [None, 0, float("nan")])
+    def test_losing_the_cpu_reading_keeps_the_clamp_until_a_cool_sample(self, hw, missing):
+        def speed(temp):
+            return run([], cpu_temp=temp, profile="manual", fan_cfg={"manual_pct": 60}, ctrl_cpu_fan=True)[
+                "active_pwm3"
+            ]
+
+        assert speed(missing) == fc.FAN_FAILSAFE_PWM
+        assert speed(80) == speed(missing) == 183
+        assert speed(74) < 183
+
+    def test_cpu_ceiling_respects_firmware_ownership_of_the_cpu_fan(self, hw):
+        run([], cpu_temp=80, ctrl_cpu_fan=False)
+        _, write = hw["set"][0]
+        assert not write["ctrl_cpu_fan"]
+        assert write["custom_pwms"] == {"pwm1": 183, "pwm2": 183}
+
+    def test_a_critical_cpu_forces_full_speed_and_recovers(self, hw):
         run([hdd("sda", 30, bay=1)], cpu_temp=90)
         assert Z_STATE.critical_temp_active
         run([hdd("sda", 30, bay=1)], cpu_temp=45)
         assert not Z_STATE.critical_temp_active
 
-    def test_a_cpu_hovering_at_80_does_not_flap_or_alert_again(self, hw, monkeypatch):
-        monkeypatch.setattr(fc, "CPU_SUSTAIN_SECS", 0)  # the wait itself: tests/test_fan_run_fixes.py
+    def test_a_cpu_hovering_at_80_does_not_flap_or_alert_again(self, hw):
         crit = ("error", "Critical Temperature Threshold Reached")
         run([hdd("sda", 30, bay=1)], cpu_temp=84)
         run([hdd("sda", 30, bay=1)], cpu_temp=78)  # under 80 but not 5 °C under: still forced

@@ -5278,6 +5278,8 @@ export default {
   "ev.update_done.title": "Mise à jour terminée",
   "ev.update_reverted.msg": "Version en cours : {version}.",
   "ev.update_reverted.title": "Mise à jour annulée",
+  "ev.ups_apps_pending.msg": "Vérifiez ces applications et relancez-les dans Applications : {apps}",
+  "ev.ups_apps_pending.title": "Certaines applications n’ont pas démarré après la coupure de courant",
   "ev.ups_apps_back.msg": "Après l'incident électrique : {apps}",
   "ev.ups_apps_back.title": "Applications relancées",
   "ev.ups_copy_resumed.msg": "Le courant est revenu ; la copie en pause reprend.",

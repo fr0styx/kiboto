@@ -80,6 +80,18 @@ def test_export_contents(data):
         assert unwanted not in names, unwanted
 
 
+def test_ups_actions_and_practice_belong_only_to_this_machine(data):
+    local = ["ups_stopped_apps.json", "ups_last_practice.json"]
+    staged = data / "old-restore"
+    staged.mkdir()
+    for name in local:
+        (data / name).write_text("{}")
+        (staged / name).write_text("{}")
+    assert _names(backup_engine.generate_backup_zip_stream()).isdisjoint(local)
+    # Even a restore staged by an older version must leave the local UPS records alone.
+    assert backup_engine._restore_plan(str(staged), str(data), local) == ([], local)
+
+
 def test_an_encrypted_export_carries_the_secret_key(data):
     import io
 

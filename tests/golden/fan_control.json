@@ -272,9 +272,14 @@
  "d4|all_asleep|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -289,7 +294,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -329,8 +334,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -342,8 +347,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -362,32 +367,37 @@
  "d4|all_asleep|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
    [
     "zone",
     2,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
@@ -419,21 +429,21 @@
      [
       "custom_pwms",
       {
-       "pwm1": 0,
-       "pwm2": 0,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
      [
       "zero_rpm_allowed",
-      true
+      false
      ]
     ]
    ]
   ],
   "result": {
-   "active_pwm1": 0,
-   "active_pwm2": 0,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -442,19 +452,24 @@
    "t_zone1": 30,
    "t_zone2": 30,
    "z1_all_standby": true,
-   "z1_eligible": true,
+   "z1_eligible": false,
    "z1_rem": 0,
    "z2_all_standby": true,
-   "z2_eligible": true,
+   "z2_eligible": false,
    "z2_rem": 0
   }
  },
  "d4|all_asleep|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -469,7 +484,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -509,8 +524,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -522,8 +537,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -812,9 +827,14 @@
  "d4|all_flash_cold|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -829,7 +849,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -869,8 +889,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -882,8 +902,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -902,32 +922,37 @@
  "d4|all_flash_cold|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
    [
     "zone",
     2,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
@@ -959,21 +984,21 @@
      [
       "custom_pwms",
       {
-       "pwm1": 0,
-       "pwm2": 0,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
      [
       "zero_rpm_allowed",
-      true
+      false
      ]
     ]
    ]
   ],
   "result": {
-   "active_pwm1": 0,
-   "active_pwm2": 0,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -982,19 +1007,24 @@
    "t_zone1": 30,
    "t_zone2": 30,
    "z1_all_standby": true,
-   "z1_eligible": true,
+   "z1_eligible": false,
    "z1_rem": 0,
    "z2_all_standby": true,
-   "z2_eligible": true,
+   "z2_eligible": false,
    "z2_rem": 0
   }
  },
  "d4|all_flash_cold|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -1009,7 +1039,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -1049,8 +1079,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -1062,8 +1092,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -1352,9 +1382,14 @@
  "d4|all_flash_hot|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -1369,7 +1404,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -1409,8 +1444,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -1422,8 +1457,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -1442,9 +1477,14 @@
  "d4|all_flash_hot|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -1459,7 +1499,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -1499,8 +1539,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -1512,8 +1552,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -1532,9 +1572,14 @@
  "d4|all_flash_hot|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -1549,7 +1594,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -1589,8 +1634,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -1602,8 +1647,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -2462,9 +2507,14 @@
  "d4|mixed_active|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -2479,7 +2529,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -2519,8 +2569,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -2532,8 +2582,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -2552,9 +2602,14 @@
  "d4|mixed_active|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -2569,7 +2624,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -2609,8 +2664,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -2622,8 +2677,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -2642,9 +2697,14 @@
  "d4|mixed_active|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -2659,7 +2719,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -2699,8 +2759,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -2712,8 +2772,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -3002,9 +3062,14 @@
  "d4|zone1_asleep|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -3019,7 +3084,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -3059,8 +3124,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -3072,8 +3137,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -3092,9 +3157,14 @@
  "d4|zone1_asleep|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -3109,7 +3179,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -3149,8 +3219,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -3162,8 +3232,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -3182,9 +3252,14 @@
  "d4|zone1_asleep|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -3199,7 +3274,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -3239,8 +3314,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -3252,8 +3327,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -3542,9 +3617,14 @@
  "d6u|all_asleep|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -3559,7 +3639,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -3599,8 +3679,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -3612,8 +3692,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -3632,32 +3712,37 @@
  "d6u|all_asleep|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
    [
     "zone",
     2,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
@@ -3689,21 +3774,21 @@
      [
       "custom_pwms",
       {
-       "pwm1": 0,
-       "pwm2": 0,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
      [
       "zero_rpm_allowed",
-      true
+      false
      ]
     ]
    ]
   ],
   "result": {
-   "active_pwm1": 0,
-   "active_pwm2": 0,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -3712,19 +3797,24 @@
    "t_zone1": 30,
    "t_zone2": 30,
    "z1_all_standby": true,
-   "z1_eligible": true,
+   "z1_eligible": false,
    "z1_rem": 0,
    "z2_all_standby": true,
-   "z2_eligible": true,
+   "z2_eligible": false,
    "z2_rem": 0
   }
  },
  "d6u|all_asleep|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -3739,7 +3829,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -3779,8 +3869,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -3792,8 +3882,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -4082,9 +4172,14 @@
  "d6u|all_flash_cold|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -4099,7 +4194,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -4139,8 +4234,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -4152,8 +4247,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -4172,32 +4267,37 @@
  "d6u|all_flash_cold|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
    [
     "zone",
     2,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
@@ -4229,21 +4329,21 @@
      [
       "custom_pwms",
       {
-       "pwm1": 0,
-       "pwm2": 0,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
      [
       "zero_rpm_allowed",
-      true
+      false
      ]
     ]
    ]
   ],
   "result": {
-   "active_pwm1": 0,
-   "active_pwm2": 0,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -4252,19 +4352,24 @@
    "t_zone1": 30,
    "t_zone2": 30,
    "z1_all_standby": true,
-   "z1_eligible": true,
+   "z1_eligible": false,
    "z1_rem": 0,
    "z2_all_standby": true,
-   "z2_eligible": true,
+   "z2_eligible": false,
    "z2_rem": 0
   }
  },
  "d6u|all_flash_cold|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -4279,7 +4384,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -4319,8 +4424,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -4332,8 +4437,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -4622,9 +4727,14 @@
  "d6u|all_flash_hot|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -4639,7 +4749,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -4679,8 +4789,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -4692,8 +4802,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -4712,9 +4822,14 @@
  "d6u|all_flash_hot|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -4729,7 +4844,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -4769,8 +4884,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -4782,8 +4897,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -4802,9 +4917,14 @@
  "d6u|all_flash_hot|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -4819,7 +4939,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -4859,8 +4979,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -4872,8 +4992,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -5732,9 +5852,14 @@
  "d6u|mixed_active|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -5749,7 +5874,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -5789,8 +5914,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -5802,8 +5927,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -5822,9 +5947,14 @@
  "d6u|mixed_active|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -5839,7 +5969,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -5879,8 +6009,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -5892,8 +6022,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -5912,9 +6042,14 @@
  "d6u|mixed_active|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -5929,7 +6064,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -5969,8 +6104,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -5982,8 +6117,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -6272,9 +6407,14 @@
  "d6u|zone1_asleep|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -6289,7 +6429,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -6329,8 +6469,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -6342,8 +6482,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -6362,9 +6502,14 @@
  "d6u|zone1_asleep|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -6379,7 +6524,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -6419,8 +6564,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -6432,8 +6577,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -6452,9 +6597,14 @@
  "d6u|zone1_asleep|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -6469,7 +6619,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -6509,8 +6659,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -6522,8 +6672,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -6812,9 +6962,14 @@
  "d8u|all_asleep|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -6829,7 +6984,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -6869,8 +7024,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -6882,8 +7037,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -6902,32 +7057,37 @@
  "d8u|all_asleep|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
    [
     "zone",
     2,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
@@ -6959,21 +7119,21 @@
      [
       "custom_pwms",
       {
-       "pwm1": 0,
-       "pwm2": 0,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
      [
       "zero_rpm_allowed",
-      true
+      false
      ]
     ]
    ]
   ],
   "result": {
-   "active_pwm1": 0,
-   "active_pwm2": 0,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -6982,19 +7142,24 @@
    "t_zone1": 30,
    "t_zone2": 30,
    "z1_all_standby": true,
-   "z1_eligible": true,
+   "z1_eligible": false,
    "z1_rem": 0,
    "z2_all_standby": true,
-   "z2_eligible": true,
+   "z2_eligible": false,
    "z2_rem": 0
   }
  },
  "d8u|all_asleep|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -7009,7 +7174,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -7049,8 +7214,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -7062,8 +7227,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -7352,9 +7517,14 @@
  "d8u|all_flash_cold|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -7369,7 +7539,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -7409,8 +7579,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -7422,8 +7592,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -7442,32 +7612,37 @@
  "d8u|all_flash_cold|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
    [
     "zone",
     2,
-    0,
+    183,
     [
      [
       "allow_zero",
-      true
+      false
      ],
      [
       "hold_secs",
-      0
+      60
      ]
     ]
    ],
@@ -7499,21 +7674,21 @@
      [
       "custom_pwms",
       {
-       "pwm1": 0,
-       "pwm2": 0,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
      [
       "zero_rpm_allowed",
-      true
+      false
      ]
     ]
    ]
   ],
   "result": {
-   "active_pwm1": 0,
-   "active_pwm2": 0,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -7522,19 +7697,24 @@
    "t_zone1": 30,
    "t_zone2": 30,
    "z1_all_standby": true,
-   "z1_eligible": true,
+   "z1_eligible": false,
    "z1_rem": 0,
    "z2_all_standby": true,
-   "z2_eligible": true,
+   "z2_eligible": false,
    "z2_rem": 0
   }
  },
  "d8u|all_flash_cold|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -7549,7 +7729,7 @@
    [
     "zone",
     2,
-    58,
+    183,
     [
      [
       "allow_zero",
@@ -7589,8 +7769,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 58,
-       "pwm2": 58,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -7602,8 +7782,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 58,
-   "active_pwm2": 58,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -7892,9 +8072,14 @@
  "d8u|all_flash_hot|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -7909,7 +8094,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -7949,8 +8134,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -7962,8 +8147,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -7982,9 +8167,14 @@
  "d8u|all_flash_hot|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -7999,7 +8189,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -8039,8 +8229,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -8052,8 +8242,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -8072,9 +8262,14 @@
  "d8u|all_flash_hot|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -8089,7 +8284,7 @@
    [
     "zone",
     2,
-    133,
+    183,
     [
      [
       "allow_zero",
@@ -8129,8 +8324,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 133,
-       "pwm2": 133,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -8142,8 +8337,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 133,
-   "active_pwm2": 133,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": true,
@@ -9002,9 +9197,14 @@
  "d8u|mixed_active|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -9019,7 +9219,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -9059,8 +9259,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -9072,8 +9272,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -9092,9 +9292,14 @@
  "d8u|mixed_active|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -9109,7 +9314,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -9149,8 +9354,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -9162,8 +9367,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -9182,9 +9387,14 @@
  "d8u|mixed_active|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -9199,7 +9409,7 @@
    [
     "zone",
     2,
-    153,
+    183,
     [
      [
       "allow_zero",
@@ -9239,8 +9449,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 153,
-       "pwm2": 153,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -9252,8 +9462,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 153,
-   "active_pwm2": 153,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -9542,9 +9752,14 @@
  "d8u|zone1_asleep|cpu88|zero0|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -9559,7 +9774,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -9599,8 +9814,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -9612,8 +9827,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -9632,9 +9847,14 @@
  "d8u|zone1_asleep|cpu88|zero1|busy0": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -9649,7 +9869,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -9689,8 +9909,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -9702,8 +9922,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,
@@ -9722,9 +9942,14 @@
  "d8u|zone1_asleep|cpu88|zero1|busy1": {
   "calls": [
    [
+    "event",
+    "error",
+    "Critical Temperature Threshold Reached"
+   ],
+   [
     "zone",
     1,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -9739,7 +9964,7 @@
    [
     "zone",
     2,
-    118,
+    183,
     [
      [
       "allow_zero",
@@ -9779,8 +10004,8 @@
      [
       "custom_pwms",
       {
-       "pwm1": 118,
-       "pwm2": 118,
+       "pwm1": 183,
+       "pwm2": 183,
        "pwm3": 183
       }
      ],
@@ -9792,8 +10017,8 @@
    ]
   ],
   "result": {
-   "active_pwm1": 118,
-   "active_pwm2": 118,
+   "active_pwm1": 183,
+   "active_pwm2": 183,
    "active_pwm3": 183,
    "now": 1790000000.0,
    "nvme_over_ceiling": false,

@@ -1,4 +1,4 @@
-"""The processor counts as critical 15 °C under the limit it reports (owner, 25 Nov 2026), else 80 °C."""
+"""Lower processor limits can trigger earlier cooling. No limit raises the hard ceiling."""
 
 import pytest
 
@@ -41,21 +41,19 @@ def test_read_once_an_hour(chip, monkeypatch):
     assert real_read_cpu_limit() == 110
 
 
-def test_critical_is_fifteen_under_the_limit_or_eighty(monkeypatch):
-    monkeypatch.setattr(cpu, "read_cpu_limit", lambda: 110.0)
-    assert fan_control.cpu_critical_c() == 95
-    monkeypatch.setattr(cpu, "read_cpu_limit", lambda: None)
-    assert fan_control.cpu_critical_c() == 80
+@pytest.mark.parametrize(("limit", "critical"), [(110, 80), (105, 80), (95, 80), (90, 75), (None, 80)])
+def test_the_critical_point_never_exceeds_eighty(monkeypatch, limit, critical):
+    monkeypatch.setattr(cpu, "read_cpu_limit", lambda: limit)
+    assert fan_control.cpu_critical_c() == critical
 
 
-def test_a_core_ultra_at_88_no_longer_forces_full_speed(monkeypatch):
-    monkeypatch.setattr(cpu, "read_cpu_limit", lambda: 110.0)
-    monkeypatch.setattr(fan_control, "add_event", lambda *a, **k: None)
-    Z_STATE.critical_temp_active = False
-    Z_STATE.cpu_hot_since = 0.0
+def test_the_earlier_limit_waits_for_sustained_heat_but_the_ceiling_does_not(monkeypatch):
+    monkeypatch.setattr(cpu, "read_cpu_limit", lambda: 90.0)
+    monkeypatch.setattr(Z_STATE, "cpu_hot_since", 0.0)
     now = [1_000_000.0]
     monkeypatch.setattr(fan_control.time, "time", lambda: now[0])
-    assert fan_control._cpu_critical(88, False) is False
-    assert fan_control._cpu_critical(96, False) is False  # not yet held six seconds
+    assert not fan_control._cpu_critical(75, False)
     now[0] += fan_control.CPU_SUSTAIN_SECS
-    assert fan_control._cpu_critical(96, False) is True
+    assert fan_control._cpu_critical(75, False)
+    assert not fan_control._cpu_critical(69, True)
+    assert fan_control._cpu_critical(80, False)

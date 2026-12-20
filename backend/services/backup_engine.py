@@ -150,7 +150,15 @@ def _a_log(parts: list[str]) -> bool:
 # leaves for the next start (pool_copy.ADOPT_FLAG and its .started), how far phones' calendar sync
 # went (calendar_store.SYNC_MARK_NAME, A11-REL-12; contacts_store's too) and search indexes moved aside
 # (db_schema: rag_index.db.unreadable-*, .newer-v*, with their -wal and -shm)
-MACHINE_MARKS = (".adopt-restored-pools", ".adopt-restored-pools.started", "calendar_sync.mark", "contacts_sync.mark")
+MACHINE_MARKS = (
+    ".adopt-restored-pools",
+    ".adopt-restored-pools.started",
+    "calendar_sync.mark",
+    "contacts_sync.mark",
+    # A replacement machine must not start another machine's apps or inherit its UPS drill.
+    "ups_stopped_apps.json",
+    "ups_last_practice.json",
+)
 SET_ASIDE_PREFIX = "rag_index.db."
 
 

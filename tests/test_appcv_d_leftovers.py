@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import threading
 
 import pytest
 from cryptography import x509
@@ -354,6 +355,8 @@ def outage(monkeypatch, tmp_path):
     from backend.services import notifications
 
     rec: dict = {"stopped": [], "started": [], "told": []}
+    monkeypatch.setattr("backend.services.box_restore_flag.FLAG_FILE", str(tmp_path / "restore.json"))
+    monkeypatch.setattr("backend.services.backup_engine.DATA_DIR", str(tmp_path))
     monkeypatch.setattr(ups_watchdog, "_outage_start_ts", None)
     monkeypatch.setattr(ups_watchdog, "_failsafe_engaged", False)
     monkeypatch.setattr(ups_watchdog, "_host_shutdown_started", False)
@@ -400,6 +403,135 @@ def test_the_apps_stop_when_the_grace_time_runs_out_and_start_when_the_power_is_
     assert outage["stopped"] == [5] and outage["told"][0]["text"]["params"] == {"secs": 30}
     _tick("OL", 1100)
     assert sorted(outage["started"]) == ["notes", "wiki"] and ups_watchdog._apps_stopped_early is False
+
+
+def test_power_recovery_keeps_only_unconfirmed_starts_and_names_them(outage, monkeypatch, tmp_path):
+    events = []
+    monkeypatch.setattr(ups_watchdog, "add_event", lambda *args: events.append(args))
+    path = tmp_path / "stopped.json"
+    ups_watchdog._remember_stopped(["wiki", "mail", "notes", "photos", "wiki"])
+    attempts = []
+    running = set()
+
+    def action(name, what):
+        assert what == "start"
+        attempts.append(name)
+        if not running:
+            if name == "mail":
+                return {"success": False}
+            if name == "notes":
+                raise RuntimeError("Docker is starting")
+            if name == "photos":
+                return {}
+        running.add(name)
+        return {"success": True}
+
+    monkeypatch.setattr("backend.hardware.docker_stats.container_action", action)
+    _tick("OB", 1000)
+    _tick("OL", 1010)
+    _tick("OL", 1020)
+    assert attempts == ["mail", "notes", "photos", "wiki"]
+    assert json.loads(path.read_text())["apps"] == ["mail", "notes", "photos"]
+    level, _, _, details = events[-1]
+    assert level == "error" and details["msg_key"] == "ev.ups_apps_pending.msg"
+    assert details["params"] == {"apps": "mail, notes, photos"}
+    attempts.clear()
+    assert ups_watchdog.restart_stopped_apps() == ["mail", "notes", "photos"]
+    assert not path.exists()
+    assert ups_watchdog.restart_stopped_apps() == []
+    assert attempts == ["mail", "notes", "photos"]
+
+
+def test_slow_starts_do_not_block_the_next_outage_or_copy_resume(outage, monkeypatch, tmp_path):
+    entered, release = threading.Event(), threading.Event()
+    workers = []
+    attempts = []
+
+    def background(fn):
+        workers.append(threading.Thread(target=fn, daemon=True))
+        workers[-1].start()
+
+    def slow(name, action):
+        attempts.append(name)
+        entered.set()
+        return {"success": release.wait(3)}
+
+    monkeypatch.setattr(ups_watchdog, "_in_background", background)
+    monkeypatch.setattr(ups_watchdog, "_copy_paused_by_failsafe", True)
+    monkeypatch.setattr(ups_watchdog.Z_STATE, "copy_paused", True)
+    monkeypatch.setattr("backend.hardware.docker_stats.container_action", slow)
+    ups_watchdog._remember_stopped(["photos", "wiki"])
+    _tick("OB", 1000)
+    try:
+        _tick("OL", 1001)
+        assert len(workers) == 1 and entered.wait(2)
+        assert not ups_watchdog.Z_STATE.copy_paused
+        _tick("OB", 1002)
+    finally:
+        release.set()
+        for worker in workers:
+            worker.join(3)
+            assert not worker.is_alive()
+    assert attempts == ["photos"]
+    assert json.loads((tmp_path / "stopped.json").read_text())["apps"] == ["wiki"]
+
+
+def test_queued_restarts_wait_for_safe_power_and_unreserved_recovery(outage, monkeypatch, tmp_path):
+    from backend.services import backup_engine, box_restore_flag
+
+    pending = []
+    monkeypatch.setattr(ups_watchdog, "_in_background", pending.append)
+    ups_watchdog._remember_stopped(["wiki"])
+    _tick("OB", 1000)
+    _tick("OL", 1001)
+    monkeypatch.setattr(ups_watchdog, "_host_shutdown_started", True)
+    assert pending.pop()() == []
+    monkeypatch.setattr(ups_watchdog, "_host_shutdown_started", False)
+    with backup_engine.one_restore():
+        assert ups_watchdog.restart_stopped_apps() == []
+    box_restore_flag.write({"state": "files_pending"})
+    assert ups_watchdog.restart_stopped_apps() == []
+    assert not outage["started"]
+    assert json.loads((tmp_path / "stopped.json").read_text())["apps"] == ["wiki"]
+    box_restore_flag.remove()
+    assert ups_watchdog.restart_stopped_apps() == ["wiki"]
+
+
+def test_all_failed_starts_survive_a_drill_and_retry_after_a_real_outage(outage, monkeypatch, tmp_path):
+    path = tmp_path / "stopped.json"
+    ups_watchdog._remember_stopped(["wiki"])
+    with monkeypatch.context() as m:
+        m.setattr("backend.hardware.docker_stats.container_action", lambda *args: {"success": False})
+        assert not ups_watchdog.restart_stopped_apps()
+    assert json.loads(path.read_text())["apps"] == ["wiki"]
+    with monkeypatch.context() as m:
+        m.setattr(ups_watchdog, "is_simulation_active", lambda: True)
+        _tick("OL", 1000)
+    _tick("OL", 1010)
+    assert path.exists() and not outage["started"]
+    for at in (1020, 1040):
+        _tick("OB", at)
+        _tick("OL", at + 5)
+    assert outage["started"] == ["wiki"]
+    assert not path.exists()
+
+
+def test_stops_recorded_during_a_restart_are_kept(outage, monkeypatch, tmp_path):
+    ups_watchdog._remember_stopped(["photos", "wiki"])
+
+    def action(name, what):
+        if name == "wiki":
+            ups_watchdog._remember_stopped(["notes", "wiki"])
+        return {"success": True}
+
+    with monkeypatch.context() as m:
+        m.setattr("backend.hardware.docker_stats.container_action", action)
+        assert ups_watchdog.restart_stopped_apps() == ["photos", "wiki"]
+    saved = json.loads((tmp_path / "stopped.json").read_text())
+    assert saved["apps"] == ["notes", "wiki"]
+    assert sorted(saved["stopped_at"]) == saved["apps"]
+    assert ups_watchdog.restart_stopped_apps() == ["notes", "wiki"]
+    assert not (tmp_path / "stopped.json").exists()
 
 
 def test_a_practice_run_never_stops_the_apps(outage, monkeypatch):
