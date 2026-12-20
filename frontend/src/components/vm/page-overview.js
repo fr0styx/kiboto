@@ -14,6 +14,7 @@ import { vmState } from './state.js';
 import { connectItems, hasScreen, osHue, osLetter } from './card.js';
 import { toolsPanelHtml } from './guest-tools.js';
 import { speedHintHtml } from './win-speed.js';
+import { memoryFact } from './give-back.js';
 import { usageHtml } from './usage.js';
 import { snapshotList } from './power.js';
 import { askRevert, snapKind } from './snapshot-words.js';
@@ -118,6 +119,7 @@ export function factGridHtml(vm, lastBackup = '') {
     },
     { k: t('vmcv.system', 'System'), v: vm.description || t('vmm.appliance', 'Virtual machine') },
     { k: t('vmx.agent_title', 'Guest tools'), v: tools },
+    memoryFact(vm, manage),
     { k: t('vmcv.disk_fact', 'Disk'), v: diskWords(vm), act: diskAct(vm, manage) },
     {
       k: t('vmcv.last_backup_k', 'Last backup'),

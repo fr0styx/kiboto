@@ -206,6 +206,7 @@ describe('the Overview (VMDetail)', () => {
       'Address on your network',
       'System',
       'Guest tools',
+      'Memory',
       'Disk',
       'Last backup',
       'Starts with the NAS',

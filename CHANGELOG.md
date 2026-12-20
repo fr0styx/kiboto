@@ -34,6 +34,8 @@ Virtual Machines: Get one in Disc images has its own search, which also finds a 
 
 A weekly check, which can also be started by hand, asks every address in the disc image catalog and reads every checksum file again, without downloading a disc, and fails when an entry needs pinning again.
 
+Virtual machines: new machines give memory they don't use back to the NAS, where the ZFS cache can use it; older machines offer it in one click on their page, and machines with a PCI device passed through never get it.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -61,6 +63,8 @@ Virtual Machines: the search at the top of Disc images now finds files on the NA
 Virtual Machines: a new machine from a catalog system that needs UEFI (Pop!_OS, Omarchy) starts with UEFI, and Haiku with a SATA disk.
 
 Virtual Machines: the guest tools line for Arch Linux and the systems built on it (Manjaro, EndeavourOS, CachyOS, Omarchy) uses pacman; the catalog says which package manager each system has.
+
+Virtual machines: the Memory bar counts what machines that give memory back really hold, and says how much they gave back.
 
 #### Changes
 

@@ -12,7 +12,7 @@ import { scrollMotion } from '../../utils.js';
 /** Each section and the fields whose blocks belong in it (first match wins, in this order). */
 export const EDIT_SECTIONS = [
   { id: 'general', fields: ['#vm-edit-name', '#vm-edit-desc'] },
-  { id: 'size', fields: ['#vm-edit-ram-slider', '#vm-edit-vcpu-slider'] },
+  { id: 'size', fields: ['#vm-edit-ram-slider', '#vm-edit-vcpu-slider', '#vm-edit-give-back'] },
   { id: 'network', fields: ['#vm-edit-network'] },
   { id: 'disks', fields: ['#vm-edit-secondary-disks-list', '#vm-edit-disk-bus'] },
   { id: 'display', fields: ['#vm-edit-video-adapter'] },

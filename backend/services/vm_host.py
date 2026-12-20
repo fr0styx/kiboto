@@ -30,7 +30,7 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, require_
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
 from backend.fsutil import atomic_write_json, read_json, resolve_within
-from backend.services import vm_household, vm_store
+from backend.services import vm_balloon, vm_household, vm_store
 from backend.services.vm_engine import QmpEngine
 from backend.state import Z_STATE, add_event
 
@@ -224,7 +224,17 @@ def create_refusal(disk_size_gb: float, disk_format: str, free_bytes: int) -> st
 def budget_now(vms: list[dict[str, Any]]) -> dict[str, Any]:
     """The memory budget with what is really free now (calculate_vm_budget)."""
     total = _get_host_memory_bytes()
-    return calculate_vm_budget(total, vms, real_available_bytes(vms, total))
+    budget = calculate_vm_budget(total, vms, real_available_bytes(vms, total))
+    budget["given_back_gb"] = round(vm_balloon.given_back_bytes(vms, _rss_of) / 1024**3, 2)  # memory give-back
+    return budget
+
+
+def _rss_of(vm: dict[str, Any]) -> int:
+    """A running machine's QEMU resident memory (/proc/<pid>/status), 0 when it can't be read."""
+    from backend.services import vm_stats
+
+    pid = vm_stats.machine_pid(str(vm.get("id") or ""))
+    return vm_stats.rss_bytes(pid) if pid else 0
 
 
 def host_threads() -> int:

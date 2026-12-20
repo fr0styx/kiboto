@@ -46,7 +46,7 @@ router = APIRouter(prefix="/vms", tags=["Virtual Machines"])
 
 # Split into service modules (ARC-01); names stay importable from here.
 from backend.auth import session_cookie
-from backend.services import vm_guest, vm_host, vm_passthrough, vm_pci, vm_qemu, vm_store, vm_unit, vm_usb  # noqa: E402, F401
+from backend.services import vm_balloon, vm_guest, vm_host, vm_passthrough, vm_pci, vm_qemu, vm_store, vm_unit, vm_usb  # noqa: E402, F401
 from backend.services.vm_guest import (  # noqa: E402, F401
     _VM_IP_BACKGROUND,
     _VM_IP_CACHE,
@@ -183,6 +183,8 @@ class VmCreateRequest(BaseModel):
     pci_passthrough: list[dict[str, Any]] = Field(default_factory=list)
     secure_boot: bool | None = None
     clipboard_channel: bool = False
+    # memory give-back (vm_balloon): left out, on unless a PCI device is passed through
+    memory_give_back: bool | None = None
     # one-click machines (vm_presets): Windows 11, Home Assistant OS, a cloud image with cloud-init,
     # or Android from the person's own disc
     preset: str | None = Field(None, pattern="^(windows11|home_assistant|cloud|android)$")
@@ -227,6 +229,7 @@ class VmUpdateRequest(BaseModel):
     autostart_delay_s: int | None = Field(None, ge=0, le=600)
     clipboard_channel: bool | None = None
     windows_speed: bool | None = None  # Windows speed settings, from the next start (vm_hyperv)
+    memory_give_back: bool | None = None
     seen_counts: dict[str, int] | None = Field(
         None,
         description=(
@@ -856,6 +859,28 @@ def _new_screen() -> dict[str, str]:
     return vm_household.for_new_screen()
 
 
+def _new_give_back(req: VmCreateRequest) -> bool:
+    """Memory give-back for a new machine (vm_balloon.for_new): asked on with a PCI device is a 400."""
+    try:
+        return vm_balloon.for_new(req.memory_give_back, req.pci_passthrough)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+def _give_back(target_vm: dict[str, Any], req: VmUpdateRequest) -> None:
+    """Memory give-back from the next start. Asked on for a machine that keeps a PCI device is a 400;
+    a PCI device added turns it off. A machine made before keeps no field until it is changed, so its
+    page can still offer it (and a value that does not change is not written)."""
+    if req.memory_give_back is not None and req.memory_give_back != bool(target_vm.get(vm_balloon.FIELD)):
+        if req.memory_give_back and vm_balloon.has_pci(target_vm):
+            raise HTTPException(status_code=400, detail=vm_balloon.REFUSED_WITH_PCI)
+        target_vm[vm_balloon.FIELD] = bool(req.memory_give_back)
+    elif req.memory_give_back is False:
+        target_vm[vm_balloon.FIELD] = False  # "Not now" on its page: chosen, no longer offered
+    if target_vm.get(vm_balloon.FIELD) and vm_balloon.has_pci(target_vm):
+        target_vm[vm_balloon.FIELD] = False
+
+
 def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
     """A new machine's stored fields from the request, a preset's filled in (vm_presets)."""
     from backend.services import vm_net, vm_presets
@@ -902,6 +927,7 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "clipboard_channel": bool(req.clipboard_channel)
         if "clipboard_channel" in req.model_fields_set
         else _household()["clipboard"],
+        "memory_give_back": _new_give_back(req),
         "cloud_image_id": req.cloud_image_id or (req.catalog_id if req.cloud_init else None),
         "catalog_id": req.catalog_id,
         "created_at": int(time.time()),
@@ -1420,6 +1446,7 @@ _HARDWARE = (
     "vcpus", "ram_gb", "sockets", "cores", "threads", "machine", "firmware", "secure_boot", "disk_bus",
     "video_adapter", "tpm_enabled", "usb_passthrough", "pci_passthrough", "host_shares", "clipboard_channel",
     "windows_speed",
+    "memory_give_back",
 )  # fmt: skip
 
 
@@ -1432,7 +1459,11 @@ def _hardware(vm: dict[str, Any]) -> str:
         for d in vm.get("secondary_disks") or []
         if isinstance(d, dict)
     ]
-    return json.dumps([[same(vm.get(k)) for k in _HARDWARE], disks], sort_keys=True, default=str)
+
+    def value(k: str) -> Any:  # a machine made before has no give-back field: the same as off
+        return bool(vm.get(k)) if k == vm_balloon.FIELD else same(vm.get(k))
+
+    return json.dumps([[value(k) for k in _HARDWARE], disks], sort_keys=True, default=str)
 
 
 def _drop_memory_restore(vm: dict[str, Any], before: str, running: bool = False) -> None:
@@ -1495,6 +1526,7 @@ def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequ
     """The settings the rebuilt page edits: network, Secure Boot, disk bus, start order, clipboard,
     and the processor layout."""
     _cpu_layout(target_vm, req)
+    _give_back(target_vm, req)
     if req.cpu_affinity is not None:
         target_vm["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)  # [] lets it use any core again
     if req.bridge is not None:

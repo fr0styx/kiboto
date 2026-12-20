@@ -9,6 +9,7 @@ import { vmState } from './state.js';
 import { userMay } from './rdp-offer.js';
 import { autostartOf, bootOf, networkChoiceWords, networkOf } from './words.js';
 import { speedSwitchHtml } from './win-speed.js';
+import { giveBackFieldHtml, giveBackPayload } from './give-back.js';
 
 /** The networks to offer: the server's list, else the bridges the host has plus the private one;
  *  with no bridge known, the private one alone (never a bridge that may not be there). */
@@ -109,6 +110,7 @@ export function editExtraHtml(vm) {
         <option value="sata" ${bus === 'sata' ? 'selected' : ''}>${t('vmx.bus_sata', 'Works without drivers (SATA): slower')}</option>
       </select>
     </div>
+    ${giveBackFieldHtml(vm)}
     <label class="vmx-check">
       <input type="checkbox" id="vm-edit-secure-boot" ${boot.secureBoot !== false && uefi ? 'checked' : ''} ${uefi ? '' : 'disabled'} />
       <span>${t('vmx.secure_boot', 'Secure Boot (Windows 11 wants it on)')}</span>
@@ -169,6 +171,7 @@ export function editExtraPayload(modal) {
   if (val('#vm-edit-secure-boot')) out.secure_boot = !!val('#vm-edit-secure-boot').checked;
   if (val('#vm-edit-clip-channel')) out.clipboard_channel = !!val('#vm-edit-clip-channel').checked;
   if (val('#vm-edit-win-speed')) out.windows_speed = !!val('#vm-edit-win-speed').checked;
+  Object.assign(out, giveBackPayload(modal));
   if (val('#vm-edit-autostart-x')) {
     out.autostart = !!val('#vm-edit-autostart-x').checked;
     const order = num('#vm-edit-auto-order', 0, 999);

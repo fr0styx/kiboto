@@ -33,6 +33,7 @@ from backend.fsutil import atomic_write_json, read_json, resolve_within
 from backend.ignored_errors import ignored
 from backend.services import (
     pool_places,
+    vm_balloon,
     vm_guest,
     vm_host,
     vm_hyperv,
@@ -1000,6 +1001,7 @@ def _build_qemu_cmd(
         c.extend(["-netdev", "user,id=net0", "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
 
     _append_qemu_shares_disks_and_passthrough(c, vm_id, vm_dir, target_vm)
+    c.extend(vm_balloon.qemu_args(target_vm, qemu_bin))  # last: no other device moves (memory give-back)
 
     affinity = target_vm.get("cpu_affinity")
     if not affinity:  # no choice of its own: off the threads the NAS keeps (Settings › Show advanced)

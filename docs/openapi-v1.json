@@ -86018,6 +86018,17 @@
       ],
       "title": "Iso Path"
      },
+     "memory_give_back": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Give Back"
+     },
      "name": {
       "description": "Spaces are fine; not / \\ < > \" or `.",
       "maxLength": 64,
@@ -87018,6 +87029,17 @@
        }
       ],
       "title": "Iso Path"
+     },
+     "memory_give_back": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Give Back"
      },
      "name": {
       "anyOf": [

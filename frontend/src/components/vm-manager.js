@@ -27,6 +27,7 @@ import { openDiscsPage } from './vm/iso-manager.js';
 import { askPower, needsWatching, powerToast } from './vm/power.js';
 import { closeMachinePage, openMachinePage, refreshPage, resumePreview } from './vm/page.js';
 import { stopPreview } from './vm/page-overview.js';
+import { heldMemory, setGiveBack } from './vm/give-back.js';
 import { mayManageVms } from './vm/rights.js';
 import { backupFacts, cpuNote, loadStateHtml, noBackupWords, roomWords, whenShort } from './vm/library.js';
 import { slowStartText } from './vm/slow-mode.js';
@@ -227,6 +228,7 @@ function windowHtml() {
                 <div class="vmx-mem-legend">
                   <span><i class="vmx-swatch is-run" aria-hidden="true"></i>${t('vmcv.used', 'Used by machines')} <b id="vm-mem-used">--</b></span>
                   <span><i class="vmx-swatch is-nas" aria-hidden="true"></i>${t('vmcv.kept', 'Kept for the NAS')} <b id="vm-reserve-ram">--</b></span>
+                  <span id="vm-mem-back-row" hidden>${t('vmgb.bar_back', 'Given back by idle machines')} <b id="vm-mem-back">--</b></span>
                   <span><i class="vmx-swatch is-free" aria-hidden="true"></i>${t('vmx.seg_free', 'Free for machines')} <b id="vm-mem-free">--</b></span>
                 </div>
               </div>
@@ -498,7 +500,8 @@ export function renderMemory(mem) {
     const el = document.getElementById(id);
     if (el) el.style.width = `${p}%`;
   };
-  const run = pct(mem.allocated_vm_ram_gb);
+  const held = heldMemory(mem); // machines that give memory back count what they really hold
+  const run = pct(held.held);
   width('vm-seg-running', run);
   width('vm-seg-reserve', Math.min(pct(mem.host_reserve_gb), 100 - run));
   const text = (id, s) => {
@@ -510,7 +513,10 @@ export function renderMemory(mem) {
   const safe = num(mem.safe_max_vm_ram_gb);
   const free = num(mem.safe_headroom_gb);
   const used = num(mem.allocated_vm_ram_gb) ?? 0;
-  text('vm-mem-used', gb(used));
+  text('vm-mem-used', gb(held.held));
+  text('vm-mem-back', gb(held.back));
+  const backRow = document.getElementById('vm-mem-back-row');
+  if (backRow) backRow.hidden = !held.back;
   text('vm-reserve-ram', gb(mem.host_reserve_gb));
   text('vm-mem-free', gb(free));
   text('vm-total-line', total ? t('vmcv.in_nas', '{gb} GB in this NAS', { gb: total }) : '');
@@ -529,7 +535,7 @@ export function renderMemory(mem) {
     bar.setAttribute(
       'aria-label',
       t('vmcv.mem_aria', 'Used by machines {used}, kept for the NAS {nas}, free for machines {free}', {
-        used: gb(used),
+        used: gb(held.held),
         nas: gb(mem.host_reserve_gb),
         free: gb(free),
       })
@@ -732,6 +738,8 @@ export function runCardAction(vmId, act) {
     'copy-out': () => import('./vm/copy-out.js').then((m) => m.openCopyOutDialog(vm)),
     'free-space': () => openFreeSpaceDialog(vm),
     'free-kept': () => openKeptCopyDialog(vm),
+    'give-back': () => setGiveBack(vm, true),
+    'give-back-no': () => setGiveBack(vm, false),
     eject: () => ejectDisc(vm),
     delete: () => deleteVm(vm),
   };

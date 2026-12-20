@@ -786,6 +786,11 @@
    "linux": "check",
    "os": "check"
   },
+  "vm_memory_give_back": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_one_click": {
    "beside": "check",
    "linux": "check",
