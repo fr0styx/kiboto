@@ -51,6 +51,25 @@ def test_settings_failure_survives_verification_and_schedule_edits(saved, monkey
     assert ob.get_repo("demo")["backup_gaps"] == []
 
 
+def test_active_machine_missing_recovery_material_keeps_files_only(tmp_path, monkeypatch):
+    import io
+
+    from backend import machine_key
+    from backend.services import backup_engine
+
+    monkeypatch.setattr(ob, "SETTINGS_DIR", str(tmp_path))
+    monkeypatch.setattr(ob, "recovery_key", lambda rid: "fixture")
+    monkeypatch.setattr(backup_engine, "generate_backup_zip_stream", lambda **kw: io.BytesIO(b"settings"))
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    monkeypatch.setattr(machine_key, "wrapped_text", lambda: (_ for _ in ()).throw(OSError("no key")))
+    monkeypatch.setattr(ob, "run_restic", lambda *a, **kw: pytest.fail("do not store unusable settings"))
+    apps = {"apps": []}
+    assert ob.backup_settings({"id": "demo", "name": "Family"}, apps=apps, files_id="a" * 64) is None
+    fields = run_coverage({}, {"settings_copy": None, "unreadable": 0, "dumps": []}, apps, [], "a" * 64)
+    assert fields["backup_gaps"] == ["recovery_key"]
+    assert fields["last_complete_backup"] is None
+
+
 def test_database_status_survives_reload_without_dump_output(saved, monkeypatch):
     dumps = [
         {"name": "wiki-db", "kind": "postgres", "ok": False, "error": "private detail"},

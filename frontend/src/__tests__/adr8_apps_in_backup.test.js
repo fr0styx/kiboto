@@ -202,7 +202,7 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
   const LISTING = {
     found: true,
     apps: [
-      { name: 'wiki', in_version: true, here: true, outside: ['/mnt/pool/films'] },
+      { name: 'wiki', in_version: true, here: true },
       { name: 'gone', in_version: false, here: false },
     ],
   };
@@ -231,7 +231,13 @@ describe('ADR 0008: the whole-box restore brings the apps back', () => {
       ['gone', false],
     ]);
     expect(step.textContent).toContain('install it again from the App Store');
-    expect(step.textContent).toContain('/mnt/pool/films');
+    const missing = el(
+      appsStepHtml({ found: true, apps: [{ ...LISTING.apps[0], outside: ['/mnt/pool/films'] }] }, null)
+    );
+    expect(missing.textContent).toContain('/mnt/pool/films');
+    expect(missing.querySelector('input').checked).toBe(false);
+    const failed = el(appsStepHtml({ ...LISTING, database_exports: [{ name: 'db', ok: false }] }, null));
+    expect(failed.querySelector('input').checked).toBe(false);
     expect(step.querySelector('[data-rb="apps"]').disabled).toBe(true);
     expect(el(appsStepHtml(LISTING, { state: 'apps_running' })).textContent).toContain('The apps are starting');
     expect(el(appsStepHtml(LISTING, { state: 'apps_pending' })).querySelector('[data-rb="apps"]').disabled).toBe(false);

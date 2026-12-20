@@ -738,3 +738,115 @@ def test_individual_app_swap_cannot_mark_an_unrelated_whole_restore_complete(box
         box_restore_swap.replace_folder(str(box.root), lambda stage: pytest.fail("overlap"), origin="app_restore")
     box_restore_swap.replace_folder(str(box.root), lambda stage: None, origin="app_restore")
     assert not box_restore_swap.replaced()
+
+
+def test_selected_writers_stop_before_dump_and_databases_restart_first(box):
+    box.rows.insert(0, dict(box.rows[0], Id="db1", Image="postgres:17"))
+    backup_apps.set_stop("wiki", True)
+
+    def dump():
+        box.calls.append(("DUMP", "db1"))
+
+    with backup_apps.stopped_for_backup([str(box.root)], export=dump) as stopped:
+        assert stopped == ["wiki"]
+        box.calls.append(("COPY", "files"))
+    assert [(verb, path) for verb, path in box.calls if verb != "GET"] == [
+        ("POST", "/containers/w1/stop?t=60"),
+        ("DUMP", "db1"),
+        ("POST", "/containers/db1/stop?t=60"),
+        ("COPY", "files"),
+        ("POST", "/containers/db1/start"),
+        ("POST", "/containers/w1/start"),
+    ]
+
+
+@pytest.mark.parametrize("case", ["stop", "export", "inventory", "already_stopped"])
+def test_incomplete_pause_is_unwound_before_leaving(box, case):
+    backup_apps.set_stop("wiki", True)
+    box.rows.insert(1, dict(box.rows[0], Id="w2"))
+    seen = []
+
+    def docker(method, path, **kw):
+        if method == "GET":
+            return (503, None) if case == "inventory" else (200, box.rows)
+        seen.append(path)
+        if "/w2/stop" in path:
+            if case == "stop":
+                return 500, None
+            if case == "already_stopped":
+                return 304, None
+        return 204, None
+
+    def export():
+        if case == "export":
+            raise RuntimeError("export interrupted")
+
+    with pytest.raises(RuntimeError):
+        with backup_apps.stopped_for_backup([str(box.root)], docker, export=export):
+            assert case == "already_stopped"
+            raise RuntimeError("copy interrupted")
+    assert ("/containers/w1/start" in seen) == (case != "inventory")
+    assert ("/containers/w2/start" in seen) == (case == "export")
+
+
+@pytest.mark.parametrize("direct", [True, False])
+def test_compose_in_a_link_is_not_covered_or_silently_left_running(box, direct):
+    link = box.root / "linked-wiki"
+    link.symlink_to(box.root / "wiki")
+    box.rows[0]["Labels"][backup_apps._WORKDIR] = str(link)
+    box.rows[0]["Mounts"] = []
+    paths = [str(link if direct else box.root)]
+    app = next(a for a in backup_apps.manifest(paths)["apps"] if a["name"] == "wiki")
+    assert not app["in_copy"]
+    backup_apps.set_stop("wiki", True)
+    with pytest.raises(backup_apps.StopError, match="linked"), backup_apps.stopped_for_backup(paths):
+        pytest.fail("the app would be left running")
+
+
+def test_restarting_writer_prevents_an_export(box):
+    backup_apps.set_stop("wiki", True)
+    box.rows[0]["State"] = "restarting"
+    with (
+        pytest.raises(backup_apps.StopError, match="restarting"),
+        backup_apps.stopped_for_backup([str(box.root)], export=lambda: pytest.fail("writer may resume")),
+    ):
+        pytest.fail("no file copy yet")
+    assert not any(method == "POST" for method, _ in box.calls)
+
+
+def test_another_destination_waits_until_the_app_has_restarted(box, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from backend.services import backup_hooks
+
+    backup_apps.set_stop("wiki", True)
+    monkeypatch.setattr(backup_hooks, "targets", lambda *a, **kw: [])
+    paths = [str(box.root)]
+    blocked = Event()
+
+    def second():
+        if backup_hooks.COPY_LOCK.acquire(blocking=False):
+            backup_hooks.COPY_LOCK.release()
+            pytest.fail("a second backup can replace the export during the first copy")
+        blocked.set()
+        with backup_apps.stopped_for_backup(paths, export=lambda: box.calls.append(("EXPORT", "second"))):
+            box.calls.append(("COPY", "second"))
+
+    with ThreadPoolExecutor(max_workers=1) as workers:
+        with backup_apps.stopped_for_backup(paths, export=lambda: backup_hooks.run_dumps([])):
+            other = workers.submit(second)
+            assert blocked.wait(5)
+            box.calls.append(("COPY", "first"))
+        other.result(timeout=5)
+    assert [path for _, path in box.calls] == [
+        "/containers/json?all=1",
+        "/containers/w1/stop?t=60",
+        "first",
+        "/containers/w1/start",
+        "/containers/json?all=1",
+        "/containers/w1/stop?t=60",
+        "second",
+        "second",
+        "/containers/w1/start",
+    ]

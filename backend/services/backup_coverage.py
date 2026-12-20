@@ -36,7 +36,9 @@ def run_coverage(
 ) -> dict[str, Any]:
     """Record only bounded reasons, never dump output or a raw exception. Files can still be useful."""
     reasons = []
-    if not result["settings_copy"] or not re.fullmatch("[0-9a-f]{64}", files_id):
+    if apps.get("recovery_key_missing"):
+        reasons.append("recovery_key")
+    elif not result["settings_copy"] or not re.fullmatch("[0-9a-f]{64}", files_id):
         reasons.append("settings_copy")
     failed = [d for d in result["dumps"] if not d.get("ok")]
     if any(d.get("kind") != "inventory" for d in failed):

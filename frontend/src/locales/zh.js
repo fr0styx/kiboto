@@ -11579,6 +11579,7 @@ export default {
   "offsite.apps_stop_help": "Kiboto 会先尝试导出支持的数据库。请选择备份时需要停止的应用。备份完成后，应用会重新启动。",
   "offsite.apps_stop_label": "备份时停止 {app}",
   "bk.i_settings_copy": "{name} 已保存文件，但没有匹配的设置副本。请重新备份。",
+  "bk.i_recovery_key": "{name} 无法保存这台设备的恢复信息。请检查恢复包，然后重试。",
   "bk.i_database": "{name} 无法导出数据库。请检查应用后重新备份。",
   "bk.i_app_inventory": "{name} 无法确认已备份哪些应用。请检查应用后重试。",
   "bk.i_excluded": "{name} 可能缺少应用数据。请查看排除的文件夹和卷。",

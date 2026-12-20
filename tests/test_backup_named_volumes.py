@@ -1,5 +1,6 @@
 """Named volumes in off-site backups. The mount's Source belongs to Docker, not the backup."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -140,3 +141,35 @@ def test_overlapping_exports_are_rejected_before_writing_either_dump(database, m
     results = backup_hooks.run_dumps([database.root])
     assert {d["name"]: d["ok"] for d in results} == {"wiki_db": False, "second": False, "third": True}
     assert database.executed == [("third", "/var/lib/mysql")]
+
+
+@pytest.mark.parametrize("case", ["external", "escape", "internal_link", "missing"])
+def test_writable_data_bind_must_actually_be_copied(database, case, tmp_path):
+    root = tmp_path / "storage" / "apps"
+    outside = tmp_path / "private"
+    outside.mkdir()
+    folder = outside
+    if case in ("escape", "internal_link"):
+        folder = root / "alias"
+        folder.symlink_to(outside if case == "escape" else Path(database.folder))
+    src = "" if case == "missing" else str(folder)
+    database.mount.update(Type="bind", Source=src)
+    issues = []
+    assert not backup_hooks.targets([database.root], issues=issues)
+    assert issues and issues[0]["kind"] == "inventory"
+    manifest = backup_apps.manifest([database.root])
+    assert manifest["apps"][0]["in_copy"]
+    assert backup_apps.outside_lines(manifest) == [
+        {"app": "wiki", "folders": [src or database.mount["Destination"]], "volumes": []}
+    ]
+    assert not database.executed
+
+
+def test_system_metadata_and_read_only_external_binds_are_not_app_writes(database):
+    database.row["Mounts"] += [
+        {"Type": "bind", "Source": "/var/run/docker.sock", "Destination": "/var/run/docker.sock", "RW": True},
+        {"Type": "bind", "Source": "/etc/timezone", "Destination": "/etc/timezone"},
+        {"Type": "bind", "Source": "/opt/static", "Destination": "/read", "RW": False},
+    ]
+    assert not backup_apps.outside_lines(backup_apps.manifest([database.root]))
+    assert backup_hooks.run_dumps([database.root])[0]["ok"]

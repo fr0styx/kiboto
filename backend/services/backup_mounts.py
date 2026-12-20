@@ -47,7 +47,16 @@ def covered_folder(folder: str, paths: list[str]) -> bool:
             continue
         root = os.path.normpath(path)
         if folder == root or folder.startswith(root.rstrip("/") + "/"):
+            if os.path.islink(root):
+                continue  # the selected root itself may also be archived as a link
             real_root, real = os.path.realpath(root), os.path.realpath(folder)
-            if real == real_root or real.startswith(real_root.rstrip("/") + "/"):
+            # Restic archives symlinks themselves. An alias below a selected
+            # folder is insufficient, even when its target is under that root.
+            expected = os.path.normpath(os.path.join(real_root, os.path.relpath(folder, root)))
+            if expected == real and (real == real_root or real.startswith(real_root.rstrip("/") + "/")):
                 return True
     return False
+
+
+def host_metadata(path: str) -> bool:
+    return path in {"/etc/localtime", "/etc/timezone", "/var/run/docker.sock", "/run/docker.sock"}

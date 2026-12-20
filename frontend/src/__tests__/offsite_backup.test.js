@@ -22,6 +22,12 @@ describe('offsite backup UI (Batch 6)', () => {
     expect(lines.join(' ')).toContain('without warnings');
   });
 
+  it('explains when the machine recovery copy is missing', () => {
+    const lines = coverageMessages({ name: 'Home', backup_gaps: ['recovery_key'] });
+    expect(lines.join(' ')).toContain('recovery information');
+    expect(lines.join(' ')).toContain('Home');
+  });
+
   it('keeps a read-only visit in browse mode for both files and apps', async () => {
     const get = vi.spyOn(api, 'get');
     const version = { id: 'abc12345', paths: ['/home'], time: '2026-08-01T01:00:00Z' };

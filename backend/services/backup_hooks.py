@@ -12,6 +12,7 @@ image. A dump that fails is reported and the backup goes on.
 import json
 import os
 import re
+import threading
 from typing import Any
 
 from backend import legacy_names
@@ -19,6 +20,9 @@ from backend.config import logger
 from backend.services import backup_mounts
 
 DUMP_TIMEOUT = 3600
+# All destinations share each database's export file. The off-site job holds
+# this across its copy and calls run_dumps itself. Local exports wait too.
+COPY_LOCK = threading.RLock()
 
 # a finished dump replaces the one of the name from before the rebrand, which then goes
 _PART = '> "$D/{name}.part" && mv "$D/{name}.part" "$D/{name}" && rm -f "$D/{old}"'
@@ -51,6 +55,11 @@ class HookError(RuntimeError):
     pass
 
 
+def database_kind(container: dict[str, Any]) -> tuple[str, str] | None:
+    image = str(container.get("Image") or "")
+    return next(((k, cmd) for pattern, k, cmd in DUMPS if pattern.search(image)), None)
+
+
 def _dump_mount(
     container: dict[str, Any], paths: list[str], request: backup_mounts.Request, issues: list[dict[str, Any]]
 ) -> tuple[str, str] | None:
@@ -62,6 +71,11 @@ def _dump_mount(
             continue
         if mount.get("Type") == "bind":
             source = str(mount.get("Source") or "")
+            if backup_mounts.host_metadata(source):
+                continue
+            if not source or not backup_mounts.covered_folder(os.path.normpath(source), paths):
+                unknown = True
+                continue
         elif mount.get("Type") == "volume":
             source = backup_mounts.volume_folder(str(mount.get("Name") or ""), request)
             if source is None:
@@ -74,7 +88,12 @@ def _dump_mount(
     if unknown and folder and backup_mounts.covered_folder(folder, paths):
         name = str((container.get("Names") or ["/?"])[0]).lstrip("/")
         issues.append(
-            {"name": name, "kind": "inventory", "ok": False, "error": "Docker did not report the database volume."}
+            {
+                "name": name,
+                "kind": "inventory",
+                "ok": False,
+                "error": "The database location could not be confirmed in the backup.",
+            }
         )
     return None
 
@@ -94,8 +113,7 @@ def targets(paths: list[str], *, issues: list[dict[str, Any]] | None = None) -> 
     found = []
     outputs: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for c in containers:
-        image = str(c.get("Image") or "")
-        kind = next(((k, cmd) for pattern, k, cmd in DUMPS if pattern.search(image)), None)
+        kind = database_kind(c)
         if not kind:
             continue
         mount = _dump_mount(c, paths, docker_client.request, issues)
@@ -152,6 +170,11 @@ def _exec(container_id: str, cmd: str, dest: str, timeout: int = DUMP_TIMEOUT) -
 
 def run_dumps(paths: list[str]) -> list[dict[str, Any]]:
     """Dumps every database whose data is in `paths`, before a backup reads them."""
+    with COPY_LOCK:
+        return _run_dumps(paths)
+
+
+def _run_dumps(paths: list[str]) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for t in targets(paths, issues=results):
         try:

@@ -746,11 +746,15 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         paths = backup_apps.paths_for(repo)  # with the apps' folders when it holds the apps (ADR 0008)
         if not paths:
             raise ResticError("Nothing to back up: the apps' folder is not on the storage yet.")
-        job_manager.update(job.id, detail="Writing database dumps")
-        dumps = backup_hooks.run_dumps(paths)  # a consistent copy of each database (REL-20)
+        dumps: list[dict[str, Any]] = []
+
+        def export() -> None:
+            job_manager.update(job.id, detail="Writing database dumps")
+            dumps.extend(backup_hooks.run_dumps(paths))
+
         _unlock(repo)
         rename_old_marks(repo)
-        with backup_apps.stopped_for_backup(paths) as stopped:  # only apps a person marked
+        with backup_apps.stopped_for_backup(paths, export=export) as stopped:  # only apps a person marked
             code, _out = _read_all(
                 repo,
                 ["backup", "--json", "--host", host_id(), "--tag", FILE_TAG, "--exclude", ".RecycleBin", *paths],
@@ -795,9 +799,11 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         job_manager.finish(job.id, "done")
         _log_finished(str(repo.get("name") or repo_id))
         return result
-    except ResticError as e:
+    except (ResticError, backup_apps.StopError) as e:
         _update(repo_id, expected=repo, last_result=f"failed: {e}"[:300])
         job_manager.finish(job.id, "error", error=str(e))
+        if isinstance(e, backup_apps.StopError):
+            raise ResticError(str(e)) from e
         raise
 
 
@@ -824,9 +830,13 @@ def _read_all(repo: dict[str, Any], args: list[str], line: Callable[[str], Any])
 def read_here(repo_id: str, run: Callable[..., tuple[int, str]] | None = None) -> dict[str, Any]:
     """The root service's operation "offsite.read": this backup's restic with the right to read every
     file of its folders (offsite_reader checks them and builds the command)."""
-    from backend.services import offsite_reader
+    from backend.services import backup_apps, offsite_reader
 
     repo = get_repo(repo_id)  # an unknown backup raises KeyError
+    if repo.get("apps"):
+        # The web process sends only the repository ID. Expand the same app
+        # selection here, then validate every resulting path in read_with.
+        repo = {**repo, "paths": backup_apps.paths_for(repo)}
     return offsite_reader.read_with(repo_id, repo, _env(repo), _key_file(repo_id), (host_id(), FILE_TAG), run=run)
 
 
@@ -1423,6 +1433,7 @@ def backup_settings(
     could not be made (the backup itself still counts). `at` dates the snapshot (a second before
     it), so a file backup started at that time stays the newest version. `apps` is the list of
     apps of the run (backup_apps.manifest), stored beside the settings for a whole-box restore."""
+    from backend import machine_key
     from backend.services import backup_apps
     from backend.services.backup_engine import generate_backup_zip_stream
 
@@ -1448,7 +1459,11 @@ def backup_settings(
             backup_apps.write_manifest(folder, {**apps, "files_id": files_id})
         elif os.path.exists(listed):
             os.remove(listed)  # never the list of an earlier run
-        keep_data_key(folder)
+        required = machine_key.active()
+        if not keep_data_key(folder) and required:
+            if apps is not None:
+                apps["recovery_key_missing"] = True
+            return None
         out = run_restic(
             repo,
             ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *pair, *_dated(at), folder],

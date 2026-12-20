@@ -418,3 +418,36 @@ def test_the_default_runner_hands_the_files_to_systemd_run(monkeypatch, tmp_path
     assert seen["stdout"] == 7 and seen["stderr"] == 8 and seen["stdin"] == subprocess.DEVNULL
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(OSError("no systemd-run")))
     assert rd._piped(["systemd-run"], 5, 7, 8)[0] == 127
+
+
+@pytest.mark.parametrize("selection", ["apps_only", "alongside", "parent"])
+def test_os_reader_uses_all_selected_app_roots(box, monkeypatch, selection):
+    from backend import config
+    from backend.services import backup_apps
+
+    root = box.storage / "tank" / "apps"
+    second = box.storage / "second" / "apps"
+    root.mkdir()
+    second.mkdir(parents=True)
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(box.storage)])
+    monkeypatch.setattr(backup_apps, "_managed_host", lambda: True)
+    monkeypatch.setattr(backup_apps, "_roots", lambda: [str(root), str(second)])
+    box.repo["apps"] = True
+    if selection == "apps_only":
+        box.repo["paths"] = []
+    if selection == "parent":
+        box.repo["paths"] = [str(root.parent)]
+    expected = [*box.repo["paths"], *([] if selection == "parent" else [str(root)]), str(second)]
+    seen = []
+    ob.read_here("usb", run=lambda cmd, **_kw: seen.append(cmd) or (0, ""))
+    assert seen[0][-len(expected) :] == expected
+    assert box.repo["paths"] == [p for p in expected if p not in (str(root), str(second))]
+
+
+def test_os_reader_validates_expanded_app_roots(box, monkeypatch):
+    from backend.services import backup_apps
+
+    box.repo["apps"] = True
+    monkeypatch.setattr(backup_apps, "folders", lambda request: [str(box.keys)])
+    with pytest.raises(ValueError, match="Not reading"):
+        ob.read_here("usb", run=lambda *a, **kw: pytest.fail("outside storage"))
