@@ -236,6 +236,7 @@ _REASONS = (
     (r"container exited \(code (?P<code>[^)]*)\)", "exited"),
     (r"healthcheck reported unhealthy", "unhealthy"),
     (r"the app reported a failed part \(degraded\)", "degraded"),
+    (r"the machine stopped during rollback", "rollback_interrupted"),
     (r"timed out waiting for the app to report ok", "timeout"),
 )
 

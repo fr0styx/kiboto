@@ -7,6 +7,11 @@ Documentation=https://github.com/fr0styx/kiboto
 After=network-online.target local-fs.target zfs-mount.service kiboto-pools.service docker.service kiboto-door.service
 Wants=network-online.target kiboto-pools.service kiboto-door.service
 
+# Skip a boot into partly restored settings. Either missing file permits startup.
+# The door runs independently and retries recovery before asking for a web start.
+ConditionPathExists=|!/opt/kiboto/switching.json
+ConditionPathExists=|!/opt/kiboto/restoring.json
+
 [Service]
 Type=simple
 Environment=DATA_DIR=/var/lib/kiboto

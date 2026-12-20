@@ -4869,6 +4869,7 @@ export default {
   "ev.update_reason.exited": "der Container wurde beendet (Code {code})",
   "ev.update_reason.unhealthy": "die Zustandsprüfung meldete einen Fehler",
   "ev.update_reason.degraded": "die App meldete einen ausgefallenen Teil",
+  "ev.update_reason.rollback_interrupted": "der Rechner wurde während der Wiederherstellung angehalten",
   "ev.update_reason.timeout": "die App hat nicht rechtzeitig Bereitschaft gemeldet",
   "ev.update_reason.box_aside": "der Container kiboto-docker konnte nicht beiseitegelegt werden",
   "ev.update_reason.box_not_started": "der Container kiboto-docker der neuen Version ist nicht gestartet",

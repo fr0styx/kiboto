@@ -4869,6 +4869,7 @@ export default {
   "ev.update_reason.exited": "容器已退出（代码 {code}）",
   "ev.update_reason.unhealthy": "健康检查报告异常",
   "ev.update_reason.degraded": "应用报告有部分出现故障",
+  "ev.update_reason.rollback_interrupted": "回退到上一个版本时设备停止运行",
   "ev.update_reason.timeout": "等待应用报告正常超时",
   "ev.update_reason.box_aside": "无法保留 kiboto-docker 容器",
   "ev.update_reason.box_not_started": "新版本的 kiboto-docker 容器未能启动",
