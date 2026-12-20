@@ -11,6 +11,7 @@ import { formatBytes } from '../../format.js';
 import { osHue, osLetter } from './card.js';
 import { networkChoices } from './edit-extra.js';
 import { networkChoiceWords } from './words.js';
+import { catalogMatch, shelfChipsHtml, shelfOf } from './catalog-shelves.js';
 
 const isHaos = (e) => e?.id === 'haos' || /home assistant/i.test(String(e?.distribution || e?.name || ''));
 const isCloud = (e) => e?.kind === 'cloud' || e?.category === 'cloud' || !!e?.cloud_init;
@@ -23,13 +24,6 @@ export function choiceForEntry(e) {
   if (isCloud(e)) return 'cloud';
   if (isWindowsEntry(e)) return 'windows';
   return 'download';
-}
-
-/** The filter a system shows under: Windows, Home and network, or Linux. */
-function groupOf(choice, e) {
-  if (choice === 'windows') return 'windows';
-  if (choice === 'haos' || e?.network === 'home' || e?.category === 'appliance') return 'home';
-  return 'linux';
 }
 
 /**
@@ -49,7 +43,7 @@ export function systemTiles(catalog) {
       // the version only when the name does not say it already
       version: String(e.name || '').includes(String(e.version || '')) ? '' : String(e.version || ''),
       note: String(e.description || ''),
-      group: groupOf(choice, e),
+      group: choice === 'windows' ? 'desktop' : shelfOf(e),
     };
   });
   if (!tiles.some((x) => x.choice === 'windows'))
@@ -60,7 +54,7 @@ export function systemTiles(catalog) {
       name: t('vmx.ch_windows', 'Windows 11'),
       version: '',
       note: t('vmcv.win_note', 'Bring your own licence · drivers added'),
-      group: 'windows',
+      group: 'desktop',
     });
   // Android from the person's own disc: Kiboto bundles and downloads none
   tiles.push({
@@ -70,19 +64,18 @@ export function systemTiles(catalog) {
     name: t('vmand.name', 'Android'),
     version: '',
     note: t('vmand.note', 'Bring your own disc · Android-x86 or BlissOS'),
-    group: 'linux',
+    group: 'desktop',
   });
   return tiles;
 }
 
-/** The tiles under a filter and a search (name, version or note). */
+/** The tiles on a shelf ("all" for every one) and under a search: the name, version or note, and
+ *  a catalog system's other names and distribution ("mint", "pfsense"). */
 export function filterTiles(tiles, filter = 'all', query = '') {
-  const q = String(query || '')
-    .trim()
-    .toLowerCase();
   return tiles.filter(
     (x) =>
-      (filter === 'all' || x.group === filter) && (!q || `${x.name} ${x.version} ${x.note}`.toLowerCase().includes(q))
+      (filter === 'all' || x.group === filter) &&
+      catalogMatch({ ...x.entry, name: x.name, version: x.version, description: x.note, section: x.group }, query)
   );
 }
 
@@ -139,13 +132,6 @@ export function expressChecks(s, telemetry, place = null) {
   else if (s.entry) out.push({ tone: 'ok', text: t('vmx.dl_have', 'Already on the NAS') });
   return out;
 }
-
-const FILTERS = () => [
-  ['all', t('vmcv.f_all', 'All')],
-  ['linux', t('vmcv.f_linux', 'Linux')],
-  ['windows', t('vmcv.f_windows', 'Windows')],
-  ['home', t('vmcv.f_home', 'Home and network')],
-];
 
 const ICONS = {
   catalog: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -246,9 +232,7 @@ export function pickerHtml(s, planned) {
       <h3>${t('vmcv.pick', 'Pick a system')}</h3>
       <span class="vmx-muted">${t('vmcv.tested', 'Tested with Kiboto')}</span>
       <span class="vmx-top-gap"></span>
-      <div class="vmcr-filters" role="group" aria-label="${t('vmcv.show', 'Show')}" data-i18n-aria-label="vmcv.show">
-        ${FILTERS().map(([id, words]) => html`<button type="button" class="vmcr-chip" data-filter="${id}" aria-pressed="${pick.filter === id ? 'true' : 'false'}">${words}</button>`)}
-      </div>
+      ${shelfChipsHtml([...new Set(systemTiles(s.data?.catalog).map((x) => x.group))], pick.filter, 'data-filter')}
       <label class="vmx-search vmcr-search"><span class="vmx-sr">${t('vmcv.search_sys', 'Search systems')}</span>
         <input type="search" id="vmcr-search" value="${pick.query}" placeholder="${t('vmcv.search_sys', 'Search systems')}" autocomplete="off" /></label>
     </div>

@@ -315,24 +315,36 @@ def still_copying(vm: dict[str, Any]) -> bool:
     return any(j.get("id") == job_id for j in job_manager.list(everyone=True)["active"])
 
 
-def unpack_xz(path: str) -> str:
-    """Unpacks a downloaded .xz next to itself and removes the archive; returns the unpacked file.
-    Streams in pieces, so a disk image several times the download never sits in memory."""
-    import lzma
-
-    out = path[:-3] if path.endswith(".xz") else path + ".unpacked"
+def _unpack_stream(path: str, suffix: str, opener: Any, errors: tuple[type[BaseException], ...]) -> str:
+    """Unpacks a downloaded archive of one file next to itself and removes the archive; returns the
+    unpacked file. Streams in pieces, so a disk image several times the download never sits in memory."""
+    out = path[: -len(suffix)] if path.endswith(suffix) else path + ".unpacked"
     part = out + ".unpacking"
     try:
-        with lzma.open(path, "rb") as src, open(part, "wb") as dst:
+        with opener(path, "rb") as src, open(part, "wb") as dst:
             shutil.copyfileobj(src, dst, length=4 * 1024 * 1024)
         os.replace(part, out)
-    except (OSError, lzma.LZMAError):
+    except (OSError, *errors):
         if os.path.exists(part):
             os.remove(part)
         raise
     os.remove(path)
     os.chmod(out, 0o600)  # it becomes a machine's disk: for Kiboto, which runs QEMU, and nobody else
     return out
+
+
+def unpack_xz(path: str) -> str:
+    """A downloaded .xz (Home Assistant OS)."""
+    import lzma
+
+    return _unpack_stream(path, ".xz", lzma.open, (lzma.LZMAError,))
+
+
+def unpack_bz2(path: str) -> str:
+    """A downloaded .bz2 (OPNsense's installer disc)."""
+    import bz2
+
+    return _unpack_stream(path, ".bz2", bz2.open, (EOFError, ValueError))
 
 
 def unpack_gz(path: str) -> str:
@@ -367,6 +379,8 @@ def unpack(path: str, how: str | None) -> str:
         return unpack_xz(path)
     if how == "gz":
         return unpack_gz(path)
+    if how == "bz2":
+        return unpack_bz2(path)
     return path
 
 

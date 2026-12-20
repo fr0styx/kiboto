@@ -109,3 +109,4 @@ and the OS support scope in sync.
 | Q081 | JPEG XL photos: thumbnails, the viewer and Photos | Photos | Preview | Open sample lossless, lossy and sideways JPEG XL photos in Files, the viewer and Photos. |
 | Q082 | Folders shared with new virtual machines over virtiofs | Virtualization | Preview | Mount a shared folder in Linux and Windows guests, write files and check owners on the NAS. |
 | Q094 | Windows machines: speed settings and Install Windows for me | Virtualization | Preview | Install Windows 11 unattended on virtio, then compare idle load with and without speed settings. |
+| Q084 | Disc images: a larger catalog of official downloads, with a search and shelves | Virtualization | Preview | Download each new catalog disc, confirm its checksum passes, and boot its installer in a machine. |

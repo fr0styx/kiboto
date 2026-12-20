@@ -145,6 +145,9 @@ export function defaultsFor(choice, entry = null) {
     return { ...base, vcpus: 1, ram_gb: 0.5, disk_size_gb: 5, boot_order: 'disk', video_adapter: 'none' };
   }
   if (entry?.category === 'storage') return { ...base, ram_gb: Math.max(8, base.ram_gb) };
+  // what the catalog asks for: UEFI (Omarchy, Pop!_OS), a SATA disk for a system without virtio (Haiku)
+  if (entry?.firmware === 'uefi') base.firmware = 'uefi';
+  if (spec.recommended_bus === 'sata') base.disk_bus = 'sata';
   return base;
 }
 

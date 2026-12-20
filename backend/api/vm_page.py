@@ -98,7 +98,7 @@ class GuestToolsReply(BaseModel):
     """How the guest tools go into this machine."""
 
     system: str = Field(..., description="linux, windows, bsd or other: the machine's kind of system.")
-    family: str = Field("", description="apt, dnf, zypper or apk when the Linux system is known, else empty.")
+    family: str = Field("", description="apt, dnf, zypper, apk or pacman when the Linux system is known, else empty.")
     command: str = Field("", description="The one line that installs the agent and turns it on (Linux, family known).")
     commands: list[str] = Field(default_factory=list, description="Every family's line, when the family is not known.")
     disc: str = Field(
@@ -119,7 +119,7 @@ class GuestDiscReply(BaseModel):
 @router.get("/{vm_id}/guest-tools", dependencies=MANAGE, response_model=GuestToolsReply)
 def get_guest_tools(vm_id: VmId):
     """How to put the guest tools in: the line to paste into a Linux machine's terminal for its
-    family of systems (apt, dnf, zypper, apk), or for Windows the guest tools disc and its file."""
+    family of systems (apt, dnf, zypper, apk, pacman), or for Windows the guest tools disc and its file."""
     from backend.services import vm_guest_tools, vm_host
 
     return GuestToolsReply(**vm_guest_tools.how(_find(vm_id), vm_host.scan_isos))

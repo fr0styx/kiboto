@@ -9,6 +9,7 @@ import { t } from '../../i18n.js';
 import { formatBytes, formatDate } from '../../format.js';
 import { osHue, osLetter } from './card.js';
 import { menuHtml } from './menu.js';
+import { onShelf, shelfChipsHtml, shelfOf } from './catalog-shelves.js';
 
 const DISK_RE = /\.(qcow2|vmdk|vhdx?|vdi|raw)$/i;
 const COPY_RE = /\.(ova|ovf)$/i;
@@ -232,9 +233,41 @@ export function catalogRowHtml(e, task, manage) {
 }
 
 /**
- * The whole page.
+ * The catalog under its chosen shelf and its own search ("Get one"), with each entry's latest task.
+ * @param {{ catalog: any[], tasks: any[], shelf?: string, catQuery?: string }} st
+ */
+export function shownCatalog(st) {
+  const task = (e) => (st.tasks || []).filter((x) => x.catalog_id === e.id).at(-1) || null;
+  return onShelf(st.catalog, st.shelf || 'all', st.catQuery || '').map((e) => ({ e, task: task(e) }));
+}
+
+/** The entries of "Get one" (the page draws them again alone while downloads run). */
+export function catalogItemsHtml(st, manage) {
+  return html`${shownCatalog(st).map(({ e, task }) => catalogRowHtml(e, task, manage))}`;
+}
+
+/** "Get one" when nothing matches: the person's own disc is the way on. */
+export function catalogNoneHtml(st, manage) {
+  return html`<div class="vmdi-cat-none" role="status" ${shownCatalog(st).length || !(st.catalog || []).length ? html`hidden` : ''}>
+    <p><strong>${t('vmcat.none', 'No match.')}</strong> ${t('vmcat.none_own', 'You can also add your own disc image from a file.')}</p>
+    ${manage ? html`<button type="button" class="btn-pill-toggle is-small" data-di="choose">${t('vmdi.choose', 'Choose a file…')}</button>` : ''}
+  </div>`;
+}
+
+/** The search and the shelves at the top of "Get one". */
+function catalogBarHtml(st) {
+  const shelves = [...new Set((st.catalog || []).map(shelfOf))];
+  return html`<div class="vmdi-catbar">
+    <label class="vmx-search vmdi-cat-search">${icon('search', 15)}<input type="search" data-di="cat-search" value="${st.catQuery || ''}" placeholder="${t('vmcat.search', 'Search systems, like Mint or Omarchy')}" aria-label="${t('vmcat.search_label', 'Search the official downloads')}" data-i18n-aria-label="vmcat.search_label" autocomplete="off" /></label>
+    ${shelfChipsHtml(shelves, st.shelf || 'all', 'data-di-shelf')}
+  </div>`;
+}
+
+/**
+ * The whole page. The search at the top finds files on this NAS; "Get one" has its own search and
+ * shelves for the official downloads.
  * @param {{ list: any[], catalog: any[], tasks: any[], query: string, tab: string, upload: any,
- *   where: string, manage: boolean, loaded: boolean }} st
+ *   where: string, manage: boolean, loaded: boolean, shelf?: string, catQuery?: string }} st
  */
 export function pageHtml(st) {
   const q = String(st.query || '').toLowerCase();
@@ -242,8 +275,6 @@ export function pageHtml(st) {
   const list = [...(st.list || [])]
     .sort((a, b) => (Number(b.mtime) || 0) - (Number(a.mtime) || 0))
     .filter((img) => hit(`${img.name} ${shownName(img, st.catalog)}`));
-  const catalog = (st.catalog || []).filter((e) => hit(`${e.name} ${e.description || ''}`));
-  const task = (e) => (st.tasks || []).filter((x) => x.catalog_id === e.id).at(-1) || null;
   const total = (st.list || []).reduce((n, i) => n + (Number(i.size_bytes) || 0), 0);
   return html`<div class="vmdi-top">
       <button type="button" class="btn-pill-toggle is-small vmset-back" data-di="back" aria-label="${t('vmhs.back', 'Back to Machines')}" data-i18n-aria-label="vmhs.back" title="${t('vmhs.back', 'Back to Machines')}" data-i18n-title="vmhs.back">${icon('back')}<span class="vmdi-back-word">${t('vmcv.title', 'Machines')}</span></button>
@@ -280,7 +311,9 @@ export function pageHtml(st) {
       </section>
       <section class="vmdi-col is-catalog" id="vmdi-get" aria-labelledby="vmdi-h-get">
         <h4 class="vmdi-h" id="vmdi-h-get">${t('vmdi.get', 'Get one')} <span>${t('vmdi.get_sub', 'Official downloads, checked after they arrive')}</span></h4>
-        <ul class="vmdi-list">${catalog.map((e) => catalogRowHtml(e, task(e), st.manage))}</ul>
+        ${catalogBarHtml(st)}
+        <ul class="vmdi-list">${catalogItemsHtml(st, st.manage)}</ul>
+        ${catalogNoneHtml(st, st.manage)}
       </section>
     </div>`;
 }

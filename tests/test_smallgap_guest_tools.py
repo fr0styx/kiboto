@@ -102,6 +102,12 @@ def test_neither_way_taken_is_said_and_the_machine_keeps_running(monkeypatch, ru
         ({"iso_path": "/isos/Rocky-9.5-x86_64-minimal.iso"}, "dnf"),
         ({"iso_path": "/isos/openSUSE-Tumbleweed-DVD-x86_64-Current.iso"}, "zypper"),
         ({"catalog_id": "alpine-324"}, "apk"),
+        ({"catalog_id": "omarchy"}, "pacman"),
+        ({"catalog_id": "endeavouros"}, "pacman"),
+        ({"catalog_id": "popos-2404"}, "apt"),
+        ({"catalog_id": "zorin-18-core"}, "apt"),
+        ({"catalog_id": "rocky-10"}, "dnf"),
+        ({"catalog_id": "opensuse-leap-161"}, "zypper"),
         ({"name": "Den", "description": "Debian for the printer"}, "apt"),
         ({"name": "Den", "description": ""}, ""),
         ({"name": "Mintaka"}, ""),  # a word that only starts like a system's name
@@ -121,7 +127,7 @@ def test_a_known_family_gets_its_one_line_and_an_unknown_one_every_line():
     alpine = vm_guest_tools.command("apk")
     assert alpine.startswith("apk add qemu-guest-agent && rc-update add qemu-guest-agent")
     unknown = vm_guest_tools.how({"os_family": "linux", "name": "Den"}, list)
-    assert unknown["command"] == "" and len(unknown["commands"]) == 4
+    assert unknown["command"] == "" and len(unknown["commands"]) == 5
     assert any("zypper install -y qemu-guest-agent" in c for c in unknown["commands"])
 
 

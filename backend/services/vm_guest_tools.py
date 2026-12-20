@@ -1,8 +1,8 @@
 """The guest tools inside a virtual machine (QEMU's guest agent; virtio-win's guest tools for Windows):
 how to put them in, and a clean shutdown through them.
 
-Linux: one line for the machine's family of systems (apt, dnf, zypper, apk) that installs the agent
-and turns it on, for the person to paste into the machine's terminal. The family is read from what
+Linux: one line for the machine's family of systems (apt, dnf, zypper, apk, pacman) that installs the
+agent and turns it on, for the person to paste into the machine's terminal. The family is read from what
 the machine was made from: its catalog entry, its installer's or cloud image's file name, then its
 name and description. A machine whose family is not known gets every family's line.
 
@@ -37,6 +37,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
     "dnf": (f"sudo dnf install -y {_AGENT}", f"sudo systemctl enable --now {_AGENT}"),
     "zypper": (f"sudo zypper install -y {_AGENT}", f"sudo systemctl enable --now {_AGENT}"),
     "apk": (f"apk add {_AGENT}", f"rc-update add {_AGENT} && rc-service {_AGENT} start"),
+    "pacman": (f"sudo pacman -S --needed --noconfirm {_AGENT}", f"sudo systemctl enable --now {_AGENT}"),
 }
 # the names a family is known by, first match wins (checked as whole words, lower case)
 _NAMES: list[tuple[str, tuple[str, ...]]] = [
@@ -44,6 +45,7 @@ _NAMES: list[tuple[str, tuple[str, ...]]] = [
     ("dnf", ("fedora", "rhel", "red hat", "redhat", "centos", "rocky", "almalinux", "oracle linux")),
     ("zypper", ("opensuse", "suse", "sles", "tumbleweed")),
     ("apk", ("alpine",)),
+    ("pacman", ("arch", "archlinux", "manjaro", "endeavouros", "cachyos", "omarchy")),
 ]
 
 
@@ -66,9 +68,12 @@ def _words(vm: dict[str, Any]) -> str:
 
 
 def family_of(vm: dict[str, Any]) -> str:
-    """ "apt", "dnf", "zypper" or "apk" for a Linux machine whose system is known, else ""."""
+    """ "apt", "dnf", "zypper", "apk" or "pacman" for a Linux machine whose system is known, else ""."""
     if str(vm.get("os_family") or "linux") != "linux":
         return ""
+    entry = vm_catalog.entry(str(vm.get("catalog_id") or vm.get("cloud_image_id") or "")) or {}
+    if "family" in entry:  # the catalog says it outright; "" when none fits (Silverblue, NixOS)
+        return str(entry["family"]) if entry["family"] in FAMILIES else ""
     text = _words(vm)
     for family, names in _NAMES:
         if any(re.search(rf"(?<![a-z]){re.escape(n.replace('_', ' '))}(?![a-z])", text) for n in names):

@@ -41920,7 +41920,7 @@
      },
      "family": {
       "default": "",
-      "description": "apt, dnf, zypper or apk when the Linux system is known, else empty.",
+      "description": "apt, dnf, zypper, apk or pacman when the Linux system is known, else empty.",
       "title": "Family",
       "type": "string"
      },
@@ -158532,7 +158532,7 @@
   },
   "/api/v1/vms/{vm_id}/guest-tools": {
    "get": {
-    "description": "How to put the guest tools in: the line to paste into a Linux machine's terminal for its\nfamily of systems (apt, dnf, zypper, apk), or for Windows the guest tools disc and its file.",
+    "description": "How to put the guest tools in: the line to paste into a Linux machine's terminal for its\nfamily of systems (apt, dnf, zypper, apk, pacman), or for Windows the guest tools disc and its file.",
     "operationId": "get_guest_tools_api_v1_vms__vm_id__guest_tools_get",
     "parameters": [
      {

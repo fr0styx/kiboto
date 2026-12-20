@@ -19,6 +19,14 @@
 .is-local > .vmdi-list { border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); }
 .is-local > .vmdi-list:empty { display: none; }
 .is-catalog > .vmdi-list { gap: 8px; }
+.is-catalog > .vmdi-list:empty { display: none; }
+.vmdi-catbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vmdi-cat-search { flex: 1 1 200px; width: auto; }
+.vmdi-catbar .vmcat-shelves { flex-wrap: wrap; }
+.vmdi-cat-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px; border: 1px dashed var(--kb-line-14); border-radius: 12px; }
+.vmdi-cat-none[hidden] { display: none; }
+.vmdi-cat-none p { flex: 1 1 220px; margin: 0; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmdi-cat-none strong { color: var(--kb-text-strong); }
 .vmdi-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 190px) 116px 36px; align-items: center; gap: 12px; padding: 10px 12px; }
 .vmdi-row + .vmdi-row { border-top: 1px solid var(--kb-line-8); }
 .vmdi-row.is-upload { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 230px) auto; }
@@ -89,6 +97,8 @@
   .vmdi-cancel { min-height: 44px; }
   .vmdi-get { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .vmdi-get > .vmdi-size { display: none; }
+  .vmdi-cat-search { flex-basis: 100%; height: 44px; }
+  .vmdi-cat-none .btn-pill-toggle { min-height: 44px; }
 }
 
 /* Backups of all machines */

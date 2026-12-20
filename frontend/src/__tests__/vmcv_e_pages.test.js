@@ -224,7 +224,71 @@ describe('Disc images (VMDiscs)', () => {
     box.value = 'virtio';
     box.dispatchEvent(new Event('input', { bubbles: true }));
     expect($$('.is-local [data-disc]').map((r) => r.dataset.disc)).toEqual(['/srv/isos/virtio-win.iso']);
-    expect($$('.is-catalog [data-entry]').map((r) => r.dataset.entry)).toEqual(['virtio']);
+    // the official downloads have their own search: this one finds files on the NAS
+    expect($$('.is-catalog [data-entry]')).toHaveLength(4);
+  });
+
+  it('Get one finds a system by another name, on a shelf, and offers your own disc when nothing matches', async () => {
+    serveDiscs();
+    api.get.mockImplementation(async (url) =>
+      url === '/api/vms/catalog'
+        ? [
+            ...CATALOG.slice(0, 2),
+            { id: 'omarchy', name: 'Omarchy 4.6.1', section: 'desktop', aliases: ['omarchy', 'dhh', 'hyprland'] },
+            { id: 'mint', name: 'Linux Mint 27 Cinnamon', section: 'desktop', aliases: ['mint', 'cinnamon'] },
+            { id: 'opnsense', name: 'OPNsense 26.7', section: 'network', aliases: ['opnsense', 'pfsense'] },
+          ]
+        : url === '/api/vms/isos?with_disks=true'
+          ? ISOS
+          : []
+    );
+    await openDiscsPage('catalog');
+    const entries = () => $$('.is-catalog [data-entry]').map((r) => r.dataset.entry);
+    const none = () => /** @type {HTMLElement} */ ($('.vmdi-cat-none'));
+    expect($$('[data-di-shelf]').map((b) => b.textContent)).toEqual([
+      'All',
+      'Desktop',
+      'Server',
+      'Network and firewall',
+      'Home automation',
+    ]);
+    expect(none().hidden).toBe(true);
+    const box = /** @type {HTMLInputElement} */ ($('[data-di="cat-search"]'));
+    expect(box.getAttribute('aria-label')).toBe('Search the official downloads');
+    box.focus();
+    for (const [typed, found] of [
+      ['PFSENSE', ['opnsense']],
+      ['hyprland', ['omarchy']],
+      ['linux mint', ['mint']],
+      ['home automation', ['haos']],
+    ]) {
+      box.value = typed;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(entries()).toEqual(found);
+    }
+    expect(document.activeElement).toBe(box); // typing goes on: only the entries were drawn again
+    box.value = '';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    $('[data-di-shelf="desktop"]').click();
+    expect(entries()).toEqual(['omarchy', 'mint']);
+    expect($('[data-di-shelf="desktop"]').getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-di-shelf="all"]').getAttribute('aria-pressed')).toBe('false');
+    box.value = 'pfsense'; // it is on another shelf
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(entries()).toEqual([]);
+    expect(none().hidden).toBe(false);
+    expect(none().textContent).toContain('No match. You can also add your own disc image from a file.');
+    const input = /** @type {HTMLInputElement} */ ($('[data-di="file"]'));
+    const picked = vi.spyOn(input, 'click');
+    /** @type {HTMLElement} */ (none().querySelector('[data-di="choose"]')).click();
+    expect(picked).toHaveBeenCalled();
+    $('[data-di-shelf="all"]').click();
+    expect(entries()).toEqual(['opnsense']);
+    expect(none().hidden).toBe(true);
+    closeDiscsPage();
+    await openDiscsPage('catalog'); // a new visit starts on every shelf, with no search
+    expect(entries()).toHaveLength(5);
+    expect(/** @type {HTMLInputElement} */ ($('[data-di="cat-search"]')).value).toBe('');
   });
 
   it('a phone opens a file’s sheet: New machine from it, Show in Files, Delete', async () => {

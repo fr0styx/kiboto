@@ -1,6 +1,6 @@
 /**
  * Putting the guest tools in from a machine's page, in one click, when they don't run inside: for
- * Linux, Copy the one line for its family of systems (apt, dnf, zypper or apk, chosen by the server:
+ * Linux, Copy the one line for its family of systems (apt, dnf, zypper, apk or pacman, chosen by the server:
  * GET /api/vms/<id>/guest-tools) that installs them and turns them on; for Windows, "Insert the guest
  * tools disc" puts the virtio-win disc in its second CD drive (POST …/guest-tools/disc), downloading
  * it through the catalog first when it is not on the NAS, and says which file to run from it.

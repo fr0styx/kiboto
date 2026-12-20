@@ -766,6 +766,11 @@
    "linux": "check",
    "os": "check"
   },
+  "vm_disc_catalog": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_free_space": {
    "beside": "check",
    "linux": "check",

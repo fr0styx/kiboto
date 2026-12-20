@@ -28,6 +28,12 @@ Virtual machines: Windows machines made before can turn the speed settings on wi
 
 Virtual machines: the Windows 11 setup can install Windows for you: virtio drivers, a local account, language and keyboard, then the guest tools (off by default).
 
+Virtual Machines: the catalog of systems to download has 25 more, each pinned to the vendor's own address and published checksum: Ubuntu 26.04 Desktop and Server, Kubuntu, Xubuntu, Fedora Workstation, Fedora KDE, Fedora Silverblue, Linux Mint (Cinnamon and Xfce), Pop!_OS, Zorin OS Core, Manjaro, EndeavourOS, CachyOS, Omarchy, NixOS, Kali, openSUSE Leap, Arch Linux, Rocky Linux, AlmaLinux, FreeBSD, OpenBSD, OPNsense and Haiku.
+
+Virtual Machines: Get one in Disc images has its own search, which also finds a system by its other names (pfsense finds OPNsense, mint finds Linux Mint), and chips for Desktop, Server, Network and firewall, Home automation and Other. When nothing matches it offers adding your own disc image from a file. The new machine's picker sorts its systems onto the same shelves.
+
+A weekly check, which can also be started by hand, asks every address in the disc image catalog and reads every checksum file again, without downloading a disc, and fails when an entry needs pinning again.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -37,6 +43,12 @@ Two browser tabs no longer swap their windows after a refresh: refreshing an old
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
+
+Virtual Machines: the search at the top of Disc images now finds files on the NAS only; the downloads have their own search under Get one.
+
+Virtual Machines: a new machine from a catalog system that needs UEFI (Pop!_OS, Omarchy) starts with UEFI, and Haiku with a SATA disk.
+
+Virtual Machines: the guest tools line for Arch Linux and the systems built on it (Manjaro, EndeavourOS, CachyOS, Omarchy) uses pacman; the catalog says which package manager each system has.
 
 #### Changes
 

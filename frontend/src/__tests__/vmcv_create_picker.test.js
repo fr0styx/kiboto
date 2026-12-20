@@ -75,20 +75,33 @@ beforeEach(() => {
 });
 
 describe('the systems of the picker', () => {
-  it('lists every catalog system but the driver disc, adds Windows 11, and sorts them into the filters', () => {
+  it('lists every catalog system but the driver disc, adds Windows 11, and sorts them onto the shelves', () => {
     const tiles = systemTiles(CATALOG);
     expect(tiles.map((x) => `${x.choice}:${x.group}`)).toEqual([
-      'download:linux',
+      'download:server',
       'haos:home',
-      'download:home',
-      'cloud:linux',
-      'windows:windows',
-      'android:linux',
+      'download:network',
+      'cloud:server',
+      'windows:desktop',
+      'android:desktop',
     ]);
     expect(tiles[0].version).toBe('13.2');
     expect(tiles[1].version).toBe(''); // the name says it already
-    expect(filterTiles(tiles, 'home').map((x) => x.name)).toEqual(['Home Assistant OS 16.3', 'OpenWrt']);
+    expect(filterTiles(tiles, 'home').map((x) => x.name)).toEqual(['Home Assistant OS 16.3']);
+    expect(filterTiles(tiles, 'network').map((x) => x.name)).toEqual(['OpenWrt']);
     expect(filterTiles(tiles, 'all', 'steady').map((x) => x.name)).toEqual(['Debian 13']);
+    // another name finds it too, and the shelf's own name
+    const omarchy = {
+      id: 'omarchy',
+      name: 'Omarchy 4.6.1',
+      section: 'desktop',
+      aliases: ['omarchy', 'dhh', 'hyprland'],
+    };
+    const more = systemTiles([...CATALOG, omarchy]);
+    expect(filterTiles(more, 'all', 'Hyprland').map((x) => x.name)).toEqual(['Omarchy 4.6.1']);
+    expect(filterTiles(more, 'desktop', 'dhh').map((x) => x.name)).toEqual(['Omarchy 4.6.1']);
+    expect(filterTiles(more, 'server', 'dhh')).toEqual([]);
+    expect(filterTiles(more, 'all', 'home automation').map((x) => x.name)).toEqual(['Home Assistant OS 16.3']);
     expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(2);
     expect(systemTiles(null).map((x) => x.choice)).toEqual(['windows', 'android']);
   });
@@ -128,9 +141,16 @@ describe('the new machine screen (VMCreate)', () => {
   it('filters and searches the systems without losing the search box', async () => {
     openVmCreateWizard();
     await flush();
-    $('[data-filter="home"]').click();
-    expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => b.dataset.entry)).toEqual(['haos', 'openwrt']);
-    expect($('[data-filter="home"]').getAttribute('aria-pressed')).toBe('true');
+    expect([...wiz().querySelectorAll('[data-filter]')].map((b) => b.textContent)).toEqual([
+      'All',
+      'Desktop',
+      'Server',
+      'Network and firewall',
+      'Home automation',
+    ]); // only the shelves something stands on
+    $('[data-filter="network"]').click();
+    expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => b.dataset.entry)).toEqual(['openwrt']);
+    expect($('[data-filter="network"]').getAttribute('aria-pressed')).toBe('true');
     const box = /** @type {HTMLInputElement} */ ($('#vmcr-search'));
     box.focus();
     box.value = 'open';

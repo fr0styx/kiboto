@@ -905,6 +905,14 @@
           "note": "Not in the smaller -core image. Windows 11 with UEFI, Secure Boot, a TPM and the virtio-win driver disc (the Windows disc comes from Microsoft's own page, saved into the ISO folder); Home Assistant OS with the Zigbee or Z-Wave stick picked; Ubuntu and Debian cloud images ready at their first start with a user and SSH key (cloud-init). Downloads are pinned to the vendors' checksums. Typing text into the console follows the guest's keyboard layout (English, German, French, Spanish). Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "vm_disc_catalog",
+          "name": "Disc images: a larger catalog of official downloads, with a search and shelves",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. The catalog of systems to download for a new machine lists 36 entries on five shelves (Desktop, Server, Network and firewall, Home automation, Other), among them Ubuntu, Kubuntu and Xubuntu, Fedora Workstation, KDE and Silverblue, Linux Mint, Pop!_OS, Zorin OS Core, Manjaro, EndeavourOS, CachyOS, Omarchy, NixOS, Kali, openSUSE Leap, Arch, Rocky, AlmaLinux, FreeBSD, OpenBSD, OPNsense and Haiku. Each is pinned to the vendor's own address and the checksum it publishes, which the download checks; a system that needs UEFI gets it. Get one in Disc images has its own search, by name and other names (pfsense finds OPNsense), and shelf chips; with no match it offers adding your own disc from a file. The new machine's picker uses the same shelves. A weekly check (and one started by hand) asks every address and reads every checksum file again, downloading no disc. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "vm_android",
           "name": "Android machine from your own disc",
           "beside": "check",
@@ -966,7 +974,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Not in the smaller -core image. When a running machine's guest tools don't answer, its Overview has an Install the guest tools panel for those who may change machines: for Linux, Copy gives the one line for its family of systems (apt, dnf, zypper or apk, read from its catalog entry, disc or name; all four when it can't tell) that installs them and turns them on; for Windows, Insert the guest tools disc puts the catalog's virtio-win disc in its second CD drive (now, when that drive is free; else at its next start), downloading it through the catalog first when it is not on the NAS, and says which file to run (virtio-win-guest-tools.exe). An installer disc already in a drive is never taken out. Everyone else keeps the folded list of commands. Shut down asks the system inside to power off through the guest tools first when they answer, and presses the power button only when they don't or refuse. Tried in tests, not yet on a virtual machine. Manual and automatic starts check for empty standalone qcow2 disks when no other boot source is configured. During shutdown, the console stays available to people with access so they can check for a prompt before considering a forced stop."
+          "note": "Not in the smaller -core image. When a running machine's guest tools don't answer, its Overview has an Install the guest tools panel for those who may change machines: for Linux, Copy gives the one line for its family of systems (apt, dnf, zypper, apk or pacman, read from its catalog entry, disc or name; all five when it can't tell) that installs them and turns them on; for Windows, Insert the guest tools disc puts the catalog's virtio-win disc in its second CD drive (now, when that drive is free; else at its next start), downloading it through the catalog first when it is not on the NAS, and says which file to run (virtio-win-guest-tools.exe). An installer disc already in a drive is never taken out. Everyone else keeps the folded list of commands. Shut down asks the system inside to power off through the guest tools first when they answer, and presses the power button only when they don't or refuse. Tried in tests, not yet on a virtual machine. Manual and automatic starts check for empty standalone qcow2 disks when no other boot source is configured. During shutdown, the console stays available to people with access so they can check for a prompt before considering a forced stop."
         },
         {
           "id": "vm_copy_out",

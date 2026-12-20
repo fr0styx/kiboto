@@ -1,0 +1,35 @@
+name: Disc image catalog check
+
+# The Virtual Machines download catalog pins each system to one address and the vendor's checksum
+# (backend/services/vm_catalog.py). Each week this asks every address and reads every checksum file
+# again (scripts/check_disc_catalog.py, which downloads no disc), and fails when an entry needs
+# pinning again: its address moved, its size changed or the vendor no longer publishes its checksum.
+on:
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    name: Catalog addresses and checksums
+    if: github.repository == 'fr0styx/kiboto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Check every entry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}  # read-only; Home Assistant's release on GitHub
+        run: python scripts/check_disc_catalog.py --summary "$GITHUB_STEP_SUMMARY"

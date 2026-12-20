@@ -1936,7 +1936,7 @@ request and response schemas.
 | `GET` | `/api/v1/vms/{vm_id}/free-space` | any of `vms:manage`, `system:config` | Whether the machine's disk can be made smaller now and about how much comes back (reads the disk: the confirm asks for it) |
 | `POST` | `/api/v1/vms/{vm_id}/free-space` | any of `vms:manage`, `system:config` | Makes the machine's disk smaller, as a Jobs entry; only while it is off, and the disk as it was stays beside it until the machine has sta… |
 | `POST` | `/api/v1/vms/{vm_id}/free-space/kept/remove` | any of `vms:manage`, `system:config` | Deletes the disk as it was before it was made smaller, once the machine has started from the smaller one |
-| `GET` | `/api/v1/vms/{vm_id}/guest-tools` | any of `vms:manage`, `system:config` | How to put the guest tools in: the line to paste into a Linux machine's terminal for its family of systems (apt, dnf, zypper, apk), or fo… |
+| `GET` | `/api/v1/vms/{vm_id}/guest-tools` | any of `vms:manage`, `system:config` | How to put the guest tools in: the line to paste into a Linux machine's terminal for its family of systems (apt, dnf, zypper, apk, pacman… |
 | `POST` | `/api/v1/vms/{vm_id}/guest-tools/disc` | any of `vms:manage`, `system:config` | Puts the guest tools disc (virtio-win, from the catalog) into a Windows machine's second CD drive: at once when the running machine has a… |
 | `POST` | `/api/v1/vms/{vm_id}/old-copies/remove` | `system:config` | Deletes the old copies of a machine's disks once it has started from its new place |
 | `GET` | `/api/v1/vms/{vm_id}/place` | any of `vms:read`, `system:config` | Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one |

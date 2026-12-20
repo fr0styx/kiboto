@@ -18,7 +18,7 @@ import { bindMenu } from './menu.js';
 import { wireTablists } from '../tab-a11y.js';
 import { openVmDialog } from './dialog.js';
 import {
-  catalogRowHtml,
+  catalogItemsHtml,
   discKind,
   entryOf,
   holders,
@@ -35,6 +35,8 @@ const st = {
   tasks: /** @type {any[]} */ ([]),
   query: '',
   tab: 'local',
+  shelf: 'all',
+  catQuery: '',
   upload: /** @type {any} */ (null),
   loaded: false,
 };
@@ -94,7 +96,7 @@ async function load() {
 function draw() {
   const el = root();
   if (!el || el.hidden) return;
-  const typing = document.activeElement?.matches?.('[data-di="search"]');
+  const typing = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.di;
   el.innerHTML = String(pageHtml({ ...st, where: where(), manage: mayManageVms() }));
   wireTablists(el); // On this NAS and Get one by the arrow keys too (A11-UX-24)
   el.querySelectorAll('.vmdi-more .vmx-menu-wrap').forEach((w) => {
@@ -102,8 +104,8 @@ function draw() {
     bindMenu(/** @type {HTMLElement} */ (w), (cmd) => act(cmd, find(path)));
   });
   fillBars(el);
-  if (typing) {
-    const box = /** @type {HTMLInputElement | null} */ (el.querySelector('[data-di="search"]'));
+  if (typing === 'search' || typing === 'cat-search') {
+    const box = /** @type {HTMLInputElement | null} */ (el.querySelector(`[data-di="${typing}"]`));
     box?.focus();
     box?.setSelectionRange(box.value.length, box.value.length);
   }
@@ -119,13 +121,21 @@ function fillBars(el) {
 function drawCatalog() {
   const box = root()?.querySelector('.is-catalog .vmdi-list');
   if (!box) return;
-  const task = (e) => st.tasks.filter((x) => x.catalog_id === e.id).at(-1) || null;
-  const q = st.query.toLowerCase();
-  box.innerHTML = st.catalog
-    .filter((e) => !q || `${e.name} ${e.description || ''}`.toLowerCase().includes(q))
-    .map((e) => String(catalogRowHtml(e, task(e), mayManageVms())))
-    .join('');
+  box.innerHTML = String(catalogItemsHtml(st, mayManageVms()));
   fillBars(/** @type {HTMLElement} */ (box));
+}
+
+/** "Get one" after its search or shelf changed: the entries, the chips and the no-match note. */
+function drawShelf() {
+  drawCatalog();
+  const col = root()?.querySelector('.is-catalog');
+  col
+    ?.querySelectorAll('[data-di-shelf]')
+    .forEach((b) =>
+      b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.diShelf === st.shelf))
+    );
+  const none = /** @type {HTMLElement | null} */ (col?.querySelector('.vmdi-cat-none') || null);
+  if (none) none.hidden = !!col?.querySelector('.vmdi-list')?.children.length || !st.catalog.length;
 }
 
 function drawUpload() {
@@ -331,6 +341,11 @@ function onClick(e) {
       .forEach((b) => b.setAttribute('aria-selected', String(b === tab)));
     return;
   }
+  const shelf = /** @type {HTMLElement | null} */ (target.closest('[data-di-shelf]'));
+  if (shelf) {
+    st.shelf = shelf.dataset.diShelf || 'all';
+    return drawShelf();
+  }
   const btn = /** @type {HTMLElement | null} */ (target.closest('[data-di]'));
   const what = btn?.dataset.di || '';
   const path = /** @type {HTMLElement | null} */ (btn?.closest('[data-disc]'))?.dataset.disc || '';
@@ -351,6 +366,10 @@ function bind(el) {
   el.addEventListener('click', onClick);
   el.addEventListener('input', (e) => {
     const box = /** @type {HTMLInputElement} */ (e.target);
+    if (box.dataset.di === 'cat-search') {
+      st.catQuery = box.value;
+      return drawShelf(); // the field keeps its focus: only the entries are drawn again
+    }
     if (box.dataset.di !== 'search') return;
     st.query = box.value;
     draw();
@@ -389,7 +408,7 @@ export async function openDiscsPage(tab = 'local') {
   closeMachinePage();
   hideOtherPages('vm-discs');
   st.tab = tab === 'catalog' ? 'catalog' : 'local';
-  st.query = '';
+  Object.assign(st, { query: '', shelf: 'all', catQuery: '' });
   el.hidden = false;
   setLibraryHidden(true);
   bind(el);
@@ -419,7 +438,17 @@ export function closeDiscsPage() {
 
 /** For tests: the page's state back to empty. */
 export function resetDiscs() {
-  Object.assign(st, { list: [], catalog: [], tasks: [], query: '', tab: 'local', upload: null, loaded: false });
+  Object.assign(st, {
+    list: [],
+    catalog: [],
+    tasks: [],
+    query: '',
+    tab: 'local',
+    shelf: 'all',
+    catQuery: '',
+    upload: null,
+    loaded: false,
+  });
   xhr = null;
   stopFollowing();
 }
