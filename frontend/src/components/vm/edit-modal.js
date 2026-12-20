@@ -24,6 +24,7 @@ import { editExtraHtml, bindEditExtra, editExtraPayload } from './edit-extra.js'
 import { bindCpuLayout, cpuLayoutHtml, cpuLayoutPayload } from './cpu-layout.js';
 import { sectionize } from './edit-sections.js';
 import { openWhyStopped } from './why-stopped.js';
+import { bindGpuOptions, functionsOf, gpuOptionsHtml, isDisplay } from './gpu-options.js';
 
 /**
  * Opens detailed Error Modal when QEMU hypervisor fails to launch
@@ -785,8 +786,10 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
     const PCI_HIDDEN_CLASSES = new Set(['0600', '0601', '0604']); // host/ISA/PCI bridges
     const pciNote = (text, warn = false) =>
       `<div class="vm-pci-note${warn ? ' warn' : ''}" style="font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: ${warn ? 'color-mix(in srgb, var(--kb-text-warn) 12%, transparent)' : 'var(--kb-shade-20)'}; color: ${warn ? 'var(--kb-text-warn)' : 'var(--muted)'};">${escapeHtml(text)}</div>`;
+    let pciData = null;
     const renderPciList = (data) => {
       if (!pciList) return;
+      pciData = data;
       if (!data || !data.iommu_enabled) {
         pciList.innerHTML = pciNote(
           t('vm.pci_no_iommu', 'IOMMU is not enabled on this host, so PCI passthrough is unavailable.'),
@@ -840,6 +843,9 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
             <span class="vm-pci-driver" style="font-size: var(--kb-fs-xs); color: ${ready ? 'var(--kb-text-ok)' : 'var(--kb-text-warn)'}; white-space: nowrap;">${escapeHtml(driverText)}</span>
           </label>
         `);
+          // a chosen graphics card: its sound part, as the screen, its own vBIOS (vm_gpu)
+          const entry = checked && isDisplay(dev) && currentPciDevices.find((d) => d.slot === slot);
+          if (entry) rows.push(String(gpuOptionsHtml(entry, functionsOf(slot, data.groups), !!data.binds_at_start)));
         }
       }
       if (rows.length === 0) rows.push(pciNote(t('vm.pci_none', 'No passthrough-capable PCI devices found.')));
@@ -849,9 +855,18 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           const slot = cb.dataset.slot;
           currentPciDevices = currentPciDevices.filter((d) => d.slot !== slot);
           if (cb.checked) currentPciDevices.push({ slot, name: cb.dataset.name || '' });
+          renderPciList(data);
+          /** @type {HTMLElement | null} */ (pciList.querySelector(`.vm-pci-check[data-slot="${slot}"]`))?.focus();
         };
       });
     };
+    if (pciList)
+      bindGpuOptions(
+        pciList,
+        targetVm.id,
+        () => currentPciDevices,
+        () => renderPciList(pciData)
+      );
     if (pciList) {
       pciList.innerHTML = pciNote(t('vm.pci_scanning', 'Scanning host PCI devices…'));
       modal.querySelector('#btn-edit-pci-page')?.addEventListener('click', () => openVmDevicesPage());

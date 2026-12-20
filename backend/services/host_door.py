@@ -1533,6 +1533,13 @@ def _vm_pci(name: str) -> Callable[..., Any]:
     return run
 
 
+def _vm_gpu_rom(vm_id: str, slot: str, user_id: str, password: str, code: str) -> dict[str, Any]:
+    """A card's vBIOS for its machine (vm_gpu), with the admin's password checked there."""
+    from backend.services import vm_gpu
+
+    return vm_gpu.read_rom_with_password(vm_id=vm_id, slot=slot, user_id=user_id, password=password, code=code)
+
+
 def _ssh_admin(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import ssh_admin
@@ -2052,6 +2059,11 @@ OPERATIONS: dict[str, Operation] = {
         _vm_pci("reserve_with_password"),
         {"slot": TEXT, "on": ON, "user_id": TEXT, "password": TEXT, "code": TEXT},
         max_len=256,
+    ),
+    # a graphics card's vBIOS read from sysfs into its machine's folder (ADR 0013, vm_gpu): only a card
+    # the machine has, display-class, one the PCI page lets machines have, on vfio-pci, machine off
+    "vm.read_rom": Operation(
+        _vm_gpu_rom, {"vm_id": TEXT, "slot": TEXT, "user_id": TEXT, "password": TEXT, "code": TEXT}, max_len=256
     ),
     "vm.place_make": Operation(_vm_place("make_here"), {"vm_id": TEXT}, max_len=64),
     "vm.place_convert": Operation(_vm_place("convert_here"), {"vm_id": TEXT}, max_len=64),

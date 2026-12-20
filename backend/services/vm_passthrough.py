@@ -527,7 +527,7 @@ def grant(vm: dict[str, Any], usb: list[str] | None = None) -> dict[str, list[st
             for u in vm.get("usb_passthrough") or []
             if isinstance(u, dict)
         ]
-    pci = [p["slot"] for p in vm_host._sanitize_pci_list(vm.get("pci_passthrough"))]
+    pci = vm_host.pci_slots(vm.get("pci_passthrough"))  # with every function of a card passed whole (vm_gpu)
     if not usb and not pci:
         return {"usb": [], "pci": []}
     return door.via("vm.grant_devices", grant_here, usb=usb, pci=pci) or {"usb": [], "pci": []}

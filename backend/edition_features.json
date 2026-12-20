@@ -776,6 +776,11 @@
    "linux": "check",
    "os": "check"
   },
+  "vm_gaming_gpu": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_guest_tools_install": {
    "beside": "check",
    "linux": "check",

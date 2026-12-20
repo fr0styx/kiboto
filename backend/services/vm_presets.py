@@ -11,6 +11,10 @@
   bundles and downloads none), UEFI without Secure Boot, a SATA disk (every Android-x86 installer
   sees it), the standard virtio screen (std VGA fallback inside) and a tablet pointer, so the mouse
   lands where it points on the console.
+- gaming: Windows 11 as above, with a graphics card the person picks (one the PCI page lets machines
+  have) handed over whole with its sound part (vm_gpu "all functions"), and Windows' speed settings
+  on (vm_hyperv). The picture reaches the person through a game streamer they install in Windows
+  (Sunshine, played with Moonlight); Kiboto bundles neither.
 
 A setting the person sent is kept; a preset only fills what was left out.
 """
@@ -58,6 +62,7 @@ ANDROID = {
     "boot_order": "iso",
     "tablet_input": True,
 }
+GAMING = {**WINDOWS11, "windows_speed": True}
 # the file names Android-x86, BlissOS and their kin publish their discs under
 ANDROID_FIND = ["android-x86*.iso", "bliss*.iso", "*android*.iso"]
 MINIMUMS = {
@@ -65,7 +70,9 @@ MINIMUMS = {
     "home_assistant": {"vcpus": 2, "ram_gb": 2.0, "disk_size_gb": 32},
     "cloud": {"vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
     "android": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 32},
+    "gaming": {"vcpus": 4, "ram_gb": 8.0, "disk_size_gb": 128},
 }
+BASES = {"windows11": WINDOWS11, "gaming": GAMING, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD, "android": ANDROID}
 CLOUD_IMAGES = ("ubuntu-2404-cloud", "debian-13-cloud")
 
 
@@ -88,7 +95,7 @@ def apply(
     if not preset:
         return fields
     out = dict(fields)
-    base = {"windows11": WINDOWS11, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD, "android": ANDROID}[preset]
+    base = BASES[preset]
     for key, value in base.items():
         if key not in sent or key in ("machine", "firmware"):
             out[key] = value
@@ -96,8 +103,10 @@ def apply(
         if key not in sent:
             out[key] = max(out.get(key) or 0, least)
     files = _files(isos, disks)
-    if preset == "windows11":
+    if preset in ("windows11", "gaming"):
         _windows(out, sent, files)
+        if preset == "gaming":  # the card goes whole: its sound part carries the HDMI and DisplayPort audio
+            out["pci_passthrough"] = [{**p, "all_functions": True} for p in out.get("pci_passthrough") or []]
     elif preset == "home_assistant":
         _home_assistant(out, sent, files)
     elif preset == "android":

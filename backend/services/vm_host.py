@@ -815,8 +815,12 @@ def _normalize_pci_slot(raw: Any) -> str | None:
     return m.group(1).lower() if m else None
 
 
-def _sanitize_pci_list(items: Any) -> list[dict[str, str]]:
-    out: list[dict[str, str]] = []
+# a graphics card's choices (vm_gpu), kept only when on, so machines made before keep their records
+PCI_OPTIONS = ("all_functions", "primary", "rom")
+
+
+def _sanitize_pci_list(items: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     seen = set()
     for item in items or []:
         if not isinstance(item, dict):
@@ -825,8 +829,45 @@ def _sanitize_pci_list(items: Any) -> list[dict[str, str]]:
         if not slot or slot in seen:
             continue
         seen.add(slot)
-        out.append({"slot": slot, "name": str(item.get("name") or "")[:120]})
+        entry: dict[str, Any] = {"slot": slot, "name": str(item.get("name") or "")[:120]}
+        # one primary card at most: the first one asked for
+        primary = any(d.get("primary") for d in out)
+        entry.update({k: True for k in PCI_OPTIONS if item.get(k) is True and not (k == "primary" and primary)})
+        out.append(entry)
     return out
+
+
+def pci_functions(slot: str) -> list[str]:
+    """Every function of the card in this slot ('01:00.0' -> ['01:00.0', '01:00.1']): a graphics
+    card and its sound part, read from sysfs; the slot alone when sysfs does not list it."""
+    norm = _normalize_pci_slot(slot)
+    if not norm:
+        return []
+    head = "0000:" + norm.rsplit(".", 1)[0] + "."
+    for base in _PCI_SYSFS_BASES:
+        try:
+            found = sorted(n[5:] for n in os.listdir(base) if n.startswith(head) and _PCI_SLOT_RE.match(n))
+        except OSError:
+            continue
+        if found:
+            return found
+    return [norm]
+
+
+def pci_slots(items: Any) -> list[str]:
+    """The slots a machine's PCI entries hand over: an entry with "all functions" brings every
+    function of its card (the sound part of a graphics card), each once."""
+    out: list[str] = []
+    for dev in _sanitize_pci_list(items):
+        for slot in pci_functions(dev["slot"]) if dev.get("all_functions") else [dev["slot"]]:
+            if slot not in out:
+                out.append(slot)
+    return out
+
+
+def rom_name(slot: str) -> str:
+    """The file a card's vBIOS is kept in, in its machine's folder: rom-01-00.0.rom."""
+    return "rom-" + str(_normalize_pci_slot(slot) or "").replace(":", "-") + ".rom"
 
 
 def _pci_device_driver(slot: str) -> str:
@@ -870,11 +911,14 @@ def _pci_passthrough_problem(target_vm: dict[str, Any]) -> str | None:
     devices = _sanitize_pci_list(target_vm.get("pci_passthrough"))
     if not devices:
         return None
-    for dev in devices:
-        driver = _pci_device_driver(dev["slot"])
+    for slot in pci_slots(devices):
+        driver = _pci_device_driver(slot)
         if driver != "vfio-pci":
             current = f"the '{driver}' driver" if driver else "no driver"
-            return f"PCI device {dev['slot']} is on {current}. Bind it to vfio-pci on the host before starting this VM."
+            return f"PCI device {slot} is on {current}. Bind it to vfio-pci on the host before starting this VM."
+    for dev in devices:  # the card's own vBIOS file (vm_gpu): read or uploaded into the machine's folder
+        if dev.get("rom") and not os.path.isfile(vm_store.vm_file(target_vm.get("id"), rom_name(dev["slot"]))):
+            return f"The vBIOS file of {dev['slot']} is missing: read it from the card or upload it again."
     if not _ensure_vfio_dev():
         if _native():
             return "/dev/vfio is not available on this machine: PCI passthrough is not set up on Kiboto OS yet."

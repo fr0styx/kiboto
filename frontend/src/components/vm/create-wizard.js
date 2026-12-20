@@ -42,6 +42,15 @@ import {
 } from './create-choices.js';
 import { choiceForEntry, expressHtml, expressOk, gridHtml, newMachinePlace, pickerHtml } from './create-picker.js';
 import { newWinSetup, readWinSetup, toggleWinSetup, winSetupHtml, winSetupProblem } from './win-setup.js';
+import {
+  gamingHtml,
+  gamingPayload,
+  gamingProblem,
+  gamingReview,
+  gamingStep,
+  loadGpus,
+  readGaming,
+} from './gaming-pc.js';
 
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
@@ -68,6 +77,9 @@ export function newWizardState() {
     cloud: { user: '', keys: [], password: '', address: '', gateway: '' },
     sata: false,
     win: newWinSetup(), // Install Windows for me, off unless ticked
+    gaming: false, // the Windows choice as a Gaming PC (gaming-pc.js)
+    gpus: null,
+    gpuSlot: '',
     isoPath: '',
     diskImagePath: '',
     driverIsoPath: '',
@@ -140,6 +152,7 @@ function detailsWindows(s) {
     <label class="vmx-check"><input type="checkbox" id="vmx-wiz-sata" ${s.sata ? 'checked' : ''} />
       <span>${t('vmx.win_sata', 'Use a SATA disk instead (slower, but Setup needs no driver)')}</span></label>
     ${winSetupHtml(s.win)}
+    ${s.gaming ? gamingHtml(s) : ''}
     ${nameField(s)}`;
 }
 
@@ -452,6 +465,7 @@ export function plannedSteps(s) {
   if (s.choice === 'cloud') out.push(t('vmx.do_cloud', 'Set up your user and key on its first start'));
   if (s.choice === 'windows' && s.win?.on)
     out.push(t('vmwin.do', 'Install Windows by itself, then the guest tools at the first sign-in'));
+  if (s.choice === 'windows' && s.gaming) out.push(gamingStep());
   if (s.startNow) out.push(t('vmx.do_start', 'Start it'));
   return out;
 }
@@ -459,7 +473,7 @@ export function plannedSteps(s) {
 function stepReview(s) {
   const card = choiceCards().find((c) => c.id === s.choice);
   const rows = [
-    [t('vmx.r_what', 'What'), s.entry ? s.entry.name : card?.title || ''],
+    [t('vmx.r_what', 'What'), s.entry ? s.entry.name : s.gaming ? t('vmgpu.tile', 'Gaming PC') : card?.title || ''],
     [t('vmx.r_name', 'Name'), s.name],
     [
       t('vmx.r_size', 'Size'),
@@ -477,6 +491,7 @@ function stepReview(s) {
       ? [t('vmx.r_security', 'Security'), t('vmx.r_win_sec', 'UEFI, Secure Boot and the security chip (TPM) on')]
       : null,
     s.choice === 'cloud' ? [t('vmx.r_user', 'Sign in as'), s.cloud.user] : null,
+    s.choice === 'windows' && s.gaming ? gamingReview(s) : null,
   ].filter(Boolean);
   return html`<dl class="vmx-facts-list">${rows.map((r) => html`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`)}</dl>
     <p class="vmx-label">${t('vmx.r_then', 'Create will:')}</p>
@@ -499,6 +514,7 @@ function readDetails(root, s) {
     s.sata = !!q(root, '#vmx-wiz-sata')?.checked;
     readWinSetup(root, s.win);
   }
+  if (s.choice === 'windows' && s.gaming) readGaming(root, s);
   if (s.choice === 'own') {
     s.ownKind = q(root, 'input[name="vmx-own"]:checked')?.value || 'iso';
     s.diskImagePath = s.ownKind === 'disk' ? q(root, '#vmx-wiz-disk')?.value || '' : '';
@@ -589,6 +605,7 @@ export function stepProblem(s) {
   if (s.choice === 'windows' && !s.isoPath)
     return t('vmx.need_win_iso', 'Download the Windows installer and choose it here.');
   if (s.choice === 'windows' && winSetupProblem(s.win)) return winSetupProblem(s.win);
+  if (s.choice === 'windows' && s.gaming && gamingProblem(s)) return gamingProblem(s);
   if (s.choice === 'android' && !s.isoPath)
     return t('vmand.need_iso', 'Save an Android disc into Disc images and choose it here.');
   if (s.choice === 'own' && !s.isoPath && !s.diskImagePath)
@@ -670,7 +687,8 @@ async function runCreate(modal, s) {
       autostart: s.autostart,
     });
   } else {
-    res = await api.post('/api/vms', createPayload(s));
+    const body = createPayload(s);
+    res = await api.post('/api/vms', s.choice === 'windows' && s.gaming ? gamingPayload(body, s) : body);
   }
   const id = res?.id || res?.vm?.id || res?.vm_id || '';
   if (s.startNow && id) await startWhenMade(s, id, res?.job_id, say);
@@ -709,10 +727,12 @@ async function startWhenMade(s, id, jobId, say) {
 // ---------- the dialog ----------
 
 function chooseDefaults(s) {
-  const key = `${s.choice}|${s.entry?.id || ''}`;
+  const key = `${s.choice}|${s.entry?.id || ''}|${s.gaming ? 'gaming' : ''}`;
   if (s.hwKey === key) return;
   const os = s.choice === 'own' ? s.hw.os_family : null;
-  s.hw = fitToHost(defaultsFor(s.choice, s.entry), vmState.telemetry);
+  const want = defaultsFor(s.choice, s.entry);
+  if (s.gaming) want.disk_size_gb = 128; // room for a few games (vm_presets' Gaming PC)
+  s.hw = fitToHost(want, vmState.telemetry);
   if (os) s.hw.os_family = os;
   s.hwKey = key;
   s.network = defaultNetwork(vmState.networks, wantsHome(s)); // private unless it needs the home network
@@ -855,18 +875,29 @@ export function openVmCreateWizard(opts = {}) {
   };
 
   /** A system of the grid is chosen: its name, size and network are set, and the screen shows them. */
-  const choose = (choice, entryId) => {
+  const choose = (choice, entryId, gaming = false) => {
     // Windows comes from Microsoft's page (its entry is a guide, not a download); Android has no entry
     const entry = entryId && choice !== 'windows' ? s.data.catalog.find((x) => String(x.id) === entryId) || null : null;
-    if (s.choice !== choice || (s.entry?.id || '') !== (entry?.id || '')) {
+    if (s.choice !== choice || (s.entry?.id || '') !== (entry?.id || '') || s.gaming !== gaming) {
       if (choice === 'android') s.isoPath = ''; // not a disc another choice picked
       s.choice = choice;
       s.entry = entry;
+      s.gaming = gaming;
       s.nameTouched = false;
       s.name = suggestName(
-        entry ? entry.distribution || entry.name : choiceCards().find((c) => c.id === choice)?.title,
+        entry
+          ? entry.distribution || entry.name
+          : gaming
+            ? t('vmgpu.tile', 'Gaming PC')
+            : choiceCards().find((c) => c.id === choice)?.title,
         vmState.list.map((v) => v.name)
       );
+      if (gaming && !s.gpus)
+        loadGpus(s).then(() => {
+          if (!modal.isConnected || s.step !== 2) return;
+          readDetails(stepBox, s);
+          render();
+        });
       s.usb =
         choice === 'haos'
           ? s.data.usb.filter(looksLikeRadioStick).map((d) => ({
@@ -914,11 +945,13 @@ export function openVmCreateWizard(opts = {}) {
     const choice = /** @type {HTMLElement | null} */ (target.closest('[data-choice]'));
     if (choice) {
       const id = choice.dataset.choice || '';
-      if (choice.classList.contains('vmcr-sys')) return choose(id, choice.dataset.entry || '');
+      if (choice.classList.contains('vmcr-sys'))
+        return choose(id, choice.dataset.entry || '', choice.dataset.gaming === '1');
       // an own disc image or a disk to import: its own questions come next
       if (s.choice !== id) {
         s.choice = id;
         s.entry = null;
+        s.gaming = false;
         s.usb = [];
         s.nameTouched = false;
         s.name = suggestName(

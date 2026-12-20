@@ -64,6 +64,9 @@ const WARNINGS = {
     ),
 };
 
+/** A device's warning (apps_use, may_not_reset) in words. */
+export const warningWords = (w) => WARNINGS[w]?.() || w;
+
 function firmwareWords(item) {
   return item.state === 'ok'
     ? t('vmpci.c_firmware_ok', 'The IOMMU is on in the firmware.')
@@ -131,8 +134,16 @@ function checklistHtml(page) {
   </ul>`;
 }
 
+/** Why a device can't go to a machine, in the server's words ("" when it can): the Gaming PC's card
+ *  picker says the same. */
+export const whyWords = (dev) => (dev?.why ? t(dev.why_key, dev.why, { slot: dev.slot }) : '');
+
+/** The extra line under the card the NAS shows its own screen on. */
+export const consoleWhy = () =>
+  t('vmpci.console_why', 'The NAS needs it for its own screen, its recovery menu and the start-up messages.');
+
 function deviceHtml(dev, page) {
-  const why = dev.why ? t(dev.why_key, dev.why, { slot: dev.slot }) : '';
+  const why = whyWords(dev);
   const canKeep =
     mayChangeHost() && page.managed && page.iommu && !dev.why && dev.kind !== 'bridge' && dev.kind !== 'graphics_audio';
   return html`<li class="vmd-dev${dev.why ? ' is-refused' : ''}" data-slot="${dev.slot}">
@@ -144,17 +155,8 @@ function deviceHtml(dev, page) {
       >
       <span class="vmd-state">${stateWords(dev)}</span>
       ${why ? html`<span class="vmd-why">${t('vmpci.why', 'Can’t go to a machine: {why}', { why })}</span>` : ''}
-      ${
-        dev.why === 'console_gpu'
-          ? html`<span class="vmx-hint"
-              >${t(
-                'vmpci.console_why',
-                'The NAS needs it for its own screen, its recovery menu and the start-up messages.'
-              )}</span
-            >`
-          : ''
-      }
-      ${(dev.warnings || []).map((w) => html`<span class="vmd-warn">${WARNINGS[w]?.() || w}</span>`)}
+      ${dev.why === 'console_gpu' ? html`<span class="vmx-hint">${consoleWhy()}</span>` : ''}
+      ${(dev.warnings || []).map((w) => html`<span class="vmd-warn">${warningWords(w)}</span>`)}
     </div>
     ${
       canKeep
@@ -224,7 +226,7 @@ export function pageHtml(page) {
 }
 
 /** Sends a change that needs the admin's password: asks for it when the server says so. */
-async function withPassword(url, body, words) {
+export async function withPassword(url, body, words) {
   const send = (extra) => api.post(url, { ...body, ...extra });
   try {
     return await send({});
@@ -235,7 +237,7 @@ async function withPassword(url, body, words) {
   }
 }
 
-const passwordWords = (body) => ({
+export const passwordWords = (body) => ({
   title: t('vmpci.pw_title', 'Confirm with your password'),
   body,
   password: t('adminpw.password', 'Your password'),

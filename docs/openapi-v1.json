@@ -86058,7 +86058,7 @@
      "preset": {
       "anyOf": [
        {
-        "pattern": "^(windows11|home_assistant|cloud|android)$",
+        "pattern": "^(windows11|gaming|home_assistant|cloud|android)$",
         "type": "string"
        },
        {
@@ -86604,6 +86604,36 @@
      }
     },
     "title": "VmJobResponseTitleParams",
+    "type": "object"
+   },
+   "VmPasswordRequest": {
+    "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
+     }
+    },
+    "title": "VmPasswordRequest",
     "type": "object"
    },
    "VmPlaceResponse": {
@@ -158693,6 +158723,197 @@
      }
     },
     "summary": "Remove Old Copies",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/pci/{slot}/rom": {
+   "delete": {
+    "description": "The machine starts with the card's own ROM again, from its next start.",
+    "operationId": "rom_remove_api_v1_vms__vm_id__pci__slot__rom_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "pattern": "^(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]$",
+       "title": "Slot",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rom Remove Api V1 Vms  Vm Id  Pci  Slot  Rom Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rom Remove",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "A .rom file for the card (the request's body, at most 4 MB): its size, the 55 AA signature, the\nPCI data structure and the card's maker are checked; the machine gets it from its next start.",
+    "operationId": "rom_upload_api_v1_vms__vm_id__pci__slot__rom_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "pattern": "^(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]$",
+       "title": "Slot",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rom Upload Api V1 Vms  Vm Id  Pci  Slot  Rom Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rom Upload",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/pci/{slot}/rom/read": {
+   "post": {
+    "description": "Kiboto OS reads the card's vBIOS (the machine off, the card on vfio-pci) into the machine's\nfolder; the machine gets it from its next start. The admin's password, checked again by root.",
+    "operationId": "rom_read_api_v1_vms__vm_id__pci__slot__rom_read_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "pattern": "^(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]$",
+       "title": "Slot",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmPasswordRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rom Read Api V1 Vms  Vm Id  Pci  Slot  Rom Read Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rom Read",
     "tags": [
      "Virtual Machines"
     ],

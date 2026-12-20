@@ -83,6 +83,7 @@ describe('the systems of the picker', () => {
       'download:network',
       'cloud:server',
       'windows:desktop',
+      'windows:desktop', // the Gaming PC: Windows with a graphics card (vm_gpu)
       'android:desktop',
     ]);
     expect(tiles[0].version).toBe('13.2');
@@ -102,8 +103,8 @@ describe('the systems of the picker', () => {
     expect(filterTiles(more, 'desktop', 'dhh').map((x) => x.name)).toEqual(['Omarchy 4.6.1']);
     expect(filterTiles(more, 'server', 'dhh')).toEqual([]);
     expect(filterTiles(more, 'all', 'home automation').map((x) => x.name)).toEqual(['Home Assistant OS 16.3']);
-    expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(2);
-    expect(systemTiles(null).map((x) => x.choice)).toEqual(['windows', 'android']);
+    expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(3);
+    expect(systemTiles(null).map((x) => x.key)).toEqual(['windows:', 'windows:gaming', 'android:']);
   });
 
   it('offers Express only for a system that needs no more answers, and checks memory and the download', () => {

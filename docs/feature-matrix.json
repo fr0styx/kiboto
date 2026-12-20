@@ -865,6 +865,14 @@
           "note": "Not in the smaller -core image. VMs, Devices: each PCI device with its name (from the PCI ID list), grouped as the hardware groups them, what it is used for now, and why it can't go to a machine (the system disk's or a pool's controller, the network port the NAS is reached through, the card the NAS shows its own screen on). On Kiboto OS, Kiboto turns the IOMMU on for the next start and keeps a card for machines from the start (off by default), each with an admin's password; you restart the NAS yourself. On the Companion the page only shows, and the host binds the cards. Tried in tests; not yet on a virtual machine, nor with a real second graphics card."
         },
         {
+          "id": "vm_gaming_gpu",
+          "name": "Gaming PC and graphics card options for machines",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. Each off until chosen; machines made before keep exactly their devices. Under a graphics card in a machine's Devices: All functions (its sound part for HDMI audio goes with it, as one device in the machine), Primary GPU (the card is the machine's screen: no emulated screen, so the browser console shows no picture, and the settings say to use Remote Desktop or Sunshine), and its own vBIOS file, uploaded (16 KB to 4 MB, starting with 55 AA, for the card's maker) or, on Kiboto OS, read from the card by Kiboto with an admin's password while the machine is off. New machine › Gaming PC makes Windows 11 with a graphics card the PCI page allows (one it refuses shows its reason), every function of the card and the Windows speed settings on, and links to Sunshine and Moonlight, which Kiboto doesn't install. Only for an account that may change system settings. Tried in tests, not yet with a real second graphics card."
+        },
+        {
           "id": "vm_usb_stable_names",
           "name": "USB devices for machines by serial number or socket, plugged in and out while they run",
           "beside": "partly",

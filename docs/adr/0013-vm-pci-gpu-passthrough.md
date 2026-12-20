@@ -165,6 +165,30 @@ comes back, fed by the same list.
 - The page: VMs → Devices. The Edit dialog's card shows on Kiboto OS again, with names, and links
   to the page.
 
-Not built: reading or uploading a card's vBIOS (`vm.read_rom`, `romfile=`). It needs a card that is
-not the console card and not in use, which no test machine has; it is left for when real hardware
-can try it.
+Built later (20 Dec 2026), in `backend/services/vm_gpu.py`; each choice is off until chosen, and
+machines made before keep exactly their devices and arguments:
+
+- **A card's vBIOS.** Door op `vm.read_rom` `{vm_id, slot, user_id, password, code}`: on Kiboto OS,
+  with the admin's password checked again by the root service, for a display-class card that is in
+  the machine's own list, passes `check_pci`, is on `vfio-pci` and whose machine is off. It wakes the
+  card (`power/control` on), writes `1` to `rom`, reads it, writes `0` and puts the power setting
+  back, checks the file, and writes it into the machine's folder (`rom-01-00.0.rom`) through a
+  directory opened without following links, owned by the web user. The reply carries no ROM bytes.
+  Or an upload: `POST /api/vms/{id}/pci/{slot}/rom` (the body, at most 4 MB). Both are checked the
+  same way: 16 KB to 4 MB, `55 AA` at the start (a file with a header before it is refused with
+  where to cut), a `PCIR` structure, the image's own size within the file, and the card's maker.
+  The entry is marked `rom` only by these routes; QEMU gets `romfile=` and a start without the
+  file says so. `DELETE` goes back to the card's own. Each is audited (`vm.gpu_rom.*`).
+- **All functions:** the card's other functions on its slot (HDMI audio) are handed to vfio-pci and
+  given to the machine as one multifunction device: on q35 behind a `pcie-root-port` of its own,
+  on i440fx at a fixed slot.
+- **Primary GPU:** `x-vga=on` for a VGA-class card (0300), and `-vga none` instead of the emulated
+  screen; the settings warn that the browser console shows no picture and the machine's card offers
+  no screen.
+- **Gaming PC:** preset `gaming` (Windows 11's, 4 processors, 8 GB, 128 GB), the card with all its
+  functions, `windows_speed` on, and exactly one display card that `check_pci` allows. The picker
+  reads the PCI page and shows a refused card with the page's reason. Sunshine and Moonlight are
+  linked, never installed. Looking Glass is not offered.
+
+None of it has run with a real second graphics card yet: the feature table keeps it "Being
+checked" (OS_QUALIFICATION Q098).

@@ -111,3 +111,4 @@ and the OS support scope in sync.
 | Q094 | Windows machines: speed settings and Install Windows for me | Virtualization | Preview | Install Windows 11 unattended on virtio, then compare idle load with and without speed settings. |
 | Q084 | Disc images: a larger catalog of official downloads, with a search and shelves | Virtualization | Preview | Download each new catalog disc, confirm its checksum passes, and boot its installer in a machine. |
 | Q100 | Machines give unused memory back to the NAS | Virtualization | Preview | Free memory in Linux and Windows guests and confirm QEMU's resident memory drops and the ZFS cache grows. |
+| Q098 | Gaming PC and graphics card options for machines | Virtualization | Preview | On a NAS with a second graphics card, make a Gaming PC, read and upload the vBIOS, play over Sunshine and Moonlight with HDMI audio, then stop and start it twice. |

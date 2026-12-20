@@ -185,9 +185,9 @@ class VmCreateRequest(BaseModel):
     clipboard_channel: bool = False
     # memory give-back (vm_balloon): left out, on unless a PCI device is passed through
     memory_give_back: bool | None = None
-    # one-click machines (vm_presets): Windows 11, Home Assistant OS, a cloud image with cloud-init,
-    # or Android from the person's own disc
-    preset: str | None = Field(None, pattern="^(windows11|home_assistant|cloud|android)$")
+    # one-click machines (vm_presets): Windows 11, a Gaming PC (Windows with a graphics card), Home
+    # Assistant OS, a cloud image with cloud-init, or Android from the person's own disc
+    preset: str | None = Field(None, pattern="^(windows11|gaming|home_assistant|cloud|android)$")
     cloud_image_id: str | None = Field(None, max_length=64)
     # the catalog entry the machine starts from (downloaded first by the page); a cloud image's id
     # stands for cloud_image_id
@@ -922,7 +922,7 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "video_adapter": req.video_adapter or req.display_adapter or "virtio-gpu",
         "tpm_enabled": bool(req.tpm_enabled),
         "usb_passthrough": usb_checked(req.usb_passthrough or []),
-        "pci_passthrough": vm_host._sanitize_pci_list(req.pci_passthrough),
+        "pci_passthrough": _pci_list(req.pci_passthrough, []),
         # left out: the household's "Copy and paste" for new machines (vm_household), off by default
         "clipboard_channel": bool(req.clipboard_channel)
         if "clipboard_channel" in req.model_fields_set
@@ -955,6 +955,24 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         if place := vm_move.new_disk_path(fields["id"]):
             fields["disk_path"] = place
     return fields
+
+
+def _pci_list(raw: Any, old: Any) -> list[dict[str, Any]]:
+    """A machine's PCI entries as sent, with a card's vBIOS mark only as the machine had it: reading
+    or uploading the file sets it (vm_gpu)."""
+    from backend.services import vm_gpu
+
+    return vm_gpu.kept_marks(vm_host._sanitize_pci_list(raw), old)
+
+
+def _gaming_card(new_vm: dict[str, Any]) -> None:
+    """The Gaming PC's card, refused with the PCI page's own words (vm_passthrough.check_pci)."""
+    from backend.services import vm_gpu
+
+    try:
+        vm_gpu.check_gaming(new_vm["pci_passthrough"])
+    except SaidError as e:
+        raise ApiError(409, str(e), "vm_gpu_refused", text=e.text) from e
 
 
 def _cloud_seed(new_vm: dict[str, Any], raw: dict[str, Any] | None) -> None:
@@ -1041,6 +1059,8 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         )  # fmt: skip
 
     new_vm = _new_vm_record(req)
+    if req.preset == "gaming":  # one graphics card the PCI page lets machines have
+        _gaming_card(new_vm)
     new_vm["folder_sharing"] = _folder_sharing(req.folder_sharing, principal)
     budget = vm_host.budget_now(vms)
     no_room = vm_host.create_refusal(new_vm["disk_size_gb"], req.disk_format, vm_host.disk_free_bytes())
@@ -1300,7 +1320,7 @@ def update_vm(
         (w, getattr(req, k)) for w, k in (("The ISO", "iso_path"), ("The driver disc", "driver_iso_path")) if k in sent
     ]
     vm_store.attach_access(principal, req.secondary_disks, reads, req.host_shares, had=target_vm)  # OS10-APPSVM-10
-    pci = None if req.pci_passthrough is None else vm_host._sanitize_pci_list(req.pci_passthrough)
+    pci = None if req.pci_passthrough is None else _pci_list(req.pci_passthrough, target_vm.get("pci_passthrough"))
     if pci is not None and pci != vm_host._sanitize_pci_list(target_vm.get("pci_passthrough")):
         _pci_needs_admin(principal)
     hardware_before = _hardware(target_vm)
@@ -1363,8 +1383,8 @@ def update_vm(
     if req.usb_passthrough is not None:
         # each by a stable name (ADR 0014); never the NAS's own network adapter (OS10-APPSVM-6)
         target_vm["usb_passthrough"] = usb_checked(req.usb_passthrough, target_vm.get("usb_passthrough"))
-    if req.pci_passthrough is not None:
-        target_vm["pci_passthrough"] = vm_host._sanitize_pci_list(req.pci_passthrough)
+    if pci is not None:  # a card's vBIOS mark only from reading or uploading its file (vm_gpu)
+        target_vm["pci_passthrough"] = pci
     _apply_newer_fields(vm_id, target_vm, req, is_running)
     _drop_memory_restore(target_vm, hardware_before, is_running)
 

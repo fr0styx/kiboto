@@ -35,7 +35,9 @@ const COPY_ICON = raw(
 );
 
 /** True when the machine has a screen to show (not a text-only machine). */
-export const hasScreen = (vm) => (vm?.video_adapter || vm?.display_adapter || 'virtio-gpu') !== 'none';
+export const hasScreen = (vm) =>
+  (vm?.video_adapter || vm?.display_adapter || 'virtio-gpu') !== 'none' &&
+  !(vm?.pci_passthrough || []).some((d) => d?.primary); // a graphics card as its screen (vm_gpu): no picture here
 
 /** The SSH command shown and copied: the server's (ssh_command: user@ address when the machine was
  *  made with a cloud-init user), at the address the machine has now; `ssh <address>` without one. No

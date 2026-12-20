@@ -12,6 +12,7 @@ import { osHue, osLetter } from './card.js';
 import { networkChoices } from './edit-extra.js';
 import { networkChoiceWords } from './words.js';
 import { catalogMatch, shelfChipsHtml, shelfOf } from './catalog-shelves.js';
+import { gamingTile, mayMakeGamingPc } from './gaming-pc.js';
 
 const isHaos = (e) => e?.id === 'haos' || /home assistant/i.test(String(e?.distribution || e?.name || ''));
 const isCloud = (e) => e?.kind === 'cloud' || e?.category === 'cloud' || !!e?.cloud_init;
@@ -56,6 +57,7 @@ export function systemTiles(catalog) {
       note: t('vmcv.win_note', 'Bring your own licence · drivers added'),
       group: 'desktop',
     });
+  if (mayMakeGamingPc()) tiles.push(gamingTile()); // Windows with a graphics card (vm_gpu)
   // Android from the person's own disc: Kiboto bundles and downloads none
   tiles.push({
     key: 'android:',
@@ -184,12 +186,14 @@ export function gridHtml(s) {
   const pick = s.pick || { filter: 'all', query: '' };
   const tiles = filterTiles(systemTiles(s.data?.catalog), pick.filter, pick.query);
   const on = (x) =>
-    x.choice === s.choice && (!x.entry || x.choice === 'windows' || (x.entry?.id || '') === (s.entry?.id || ''));
+    x.choice === s.choice &&
+    !!x.gaming === !!s.gaming &&
+    (!x.entry || x.choice === 'windows' || (x.entry?.id || '') === (s.entry?.id || ''));
   if (!tiles.length) return html`<p class="vmx-muted vmcr-none">${t('vmcv.sys_none', 'No system matches.')}</p>`;
   return html`${tiles.map(
     (
       x
-    ) => html`<button type="button" class="vmcr-sys" data-choice="${x.choice}" data-entry="${x.entry?.id || ''}" aria-pressed="${on(x) ? 'true' : 'false'}">
+    ) => html`<button type="button" class="vmcr-sys" data-choice="${x.choice}" data-entry="${x.entry?.id || ''}" ${x.gaming ? html`data-gaming="1"` : ''} aria-pressed="${on(x) ? 'true' : 'false'}">
       <span class="vmx-os vmcr-letter" data-hue="${osHue({ name: x.name })}" aria-hidden="true">${osLetter({ name: x.name })}</span>
       <span class="vmcr-sys-t"><strong>${x.name}</strong>${x.version ? html`<span class="vmcr-ver">${x.version}</span>` : ''}<span class="vmcr-note">${x.note}</span></span>
     </button>`
@@ -203,7 +207,8 @@ const SHOWN = ['download', 'cloud', 'haos', 'windows', 'android'];
 function aboutHtml(s, planned) {
   if (!SHOWN.includes(s.choice)) return '';
   const android = s.choice === 'android';
-  const name = s.entry?.name || (android ? t('vmand.name', 'Android') : t('vmx.ch_windows', 'Windows 11'));
+  const windows = s.gaming ? t('vmgpu.tile', 'Gaming PC') : t('vmx.ch_windows', 'Windows 11');
+  const name = s.entry?.name || (android ? t('vmand.name', 'Android') : windows);
   const spec = s.entry?.recommended_specs || (android ? { min_vcpus: 2, min_ram_gb: 4, min_disk_gb: 32 } : {});
   const rec = [
     spec.min_vcpus ? t('vmcv.rec_cpu', '{n} CPU', { n: spec.min_vcpus }) : '',
@@ -212,7 +217,7 @@ function aboutHtml(s, planned) {
   ].filter(Boolean);
   return html`<section class="vmcr-about" aria-label="${t('vmcv.about', 'About {name}', { name })}">
     <div><h3>${t('vmcv.about', 'About {name}', { name })}</h3>
-      <p>${s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || t('vmx.ch_windows_d', 'Kiboto sets up UEFI, Secure Boot, the security chip and the driver disc. You download Windows from Microsoft.')}</p>
+      <p>${s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of the NAS’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || t('vmx.ch_windows_d', 'Kiboto sets up UEFI, Secure Boot, the security chip and the driver disc. You download Windows from Microsoft.')}</p>
       ${rec.length ? html`<span class="vmx-muted">${t('vmcv.rec', 'Recommended: {list}', { list: rec.join(' · ') })}</span>` : ''}</div>
     <div><h3>${t('vmcv.will', 'Kiboto will')}</h3>
       <ol class="vmcr-will">${planned.map((p) => html`<li>${p}</li>`)}</ol></div>

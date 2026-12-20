@@ -36,6 +36,14 @@ A weekly check, which can also be started by hand, asks every address in the dis
 
 Virtual machines: new machines give memory they don't use back to the NAS, where the ZFS cache can use it; older machines offer it in one click on their page, and machines with a PCI device passed through never get it.
 
+Virtual machines: a graphics card can go to a machine with its sound part (HDMI audio) as one device (off by default).
+
+Virtual machines: a graphics card can be the machine's screen (Primary GPU); the settings warn that the browser console then shows no picture.
+
+Virtual machines: a card's vBIOS can be uploaded as a .rom file, or read from the card on Kiboto OS with an admin's password.
+
+Virtual machines: New machine › Gaming PC makes Windows 11 with a graphics card and the Windows speed settings, with links to Sunshine and Moonlight.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

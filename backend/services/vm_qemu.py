@@ -34,6 +34,7 @@ from backend.ignored_errors import ignored
 from backend.services import (
     pool_places,
     vm_balloon,
+    vm_gpu,
     vm_guest,
     vm_host,
     vm_hyperv,
@@ -906,8 +907,7 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
     if target_vm.get("tablet_input"):  # Android (vm_presets): the pointer lands where the console points
         c.extend(["-device", "usb-tablet,bus=xhci.0,id=tablet0"])
 
-    for idx_p, pdev in enumerate(vm_host._sanitize_pci_list(target_vm.get("pci_passthrough"))):
-        c.extend(["-device", f"vfio-pci,host={pdev['slot']},id=vfio_pass_{idx_p}"])
+    c.extend(vm_gpu.device_args(vm_id, target_vm))  # a card whole, as the screen, with its own vBIOS (vm_gpu)
 
 
 def _build_qemu_cmd(
@@ -949,7 +949,7 @@ def _build_qemu_cmd(
 
     video_adapter = target_vm.get("video_adapter") or target_vm.get("display_adapter") or "virtio-gpu"
     vga_map = {"none": "none", "qxl": "qxl", "vga": "std"}
-    c.extend(["-vga", vga_map.get(video_adapter, "virtio")])
+    c.extend(["-vga", "none" if vm_gpu.primary_card(target_vm) else vga_map.get(video_adapter, "virtio")])
 
     # the screen on a socket of its own, never on loopback: a guest on private networking reaches
     # the host's 127.0.0.1 as 10.0.2.2, and from there every other machine's screen (C3-1)

@@ -132,6 +132,8 @@ NOT_CONTACTED = {
     # (scripts/check_disc_catalog.py) reads them again, never the NAS
     "api.pop-os.org",
     "www.haiku-os.org",
+    "app.lizardbyte.dev",  # Sunshine's and Moonlight's own pages, linked from the Gaming PC (vm_gpu)
+    "moonlight-stream.org",
     "www.urbackup.org",  # the UrBackup client page Backup › Computers names as text and a QR code (mkt-f)
     "syncthing.net",  # the Syncthing download page Sync with your computer names as text (mkt-k)
     "example.com",

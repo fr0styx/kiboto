@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1588 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1591 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1939,6 +1939,9 @@ request and response schemas.
 | `GET` | `/api/v1/vms/{vm_id}/guest-tools` | any of `vms:manage`, `system:config` | How to put the guest tools in: the line to paste into a Linux machine's terminal for its family of systems (apt, dnf, zypper, apk, pacman… |
 | `POST` | `/api/v1/vms/{vm_id}/guest-tools/disc` | any of `vms:manage`, `system:config` | Puts the guest tools disc (virtio-win, from the catalog) into a Windows machine's second CD drive: at once when the running machine has a… |
 | `POST` | `/api/v1/vms/{vm_id}/old-copies/remove` | `system:config` | Deletes the old copies of a machine's disks once it has started from its new place |
+| `DELETE` | `/api/v1/vms/{vm_id}/pci/{slot}/rom` | `system:config` | The machine starts with the card's own ROM again, from its next start |
+| `POST` | `/api/v1/vms/{vm_id}/pci/{slot}/rom` | `system:config` | A .rom file for the card (the request's body, at most 4 MB): its size, the 55 AA signature, the PCI data structure and the card's maker a… |
+| `POST` | `/api/v1/vms/{vm_id}/pci/{slot}/rom/read` | `system:config` | Kiboto OS reads the card's vBIOS (the machine off, the card on vfio-pci) into the machine's folder; the machine gets it from its next start |
 | `GET` | `/api/v1/vms/{vm_id}/place` | any of `vms:read`, `system:config` | Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one |
 | `POST` | `/api/v1/vms/{vm_id}/place/move` | any of `vms:manage`, `system:config` | Moves a machine that is off into a dataset or subvolume of its own (a person's yes), as a job |
 | `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP block_resize) while it runs |
