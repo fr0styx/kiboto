@@ -167,6 +167,9 @@ def _check_job_shape(plan: dict[str, Any]) -> None:
     t = plan["target"]
     if t["type"] == "local" and t["pool"] == source_pool_of_machines():
         raise PlanRefused("Pick another pool than the one the machines are on, or another NAS.")
+    mismatch = target_mismatch(plan)
+    if mismatch:
+        raise PlanRefused(mismatch)
     try:
         replication_engine.validate({**_target_fields(plan, "vm-x"), "source_pool": "src", "keep": plan["keep"]})
     except ValueError as e:
@@ -276,6 +279,40 @@ PLAIN_FOLDER = (
     "It is in a plain folder, not a dataset or subvolume of its own: the pool can't take a snapshot of it "
     "alone, so the plan can't copy it until it is moved into one from its Backups tab."
 )
+
+
+FS_NAMES = {"zfs": "ZFS", "btrfs": "btrfs"}
+
+
+def pool_kinds() -> dict[str, str]:
+    """Each pool here by id: its file system. {} where plans don't run or the pools can't be read."""
+    try:
+        if not vm_places.managed():
+            return {}
+        from backend.hardware.pal_storage import get_storage_platform
+
+        return {str(p.id): str(p.fs_type or "") for p in get_storage_platform().list_pools()}
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        logger.debug("[VM plans] the pools' file systems are not known", exc_info=True)
+        return {}
+
+
+def target_mismatch(plan: dict[str, Any], kinds: dict[str, str] | None = None) -> str:
+    """Why the plan's pool here can't take the machines' copies: a copy is sent the way the
+    machines' pool sends it (ZFS to ZFS, btrfs to btrfs). "" when it can, or that can't be told."""
+    pool = _local_target(plan)
+    if not pool:
+        return ""
+    kinds = kinds if kinds is not None else pool_kinds()
+    src = source_pool_of_machines() if kinds else ""
+    have, want = kinds.get(pool, ""), kinds.get(src, "")
+    if not have or not want or have == want:
+        return ""
+    have, want = FS_NAMES.get(have, have), FS_NAMES.get(want, want)
+    return (
+        f"{pool} is a {have} pool and the machines are on {src}, a {want} pool: their copies can go only to "
+        f"a {want} pool. Pick a {want} pool or another NAS for this plan."
+    )
 
 
 def machine_problems(vm: dict[str, Any]) -> list[str]:
@@ -417,8 +454,11 @@ def plain_error(text: str, plan: dict[str, Any]) -> str:
 
 def _write_machine_file(vm: dict[str, Any]) -> None:
     """The machine's definition beside its disks, so each copy holds the whole machine."""
+    from backend.services import vm_desktop
+
     home = vm_places.path_of(vm["id"])
-    atomic_write_json(os.path.join(home, MACHINE_FILE), {"vm": vm, "vm_dir": home, "saved_at": time.time()})
+    record = {"vm": vm, "vm_dir": home, "desktop": vm_desktop.for_backup(str(vm["id"])), "saved_at": time.time()}
+    atomic_write_json(os.path.join(home, MACHINE_FILE), record)
 
 
 def _freeze(vm_id: str) -> bool:
@@ -622,6 +662,10 @@ def _start(plan_id: str, kind: str, title: str, work: Callable[[str], None], own
 def run_async(plan_id: str, owner: str | None = None, scheduled: bool = False) -> dict[str, Any]:
     from backend.services.jobs import job_manager
 
+    mismatch = target_mismatch(get_plan(plan_id) or {})
+    if mismatch:  # a plan kept before the rule: its runs would only fail
+        raise PlanRefused(mismatch)
+
     def work(job_id: str) -> None:
         res = run_plan(plan_id)
         job_manager.finish(
@@ -669,6 +713,8 @@ def due(plan: dict[str, Any], now: float) -> bool:
         return False
     key = f"vm_plan:{plan.get('id')}"
     if not (_on_time(plan, interval, now) or sleep_wait.waiting(key)):
+        return False
+    if target_mismatch(plan):  # its card says why; it is not run to fail each night
         return False
     paths = [vm_places.root()]
     if (plan.get("target") or {}).get("type") == "local":
@@ -800,6 +846,9 @@ def copies(plan_id: str, vm_id: str) -> list[dict[str, Any]]:
     plan = get_plan(plan_id)
     if plan is None:
         raise KeyError(plan_id)
+    m = (plan.get("machines") or {}).get(vm_id) or {}
+    if m.get("job_id") and not m.get("last_snapshot"):  # never copied: its target holds nothing yet
+        return []
     names = list(repl("replication.copies", job_for(plan, vm_id)) or [])
     return [{"snapshot": n, "at": restore_pins.stamp_time(n, utc=False)} for n in names]
 
@@ -844,21 +893,29 @@ def view(
             }
         )
     out = {k: v for k, v in plan.items() if k != "machines"}
-    out.update(machines=machines, running=plan.get("id") in _RUNNING, notes=notes(plan, pools))
+    mismatch = target_mismatch(plan)
+    out.update(
+        machines=machines,
+        running=plan.get("id") in _RUNNING,
+        notes=[mismatch, *notes(plan, pools)] if mismatch else notes(plan, pools),
+    )
     return out
 
 
 def targets() -> dict[str, Any]:
-    """What a plan can copy to: the other ZFS and btrfs pools here, and the other NASes the
-    replication jobs reach (to pick again)."""
+    """What a plan can copy to: the other pools here of the machines' pool's kind (ZFS or btrfs),
+    and the other NASes the replication jobs reach (to pick again)."""
     from backend.hardware.pal_storage import get_storage_platform
     from backend.services.replication_engine import get_replication_engine
 
     here = source_pool_of_machines()
     pools = []
     try:
-        for p in get_storage_platform().list_pools():
-            if p.fs_type in ("zfs", "btrfs") and str(p.id) != here:
+        listed = get_storage_platform().list_pools()
+        # the machines' copies go only to a pool of their own pool's kind (ZFS to ZFS, btrfs to btrfs)
+        kind = next((p.fs_type for p in listed if str(p.id) == here), "")
+        for p in listed:
+            if p.fs_type in ("zfs", "btrfs") and str(p.id) != here and p.fs_type == (kind or p.fs_type):
                 pools.append({"id": str(p.id), "name": str(p.name or p.id), "fs": p.fs_type})
     except (OSError, RuntimeError, ValueError, AttributeError):
         logger.debug("[VM plans] pools unreadable", exc_info=True)

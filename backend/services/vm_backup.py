@@ -449,6 +449,8 @@ def _size(folder: str) -> int:
 def _write_manifest(
     vm: dict[str, Any], backup_id: str, dest: str, reason: str, consistency: str, disks: list[dict[str, Any]]
 ) -> dict[str, Any]:
+    from backend.services import vm_desktop
+
     now = time.time()
     manifest = {
         "backup_id": backup_id,
@@ -460,6 +462,7 @@ def _write_manifest(
         "consistency": consistency,
         "created_at": now,
         "vm_config": vm,
+        "desktop": vm_desktop.for_backup(vm["id"]),  # SPICE, sound, RDP port: kept beside the machine's record
         "disks": [
             {"role": d["role"], "index": d["index"], "format": d["format"], "file": _file_name(d)} for d in disks
         ],
@@ -882,8 +885,8 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
         _check(cfg)
         _clear_leftovers(vm_dir)
         _check_room(record, vm_dir, targets)  # before a new machine's own folder is made
-        if as_new:
-            vm_places.make_own(cfg["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
+        if as_new or not os.path.exists(vm_dir):  # new, or deleted since: its own dataset again (ADR 0015)
+            vm_places.make_own(cfg["id"])
         os.makedirs(vm_dir, exist_ok=True)
         _write_all(record, vm_dir, targets)  # the copying holds no lock: the list stays usable
         with vm_qemu.VMS_LOCK:
@@ -891,6 +894,7 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
             left = _carry_notes(cfg, now)
             vms = [v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg]
             vm_qemu.save_vms(vms)
+    _restore_desktop(cfg["id"], manifest.get("desktop"))
     if left:
         from backend.services import vm_leftovers
 
@@ -903,6 +907,17 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
         "as_new": as_new,
         "message": f"Restored '{cfg.get('name')}' from the backup.",
     }
+
+
+def _restore_desktop(vm_id: str, saved: Any) -> None:
+    """The machine's SPICE, sound and RDP port settings as the backup carried them (older backups
+    carry none); the restored machine is there whether or not they could be written."""
+    from backend.services import vm_desktop
+
+    try:
+        vm_desktop.from_backup(vm_id, saved)
+    except (OSError, ValueError):
+        logger.warning("[VM-%s] its desktop settings were not restored", vm_id, exc_info=True)
 
 
 def _check(cfg: dict[str, Any]) -> None:

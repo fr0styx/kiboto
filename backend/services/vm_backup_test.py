@@ -452,11 +452,13 @@ def _restore_from(folder: str, vm_id: str, as_new: bool, name: str | None) -> di
         _repoint(cfg, old_dir, home)
         vm_backup._check(cfg)
         kept = ""
-        if as_new:
+        if as_new or not os.path.exists(home):  # new, or deleted since: its own dataset again (ADR 0015)
             vm_places.make_own(cfg["id"])
+        if as_new:
             _copy_new(folder, home)
         else:
             kept = cfg["replaced_kept"] = _copy_over(folder, home, vm_id)
         with vm_qemu.VMS_LOCK:
             vm_qemu.save_vms([v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg])
+    vm_backup._restore_desktop(cfg["id"], record.get("desktop"))
     return {"vm_id": cfg["id"], "vm_name": cfg.get("name"), "as_new": as_new, "kept": kept}

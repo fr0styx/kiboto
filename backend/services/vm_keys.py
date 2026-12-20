@@ -10,7 +10,10 @@ followed by a space; accented letters typed with a dead key are listed as two pr
 
 from __future__ import annotations
 
+import time
 from typing import Any
+
+from backend.config import logger
 
 MAX_CHARS = 2000
 LAYOUTS = ("en-us", "de", "fr", "es")
@@ -187,16 +190,47 @@ def presses(text: str, layout: str, os_family: str = "linux") -> list[Press]:
     return [p for c in text for p in t[c]]
 
 
+# QEMU holds each press down for hold-time, then lets go; its input queue is bounded and drops what
+# comes past it (a key-up too, so Shift stayed held). Each press is waited out before the next, and
+# a longer pause after every CHUNK presses lets a slow guest read what it has.
+HOLD_MS = 20
+GAP_S = 0.02
+CHUNK = 50
+CHUNK_PAUSE_S = 0.2
+MODIFIERS = ("shift", "shift_r", "ctrl", "ctrl_r", "alt", "alt_r", "meta_l", "meta_r")
+
+
 def qmp_keys(press: Press) -> dict[str, Any]:
-    return {"keys": [{"type": "qcode", "data": k} for k in press]}
+    return {"keys": [{"type": "qcode", "data": k} for k in press], "hold-time": HOLD_MS}
+
+
+def _error(res: Any) -> str:
+    err = res.get("error") if isinstance(res, dict) else None
+    return str(err.get("desc") if isinstance(err, dict) else err) if err else ""
+
+
+def release_modifiers(vm_id: str, qmp) -> None:
+    """Every modifier let go (a key-up for a key that is up changes nothing in the guest)."""
+    up = [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": k}}} for k in MODIFIERS]
+    try:  # the engine answers {"error"} rather than raising; this never hides the typing's own error
+        qmp(vm_id, "input-send-event", {"events": up}, 2.5)
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("[VMs] the modifiers of %s were not let go", vm_id, exc_info=True)
 
 
 def type_text(vm_id: str, text: str, layout: str, os_family: str, qmp) -> int:
-    """Sends the presses one by one; the number sent. RuntimeError when QEMU refuses one."""
+    """Sends the presses one by one, each waited out; the number sent. RuntimeError when QEMU
+    refuses one. The modifiers are let go at the end, whatever happened."""
     sent = 0
-    for press in presses(text, layout, os_family):
-        res = qmp(vm_id, "send-key", qmp_keys(press), 2.5)
-        if isinstance(res, dict) and res.get("error"):
-            raise RuntimeError(str(res["error"].get("desc") if isinstance(res["error"], dict) else res["error"]))
-        sent += 1
+    try:
+        for press in presses(text, layout, os_family):
+            if sent and sent % CHUNK == 0:
+                time.sleep(CHUNK_PAUSE_S)
+            said = _error(qmp(vm_id, "send-key", qmp_keys(press), 2.5))
+            if said:
+                raise RuntimeError(said)
+            sent += 1
+            time.sleep(HOLD_MS / 1000 + GAP_S)
+    finally:
+        release_modifiers(vm_id, qmp)
     return sent

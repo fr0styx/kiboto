@@ -116,6 +116,29 @@ def forget_machine(vm_id: str) -> None:
             atomic_write_json(_file(), data)
 
 
+# what a machine's backup carries of it: its settings, never a remembered account
+IN_BACKUP = ("rdp_port", "audio", "spice")
+
+
+def for_backup(vm_id: str) -> dict[str, Any]:
+    """The machine's own settings, for its backup ({} when it has none kept)."""
+    raw = (_data().get("machines") or {}).get(vm_id)
+    return {k: raw[k] for k in IN_BACKUP if k in raw} if isinstance(raw, dict) else {}
+
+
+def from_backup(vm_id: str, saved: Any) -> None:
+    """A restored machine gets the settings its backup carried, when nothing is kept for it now (it
+    was deleted, or is restored as a new machine). An older backup carries none: nothing changes."""
+    if not isinstance(saved, dict) or vm_id in (_data().get("machines") or {}):
+        return
+    port = saved.get("rdp_port")
+    changes = {k: saved[k] for k in ("audio", "spice") if isinstance(saved.get(k), bool)}
+    if type(port) is int and 1 <= port <= 65535:
+        changes["rdp_port"] = port
+    if changes:
+        _change(vm_id, changes)
+
+
 def remembered(vm_id: str) -> tuple[str, str]:
     raw = (_data().get("machines") or {}).get(vm_id) or {}
     if not isinstance(raw, dict) or not raw.get("secret"):

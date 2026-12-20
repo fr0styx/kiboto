@@ -11,6 +11,7 @@ import './state.js';
 import { isCompact, isTouch } from '../../device.js';
 import { setIconLabel } from '../../ui/primitives.js';
 import { offerRemoteDesktop } from './rdp-offer.js';
+import { usKeyEvents } from './us-keys.js';
 
 // An icon next to translated words: screen readers skip it (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -245,6 +246,15 @@ export function _sendKeyToRfb(keysym, code) {
       } catch (_) {}
     }, 40);
   }
+}
+
+/** One character typed on the machine's keyboard: printable ASCII as its US key, with Shift held
+ * around it when it needs Shift; anything else as its bare keysym, as before. */
+function sendCharToRfb(ch) {
+  const events = usKeyEvents(ch);
+  if (!events) return _sendKeyToRfb(ch.charCodeAt(0), null);
+  if (!_activeRfb || typeof _activeRfb.sendKey !== 'function') return;
+  for (const [keysym, code, down] of events) _activeRfb.sendKey(keysym, code, down);
 }
 
 export function _sendCtrlCToRfb() {
@@ -630,7 +640,7 @@ export async function pasteTextToGuestConsole(text) {
         } else if (ch === '\t') {
           _sendKeyToRfb(0xff09, 'Tab');
         } else {
-          _sendKeyToRfb(ch.charCodeAt(0), null);
+          sendCharToRfb(ch);
         }
         if (text.length > 1) {
           await new Promise((r) => setTimeout(r, 15));
@@ -1086,7 +1096,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
             for (let i = 0; i < val.length; i++) {
               const ch = val[i];
               if (ch === '\n') _sendKeyToRfb(0xff0d, 'Enter');
-              else _sendKeyToRfb(ch.charCodeAt(0), null);
+              else sendCharToRfb(ch);
             }
           } else if (_activeSerialWs && _activeSerialWs.readyState === WebSocket.OPEN) {
             _activeSerialWs.send(val.replace(/\r?\n/g, '\r'));

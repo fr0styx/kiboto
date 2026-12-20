@@ -40,6 +40,18 @@ Notes: the window's minimise, maximise and close buttons now have the same colou
 
 Two browser tabs no longer swap their windows after a refresh: refreshing an older tab whose window loads slowly kept making it the layout a new tab opens with. The tab you last used stays the source until you click or type in the refreshed one.
 
+Virtual Machines: Type this text no longer drops keys on long text or leaves Shift held: each key press is waited out, and the modifier keys are always let go at the end.
+
+Virtual Machines: pasting into the browser console keeps capital letters and symbols such as ( ) | " : ? (characters outside plain ASCII are sent as before).
+
+Virtual Machines: a backup plan can no longer target a pool its machines can't be copied to (a btrfs pool for machines on ZFS, or the other way round). A plan saved that way before says why on its card and is no longer run to fail each night.
+
+Virtual Machines: a backup plan that hasn't run yet shows no copies instead of an error.
+
+Virtual Machines: a machine restored over its deleted original is its own dataset again and keeps its SPICE setting.
+
+Virtual Machines: a ready-made raw disk (.img, such as OpenWrt's) is listed with the disk images, not with the installer discs; an .img that is an installer disc stays with the discs.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

@@ -273,6 +273,7 @@ def test_a_plan_without_copies_has_nothing_to_test(machines):
 
 def test_copies_are_listed_with_their_time_and_restored_as_a_job(machines, monkeypatch, fake_jobs):
     p = _plan(vms=["vm-aaa"])
+    plans._set_machine(p["id"], "vm-aaa", last_snapshot="kiboto-repl-x-20261203-010000")  # it has run
     monkeypatch.setattr(plans, "repl", lambda op, job, **kw: ["kiboto-repl-x-20261203-010000"])
     got = plans.copies(p["id"], "vm-aaa")
     assert got[0]["snapshot"].endswith("20261203-010000") and got[0]["at"]
@@ -297,7 +298,7 @@ def test_the_page_sees_a_deleted_machine_targets_and_whether_plans_can_run(machi
     monkeypatch.setattr(
         pal_storage,
         "get_storage_platform",
-        lambda: Adapter({"tank": ("/t", "zfs"), "usb": ("/u", "btrfs"), "old": ("/o", "ext4")}),
+        lambda: Adapter({"tank": ("/t", "zfs"), "usb": ("/u", "zfs"), "media": ("/m", "btrfs"), "old": ("/o", "ext4")}),
     )
 
     class Engine:

@@ -501,12 +501,27 @@ def _asleep(d: str) -> bool:
     return rag_standby.is_backing_disk_in_standby(rag_standby.resolve_path_backing_dev(d) or d)
 
 
-DISK_IMAGE_EXTS = (".qcow2", ".vmdk", ".vhdx", ".vhd", ".vdi")
+DISK_IMAGE_EXTS = (".qcow2", ".vmdk", ".vhdx", ".vhd", ".vdi", ".img")
+# a raw .img is either an installer disc (ISO-hybrid, as some systems ship them) or a ready-made disk
+# (OpenWrt): told apart by the disc's volume descriptor at sector 16
+RAW_EXT = ".img"
+
+
+def is_disc(path: str) -> bool:
+    """Whether the file holds an ISO 9660 or UDF volume (an installer disc, whatever its name)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(32768)
+            sector = f.read(1024)
+    except OSError:
+        return False
+    return any(sig in sector for sig in (b"CD001", b"BEA01", b"NSR02", b"NSR03"))
 
 
 def scan_disk_images(asleep=_asleep) -> list[dict[str, Any]]:
     """Ready-made disks in the installer folders: Home Assistant OS (.qcow2, VMs decision 5) and the
-    disks of machines made elsewhere: VMware (.vmdk), Hyper-V (.vhdx, .vhd), VirtualBox (.vdi)."""
+    disks of machines made elsewhere: VMware (.vmdk), Hyper-V (.vhdx, .vhd), VirtualBox (.vdi), and
+    raw disks (.img, such as OpenWrt's) that are not installer discs."""
     return scan_isos(asleep, DISK_IMAGE_EXTS)
 
 
@@ -525,6 +540,9 @@ def scan_isos(asleep=_asleep, exts: tuple[str, ...] = (".iso", ".img")) -> list[
                     for f in files:
                         if f.lower().endswith(exts):
                             p = os.path.join(root, f)
+                            # a raw .img goes with the discs when it is one, else with the disks
+                            if f.lower().endswith(RAW_EXT) and is_disc(p) != (".iso" in exts):
+                                continue
                             if p not in seen:
                                 seen.add(p)
                                 with contextlib.suppress(OSError):

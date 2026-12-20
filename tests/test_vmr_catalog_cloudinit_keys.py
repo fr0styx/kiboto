@@ -8,6 +8,7 @@ import re
 import socket
 import struct
 import threading
+import types
 
 import pytest
 
@@ -253,12 +254,16 @@ def test_type_route(client, auth_headers, monkeypatch):
     vm_qemu._save_vms([rec("vm-type", "t", state="running")])
     monkeypatch.setattr(vm_qemu, "is_qemu_process_alive", lambda vm_id: True)
     sent = []
+    monkeypatch.setattr(vm_keys, "time", types.SimpleNamespace(sleep=lambda s: None))
     monkeypatch.setattr(
-        vm_qemu.qmp_engine, "execute", lambda vm_id, cmd, args, timeout=2.5: sent.append(args) or {"return": {}}
+        vm_qemu.qmp_engine,
+        "execute",
+        lambda vm_id, cmd, args, timeout=2.5: (cmd == "send-key" and sent.append(args)) or {"return": {}},
     )
     res = client.post("/api/vms/vm-type/type", json={"text": "Hi", "layout": "de"}, headers=auth_headers)
     assert res.json()["keys_sent"] == 2 and sent[0] == {
-        "keys": [{"type": "qcode", "data": "shift"}, {"type": "qcode", "data": "h"}]
+        "keys": [{"type": "qcode", "data": "shift"}, {"type": "qcode", "data": "h"}],
+        "hold-time": vm_keys.HOLD_MS,
     }
     bad = client.post("/api/vms/vm-type/type", json={"text": "日", "layout": "de"}, headers=auth_headers)
     assert bad.status_code == 400 and bad.json()["text"]["msg_key"] == "srv.vmx_type_unsupported" and len(sent) == 2
