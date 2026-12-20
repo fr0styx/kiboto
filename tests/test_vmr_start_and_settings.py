@@ -7,7 +7,7 @@ import os
 import pytest
 
 from backend.services import vm_catalog, vm_devices, vm_host, vm_presets, vm_qemu, vm_store
-from tests.vmr_helpers import rec
+from tests.vmr_helpers import installer, rec
 
 
 def _roomy(monkeypatch):
@@ -68,7 +68,7 @@ def test_usb_picker_flags_radios():
 def test_windows_without_swtpm_starts_with_a_warning(client, auth_headers, monkeypatch):
     _roomy(monkeypatch)
     monkeypatch.setattr(vm_host, "_swtpm_binary", lambda: None)
-    vm_qemu._save_vms([rec("vm-w11", "w11", tpm_enabled=True)])
+    vm_qemu._save_vms([rec("vm-w11", "w11", tpm_enabled=True, iso_path=installer(client, auth_headers))])
     res = client.post("/api/vms/vm-w11/action", json={"action": "start"}, headers=auth_headers)
     assert res.status_code == 200
     assert res.json()["warnings"][0]["text_key"] == "srv.vmx_tpm_missing"
@@ -79,7 +79,7 @@ def test_windows_without_swtpm_starts_with_a_warning(client, auth_headers, monke
 
 def test_stop_clears_the_address(client, auth_headers, monkeypatch):
     _roomy(monkeypatch)
-    vm_qemu._save_vms([rec("vm-ip", "ip", ip_address="10.0.0.9")])
+    vm_qemu._save_vms([rec("vm-ip", "ip", ip_address="10.0.0.9", iso_path=installer(client, auth_headers))])
     assert client.post("/api/vms/vm-ip/action", json={"action": "start"}, headers=auth_headers).status_code == 200
     client.post("/api/vms/vm-ip/action", json={"action": "force_off"}, headers=auth_headers)
     detail = client.get("/api/vms/vm-ip", headers=auth_headers).json()

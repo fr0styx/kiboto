@@ -6,10 +6,13 @@ could start at boot that the page's Start refuses."""
 
 from __future__ import annotations
 
+import json
+import os
+import stat
 from collections.abc import Callable
 from typing import Any
 
-from backend.services import vm_clone, vm_devices, vm_host, vm_places, vm_store
+from backend.services import vm_clone, vm_devices, vm_host, vm_net, vm_places, vm_store, vm_tools
 
 SRV = "srv."  # the server texts' key prefix in the locale files
 
@@ -17,7 +20,7 @@ SRV = "srv."  # the server texts' key prefix in the locale files
 def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> dict[str, Any] | None:
     """None when the machine may start, else {"slug", "text", "text_key", "params"}: its folder is
     being moved or restored (asked first: the other checks read files a move is changing), its disks
-    are still being copied, its main disk file is not in the format it reads it as, a device it is
+    are still being copied, its main disk has the wrong format, its only boot sources are empty disks, a device it is
     given is in use by another running machine, or there is not enough free memory or disk space.
     `text` is the English sentence; `text_key` and `params` word it in the reader's language (""
     when the sentence has no key of its own). A move or "Free N GB" both holds the machine and
@@ -35,6 +38,13 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
     wrong = _disk_format_problem(vm)
     if wrong:
         return {"slug": "vm_disk_format", "text": wrong, "text_key": "", "params": {}}
+    if empty_boot_disks(vm):
+        return {
+            "slug": "vm_no_boot_media",
+            "text": "The virtual disks are empty. Attach an installer ISO or a disk with an operating system before starting.",
+            "text_key": SRV + "vm_no_boot_media",
+            "params": {},
+        }
     held = vm_devices.conflict(vm, vms, alive)
     if held:
         return {"slug": "vm_device_in_use", **held}
@@ -79,3 +89,95 @@ def _disk_format_problem(vm: dict[str, Any]) -> str | None:
     if not vm_store._confined(path, vm_store._vm_disk_roots(), "file"):
         return None
     return vm_store.disk_format_problem(vm, path)
+
+
+def _blank_disk(path: str, fmt: str, roots: list[str]) -> bool:
+    """Require a complete map of one unallocated zero range. Never infer emptiness from size."""
+    if not isinstance(path, str) or not path:
+        return False
+    fmt = fmt or ("raw" if path.endswith((".raw", ".img")) else "qcow2")
+    if fmt != "qcow2" or not (safe := vm_store._confined(path, roots, "file")):
+        return False
+    try:
+        # Bound the work on Start. A freshly created qcow2 usually has only ~200 KiB of metadata.
+        before = os.stat(safe)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 1024 * 1024:
+            return False
+        with open(safe, "rb") as file:
+            header = file.read(104)
+        if len(header) != 104 or header[:4] != b"QFI\xfb" or int.from_bytes(header[4:8], "big") not in (2, 3):
+            return False
+        # Skip overlays, snapshots and incompatible features including an external data file.
+        if any(header[8:20]) or any(header[60:64]) or any(header[72:80]):
+            return False
+        size = int.from_bytes(header[24:32], "big")
+        if not size:
+            return False
+        rows = json.loads(vm_tools.run([vm_tools.qemu_img(), "map", "--output=json", "-f", "qcow2", safe], timeout=2))
+        if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+            return False
+        row = rows[0]
+        after = os.stat(safe)
+        return (
+            os.path.samestat(before, after)
+            and before.st_mtime_ns == after.st_mtime_ns
+            and before.st_size == after.st_size
+            and row.get("start") == 0
+            and row.get("length") == size
+            and row.get("depth") == 0
+            and row.get("zero") is True
+            and row.get("data") is False
+        )
+    except (OSError, ValueError, vm_tools.ToolError):
+        return False  # Unknown: let the ordinary disk and launch checks decide.
+
+
+def _would_create_blank(vm: dict[str, Any], path: str, folder: str) -> bool:
+    """Match the launcher's lazy creation for a new machine. An old missing disk keeps its own error."""
+    from backend.services import vm_qemu
+
+    if not vm.get("created_at") or not vm.get("disk_size_gb") or vm.get("last_on_at") or vm.get("disk_image_path"):
+        return False
+    if vm_store._primary_disk_problem(vm, path) or vm_qemu.has_run(vm, folder):
+        return False
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def empty_boot_disks(vm: dict[str, Any]) -> bool:
+    """Only a cold start without another boot source. Never probe from the machine list."""
+    if vm.get("state", "stopped") not in ("stopped", "shutoff"):
+        return False
+    # A real bridge may provide network boot. Legacy choices can name a Docker bridge
+    # which the launcher always excludes, leaving only the private user network.
+    bridge = str(vm.get("bridge") or vm_net.NAT)
+    if bridge != vm_net.NAT and ("/" in bridge or not vm_net.is_container_bridge(bridge)):
+        return False
+    if vm.get("network_mode") == "bridge" or any(
+        vm.get(k) for k in ("disk_base", "loadvm_next_start", "usb_passthrough", "pci_passthrough")
+    ):
+        return False
+    for slot in ("iso_path", "driver_iso_path"):
+        if vm.get(slot):
+            iso = vm_store._confined(vm[slot], vm_store._vm_iso_roots(), "file")
+            if iso and os.path.isfile(iso):
+                return False
+    try:
+        default = vm_store.vm_file(vm.get("id"), "disk.qcow2")
+    except ValueError:
+        return False
+    path = vm.get("disk_path") or default
+    extra = vm.get("secondary_disks") or []
+    if not isinstance(extra, list) or len(extra) > 8:
+        return False
+    if not extra and _would_create_blank(vm, path, os.path.dirname(default)):
+        return True
+    roots = vm_store._vm_disk_roots()
+    if not _blank_disk(path, vm.get("disk_format") or "", roots):
+        return False
+    return all(isinstance(d, dict) and _blank_disk(d.get("path") or "", d.get("format") or "", roots) for d in extra)

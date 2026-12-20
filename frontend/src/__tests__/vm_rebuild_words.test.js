@@ -1,5 +1,5 @@
 /** VM rebuild (3 Dec): what a machine's card says, in words, from the server's new fields and the older ones. */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   agentOf,
   autostartOf,
@@ -17,7 +17,8 @@ import {
   tpmWarning,
   uptimeWords,
 } from '../components/vm/words.js';
-import { cardHtml, cardStructKey, connectItems, moreItems, sshCommand } from '../components/vm/card.js';
+import { mountPower, powerItems } from '../components/vm/console-extras.js';
+import { cardHtml, mainActions, cardStructKey, connectItems, moreItems, sshCommand } from '../components/vm/card.js';
 import { clearHistoryForTesting, historyOf, recordHistory, HISTORY_POINTS } from '../components/vm/live.js';
 import { sparkPoints, agentInstallLines } from '../components/vm/details.js';
 import { scheduleFailure, snapKind } from '../components/vm/snapshot-words.js';
@@ -25,6 +26,62 @@ import { isOrphan, restoredName, backupList } from '../components/vm/backups.js'
 import { copyName } from '../components/vm/clone-export.js';
 import { currentNetwork, editExtraHtml, editExtraPayload, networkChoices } from '../components/vm/edit-extra.js';
 import { vmState } from '../components/vm/state.js';
+
+describe('A shutdown request is not proof the guest is shutting down', () => {
+  const waiting = { id: 'vm-lab', state: 'shutting_down', name: 'lab', os_family: 'linux' };
+  it('keeps the console available while waiting and does not offer a forced stop early', () => {
+    const actions = String(mainActions(waiting, true, true));
+    expect(actions).toContain('data-act="screen"');
+    expect(actions).toContain('Waiting for the machine to turn off');
+    expect(actions).not.toContain('force_off');
+    expect(powerItems(waiting, true)).toEqual([]);
+    expect(String(mainActions({ ...waiting, video_adapter: 'none' }, true, true))).toContain('data-act="serial"');
+  });
+  it('rechecks after the grace period with the manager closed, without granting power locally', async () => {
+    vi.useFakeTimers();
+    const win = Object.assign(document.createElement('div'), { _vmId: waiting.id });
+    win.innerHTML = '<button id="btn-vnc-fullscreen"></button>';
+    document.body.append(win);
+    const saved = { list: vmState.list, refreshLight: vmState.refreshLight };
+    const read = vi.fn(async () => {});
+    try {
+      vmState.list = [{ ...waiting, shutdown_waited_seconds: 110 }];
+      vmState.refreshLight = read;
+      mountPower(win, waiting.id);
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(read).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(win.querySelector('.vmx-con-power')).toBeNull();
+      vmState.list = [{ ...waiting, turn_off_offered: true }];
+      mountPower(win, waiting.id);
+      expect(win.textContent).toContain('Turn off now');
+      vmState.list = [waiting];
+      mountPower(win, waiting.id);
+      win.remove();
+      await vi.advanceTimersByTimeAsync(122000);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(vmState, saved);
+      win.remove();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps console access and power permissions independent after the grace period', () => {
+    const late = { ...waiting, turn_off_offered: true };
+    const manageOnly = String(mainActions(late, true, false));
+    expect(manageOnly).not.toContain('data-act="screen"');
+    expect(manageOnly).toContain('force_off');
+    expect(powerItems(late, true).map((x) => x.cmd)).toEqual(['force_off']);
+    expect(powerItems(late, false)).toEqual([]);
+    const viewOnly = String(mainActions(late, false, true));
+    expect(viewOnly).toContain('data-act="screen"');
+    expect(viewOnly).not.toContain('force_off');
+    expect(mainActions(late, false, false)).toBe('');
+    expect(String(mainActions(late, true, true))).toContain('missing boot disk');
+  });
+});
 
 const CRASHED = {
   id: 'c',
@@ -43,7 +100,7 @@ describe('one state badge, in words (VM rebuild)', () => {
   it('names each state with a tone and never a process number', () => {
     expect(stateBadge({ state: 'running', qemu_pid: 99 })).toEqual({ text: 'Running', tone: 'ok' });
     expect(stateBadge({ state: 'paused' }).tone).toBe('warn');
-    expect(stateBadge({ state: 'shutting_down' }).text).toBe('Shutting down');
+    expect(stateBadge({ state: 'shutting_down' }).text).toBe('Shutdown requested');
     expect(stateBadge({ state: 'stopped' })).toEqual({ text: 'Off', tone: 'plain' }); // the board's word (vmui-a)
     expect(stateBadge(CRASHED)).toEqual({ text: 'Stopped by itself', tone: 'crit' });
     expect(stateBadge({ ...CRASHED, state: 'running' }).text).toBe('Running'); // an old error on a running machine is not a crash

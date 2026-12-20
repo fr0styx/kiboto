@@ -1,6 +1,17 @@
 """Shared pieces of the VMs rebuild tests (test_vmr_*)."""
 
 
+def installer(client, auth_headers):
+    """Give simulated starts an attached installer in the isolated test data folder."""
+    response = client.post(
+        "/api/vms/isos/upload",
+        content=b"TEST_ISO_CONTENT_" * 64,
+        headers={**auth_headers, "x-filename": "lifecycle-installer.iso"},
+    )
+    assert response.status_code == 200
+    return response.json()["path"]
+
+
 def rec(vm_id, name, **kw):
     """A stored machine with every field the detail answer documents."""
     base = {

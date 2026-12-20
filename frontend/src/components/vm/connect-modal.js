@@ -26,7 +26,7 @@ const STATE_WORDS = {
   paused: 'Paused',
   stopped: 'Stopped',
   shutoff: 'Stopped',
-  shutting_down: 'Shutting down',
+  shutting_down: 'Shutdown requested',
 };
 
 /** A VM's state in words ("running" -> "Running"); an unknown state is shown as it came. */
