@@ -8,6 +8,7 @@ import { t } from '../../i18n.js';
 import { vmState } from './state.js';
 import { userMay } from './rdp-offer.js';
 import { autostartOf, bootOf, networkChoiceWords, networkOf } from './words.js';
+import { speedSwitchHtml } from './win-speed.js';
 
 /** The networks to offer: the server's list, else the bridges the host has plus the private one;
  *  with no bridge known, the private one alone (never a bridge that may not be there). */
@@ -116,6 +117,7 @@ export function editExtraHtml(vm) {
       <input type="checkbox" id="vm-edit-clip-channel" ${vm.clipboard_channel || vm.clipboard?.channel ? 'checked' : ''} />
       <span>${t('vmx.clip_channel', 'Clipboard channel, so the console can send your clipboard (needs spice-vdagent in the machine; used from its next start)')}</span>
     </label>
+    ${speedSwitchHtml(vm)}
     ${uefi ? '' : html`<p class="vmx-hint" id="vm-edit-secure-hint">${t('vmx.secure_needs_uefi', 'Secure Boot needs UEFI firmware.')}</p>`}
     <fieldset class="vmx-auto">
       <legend class="vme-xs-bold-muted">${t('vmd.autostart', 'Start with the NAS')}</legend>
@@ -166,6 +168,7 @@ export function editExtraPayload(modal) {
   if (val('#vm-edit-disk-bus')) out.disk_bus = val('#vm-edit-disk-bus').value;
   if (val('#vm-edit-secure-boot')) out.secure_boot = !!val('#vm-edit-secure-boot').checked;
   if (val('#vm-edit-clip-channel')) out.clipboard_channel = !!val('#vm-edit-clip-channel').checked;
+  if (val('#vm-edit-win-speed')) out.windows_speed = !!val('#vm-edit-win-speed').checked;
   if (val('#vm-edit-autostart-x')) {
     out.autostart = !!val('#vm-edit-autostart-x').checked;
     const order = num('#vm-edit-auto-order', 0, 999);

@@ -13,6 +13,7 @@ import { formatNumber } from '../../format.js';
 import { vmState } from './state.js';
 import { connectItems, hasScreen, osHue, osLetter } from './card.js';
 import { toolsPanelHtml } from './guest-tools.js';
+import { speedHintHtml } from './win-speed.js';
 import { usageHtml } from './usage.js';
 import { snapshotList } from './power.js';
 import { askRevert, snapKind } from './snapshot-words.js';
@@ -208,6 +209,7 @@ export function overviewBoardHtml(vm, extra = {}) {
           : ''
       }
       ${factGridHtml(vm, extra.lastBackup || '')}
+      ${speedHintHtml(vm)}
       <div data-tools-slot>${toolsPanelHtml(vm)}</div>
       ${
         ways.length

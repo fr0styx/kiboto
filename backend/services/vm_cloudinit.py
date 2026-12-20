@@ -322,9 +322,10 @@ def iso_image(files: dict[str, bytes], label: str = "cidata", now: float | None 
 # ---- writing the seed ----
 
 
-def write_seed(path: str, files: dict[str, bytes], run=None) -> str:
+def write_seed(path: str, files: dict[str, bytes], run=None, label: str = "cidata") -> str:
     """Writes the seed disc: with the machine's ISO maker when it has one, else iso_image(). The
-    file is for Kiboto's user only (it may hold a password hash)."""
+    file is for Kiboto's user only (it may hold a password hash). Windows' setup disc has its own
+    label (vm_unattend)."""
     from backend.services import vm_tools
 
     maker = vm_tools.iso_maker()
@@ -334,10 +335,10 @@ def write_seed(path: str, files: dict[str, bytes], run=None) -> str:
             for name, data in files.items():
                 with open(os.path.join(src, name), "wb") as f:
                     f.write(data)
-            (run or vm_tools.run)([*maker, "-output", tmp, "-volid", "cidata", "-joliet", "-rock", src], timeout=60)
+            (run or vm_tools.run)([*maker, "-output", tmp, "-volid", label, "-joliet", "-rock", src], timeout=60)
     else:
         with open(tmp, "wb") as f:
-            f.write(iso_image(files))
+            f.write(iso_image(files, label))
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
     return path

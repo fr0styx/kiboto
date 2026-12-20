@@ -30,6 +30,7 @@ import { mountVmBackups } from './backups.js';
 import { mountDevices, mountSnapshots } from './page-sections.js';
 import { loadUsage, usageView } from './usage.js';
 import { pendingHtml, runPending, savedNoteHtml } from './pending.js';
+import { turnOnSpeed } from './win-speed.js';
 import { isRunning, liveStats, stateBadge, uptimeWords } from './words.js';
 
 export const SECTIONS = ['overview', 'snapshots', 'backups', 'devices', 'settings'];
@@ -286,6 +287,8 @@ function bindPage(root) {
       pend.setAttribute('disabled', '');
       return void runPending(pageState.id, pend.dataset.pending || '');
     }
+    const speed = /** @type {HTMLElement | null} */ (el.closest('[data-win-speed]'));
+    if (speed && pageState.id) return void turnOnSpeed(pageState.id, speed);
     const tab = /** @type {HTMLElement | null} */ (el.closest('[role="tab"][data-section]'));
     if (tab) return void showSection(tab.dataset.section || 'overview');
     const go = /** @type {HTMLElement | null} */ (el.closest('[data-go]'));

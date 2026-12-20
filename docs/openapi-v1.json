@@ -86147,6 +86147,29 @@
       ],
       "default": "virtio-gpu",
       "title": "Video Adapter"
+     },
+     "windows_setup": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Windows Setup"
+     },
+     "windows_speed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Windows Speed"
      }
     },
     "required": [
@@ -87163,6 +87186,17 @@
        }
       ],
       "title": "Video Adapter"
+     },
+     "windows_speed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Windows Speed"
      }
     },
     "title": "VmUpdateRequest",

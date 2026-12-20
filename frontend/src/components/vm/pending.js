@@ -29,6 +29,7 @@ function what(key) {
       cores: t('vmcpu.k_layout', 'the processor layout'),
       threads: t('vmcpu.k_layout', 'the processor layout'),
       clipboard_channel: t('vmpd.k_clip', 'copy and paste'),
+      windows_speed: t('vmspd.k_speed', 'the Windows speed settings'),
       usb_passthrough: 'USB',
       pci_passthrough: 'PCI',
       host_shares: t('vmpd.k_shares', 'shared folders'),

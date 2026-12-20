@@ -191,6 +191,11 @@ class VmCreateRequest(BaseModel):
     # stands for cloud_image_id
     catalog_id: str | None = Field(None, max_length=64, pattern=r"^[a-z0-9-]+$")
     cloud_init: dict[str, Any] | None = None
+    # Windows speed settings (vm_hyperv): left out, on for a Windows machine
+    windows_speed: bool | None = None
+    # Install Windows for me (vm_unattend): user, password, language, region, keyboard, edition,
+    # product_key; the password is never kept or logged
+    windows_setup: dict[str, Any] | None = None
 
 
 class VmUpdateRequest(BaseModel):
@@ -221,6 +226,7 @@ class VmUpdateRequest(BaseModel):
     autostart_order: int | None = Field(None, ge=0, le=999)
     autostart_delay_s: int | None = Field(None, ge=0, le=600)
     clipboard_channel: bool | None = None
+    windows_speed: bool | None = None  # Windows speed settings, from the next start (vm_hyperv)
     seen_counts: dict[str, int] | None = Field(
         None,
         description=(
@@ -913,6 +919,10 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
             from backend.services import vm_view
 
             raise vm_view.refusal(409, str(e), "vm_preset_missing", e.text_key, e.params) from e
+    from backend.services import vm_hyperv
+
+    # on for new Windows machines; machines made before have none, so they stay as they were
+    fields["windows_speed"] = vm_hyperv.default_for_new(fields.get("os_family"), req.windows_speed)
     if not fields.get("disk_path"):  # at the place Where machines live › Change chose (vm_move)
         from backend.services import vm_move
 
@@ -937,6 +947,33 @@ def _cloud_seed(new_vm: dict[str, Any], raw: dict[str, Any] | None) -> None:
         raise _vm_failure("The cloud-init disc was not made", e) from e
     new_vm["iso_path"] = seed
     new_vm["cloud_init_user"] = settings["user"]
+
+
+def _windows_seed(new_vm: dict[str, Any], raw: dict[str, Any]) -> None:
+    """Install Windows for me: the answer-file disc in its own CD drive (vm_unattend). Only the
+    user name is kept with the machine; the password goes onto the disc and nowhere else."""
+    from backend.services import vm_unattend, vm_view
+
+    if new_vm.get("os_family") != "windows" or new_vm.get("firmware") != "uefi":
+        raise vm_view.refusal(
+            400, "Install Windows for me is for a Windows machine with UEFI.", "vm_windows_setup_invalid",
+            "srv.vmwin_needs_uefi",
+        )  # fmt: skip
+    if not new_vm.get("driver_iso_path"):
+        raise vm_view.refusal(
+            400, "Install Windows for me needs the driver disc (virtio-win).", "vm_windows_setup_invalid",
+            "srv.vmwin_needs_drivers",
+        )  # fmt: skip
+    try:
+        settings = vm_unattend.checked(raw)
+    except vm_unattend.SetupError as e:
+        raise vm_view.refusal(400, str(e), "vm_windows_setup_invalid", e.text_key, e.params) from e
+    try:
+        vm_unattend.write(new_vm, settings)
+    except (OSError, RuntimeError) as e:
+        raise _vm_failure("The Windows setup disc was not made", e) from e
+    new_vm["unattend"] = True
+    new_vm["windows_setup_user"] = settings["user"]
 
 
 @router.post(
@@ -995,6 +1032,8 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         )
     if new_vm.get("preset") == "cloud" or req.cloud_init:  # the page sends cloud_init with the image's disk
         _cloud_seed(new_vm, req.cloud_init)
+    if req.windows_setup is not None:
+        _windows_seed(new_vm, req.windows_setup)
 
     try:  # a dataset or subvolume of its own on Kiboto OS (ADR 0015), before the machine is recorded
         vm_places.make_own(new_vm["id"])
@@ -1380,6 +1419,7 @@ def _pci_needs_admin(principal: AuthenticatedPrincipal) -> None:
 _HARDWARE = (
     "vcpus", "ram_gb", "sockets", "cores", "threads", "machine", "firmware", "secure_boot", "disk_bus",
     "video_adapter", "tpm_enabled", "usb_passthrough", "pci_passthrough", "host_shares", "clipboard_channel",
+    "windows_speed",
 )  # fmt: skip
 
 
@@ -1465,6 +1505,8 @@ def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequ
         target_vm["autostart_delay_s"] = req.autostart_delay_s
     if req.clipboard_channel is not None:
         target_vm["clipboard_channel"] = bool(req.clipboard_channel)
+    if req.windows_speed is not None and bool(req.windows_speed) != bool(target_vm.get("windows_speed")):
+        target_vm["windows_speed"] = bool(req.windows_speed)  # from the next start; unsent off stays unset
     if req.disk_bus is not None and req.disk_bus != (target_vm.get("disk_bus") or "virtio"):
         if is_running:
             raise HTTPException(

@@ -22,6 +22,12 @@ Files can show a folder tree in its sidebar: turn on Show folder tree in Files' 
 
 My account › Sync with your computer: each computer shows when it was last seen, Folders changes which of your folders it syncs, the add steps name what to install on Windows, Mac and Linux, and a mistyped computer ID is caught before anything changes.
 
+Virtual machines: new Windows machines get Hyper-V speed settings, so Windows idles cooler and its timers run smoothly.
+
+Virtual machines: Windows machines made before can turn the speed settings on with one click on their Overview.
+
+Virtual machines: the Windows 11 setup can install Windows for you: virtio drivers, a local account, language and keyboard, then the guest tools (off by default).
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
