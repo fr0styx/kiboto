@@ -10,6 +10,10 @@ Cinema settings: "Scale on the graphics chip" (off unless turned on, under "Use 
 
 Virtual Machines: Copy files out… in a running machine's ⋯ menu copies a file (on Linux a whole folder too) from inside the machine into a NAS folder you may write to, through its guest tools, as a task you can follow and cancel; a machine that is off or has no guest tools says what to do instead.
 
+#### Fixed
+
+Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
+
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files
 

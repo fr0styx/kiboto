@@ -3104,9 +3104,9 @@ function ensureWindow() {
           <span id="nt-win-title" data-i18n="nt.title">${appTitle()}</span>
         </div>
         <div class="os-window-controls">
-          ${ctl('min', 'win-btn-min', 'window.minimize', 'Minimize')}
-          ${ctl('max', 'win-btn-max', 'ui.maximize', 'Maximize')}
-          ${ctl('close', 'win-btn-close', 'diagnostics.close_btn', 'Close')}
+          ${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}
+          ${ctl('max', 'max-btn', 'ui.maximize', 'Maximize')}
+          ${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}
         </div>
       </div>
       <div id="nt-shell" class="nt-shell" data-nt-step="${_phoneStep}">

@@ -210,6 +210,12 @@ describe('notes-app', () => {
     expect(signedUrl).toHaveBeenCalledWith('/api/notes/n-1/export.md', 600);
     expect(window.open).toHaveBeenCalledWith('/api/notes/n-1/export.md?kv=sig', '_blank', 'noopener');
 
+    // The title-bar buttons carry the classes the shared window styles colour (as every app's)
+    for (const kind of ['min', 'max', 'close']) {
+      const ctl = win.querySelector(`.os-window-controls [data-ntw="${kind}"]`);
+      expect(ctl.classList.contains(`${kind}-btn`)).toBe(true);
+    }
+
     // Window maximize toggle and minimize
     const maxBtn = win.querySelector('[data-ntw="max"]');
     maxBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
