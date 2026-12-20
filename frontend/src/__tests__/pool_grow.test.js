@@ -32,6 +32,9 @@ function box(plan) {
 }
 
 describe('Add a drive', () => {
+  it('keeps unverified changes distinct from a failed drive', () => {
+    expect(whyNot('pending_change')).toContain('leave all drives connected');
+  });
   beforeEach(() => {
     document.body.innerHTML = '';
     post.mockClear();

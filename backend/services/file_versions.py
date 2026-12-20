@@ -222,7 +222,13 @@ def version_size(src: str) -> int:
 
 
 def restore_version(
-    path: str, version_id: str, overwrite: bool = False, binned: list[str] | None = None, beside: str = ""
+    path: str,
+    version_id: str,
+    overwrite: bool = False,
+    binned: list[str] | None = None,
+    beside: str = "",
+    *,
+    expected_inode: int | None = None,
 ) -> str:
     """Copies a version back: beside the file as "<name> (version YYYY-MM-DD HHMM)" (or as
     `beside`, the name a caller chose), or over it.
@@ -237,6 +243,8 @@ def restore_version(
     if real is None:
         raise PermissionError("That file leads outside the shared folders.")
     if is_folder(real):
+        if expected_inode is not None:
+            raise OSError("The damaged file was replaced by a folder.")
         return _restore_folder(real, _find(path, version_id, True), overwrite, binned)
     src = version_path(path, version_id)
     folder = os.path.dirname(real)
@@ -253,7 +261,7 @@ def restore_version(
             raise PermissionError(f"{os.path.basename(real)} can't be read by Kiboto in that version.") from None
         stem, ext = os.path.splitext(os.path.basename(real))
         name = beside or f"{stem} (version {_stamp(os.stat(src).st_mtime)}){ext}"
-        return put_in_place(tmp, real, overwrite, binned, name, before)
+        return put_in_place(tmp, real, overwrite, binned, name, before, expected_inode=expected_inode)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -266,12 +274,16 @@ def put_in_place(
     binned: list[str] | None,
     name: str,
     before: os.stat_result | None = None,
+    *,
+    expected_inode: int | None = None,
 ) -> str:
     """A finished copy `tmp` (in the item's folder) becomes the item: over it, the item as it is
     now going to the Recycle Bin first (nothing is replaced where no bin takes it), or beside it
     as `name` under a free name. `before`: whose the item was, which the copy is given."""
     owned.like_before(tmp, before)
     if overwrite:
+        if expected_inode is not None and os.lstat(real).st_ino != expected_inode:
+            raise OSError("The damaged file has changed since the check.")
         _bin_current(real, binned)
         os.replace(tmp, real)  # one step: the file is never half-written
         return real

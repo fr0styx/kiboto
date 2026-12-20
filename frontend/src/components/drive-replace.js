@@ -13,6 +13,11 @@ const POLL_MS = 5000;
 
 /** Why a pool cannot rebuild, in words. */
 export function whyNot(why) {
+  if (why === 'pending_change')
+    return t(
+      'pg.pending_change',
+      'Kiboto hasn’t verified the last drive change. Check the pool and leave all drives connected.'
+    );
   if (why === 'no_copy')
     return t(
       'dr.why_no_copy',

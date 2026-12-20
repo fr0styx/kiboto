@@ -13,6 +13,11 @@ const POLL_MS = 5000;
 
 /** Why a pool cannot take a drive now, in words. */
 export function whyNot(why) {
+  if (why === 'pending_change')
+    return t(
+      'pg.pending_change',
+      'Kiboto hasn’t verified the last drive change. Check the pool and leave all drives connected.'
+    );
   if (why === 'not_healthy')
     return t('pg.why_not_healthy', 'A drive of this pool is missing or failing. Replace it first, then add drives.');
   if (why === 'cannot_grow') return t('pg.why_cannot', 'This kind of pool cannot take another drive.');

@@ -5,6 +5,7 @@ are ZFS-style .zfs/snapshot folders in a shared folder under the test pool; a co
 too fails its read with EIO, as ZFS and btrfs answer a block whose checksum does not match."""
 
 import errno
+import hashlib
 import os
 import shutil
 import time
@@ -400,6 +401,8 @@ def test_put_back_skips_the_damaged_copy_and_lands_beside(place):
     assert tries == [("auto-20261212-0300", 0, 2), ("auto-20261201-0300", 1, 2)]  # newest first
     assert os.path.basename(out["to"]) == "Café day (restored).jpg"
     assert _read(out["to"]) == "good copy of 1 Dec" and _read(path) == "today, damaged"
+    with open(out["to"], "rb") as restored:
+        assert hashlib.file_digest(restored, "sha256").digest() == hashlib.sha256(b"good copy of 1 Dec").digest()
     again = damaged_files.put_back(path, False, set())
     assert os.path.basename(again["to"]) == "Café day (restored) (2).jpg"  # never on another copy
     left = os.listdir(os.path.dirname(path))
@@ -663,3 +666,85 @@ def test_a_partition_error_is_never_attributed_to_its_sibling(monkeypatch):
     assert not damaged_files.entries()[0]  # a whole-drive report is ambiguous here
     pools.pop()
     assert [e["pool"] for e in damaged_files.entries()[0]] == ["sdb1"]
+
+
+def test_scrub_with_no_current_path_is_not_clean(client, auth_headers, monkeypatch, tmp_path):
+    logs = [KERNEL[0]]
+    pools = [
+        {
+            "name": dev,
+            "devices": [dev],
+            "errors": 1,
+            "mountpoint": str(tmp_path / dev),
+            "fs_type": "btrfs",
+            "state": "finished",
+            "finished_at": FOUND,
+        }
+        for dev in ("sdb1", "sdc1")
+    ]
+    monkeypatch.setattr(pool_alerts, "checks", lambda: pools)
+    monkeypatch.setattr(damaged_files, "_kernel_lines", lambda: logs)
+    got = _list(client, auth_headers)
+    assert [e["pool"] for e in got["items"]] == ["sdb1"]
+    assert not got["checks"][0].get("unlocated") and got["checks"][1]["unlocated"]
+    pools[0]["errors"] = 2
+    mixed = _list(client, auth_headers)
+    assert mixed["items"] and mixed["checks"][0]["unlocated"]
+    pools[0]["errors"] = 1
+    pools[0]["started_at"] = got["items"][0]["found_at"] + 1
+    got = _list(client, auth_headers)
+    assert not got["items"] and all(c["unlocated"] for c in got["checks"])
+
+
+def test_reused_path_cannot_inherit_damage_marks_or_restore(client, auth_headers, monkeypatch, tmp_path):
+    photo = tmp_path / "Photos" / "Ünïcode day.jpg"
+    photo.parent.mkdir()
+    photo.write_bytes(b"damaged")
+    os.utime(photo, (1, 1))
+    logs = [KERNEL[0].replace("inode 257", f"inode {photo.stat().st_ino}")]
+    pools = [
+        {
+            "name": "photos",
+            "devices": ["sdb1"],
+            "errors": 1,
+            "mountpoint": str(tmp_path),
+            "fs_type": "btrfs",
+            "state": "finished",
+        }
+    ]
+    monkeypatch.setattr(pool_alerts, "checks", lambda: pools)
+    monkeypatch.setattr(damaged_files, "_kernel_lines", lambda: logs)
+    old = damaged_files.entries()[0][0]
+    damaged_files.mark_handled(old, "sam", True)
+    damaged_files._note_put_back(old["id"], {"state": "done", "found": old["found_at"]})
+    photo.rename(photo.with_suffix(".old"))
+    photo.write_bytes(b"new")
+    os.utime(photo, (1, 1))
+    got = _list(client, auth_headers)
+    assert not got["items"] and got["checks"][0]["unlocated"]
+    refused = client.post(
+        "/api/storage/damaged-files/put-back", json={"id": old["id"], "how": "replace"}, headers=auth_headers
+    )
+    assert refused.status_code == 404 and photo.read_bytes() == b"new"
+    logs[0] = KERNEL[0].replace("inode 257", f"inode {photo.stat().st_ino}")
+    item = _list(client, auth_headers)["items"][0]
+    assert item["id"] != old["id"] and not item["put_back"] and not item["handled"]
+    damaged_files._note_put_back(item["id"], {"state": "running", "found": item["found_at"], "process": 0})
+    assert _list(client, auth_headers)["items"][0]["put_back"]["state"] == "failed"
+    logs[0] = logs[0].replace("03:10:12", "03:10:13")
+    assert _list(client, auth_headers)["items"][0]["put_back"] is None
+
+
+def test_put_back_rechecks_inode_after_the_long_copy(place, monkeypatch):
+    path = os.path.join(place["share"], "2024", "Café day.jpg")
+    inode = os.stat(path).st_ino
+    copy = file_versions._copy_file
+
+    def changed(src, dest):
+        copy(src, dest)
+        os.rename(path, path + ".old")
+        _write(path, "different", FOUND)
+
+    monkeypatch.setattr(file_versions, "_copy_file", changed)
+    answer = damaged_files.put_back(path, True, expected_inode=inode)
+    assert answer["state"] == "failed" and _read(path) == "different"

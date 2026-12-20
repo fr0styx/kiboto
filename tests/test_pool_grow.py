@@ -193,7 +193,7 @@ def test_a_btrfs_drive_on_its_own_becomes_a_mirror_with_a_conversion():
         "-mconvert=raid1",
         "/mnt/storage/media",
     ]
-    assert got["profile"] == "raid1"
+    assert got["profile"] == "single"
 
 
 def test_more_space_on_btrfs_spreads_copies_but_not_single_files():
@@ -251,7 +251,8 @@ def test_the_adapter_answers_a_refusal_and_records_the_new_drives(monkeypatch, t
     monkeypatch.setattr(pg.dr, "by_id", lambda path: "/dev/disk/by-id/b")
     assert a.grow_pool("media", "mirror", "", ["/dev/vdf"])["started"] is True
     row = pool_registry.find("media")
-    assert row["members"] == ["/dev/disk/by-id/a", "/dev/disk/by-id/b"] and row["profile"] == "raid1"
+    assert row["members"] == ["/dev/disk/by-id/a", "/dev/disk/by-id/b"] and row["profile"] == "single"
+    assert row["pending_change"]["kind"] == "mirror"
     assert generic_linux.members_after_grow("nobody", ["/x"]) is None
 
 
@@ -410,3 +411,182 @@ def test_imported_partition_uses_its_whole_drive_size(monkeypatch):
         lambda run: [{"path": "/dev/vdb", "type": "disk", "children": [{"type": "part", "path": "/dev/vdb1"}]}],
     )
     assert pg.plan(zfs(), machine)["ways"][0]["min"] == GIB8
+
+
+@pytest.fixture
+def recorded(monkeypatch, tmp_path):
+    from backend.hardware.pal import generic_linux, pool_registry
+
+    monkeypatch.setattr(pool_registry, "_file", lambda: str(tmp_path / "pools.json"))
+    pool_registry.record("media", "btrfs", "single", "u-1", ["/dev/vdd"], "/mnt/storage/media")
+    a = generic_linux.GenericLinuxStorageAdapter.__new__(generic_linux.GenericLinuxStorageAdapter)
+    monkeypatch.setattr(a, "resolve_pool", lambda pid: btrfs())
+    monkeypatch.setattr(generic_linux, "_through_door", lambda op, here, **kw: here(**kw))
+    monkeypatch.setattr(pg.dr, "by_id", lambda path: path)
+    monkeypatch.setattr(pg.dr, "_watch_rebuild", lambda *args: None)
+    monkeypatch.setattr(pg.dr, "threading", SimpleNamespace(Thread=lambda target, **kw: SimpleNamespace(start=target)))
+    monkeypatch.setattr(pg.dr, "TELL_POLL", 0.001)
+    monkeypatch.setattr(pg.dr, "REBUILD_LIMIT", 0.001)
+    return a, pool_registry
+
+
+class Changing(Machine):
+    status = "Never started"
+
+    def __call__(self, cmd):
+        if cmd[:3] == ["btrfs", "replace", "status"]:
+            return 0, self.status, ""
+        if cmd[:3] == ["btrfs", "replace", "start"]:
+            self.status = "1.0% done"
+        return super().__call__(cmd)
+
+
+def test_mirror_after_no_space_or_reboot_needs_fresh_complete_evidence(recorded, monkeypatch):
+    from backend.api import storage
+
+    a, registry = recorded
+    m = Changing()
+    m.refuse_balance = True
+    monkeypatch.setattr(a, "_run_cmd", m)
+    assert a.grow_pool("media", "mirror", "", ["/dev/vdf"])["why"] == "balance_failed"
+    row = registry.find("media")
+    assert row["profile"] == "single" and row["members"] == ["/dev/vdd", "/dev/vdf"]
+    assert a.grow_pool("media", "add", "", ["/dev/vdg"])["why"] == "busy"
+    assert a.grow_plan("media")["why"] == "pending_change"
+    assert registry.lasting_members(row, m) is None
+    m.refuse_balance = False
+    monkeypatch.setattr(storage, "get_storage_platform", lambda: a)
+    m.show = "uuid: u-1\nTotal devices 2\n" + TWO_BTRFS.replace("vdc", "vdf")
+    for m.df, m.balance in [
+        ("Data, single: total=1", "No balance found"),
+        (MIRRORED, "Balance on '/x' is paused"),
+        (MIRRORED, "Balance on '/x' is running"),
+        (MIRRORED, ""),
+        *((MIRRORED + f"{kind}, single: total=1", "No balance found") for kind in ("Data", "Metadata", "System")),
+    ]:
+        storage.resume_pool_changes()
+        assert registry.find("media") == row
+    m.df = MIRRORED
+    storage.resume_pool_changes()
+    assert registry.find("media")["profile"] == "raid1" and "pending_change" not in registry.find("media")
+    assert len([cmd for cmd in m.seen if cmd[:3] == ["btrfs", "balance", "start"]]) == 1
+
+
+def test_rebooted_replacement_verifies_same_slot_unique_serial_and_filesystem(recorded, monkeypatch):
+    a, registry = recorded
+    registry.set_members("media", ["/dev/vdd", "/dev/vdc"], "raid1")
+    m = Changing(show=TWO_BTRFS, df=MIRRORED)
+    monkeypatch.setattr(a, "_run_cmd", m)
+    assert a.replace_drive("media", "2", "/dev/vdf")["started"]
+    row = registry.find("media")
+    assert row["members"] == ["/dev/vdd", "/dev/vdc"] and row["pending_change"]["devid"] == "2"
+    notices = []
+
+    def resume():
+        pg.dr.tell_when_rebuilt("media", lambda: a.replace_plan("media"), notices.append, sleep=lambda _: None)
+
+    m.show = "uuid: u-1\nTotal devices 2\n" + TWO_BTRFS.replace("vdc", "vdf")
+    for m.status in ("suspended", "canceled", "finished, 1 write errs"):
+        resume()
+    m.status = "finished, 0 write errs, 0 uncorr. read errs"
+
+    def named(serial, run):
+        assert serial == "KBTESTDISK6"
+        return [{"paths": {"/dev/vdi"}}]
+
+    monkeypatch.setattr(pg.dr, "drives_named", named)
+    resume()  # the name vdf was reused
+    for slot, uuid in [("1", "u-1"), ("2", "other")]:
+        m.show = f"uuid: {uuid}\nTotal devices 2\n" + TWO_BTRFS.replace("vdd" if slot == "1" else "vdc", "vdi")
+        resume()
+    assert notices == [] and registry.find("media") == row
+    m.show = m.show.replace("other", "u-1")
+    resume()
+    assert notices == ["media"] and registry.find("media")["members"] == ["/dev/vdd", "/dev/vdi"]
+    assert not registry.finish_change("media", row["pending_change"], [])
+
+
+@pytest.mark.parametrize("kind", ["mirror", "replace"])
+def test_interruption_during_dispatch_keeps_the_original_reservation(recorded, monkeypatch, kind):
+    a, registry = recorded
+    replace = kind == "replace"
+    if replace:
+        registry.set_members("media", ["/dev/vdd", "/dev/vdc"], "raid1")
+    before = registry.find("media")
+    machine = Changing(show=TWO_BTRFS, df=MIRRORED) if replace else Changing()
+    starts = []
+
+    def interrupted(cmd):
+        if cmd[:3] in (["btrfs", "device", "add"], ["btrfs", "replace", "start"]):
+            starts.append(cmd)
+            pending = registry.find("media")["pending_change"]
+            assert pending["kind"] == kind and pending["serial"] == "KBTESTDISK6"
+            assert pending["target"] == "/dev/vdf"
+            raise OSError("power lost after dispatch")
+        return machine(cmd)
+
+    monkeypatch.setattr(a, "_run_cmd", interrupted)
+    with pytest.raises(OSError, match="power lost"):
+        if replace:
+            a.replace_drive("media", "2", "/dev/vdf")
+        else:
+            a.grow_pool("media", "mirror", "", ["/dev/vdf"])
+    row = registry.find("media")
+    change = row["pending_change"]
+    assert row["members"] == before["members"] and row["profile"] == before["profile"]
+    for machine.status in ("canceled", "finished, 1 write errs", "Never started"):
+        plan = a.replace_plan("media")
+        assert not plan["can"] and plan["why"] == "pending_change"
+        assert a.replace_drive("media", "2", "/dev/vdg")["why"] == "busy"
+        assert a.grow_pool("media", "add", "", ["/dev/vdg"])["why"] == "busy"
+    with pytest.raises(ValueError, match="previous drive change"):
+        registry.begin_change("media", "replace", "/dev/vdg", "KBTESTDISK7", "2")
+    assert len(starts) == 1 and registry.find("media") == row
+    # On boot a completed command is verified from the devices, including a mirror
+    # that lost power before the accepted device could be saved in the membership list.
+    machine.show = "uuid: u-1\nTotal devices 2\n" + TWO_BTRFS.replace("vdc", "vdf")
+    machine.df = MIRRORED
+    machine.status = "finished, 0 write errs" if replace else "Never started"
+    plan = a.replace_plan("media")
+    assert plan["verified_change"] == change["started"]
+    assert registry.finish_change("media", change, plan["verified_members"])
+    assert registry.find("media")["members"] == ["/dev/vdd", "/dev/vdf"]
+    assert len(starts) == 1
+
+
+@pytest.mark.parametrize("kind", ["mirror", "replace"])
+def test_a_failed_reservation_cannot_dispatch_a_drive_command(recorded, monkeypatch, kind):
+    a, registry = recorded
+    machine = Changing()
+    if kind == "replace":
+        registry.set_members("media", ["/dev/vdd", "/dev/vdc"], "raid1")
+        machine = Changing(show=TWO_BTRFS, df=MIRRORED)
+
+    def unwritable(rows):
+        raise OSError("no space")
+
+    monkeypatch.setattr(a, "_run_cmd", machine)
+    monkeypatch.setattr(registry, "_save", unwritable)
+    outcome = (
+        a.replace_drive("media", "2", "/dev/vdf")
+        if kind == "replace"
+        else a.grow_pool("media", "mirror", "", ["/dev/vdf"])
+    )
+    assert not outcome["started"] and "recorded" in outcome["message"]
+    assert not any(cmd[:3] in (["btrfs", "device", "add"], ["btrfs", "replace", "start"]) for cmd in machine.seen)
+    assert "pending_change" not in registry.find("media")
+
+
+def test_refused_add_never_records_the_new_drive_or_clears_a_newer_reservation(recorded, monkeypatch):
+    a, registry = recorded
+    machine = Changing()
+    machine.refuse = True
+    before = registry.find("media")
+    monkeypatch.setattr(a, "_run_cmd", machine)
+    assert not a.grow_pool("media", "mirror", "", ["/dev/vdf"])["started"]
+    assert registry.find("media") == before
+    first = registry.begin_change("media", "mirror", "/dev/vdf", "disk6")
+    registry.record_dispatch("media", first, accepted=False)
+    newer = registry.begin_change("media", "mirror", "/dev/vdg", "disk7")
+    registry.record_dispatch("media", first, accepted=False)
+    assert registry.find("media")["pending_change"] == newer

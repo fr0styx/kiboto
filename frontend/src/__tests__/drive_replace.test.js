@@ -49,6 +49,7 @@ describe('Replace a drive', () => {
   });
 
   it('says why a pool cannot rebuild, and when no drive fits', () => {
+    expect(whyNot('pending_change')).toContain('leave all drives connected');
     expect(whyNot('no_copy')).toContain('no second copy');
     expect(whyNot('one_drive')).toContain('one drive');
     expect(whyNot('no_status')).toContain('cannot read');

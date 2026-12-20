@@ -830,6 +830,9 @@ def _bring_pools_back() -> None:
         return
     try:
         door.via("pools.bring_back", pools_at_boot.bring_back)  # root's work (ADR 0006)
+        from backend.api.storage import resume_pool_changes
+
+        resume_pool_changes()
     except (OSError, RuntimeError, ValueError) as e:
         logger.error("[Main] The recorded pools could not be brought back: %s", e)
 

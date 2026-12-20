@@ -353,6 +353,7 @@ def _checked(pools: list[Any], scrubs: dict[str, dict[str, Any] | None]) -> list
                 "state": str(scrub.get("state") or ""),
                 "errors": int(scrub.get("errors") or 0),
                 "finished_at": scrub.get("finished_at"),
+                **({"started_at": scrub["started_at"]} if scrub.get("started_at") else {}),
                 "damaged": dict(scrub.get("damaged") or {}),
             }
         )

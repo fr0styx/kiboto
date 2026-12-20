@@ -1038,6 +1038,15 @@ def _tell_when_rebuilt(pool_id: str, expected: str) -> None:
     )
 
 
+def resume_pool_changes() -> None:
+    """Resume verification, never reissue a drive command after a restart."""
+    from backend.hardware.pal import pool_registry
+
+    for row in pool_registry.load():
+        if row.get("pending_change") and not row.get("ejected"):
+            _tell_when_rebuilt(row["name"], "")
+
+
 class DriveEraseRequest(BaseModel):
     path: str = Field(..., min_length=6, max_length=128)
     confirm: str = Field(..., min_length=1, max_length=128)
@@ -1108,6 +1117,8 @@ def grow_pool(
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    if res.get("started") and res.get("way") == "mirror" and res.get("profile") == "single":
+        _tell_when_rebuilt(pool_id, "")
     if not res.get("started"):
         raise HTTPException(status_code=409, detail=str(res.get("message") or "The drive could not be added."))
     from backend.users_db import log_security_event

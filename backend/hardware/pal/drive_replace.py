@@ -395,6 +395,91 @@ def _mirror_status(mount: str, df: str, run: Run, tidy: bool) -> tuple[bool, boo
     return True, False
 
 
+def luks_members(row: dict[str, Any]) -> list[str] | None:
+    """An encrypted pool's drives: the ones under its LUKS containers (the record's UUIDs, already
+    switched by the replace or the copy), by their lasting names. None when one of them is not
+    there now: the record then stays as it was."""
+    from backend.hardware.pal import pool_luks
+
+    try:
+        ids = pool_luks.uuids(row)
+    except ValueError:
+        return None
+    drives = []
+    for u in ids:
+        link = os.path.join(pool_luks.BY_UUID, u)
+        if not os.path.exists(link):
+            return None
+        drives.append(by_id(os.path.realpath(link)))
+    return drives or None
+
+
+def _verified_members(
+    row: dict[str, Any], change: dict[str, Any], show: str, members: list[dict[str, Any]], run: Run
+) -> list[str]:
+    """Tie the completed job to this filesystem, slot and physical drive, even after a reboot."""
+    fsid = re.search(r"\buuid:\s*(\S+)", show, re.I)
+    total = re.search(r"Total devices\s+(\d+)", show)
+    expected = change.get("expected_count", len(row["members"]))
+    if not fsid or fsid.group(1) != row.get("uuid") or not total or len(members) != expected:
+        return []
+    serial = str(change.get("serial") or "")
+    target = str(change.get("target") or "")
+    if serial:
+        named = drives_named(serial, run)
+        if len(named) != 1:
+            return []  # indistinguishable bridge serials, or the drive went away
+        paths = named[0]["paths"]
+    elif target.startswith("/dev/disk/by-id/"):
+        paths = {os.path.realpath(target)}
+    else:
+        return []  # kernel and mapper names alone are reusable
+    matches = [m for m in members if os.path.realpath(m["label"]) in paths]
+    if len(matches) != 1 or (change.get("devid") and matches[0]["id"] != change["devid"]):
+        return []
+    if target.startswith("/dev/disk/by-id/"):
+        # The by-id link names the physical drive; encrypted members use its mapper.
+        expected_paths = paths if row.get("luks") else {os.path.realpath(matches[0]["label"])}
+        if os.path.realpath(target) not in expected_paths:
+            return []
+    if row.get("luks"):
+        names = luks_members(row) or []
+    else:
+        names = [by_id(m["label"]) for m in members]
+    return names if len(set(names)) == len(members) else []
+
+
+def _verify_change(
+    mount: str,
+    run: Run,
+    row: dict[str, Any],
+    show: str,
+    members: list[dict[str, Any]],
+    df: str,
+    said: str,
+    rebuilt: bool,
+    progress: dict[str, Any],
+) -> dict[str, Any]:
+    """A historical successful replacement is insufficient. Verify this job and an idle balance."""
+    change = row["pending_change"]
+    if change["kind"] == "mirror":
+        ready = (
+            _all_online(members)
+            and not progress["running"]
+            and all(set(btrfs_profiles(df, kind)) == {"raid1"} for kind, _flag in _BLOCK_GROUPS)
+            and (_finished_btrfs(said) or "never started" in said.lower())
+        )
+    else:
+        ready = rebuilt
+    if ready:
+        code, balance, _ = run(["btrfs", "balance", "status", mount])
+        if not code and balance.strip().lower().startswith("no balance found"):
+            names = _verified_members(row, change, show, members, run)
+            if names:
+                return {"verified_change": change["started"], "verified_members": names}
+    return {}
+
+
 def _all_online(members: list[dict[str, Any]]) -> bool:
     return len(members) >= 2 and all(member["state"] == "ONLINE" for member in members)
 
@@ -527,6 +612,9 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
         if status != 0:
             return {**base, "members": members, "why": "no_status"}
         progress = btrfs_progress(said)
+        row = pool_registry.find(pool.id) or {}
+        change = row.get("pending_change") or {}
+        converting = change.get("kind") == "mirror"
         rebuilt = False
         if (
             copies
@@ -534,10 +622,19 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
             and _all_online(members)
             and (_finished_btrfs(said) or "never started" in said.lower())
         ):
-            mirrored, balancing = _mirror_status(mount, df, run, tidy)
+            # A restart must not balance a different pool or a reused drive.
+            can_tidy = not change or (
+                not converting and _finished_btrfs(said) and bool(_verified_members(row, change, out, members, run))
+            )
+            mirrored, balancing = _mirror_status(mount, df, run, tidy and can_tidy)
             rebuilt = _finished_btrfs(said) and mirrored
             if balancing:
                 progress = {"running": True, "percent": None}
+        if change:
+            base.update(_verify_change(mount, run, row, out, members, df, said, rebuilt, progress))
+            # An idle tool can mean canceled, failed, or not yet verified. The watcher owns
+            # completion. Never reuse that slot or offer a second replacement until it does.
+            return {**base, "members": members, "why": "pending_change", "progress": progress, "rebuilt": False}
     else:
         return {**base, "why": "one_drive"}  # ext4 and the like: one drive, no copy to rebuild from
     if not copies:
@@ -749,6 +846,10 @@ def start(pool: Any, old: str, new: str, run: Run, key: str = "", read_others: b
     `key`: an encrypted pool's recovery key, when the machine keeps none for it (B3-10).
     `read_others`: btrfs reads the drive being replaced only where no other copy exists (`-r`), for
     a failing drive copied while it still reads (ADR 0018)."""
+    from backend.hardware.pal import pool_registry
+
+    if (pool_registry.find(pool.id) or {}).get("pending_change"):
+        raise ReplaceError("busy", "The previous drive change has not been verified. Check the pool first.")
     p = plan(pool, run)
     if not p["can"]:
         raise ReplaceError(p["why"] or "no_copy", "This pool cannot rebuild onto a new drive.")
@@ -765,6 +866,7 @@ def start(pool: Any, old: str, new: str, run: Run, key: str = "", read_others: b
     if p["fs"] == "md":
         _md_start(_md_device(pool), member, target, run)
         return {"started": True, "pool": pool.id, "old": member["label"], "new": target}
+    change = None
     if p["fs"] == "zfs":
         cmd = ["zpool", "replace", _zfs_name(pool), old, target]
     else:
@@ -777,18 +879,32 @@ def start(pool: Any, old: str, new: str, run: Run, key: str = "", read_others: b
                     "read_only", f"The pool could not be opened for writing: {(err or out).strip()[:200]}"
                 )
         luks_before: list[str] | None = None
+        if not read_others:  # copy-to-spare has its own durable job and verification
+            try:
+                change = pool_registry.begin_change(pool.id, "replace", target, drive.get("serial", ""), old)
+            except (ValueError, OSError) as e:
+                raise ReplaceError("busy", "The drive change could not be recorded. Check the pool first.") from e
         if p.get("luks"):
-            target, luks_before = _luks_target(pool, member, target, key, run)
+            try:
+                target, luks_before = _luks_target(pool, member, target, key, run)
+            except ReplaceError as e:
+                if e.key != "failed":  # key and slot checks refused before formatting
+                    pool_registry.record_dispatch(pool.id, change, accepted=False)
+                raise
         cmd = ["btrfs", "replace", "start", "-f", *(["-r"] if read_others else []), old, target, mount]
     code, out, err = run(cmd)
     if code != 0:
         if p["fs"] == "btrfs" and p.get("luks") and luks_before is not None:
             _luks_undo(pool, target, luks_before, run)
+        if code == 1:
+            pool_registry.record_dispatch(pool.id, change, accepted=False)
         lines = (err or out or "").strip().splitlines()
         raise ReplaceError("failed", lines[-1][:300] if lines else "The pool's tool refused the replacement.")
     if p["fs"] == "btrfs":
         _btrfs_started(mount, old, member["label"] if member["state"] != "MISSING" else "", run)
         _watch_rebuild(mount, run)
+        if not read_others:
+            return {"started": True, "pool": pool.id, "old": member["label"], "new": target, "pending": True}
     return {"started": True, "pool": pool.id, "old": member["label"], "new": target}
 
 
@@ -903,13 +1019,36 @@ def tell_when_rebuilt(
     notification (the API passes it in) and the progress is read through the plan (the host door's,
     where it runs)."""
 
+    from backend.hardware.pal import pool_registry
+
+    change = (pool_registry.find(pool_id) or {}).get("pending_change")
+
     def watch() -> None:
         waited = 0.0
-        sleep(TELL_POLL)
+        if not change:
+            sleep(TELL_POLL)
         while waited < REBUILD_LIMIT:
             try:
+                if change and (pool_registry.find(pool_id) or {}).get("pending_change") != change:
+                    return
                 plan_now = plan_of()
+                if change:
+                    if plan_now.get("verified_change") == change["started"] and plan_now.get("verified_members"):
+                        if (
+                            pool_registry.finish_change(pool_id, change, plan_now["verified_members"])
+                            and change["kind"] == "replace"
+                        ):
+                            tell(pool_id)
+                        return
+                    # The pool can still be locked, suspended or waiting for a balance.
+                    sleep(TELL_POLL)
+                    waited += TELL_POLL
+                    continue
             except (OSError, ValueError, RuntimeError, LookupError) as e:
+                if change:
+                    sleep(TELL_POLL)
+                    waited += TELL_POLL
+                    continue
                 logger.info("[Storage] The rebuild of %s is no longer followed: %s", pool_id, e)
                 return
             if not (plan_now.get("progress") or {}).get("running"):
@@ -923,6 +1062,8 @@ def tell_when_rebuilt(
                     ):
                         tell(pool_id)
                     return
+                if plan_now.get("fs") == "btrfs":
+                    return  # no durable evidence of which drive this job was for
                 if plan_now.get("fs") != "md":
                     tell(pool_id)
                     return
