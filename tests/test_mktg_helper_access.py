@@ -338,6 +338,8 @@ def test_the_file_servers_refuse_a_helpers_password(tmp_path, monkeypatch):
 
     db = str(tmp_path / "u.db")
     monkeypatch.setattr(config, "USERS_DB_PATH", db)
+    # Create homes on the same private pool as the proxy subprocess.
+    monkeypatch.setattr(config, "POOL_PATH", str(tmp_path))
     users_db.init_users_db(db)
     (tmp_path / "data" / "sftp").mkdir(parents=True)
     pw = "Pw-for-tests-only-1"
