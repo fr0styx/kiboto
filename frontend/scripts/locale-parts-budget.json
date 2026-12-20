@@ -126,5 +126,9 @@
   "de-lxc": 2300,
   "zh-lxc": 1900,
   "fr-lxc": 2300,
-  "es-lxc": 2100
+  "es-lxc": 2100,
+  "de-vmnew": 2000,
+  "es-vmnew": 1800,
+  "fr-vmnew": 1900,
+  "zh-vmnew": 1800
 }

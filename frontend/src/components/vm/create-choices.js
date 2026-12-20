@@ -3,8 +3,11 @@
  * offers, the sizes each starts with, and the request the answers make. No DOM here, so the rules
  * are tested on their own.
  */
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { winSetupPayload } from './win-setup.js';
+import { roleProblem, rolePayload } from './cloud-roles.js';
+// the new-machine wizard's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('vmnew');
 
 export const CHOICE_IDS = ['download', 'windows', 'cloud', 'haos', 'own', 'import', 'android'];
 
@@ -205,7 +208,7 @@ export const isIp = (s) =>
 
 /**
  * What is wrong with the cloud-init answers, or "".
- * @param {{ user: string, keys: string[], password: string, address: string, gateway: string }} c
+ * @param {{ user: string, keys: string[], password: string, address: string, gateway: string, role?: any }} c
  */
 export function cloudProblem(c) {
   if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(c.user || ''))
@@ -217,7 +220,7 @@ export function cloudProblem(c) {
     return t('vmx.ci_bad_ip', 'Write the address with its size, like 192.168.1.50/24.');
   if (c.address && c.gateway && !isIp(c.gateway))
     return t('vmx.ci_bad_gw', 'Write the router address like 192.168.1.1.');
-  return '';
+  return roleProblem(c.role, c);
 }
 
 /** USB devices that look like a Zigbee or Z-Wave stick (by maker, chip or name). */
@@ -288,6 +291,8 @@ export function createPayload(s) {
     const ci = { user: s.cloud.user, ssh_keys: s.cloud.keys };
     if (s.cloud.password) ci.password = s.cloud.password;
     if (s.cloud.address) ci.static_ip = { address: s.cloud.address, gateway: s.cloud.gateway || null };
+    const role = rolePayload(s.cloud.role); // none: left out, as before roles
+    if (role) ci.role = role;
     body.cloud_init = ci;
   }
   return body;

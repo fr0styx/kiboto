@@ -22,6 +22,8 @@ from __future__ import annotations
 import fnmatch
 from typing import Any
 
+from backend.services.vm_cloud_images import MORE_CLOUD_IMAGES
+
 WINDOWS_GUIDED_URL = "https://www.microsoft.com/software-download/windows11"
 
 CATALOG: list[dict[str, Any]] = [
@@ -876,6 +878,7 @@ CATALOG: list[dict[str, Any]] = [
         "recommended_specs": {"min_vcpus": 2, "min_ram_gb": 4.0, "min_disk_gb": 64, "recommended_bus": "sata"},
     },
 ]
+CATALOG += MORE_CLOUD_IMAGES  # Fedora, Rocky, Alma, Alpine, Arch and openSUSE cloud images
 
 
 def entry(catalog_id: str) -> dict[str, Any] | None:

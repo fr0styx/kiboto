@@ -68,6 +68,10 @@ Virtual machines: Companion can run light machines too, only when its compose fi
 
 Virtual machines: light machines have their own tiles in the Machines window (with a Container badge), a form to make one and a switch in the Machines settings; New machine asks which kind only once an administrator turns them on.
 
+Virtual machines: Fedora, Rocky Linux, AlmaLinux, Alpine, Arch Linux and openSUSE cloud images join Ubuntu and Debian in the catalog, each checked against its project's published checksum.
+
+Virtual machines: a machine made from a cloud image can start as a ready-made Docker host, k3s server, k3s agent or dev box; no role stays the default.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

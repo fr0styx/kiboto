@@ -13,7 +13,10 @@ import { networkChoices } from './edit-extra.js';
 import { networkChoiceWords } from './words.js';
 import { catalogMatch, shelfChipsHtml, shelfOf } from './catalog-shelves.js';
 import { gamingTile, mayMakeGamingPc } from './gaming-pc.js';
+import { choiceCards } from './create-choices.js';
 
+/** A first choice's title and words, as the wizard's choices word them (create-choices.js). */
+const choiceCard = (id) => choiceCards().find((c) => c.id === id) || { title: '', desc: '' };
 const isHaos = (e) => e?.id === 'haos' || /home assistant/i.test(String(e?.distribution || e?.name || ''));
 const isCloud = (e) => e?.kind === 'cloud' || e?.category === 'cloud' || !!e?.cloud_init;
 const isWindowsEntry = (e) => !!e?.guided_url || e?.category === 'windows';
@@ -52,7 +55,7 @@ export function systemTiles(catalog) {
       key: 'windows:',
       choice: 'windows',
       entry: null,
-      name: t('vmx.ch_windows', 'Windows 11'),
+      name: choiceCard('windows').title,
       version: '',
       note: t('vmcv.win_note', 'Bring your own licence · drivers added'),
       group: 'desktop',
@@ -63,7 +66,7 @@ export function systemTiles(catalog) {
     key: 'android:',
     choice: 'android',
     entry: null,
-    name: t('vmand.name', 'Android'),
+    name: choiceCard('android').title,
     version: '',
     note: t('vmand.note', 'Bring your own disc · Android-x86 or BlissOS'),
     group: 'desktop',
@@ -207,8 +210,8 @@ const SHOWN = ['download', 'cloud', 'haos', 'windows', 'android'];
 function aboutHtml(s, planned) {
   if (!SHOWN.includes(s.choice)) return '';
   const android = s.choice === 'android';
-  const windows = s.gaming ? t('vmgpu.tile', 'Gaming PC') : t('vmx.ch_windows', 'Windows 11');
-  const name = s.entry?.name || (android ? t('vmand.name', 'Android') : windows);
+  const windows = s.gaming ? t('vmgpu.tile', 'Gaming PC') : choiceCard('windows').title;
+  const name = s.entry?.name || (android ? choiceCard('android').title : windows);
   const spec = s.entry?.recommended_specs || (android ? { min_vcpus: 2, min_ram_gb: 4, min_disk_gb: 32 } : {});
   const rec = [
     spec.min_vcpus ? t('vmcv.rec_cpu', '{n} CPU', { n: spec.min_vcpus }) : '',
@@ -217,7 +220,7 @@ function aboutHtml(s, planned) {
   ].filter(Boolean);
   return html`<section class="vmcr-about" aria-label="${t('vmcv.about', 'About {name}', { name })}">
     <div><h3>${t('vmcv.about', 'About {name}', { name })}</h3>
-      <p>${s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of the NAS’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || t('vmx.ch_windows_d', 'Kiboto sets up UEFI, Secure Boot, the security chip and the driver disc. You download Windows from Microsoft.')}</p>
+      <p>${s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of the NAS’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || choiceCard('windows').desc}</p>
       ${rec.length ? html`<span class="vmx-muted">${t('vmcv.rec', 'Recommended: {list}', { list: rec.join(' · ') })}</span>` : ''}</div>
     <div><h3>${t('vmcv.will', 'Kiboto will')}</h3>
       <ol class="vmcr-will">${planned.map((p) => html`<li>${p}</li>`)}</ol></div>

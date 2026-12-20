@@ -6,7 +6,9 @@
  * once Windows has finished. No product key is ever filled in for the person.
  */
 import { html } from '../../html.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
+// the new-machine wizard's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('vmnew');
 
 const USER_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/;
 const LOCALE_RE = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/;
