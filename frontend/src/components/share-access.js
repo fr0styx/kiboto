@@ -19,6 +19,17 @@ export function keptEntry(sh) {
   };
 }
 
+/** New servers accept just the affected folders if the rules have not changed.
+ * Older servers replace the full list and do not supply a revision. */
+export function saveShareAccess(access, body, names = null) {
+  const url = '/api/storage/share-access';
+  if (!access.revision) return api.put(url, body);
+  const shares = names ? Object.fromEntries(names.map((name) => [name, body.shares[name]])) : body.shares;
+  return api.put(url, { ...body, shares }, { headers: { 'If-Match': access.revision } });
+}
+
+export const shareConflict = () => t('who.conflict', 'Permissions changed. Reopen the folder and try again.');
+
 /** Gives one person these levels ({share: 'read'|'write'}), keeping every other grant (B11, SEC-21). */
 export async function grantShares(person, levels) {
   const picked = Object.entries(levels || {}).filter(([, lvl]) => LEVELS.includes(lvl) && lvl !== 'none');
@@ -32,7 +43,11 @@ export async function grantShares(person, levels) {
   for (const [name, lvl] of picked) {
     shares[name] = { ...(shares[name] || {}), users: { ...(shares[name]?.users || {}), [who]: lvl } };
   }
-  await api.put('/api/storage/share-access', { shares });
+  await saveShareAccess(
+    current,
+    { shares },
+    picked.map(([name]) => name)
+  );
   return true;
 }
 
@@ -182,10 +197,15 @@ export async function openShareAccessModal() {
   });
   backdrop.querySelector('#share-access-save').onclick = async () => {
     try {
-      await api.put('/api/storage/share-access', collectShareAccess(backdrop));
+      await saveShareAccess(data, collectShareAccess(backdrop));
       showToast(t('toast.share_access_saved', 'Share access saved.'), 'success');
       close();
     } catch (err) {
+      if (err.status === 412) {
+        showToast(shareConflict(), 'error');
+        close();
+        return;
+      }
       showToast(t('toast.could_not_save', 'Could not save: {error}', { error: err.message }), 'error');
     }
   };

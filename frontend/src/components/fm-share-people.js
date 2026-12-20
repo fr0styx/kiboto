@@ -13,6 +13,7 @@ import { showToast } from '../toast.js';
 import { shareOf } from './fm-details.js';
 import { currentUser } from './fm-view-prefs.js';
 import { loadWho } from './fm-who.js';
+import { saveShareAccess, shareConflict } from './share-access.js';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -268,15 +269,19 @@ export async function fillPeopleEditor(slot, path) {
   }
   const share = shareOf(access?.shares, path);
   if (!share || !slot.isConnected) return false;
+  if (access.revision !== who?.revision) {
+    slot.textContent = shareConflict();
+    return true;
+  }
   const people = (who?.shares || []).find((s) => s.name === share.name)?.people || [];
   const u = currentUser();
   const model = peopleModel(share, people, groups?.groups || [], String(u?.username || u?.user?.username || ''));
   slot.innerHTML = partHtml(model, who?.host || '');
   const save = async (row, level, focus = '') => {
     try {
-      await api.put('/api/storage/share-access', accessWith(access, share.name, row, level));
+      await saveShareAccess(access, accessWith(access, share.name, row, level), [share.name]);
     } catch (err) {
-      showToast(err?.message || String(err), 'error');
+      showToast(err?.status === 412 ? shareConflict() : err?.message || String(err), 'error');
     }
     loadWho(true); // the chips and the "Who can open" column follow
     await fillPeopleEditor(slot, path);
