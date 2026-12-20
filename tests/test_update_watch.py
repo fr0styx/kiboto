@@ -233,6 +233,8 @@ def test_confirmed_image_is_pinned_and_cannot_follow_a_moving_channel(client, au
     offer = dict(channel="stable", latest_version="99.0.0", registry_digest=digest, update_available=True)
     monkeypatch.setattr(system, "check_system_updates", AsyncMock(return_value=offer))
     monkeypatch.setattr(system, "_image_with_tag", AsyncMock(return_value=system._IMAGE_REPO + ":latest"))
+    log = Mock()
+    monkeypatch.setattr(system, "logger", log)
     pinned = system._IMAGE_REPO + "@" + digest
     pull = Mock()
     signature = AsyncMock(return_value={"checked": True, "verified": True})
@@ -246,6 +248,8 @@ def test_confirmed_image_is_pinned_and_cannot_follow_a_moving_channel(client, au
     assert result.status_code == 200 and result.json()["target_image"] == pinned
     pull.assert_called_once_with(pinned, 300.0)
     signature.assert_awaited_once_with(pinned, digest, [digest])
+    log.info.assert_any_call("[System Update] Starting image update.")
+    assert digest not in repr(log.mock_calls)
 
 
 def test_older_client_cannot_bypass_staging(client, auth_headers, monkeypatch):

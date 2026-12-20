@@ -48,7 +48,7 @@ from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
-from backend.logging_config import get_recent_logs, in_this_request, one_line, sanitize_dict, sanitize_string
+from backend.logging_config import get_recent_logs, in_this_request, sanitize_dict, sanitize_string
 from backend.models.schemas import (
     ButtonConfigRequest,
     CopyConfirmRequest,
@@ -1595,12 +1595,10 @@ async def _check_update_signature(target_img: str, expected_digest: str | None, 
     tags_only = releases_only()  # a machine Kiboto runs takes only releases
     result = await asyncio.to_thread(verify_image, digest, tags_only) if digest else SignatureResult(False, "no digest")
     if result.ok:
-        logger.info("[System Update] Signature verified for %s (%s).", one_line(digest), one_line(result.identity))
+        logger.info("[System Update] Image signature verified.")
         return {"checked": True, **result.as_dict()}
     if mode == "warn":
-        logger.warning(
-            "[System Update] Installing %s although its signature failed: %s", one_line(digest), one_line(result.reason)
-        )
+        logger.warning("[System Update] Signature check failed. Continuing in warning mode.")
         add_event(
             "warning",
             "Update signature not verified",
@@ -1608,7 +1606,7 @@ async def _check_update_signature(target_img: str, expected_digest: str | None, 
             event_text("update_sig_unverified", reason=result.reason),
         )
         return {"checked": True, **result.as_dict()}
-    logger.error("[System Update] Refusing %s: %s", one_line(digest), one_line(result.reason))
+    logger.error("[System Update] Installation refused because signature verification failed.")
     if tags_only and "not for a release" in result.reason:  # waiting would not change this
         raise HTTPException(
             status_code=502,
@@ -1977,8 +1975,8 @@ async def _from_native_bundle(
         return None
     try:
         found = await asyncio.to_thread(native_bundle.published, version)
-    except (native_bundle.Refused, OSError, httpx.HTTPError) as exc:
-        logger.warning("[System Update] %s is installed from its image: %s", one_line(version), one_line(exc))
+    except (native_bundle.Refused, OSError, httpx.HTTPError):
+        logger.warning("[System Update] Native bundle lookup failed. Falling back to the image.")
         return None
     if found is None:
         return None
@@ -1986,7 +1984,7 @@ async def _from_native_bundle(
         return release_floor.password_needed()
     _last_update_check[channel]["data"] = None
     _last_update_check[channel]["ts"] = 0.0
-    logger.info("[System Update] Installing %s from its native bundle %s", one_line(version), found.name)
+    logger.info("[System Update] Installing from the native bundle.")
     signature = {
         "checked": True,
         "verified": True,
@@ -2000,7 +1998,7 @@ async def _from_native_bundle(
     except HTTPException as exc:
         if exc.status_code != 502:
             raise
-        logger.warning("[System Update] The native bundle was not used (%s); the image is downloaded", exc.detail)
+        logger.warning("[System Update] Native bundle installation failed. Falling back to the image.")
         return None
 
 
@@ -2102,11 +2100,8 @@ async def post_apply_system_update(
     _last_update_check[channel]["data"] = None
     _last_update_check[channel]["ts"] = 0.0
 
-    logger.info(
-        "[System Update] User initiated system update on '%s' channel using image '%s'...",
-        one_line(channel),
-        one_line(target_img),
-    )
+    # Log the operation only. The request also carries password confirmation.
+    logger.info("[System Update] Starting image update.")
 
     # 0. The digest the registry serves for this tag right now: the pulled image must be exactly
     #    that one, so the tag can't move between the check and the download (OPS-1)
@@ -2115,23 +2110,23 @@ async def post_apply_system_update(
     if "@" not in target_img:
         try:
             expected_digest = await _registry_digest(tag, _repo_of(target_img))
-        except Exception as exc:
-            logger.warning(f"[System Update] Could not look up the digest for '{one_line(tag)}': {one_line(exc)}")
+        except Exception:
+            logger.warning("[System Update] Registry digest lookup failed.")
 
     # 1. Pull the image
     try:
         await asyncio.to_thread(pull_container_image, target_img, 300.0)
     except Exception as exc:
-        logger.error(f"[System Update] Image pull failed: {exc}")
+        logger.error("[System Update] Image pull failed.")
         # 502, not 500: the person is told that the download failed and why, not "something went wrong"
         raise HTTPException(status_code=502, detail=f"The new version could not be downloaded: {exc}") from exc
 
     # 1b. The pulled image must carry a digest from our registry repository.
     try:
         pulled = await asyncio.to_thread(_local_repo_digests, target_img)
-    except Exception as exc:
+    except Exception:
         pulled = []
-        logger.warning(f"[System Update] Could not inspect the pulled image: {exc}")
+        logger.warning("[System Update] Pulled image inspection failed.")
     if not pulled:
         raise HTTPException(status_code=502, detail=f"The downloaded image is not from {_IMAGE_REPO}; not updating.")
     if expected_digest and expected_digest not in pulled:
