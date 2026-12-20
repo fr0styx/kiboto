@@ -1,0 +1,98 @@
+# Kiboto OS qualification register
+
+This is a proposed scope for the first stable release. The [feature matrix](FEATURES.md)
+still marks these features as being checked. Each row assigns a reviewing team and a
+specific task. No result is implied. Use only disposable disks and synthetic accounts
+and files for the rehearsals. Keep raw test logs and device identifiers private.
+
+**Required** rows need a named reviewer, candidate image digest, configuration,
+reproduction steps and evidence of a pass before sign-off. A failed or missing
+result holds the candidate. **Preview** rows stay outside the support promise until
+tested on the relevant hardware or client. Publish that limitation and a fallback
+with the release. A preview feature that can damage supported data or interrupt
+boot still blocks release. The reviewer must record any such finding.
+
+Keep the Q identifier stable when a feature is renamed. When moving a feature out
+of review, update the matrix, preserve the evidence in the release record and remove
+its row here. Do not reuse retired identifiers. Keep the [release procedure](RELEASING.md)
+and the OS support scope in sync.
+
+| ID | Feature | Review team | Scope | Required evidence |
+| --- | --- | --- | --- | --- |
+| Q001 | Pools from drives of different sizes | Storage | Required | Grow a two-copy pool with unequal drives. Verify usable bytes, degraded reads and rebuild. |
+| Q002 | Media pools: drives of any size with a safety drive (SnapRAID) | Storage | Preview | Remove the largest media drive and restore one missing file from parity. |
+| Q003 | Replace a failed drive from the app | Storage | Required | Interrupt a replacement, restart, resume and compare the recovered data with the original. |
+| Q004 | Copy a failing drive to a spare before it dies | Storage | Preview | Lose power while copying to a spare and confirm the source still boots or mounts. |
+| Q005 | Time-locked snapshots against ransomware | Storage | Preview | Test retention before expiry, after a clock change and after a restart. |
+| Q006 | Full check of a new drive, with a certificate | Hardware | Preview | Interrupt a burn-in on a disposable drive and verify that the other bays stay idle. |
+| Q007 | Files a pool check found damaged, with an earlier version put back | Storage | Required | Inject damage in a disposable pool. Recover a verified copy without replacing healthy files. |
+| Q008 | Kept copies after restores and rollbacks | Recovery | Required | Apply retention twice and restore both the oldest retained and most recent versions. |
+| Q009 | Files: a Home page, named places and the last folder per person | Files | Required | Sign in as two people and confirm that each home shows only authorized items. |
+| Q010 | Files: click to select, one menu, one details panel, a transfer tray, one clash question and a quieter Trash | Files | Required | Copy a directory with non-ASCII names and compare content and permissions. |
+| Q011 | Files: a share sheet, a links page and Files' own Settings | Sharing | Required | Share a folder read-only and check write denial and revocation from a second client. |
+| Q012 | Files: big folders, a choice per clash, and batch rename and recent files on the server | Files | Required | Page through a large folder during edits without losing or duplicating entries. |
+| Q013 | Earlier versions of files and folders, for everyone who may write there | Recovery | Required | Restore an earlier version beside the current file and compare both contents. |
+| Q014 | Free up space: files kept more than once, of every kind, in Files | Files | Required | Preview space reclaimed and confirm that kept items survive cleanup. |
+| Q015 | Tasks: an app for every copy, upload and background task, and ⇅ in the top bar for a quick look | Files | Required | Cancel and resume an upload, then compare the result with the original. |
+| Q016 | Files: tabs, split view, details, Recent and search filters | Files | Preview | Copy between split panes and verify the selected destination after reload. |
+| Q017 | Live folders: Files windows show changes made elsewhere | Files | Preview | Edit from another client and confirm visible changes without losing the selection. |
+| Q018 | Search the text inside files from Files | Files | Preview | Remove access to a folder and confirm that search stops returning its text. |
+| Q019 | Cinema: posters, plots and age ratings online, age limits and household subtitles | Media | Preview | Check a child profile with online metadata available and offline. |
+| Q020 | Cinema: phone-sized copies to watch offline | Media | Preview | Interrupt an offline conversion and reopen the finished file on a phone. |
+| Q021 | Watch a film together | Media | Preview | Reconnect a viewer during playback and verify position and access. |
+| Q022 | Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay) | Media | Preview | Cast to two supported receivers and verify that stopping revokes the stream. |
+| Q023 | Media server for TVs and consoles at home (DLNA) | Media | Preview | Confirm a home player lists only media exposed to it after a server restart. |
+| Q024 | Photos: a Library that keeps each photo's shape, Memories, Collections, selection, places, things, a map, look-alikes and search | Photos | Preview | Import a dated album, compare originals and check permissions from a second account. |
+| Q025 | Photo settings: your own and the household's, in one place | Photos | Preview | Change one person's preferences and verify household defaults remain unchanged. |
+| Q026 | RAW photos developed on the NAS (LibRaw), on demand | Photos | Preview | Develop sample RAW formats, reopen results and compare untouched originals. |
+| Q027 | Smart albums: saved searches that fill themselves | Photos | Preview | Change metadata and verify album membership and per-person visibility. |
+| Q028 | Moving pictures play in their Photos tile | Photos | Preview | Check animation with reduced motion enabled and on a low-memory phone. |
+| Q029 | Desktop widgets from apps | Apps | Preview | Disable an app widget and confirm its content disappears for other users. |
+| Q030 | Desktop widget for virtual machines | Virtualization | Preview | Stop a guest from the widget and compare the state on the VM page. |
+| Q031 | App updates: told daily, by themselves if chosen, with a way back | Apps | Required | Update a disposable app, roll back and reopen its saved data. |
+| Q032 | Known weaknesses in app images (Trivy), with a badge only when a fix exists | Apps | Preview | Test scan status when the local image scanner is offline and its data is stale. |
+| Q033 | Before an install: where an app comes from, what it may do, and what would stop it | Apps | Required | Compare requested mounts, permissions and source with the final installed configuration. |
+| Q034 | Apps that work together (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Seerr, downloaders, Jellyfin) | Apps | Preview | Install linked media apps and check that only intended folders are shared. |
+| Q035 | Apps whose Compose file follows a Git repository | Apps | Preview | Change the source revision and verify manual approval of added access. |
+| Q036 | One start order for apps and virtual machines | Apps | Preview | Restart with a dependency unavailable and confirm the waiting app reports the cause. |
+| Q037 | Kiboto picks: hand-reviewed community apps | Apps | Preview | Review one catalog entry against its installed image, folders and readiness result. |
+| Q038 | Who can reach each app: home only, your private network, or a public link behind Kiboto's sign-in | Sharing | Required | Change an app's reach and verify allowed and denied clients after restart. |
+| Q039 | Each person's own apps: who can open and look after each app, and "Only through Kiboto's sign-in" | Sharing | Required | Remove one person's app access and verify other people retain their access. |
+| Q040 | Each app at a name of its own, over HTTPS | Network | Preview | Renew a local certificate and reconnect by the assigned name from a second client. |
+| Q041 | Virtual machines | Virtualization | Preview | Restart the host with a guest running and check guest storage on return. |
+| Q042 | PCI and graphics card passthrough page | Virtualization | Preview | Reboot after passthrough setup and verify that host storage stays attached. |
+| Q043 | Live VM snapshots (QGA fsfreeze) and automatic snapshot schedules | Virtualization | Preview | Interrupt guest freezing and confirm the guest can write again. |
+| Q044 | VM backups while the machine runs, clone, export and import | Virtualization | Preview | Restore a running guest backup into an isolated network and compare files. |
+| Q045 | One-click machines: Windows 11, Home Assistant OS and cloud images | Virtualization | Preview | Boot each supported template on documented hardware and verify guest networking. |
+| Q046 | Android machine from your own disc | Virtualization | Preview | Install from a supported disc and confirm the guest restarts with persistent data. |
+| Q047 | A machine's screen with sound in a desktop app (SPICE) | Virtualization | Preview | Open a remote display with sound and confirm disconnect closes the console. |
+| Q048 | Free a machine's unused disk space (Free N GB on its Disk fact) | Virtualization | Preview | Compact an offline disk and compare guest files and reported free space. |
+| Q049 | Guest tools put in from a machine's page, and a clean shutdown through them | Virtualization | Preview | Install guest tools and verify clean shutdown and recovery when the agent stops. |
+| Q050 | Restore one app from any backup | Recovery | Required | Restore one app with its database and compare a private attachment and record. |
+| Q051 | Whole-PC backup of the computers at home (UrBackup) | Recovery | Preview | Recover a supported PC backup into a spare machine and open a sample file. |
+| Q052 | Jellyfin on the TV, on Kiboto's library | Media | Preview | Play a library item on a supported TV and verify that restricted folders stay hidden. |
+| Q053 | Sign in on TVs with Kiboto (Jellyfin Quick Connect) | Media | Preview | Pair a TV, sign out and verify that a used pairing code cannot reconnect. |
+| Q054 | Sync with your computer (Syncthing) | Files | Preview | Edit a synced document offline on both clients and recover both versions. |
+| Q055 | Music on your phone with Navidrome | Media | Preview | Play music from a phone offline and verify access after changing accounts. |
+| Q056 | Kiboto's own music server for phone players (Subsonic) | Media | Preview | Compare library visibility before and after revocation in a phone player. |
+| Q057 | Cameras on Frigate | Media | Preview | Restart recording after a storage interruption and review retention limits. |
+| Q058 | Off-site backup: ready-made places with a monthly cost estimate | Recovery | Preview | Compare the estimate with a provider invoice and restore a sample from each preset. |
+| Q059 | Kib: answers from your own files, on your own hardware | Search | Preview | Revoke file access, refresh the index and verify answers respect the new scope. |
+| Q060 | Start menu: every app in one place, one search, and All apps on phones | Desktop | Required | Find and open an authorized app using keyboard and touch under separate roles. |
+| Q061 | Phone shell & installable web app (PWA) | Desktop | Required | Install the web app, reconnect from offline and resume an interrupted task. |
+| Q062 | Settings in groups, each page with its own address | Desktop | Required | Reload an addressed settings page and verify the same tab, theme and scroll position. |
+| Q063 | Search settings: every page, tab and setting by name | Desktop | Required | Find a permitted setting by its translated name and check that hidden pages stay hidden. |
+| Q064 | Helper accounts: a sign-in for someone helping you, for 1 hour to 7 days | Accounts | Preview | Expire a helper account mid-session and verify revocation appears in activity history. |
+| Q065 | Root work allowed only with an administrator's password the root service checks | Accounts | Required | Confirm privileged operations need current administrator approval and leave a record. |
+| Q066 | Calendar: your own and shared calendars, repeating events, invitations, tasks and reminders | Calendar | Preview | Edit one occurrence across a daylight-saving boundary and verify invites and sharing. |
+| Q067 | Calendar on phones: the phone's own calendar app reads Kiboto's calendars (CalDAV) | Calendar | Preview | Sync a phone calendar across time zones and check subscription removal. |
+| Q068 | Contacts on phones and computers: the phone's own contacts app syncs with Kiboto (CardDAV) | Calendar | Preview | Edit contacts from two clients and verify conflict handling and access revocation. |
+| Q069 | Network diagnostics: NIC error counters, ping, and DNS lookup | Network | Required | Disconnect Ethernet and distinguish link loss, missing address and DNS failure. |
+| Q070 | Notifications: what needs you, by app, quiet hours | Desktop | Required | Acknowledge a drive alert, reload and verify preferences remain per person. |
+| Q071 | Server name, time zone and the SSH switch | Network | Required | Change name and time zone, reboot and verify remote access remains as configured. |
+| Q072 | History: an app of its own with one record of sign-ins, changes, file activity and events, My activity for everyone and its own Settings | Accounts | Required | Reconcile a file and account change with their actor, time, outcome and permissions. |
+| Q073 | NVIDIA's own graphics driver (Settings › Hardware & power › Graphics) | Hardware | Preview | Test a supported GPU after a kernel upgrade and recover when the driver fails. |
+| Q074 | Built-in HTTPS on the web port, with this NAS's own certificate authority | Network | Required | Trust the local certificate from a second device and check renewal and name changes. |
+| Q075 | Front screen | Hardware | Preview | Compare each supported panel with the reported bay status after reboot. |
+| Q076 | Front screen looks | Hardware | Preview | Switch panel layouts, verify brightness persistence and confirm desktop isolation. |
+| Q077 | ZFS added when it is first needed (faster install) | Storage | Preview | Install on demand, update the kernel and reimport a test mirror with matching files. |
