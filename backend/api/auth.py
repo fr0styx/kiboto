@@ -2316,6 +2316,7 @@ def _forget_name_grants(username: str) -> None:
     family lists it made stay with the household.)"""
     from backend.services import (
         encrypted_folders,
+        folder_zfs_shares,
         my_news,
         photo_albums,
         photo_settings,
@@ -2331,6 +2332,7 @@ def _forget_name_grants(username: str) -> None:
 
     share_access.forget_person(username)
     encrypted_folders.forget_person(username)
+    folder_zfs_shares.forget_person(username)
     forget_route(username)
     my_news.forget_person(username)
     web_push.forget_person(username)

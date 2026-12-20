@@ -108,7 +108,9 @@ class StorageShareCreateRequest(BaseModel):
     nfs_clients: str = Field(default="", description="Allowed client host or CIDR subnet; empty = this home network")
     timemachine: bool = Field(default=False, description="A Time Machine destination; needs SMB and a size limit")
     nfs_allow_everyone: bool = Field(default=False, description="True to export to every host (*), chosen explicitly")
-    encrypt: bool = Field(default=False, description="Encrypted as a whole (gocryptfs, on a pool that is not ZFS)")
+    encrypt: bool = Field(
+        default=False, description="Encrypted as a whole: ZFS's own encryption on a ZFS pool, gocryptfs on others"
+    )
     encrypt_password: str = Field(default="", max_length=256, description="The encrypted folder's password")
 
 
@@ -257,9 +259,10 @@ def get_storage_shares(principal: AuthenticatedPrincipal = Depends(get_current_p
     shares = adapter.list_shares()
     observer = adapter.get_capabilities().is_observer_mode
     rows = [s.model_dump() for s in shares]
+    from backend.services import folder_zfs_shares
     from backend.services.encrypted_shares import states
 
-    locks = states()  # encrypted shared folders: open or locked, and why
+    locks = {**states(), **folder_zfs_shares.states()}  # encrypted shared folders: open or locked, and why
     rows = [{**r, "encryption": locks[r["name"]]} if r["name"] in locks else r for r in rows]
     # a share made before the rule that opens people's private folders as one account (FM-25a):
     # said only to those who can fix it; the others never see the warning and can do nothing about it
@@ -667,7 +670,8 @@ def create_storage_share(
             read_only=req.read_only,
             export_smb=req.export_smb,
             export_nfs=req.export_nfs,
-            quota_gb=0 if enc else req.quota_gb or 0,  # an encrypted one's limit is on its encrypted files
+            # a gocryptfs folder's limit is on its encrypted files; a ZFS one is a dataset like any other
+            quota_gb=0 if enc and enc.get("engine") != "zfs" else req.quota_gb or 0,
             user_permissions=req.user_permissions or {},
             nfs_squash=req.nfs_squash,
             nfs_anonuid=req.nfs_anonuid,
@@ -704,7 +708,8 @@ def create_storage_share(
         # snapshot would keep what it deleted until the pool is full
         _make_time_machine(req.name, int(req.quota_gb or 0))
         return made
-    if enc:  # a snapshot of an encrypted shared folder would hold only its empty, locked place
+    # a snapshot of a gocryptfs folder would hold only its empty, locked place (ZFS snapshots its dataset)
+    if enc and enc.get("engine") != "zfs":
         return made
     try:
         from backend.services import snapshot_service
@@ -1386,10 +1391,11 @@ def delete_storage_share(name: str) -> dict[str, Any]:
             status_code=403,
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
-    from backend.services import encrypted_shares
+    from backend.services import encrypted_shares, folder_zfs_shares
 
     try:
         encrypted_shares.refuse_while_open(name)
+        folder_zfs_shares.refuse_while_open(name)
     except ValueError as e:
         raise ApiError(409, str(e), "encshare_open") from e
     try:
@@ -1399,6 +1405,7 @@ def delete_storage_share(name: str) -> dict[str, Any]:
     from backend.services import share_access, share_limits, snapshot_service
 
     encrypted_shares.forget(name)  # its encrypted files and key box stay beside its folder
+    folder_zfs_shares.forget(name)  # its dataset stays in the pool, encrypted, with its key box
 
     # its levels, its limit and its snapshot schedule go with it: a new share of the same name
     # starts with no one's (B18), and no schedule fails every hour. Its folder, its files and their

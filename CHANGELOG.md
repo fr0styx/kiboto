@@ -56,6 +56,12 @@ Shared folders: a new shared folder on a pool that is not ZFS can be encrypted, 
 
 Shared folders: an encrypted shared folder is locked and unlocked from its card, and says when it was locked by an update.
 
+Shared folders: “Encrypt this folder” on a new shared folder made directly in a ZFS pool now uses ZFS's own encryption (AES-256-GCM) on a dataset of its own, so SMB, NFS and snapshots keep working. It opens with its password or its recovery key, shown once to print or save, never with an administrator's own password.
+
+Shared folders: an encrypted folder on a ZFS pool can get a new recovery key from its card; the old key stops opening it. A new password or key rewrites no file, and a copy to another NAS goes on while it is locked, still encrypted, carrying the folder's key box.
+
+Shared folders: while an encrypted folder on a ZFS pool is locked, SMB serves it to nobody, NFS leaves it out, and scheduled uploads, offsite backups and two-way syncs skip it and say why. It stays locked after a restart.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -74,6 +80,8 @@ Virtual Machines: a machine restored over its deleted original is its own datase
 
 Virtual Machines: a ready-made raw disk (.img, such as OpenWrt's) is listed with the disk images, not with the installer discs; an .img that is an installer disc stays with the discs.
 
+Shared folders: an encrypted shared folder's people list now also limits a share's own Samba valid users, read and write lists, so an administrator not on it never opens it over SMB.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -85,6 +93,8 @@ Virtual Machines: a new machine from a catalog system that needs UEFI (Pop!_OS, 
 Virtual Machines: the guest tools line for Arch Linux and the systems built on it (Manjaro, EndeavourOS, CachyOS, Omarchy) uses pacman; the catalog says which package manager each system has.
 
 Virtual machines: the Memory bar counts what machines that give memory back really hold, and says how much they gave back.
+
+Shared folders: every unlock, lock, password change and new recovery key of an encrypted shared folder goes into the security log, with its outcome.
 
 #### Changes
 

@@ -759,10 +759,12 @@ def test_route_handlers(pool):
 
     _made(pool)
     admin = _principal(scopes=["shares:manage"], username="admin")
-    assert asyncio.run(api.post_lock("Secret", admin))["unlocked"] is False
-    assert asyncio.run(api.post_unlock("Secret", api.EncryptedShareSecretIn(secret=PASSWORD), admin))["unlocked"]
+    asked = SimpleNamespace(client=SimpleNamespace(host="192.0.2.7"), headers={})  # the request
+    assert asyncio.run(api.post_lock("Secret", asked, admin))["unlocked"] is False
+    secret = api.EncryptedShareSecretIn(secret=PASSWORD)
+    assert asyncio.run(api.post_unlock("Secret", secret, asked, admin))["unlocked"]
     req = api.EncryptedSharePasswordIn(secret=PASSWORD, new_password="a brand new passphrase here")
-    assert asyncio.run(api.post_password("Secret", req, admin))["changed"]
+    assert asyncio.run(api.post_password("Secret", req, asked, admin))["changed"]
 
 
 def test_samba_is_told_and_a_failing_one_is_said(pool, monkeypatch):

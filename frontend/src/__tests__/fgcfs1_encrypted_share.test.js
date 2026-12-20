@@ -188,7 +188,7 @@ describe('Encrypt this folder, in the new shared folder form', () => {
     expect(wireEncryptChoice()).toBe(undefined); // a page without the form
   });
 
-  it('asks for the same long password twice, and no NFS or Time Machine', () => {
+  it('asks for the same long password twice, and no Time Machine (the server refuses NFS where it must)', () => {
     const f = form();
     expect(encryptChoice(false, false)).toEqual({});
     f.box.checked = true;
@@ -198,7 +198,7 @@ describe('Encrypt this folder, in the new shared folder form', () => {
     f.pw.value = f.again.value = 'short';
     expect(encryptChoice(false, false).error).toMatch(/12 characters/);
     f.pw.value = f.again.value = 'correct horse battery staple';
-    expect(encryptChoice(true, false).error).toMatch(/SMB only/);
+    expect(encryptChoice(true, false).error).toBe(undefined); // on a ZFS pool NFS works
     expect(encryptChoice(false, true).error).toMatch(/Time Machine/);
     expect(encryptChoice(false, false)).toEqual({
       body: { encrypt: true, encrypt_password: 'correct horse battery staple' },

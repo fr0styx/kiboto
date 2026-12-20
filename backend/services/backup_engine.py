@@ -1450,6 +1450,36 @@ def _sync_backup_to_remote(
     return dest_target
 
 
+def _skip_reason(job: dict[str, Any], pool_id: str, subvol: str) -> str:
+    """Why this run copies nothing ("" when it goes ahead): writes frozen by the ransomware guard,
+    or an upload of an encrypted shared folder that is locked (its folder is empty while locked, and
+    a copy of nothing must never stand for the folder)."""
+    if job.get("kind") == "config":
+        return ""
+    if _writes_frozen():
+        return (
+            "Skipped: the ransomware guard froze writes, so nothing was copied and the backup keeps "
+            "the files from before. Unfreeze in Security once the shares are checked."
+        )
+    if job.get("destination_type", "remote") == "remote" and subvol and _locked_source(pool_id, subvol):
+        return (
+            f"Skipped: the encrypted folder {subvol} is locked, so nothing was copied and the backup keeps "
+            "the files from before. Unlock it in Shared folders and the next run copies it."
+        )
+    return ""
+
+
+def _locked_source(pool_id: str, subvol: str) -> bool:
+    from backend.services import folder_zfs_state
+
+    is_locked = folder_zfs_state.locked_test()
+    try:
+        top = get_storage_platform().get_pool_path(pool_id)
+    except (OSError, ValueError, RuntimeError, LookupError):
+        return False
+    return any(is_locked(os.path.join(top, *part, subvol)) for part in ((), ("@shares",)))
+
+
 def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
     job_id = str(job.get("id"))
 
@@ -1478,11 +1508,8 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
         "error": None,
     }
 
-    if job.get("kind") != "config" and _writes_frozen():
-        why = (
-            "Skipped: the ransomware guard froze writes, so nothing was copied and the backup keeps "
-            "the files from before. Unfreeze in Security once the shares are checked."
-        )
+    why = _skip_reason(job, pool_id, subvol)
+    if why:
         _update_job_status(job_id, last_status="skipped", last_error=why)
         history_record.update(completed_at=time.time(), status="skipped", error=why)
         record_backup_history(history_record)
