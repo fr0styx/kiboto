@@ -29,6 +29,7 @@ import { closeMachinePage, openMachinePage, refreshPage, resumePreview } from '.
 import { stopPreview } from './vm/page-overview.js';
 import { heldMemory, setGiveBack } from './vm/give-back.js';
 import { mayManageVms } from './vm/rights.js';
+import { userMay } from './vm/rdp-offer.js';
 import { backupFacts, cpuNote, loadStateHtml, noBackupWords, roomWords, whenShort } from './vm/library.js';
 import { slowStartText } from './vm/slow-mode.js';
 import { bindMenu, menuHtml } from './vm/menu.js';
@@ -42,8 +43,16 @@ import { openVmSettings } from './vm/settings-page.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
 import { openFreeSpaceDialog, openKeptCopyDialog } from './vm/free-space.js';
 import { installConsoleExtras } from './vm/console-extras.js';
-import { refusalText, shownIp, startWarnings, summaryParts } from './vm/words.js';
+import { networkChoiceWords, refusalText, shownIp, startWarnings, summaryParts } from './vm/words.js';
 import '../styles/vm-lazy.css';
+
+// What the light machines (vm/lxc-cards.js, vm/lxc-form.js, their own words' part) use of the machines' modules:
+// through here, the first module of the machines' words, so those modules' words stay in the machines' part.
+export { askPower, bindMenu, menuHtml, networkChoiceWords, refusalText, vmState };
+export { osHue, osLetter } from './vm/card.js';
+export { openVmDialog } from './vm/dialog.js';
+export { bindBridgeLink, bridgeNoteHtml } from './vm/edit-extra.js';
+export { defaultNetwork } from './vm/words.js';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('vms');
 // the VM windows' own sheet loads with this code (PERF-9)
@@ -155,9 +164,9 @@ export function initVmManager() {
     const el = document.getElementById(id);
     if (el) el.onclick = fn;
   };
-  on('btn-vm-create', () => openVmCreateWizard());
-  on('btn-vm-empty-create', () => openVmCreateWizard());
-  on('vm-new-tile', () => openVmCreateWizard());
+  on('btn-vm-create', newMachine);
+  on('btn-vm-empty-create', newMachine);
+  on('vm-new-tile', newMachine);
   on('btn-vm-backups', () => openAllBackups());
   on('btn-vm-discs', () => openDiscsPage());
   on('btn-vm-settings', () => openVmSettings());
@@ -265,6 +274,7 @@ function windowHtml() {
           </div>
           <div class="vmx-grid-wrap" id="vm-lib">
             <div class="vmx-grid" id="vm-grid"></div>
+            <div class="vmx-grid" id="vm-ct-grid" hidden></div>
             <button type="button" class="vmx-new-tile" id="vm-new-tile" hidden>
               <span class="vmx-new-plus" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
               <strong>${t('vmcv.new', 'New machine')}</strong>
@@ -322,6 +332,7 @@ export async function loadVmDashboard() {
     renderVmGrid(vmState.list);
     loadNetworks();
     loadBackupFacts();
+    loadLight();
     if (vmState.window && vmState.window.style.display !== 'none') startLive(vmState.window, refreshLight);
   } catch (err) {
     if (vmState.loaded) {
@@ -331,6 +342,36 @@ export async function loadVmDashboard() {
       const empty = document.getElementById('vm-empty-state');
       if (empty) empty.hidden = true;
     }
+  }
+}
+
+/** "New machine": which kind first when light machines are on here (an administrator's choice),
+ *  else the virtual machine's flow at once, as before. */
+function newMachine() {
+  if (vmState.lxc?.here && vmState.lxc.on && lightAdmin())
+    return void import('./vm/lxc-cards.js').then((m) => m.openNewMachine(() => openVmCreateWizard()));
+  openVmCreateWizard();
+}
+
+/** An administrator, once the account is known (never asked before: the route would refuse). */
+const lightAdmin = () => userMay('system:config');
+
+/** Light machines (LXC, Kiboto OS only): read for administrators (the route needs system:config).
+ *  Their code loads only when there is one to show or the choice to offer. */
+async function loadLight() {
+  const box = document.getElementById('vm-ct-grid');
+  const answer = lightAdmin()
+    ? await Promise.resolve()
+        .then(() => api.get('/api/containers'))
+        .catch(() => null)
+    : null;
+  const ok = !!answer && typeof answer === 'object';
+  vmState.lxc = ok ? { here: !!answer.here, on: !!answer.on } : null;
+  if (ok && answer.here && (answer.on || answer.containers?.length))
+    return (await import('./vm/lxc-cards.js')).drawContainers(answer);
+  if (box) {
+    box.hidden = true;
+    box.replaceChildren();
   }
 }
 
@@ -387,7 +428,7 @@ export function applySearch() {
     .trim()
     .toLowerCase();
   let shown = 0;
-  grid.querySelectorAll('[data-vm-id]').forEach((card) => {
+  document.querySelectorAll('#vm-grid [data-vm-id], #vm-ct-grid [data-ct]').forEach((card) => {
     const hit = !q || String(/** @type {HTMLElement} */ (card).dataset.search || '').includes(q);
     /** @type {HTMLElement} */ (card).hidden = !hit;
     if (hit) shown += 1;
@@ -422,6 +463,8 @@ export async function refreshLight() {
     renderTelemetry(tel);
   }
   renderVmGrid(vmState.list);
+  // light machines on the same beat, once some are shown (their addresses come after a start)
+  if (document.querySelector('#vm-ct-grid [data-ct]')) import('./vm/lxc-cards.js').then((m) => m.refreshContainers());
 }
 
 /** The newest backup of each machine and which have none (the tiles' line and the Memory card's

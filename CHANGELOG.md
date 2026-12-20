@@ -66,6 +66,8 @@ Virtual machines: light machines (LXC containers) on Kiboto OS, off until an adm
 
 Virtual machines: Companion can run light machines too, only when its compose file's commented-out LXC lines are turned on and its self-check at start passes; the Settings page says which check failed.
 
+Virtual machines: light machines have their own tiles in the Machines window (with a Container badge), a form to make one and a switch in the Machines settings; New machine asks which kind only once an administrator turns them on.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -366,6 +366,15 @@ function whoCard(house, admin) {
   );
 }
 
+/** Whether the Light machines card has something to say (Kiboto OS, or Companion for an administrator):
+ *  only then are its words and markup loaded (lxc-settings.js, the light machines' own words). */
+function lightWanted(house, admin) {
+  if (!house) return false;
+  if (house.containers_here) return true;
+  if (house.containers_edition === 'companion') return admin;
+  return house.containers_edition === 'os' && house.containers_why === 'tools_missing';
+}
+
 /**
  * The host facts for experts (Show advanced): its processor threads, faster networking, the network
  * bridges and ports, and the cards kept for machines, said plainly first.
@@ -562,7 +571,7 @@ function backupsCard(data, admin) {
 
 /**
  * The page's cards in the board's four columns.
- * @param {{kvm?: any, tel?: any, desktop?: any, share?: any, links?: any[], house?: any, plans?: any, facts?: any}} data
+ * @param {{kvm?: any, tel?: any, desktop?: any, share?: any, links?: any[], house?: any, plans?: any, facts?: any, light?: any}} data
  * @param {boolean} admin may change them (system:config)
  * @param {boolean} sharer may see and stop the live links
  */
@@ -573,7 +582,7 @@ export function householdHtml(data, admin, sharer) {
   return html`<div class="vmset-grid">
     <div class="vmset-col">${memoryCard(d.house, admin)} ${whereCard(d.house, d.tel, admin)}</div>
     <div class="vmset-col">${networkCard(d.house, admin)} ${shutdownCard(d.house, admin)}</div>
-    <div class="vmset-col">${startCard(d.house, admin)} ${whoCard(d.house, admin)} ${advancedCard(d, admin)}</div>
+    <div class="vmset-col">${startCard(d.house, admin)} ${whoCard(d.house, admin)} ${d.light ? d.light(d.house, admin, { switchRow, card }) : ''} ${advancedCard(d, admin)}</div>
     <div class="vmset-col">${screenCard(d, admin, sharer)} ${backupsCard(d, admin)}</div>
   </div>`;
 }
@@ -609,6 +618,7 @@ async function readAll() {
     plans,
     facts,
     links: await readLinks(share),
+    light: lightWanted(house, mayChangeHost()) ? (await import('./lxc-settings.js')).lightCard : null,
   };
 }
 
@@ -684,8 +694,10 @@ async function setHouse(el, input) {
     body.memory_gb = shown.house?.settings?.memory_gb || shown.house?.memory?.kept_gb || 2;
   input.disabled = true;
   try {
-    shown.house = await api.put('/api/vms/household', body);
+    const here = shown.house?.containers_here; // kept if a reply leaves it out
+    shown.house = { containers_here: here, ...(await api.put('/api/vms/household', body)) };
     showToast(t('vmhs.saved', 'Saved.'), 'success');
+    if (name === 'containers') vmState.reload?.(); // the library shows light machines and New machine offers them
   } catch (err) {
     showToast(t('vmset.not_changed', 'Not changed: {error}', { error: errText(err) }), 'error');
   }

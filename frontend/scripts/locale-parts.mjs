@@ -50,6 +50,8 @@ export const PARTS = {
   docs: ['src/components/docs-app/docs-app.js'],
   videos: ['src/components/videos/videos-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
+  // light machines (LXC containers): their tiles and form, and the Machines settings' Light machines card
+  lxc: ['src/components/vm/lxc-cards.js', 'src/components/vm/lxc-settings.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for
