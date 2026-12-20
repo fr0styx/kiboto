@@ -16,6 +16,7 @@ from typing import Any
 
 from backend import legacy_names
 from backend.config import logger
+from backend.services import backup_mounts
 
 DUMP_TIMEOUT = 3600
 
@@ -50,40 +51,74 @@ class HookError(RuntimeError):
     pass
 
 
-def _inside(path: str, roots: list[str]) -> bool:
-    p = os.path.realpath(path)
-    return any(p == r or p.startswith(r.rstrip("/") + "/") for r in roots)
+def _dump_mount(
+    container: dict[str, Any], paths: list[str], request: backup_mounts.Request, issues: list[dict[str, Any]]
+) -> tuple[str, str] | None:
+    """Select one writable mount. Preserve inspection failures even if Docker recovers before
+    the manifest is collected, but don't flag databases belonging to unrelated projects."""
+    unknown = False
+    for mount in container.get("Mounts") or []:
+        if not mount.get("Destination") or mount.get("RW") is False:
+            continue
+        if mount.get("Type") == "bind":
+            source = str(mount.get("Source") or "")
+        elif mount.get("Type") == "volume":
+            source = backup_mounts.volume_folder(str(mount.get("Name") or ""), request)
+            if source is None:
+                unknown = True
+        else:
+            continue
+        if source and backup_mounts.covered_folder(os.path.normpath(source), paths):
+            return mount["Destination"], os.path.realpath(source)
+    folder = str((container.get("Labels") or {}).get("com.docker.compose.project.working_dir") or "")
+    if unknown and folder and backup_mounts.covered_folder(folder, paths):
+        name = str((container.get("Names") or ["/?"])[0]).lstrip("/")
+        issues.append(
+            {"name": name, "kind": "inventory", "ok": False, "error": "Docker did not report the database volume."}
+        )
+    return None
 
 
-def targets(paths: list[str]) -> list[dict[str, Any]]:
+def targets(paths: list[str], *, issues: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Running database containers with data inside `paths`: where each writes its dump."""
     from backend.services import docker_client
 
-    roots = [os.path.realpath(p) for p in paths if p]
-    try:
-        status, containers = docker_client.request("GET", "/containers/json")
-    except docker_client.DockerUnavailable:
-        return []
-    if status != 200 or not isinstance(containers, list):
+    if issues is None:
+        issues = []
+    containers = backup_mounts.containers(docker_client.request, all_states=False)
+    if containers is None:
+        issues.append(
+            {"name": "Docker", "kind": "inventory", "ok": False, "error": "Docker did not list its containers."}
+        )
         return []
     found = []
+    outputs: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for c in containers:
         image = str(c.get("Image") or "")
         kind = next(((k, cmd) for pattern, k, cmd in DUMPS if pattern.search(image)), None)
         if not kind:
             continue
-        mount = next(
-            (
-                m
-                for m in c.get("Mounts") or []
-                if m.get("Type") == "bind" and _inside(str(m.get("Source") or ""), roots)
-            ),
-            None,
-        )
+        mount = _dump_mount(c, paths, docker_client.request, issues)
         if mount:
             name = str((c.get("Names") or ["/?"])[0]).lstrip("/")
-            found.append(
-                {"id": c.get("Id"), "name": name, "kind": kind[0], "cmd": kind[1], "dest": mount["Destination"]}
+            dest, folder = mount
+            target = {"id": c.get("Id"), "name": name, "kind": kind[0], "cmd": kind[1], "dest": dest}
+            # Resolve every destination before any export runs. PostgreSQL and
+            # MariaDB both write .kiboto-dump.sql, even under different mount names.
+            output = "sql" if kind[0] in ("postgres", "mysql") else kind[0]
+            outputs.setdefault((folder, output), []).append(target)
+    for group in outputs.values():
+        if len(group) == 1:
+            found.extend(group)
+            continue
+        for target in group:
+            issues.append(
+                {
+                    "name": target["name"],
+                    "kind": target["kind"],
+                    "ok": False,
+                    "error": "Another database uses the same export folder. Choose separate folders before backing up.",
+                }
             )
     return found
 
@@ -117,8 +152,8 @@ def _exec(container_id: str, cmd: str, dest: str, timeout: int = DUMP_TIMEOUT) -
 
 def run_dumps(paths: list[str]) -> list[dict[str, Any]]:
     """Dumps every database whose data is in `paths`, before a backup reads them."""
-    results = []
-    for t in targets(paths):
+    results: list[dict[str, Any]] = []
+    for t in targets(paths, issues=results):
         try:
             _exec(str(t["id"]), t["cmd"], t["dest"])
             results.append({"name": t["name"], "kind": t["kind"], "ok": True})

@@ -197,12 +197,48 @@ Your files live on the pool; Kiboto's own settings (users and their passwords an
 
 To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if you used one), open Settings → Backup → Kiboto’s own settings → *Kiboto's settings file* → **Restore from a settings backup**, choose the newest `kiboto_backup_*.kibak` and enter the passphrase. Users, shares and settings come back; the AI index is rebuilt from your files in the background.
 
+## Move app data into a backup
+
+In **Settings → Backup → Copies elsewhere**, under **Copies outside this Kiboto**, expand **How to move missing app data** under a backup that
+lists excluded volumes. It groups the apps seen in the last run by volume. This is a
+guide. Kiboto leaves the apps and volumes untouched.
+
+1. Check Docker for **all** users of that volume, including stopped apps and projects
+   managed elsewhere. Record each internal path and read-only setting. If the volume
+   uses a folder this backup already covers, run **Back up now** and check the result.
+   If the folder is in a different shared folder, you can create a **separate new backup**.
+   Select the shared folder that contains it and **Apps and their data**. This copies the
+   whole shared folder. The original backup keeps its selection. Check the new backup
+   and test a restore. If the data is covered, no move is needed.
+   For a remote volume or a plugin, use its provider's export and restore procedure.
+2. Only if you need to move a local volume, save the old Compose file and an independent copy of the data.
+   Export databases using their own tools and check that the export can be imported.
+   Schedule downtime, block new writes and stop every writer. Keep the old volume.
+3. Choose a new, empty folder on the pool in the backup's scope, one per volume. Check
+   free space. Copy the stopped app's data with ownership, permissions and hidden files
+   intact. Compare the source and copy before changing any mapping. Follow the database
+   vendor's import procedure when changing database versions.
+4. Change the host side of each mapping to the same new folder for all users of that
+   volume. Keep the internal path and access mode. For example, a service mount
+   `notes-data:/app/data` can become `/your-pool/apps/notes/data:/app/data` after
+   copying. Use the actual host path. Recreate the services without deleting volumes.
+5. Before allowing writes, check sign-in, an old record and an attachment. If any check
+   fails, stop the services and restore their old mappings. Reconcile new writes before
+   switching back if anyone has used the new copy.
+6. Run **Back up now**. Confirm the exclusion is gone, check each database export and
+   recover a sample into a separate folder. Retain the old volume through that rehearsal.
+
 ## Recover on new hardware
 
-When the NAS itself is gone (stolen, burnt, or the motherboard died), the **recovery kit** of your
-off-site backup is enough. Each backup run also stores a copy of Kiboto's settings (people and their
-passwords, shares and permissions, apps, VM definitions, the backups themselves and their keys),
-encrypted with the backup's recovery key.
+Keep your **recovery kit** away from the NAS. It connects a new installation to your off-site
+backup. Each run tries to save a copy of your settings alongside the files. Check the backup
+status after the first run. If it reports missing settings, a failed database export or app data
+outside the copy, fix the reported problem and run the backup again before relying on it.
+
+Kiboto shows the newest files and settings it can match to the same run. If a more recent run
+saved only files, you can restore those separately. Older backups may have no recorded link
+between files and settings. Check the dates and restore each separately. Without a matching
+app list, review each app's folders and start it manually under **Apps**.
 
 1. **Install Kiboto on the new hardware** and create the pool (on Unraid: the array and the shares).
 2. **In the setup wizard's first step, choose *Restore from a recovery kit*.** Choose a password for
@@ -226,21 +262,42 @@ The apps are only in a backup that holds **Apps and their data**: new off-site b
 apps are installed, and a backup made before offers *Add your apps to this copy* once.
 
 A backup made before Kiboto 2.0 has no copy of the settings: use the newest settings backup and its
-passphrase with **Restore from a settings backup** (above) instead, then steps 4 and 5.
+passphrase with **Restore from a settings backup** (above), then restore the files and review each app.
 
 Without a working Kiboto at all, the files still come back on any computer. The kit is a text file
 with the key, where the backup is, the cloud settings it needs and the exact commands. With
 [restic](https://restic.net) installed:
 ```bash
 export RESTIC_PASSWORD='<the key from the kit>'
-restic -r '<the location from the kit>' snapshots
-restic -r '<the location from the kit>' restore latest --target ./restored
+restic -r '<the location from the kit>' snapshots --tag kiboto
+restic -r '<the location from the kit>' restore '<file-snapshot-id>' --target ./restored
 ```
 For a cloud location, save the kit's `rclone.conf` part to a file, install [rclone](https://rclone.org)
 and run `export RCLONE_CONFIG=./rclone.conf` first.
+For a REST server, use the sign-in command from your own freshly downloaded kit.
+Copy the entire command, including all quotation marks around apostrophes.
+If your password contains an apostrophe and you have only an older kit, use
+**Restore from a recovery kit** in setup to read it directly.
+
+Use the file snapshot ID shown by the first command. For older backups, use the
+version list command printed in the newly downloaded kit to include older tags.
+For a rehearsal, work in a **new empty folder** on another disk. Use the
+version list in the saved kit. Confirm that the date and source paths match the
+files you expect. Choose a file snapshot ID, list its contents with
+`restic -r '<location>' ls <snapshot-id>`, then restore one known file with
+`restic -r '<location>' restore <snapshot-id> --target ./trial --include '/exact/path'`.
+Compare its contents with the original. Record the date, version and result
+separately from the kit. Rehearse again after changing destinations or accounts.
+
+Keep a copy of restic and any required rclone configuration with your offline
+instructions. Cloud backups still require access to the provider. Use a terminal
+without saved history and clear the exported variables when finished. Never send
+the kit, terminal history or provider configuration in a support request.
 
 The Overview shows "Recovery kit not saved" until each off-site backup's kit has been downloaded
-or copied, so nobody finds out on the bad day that the key was only on the NAS.
+or copied, so nobody finds out on the bad day that the key was only on the NAS. If you change the
+REST server user name or password, save a new kit even if the server address stays the same.
+The old kit still contains the previous sign-in details.
 
 ## Back up to another Kiboto box (buddy backups)
 

@@ -23,7 +23,7 @@ from typing import Any, Optional
 from backend.config import DATA_DIR, POOL_PATH, logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.ignored_errors import ignored
-from backend.services import pool_places
+from backend.services import backup_mounts, pool_places
 from backend.services.compose_synthesizer import format_compose_yaml, synthesize_compose_spec
 from backend.services.container_mutator import _docker_request
 
@@ -486,13 +486,7 @@ def resume_left_paused() -> list[str]:
 def volume_folder(name: str) -> str:
     """The folder a named volume keeps its files in, when it is one of an app's own (C2: a local
     volume bound to a folder); "" for a volume of Docker's own."""
-    if not name:
-        return ""
-    st, vol = _docker_request("GET", f"/volumes/{name}")
-    if st != 200 or not isinstance(vol, dict):
-        return ""
-    opts = vol.get("Options") or {}
-    return str(opts.get("device") or "") if "bind" in str(opts.get("o") or "") else ""
+    return backup_mounts.volume_folder(name, _docker_request) or ""
 
 
 # a folder an update's copy leaves as it is: a shared folder (or one inside it) an app only uses

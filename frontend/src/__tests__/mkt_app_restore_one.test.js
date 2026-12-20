@@ -105,6 +105,19 @@ const submit = async () => {
 };
 
 describe('the list', () => {
+  it.each([false, true])(
+    'does not switch from an unavailable version to another backup (listed: %s)',
+    async (listed) => {
+      const backups = listed ? [{ ...OFFSITE, missing: true }, ARCHIVE] : [ARCHIVE];
+      answers[`GET ${base}/sources?wake=false`] = sources({ sources: backups });
+      await aro.openAppRestoreOne('kuma', { source: OFFSITE.id });
+      await tick();
+      expect(dlg().textContent).toContain('selected backup version is unavailable');
+      expect(dlg().querySelector('#aro-go')).toBeNull();
+      expect(calls).toHaveLength(1);
+    }
+  );
+
   it('shows every backup newest first with when, where and size; the newest is picked and checked', async () => {
     answers[checkUrl(OFFSITE.id)] = PLAN;
     await aro.openAppRestoreOne('kuma');
@@ -258,6 +271,17 @@ describe('restoring', () => {
 });
 
 describe('Backup › an off-site version', () => {
+  it('shows gaps from the chosen version before offering a restore', () => {
+    document.body.innerHTML = versionAppsHtml({
+      apps: [{ name: 'kuma', in_version: true, volumes: ['<img>'], outside: ['/other'] }],
+      database_exports: [{ name: 'wiki-db', ok: false }],
+    });
+    expect(document.body.textContent).toContain('Database export failed for wiki-db');
+    expect(document.body.textContent).toContain('Their data may be missing. <img>');
+    expect(document.body.textContent).toContain('Also uses /other');
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('lists the apps it holds, each restorable on its own', () => {
     document.body.innerHTML = versionAppsHtml({
       apps: [
@@ -266,6 +290,7 @@ describe('Backup › an off-site version', () => {
       ],
     });
     expect([...document.querySelectorAll('[data-aro]')].map((b) => b.dataset.aro)).toEqual(['kuma']);
+    expect(versionAppsHtml({ found: false, apps: [] })).toContain('No matching app list');
     expect(versionAppsHtml({ apps: [] })).toContain('This version holds no apps.');
     expect(versionsHtml([{ id: 'cafe1234', time: '2026-12-12T03:00:00Z', paths: ['/mnt'] }])).toContain(
       'data-apps="cafe1234"'
