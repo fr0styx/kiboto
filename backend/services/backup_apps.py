@@ -29,6 +29,7 @@ from typing import Any
 from backend import config, legacy_names
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json, resolve_within
+from backend.services import backup_mounts
 
 SETTINGS_FILE = os.path.join(DATA_DIR, "backup_apps.json")
 MANIFEST = "apps.json"
@@ -83,11 +84,7 @@ def _down() -> tuple[type[Exception], ...]:
 
 def containers(request: Request | None = None) -> list[dict[str, Any]]:
     """Every container Docker knows, or [] when Docker does not answer."""
-    try:
-        status, rows = (request or _docker())("GET", "/containers/json?all=1")
-    except _down():
-        return []
-    return rows if status == 200 and isinstance(rows, list) else []
+    return backup_mounts.containers(request or _docker(), all_states=True) or []
 
 
 def projects(rows: list[dict[str, Any]], root: str | list[str], managed_host: bool) -> dict[str, dict[str, Any]]:
@@ -187,14 +184,21 @@ def _digest(request: Request, image_id: str, image: str) -> str:
     return ""
 
 
-def _mounts(rows: list[dict[str, Any]], backed_up: list[str]) -> tuple[list[str], list[str], list[str]]:
-    """(data folders the app uses, those outside the backed-up folders, named volumes)."""
+def _mounts(
+    rows: list[dict[str, Any]], backed_up: list[str], request: Request | None = None
+) -> tuple[list[str], list[str], list[str]]:
+    """Data folders, folders outside the copy, and named volumes we cannot count as covered."""
     used: set[str] = set()
     volumes: set[str] = set()
     for c in rows:
         for m in c.get("Mounts") or []:
             if m.get("Type") == "volume":
-                volumes.add(str(m.get("Name") or ""))
+                name = str(m.get("Name") or "")
+                folder = backup_mounts.volume_folder(name, request or _docker())
+                if folder and backup_mounts.covered_folder(folder, backed_up) and _in_storage(folder):
+                    used.add(folder)
+                else:
+                    volumes.add(name)
             elif m.get("Type") == "bind" and _in_storage(str(m.get("Source") or "")):
                 used.add(os.path.normpath(str(m["Source"])))  # sockets and /etc/localtime are not data
     outside = sorted(p for p in used if not _inside(p, backed_up))
@@ -211,7 +215,7 @@ def _entry(name: str, app: dict[str, Any], backed_up: list[str], request: Reques
         ids_seen.add((image, c.get("ImageID")))
         service = str((c.get("Labels") or {}).get(_SERVICE) or "")
         images.append({"service": service, "image": image, "digest": _digest(request, str(c.get("ImageID")), image)})
-    used, outside, volumes = _mounts(rows, backed_up)
+    used, outside, volumes = _mounts(rows, backed_up, request)
     try:
         compose_hash = _compose_hash(app["folder"])
     except OSError:
@@ -238,7 +242,11 @@ def manifest(backed_up: list[str], request: Request | None = None) -> dict[str, 
         out["edition"] = "os" if _managed_host() else "companion"
         out["folder"] = _root()
         out["places"] = _roots()
-        found = _apps(request)
+        rows = backup_mounts.containers(request, all_states=True)
+        if rows is None:
+            out["error"] = "Docker did not list its containers."
+            return out
+        found = projects(rows, out["places"], _managed_host())
         out["apps"] = [_entry(n, found[n], backed_up, request) for n in sorted(found)]
     except (OSError, ValueError, RuntimeError) as e:
         logger.warning("[Backup] The list of apps for this backup could not be made: %s", e)
