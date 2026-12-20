@@ -12,6 +12,7 @@ from backend.api.vms import (
     get_kvm_status,
 )
 from backend.services import vm_host
+from tests.vmr_helpers import installer
 
 
 @pytest.fixture(autouse=True)
@@ -173,6 +174,7 @@ def test_vms_api_crud_and_validation(client, auth_headers, monkeypatch):
     # 4. Create VM with valid allocation
     good_req = {
         "name": "test-alpine-node",
+        "iso_path": installer(client, auth_headers),
         "description": "Lightweight Microservice VM",
         "os_family": "linux",
         "vcpus": 2,
@@ -377,7 +379,13 @@ def test_vm_start_failure_raises_500_and_captures_error(client, auth_headers):
 
     res = client.post(
         "/api/vms",
-        json={"name": "fail-test-vm", "vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
+        json={
+            "name": "fail-test-vm",
+            "iso_path": installer(client, auth_headers),
+            "vcpus": 1,
+            "ram_gb": 1.0,
+            "disk_size_gb": 10,
+        },
         headers=auth_headers,
     )
     assert res.status_code == 200
@@ -404,7 +412,13 @@ def test_vm_expanded_lifecycle_actions(client, auth_headers):
     """Tests restart, reboot, acpi_shutdown, and force_off lifecycle actions."""
     res = client.post(
         "/api/vms",
-        json={"name": "lifecycle-test-vm", "vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
+        json={
+            "name": "lifecycle-test-vm",
+            "iso_path": installer(client, auth_headers),
+            "vcpus": 1,
+            "ram_gb": 1.0,
+            "disk_size_gb": 10,
+        },
         headers=auth_headers,
     )
     assert res.status_code == 200
@@ -493,11 +507,31 @@ def test_vm_qmp_status_endpoint(client, auth_headers):
     client.delete(f"/api/vms/{vm_id}", headers=auth_headers)
 
 
+def test_vm_first_start_without_media_is_refused(client, auth_headers):
+    res = client.post(
+        "/api/vms",
+        json={"name": "blank", "vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10, "bridge": "nat"},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200
+    vm_id = res.json()["id"]
+    res = client.post(f"/api/vms/{vm_id}/start", headers=auth_headers)
+    assert res.status_code == 409
+    assert res.json()["text_key"] == "srv.vm_no_boot_media"
+    assert client.get(f"/api/vms/{vm_id}", headers=auth_headers).json()["state"] == "stopped"
+
+
 def test_vm_direct_action_endpoints(client, auth_headers):
     """Tests convenience endpoints /{vm_id}/start, /{vm_id}/stop, and /{vm_id}/restart."""
     res = client.post(
         "/api/vms",
-        json={"name": "direct-action-vm", "vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
+        json={
+            "name": "direct-action-vm",
+            "iso_path": installer(client, auth_headers),
+            "vcpus": 1,
+            "ram_gb": 1.0,
+            "disk_size_gb": 10,
+        },
         headers=auth_headers,
     )
     assert res.status_code == 200

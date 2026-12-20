@@ -98,14 +98,26 @@ export function powerItems(vm, manage = mayManageVms()) {
       { cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true },
     ];
   if (state === 'shutting_down')
-    return [{ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true }];
+    return vm.turn_off_offered ? [{ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true }] : [];
   return [{ cmd: 'start', label: t('vm.start', 'Start') }];
 }
 
 /** The Power menu beside Full screen: shut down, restart, pause or turn off without leaving the screen. */
 export function mountPower(win, vmId) {
   win.querySelector('.vmx-con-power')?.remove();
-  const items = powerItems(vmState.list.find((v) => v.id === vmId));
+  const vm = vmState.list.find((v) => v.id === vmId);
+  // The manager stops polling when minimized. Ask the server once at the end of
+  // the wait if the console is still open. Only the server can offer Turn off now.
+  clearTimeout(win._vmGraceTimer);
+  if (vm?.state === 'shutting_down' && !vm.turn_off_offered && mayManageVms()) {
+    const delay = Math.max(5, 121 - (Number(vm.shutdown_waited_seconds) || 0));
+    win._vmGraceTimer = setTimeout(() => {
+      if (!win.isConnected || win.style.display === 'none' || win._userClosing || win._vmId !== vmId) return;
+      if (vmState.list.find((v) => v.id === vmId) !== vm) return;
+      vmState.refreshLight?.().catch(() => {}); // keep the power control hidden on a failed read
+    }, delay * 1000);
+  }
+  const items = powerItems(vm);
   if (!items.length) return;
   win
     .querySelector('#btn-vnc-fullscreen')

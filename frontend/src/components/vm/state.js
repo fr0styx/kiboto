@@ -10,6 +10,8 @@ export const vmState = {
   networks: [], // GET /api/vms/networks: [{id: 'nat'}, {id: 'br0', kind: 'home'}] (VM rebuild)
   /** @type {null | (() => Promise<unknown>)} reads the list again and redraws; set by the window */
   reload: null,
+  /** @type {null | (() => Promise<void>)} refresh even when only a console is visible */
+  refreshLight: null,
   /** @type {null | ((vmId: string, act: string) => unknown)} runs a tile's or page's action; set by the window */
   act: null,
   /** @type {null | ((vmId: string, section?: string) => unknown)} opens a machine's page; set by the window */

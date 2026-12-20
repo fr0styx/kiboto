@@ -105,6 +105,24 @@ describe("a machine's sheet (VMPhone)", () => {
     expect(String(sheetHtml(WIN, true, true))).toContain('Turn off now');
   });
 
+  it('keeps a waiting machine accessible on phones without offering Start or early force off', () => {
+    const waiting = { ...WIN, state: 'shutting_down' };
+    const early = String(sheetHtml(waiting, true, true));
+    expect(early).toContain('data-act="screen"');
+    expect(early).toContain('Waiting for the machine to turn off');
+    expect(early).not.toContain('data-act="start"');
+    expect(early).not.toContain('data-then="take"');
+    expect(early).not.toContain('data-act="force_off"');
+    const late = { ...waiting, turn_off_offered: true, os_family: 'linux', video_adapter: 'none' };
+    const both = String(sheetHtml(late, true, true));
+    expect(both).toContain('data-act="serial"');
+    expect(both).toContain('missing boot disk');
+    expect(both).toContain('data-act="force_off"');
+    expect(sheetItems(late, true, false).main).toBe('');
+    expect(sheetItems({ ...waiting, video_adapter: 'none' }, true, true).main).toBe('');
+    expect(String(sheetHtml(late, false, true))).not.toContain('data-act="force_off"');
+  });
+
   it('a tap on a row raises the sheet on a phone, and opens the page elsewhere', async () => {
     initVmManager();
     await loadVmDashboard();

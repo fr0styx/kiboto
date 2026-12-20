@@ -10,7 +10,8 @@ import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { hasScreen, osHue, osLetter } from './card.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
-import { isPaused, isRunning, liveStats, shownIp, stateBadge, uptimeWords } from './words.js';
+import { isShuttingDown, shutdownNote } from './power.js';
+import { isPaused, isRunning, isWindows, liveStats, shownIp, stateBadge, uptimeWords } from './words.js';
 
 /** True at the phone width, where a tap on a machine raises its sheet instead of its page. */
 export const isPhone = () => !!globalThis.matchMedia?.('(max-width: 600px)').matches;
@@ -48,16 +49,17 @@ export function sheetLine(vm) {
  */
 export function sheetItems(vm, manage = mayManageVms(), console_ = mayOpenConsole()) {
   const on = isRunning(vm);
+  const waiting = isShuttingDown(vm);
   const tiles = [];
   if (manage && on) {
     tiles.push({ k: 'stop', act: 'stop', label: t('vmm.shutdown', 'Shut down') });
     tiles.push({ k: 'restart', act: 'restart', label: t('vmm.restart', 'Restart') });
   } else if (manage && isPaused(vm)) tiles.push({ k: 'resume', act: 'resume', label: t('vm.resume', 'Resume') });
-  else if (manage) tiles.push({ k: 'start', act: 'start', label: t('vm.start', 'Start') });
+  else if (manage && !waiting) tiles.push({ k: 'start', act: 'start', label: t('vm.start', 'Start') });
   tiles.push({ k: 'snapshots', go: 'snapshots', label: t('vm.snapshots', 'Snapshots') });
   tiles.push({ k: 'settings', go: 'settings', label: t('vmx.m_edit', 'Settings') });
   const rows = [];
-  if (manage)
+  if (manage && !waiting)
     rows.push({
       k: 'take',
       go: 'snapshots',
@@ -66,7 +68,7 @@ export function sheetItems(vm, manage = mayManageVms(), console_ = mayOpenConsol
       note: t('vmcv.take_now_d', 'Keeps the machine as it is now'),
     });
   rows.push({ k: 'page', go: 'overview', label: t('vmcv.all_details', 'All details'), note: '' });
-  if (manage && on)
+  if (manage && (on || (waiting && vm.turn_off_offered)))
     rows.push({
       k: 'force_off',
       act: 'force_off',
@@ -74,7 +76,8 @@ export function sheetItems(vm, manage = mayManageVms(), console_ = mayOpenConsol
       label: t('vmm.force_stop', 'Turn off now'),
       note: t('vmcv.force_off_d', 'Like pulling the plug. Unsaved work is lost.'),
     });
-  return { main: on && console_ && hasScreen(vm) ? 'screen' : '', tiles, rows };
+  const main = (on || waiting) && console_ ? (hasScreen(vm) ? 'screen' : isWindows(vm) ? '' : 'serial') : '';
+  return { main, tiles, rows };
 }
 
 /** The sheet's markup. */
@@ -89,7 +92,8 @@ export function sheetHtml(vm, manage = mayManageVms(), console_ = mayOpenConsole
       <div class="vmsh-title"><h2 class="vmsh-name">${vm.name}</h2>
         <p class="vmsh-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i>${sheetLine(vm)}</p></div>
     </div>
-    ${it.main ? html`<button type="button" class="btn-pill-toggle is-primary vmsh-main" data-act="screen">${icon('screen')}${t('vmcv.open_screen', 'Open screen')}</button>` : ''}
+    ${isShuttingDown(vm) ? html`<p class="vmx-muted" role="status">${shutdownNote(vm)}</p>` : ''}
+    ${it.main ? html`<button type="button" class="btn-pill-toggle is-primary vmsh-main" data-act="${it.main}">${icon('screen')}${it.main === 'serial' ? t('vmx.c_serial', 'Text console') : t('vmcv.open_screen', 'Open screen')}</button>` : ''}
     <div class="vmsh-tiles">${it.tiles.map(
       (x) => html`<button type="button" class="vmsh-tile" ${attrs(x)}>${icon(x.k)}<span>${x.label}</span></button>`
     )}</div>

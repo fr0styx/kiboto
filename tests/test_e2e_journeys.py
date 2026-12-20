@@ -670,6 +670,8 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
         page.click("#confirm-toast-modal #confirm-toast-ok")
         card.locator(".vm-shutting-note").wait_for(timeout=8000)
         assert sent == ["stop"]
+        assert card.locator('[data-act="screen"]').is_visible()
+        assert "Waiting for the machine to turn off" in card.locator(".vm-shutting-note").inner_text()
         assert card.locator(".btn-vm-start").count() == 0  # a machine that shuts down is not "stopped"
         assert card.locator(".btn-vm-force-off").count() == 0  # and nothing ends it yet
 
@@ -677,6 +679,8 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
         card.locator(".btn-vm-force-off").wait_for(
             timeout=25000
         )  # the card reads the list again by itself (every 10 s)
+        assert card.locator('[data-act="screen"]').is_visible()
+        assert "boot disk" in card.locator(".vm-shutting-note").inner_text()
         card.locator(".btn-vm-force-off").click()
         page.wait_for_selector("#confirm-toast-modal", state="visible", timeout=6000)
         assert sent == ["stop"]

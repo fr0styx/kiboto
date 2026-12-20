@@ -117,16 +117,22 @@ export function powerToast(action, state, name) {
   return { text: t('toast.vm_action_completed', "VM action '{action}' completed", { action }), tone: 'success' };
 }
 
-/** The buttons of a card while its machine shuts down: nothing to press at first, and
+export function shutdownNote(vm) {
+  return vm.turn_off_offered
+    ? t('vmp.shutting_late', 'Still on after two minutes. Check the console for a prompt or a missing boot disk.')
+    : t('vmp.shutting', 'Waiting for the machine to turn off.');
+}
+
+/** The state note and power control while waiting for a shutdown. Offer
  *  "Turn off now" once the server offers it (after two minutes). */
 export function shuttingDownActionsHtml(vm) {
   const id = escapeHtml(vm.id);
   if (!vm.turn_off_offered) {
-    return `<span class="vm-shutting-note vmm-xs-muted" role="status">${escapeHtml(t('vmp.shutting', 'Shutting down. The system inside is finishing.'))}</span>`;
+    return `<span class="vm-shutting-note vmm-xs-muted" role="status">${escapeHtml(shutdownNote(vm))}</span>`;
   }
   return `
-    <span class="vm-shutting-note is-late vmm-xs-muted" role="status">${escapeHtml(t('vmp.shutting_late', 'Has not shut down after two minutes.'))}</span>
-    <button class="btn-vm-action btn-vm-stop btn-vm-force-off vmx-act vmm-grow-2" data-id="${id}" data-act="force_off">
+    <span class="vm-shutting-note is-late vmm-xs-muted" role="status">${escapeHtml(shutdownNote(vm))}</span>
+    <button type="button" class="btn-pill-toggle is-small is-danger btn-vm-action btn-vm-stop btn-vm-force-off vmx-act vmm-grow-2" data-id="${id}" data-act="force_off">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
       <span>${escapeHtml(t('vmm.force_stop', 'Turn off now'))}</span>
     </button>`;

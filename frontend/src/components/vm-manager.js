@@ -121,6 +121,7 @@ export function initVmManager() {
 
   vmState.window = document.getElementById('vm-manager-window');
   vmState.reload = loadVmDashboard;
+  vmState.refreshLight = refreshLight;
   vmState.act = runCardAction;
   vmState.openPage = openMachinePage;
   installConsoleExtras();

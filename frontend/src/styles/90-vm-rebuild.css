@@ -637,6 +637,7 @@ body.phone-shell .vmx-backdrop.is-sheet { padding-bottom: var(--phone-page-botto
   #vm-manager-window .vmx-card-body > * { grid-column: 1; }
   #vm-manager-window .vmx-card-body > .vmx-ph-line { display: flex; align-items: center; gap: 6px; margin: 0; overflow: hidden; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); white-space: nowrap; text-overflow: ellipsis; }
   #vm-manager-window .vmx-card-body > .vmx-actions { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0; border: 0; }
+  #vm-manager-window .vmx-card-body > .vmx-actions:has(.vm-shutting-note) { grid-column: 1 / -1; grid-row: auto; }
   #vm-manager-window .vmx-card-body > .vmx-actions .vmx-main { width: auto; min-height: 44px; }
   #vm-manager-window .vmx-card-head .vmx-os, #vm-manager-window .vmx-card-head .vmx-menu-wrap { display: none; }
   #vm-manager-window .vmx-card-body > .vmx-sub, #vm-manager-window .vmx-card-body > .vmx-problem, #vm-manager-window .vmx-card-body > .vmx-line, #vm-manager-window .vmx-card-body > .vmx-note, #vm-manager-window .vmx-card-body > .vmx-disc { display: none; }

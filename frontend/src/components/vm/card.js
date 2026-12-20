@@ -230,22 +230,27 @@ function crashHtml(vm) {
   return html`<p class="vmx-problem is-crit" role="note"><span class="vmx-crash-text">${err.text}</span></p>`;
 }
 
+// A firmware prompt or a stalled shutdown can need the console even after the power request.
+function consoleButton(vm, soft) {
+  if (hasScreen(vm))
+    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="screen">${t('vmcv.open_screen', 'Open screen')}</button>`;
+  return isWindows(vm)
+    ? ''
+    : html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="serial">${t('vmx.c_serial', 'Text console')}</button>`;
+}
+
 /** The one main button for the machine's state (nothing an account may not do). A machine that
  *  stopped by itself, or that is off and needs more memory than is free (`short`, roomProblem),
  *  offers "See why and fix" first; Start is then in "⋯". On the machine's page the button is the
  *  header's main one, so it is drawn filled (`strong`). */
 export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole(), strong = false, short = false) {
   const soft = strong ? 'is-primary' : 'is-soft';
-  if (isShuttingDown(vm)) return manage ? raw(shuttingDownActionsHtml(vm)) : '';
-  if (isRestarting(vm)) return manage || !vm.restart_late ? raw(restartingActionsHtml(vm)) : '';
-  if (isRunning(vm)) {
-    if (!console_) return '';
-    if (hasScreen(vm))
-      return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="screen">${t('vmcv.open_screen', 'Open screen')}</button>`;
-    return isWindows(vm)
-      ? ''
-      : html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="serial">${t('vmx.c_serial', 'Text console')}</button>`;
+  if (isShuttingDown(vm)) {
+    const view = console_ ? consoleButton(vm, soft) : '';
+    return manage ? html`${view}${raw(shuttingDownActionsHtml(vm))}` : view;
   }
+  if (isRestarting(vm)) return manage || !vm.restart_late ? raw(restartingActionsHtml(vm)) : '';
+  if (isRunning(vm)) return console_ ? consoleButton(vm, soft) : '';
   if (!manage) return '';
   if (isPaused(vm)) {
     return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="resume">${t('vm.resume', 'Resume')}</button>`;

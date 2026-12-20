@@ -46,7 +46,7 @@ export function stateBadge(vm) {
   if (vm?.restarting) return { text: t('vmpg.st_restarting', 'Restarting'), tone: 'warn' };
   if (s === 'running') return { text: t('vmm.st_running', 'Running'), tone: 'ok' };
   if (s === 'paused') return { text: t('vmm.st_paused', 'Paused'), tone: 'warn' };
-  if (s === 'shutting_down') return { text: t('vmp.st_shutting', 'Shutting down'), tone: 'warn' };
+  if (s === 'shutting_down') return { text: t('vmp.st_shutting', 'Shutdown requested'), tone: 'warn' };
   if (s === 'starting') return { text: t('vmx.st_starting', 'Starting'), tone: 'warn' };
   if (stoppedByItself(vm)) return { text: t('vmx.st_crashed', 'Stopped by itself'), tone: 'crit' };
   return { text: t('vmcv.st_off', 'Off'), tone: 'plain' };
