@@ -7,6 +7,7 @@ saves to the same time, which is what such a kernel does by itself."""
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -37,7 +38,7 @@ def test_the_json_cache_sees_a_change_made_outside_at_the_same_instant(tmp_path)
     path = str(tmp_path / "s.json")
     fsutil.atomic_write_json(path, {"n": 1})
     _same_instant(path)
-    fsutil._JSON_CACHE.pop(path, None)
+    fsutil.clear_json_cache()
     assert fsutil.read_json_cached(path, max_age=0) == {"n": 1}
     other = tmp_path / "other.json"  # another process replaces the file, as the SFTP sidecar does
     other.write_text(json.dumps({"n": 2}))
@@ -51,6 +52,77 @@ def test_the_cache_after_a_save_holds_the_files_real_stamp(tmp_path):
     fsutil.atomic_write_json(path, {"n": 1})
     assert fsutil._JSON_CACHE[path][0] == fsutil.file_stamp(path)
     assert fsutil.read_json_cached(path, max_age=0) == {"n": 1}
+
+
+def test_cache_keeps_hot_settings_and_counts_missing_paths(tmp_path, monkeypatch):
+    fsutil.clear_json_cache()
+    monkeypatch.setattr(fsutil, "_JSON_CACHE_MAX_PATHS", 2)
+    hot, cold, missing = (str(tmp_path / name) for name in ("hot", "cold", "optional"))
+    fsutil.atomic_write_json(hot, 1)
+    fsutil.atomic_write_json(cold, 2)
+    assert fsutil.read_json_cached(hot) == 1
+    assert fsutil.read_json_cached(missing, "first") == "first"
+    assert list(fsutil._JSON_CACHE) == [hot, missing]
+    with monkeypatch.context() as m:
+        m.setattr(fsutil, "file_stamp", lambda path: pytest.fail(f"unexpected stat of {path}"))
+        assert fsutil.read_json_cached(missing, "second") == "second"
+        assert fsutil.read_json_cached(hot) == 1
+    fsutil.atomic_write_json(missing, 3)
+    assert fsutil.read_json_cached(missing) == 3
+    assert fsutil.read_json_cached(cold) == 2  # evicted, still on disk
+    assert list(fsutil._JSON_CACHE) == [missing, cold]
+
+
+def test_cache_counts_saved_bytes_once_and_forgets_oversize_replacements(tmp_path, monkeypatch):
+    fsutil.clear_json_cache()
+    monkeypatch.setattr(fsutil, "_JSON_CACHE_MAX_BYTES", 6)
+    a, b = (str(tmp_path / name) for name in ("a", "b"))
+    fsutil.atomic_write_json(a, 100)
+    fsutil.atomic_write_json(b, 200)
+    fsutil.atomic_write_json(a, 101)
+    assert fsutil.read_json_cached(b, max_age=0) == 200
+    assert fsutil._JSON_CACHE_BYTES == 6 and len(fsutil._JSON_CACHE) == 2
+    fsutil.atomic_write_json(b, 2000)
+    assert list(fsutil._JSON_CACHE) == [b]
+    fsutil.atomic_write_json(b, "too large")
+    assert fsutil.read_json_cached(b) == "too large"
+    assert not fsutil._JSON_CACHE and fsutil._JSON_CACHE_BYTES == 0
+    fsutil.atomic_write_json(b, 1)
+    fsutil.clear_json_cache()
+    assert fsutil._JSON_CACHE_BYTES == 0
+
+
+def test_cache_drops_old_value_if_stamp_fails_after_save(tmp_path, monkeypatch):
+    path = str(tmp_path / "settings.json")
+    fsutil.atomic_write_json(path, 1)
+
+    def unavailable(path):
+        raise OSError
+
+    with monkeypatch.context() as m:
+        m.setattr(fsutil, "file_stamp", unavailable)
+        fsutil.atomic_write_json(path, 2)
+        assert path not in fsutil._JSON_CACHE
+        assert fsutil.read_json_cached(path, "unavailable") == "unavailable"
+    assert fsutil.read_json_cached(path) == 2
+
+
+def test_concurrent_saves_leave_a_bounded_cache_matching_disk(tmp_path, monkeypatch):
+    fsutil.clear_json_cache()
+    monkeypatch.setattr(fsutil, "_JSON_CACHE_MAX_PATHS", 8)
+    paths = [str(tmp_path / str(i)) for i in range(24)]
+
+    def save(i):
+        path = paths[i // 5]
+        fsutil.atomic_write_json(path, i)
+        fsutil.read_json_cached(path, max_age=0)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(save, range(120)))
+    assert len(fsutil._JSON_CACHE) == 8
+    assert sum(os.stat(path).st_size for path in fsutil._JSON_CACHE) == fsutil._JSON_CACHE_BYTES
+    assert all(data == fsutil.read_json(path) for path, (_, data, _) in fsutil._JSON_CACHE.items())
+    assert not set(paths).intersection(fsutil._JSON_LOCKS)
 
 
 def test_drive_notes_removed_at_the_same_instant_are_gone(tmp_path, monkeypatch):

@@ -4,6 +4,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from itertools import groupby
 from typing import Any, Optional, cast
 
 from backend.config import DB_PATH, logger
@@ -510,14 +511,13 @@ def query_history(range_str: str = "24h"):
             "SELECT ts, cpu_temp, cpu_util, mem_pct, disks_json, fans_json, " + rates + " FROM metrics"
             " WHERE ts > ? ORDER BY ts ASC",
             (cutoff,),
-        ).fetchall()
-        samples = [_history_sample(r) for r in rows]
-    if not period:
-        return samples
-    periods: dict[int, list[dict[str, Any]]] = {}
-    for s in samples:
-        periods.setdefault(s["ts"] // period * period, []).append(s)
-    return [_history_point(ts, group) for ts, group in periods.items()]
+        )
+        samples = (_history_sample(row) for row in rows)
+        if not period:
+            return list(samples)
+        # SQL already orders the rows. Keep only one period of decoded drives and fans.
+        periods = groupby(samples, key=lambda sample: sample["ts"] // period * period)
+        return [_history_point(ts, list(group)) for ts, group in periods]
 
 
 def log_copy_event(

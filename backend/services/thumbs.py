@@ -206,9 +206,9 @@ def render(path: str, limit: int) -> bytes | None:
         if k == "video":
             with _video_slots:
                 img = _video_frame(path)
-        else:
-            with _image_slots:
-                img = _open_image(path, limit)
+                return None if img is None else encode(img, limit)
+        with _image_slots:
+            img = _open_image(path, limit)
         return None if img is None else encode(img, limit)
     except Exception as e:
         logger.info("No preview for %s: %s", os.path.basename(path), e)
@@ -296,7 +296,9 @@ def _video_frame(path: str):
         stream = media_info.main_video(container)
         if stream is None:
             return None
-        stream.thread_type = "AUTO"
+        # One frame is needed. Frame threading decodes ahead and keeps a full
+        # resolution buffer per decoder thread, on top of the two preview slots.
+        stream.thread_count = 1
         duration = container.duration / 1_000_000 if container.duration else 0
         target = duration * FRAME_AT if duration else 0
         base = (container.start_time or 0) / 1_000_000
@@ -308,7 +310,8 @@ def _video_frame(path: str):
         for frame in container.decode(stream):
             if frame.time is not None and frame.time < base + target - 0.05:
                 continue  # the seek lands on the keyframe before; decode up to the second asked for
-            img = frame.to_image()
+            # A multi-threaded converter holds a native pool per long-lived API worker.
+            img = frame.to_image(threads=1)
             rotation = getattr(frame, "rotation", 0) or 0
             if rotation:
                 img = img.rotate(rotation, expand=True)  # display rotation from the file (iPhone portrait clips)
