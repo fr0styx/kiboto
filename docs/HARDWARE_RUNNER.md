@@ -23,6 +23,58 @@ Kiboto install runs four every night (`.github/workflows/hardware.yml`), in this
    install uses, compared with this machine's own last result. It only sends questions; it never
    installs, pulls or changes a model.
 
+## Physical test reports
+
+The [Kiboto OS hardware matrix](HARDWARE_MATRIX.md) tracks individual hardware and release
+combinations. A Debian live USB can identify drivers. Only a physical Kiboto OS test can supply
+a result. Keep VM runs, Companion installations and the runner's private measurements separate.
+
+### Prepare a draft locally
+
+Use an existing report from `scripts/hardware_report.sh` for the machine under test. Keep
+the raw report private, including any kernel messages. From the repository root run
+
+```sh
+python3 scripts/hardware_matrix.py draft < report.txt
+```
+
+The converter reads standard input offline and prints a draft with the boot mode, recognized
+storage buses and network drivers. It sends nothing. Check the output before sharing it.
+An empty list means no recognized value was found. Leave any unperformed check as `untested`.
+
+### Describe what you observed
+
+Only use a spare machine and disposable disks for beta tests. In a public Kiboto issue, name
+the commercial model or board, Kiboto OS release and test date. State what passed and what
+failed. Omit identifiers, addresses, file paths and logs. Never paste a raw report.
+
+| Check | What counts as a pass |
+| --- | --- |
+| Install | Setup finished and the first sign-in worked. |
+| Restart | The machine started again from its system disk with settings intact. |
+| Ethernet | A second device reached the desktop over the wired connection. |
+| Drives | Each expected storage disk appeared separately and a test file could be read back. |
+| Sleep | A rotational disk was observed staying asleep during idle monitoring. A quiet counter alone is inconclusive. |
+| Update | The issue identifies the previous release and the test file remained readable after the update. |
+| Rollback | The previous version started and the test file remained readable. |
+
+### Review and publish
+
+Verify each observation against its public issue. Add the reviewed draft to
+[`docs/hardware-reports.json`](hardware-reports.json) with the target key from
+[`TARGETS`](../scripts/hardware_matrix.py), `physical` set to `true`, the tested `version`
+(such as `2.1.5`), `date` in YYYY-MM-DD format and numeric `issue`. Use one issue per
+report. Set each result to `pass`, `fail` or `untested`. Add a new model to `TARGETS` only
+after reviewing its public name. Keep earlier failures visible when adding a retest.
+
+```sh
+python3 scripts/hardware_matrix.py write
+python3 scripts/hardware_matrix.py check
+```
+
+CI checks the source and generated page together. The checks run offline. A reviewer still
+needs to verify that each issue exists and supports the recorded results.
+
 ## Safety
 
 - The workflow runs only on its schedule or by hand, from `main`. It has no `pull_request`
@@ -69,3 +121,22 @@ app's `/api/metrics` as the runner reaches it) and `HW_METRICS_TOKEN` (an API to
 monitoring rights) in the runner's environment. Without them the runner lists processes four
 times a second, which misses the shortest ones; the results file says which was used
 (`spawns_counted`). A budget is skipped while someone has the app open from another machine.
+
+## When the runner falls behind
+
+When checking a memory change, compare the same workload on a fresh server and after it has
+served previews. Record peak memory separately from resident memory after closing the browser.
+The 300 MB budget applies to the backend's resident memory at the end of the soak. A missing
+or zero resident memory reading cannot pass the required check. Check the memory history for
+changes in thread count alongside jumps in resident memory. Keep measurements in private logs.
+
+**Hardware runner status** runs separately on a GitHub-hosted machine. It flags a gap if none
+of the 30 most recent main-branch hardware runs started in the last 48 hours and succeeded.
+Open its summary for the last five runs. A queue with no assigned runner tells you nothing
+about the disks. Check the runner's online state, its `kiboto-hardware` label and its connection
+before retrying Hardware budgets on main.
+
+The scheduled measurements require samples. A missing strict budget, unavailable disk or
+backend counters, or an unwritable results folder makes that step fail. Try again when the machine
+is quiet. A spin-down warning still reports correlated I/O for review. It cannot prove which
+process woke a disk. Check the individual results for the release candidate before signing off.

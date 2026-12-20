@@ -238,7 +238,7 @@ export default {
   "nsfn.summary_counts": "{drops} dropped · {sq} time squeezes across {cpus, plural, one {# CPU} other {# CPUs}}",
   "nsock.summary_counts": "{used, plural, one {# total socket} other {# total sockets}} · {tcp, plural, one {# TCP} other {# TCP}} · {udp, plural, one {# UDP} other {# UDP}}",
   "ntf.url_count": "{count, plural, one {# URL} other {# URLs}}",
-  "offsite.apps_entry_help": "{n, plural, one {# app} other {# apps}} with their settings and databases. Databases are saved with a dump first.",
+  "offsite.apps_entry_help": "{n, plural, one {# app} other {# apps}} with their settings and databases. Check the result for any missing data.",
   "offsite.folders_n": "{n, plural, one {# folder} other {# folders}}",
   "offsite.forget": "Remove from Kiboto",
   "offsite.lock_confirmed": "The bucket locks every copy for {n, plural, one {# day} other {# days}} ({mode}).",

@@ -1266,7 +1266,7 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
     from backend.users_db import list_users
 
     cfg = load_config()
-    admins = _files_admin_roles()
+    admins = files_admin_roles()
     caps = role_caps()
     levels = {}
     for u in list_users():
@@ -1282,7 +1282,7 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
             # for its owner too)
             levels[name] = "write"
         else:
-            levels[name] = _capped(share_level(cfg, share.name, name, role), caps.get(role, "none"))
+            levels[name] = capped_level(share_level(cfg, share.name, name, role), caps.get(role, "none"))
     # Written out also when everyone may write. Left to Samba's default ("anyone with an account"),
     # an account that stayed in Samba's own list after its person was removed or switched off here
     # (the file server could not be told at that moment) kept opening the folder.
@@ -1299,7 +1299,7 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
 _LEVEL_RANK = {"none": 0, "list": 1, "read": 2, "write": 3}
 
 
-def _capped(level: str, cap: str) -> str:
+def capped_level(level: str, cap: str) -> str:
     """The share's level, no more than the role allows."""
     return level if _LEVEL_RANK.get(level, 0) <= _LEVEL_RANK[cap] else cap
 
@@ -1336,7 +1336,7 @@ def _is_helper_account(username: str) -> bool:
     return helper_access.is_helper(get_user_by_username(username) or {})
 
 
-def _files_admin_roles() -> set[str]:
+def files_admin_roles() -> set[str]:
     """The roles that manage every folder in Files (path_access._is_files_admin)."""
     import json
 

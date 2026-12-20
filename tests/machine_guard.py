@@ -18,6 +18,9 @@ def powers_off(argv) -> bool:
         return False
     name = os.path.basename(parts[0])
     if name in POWER_COMMANDS:
+        # Bare names use PATH even when the checkout happens to be inside the temp directory.
+        if not os.path.isabs(parts[0]):
+            return True
         return not os.path.realpath(parts[0]).startswith(os.path.realpath(tempfile.gettempdir()) + os.sep)
     if name in ("systemctl", "loginctl", "busctl"):
         return any(p in POWER_COMMANDS or p in ("kexec", "suspend", "hibernate") for p in parts[1:])
