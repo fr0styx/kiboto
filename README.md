@@ -16,9 +16,9 @@
 
 Kiboto comes in two editions. **Kiboto Companion** is a container on the system you already have
 (Unraid, TrueNAS SCALE, Proxmox, FygoOS, UGOS, ZettOS or any Linux with Docker). **Kiboto OS**, in beta,
-is the whole system of the machine, installed from a USB stick on Debian 13. Both run on any NAS or
-homelab server, and drive the front screen, fans and light bar of Zettlab boxes and the fans of Aoostar
-boxes. [Which edition to choose](docs/CHOOSE_AND_MOVE.md).
+is the whole system of the machine, installed from a USB stick on Debian 13. Check the
+[hardware matrix](docs/HARDWARE_MATRIX.md) for physical test results before installing Kiboto OS.
+Available fan, screen and light bar controls depend on the machine. [Which edition to choose](docs/CHOOSE_AND_MOVE.md).
 
 <img src="docs/img/kib-found.svg" width="64" align="right" alt="Kib">
 

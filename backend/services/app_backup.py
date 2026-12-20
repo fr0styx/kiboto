@@ -795,7 +795,9 @@ def _swap_pinned(parent_fd: int, dir_fd: int, stage_fd: int, stage_name: str, sr
     """What the folder holds moves into a kept folder, then what was unpacked takes its place, all
     by renames through the pinned fds: the folder itself stays and nothing is deleted; on a failure
     everything goes back. Returns the kept folder ("" when the folder was empty)."""
-    live = [e for e in os.listdir(dir_fd) if e != stage_name]
+    from backend.services.dir_fds import current_entries
+
+    live = [e for e in current_entries(dir_fd) if e != stage_name]
     holder, kept_name, kept = _kept_dir(parent_fd, dir_fd, src) if live else (-1, "", "")
     live = [e for e in live if not (holder == dir_fd and e == kept_name)]
     kept_fd = os.open(kept_name, _DIR_FLAGS, dir_fd=holder) if kept else -1
@@ -805,7 +807,7 @@ def _swap_pinned(parent_fd: int, dir_fd: int, stage_fd: int, stage_name: str, sr
         for e in live:
             os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=kept_fd)
             moved.append(e)
-        for e in os.listdir(stage_fd):
+        for e in current_entries(stage_fd):
             os.rename(e, e, src_dir_fd=stage_fd, dst_dir_fd=dir_fd)
             placed.append(e)
     except OSError:
