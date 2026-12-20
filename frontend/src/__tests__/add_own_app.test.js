@@ -137,3 +137,21 @@ describe('add your own app', () => {
     expect(document.getElementById('own-app-dialog')).toBeNull();
   });
 });
+
+it('rejects a preview that completed after the user edited migration settings', async () => {
+  const dlg = openAddOwnApp();
+  const $ = (id) => dlg.querySelector('#' + id);
+  $('own-app-name').value = 'migration';
+  $('own-app-compose').value = 'services: {}';
+  const submit = () => $('own-app-form').dispatchEvent(new Event('submit', { cancelable: true }));
+  submit();
+  $('own-app-envtext').value = 'TZ=UTC';
+  $('own-app-envtext').dispatchEvent(new Event('input'));
+  await vi.waitFor(() => expect($('own-app-go').disabled).toBe(false));
+  expect($('own-app-checked').hidden).toBe(true);
+  expect($('own-app-msg').textContent).toContain('Check again');
+  submit();
+  await vi.waitFor(() => expect($('own-app-checked').hidden).toBe(false));
+  expect($('own-app-checked').textContent).toContain('does not copy data');
+  expect(applied.some((a) => a.name === 'migration')).toBe(false);
+});
