@@ -1348,10 +1348,12 @@ def test_a_home_and_its_limit_are_made_by_the_door(audit, monkeypatch):
         host_door._checked({"op": op, "args": args})
 
 
-def test_the_door_makes_a_home_only_for_someone_who_is_there(audit, monkeypatch):
-    from backend import users_db
+def test_the_door_makes_a_home_only_for_someone_who_is_there(audit, monkeypatch, tmp_path):
+    from backend import config, users_db
     from backend.services import user_spaces
 
+    # The door checks for a pre-existing home independently of make_home.
+    monkeypatch.setattr(config, "POOL_PATH", str(tmp_path))
     monkeypatch.setattr(users_db, "get_user_by_username", lambda u: {"username": u} if u == "ana" else None)
     monkeypatch.setattr(user_spaces, "make_home", lambda u: (f"/homes/{u}", True))
     monkeypatch.setattr(user_spaces, "home_of", lambda u: f"/homes/{u}")

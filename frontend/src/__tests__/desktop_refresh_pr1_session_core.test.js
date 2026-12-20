@@ -370,6 +370,12 @@ describe('PR 1: TabSessionV3 core, dirty Tier-2 seed, LWW geometry, Web Locks & 
         windows: { photos: { id: 'photos' } },
       })
     );
+    // A ResizeObserver measurement after hydration must not claim the other tab's layout,
+    // either immediately or when the current page is hidden.
+    saveWindowBounds('notes', { width: 640, height: 480 }, { passive: true });
+    expect(windowSession.readWinGeom().notes.preferredRect).toMatchObject({ width: 640, height: 480 });
+    expect(windowSession.isDirty()).toBe(false);
+    expect(windowSession.readWinSeed().openApps).toEqual(['photos']);
     window.dispatchEvent(new Event('pagehide'));
     expect(windowSession.readWinSeed().openApps).toEqual(['photos']);
     expect(windowSession.readTabSession().openApps).toEqual(['notes']);

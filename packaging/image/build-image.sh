@@ -122,6 +122,7 @@ offline=""
 rm -f "$out"
 # shellcheck disable=SC2086
 xorriso -indev "$iso" -outdev "$out" $keys $offline \
+  -map "$here/../../scripts/usb_check.sh" /kiboto/check.sh \
   -map "$work/preseed.cfg" /kiboto/preseed.cfg \
   -map "$work/preseed-mirror-luks.cfg" /kiboto/preseed-mirror-luks.cfg \
   -map "$work/late.sh" /kiboto/late.sh \

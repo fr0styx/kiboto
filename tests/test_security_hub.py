@@ -16,6 +16,15 @@ from backend.api import security_hub
 from backend.auth import AuthenticatedPrincipal, get_current_principal
 
 
+@pytest.fixture(autouse=True)
+def _fresh_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A check without a request uses the last request's scheme. The HTTPS summary
+    # test otherwise changes the baseline of a later test (random order 411532).
+    from backend.services import security_advisor
+
+    monkeypatch.setattr(security_advisor, "_last_https", {"seen": False})
+
+
 def _principal(*scopes: str, username: str = "admin", role: str = "admin") -> AuthenticatedPrincipal:
     return AuthenticatedPrincipal(
         {"user_id": f"u-{username}", "username": username, "role_id": role, "scopes": list(scopes)}
