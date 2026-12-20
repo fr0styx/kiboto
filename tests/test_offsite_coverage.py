@@ -1,5 +1,7 @@
 """A file backup can succeed without being a complete recovery point."""
 
+import json
+
 import pytest
 
 from backend.services import backup_apps, backup_hooks, backup_migration
@@ -17,11 +19,15 @@ def saved(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "_forget", lambda *args: None)
     monkeypatch.setattr(ob, "_log_finished", lambda *args: None)
     monkeypatch.setattr(ob, "host_id", lambda: "test-host")
-    monkeypatch.setattr(ob, "run_restic", lambda *a, **kw: "")
+    rows = [
+        {"id": "b" * 64, "tags": [ob.FILE_TAG], "paths": ["/pool/apps"], "time": "2026-01-01T12:00:00+00:00"},
+        {"id": "a" * 64, "tags": [ob.SETTINGS_TAG, ob.FILES_TAG + "b" * 64]},
+    ]
+    monkeypatch.setattr(ob, "run_restic", lambda *a, **kw: json.dumps(rows))
     monkeypatch.setattr(backup_apps, "paths_for", lambda repo: ["/pool/apps"])
     monkeypatch.setattr(backup_hooks, "run_dumps", lambda paths: [])
     monkeypatch.setattr(backup_apps, "manifest", lambda paths: {"apps": []})
-    monkeypatch.setattr(ob, "backup_settings", lambda *a, **kw: "a" * 8)
+    monkeypatch.setattr(ob, "backup_settings", lambda *a, **kw: "a" * 64)
 
     def read(repo, cmd, line, **kw):
         line('{"message_type":"summary","snapshot_id":"' + "b" * 64 + '"}')
@@ -30,6 +36,7 @@ def saved(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "_read_all", read)
     ob.save_repo("demo", "Backup", "rclone:demo:backup", [], apps=True)
     ob._update("demo", initialized=True, kit_saved_at=1)
+    return rows
 
 
 def test_settings_failure_survives_verification_and_schedule_edits(saved, monkeypatch):
@@ -199,3 +206,88 @@ def test_reordering_folders_preserves_coverage_and_verified_drill(saved, monkeyp
     ob._update("demo", last_drill=3, last_drill_result="ok", last_drill_verified="sha256")
     current = ob.save_repo("demo", "Renamed", "rclone:demo:backup", ["/pool/b", "/pool/a"], hour=7)
     assert last_good(current) and current["last_drill_verified"] == "sha256"
+
+
+@pytest.mark.parametrize("mode", ["deleted", "wrong_pair", "corrupt", "offline", "missing_time"])
+def test_check_reconciles_the_recorded_recovery_point(saved, monkeypatch, mode):
+    ob.backup("demo")
+    assert ob.get_repo("demo")["complete_pair"] == {"files": "b" * 64, "settings": "a" * 64, "paths": ["/pool/apps"]}
+    if mode == "deleted":
+        saved.pop(0)
+    elif mode == "wrong_pair":
+        saved[1]["tags"][1] = ob.FILES_TAG + "c" * 64
+    elif mode == "corrupt":
+        saved.append(None)
+    elif mode == "missing_time":
+        saved[0].pop("time")
+    else:
+
+        def offline(repo, args, **kw):
+            if args[0] == "snapshots":
+                raise ob.ResticError("temporarily unavailable")
+            return ""
+
+        monkeypatch.setattr(ob, "run_restic", offline)
+    ob.check("demo")
+    repo = ob.get_repo("demo")
+    assert repo["last_complete_backup"] is None and last_good(repo) is None
+    assert "unverified" in repo["backup_gaps"]
+
+
+def test_retention_checks_both_before_and_after_removal(saved, monkeypatch):
+    seen = []
+
+    def forget(repo, keep):
+        assert ob.get_repo("demo")["complete_pair"]["files"] == "b" * 64
+        seen.append("files")
+        saved.pop()
+
+    monkeypatch.setattr(ob, "_forget", forget)
+    monkeypatch.setattr(ob, "_pruning_held", lambda: False)
+    ob.backup("demo")
+    assert seen == ["files"] and not last_good(ob.get_repo("demo"))
+    assert ob.get_repo("demo")["backup_gaps"] == ["unverified"]
+    ob.backup("demo")
+    assert seen == ["files"]
+
+
+def test_partial_run_retains_the_last_complete_pair(saved, monkeypatch):
+    seen = []
+    monkeypatch.setattr(ob, "_forget", lambda *args: seen.append("files"))
+    monkeypatch.setattr(ob, "_forget_settings", lambda *args: seen.append("settings"))
+    monkeypatch.setattr(ob, "_pruning_held", lambda: False)
+    ob.backup("demo")
+    assert seen == ["files", "settings"]
+    previous = ob.get_repo("demo")["last_complete_backup"]
+    monkeypatch.setattr(backup_hooks, "run_dumps", lambda paths: [{"name": "db", "ok": False}])
+    ob.backup("demo")
+    assert last_good(ob.get_repo("demo")) == previous
+    saved.pop()
+    ob.backup("demo")
+    assert not last_good(ob.get_repo("demo"))
+    assert seen == ["files", "settings"]
+
+
+def test_pruning_requires_newest_and_writable(saved, monkeypatch):
+    def unexpected(*a):
+        pytest.fail("must keep versions")
+
+    monkeypatch.setattr(ob, "_forget", unexpected)
+    monkeypatch.setattr(ob, "_forget_settings", unexpected)
+    saved.append({"id": "c" * 64, "tags": [ob.FILE_TAG], "time": saved[0]["time"]})
+    ob.backup("demo")
+    saved.pop()
+    ob._update("demo", append_only=True)
+    ob.backup("demo")
+    assert last_good(ob.get_repo("demo"))
+
+
+def test_snapshot_must_actually_contain_the_app_root_before_retention(saved, monkeypatch):
+    saved[0]["paths"] = ["/pool/Photos", "/pool/apps-old"]
+    monkeypatch.setattr(backup_apps, "paths_for", lambda repo: ["/pool/Photos", "/pool/apps", "/pool/apps-old"])
+    monkeypatch.setattr(ob, "_forget", lambda *args: pytest.fail("missing application data"))
+    ob.backup("demo")
+    row = ob.get_repo("demo")
+    assert row["backup_gaps"] == ["unverified"] and not last_good(row)
+    assert ob._covers_sources(["/pool/apps"], ["/pool/apps/", "/pool/apps/one"])
+    assert not ob._covers_sources(["/pool"], ["/pool/apps"])

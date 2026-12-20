@@ -114,6 +114,11 @@ def test_partial_run_does_not_borrow_the_previous_app_list(tmp_path, monkeypatch
     folder = storage / "family"
     _write(folder / "photo.txt", "first")
     ob.save_repo("usb", "USB", str(storage / "usb"), [str(folder)], hour=None)
+    # An earlier incomplete run in this same retention period used to make
+    # the only complete version eligible for deletion by a third, partial run.
+    with monkeypatch.context() as patch:
+        patch.setattr(ob, "backup_settings", lambda *a, **kw: None)
+        earlier = ob.backup("usb")["snapshot"]
     listing = {"apps": [{"name": "first-app", "folder": str(folder)}]}
     monkeypatch.setattr(backup_apps, "manifest", lambda paths: listing)
     ob.backup("usb")
@@ -127,7 +132,10 @@ def test_partial_run_does_not_borrow_the_previous_app_list(tmp_path, monkeypatch
     _box(tmp_path, "replacement", monkeypatch)
     connected = box_restore.connect(kit)
     rid = connected["repo"]["id"]
-    newer, older = connected["versions"]
+    assert len(connected["versions"]) == 3
+    newer, older, partial = connected["versions"]
+    assert partial["id"] == earlier
+    assert ob.run_restic(ob.get_repo(rid), ["dump", older["full_id"], str(folder / "photo.txt")]) == "first"
     assert not box_restore_apps.version_apps(rid, newer["full_id"])["found"]
     first = box_restore_apps.version_apps(rid, older["full_id"])
     assert [a["name"] for a in first["apps"]] == ["first-app"]

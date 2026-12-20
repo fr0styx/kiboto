@@ -3,6 +3,12 @@ import { api } from '../api.js';
 import { reposHtml, formHtml, filesHtml, coverageMessages, openVersions } from '../components/offsite-backup.js';
 
 describe('offsite backup UI (Batch 6)', () => {
+  it('explains an unverified recovery point and the next step', () => {
+    expect(coverageMessages({ name: 'Family', backup_gaps: ['unverified'] })).toEqual([
+      'Kiboto could not verify the files and settings in Family. Run the backup again.',
+    ]);
+  });
+
   it('lists legacy exclusions and reports a failed export once with the database name', () => {
     const lines = coverageMessages(
       {

@@ -11578,6 +11578,7 @@ export default {
   "offsite.apps_stop_title": "Apps while backing up",
   "offsite.apps_stop_help": "Kiboto tries to export supported databases first. If an app needs to stop for a consistent copy, select it here. It restarts after the backup.",
   "offsite.apps_stop_label": "Stop {app} while backing up",
+  "bk.i_unverified": "Kiboto could not verify the files and settings in {name}. Run the backup again.",
   "bk.i_settings_copy": "{name} saved files without a matching settings copy. Run the backup again.",
   "bk.i_database": "{name} could not export a database. Check the app before backing up again.",
   "bk.i_app_inventory": "{name} could not confirm which apps were copied. Check the apps and try again.",

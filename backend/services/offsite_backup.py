@@ -20,6 +20,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from typing import Any
 
 from backend import config, legacy_names
@@ -138,7 +139,7 @@ def _key_file(repo_id: str) -> str:
 
 def _public(repo: dict[str, Any]) -> dict[str, Any]:
     """A repository as the interface sees it: the REST password stays on the server."""
-    out = {k: v for k, v in repo.items() if k != "rest_password"}
+    out = {k: v for k, v in repo.items() if k not in ("rest_password", "complete_pair")}
     out["has_rest_password"] = bool(repo.get("rest_password"))
     out["same_disk"] = same_disk(repo.get("location") or "", repo.get("paths") or [])
     out["locked_until"] = object_lock.locked_until(repo)  # FEAT-03
@@ -261,6 +262,7 @@ def _clear_stale_results(previous: dict[str, Any], current: dict[str, Any]) -> N
     current.update(
         last_backup=None,
         last_complete_backup=None,
+        complete_pair=None,
         last_result="",
         last_unreadable=0,
         unreadable_files=[],
@@ -326,6 +328,7 @@ def save_repo(
             "backup_gaps": old.get("backup_gaps", []),
             "database_exports": old.get("database_exports", []),
             "last_complete_backup": old.get("last_complete_backup"),
+            "complete_pair": old.get("complete_pair"),
             "last_result": old.get("last_result", ""),
             "last_drill": old.get("last_drill"),
             "last_drill_result": old.get("last_drill_result", ""),
@@ -758,11 +761,6 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
             )
         if code == WARN_EXIT and not count[0]:
             count[0] = 1
-        k = repo["keep"]
-        if _pruning_held():  # REL-9: during an attack, and a while after, no good version is pruned away
-            logger.warning("[Offsite] %s: writes are or were frozen, old versions are kept", repo["name"])
-        else:
-            _forget(repo, k)
         job_manager.update(job.id, detail="Storing a copy of the settings")
         # RES-7: the kit alone brings a whole box back. Dated at the start of this run, so the
         # files stay the newest version for kits that say plain `restore latest`.
@@ -778,18 +776,22 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
             "unreadable": count[0],
             "unreadable_files": unreadable,
             "dumps": dumps,
-            "settings_copy": settings_copy,
+            "settings_copy": settings_copy[:8] if settings_copy else None,
             "apps_stopped": stopped,
         }
+        fields = run_coverage(repo, result, apps, backup_apps.outside_lines(apps), files_id)
+        prune = _verify_candidate(repo, fields, files_id, settings_copy, count[0], paths)
         _update(
             repo_id,
             expected=repo,
-            **run_coverage(repo, result, apps, backup_apps.outside_lines(apps), files_id),
+            **fields,
             last_result="ok",
             last_unreadable=count[0],
             unreadable_files=unreadable,
             apps_seen=len(apps.get("apps") or []),
         )
+        if prune:
+            _retain(repo, fields["complete_pair"])
         if count[0]:
             job_manager.update(job.id, detail=f"{count[0]} files could not be read")
         job_manager.finish(job.id, "done")
@@ -840,6 +842,90 @@ def _pruning_held() -> bool:
     return bool(get_guard().frozen or restore_pins.freeze_times())
 
 
+def _covers_sources(actual: list[str], expected: list[str]) -> bool:
+    """Restic can collapse nested selections. Never accept a missing root or a sibling prefix."""
+    roots = {os.path.normpath(p) for p in actual if isinstance(p, str) and p.startswith("/")}
+    wanted = {os.path.normpath(p) for p in expected}
+    return (
+        bool(roots)
+        and roots <= wanted
+        and all(any(path == root or path.startswith(root.rstrip("/") + "/") for root in roots) for path in wanted)
+    )
+
+
+def _pair_state(repo: dict[str, Any], pair: dict[str, Any]) -> str:
+    """Only a uniquely newest file snapshot is eligible for retention with --keep-last 1."""
+    files, settings = pair.get("files", ""), pair.get("settings", "")
+    if not all(re.fullmatch("[0-9a-f]{64}", key) for key in (files, settings)):
+        return "unverified"
+    try:
+        rows = json.loads(run_restic(repo, ["snapshots", "--json"], timeout=600))
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            return "unverified"
+        times = {row["id"]: datetime.fromisoformat(row["time"]) for row in rows if FILE_TAG in (row.get("tags") or [])}
+        if not any(
+            row.get("id") == files and _covers_sources(row.get("paths") or [], pair.get("paths") or []) for row in rows
+        ):
+            return "unverified"
+        if files not in times or not any(
+            row.get("id") == settings and SETTINGS_TAG in (row.get("tags") or []) and _files_id(row["tags"]) == files
+            for row in rows
+        ):
+            return "unverified"
+        return "newest" if all(t < times[files] for key, t in times.items() if key != files) else "present"
+    except (ResticError, ValueError, KeyError, TypeError, AttributeError):
+        logger.warning("[Offsite] Could not verify the recovery point. Keeping all versions.")
+        return "unverified"
+
+
+def _verify_candidate(
+    repo: dict[str, Any],
+    fields: dict[str, Any],
+    files_id: str,
+    settings_id: str | None,
+    unreadable: int,
+    paths: list[str],
+) -> bool:
+    """On partial runs keep every version and only report a previous pair still in the repository."""
+    complete = not unreadable and not fields["backup_gaps"]
+    pair = {"files": files_id, "settings": settings_id or "", "paths": paths} if complete else repo.get("complete_pair")
+    state = _pair_state(repo, pair) if pair else "unverified"
+    if state == "unverified":
+        if fields["last_complete_backup"]:
+            fields["backup_gaps"].append("unverified")
+        fields.update(complete_pair=None, last_complete_backup=None)
+        return False
+    fields["complete_pair"] = pair
+    return complete and state == "newest"
+
+
+def _retain(repo: dict[str, Any], pair: dict[str, Any]) -> None:
+    # Record the verified replacement before the first removal, including across a restart.
+    current = _repos().get(repo["id"])
+    if not current or current.get("complete_pair") != pair or _scope(current) != _scope(repo):
+        return
+    if current.get("append_only") or _pruning_held():
+        return
+    try:
+        _forget(current, current["keep"])
+        refreshed = _repos().get(repo["id"])
+        if refreshed and _scope(refreshed) == _scope(current) and refreshed.get("complete_pair") == pair:
+            _forget_settings(refreshed, pair["files"])
+    finally:
+        if _pair_state(current, pair) == "unverified":
+            _invalidate_pair(current)
+
+
+def _invalidate_pair(repo: dict[str, Any]) -> None:
+    with _LOCK:
+        repos = _repos()
+        row = repos.get(repo["id"])
+        if row and _scope(repo) == _scope(row) and row.get("complete_pair") == repo.get("complete_pair"):
+            row.update(last_complete_backup=None, complete_pair=None)
+            row["backup_gaps"] = list(dict.fromkeys([*(row.get("backup_gaps") or []), "unverified"]))
+            _save(repos)
+
+
 def _forget(repo: dict[str, Any], k: dict[str, int]) -> None:
     """Applies the retention rules. An append-only server (FEAT-08) refuses every delete with
     HTTP 403: restic exits 0 when only snapshots were to go and fails when packs were, so the
@@ -868,6 +954,8 @@ def _forget_args(k: dict[str, int], lock_days: int = 0) -> list[str]:
         *FILE_TAGS,
         "--group-by",
         "paths,tags",
+        "--keep-last",
+        "1",
         "--keep-daily",
         str(k["daily"]),
         "--keep-weekly",
@@ -1123,6 +1211,8 @@ def check(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
     except ResticError:
         _update(repo_id, expected=repo, last_check=time.time(), check_failed=True)
         raise
+    if repo.get("complete_pair") and _pair_state(repo, repo["complete_pair"]) == "unverified":
+        _invalidate_pair(repo)
     # An integrity check cannot repair a failed backup. Clear only a legacy check error.
     with _LOCK:
         repos = _repos()
@@ -1457,8 +1547,7 @@ def backup_settings(
         snap = ""
         for line in out.splitlines():
             if '"summary"' in line:
-                snap = (_message(line).get("snapshot_id") or "")[:8]
-        _forget_settings(repo)
+                snap = _message(line).get("snapshot_id") or ""
         return snap or None
     except (OSError, ValueError, RuntimeError, ResticError) as e:  # never fail the backup over its settings copy
         logger.warning("[Offsite] %s: the settings copy was not stored: %s", repo.get("name"), e)
@@ -1493,13 +1582,26 @@ def _dated(at: float | None) -> list[str]:
     return ["--time", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at - 1))]
 
 
-def _forget_settings(repo: dict[str, Any]) -> None:
+def _forget_settings(repo: dict[str, Any], files_id: str) -> None:
     if repo.get("append_only") or _pruning_held():  # during an attack and a while after, nothing is pruned (REL-9)
         return
     lock = int(repo.get("lock_days") or 0)
     within = ["--keep-within", f"{lock}d"] if lock else []
     try:
-        run_restic(repo, ["forget", "--tag", SETTINGS_TAG, "--keep-last", str(KEEP_SETTINGS), *within], timeout=900)
+        run_restic(
+            repo,
+            [
+                "forget",
+                "--tag",
+                SETTINGS_TAG,
+                "--keep-last",
+                str(KEEP_SETTINGS),
+                "--keep-tag",
+                FILES_TAG + files_id,
+                *within,
+            ],
+            timeout=900,
+        )
     except ResticError as e:
         if "(403)" not in str(e):
             raise

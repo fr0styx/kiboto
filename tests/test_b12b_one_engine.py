@@ -197,12 +197,15 @@ def test_offsite_backups_keep_every_version_while_frozen(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "_run", lambda repo, args, **kw: (0, ""))
     monkeypatch.setattr(ob, "run_restic", lambda repo, args, **kw: restic.append(args[0]) or "")
     monkeypatch.setattr(ob, "_run_full", lambda repo, args, **kw: restic.append(args[0]) or (0, "", ""))
+    pair = {"files": "a" * 64, "settings": "b" * 64}
+    ob._update("usb", complete_pair=pair)
+    monkeypatch.setattr(ob, "_pair_state", lambda *args: "newest")
     monkeypatch.setattr(ransomware_guard, "get_guard", lambda: SimpleNamespace(frozen=True))
-    ob.backup("usb")
+    ob._retain(ob.get_repo("usb"), pair)
     assert "forget" not in restic
     monkeypatch.setattr(ransomware_guard, "get_guard", lambda: SimpleNamespace(frozen=False))
-    ob.backup("usb")
-    assert restic == ["forget"]
+    ob._retain(ob.get_repo("usb"), pair)
+    assert restic == ["forget", "forget"]
 
 
 def test_rclone_lists_and_purges_folders(monkeypatch):
