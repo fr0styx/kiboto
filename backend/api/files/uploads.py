@@ -662,7 +662,10 @@ def fs_upload_find(req: UploadFindRequest, principal: AuthenticatedPrincipal = D
     _restore_holds()
     name = os.path.basename(req.filename.replace("\\", "/"))
     s = upload_sessions.find(principal.username or "", [os.path.normpath(req.dir)], name, req.size, req.fingerprint)
-    return _arrived(s) if s else {"upload_id": None}
+    if not s:
+        return {"upload_id": None}
+    # A reselected file must not silently inherit an earlier Replace or sorting choice.
+    return {**_arrived(s), "on_conflict": s["on_conflict"], "sort_by_date": s["sort_by_date"]}
 
 
 @router.get("/fs/upload/{upload_id}", dependencies=[Depends(require_scope(*WRITE_SCOPES))])

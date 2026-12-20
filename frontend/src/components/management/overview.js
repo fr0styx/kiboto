@@ -255,7 +255,14 @@ export async function renderStatusSummary(root = document) {
   // Only suppress warnings that this account can see in a dedicated tile.
   const user = currentUser();
   const drivesShown = canOpen('storage', user) && driveCounts(summary) !== null;
-  const other = { unchecked, items: summary.items.filter((i) => !drivesShown || !String(i.kind).startsWith('drive_')) };
+  // The tile gives a count, not a failing drive's name, urgency or replacement instructions.
+  const other = {
+    unchecked,
+    items: summary.items.filter(
+      (i) =>
+        !drivesShown || i.level === 'critical' || i.kind === 'drive_out_of_use' || !String(i.kind).startsWith('drive_')
+    ),
+  };
   const copyWarning = !canOpen('backup', user) && protection?.level !== 'good' ? protection : null;
   box.dataset.read = '1';
   box.innerHTML = statusHtml(other, copyWarning, user);

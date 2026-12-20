@@ -112,6 +112,25 @@ describe('people at home (fm-share-people)', () => {
     expect(roleWord('nobody')).toBe('');
   });
 
+  it('does not offer writing to a read-only role or suggest someone who cannot open files', async () => {
+    globalThis.kibotoUser = ADMIN;
+    server();
+    const slot = document.createElement('div');
+    document.body.append(slot);
+    const people = [
+      { username: 'alex', role: 'auditor', level: 'read', cap: 'read' },
+      { username: 'blocked', cap: 'none' },
+    ];
+    expect(peopleModel({}, people, []).suggestions).toHaveLength(0);
+    const base = WHO.shares[0];
+    const who = { ...WHO, shares: [{ ...base, people }] };
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.endsWith('/who') ? who : url.endsWith('/groups') ? { groups: [] } : ACCESS
+    );
+    await fillPeopleEditor(slot, '/mnt/user/Family');
+    expect(Array.from(slot.querySelectorAll('.fm-sp-level option'), (o) => o.value)).toEqual(['read', 'none']);
+  });
+
   it('sends every share whole, with one level changed; a group taken off is left out', () => {
     const sam = accessWith(ACCESS, 'Family', { kind: 'person', id: 'Sam' }, 'read');
     expect(sam.shares.Family).toEqual({ users: { sam: 'read', den: 'read' }, groups: { kids: 'read' } });

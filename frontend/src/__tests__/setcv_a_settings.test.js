@@ -204,16 +204,46 @@ describe('the Overview as the board draws it', () => {
     expect(byId('l').textContent).toBe('y'); // nothing to say: the line keeps what it had
   });
 
-  it('a drive already covered by a tile does not produce a duplicate list', async () => {
+  it('replaces a previous pass immediately when the status read fails inside the firewall cache window', async () => {
+    sh.forgetLines();
+    document.body.innerHTML = '<span id="mgmt-home-line-security"></span>';
+    const get = vi.spyOn(api, 'get').mockResolvedValue(null);
+    const line = byId('mgmt-home-line-security');
+    await sh.paintRowLines(document, { summary: { items: [] } }, OWNER);
+    expect(line.dataset.tone).toBe('ok');
+    get.mockClear();
+    await sh.paintRowLines(document, { summary: null }, OWNER);
+    expect(get).not.toHaveBeenCalled();
+    expect(line.dataset.tone).toBe('warn');
+    expect(line.textContent).toContain('incomplete');
+    sh.forgetLines();
+  });
+
+  it('never calls an incomplete security check or a first-time password a pass', () => {
+    for (const unchecked of [['security'], ['password']]) {
+      expect(sh.securityLine({ items: [], unchecked }, null)).toEqual([
+        'Security check incomplete. Try again in Overview.',
+        'warn',
+      ]);
+    }
+    expect(sh.securityLine({ items: [{ kind: 'default_password' }] }, null)[1]).toBe('warn');
+    expect(sh.securityLine({ items: [] }, null)).toEqual(['Security check passed', 'ok']);
+    const mixed = sh.drivesTile({ items: [{ kind: 'drive_warning' }, { kind: 'drive_unreadable' }] });
+    expect(mixed.note).toContain("couldn't read");
+  });
+
+  it('preserves critical drive instructions even for someone with the Storage tile', async () => {
     document.body.innerHTML = '<div id="management-hub-view"><h2 class="mgmt-hub-heading">Overview</h2></div>';
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (url === '/api/system/status-summary') return { items: [{ kind: 'drive_failing', level: 'critical' }] };
+      if (url === '/api/system/status-summary')
+        return { items: [{ kind: 'drive_failing', level: 'critical', subject: 'Bay 2', open: 'drives' }] };
       if (url === '/api/system/protection') return { level: 'good' };
       return {};
     });
     await renderStatusSummary(document);
-    expect(byId('mgmt-status-summary').hidden).toBe(true);
-    expect(byId('mgmt-status-summary').textContent).not.toBe(''); // still there for the screen reader's sentence
+    expect(byId('mgmt-status-summary').hidden).toBe(false);
+    expect(byId('mgmt-status-summary').textContent).toContain('Bay 2 is failing');
+    expect(byId('mgmt-status-summary').querySelector('[data-ov-open="drives"]')).not.toBeNull();
   });
 
   it('shows non-tile warnings with only the actions allowed by the server', async () => {

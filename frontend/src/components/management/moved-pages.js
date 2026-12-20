@@ -56,7 +56,7 @@ export function wireSetupAgain(doc = document) {
   );
   doc
     .getElementById('btn-open-getting-started')
-    ?.addEventListener('click', () => /** @type {any} */ (window).openGettingStarted?.());
+    ?.addEventListener('click', () => import('../getting-started.js').then((m) => m.openChecklist()));
   return true;
 }
 

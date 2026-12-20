@@ -14,6 +14,14 @@ from backend.config import logger
 from backend.services.backup_coverage import last_good
 
 FRESH_SECS = 3 * 86400  # newer than this, a copy is current
+USB_FRESH_SECS = 7 * 86400
+
+
+def allowance(kind: str) -> int:
+    """How old a copy may be and still count as current: a USB disk is plugged in less often."""
+    return USB_FRESH_SECS if kind == "usb" else FRESH_SECS
+
+
 USB_ROOT = "/mnt/disks"
 NAS_ROOTS = ("/mnt/remotes", "/mnt/addons")
 
@@ -93,7 +101,7 @@ def status(now: float | None = None) -> dict[str, Any]:
     now = now or time.time()
     found = copies()
     good = [c for c in found if c.get("last_ok")]
-    fresh = [c for c in good if now - float(c["last_ok"]) <= FRESH_SECS]
+    fresh = [c for c in good if now - float(c["last_ok"]) <= allowance(str(c.get("kind")))]
     level = "good" if fresh else "stale" if found else "none"
     return {
         "level": level,

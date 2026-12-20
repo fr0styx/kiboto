@@ -14,14 +14,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.services.backup_coverage import gaps
-from backend.services.protection_status import FRESH_SECS, copies, kind_of
-
-USB_FRESH_SECS = 7 * 86400
-
-
-def allowance(kind: str) -> int:
-    """How old a copy may be and still count as current: a USB disk is plugged in less often."""
-    return USB_FRESH_SECS if kind == "usb" else FRESH_SECS
+from backend.services.protection_status import allowance, copies, kind_of
 
 
 def _repo_issues(repo: dict[str, Any], now: float) -> list[dict[str, Any]]:

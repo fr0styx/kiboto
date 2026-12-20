@@ -42,6 +42,23 @@ def test_build_apprise_urls_synthesis():
     assert "pover://userkey@apptoken" in urls
 
 
+def test_setup_test_only_sends_to_the_selected_channel(client, auth_headers, monkeypatch):
+    from backend.services import notifications as n
+
+    sent = []
+    monkeypatch.setattr(n, "_dispatch_apprise", lambda cfg, *a: sent.extend(n.build_apprise_urls(cfg)) or True)
+    monkeypatch.setattr(n, "load_notification_config", lambda: {"apprise_urls": ["existing"], "email_enabled": True})
+    channel = "ntfy://test-topic"
+    result = client.post(
+        "/api/notifications/test",
+        json={"apprise_urls": [channel], "apprise_enabled": True, "unraid_notify": False},
+        headers=auth_headers,
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["tested_channels"] == {"apprise": True}
+    assert sent == [channel]
+
+
 def test_one_alert_reaches_ntfy_and_the_webhook_once(monkeypatch):
     from backend.services import notifications as n
 
