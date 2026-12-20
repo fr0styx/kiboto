@@ -215,8 +215,13 @@ def _ask_agent(vm_id: str, qga=None) -> dict[str, Any]:
     else:
         info = {"connected": False, "version": None}
     with _VM_IP_LOCK:
+        before = _AGENT_CACHE.get(vm_id)
         _AGENT_CACHE[vm_id] = (info, time.monotonic() + AGENT_TTL_SECS)
         _AGENT_REFRESHING.discard(vm_id)
+    if info["connected"] and not (before and before[0].get("connected")):
+        from backend.services import vm_unattend
+
+        vm_unattend.setup_done(vm_id)  # Install Windows for me: its disc (and password) goes once Setup is done
     return info
 
 

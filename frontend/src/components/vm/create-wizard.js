@@ -41,6 +41,7 @@ import {
   suggestName,
 } from './create-choices.js';
 import { choiceForEntry, expressHtml, expressOk, gridHtml, newMachinePlace, pickerHtml } from './create-picker.js';
+import { newWinSetup, readWinSetup, toggleWinSetup, winSetupHtml, winSetupProblem } from './win-setup.js';
 
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
@@ -66,6 +67,7 @@ export function newWizardState() {
     usb: [],
     cloud: { user: '', keys: [], password: '', address: '', gateway: '' },
     sata: false,
+    win: newWinSetup(), // Install Windows for me, off unless ticked
     isoPath: '',
     diskImagePath: '',
     driverIsoPath: '',
@@ -137,6 +139,7 @@ function detailsWindows(s) {
     <p class="vmx-hint">${t('vmx.win_auto', 'Kiboto turns on UEFI, Secure Boot and the security chip (TPM), and adds the driver disc (virtio-win) so Windows Setup sees its disk.')}</p>
     <label class="vmx-check"><input type="checkbox" id="vmx-wiz-sata" ${s.sata ? 'checked' : ''} />
       <span>${t('vmx.win_sata', 'Use a SATA disk instead (slower, but Setup needs no driver)')}</span></label>
+    ${winSetupHtml(s.win)}
     ${nameField(s)}`;
 }
 
@@ -447,6 +450,8 @@ export function plannedSteps(s) {
   if (s.choice === 'android')
     out.push(t('vmand.do_tablet', 'Add a tablet pointer, so the mouse lands where you point'));
   if (s.choice === 'cloud') out.push(t('vmx.do_cloud', 'Set up your user and key on its first start'));
+  if (s.choice === 'windows' && s.win?.on)
+    out.push(t('vmwin.do', 'Install Windows by itself, then the guest tools at the first sign-in'));
   if (s.startNow) out.push(t('vmx.do_start', 'Start it'));
   return out;
 }
@@ -490,7 +495,10 @@ function readDetails(root, s) {
   if (picked) s.entry = s.data.catalog.find((e) => e.id === picked.value) || null;
   if (s.choice === 'haos') s.entry = catalogFor('haos', s.data.catalog)[0] || null;
   if (['windows', 'own', 'android'].includes(s.choice)) s.isoPath = q(root, '#vmx-wiz-iso')?.value || '';
-  if (s.choice === 'windows') s.sata = !!q(root, '#vmx-wiz-sata')?.checked;
+  if (s.choice === 'windows') {
+    s.sata = !!q(root, '#vmx-wiz-sata')?.checked;
+    readWinSetup(root, s.win);
+  }
   if (s.choice === 'own') {
     s.ownKind = q(root, 'input[name="vmx-own"]:checked')?.value || 'iso';
     s.diskImagePath = s.ownKind === 'disk' ? q(root, '#vmx-wiz-disk')?.value || '' : '';
@@ -580,6 +588,7 @@ export function stepProblem(s) {
     return t('vmx.need_entry', 'Choose one from the list.');
   if (s.choice === 'windows' && !s.isoPath)
     return t('vmx.need_win_iso', 'Download the Windows installer and choose it here.');
+  if (s.choice === 'windows' && winSetupProblem(s.win)) return winSetupProblem(s.win);
   if (s.choice === 'android' && !s.isoPath)
     return t('vmand.need_iso', 'Save an Android disc into Disc images and choose it here.');
   if (s.choice === 'own' && !s.isoPath && !s.diskImagePath)
@@ -942,6 +951,7 @@ export function openVmCreateWizard(opts = {}) {
         );
     }
     if (el.id === 'vmx-wiz-name') s.nameTouched = true;
+    if (el.id === 'vmx-win-auto') toggleWinSetup(stepBox);
     if (el.id === 'vmx-wiz-override') {
       s.hw.override = el.checked;
       const ram = q(stepBox, '#vmx-wiz-ram');

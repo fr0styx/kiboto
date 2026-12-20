@@ -4,6 +4,7 @@
  * are tested on their own.
  */
 import { t } from '../../i18n.js';
+import { winSetupPayload } from './win-setup.js';
 
 export const CHOICE_IDS = ['download', 'windows', 'cloud', 'haos', 'own', 'import', 'android'];
 
@@ -278,6 +279,8 @@ export function createPayload(s) {
   };
   if (s.catalogId) body.catalog_id = s.catalogId;
   if (s.choice === 'android') body.preset = 'android'; // the server adds the tablet pointer (vm_presets)
+  const winSetup = s.choice === 'windows' ? winSetupPayload(s.win) : null;
+  if (winSetup) body.windows_setup = winSetup; // Install Windows for me (vm_unattend)
   if (s.choice === 'cloud' && s.cloud) {
     const ci = { user: s.cloud.user, ssh_keys: s.cloud.keys };
     if (s.cloud.password) ci.password = s.cloud.password;

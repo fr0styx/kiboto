@@ -913,6 +913,14 @@
           "note": "Not in the smaller -core image. New machine › Android: Android-x86, BlissOS or a similar build from a disc you save into Disc images (Kiboto bundles and downloads none), set up with UEFI, a SATA disk, the virtio screen, 2 processors, 4 GB of memory, a 32 GB disk and a tablet pointer so the mouse lands where it points; the page gives the install steps and the known limits (Google Play services not guaranteed, no 3D graphics acceleration, apps made only for ARM phones may not run). Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "vm_windows_speed_setup",
+          "name": "Windows machines: speed settings and Install Windows for me",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. New Windows machines get the Hyper-V enlightenments QEMU offers (hv-relaxed, hv-vapic, hv-spinlocks, hv-time, and on a host kernel from 5.0 hv-vpindex, hv-runtime, hv-synic, hv-stimer, hv-frequencies, hv-tlbflush and hv-ipi), so Windows idles cooler and its timers run smoothly; machines made before keep the processor they were installed with, and their Overview offers Turn on (also a switch in the machine's settings, used from its next start). In the Windows 11 setup, Install Windows for me (off by default) adds a setup disc with an answer file: it loads the virtio storage and network drivers from the virtio-win disc so the disk is virtio from the start, makes a local account with the name and password given (the password is never kept or logged; the disc is removed once the guest agent answers), sets language, region and keyboard, hides the online-account screens where Microsoft still allows it, and installs the virtio-win guest tools and the QEMU guest agent at the first sign-in. Kiboto puts in no product key: the person types their own or activates later. Microsoft changes Setup between releases, so a step may need a click by hand. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "vm_window_rebuild",
           "name": "Virtual machine window: live cards, a guided new machine, and why one stopped",
           "beside": "yes",

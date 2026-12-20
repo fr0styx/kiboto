@@ -30,6 +30,7 @@ KEYS = (
     "bridge",
     "cpu_affinity",
     "clipboard_channel",
+    "windows_speed",
     "usb_passthrough",
     "pci_passthrough",
     "host_shares",
@@ -78,7 +79,7 @@ def _same(field: str, was: Any, now: Any) -> bool:
             return float(was or 0) == float(now or 0)
         except (TypeError, ValueError):
             return was == now
-    if field in ("secure_boot", "tpm_enabled", "clipboard_channel"):
+    if field in ("secure_boot", "tpm_enabled", "clipboard_channel", "windows_speed"):
         return bool(was) == bool(now)
     return (was or None) == (now or None)
 

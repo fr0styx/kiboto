@@ -35,12 +35,14 @@ from backend.services import (
     pool_places,
     vm_guest,
     vm_host,
+    vm_hyperv,
     vm_names,
     vm_net,
     vm_passthrough,
     vm_spice,
     vm_stats,
     vm_store,
+    vm_unattend,
     vm_unit,
     vm_usb,
     vm_view,
@@ -584,6 +586,7 @@ def _driver_disc_args(vm_id: str, target_vm: dict[str, Any]) -> list[str]:
 # The installer stays -cdrom, which QEMU puts at index 2 (q35: port ide.2; i440fx: ide.1 unit 0), so
 # -boot order=d still finds it.
 DISK_SLOT, DRIVER_SLOT, INSTALLER_SLOT = 0, 1, 2
+SETUP_SLOT = 3  # Install Windows for me's answer-file disc (vm_unattend)
 
 
 def ide_slots(target_vm: dict[str, Any]) -> int:
@@ -856,6 +859,8 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
         used.add(DRIVER_SLOT)
     if "-cdrom" in c:
         used.add(INSTALLER_SLOT)
+    if any(a.startswith("ide-cd,drive=setupcd") for a in c):
+        used.add(SETUP_SLOT)
     for idx_d, sdisk in enumerate(target_vm.get("secondary_disks", [])):
         sd_path = sdisk.get("path")
         if not sd_path:
@@ -937,7 +942,8 @@ def _build_qemu_cmd(
 
     c = [qemu_bin, "-name", vm_names.qemu_name(target_vm["name"]), "-m", str(ram_mb), "-smp", smp_str]
     c.extend(_machine_args(target_vm) + _driver_disc_args(vm_id, target_vm))
-    c.extend(["-enable-kvm", "-cpu", "host"] if has_kvm else ["-accel", "tcg", "-cpu", "qemu64"])
+    c.extend(vm_unattend.disc_args(vm_id, target_vm, ide_bus(target_vm, SETUP_SLOT)))  # Install Windows for me
+    c.extend(vm_hyperv.cpu_args(target_vm, has_kvm))  # Windows speed settings when on
     _append_qemu_uefi_and_boot_disks(c, vm_id, vm_dir, target_vm, disk_path)
 
     video_adapter = target_vm.get("video_adapter") or target_vm.get("display_adapter") or "virtio-gpu"
