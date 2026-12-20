@@ -113,6 +113,29 @@ def _tar_with_link(path, name, linkname):
         tf.addfile(ti)
 
 
+@pytest.mark.parametrize("problem", ["missing_archive", "blocked_destination"])
+def test_extract_setup_failure_ends_the_transfer(tmp_path, problem):
+    arc = tmp_path / "source.tar"
+    dest = tmp_path / "dest"
+    if problem == "blocked_destination":
+        with tarfile.open(arc, "w"):
+            pass
+        dest.write_text("keep")
+    manager = TransferTaskManager()
+    task = TransferTask("extract", "archive_extract", [str(arc)], str(dest))
+    manager._tasks[task.id] = task
+
+    manager._worker_archive_extract(task, str(arc))
+
+    assert task.status == fs_transfer.TransferTaskStatus.FAILED
+    assert task.error and task.completed_at is not None
+    assert task.id not in manager._tasks and task in manager._history
+    if problem == "blocked_destination":
+        assert dest.read_text() == "keep"
+    else:
+        assert not dest.exists()
+
+
 def test_extract_refuses_a_link_that_climbs_out_of_its_folder(tmp_path):
     """The chain: a link that points 'inside' at extract time but anywhere after a move."""
     dest = tmp_path / "dest"

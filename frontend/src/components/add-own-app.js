@@ -179,6 +179,7 @@ function sheetHtml() {
       <section class="oa-checked" id="own-app-checked" hidden aria-labelledby="oa-checked-h">
         <h3 class="oa-checked-h" id="oa-checked-h">${t('apcv.checked', 'Checked. It will:')}</h3>
         <ul class="oa-checked-list" id="own-app-will"></ul>
+        <p class="own-app-help">${t('own.move_hint', 'Moving an app? This file does not copy data. Back up the old app, check the folders here and verify your files before removing the original.')}</p>
       </section>
       <p class="own-app-help">${t('apcv.own_note', 'Apps you add yourself are not checked by Kiboto. If a part does not come up, everything it started is removed again.')}</p>
     </div>
@@ -285,8 +286,15 @@ export function openAddOwnApp(opts = {}) {
     if (problem) return;
     $('own-app-go').disabled = true;
     if (checked !== fields()) {
+      const submitted = fields();
       await check(name, compose, $('own-app-envtext').value, { $, msg });
-      if (!$('own-app-checked').hidden) checked = fields();
+      if (!$('own-app-checked').hidden) {
+        checked = submitted;
+        if (checked !== fields()) {
+          unCheck();
+          msg.textContent = t('own.changed', 'The settings changed during the check. Check again.');
+        }
+      }
       $('own-app-go').disabled = false;
       return;
     }

@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 from backend.config import logger
+from backend.services.backup_coverage import last_good
 
 FRESH_SECS = 3 * 86400  # newer than this, a copy is current
 USB_ROOT = "/mnt/disks"
@@ -51,7 +52,7 @@ def copies() -> list[dict[str, Any]]:
                         "name": r.get("name") or r.get("id"),
                         "kind": kind,
                         "engine": "offsite",
-                        "last_ok": r.get("last_backup"),
+                        "last_ok": last_good(r),
                     }
                 )
     except Exception:
@@ -189,7 +190,7 @@ def _copy_sources(pool_path: Any = None) -> list[dict[str, Any]]:
                     {
                         "name": r.get("name") or r.get("id"),
                         "paths": list(r.get("paths") or []),
-                        "last_ok": r.get("last_backup"),
+                        "last_ok": last_good(r),
                     }
                 )
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ImportError, RuntimeError):

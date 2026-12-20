@@ -37,8 +37,15 @@ while :; do
     printf '%s@%s\n' "$REPO" "$d"
     exit 0
   fi
+  # If the architecture jobs fail, GitHub skips the matrix before expanding
+  # its name. Prefer a concrete job when present, including on a retry.
   state=$(gh api "$API/jobs?per_page=100" --paginate \
-    --jq ".jobs[] | select(.name == \"$JOB\") | .status + \" \" + (.conclusion // \"\")" 2>/dev/null | head -1 || true)
+    --jq '.jobs[] | [.name, .status, (.conclusion // "")] | @tsv' 2>/dev/null |
+    awk -F '\t' -v job="$JOB" '
+      $1 == job { print $2, $3; found = 1; exit }
+      $1 == "Build multi-arch image (${{ matrix.variant }})" && $2 == "completed" && $3 == "skipped" { skipped = 1 }
+      END { if (!found && skipped && job ~ /^Build multi-arch image [(](full|core)[)]$/) print "completed skipped" }
+    ')
   case "$state" in
     "completed success" | "" | queued* | in_progress* | waiting* | pending*) ;;
     completed*) echo "\"$JOB\" ended ($state) without handing over the image" >&2; exit 1 ;;

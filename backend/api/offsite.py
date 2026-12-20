@@ -22,7 +22,7 @@ class RepoIn(BaseModel):
     id: str = Field(min_length=1, max_length=41)
     name: str = Field(default="", max_length=80)
     location: str = Field(min_length=2, max_length=1024)
-    paths: list[str] = Field(min_length=1, max_length=50)
+    paths: list[str] = Field(max_length=50, description="May be empty when the backup includes apps.")
     keep: dict[str, int] = Field(default_factory=dict)
     hour: int | None = Field(default=2, ge=0, le=23)
     rest_user: str = Field(default="", max_length=64)
@@ -379,4 +379,4 @@ def restore_state():
 @router.delete("/offsite/restore-state", dependencies=[ADMIN])
 def close_restore():
     """Closes a whole-box restore; apps no longer wait for it."""
-    return {"closed": box_restore_apps.clear()}
+    return {"closed": _errors(box_restore_apps.clear)}
