@@ -16021,6 +16021,11 @@
       "title": "Folder Sizes",
       "type": "string"
      },
+     "folder_tree": {
+      "default": false,
+      "title": "Folder Tree",
+      "type": "boolean"
+     },
      "hidden": {
       "default": false,
       "title": "Hidden",

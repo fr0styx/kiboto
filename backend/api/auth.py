@@ -1311,6 +1311,8 @@ class FilesView(BaseModel):
     folder_sizes: Literal["size", "items", "off"] = "size"
     warn_ending: bool = True
     drag_other: Literal["copy", "move", "ask"] = "copy"
+    # ftree-1: a tree of folders under the places in Files' sidebar (never on a phone); off until turned on
+    folder_tree: bool = False
 
 
 class ActivityPrefs(BaseModel):

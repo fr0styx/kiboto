@@ -18,6 +18,8 @@ Virtual machines: new machines share NAS folders over virtiofs when the NAS can 
 
 Virtual machines: a machine's Other ways in gives the virtiofs mount command for Linux, and for Windows the WinFsp and VirtIO-FS steps with a button that puts the guest tools disc in.
 
+Files can show a folder tree in its sidebar: turn on Show folder tree in Files' Settings (For me, Look). It is off until turned on, opens one level at a time, marks the folder you are in, works with the arrow keys and Enter, takes drops like the places above it, never wakes a sleeping drive by itself, and is not shown on phones.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

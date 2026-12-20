@@ -206,6 +206,11 @@
    "linux": "check",
    "os": "check"
   },
+  "fm_folder_tree": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "fm_free_up_space": {
    "beside": "check",
    "linux": "check",

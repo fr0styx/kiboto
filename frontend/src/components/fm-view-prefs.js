@@ -90,8 +90,8 @@ export function startingView(person = personFilesView(), local = readLocal()) {
  * click opens (a mouse; touch always opens on a tap), asking before the bin (filesui-b); where a new
  * window starts, whether its tabs come back, pictures of files and the answer to a taken name
  * (filesui-c); photo folders as a grid, name endings, dates, the picture size limit, folder sizes,
- * the warning before an ending changes and a drag onto another drive (filescv-c). Each starts as the
- * server's default until chosen.
+ * the warning before an ending changes and a drag onto another drive (filescv-c); the folder tree in
+ * the sidebar (ftree-1). Each starts as the server's default until chosen.
  */
 export function filesChoices(person = personFilesView()) {
   const pick = (key, allowed, start) => (allowed.includes(person?.[key]) ? person[key] : start);
@@ -111,6 +111,8 @@ export function filesChoices(person = personFilesView()) {
     folder_sizes: pick('folder_sizes', CHOICES.folder_sizes, 'size'),
     warn_ending: person?.warn_ending !== false,
     drag_other: pick('drag_other', CHOICES.drag_other, 'copy'),
+    // ftree-1: the folder tree in the sidebar, off until the person turns it on
+    folder_tree: person?.folder_tree === true,
   };
 }
 
@@ -122,7 +124,7 @@ const CHOICES = {
   folder_sizes: ['size', 'items', 'off'],
   drag_other: ['copy', 'move', 'ask'],
 };
-const SWITCHES = ['one_click', 'ask_bin', 'reopen_tabs', 'photo_grid', 'endings', 'warn_ending'];
+const SWITCHES = ['one_click', 'ask_bin', 'reopen_tabs', 'photo_grid', 'endings', 'warn_ending', 'folder_tree'];
 /** "Skip files bigger than" in MB; 0 makes a picture of a file of any size. */
 export const THUMB_MAX_MB = [0, 20, 100, 500];
 

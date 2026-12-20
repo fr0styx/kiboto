@@ -41,6 +41,7 @@ and the OS support scope in sync.
 | Q014 | Free up space: files kept more than once, of every kind, in Files | Files | Required | Preview space reclaimed and confirm that kept items survive cleanup. |
 | Q015 | Tasks: an app for every copy, upload and background task, and ⇅ in the top bar for a quick look | Files | Required | Cancel and resume an upload, then compare the result with the original. |
 | Q016 | Files: tabs, split view, details, Recent and search filters | Files | Preview | Copy between split panes and verify the selected destination after reload. |
+| Q083 | Files: a folder tree in the sidebar | Files | Preview | Open the tree with a pool asleep and confirm the drive stays asleep until its place is opened. |
 | Q017 | Live folders: Files windows show changes made elsewhere | Files | Preview | Edit from another client and confirm visible changes without losing the selection. |
 | Q018 | Search the text inside files from Files | Files | Preview | Remove access to a folder and confirm that search stops returning its text. |
 | Q019 | Cinema: posters, plots and age ratings online, age limits and household subtitles | Media | Preview | Check a child profile with online metadata available and offline. |

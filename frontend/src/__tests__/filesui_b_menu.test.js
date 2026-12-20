@@ -122,6 +122,7 @@ describe('the person’s Files choices', () => {
       folder_sizes: 'size',
       warn_ending: true,
       drag_other: 'copy',
+      folder_tree: false, // ftree-1: the sidebar's folder tree, off until turned on
     });
     expect(filesChoices(null)).toEqual({ one_click: false, ask_bin: false, ...rest });
     vi.useFakeTimers();

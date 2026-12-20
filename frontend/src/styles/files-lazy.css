@@ -155,3 +155,26 @@ body.mobile-mode .fm-split-side, body.phone-shell .fm-split-side { display: none
 .fm-share-link-tools { display: inline-flex; gap: 4px; }
 .fm-share-link .fm-share-qr { flex-basis: 100%; }
 .fm-share-modes { margin-bottom: 10px; }
+
+/* ftree-1: the folder tree under Storage (fm-folder-tree.js): a chevron opens a level, each level a step in */
+.fm-ftree-row { gap: var(--kb-space-1); padding-block: var(--kb-space-1); padding-inline: 88px var(--kb-space-2); }
+.fm-ftree-row[aria-level="1"] { padding-inline-start: 4px; }
+.fm-ftree-row[aria-level="2"] { padding-inline-start: 16px; }
+.fm-ftree-row[aria-level="3"] { padding-inline-start: 28px; }
+.fm-ftree-row[aria-level="4"] { padding-inline-start: 40px; }
+.fm-ftree-row[aria-level="5"] { padding-inline-start: 52px; }
+.fm-ftree-row[aria-level="6"] { padding-inline-start: 64px; }
+.fm-ftree-row[aria-level="7"] { padding-inline-start: 76px; }
+.fm-ftree-chev {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 18px; height: 18px; border-radius: var(--kb-radius-sm); color: var(--muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.fm-ftree-chev:not(.is-leaf):hover { background: var(--kb-glaze-6); color: var(--fg); }
+.fm-ftree-row[aria-expanded="true"] > .fm-ftree-chev { transform: rotate(90deg); }
+.fm-ftree-row.is-busy > .fm-ftree-chev { opacity: 0.5; }
+.fm-ftree-row[data-more] .fm-tree-label { color: var(--muted); }
+.fm-ftree-row .fm-tree-icon { display: inline-flex; }
+/* phones: no folder tree (the drawer keeps the places only) */
+body.mobile-mode .fm-tree-folders, body.phone-shell .fm-tree-folders { display: none; }
+@media (prefers-reduced-motion: reduce) { .fm-ftree-chev { transition: none; } }

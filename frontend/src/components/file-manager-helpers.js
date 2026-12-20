@@ -13,7 +13,7 @@ import { liveDrag, readDropPayload, setLiveDrag } from './fm-actions.js';
 import { dropAction, markDrop, settleDrop } from './fm-drop.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { api } from '../api.js';
-import { canMakeLinks, currentUser } from './fm-view-prefs.js';
+import { canMakeLinks, currentUser, filesChoices } from './fm-view-prefs.js';
 import { canOpen } from '../route-access.js';
 
 import { isCompact } from '../device.js';
@@ -330,6 +330,14 @@ export class FmSidebarTree {
     // only a mount that came or went changes the places; a copy or a rename does not (every
     // window, open or closed, read the roots again after each one)
     KibotoEventBus.on('storage:mount_changed', this._onMountChanged);
+    // ftree-1: the folder tree comes and goes with its setting; changed folders are read again
+    this._onTreeChoice = () => {
+      this.render();
+      this.updateActive(this.fm.currentPath);
+    };
+    KibotoEventBus.on('fm:folder-tree', this._onTreeChoice);
+    this._onFolders = (payload) => this.folderTree?.changed(payload?.dirs);
+    KibotoEventBus.on('fm:refresh', this._onFolders);
     this.init();
   }
 
@@ -364,6 +372,10 @@ export class FmSidebarTree {
       KibotoEventBus.off('storage:mount_changed', this._onMountChanged);
       this._onMountChanged = null;
     }
+    KibotoEventBus.off('fm:folder-tree', this._onTreeChoice);
+    KibotoEventBus.off('fm:refresh', this._onFolders);
+    this.folderTree?.destroy();
+    this.folderTree = null;
     this.container = null;
   }
 
@@ -532,6 +544,8 @@ export class FmSidebarTree {
         ].join('')
       )}
 
+      ${this.wantsFolderTree() ? `<div class="fm-tree-group fm-tree-folders"><div class="fm-tree-group-title">${escapeHtml(t('fm.folders', 'Folders'))}</div><div class="fm-ftree-host"></div></div>` : ''}
+
       <div class="fm-tree-group fm-tree-bin">
         ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Trash'), !atHome && here.includes('.RecycleBin'), this.binMeta?.() ? `<span class="fm-tree-count">${escapeHtml(this.binMeta())}</span>` : '')}
       </div>
@@ -570,7 +584,11 @@ export class FmSidebarTree {
         else if ('videosApp' in item.dataset) import('./videos/videos-app.js').then((m) => m.openVideosApp());
         else if (item.dataset.labelColour) openLabelList(item.dataset.labelColour, this.fm);
       });
+    });
 
+    // a place, or a folder of the folder tree (ftree-1), takes a drag from File Explorer or the computer
+    /** @param {HTMLElement} item */
+    const wireDrop = (item) => {
       item.addEventListener('dragover', (e) => {
         // a view, a cloud account or "Add a cloud account" holds no files: no drop and no badge there
         if (!takesDrop(item)) return;
@@ -619,11 +637,68 @@ export class FmSidebarTree {
           }
         }
       });
-    });
+    };
+    treeScroll.querySelectorAll('.fm-tree-item').forEach(wireDrop);
+    this.wireDrop = wireDrop;
+    this.mountFolderTree(treeScroll);
+  }
+
+  /** ftree-1: the folder tree, when the person turned it on (Files' Settings › Look); never on a phone. */
+  wantsFolderTree() {
+    return filesChoices().folder_tree && !isCompact();
+  }
+
+  /** The places the folder tree starts from: My files, the shared folders and the other drives. */
+  treePlaces() {
+    const mine = this.home?.path ? [{ ...this.home, name: t('fmhome.my_files', 'My files') }] : [];
+    const base = (this.array && this.array.path) || fmHome();
+    const shares = this.household?.length
+      ? this.household
+      : [{ ...(this.array || {}), path: base, name: t('fm.place_shares', 'Shared folders') }];
+    return [...mine, ...shares, ...(this.pools || [])];
+  }
+
+  /** Draws the folder tree in its place (its code loads the first time); takes it away when turned off. */
+  mountFolderTree(treeScroll) {
+    const host = treeScroll.querySelector('.fm-ftree-host');
+    if (!host) {
+      this.folderTree?.destroy();
+      this.folderTree = null;
+      return;
+    }
+    const show = (tree) => {
+      if (!host.isConnected || this.folderTree !== tree) return;
+      tree.setRoots(this.treePlaces());
+      tree.attach(host);
+      tree.reveal(this.treeHere());
+    };
+    if (this.folderTree) return show(this.folderTree);
+    this._treeCode ||= import('./fm-folder-tree.js');
+    this._treeCode.then(
+      (m) => {
+        if (!this.container || !this.wantsFolderTree()) return;
+        this.folderTree ||= new m.FolderTree({
+          open: (path) => this.fm.loadPath(path),
+          wireDrop: (row) => this.wireDrop?.(row),
+          icon: sideIcon('folder'),
+        });
+        show(this.folderTree);
+      },
+      () => {
+        this._treeCode = null; // tried again the next time the sidebar is drawn
+      }
+    );
+  }
+
+  /** The folder the tree marks: none on Home, Shared by me or in the Bin. */
+  treeHere() {
+    const here = String(this.fm.currentPath || '');
+    return this.fm.atHome || this.fm._atShared || here.includes('/.RecycleBin') ? '' : here;
   }
 
   updateActive(currentPath) {
     if (!this.container) return;
+    this.folderTree?.reveal(this.treeHere());
     const atHome = Boolean(this.fm?.atHome);
     this.container.querySelectorAll('.fm-tree-item').forEach((item) => {
       const p = item.dataset.path;

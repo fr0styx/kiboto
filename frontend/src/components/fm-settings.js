@@ -10,6 +10,7 @@
  * drive), who may make links, search's own switch with Choose folders, and the upload menus.
  */
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
@@ -171,7 +172,7 @@ function openingCard(c) {
   ]);
 }
 
-/** For me › Look: the view, its spacing, photo folders as a grid, hidden files, name endings, dates. */
+/** For me › Look: the view, its spacing, photo folders as a grid, hidden files, name endings, dates, the folder tree. */
 function lookCard(view, c, now = Date.now() / 1000) {
   const L = {
     view: t('fmcfg.view', 'View'),
@@ -180,6 +181,7 @@ function lookCard(view, c, now = Date.now() / 1000) {
     hidden: t('fmcfg.hidden', 'Show hidden files'),
     endings: t('fmcfg.endings', 'Show name endings'),
     dates: t('fmcfg.dates', 'Dates'),
+    tree: t('fmcfg.folder_tree', 'Show folder tree'),
   };
   const shape = view.view === 'compact' ? 'list' : view.view;
   return group(t('fmcfg.look', 'Look'), [
@@ -211,6 +213,12 @@ function lookCard(view, c, now = Date.now() / 1000) {
     row(L.grid, check('photo_grid', c.photo_grid, L.grid)),
     row(L.hidden, check('hidden', view.hidden, L.hidden), t('fmcfg.hidden_note', 'Shown faded')),
     row(L.endings, check('endings', c.endings, L.endings), t('fmcfg.endings_note', 'IMG_2041.HEIC, not IMG_2041')),
+    // ftree-1: off until turned on; a phone never shows it
+    row(
+      L.tree,
+      check('folder_tree', c.folder_tree, L.tree),
+      t('fmcfg.folder_tree_note', 'Folders under the places in the sidebar. Not on phones.')
+    ),
     // each choice shows itself on today's date: "Today, 14:03" or "13 Dec 2026"
     row(
       L.dates,
@@ -506,6 +514,7 @@ function applyMine(fm, key, value) {
   const v = key === 'one_click' ? value === 'one' : value;
   saveFilesView({ ...view, [key]: v });
   if (key === 'thumbs') fm?.refresh?.({ background: true }); // pictures go or come back at once
+  else if (key === 'folder_tree') KibotoEventBus.emit('fm:folder-tree', { on: v }); // every window's sidebar
   else if (key === 'photo_grid') fm?.followPhotoGrid?.(fm.allEntries);
   if (['photo_grid', 'endings', 'dates', 'thumb_max_mb', 'folder_sizes'].includes(key)) fm?.renderViewport?.();
   return null;
