@@ -331,6 +331,7 @@ def save_repo(
             "last_drill_result": old.get("last_drill_result", ""),
             "last_drill_verified": old.get("last_drill_verified", ""),
             "created_at": old.get("created_at") or time.time(),
+            "restored_from_kit": old.get("restored_from_kit") if old.get("location") == location else None,
             # the server refused deletes once (append-only); a new address is asked again
             "append_only": bool(old.get("append_only")) and old.get("location") == location,
             **_access_fields(location, old, rest_user, rest_password),

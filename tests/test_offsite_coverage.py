@@ -142,6 +142,7 @@ def test_previous_result_does_not_cover_changed_backup(saved, monkeypatch, chang
         "demo",
         database_exports=[{"name": "db", "ok": True}],
         kit_saved_at=2,
+        restored_from_kit=1,
         last_drill=3,
         last_drill_result="ok",
         last_drill_verified="sha256",
@@ -159,6 +160,7 @@ def test_previous_result_does_not_cover_changed_backup(saved, monkeypatch, chang
     assert last_good(current) is None and current["last_complete_backup"] is None
     assert not current["database_exports"] and not current["last_drill"] and not current["kit_saved_at"]
     assert current["initialized"] == (change != "destination")
+    assert current.get("restored_from_kit") == (None if change == "destination" else 1)
     assert current["last_check"] == (None if change == "destination" else 4)
 
 
