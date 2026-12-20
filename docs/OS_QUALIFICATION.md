@@ -106,3 +106,4 @@ and the OS support scope in sync.
 | Q079 | Copy files out of a running virtual machine onto the NAS | Virtualization | Preview | Copy a file and a folder out of Linux and Windows guests, then compare checksums. |
 | Q080 | All audio tracks in one stream | Media | Preview | Switch sound tracks of a converted film in Firefox and Safari and confirm the picture never restarts. |
 | Q081 | JPEG XL photos: thumbnails, the viewer and Photos | Photos | Preview | Open sample lossless, lossy and sideways JPEG XL photos in Files, the viewer and Photos. |
+| Q082 | Folders shared with new virtual machines over virtiofs | Virtualization | Preview | Mount a shared folder in Linux and Windows guests, write files and check owners on the NAS. |

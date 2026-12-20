@@ -1487,6 +1487,14 @@ def _vm_tpm_share(vm_id: str) -> int:
     return vm_unit.share_tpm_state_here(vm_store.vm_file(vm_id, "tpm"))
 
 
+def _vm_virtiofs_start(vm_id: str, path: str, index: int, read_only: bool) -> int:
+    """One of a machine's folders over virtiofs (vfs-1): virtiofsd in a unit of its own as the machines'
+    user, only for a folder that is its own real path inside the storage folders (vm_virtiofs.checked_folder)."""
+    from backend.services import vm_virtiofs
+
+    return vm_virtiofs.start_here(vm_id, path, index, bool(read_only))
+
+
 def _vm_release_devices(keep: list[Any], drop: list[Any]) -> dict[str, list[str]]:
     """USB devices a machine no longer holds, taken back from the machines' user (OS9-APPSVM-8)."""
     from backend.services import vm_passthrough
@@ -2028,6 +2036,10 @@ OPERATIONS: dict[str, Operation] = {
     "restore.prepare": Operation(_restore_prepare, {}, max_len=64),
     "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON, "cpus": TEXT}, max_len=1024),
     "vm.tpm_share": Operation(_vm_tpm_share, {"vm_id": TEXT}, max_len=64),
+    # a machine's shared folder over virtiofs: its id, the folder's real path and its number (vfs-1)
+    "vm.virtiofs_start": Operation(
+        _vm_virtiofs_start, {"vm_id": TEXT, "path": TEXT, "index": NUMBER, "read_only": ON}, max_len=4096
+    ),
     "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),
     "vm.end_unit": Operation(_vm_end_unit, {"vm_id": TEXT, "force": ON}, max_len=64),
     "vm.forget_unit": Operation(_vm_forget_unit, {"vm_id": TEXT}, max_len=64),

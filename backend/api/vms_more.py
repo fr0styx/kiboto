@@ -79,13 +79,16 @@ def _host_name() -> str:
 
 
 @router.get("/share-folders", dependencies=READ)
-def share_folders():
-    """The NAS's shared folders a machine can be given (virtio 9p). A Windows guest has no driver for
-    that: it reaches the same folder over the network, as windows_hint says (\\\\nas\\share)."""
+def share_folders(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The NAS's shared folders a machine can be given, and how a machine made now by this person
+    shares them (method: virtiofs, or virtio 9p), with the Linux mount command for that. A Windows guest
+    reaches them over the network too, as windows_hint says (\\\\nas\\share)."""
     from backend.hardware.pal_storage import get_storage_platform
-    from backend.services import vm_store
+    from backend.services import vm_store, vm_virtiofs
 
     host = _host_name()
+    # how a machine this person makes now shares them (vm_virtiofs.for_new), and so the mount command
+    method = vm_virtiofs.for_new(None, principal.has_scope("system:config"))
     roots = vm_store._vm_share_roots()
     out = []
     for share in get_storage_platform().list_shares():
@@ -99,11 +102,13 @@ def share_folders():
                 "path": path,
                 "mount_tag": tag,
                 "smb": bool(share.export_smb),
-                "linux_hint": f"sudo mount -t 9p -o trans=virtio,version=9p2000.L {tag} /mnt/{tag}",
+                "linux_hint": f"sudo mount -t virtiofs {tag} /mnt/{tag}"
+                if method == vm_virtiofs.VIRTIOFS
+                else f"sudo mount -t 9p -o trans=virtio,version=9p2000.L {tag} /mnt/{tag}",
                 "windows_hint": f"\\\\{host}\\{share.name}" if share.export_smb else "",
             }
         )
-    return {"host": host, "folders": out}
+    return {"host": host, "method": method, "folders": out}
 
 
 @router.get("/jobs/{job_id}", dependencies=READ)

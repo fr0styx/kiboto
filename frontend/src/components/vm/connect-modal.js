@@ -12,7 +12,9 @@ import { copyToClipboard, openVmConsole } from './console.js';
 import { openVmDialog } from './dialog.js';
 import { osHue, osLetter, sshCommand } from './card.js';
 import { kvmFix } from './host-words.js';
-import { mountCommand, shareTag, shownIp, stateBadge } from './words.js';
+import { insertDisc } from './guest-tools.js';
+import { mayManageVms } from './rights.js';
+import { mountCommand, shareTag, sharingOf, shownIp, stateBadge } from './words.js';
 
 const STATE_KEYS = {
   running: 'vmm.st_running',
@@ -115,6 +117,49 @@ function addressWords(vm, ip) {
     : t('vmwi.ip_home', '{ip} on your home network', { ip });
 }
 
+/** Windows over virtiofs: WinFsp and the VirtIO-FS service from the guest tools disc, which those
+ *  who look after the machines can put in from here (guest-tools.js). */
+function windowsFoldersHtml() {
+  const file = 'virtio-win-guest-tools.exe';
+  return html`<p class="vmwi-win">${t(
+    'vmwi.vfs_win',
+    'In Windows, install WinFsp (winfsp.dev) first. Then run {file} from the guest tools disc and start the VirtIO-FS Service (VirtioFsSvc) in Services. The folder then shows as a drive in File Explorer.',
+    { file }
+  )}</p>
+    ${mayManageVms() ? html`<div class="vmwi-acts"><button type="button" class="btn-pill-toggle is-small" data-wi="disc">${t('vmgt.disc', 'Insert the guest tools disc')}</button></div>` : ''}`;
+}
+
+/** The folders shared with the machine and how to reach them inside: the mount line for each over
+ *  9p or virtiofs, or for Windows over virtiofs the steps above. */
+function foldersPart(vm, shares, names) {
+  const method = sharingOf(vm);
+  if (method === 'virtiofs' && vm.os_family === 'windows')
+    return part(
+      'folder',
+      t('vmwi.folders', 'Folders you shared with it'),
+      t('vmwi.folders_d_win', '{names}. Do this once inside the machine to reach them.', { names }),
+      windowsFoldersHtml()
+    );
+  return part(
+    'folder',
+    t('vmwi.folders', 'Folders you shared with it'),
+    t('vmwi.folders_d', '{names}. Run this once inside the machine to reach them.', { names }),
+    shares.map((s) => copyRow(`sudo mkdir -p /mnt/${shareTag(s.mount_tag)} && ${mountCommand(s.mount_tag, method)}`))
+  );
+}
+
+/** Puts the guest tools disc in (guest-tools.js) and says when it went in. */
+async function discIn(vm, btn) {
+  btn.disabled = true;
+  btn.title = t('vmgt.disc_busy', 'Putting the disc in…');
+  try {
+    if (await insertDisc(vm)) showToast(t('vmgt.disc_set', 'The guest tools disc is in its second CD drive.'), 'info');
+  } finally {
+    btn.disabled = false;
+    btn.title = '';
+  }
+}
+
 /** The "Other ways in" dialog's parts. */
 export function waysHtml(vm) {
   const ip = shownIp(vm);
@@ -135,16 +180,7 @@ export function waysHtml(vm) {
     t('vmwi.rdp_d', 'From the Windows Remote Desktop app, or any RDP app'),
     html`<div class="vmwi-copy-row">${copyRow(ip ? `${ip}:3389` : '', wait)}<button type="button" class="btn-pill-toggle is-small" data-wi="rdp" ${ip ? '' : html`disabled title="${wait}"`}>${t('vmwi.rdp_file', 'Download .rdp file')}</button></div>`
   )}
-  ${
-    shares.length
-      ? part(
-          'folder',
-          t('vmwi.folders', 'Folders you shared with it'),
-          t('vmwi.folders_d', '{names}. Run this once inside the machine to reach them.', { names }),
-          shares.map((s) => copyRow(`sudo mkdir -p /mnt/${shareTag(s.mount_tag)} && ${mountCommand(s.mount_tag)}`))
-        )
-      : ''
-  }
+  ${shares.length ? foldersPart(vm, shares, names) : ''}
   <p class="vmwi-foot">${t('vmwi.home', 'These work from your home network. From away, turn on Away from home first.')}</p>`;
 }
 
@@ -191,6 +227,7 @@ function showWays(vm) {
     const what = btn?.dataset.wi;
     if (what === 'copy') return void copyOut(btn?.dataset.copy || '');
     if (what === 'rdp') return rdpFile(vm);
+    if (what === 'disc' && btn) return void discIn(vm, btn);
     if (what === 'gui' || what === 'tty') {
       close();
       openVmConsole(vm.id, vm.name, what === 'gui' ? 'gui' : 'cli');

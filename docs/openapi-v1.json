@@ -85943,6 +85943,18 @@
       "default": "seabios",
       "title": "Firmware"
      },
+     "folder_sharing": {
+      "anyOf": [
+       {
+        "pattern": "^(auto|virtiofs|9p)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder Sharing"
+     },
      "host_shares": {
       "items": {
        "additionalProperties": true,
@@ -156681,7 +156693,7 @@
   },
   "/api/v1/vms/share-folders": {
    "get": {
-    "description": "The NAS's shared folders a machine can be given (virtio 9p). A Windows guest has no driver for\nthat: it reaches the same folder over the network, as windows_hint says (\\\\nas\\share).",
+    "description": "The NAS's shared folders a machine can be given, and how a machine made now by this person\nshares them (method: virtiofs, or virtio 9p), with the Linux mount command for that. A Windows guest\nreaches them over the network too, as windows_hint says (\\\\nas\\share).",
     "operationId": "share_folders_api_v1_vms_share_folders_get",
     "responses": {
      "200": {

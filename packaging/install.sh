@@ -47,8 +47,9 @@ KERNEL="linux-image-amd64 linux-headers-amd64"
 # mergerfs, already here for merged folders, joins their drives; xfsprogs for drives made XFS).
 # rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1).
 # zstd unpacks a version's native bundle, at the install and at each update (ADR 0027).
+# virtiofsd shares NAS folders with new virtual machines over virtiofs (vfs-1; 9p stays for the rest).
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
-restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
+restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm virtiofsd \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
 vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs zstd"

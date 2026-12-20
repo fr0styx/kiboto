@@ -166,6 +166,9 @@ class VmCreateRequest(BaseModel):
     autostart_delay_s: int = Field(0, ge=0, le=600)
     override_limits: bool = False
     host_shares: list[dict[str, Any]] = Field(default_factory=list)
+    # how its folders are shared (vm_virtiofs): left out or "auto", virtiofs when this NAS can and an
+    # administrator makes it, else 9p; set once here, never changed after
+    folder_sharing: str | None = Field(None, pattern="^(auto|virtiofs|9p)$")
     secondary_disks: list[dict[str, Any]] = Field(default_factory=list)
     boot_order: str | None = Field("iso", pattern="^(iso|disk)$")
     firmware: str | None = Field("seabios", pattern="^(seabios|uefi)$")
@@ -975,6 +978,7 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         )  # fmt: skip
 
     new_vm = _new_vm_record(req)
+    new_vm["folder_sharing"] = _folder_sharing(req.folder_sharing, principal)
     budget = vm_host.budget_now(vms)
     no_room = vm_host.create_refusal(new_vm["disk_size_gb"], req.disk_format, vm_host.disk_free_bytes())
     if no_room:
@@ -1343,6 +1347,19 @@ def usb_checked(raw: list[dict[str, Any]], had: list[dict[str, Any]] | None = No
     except SaidError as e:
         raise ApiError(400, str(e), "vm_usb_uplink", text=e.text) from e
     return entries
+
+
+def _folder_sharing(asked: str | None, principal: AuthenticatedPrincipal) -> str:
+    """virtiofs or 9p for a new machine (vm_virtiofs.for_new): virtiofs starts a program of the root
+    service's for each folder, so it is an administrator's (system:config), like a PCI device."""
+    from backend.services import vm_virtiofs
+
+    try:
+        return vm_virtiofs.for_new(asked, principal.has_scope("system:config"))
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
 
 
 def _pci_needs_admin(principal: AuthenticatedPrincipal) -> None:
@@ -1760,6 +1777,7 @@ _START_KEEPS = (
     "network_mode",
     "network_note",
     "network_fell_back",
+    "shares_fell_back",  # a virtiofs machine's folders went over 9p this run (vm_virtiofs)
     "secondary_disks",
 )
 

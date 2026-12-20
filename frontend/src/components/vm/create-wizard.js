@@ -713,21 +713,25 @@ function chooseDefaults(s) {
  *  the household chose "On my home network" for new machines (Virtual Machines settings). */
 export const wantsHome = (s) => s.choice === 'haos' || s.entry?.network === 'home' || vmState.homeForNew === true;
 
-/** How Linux inside opens a shared folder: the server's own command, else the 9p one. */
+/** How Linux inside opens a shared folder: the server's own command, else the one for the way the
+ *  new machine shares folders (virtiofs or 9p). */
 function shareHint(share) {
-  return share?.linux || mountCommand(share?.tag || share?.name);
+  return share?.linux || mountCommand(share?.tag || share?.name, share?.method);
 }
 
-/** The folders a machine can be given: the VM page's own list (with the mount tag and command),
- *  else, from an older server, the NAS's shares. */
+/** The folders a machine can be given: the VM page's own list (with the mount tag and command, and
+ *  the way a new machine shares them: virtiofs or 9p; an older server says none, which is 9p), else,
+ *  from an older server, the NAS's shares. */
 async function loadShares() {
   const own = await api.get('/api/vms/share-folders').catch(() => null);
+  const method = own?.method === 'virtiofs' ? 'virtiofs' : '9p';
   if (own && Array.isArray(own.folders))
     return own.folders.map((f) => ({
       name: f.name,
       path: f.path,
       tag: f.mount_tag || f.name,
       linux: f.linux_hint || '',
+      method,
     }));
   const res = await api.get('/api/storage/shares').catch(() => ({ shares: [] }));
   return (res?.shares || []).filter((x) => x.mountpoint).map((x) => ({ name: x.name, path: x.mountpoint }));

@@ -269,7 +269,7 @@ export function createPayload(s) {
     host_shares: (s.shares || []).map((sh) => ({
       host_path: sh.path,
       mount_tag: sh.tag || sh.name,
-      driver: '9p', // what the NAS shares folders with (virtio 9p)
+      driver: sh.method === 'virtiofs' ? 'virtiofs' : '9p', // the way the server said a new machine shares them
       mode: 'rw',
       readonly: false,
     })),

@@ -14,6 +14,10 @@ Cinema settings: "All audio tracks in one stream" (For me, Playback; off unless 
 
 Photos: JPEG XL (.jxl) photos get thumbnails in Files and open in the picture viewer in every browser, upright and with their date; Kiboto's image and Kiboto OS now carry the libjxl decoder, and without it a JPEG XL file keeps its icon.
 
+Virtual machines: new machines share NAS folders over virtiofs when the NAS can (faster than 9p, and Windows can use it too); machines made before keep 9p.
+
+Virtual machines: a machine's Other ways in gives the virtiofs mount command for Linux, and for Windows the WinFsp and VirtIO-FS steps with a button that puts the guest tools disc in.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

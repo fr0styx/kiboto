@@ -156,7 +156,7 @@ RUN if [ "$TARGETARCH" = "amd64" ]; then \
       && rm -rf /var/lib/apt/lists/*; \
     fi
 
-# VARIANT=full (default) adds virtual machines (QEMU, OVMF, swtpm), the front
+# VARIANT=full (default) adds virtual machines (QEMU, OVMF, swtpm, virtiofsd), the front
 # LCD renderer (headless Chromium and fonts) and Mesa's VA-API drivers for AMD and other
 # GPUs, with vainfo (in core they would add 47 MB with the LLVM they need). VARIANT=core
 # leaves them out: a smaller image for servers without the LCD that don't run VMs.
@@ -170,6 +170,7 @@ RUN if [ "$VARIANT" = "full" ]; then \
         qemu-utils \
         ovmf \
         swtpm \
+        virtiofsd \
         qemu-system-modules-spice \
         qemu-system-modules-opengl \
         libslirp0 \

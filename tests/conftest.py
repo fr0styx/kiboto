@@ -688,6 +688,10 @@ def _never_the_real_machine(monkeypatch):
     from backend.hardware import cpu
 
     monkeypatch.setattr(cpu, "read_cpu_limit", lambda: None)  # not the machine's processor: 80 °C everywhere
+    from backend.services import vm_virtiofs  # nor its virtiofsd (vfs-1): tests give their own
+
+    monkeypatch.setattr(vm_virtiofs, "PROGRAM_PATHS", (os.path.join(ROOT, "no-such-virtiofsd"),))
+    monkeypatch.setattr(vm_virtiofs, "_CHILDREN", {})
     from backend.services import zfs_add
 
     # nor its ZFS (ADR 0027): its packages and module are never read, and a ZFS pool may be made as on

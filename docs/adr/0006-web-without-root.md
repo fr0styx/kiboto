@@ -224,6 +224,15 @@ where root acts (December 2026):
   then removed as not its own, with the lines of the restore itself. One settings restore at a
   time: a second one while one is checked or waits for the next start is refused (409
   restore_busy) before anything is asked, so it never takes the first one's permit away.
+- **Folders shared with machines over virtiofs.** `vm.virtiofs_start` (vfs-1) takes a machine's id,
+  a folder, the folder's number and read-only. The folder must be its own real path (no `..`, no link
+  anywhere on the way), a folder inside the storage folders and not Kiboto's own data folder; the
+  socket is the door's choice, in the machine's socket folder. virtiofsd runs in a unit of its own
+  (`kiboto-vm-<id>-fs<n>`) as the machines' user with the machine unit's protections and no
+  sandbox of its own, every guest account squashed to that user: the guest reaches what QEMU
+  reaches with 9p, never more. Only where Kiboto itself runs as root does it run as root, in its
+  own namespaces. Which machines use it is the web process's record; only machines an administrator
+  made after virtiofs came use it.
 - **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
   own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the

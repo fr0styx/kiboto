@@ -804,8 +804,13 @@ def _append_qemu_uefi_and_boot_disks(
         c.extend(["-boot", "order=c"])
 
 
-def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: str, target_vm: dict[str, Any]) -> None:
-    """Append 9p host shares, vTPM, secondary disks, USB, and PCI passthrough arguments."""
+def _append_qemu_shares(c: list[str], vm_id: str, target_vm: dict[str, Any]) -> None:
+    """Host shares: over virtiofs for a machine made for it (vm_virtiofs; its memory shared then),
+    else, and for any folder whose virtiofsd did not come up, over virtio 9p."""
+    from backend.services import vm_virtiofs
+
+    virtiofs = vm_virtiofs.wanted(target_vm)
+    fell_back = False
     for idx_s, share in enumerate(target_vm.get("host_shares", [])):
         hp = share.get("host_path")
         raw_tag = str(share.get("mount_tag") or f"share{idx_s}")
@@ -819,6 +824,12 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
             if not safe_hp:
                 logger.warning(f"[VMs] Host share path '{hp}' is outside permitted storage roots; omitting.")
                 continue
+            ro = share_is_read_only(share)
+            sock = vm_virtiofs.start(vm_id, idx_s, safe_hp, ro, c[0]) if virtiofs else ""
+            if sock:
+                c.extend(vm_virtiofs.qemu_args(idx_s, sock, tag))
+                continue
+            fell_back = fell_back or virtiofs
             c.extend(
                 [
                     "-fsdev",
@@ -827,7 +838,15 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
                     f"virtio-9p-pci,fsdev=fsdev{idx_s},mount_tag={tag}",
                 ]
             )
+    if any(a.startswith("vhost-user-fs-pci,") for a in c):
+        c.extend(vm_virtiofs.memory_args(c))
+    if virtiofs:  # its page then gives the 9p mount command for this run
+        target_vm["shares_fell_back"] = fell_back
 
+
+def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: str, target_vm: dict[str, Any]) -> None:
+    """Append host shares, vTPM, secondary disks, USB, and PCI passthrough arguments."""
+    _append_qemu_shares(c, vm_id, target_vm)
     if target_vm.get("tpm_enabled"):
         c.extend(_prepare_vtpm(vm_id, vm_dir))
 

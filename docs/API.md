@@ -1903,7 +1903,7 @@ request and response schemas.
 | `GET` | `/api/v1/vms/kvm/diagnose` | any of `vms:read`, `system:config` | Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis |
 | `POST` | `/api/v1/vms/machines-folder/dataset` | any of `vms:manage`, `system:config` | On ZFS: the machines' folder, a plain folder, moved into a dataset of its own while every machine is off (a person's confirmed yes), as a… |
 | `GET` | `/api/v1/vms/networks` | any of `vms:read`, `system:config` | The networks a machine can join: "nat" (private, reaches out only) and each real bridge, the home bridge first (kind "home") |
-| `GET` | `/api/v1/vms/share-folders` | any of `vms:read`, `system:config` | The NAS's shared folders a machine can be given (virtio 9p) |
+| `GET` | `/api/v1/vms/share-folders` | any of `vms:read`, `system:config` | The NAS's shared folders a machine can be given, and how a machine made now by this person shares them (method: virtiofs, or virtio 9p),… |
 | `GET` | `/api/v1/vms/telemetry` | any of `vms:read`, `system:config` | Returns KVM hypervisor acceleration state, dynamic memory headroom budget, and CPU capacity |
 | `GET` | `/api/v1/vms/usb-devices` | any of `vms:read`, `system:config` | Lists physical and virtual USB devices connected to the host |
 | `GET` | `/api/v1/vms/usb-picker` | any of `vms:read`, `system:config` | USB devices a machine can be given, with their names; Zigbee and Z-Wave sticks marked by their known ids ("radio"), others that may be on… |

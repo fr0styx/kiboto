@@ -68,6 +68,7 @@
  "backend/services/vm_tools.py": 1,
  "backend/services/vm_unit.py": 1,
  "backend/services/vm_uplink.py": 1,
+ "backend/services/vm_virtiofs.py": 2,
  "backend/services/web_user.py": 1,
  "backend/services/webdav_engine.py": 1
 }

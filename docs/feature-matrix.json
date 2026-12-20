@@ -835,6 +835,13 @@
           "note": "Each app is one line at any width (its state and why in words, Open, one main button and a menu), or a card with a live CPU line; the choice is kept with the account. One Tab stop per app; the arrow keys move inside the row and to the app above or below. The sentence about stopped apps opens the apps that need a look, the list sorts by state, and the details window says why an app stopped. Folders, pins and an own order (drag, or Alt and the arrow keys) are kept for each person; notes on an app for everyone who manages apps. Restore an app from its backups in Apps; an app removed without a copy takes its own folder in the apps' folder with it (never through a link, never a folder another app still uses). The stack editor asks before unsaved changes are lost and checks the file before saving."
         },
         {
+          "name": "Folders shared with new virtual machines over virtiofs",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. A new machine an administrator makes shares NAS folders over virtiofs when the NAS has virtiofsd (installed with Kiboto OS and in the full image) and a new enough QEMU; otherwise, and for a machine made by someone who is not an administrator, over virtio 9p as before. Machines made before keep 9p and are never changed. Linux inside mounts a folder with mount -t virtiofs; Windows needs WinFsp and the VirtIO-FS service from the guest tools disc, and the machine's Other ways in says how, with a button that puts the disc in. A folder whose virtiofsd does not start goes over 9p for that run, and the page then gives the 9p command. On Kiboto OS each folder's virtiofsd runs in a service of its own as the machines' own account, so a machine reaches what it reached with 9p and no more. QEMU can't save the memory of a machine with a virtiofs folder, so live snapshots with memory and Save them as they are at the NAS's shutdown don't work for it (it shuts down normally instead). Tried in tests, not yet on a virtual machine."
+        },
+        {
           "name": "Virtual machines",
           "beside": "check",
           "linux": "check",

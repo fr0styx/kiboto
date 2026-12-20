@@ -193,11 +193,17 @@ export function agentOf(vm) {
   return { connected: !!a.connected, version: String(a.version || '') };
 }
 
-/** The Linux command that mounts a folder the NAS shares with a machine (over virtio 9p). */
-export function mountCommand(tag) {
+/** The Linux command that mounts a folder the NAS shares with a machine: over virtio 9p, or over
+ *  virtiofs for a machine made to share folders that way (`method`, see sharingOf). */
+export function mountCommand(tag, method = '9p') {
   const name = shareTag(tag);
+  if (method === 'virtiofs') return `sudo mount -t virtiofs ${name} /mnt/${name}`;
   return `sudo mount -t 9p -o trans=virtio,version=9p2000.L ${name} /mnt/${name}`;
 }
+
+/** How a machine's folders reach it now: 'virtiofs' for a machine made with it whose folders did not
+ *  fall back to 9p at its start (virtiofsd could not run), else '9p' (every machine made before). */
+export const sharingOf = (vm) => (vm?.folder_sharing === 'virtiofs' && !vm?.shares_fell_back ? 'virtiofs' : '9p');
 
 /** A share's mount tag as the server passes it to QEMU (letters, digits, - and _). */
 export const shareTag = (tag) => String(tag || 'share').replace(/[^A-Za-z0-9_-]/g, '_');

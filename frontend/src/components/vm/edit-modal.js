@@ -240,6 +240,8 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
     const currentBootOrder = targetVm.boot_order || (targetVm.iso_path ? 'iso' : 'disk');
     const targetFirmware = targetVm.firmware || 'seabios';
     const targetVideo = targetVm.video_adapter || targetVm.display_adapter || 'virtio-gpu';
+    // how the machine shares folders: virtiofs only for one made with it, 9p for every other
+    const shareDriver = targetVm.folder_sharing === 'virtiofs' ? 'virtiofs' : '9p';
     let currentUsbDevices = Array.isArray(targetVm.usb_passthrough)
       ? targetVm.usb_passthrough.map((d) => ({ ...d }))
       : [];
@@ -447,11 +449,15 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           <button type="button" class="btn-pill-toggle is-ghost is-small" id="btn-edit-pci-page">${t('vmpci.open', 'PCI and graphics cards…')}</button>
         </div>
 
-        <!-- Host Folder Passthrough (virtio 9p) -->
+        <!-- Host Folder Passthrough (virtio 9p, or virtiofs for a machine made with it) -->
         <div class="vme-box">
           <div class="vme-row-4">
             <div>
-              <span class="vme-xs-bold-strong">${t('vmd.folders_title', 'NAS folders in the machine (virtio 9p)')}</span>
+              <span class="vme-xs-bold-strong">${
+                shareDriver === 'virtiofs'
+                  ? t('vmd.folders_title_vfs', 'NAS folders in the machine (virtiofs)')
+                  : t('vmd.folders_title', 'NAS folders in the machine (virtio 9p)')
+              }</span>
               <div class="vme-xs-muted-3">${t('vmd.folders_desc', 'Show host folders (/mnt/user/appdata, /mnt/storage) inside the VM')}</div>
             </div>
             <button type="button" id="btn-edit-add-host-share" class="btn-pill-toggle is-small">
@@ -708,7 +714,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
       row.innerHTML = `
       <input type="text" class="share-host-path vme-xs-strong-box-grow" placeholder="/mnt/user/appdata" value="${escapeHtml(share.host_path || '/mnt/user/appdata')}" />
       <input type="text" class="share-mount-tag vme-xs-strong-box-grow-2" placeholder="appdata" value="${escapeHtml(share.mount_tag || 'appdata')}" />
-      <span class="share-driver" translate="no" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted);">9p</span>
+      <span class="share-driver" translate="no" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted);">${escapeHtml(shareDriver)}</span>
       <select class="share-mode" style="width: 60px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
         <option value="rw" ${!shareReadOnly(share) ? 'selected' : ''}>RW</option>
         <option value="ro" ${shareReadOnly(share) ? 'selected' : ''}>RO</option>
@@ -1038,7 +1044,8 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           const p = row.querySelector('.share-host-path')?.value?.trim();
           const t = row.querySelector('.share-mount-tag')?.value?.trim();
           const ro = row.querySelector('.share-mode')?.value === 'ro';
-          if (p && t) hostShares.push(shareRecord(p, t, '9p', ro) /* the NAS shares folders over virtio 9p only */);
+          // the machine's own way (virtiofs only for a machine made with it); the server decides by the machine
+          if (p && t) hostShares.push(shareRecord(p, t, shareDriver, ro));
         });
 
         const { disks: secondaryDisks, grow } = disksFromRows(modal.querySelectorAll('.secondary-disk-row'));
