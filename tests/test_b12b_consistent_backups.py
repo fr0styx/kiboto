@@ -103,12 +103,14 @@ def test_a_failed_dump_is_reported_and_the_backup_goes_on(docker):
     ]
 
 
-def test_without_docker_there_is_nothing_to_dump(monkeypatch):
+def test_without_docker_the_inventory_is_unknown(monkeypatch):
     def gone(*a, **k):
         raise docker_client.DockerUnavailable(503, "no socket")
 
     monkeypatch.setattr(docker_client, "request", gone)
-    assert backup_hooks.run_dumps(["/mnt/user"]) == []
+    assert backup_hooks.run_dumps(["/mnt/user"]) == [
+        {"name": "Docker", "kind": "inventory", "ok": False, "error": "Docker did not list its containers."}
+    ]
     monkeypatch.setattr(docker_client, "request", lambda *a, **k: (500, {"message": "boom"}))
     assert backup_hooks.targets(["/mnt/user"]) == []
 

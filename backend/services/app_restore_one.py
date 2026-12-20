@@ -294,7 +294,7 @@ def sources(app: str, wake: bool = False) -> dict[str, Any]:
     rows = _archive_rows(app)
     held_back = []
     for repo in ob.list_repos() if own_folder(folder) else []:
-        if not repo.get("apps") or not repo.get("initialized"):
+        if not (repo.get("apps") or repo.get("restored_from_kit")) or not repo.get("initialized"):
             continue
         found, why = _repo_rows(repo, folder, wake)
         rows += found
@@ -333,7 +333,7 @@ def _resolve(app: str, source: str) -> dict[str, Any]:
     except KeyError:
         raise Refused("not_found", "That backup is not there any more.") from None
     folder = app_folder(app)
-    if not repo.get("apps") or not own_folder(folder):
+    if not (repo.get("apps") or repo.get("restored_from_kit")) or not own_folder(folder):
         raise Refused("not_in_backup", f"That backup does not hold {app}.", app=app)
     return {"kind": "offsite", "repo": repo, "version": m.group(2), "folder": folder}
 
@@ -344,6 +344,20 @@ def _offsite_size(src: dict[str, Any], app: str) -> int:
 
     folder = src["folder"].rstrip("/")
     try:
+        # A reconnected kit can read old versions before app backups are enabled again.
+        # In that case a shared parent folder alone cannot identify this app.
+        if not src["repo"].get("apps"):
+            from backend.services import box_restore_apps
+
+            try:
+                listing = box_restore_apps.version_apps(src["repo"]["id"], src["version"])
+            except (KeyError, ValueError):
+                raise Refused("not_in_backup", f"That backup does not hold {app}.", app=app) from None
+            if not any(
+                a.get("name") == app and a.get("in_version") and os.path.normpath(a.get("folder") or "") == folder
+                for a in listing.get("apps") or []
+            ):
+                raise Refused("not_in_backup", f"That backup does not hold {app}.", app=app)
         out = ob.run_restic(src["repo"], ["ls", "--json", "--recursive", src["version"], folder], timeout=900)
     except ob.ResticError as e:
         raise Refused("unreadable", f"The backup could not be read: {e}") from None

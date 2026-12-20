@@ -1,7 +1,54 @@
-import { describe, it, expect } from 'vitest';
-import { reposHtml, formHtml, filesHtml } from '../components/offsite-backup.js';
+import { describe, it, expect, vi } from 'vitest';
+import { api } from '../api.js';
+import { reposHtml, formHtml, filesHtml, coverageMessages, openVersions } from '../components/offsite-backup.js';
 
 describe('offsite backup UI (Batch 6)', () => {
+  it('lists legacy exclusions and reports a failed export once with the database name', () => {
+    const lines = coverageMessages(
+      {
+        name: 'USB',
+        backup_gaps: ['database'],
+        database_exports: [{ name: 'notes-db', ok: false }],
+        apps_outside: [{}],
+        check_failed: true,
+        last_complete_backup: 1786000000,
+      },
+      { compact: true }
+    );
+    expect(lines).toHaveLength(4);
+    expect(lines.join(' ')).toContain('notes-db');
+    expect(lines.join(' ')).toContain('excluded');
+    expect(lines.join(' ')).toContain('integrity');
+    expect(lines.join(' ')).toContain('without warnings');
+  });
+
+  it('keeps a read-only visit in browse mode for both files and apps', async () => {
+    const get = vi.spyOn(api, 'get');
+    const version = { id: 'abc12345', paths: ['/home'], time: '2026-08-01T01:00:00Z' };
+    vi.stubGlobal('kibotoUser', { scopes: ['backup:read'] });
+    try {
+      get
+        .mockResolvedValueOnce({ snapshots: [version] })
+        .mockResolvedValueOnce({ entries: [{ name: 'photo', path: '/home/photo', size: 50 }] });
+      await openVersions('drive');
+      const dlg = document.getElementById('offsite-versions');
+      dlg.querySelector('[data-ver]').click();
+      await vi.waitFor(() => expect(dlg.querySelector('[data-restore]')?.hidden).toBe(true));
+      expect(get).toHaveBeenLastCalledWith('/api/offsite/repos/drive/snapshots/abc12345/browse?path=%2Fhome');
+      get
+        .mockResolvedValueOnce({ snapshots: [version] })
+        .mockResolvedValueOnce({ found: true, apps: [{ in_version: true, name: 'gallery' }] });
+      await openVersions('drive');
+      dlg.querySelector('[data-apps]').click();
+      await vi.waitFor(() => expect(dlg.querySelector('[data-aro]')?.hidden).toBe(true));
+      expect(dlg.textContent).toContain('gallery');
+    } finally {
+      document.getElementById('offsite-versions')?.remove();
+      vi.unstubAllGlobals();
+      get.mockRestore();
+    }
+  });
+
   it('lists backups with retention, last run and actions', () => {
     document.body.innerHTML = reposHtml({
       available: true,
