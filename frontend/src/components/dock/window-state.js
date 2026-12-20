@@ -94,6 +94,11 @@ const releaseLock = () => {
 let _phase = 'BOOT_SHELLS';
 let isWindowRestorationComplete = false;
 let _dirty = false;
+// A page that brought windows back (a refresh, or a new tab starting from the last layout) becomes the
+// layout new tabs start from only once the person uses it: a window that comes up after the restore's
+// wait and what it redraws are no choice of theirs, and another tab may hold the one they chose last.
+let _broughtBack = false;
+let _usedHere = false;
 /** @type {Record<string, string>} */
 let _hashes = {};
 /** @type {Promise<any>} */
@@ -334,6 +339,7 @@ function faceOf(el) {
 const pending = new Map();
 const holdRestore = (id, entry, minimize = !!entry.minimized, meta = null) => {
   const c = canon(id);
+  _broughtBack = true;
   clearTimeout(pending.get(c)?.timer);
   const targetZ = meta?.targetZ ?? entry?.targetZ ?? null;
   const isFocused = Boolean(meta?.isFocused ?? entry?.isFocused);
@@ -538,7 +544,7 @@ function flush({ passive = false } = {}) {
       updatedAt: now,
     };
     writeTab(session);
-    if (!passive || _dirty) {
+    if ((!passive || _dirty) && (_usedHere || !_broughtBack)) {
       writeSeed(session);
       const legW = {};
       for (const [k, v] of Object.entries(v3W)) legW[k] = { minimized: v.minimized, open: true, ...(v.state || {}) };
@@ -609,7 +615,7 @@ export const windowSession = {
     releaseLock();
     _tabId = '';
     _phase = 'BOOT_SHELLS';
-    isWindowRestorationComplete = _dirty = false;
+    isWindowRestorationComplete = _dirty = _broughtBack = _usedHere = false;
     _hashes = {};
     _ready = Promise.resolve({ status: 'idle' });
   },
@@ -682,6 +688,9 @@ export function restoreOpenWindowsState() {
 }
 
 if (typeof window !== 'undefined') {
+  const used = () => (_usedHere = true);
+  window.addEventListener('pointerdown', used, { capture: true, passive: true });
+  window.addEventListener('keydown', used, { capture: true, passive: true });
   window.addEventListener('pagehide', () => {
     flush({ passive: true });
     releaseLock();

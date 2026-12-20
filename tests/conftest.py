@@ -763,6 +763,16 @@ def _samba_retry_state(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _samba_engine_of_its_own(monkeypatch):
+    """The Samba engine is made on first use and kept for the run. One made in a test that plays Kiboto OS
+    (runtime.managed_host) has no default share, and every later test in the worker then found no shares
+    (as root, where making it succeeds: the file API's recording listed each pool folder as a share)."""
+    from backend.services import samba_engine
+
+    monkeypatch.setattr(samba_engine, "_SAMBA_ENGINE_INSTANCE", samba_engine._SAMBA_ENGINE_INSTANCE)
+
+
+@pytest.fixture(autouse=True)
 def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     """Each test starts with no recorded pools: the record is a file in the data folder, which the
     whole run shares."""

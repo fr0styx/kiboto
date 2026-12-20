@@ -22,7 +22,7 @@ vi.mock('../components/vm/remote-desktop.js', () => ({ openRemoteDesktop: vi.fn(
 
 const { DockManager } = await import('../components/dock/dock-manager.js');
 const { KNOWN_APPS } = await import('../components/dock/apps.js');
-const { OPEN_WINDOWS_KEY, restoreOpenWindowsState, saveOpenWindowsState, setWindowRestorationComplete } =
+const { OPEN_WINDOWS_KEY, restoreOpenWindowsState, saveOpenWindowsState, setWindowRestorationComplete, windowSession } =
   await import('../components/dock/window-state.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const vmManager = await import('../components/vm-manager.js');
@@ -44,6 +44,7 @@ beforeEach(() => {
   document.body.innerHTML =
     '<div id="os-dock-container" class="dock-pos-bottom"><div id="os-dock" class="os-dock active"></div></div>';
   DockManager.windows = {};
+  windowSession.resetForTesting(); // each test is a page of its own
   setWindowRestorationComplete(true);
 });
 afterEach(() => {
@@ -127,6 +128,7 @@ describe('a window whose code still loads', () => {
     expect(stored().windows.photos).toBeTruthy();
 
     DockManager.register('photos', el('photos-window'), '#i-photo', 'Photos');
+    window.dispatchEvent(new Event('pointerdown'));
     DockManager.unregister('photos'); // the person closes it
     expect(stored().windows).not.toHaveProperty('photos');
   });
@@ -138,6 +140,7 @@ describe('a window whose code still loads', () => {
     saveOpenWindowsState();
     expect(stored().windows).toHaveProperty('photos');
     vi.advanceTimersByTime(20001);
+    window.dispatchEvent(new Event('pointerdown')); // the person changes something
     saveOpenWindowsState();
     expect(stored().windows).not.toHaveProperty('photos');
   });

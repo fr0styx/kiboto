@@ -26,6 +26,8 @@ My account › Sync with your computer: each computer shows when it was last see
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
 
+Two browser tabs no longer swap their windows after a refresh: refreshing an older tab whose window loads slowly kept making it the layout a new tab opens with. The tab you last used stays the source until you click or type in the refreshed one.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
