@@ -445,6 +445,7 @@ class HlsRequest(BaseModel):
     burn: int | None = None
     q: str | None = None
     night: bool = False
+    all_audio: bool = False  # every audio track as its own rendition (the person's Videos setting)
 
 
 def _busy(retry_after: int = 5) -> ApiError:
@@ -462,11 +463,13 @@ def _busy(retry_after: int = 5) -> ApiError:
 def fs_hls_start(req: HlsRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Starts converted playback as HLS: returns the session and its playlist's address. The audio
     track, 5.1 (channels=6), a burned-in picture subtitle (burn=N), the quality (q) and night mode
-    (night) are fixed for the session; choose again with a new session."""
+    (night) are fixed for the session; choose again with a new session. With all_audio, a film with
+    two or more audio tracks gets a master playlist with each track as a rendition the player
+    switches between at once (audio_tracks lists them; audio is the one it starts with)."""
     target = _video_file(req.path, principal)
     try:
         opts = video_pipeline.options("full", req.audio, req.channels, req.burn, req.q, req.night)
-        session = hls.create(target, (principal.username or "").lower(), opts)
+        session = hls.create(target, (principal.username or "").lower(), opts, all_audio=req.all_audio)
     except hls.Busy as e:
         raise _busy(e.retry_after) from e
     except ValueError as e:
@@ -488,34 +491,58 @@ def _signed_pieces(text: str, request: Request) -> str:
     folder = (request.scope.get("path") or request.url.path).rsplit("/", 1)[0]
     if not page_key.keyed(token):
         return text
+
+    def signed(name: str) -> str:
+        return f"{name}?{page_key.URL_PARAM}={page_key.signature(token, f'{folder}/{name}')}"
+
     lines = []
     for line in text.split("\n"):
-        if re.fullmatch(r"\d{1,6}\.ts", line):
-            line = f"{line}?{page_key.URL_PARAM}={page_key.signature(token, f'{folder}/{line}')}"
+        if re.fullmatch(r"(a\d{1,2}-)?\d{1,6}\.ts|" + _PLAYLIST, line):
+            line = signed(line)
+        elif line.startswith("#EXT-X-MEDIA:"):  # an audio rendition's playlist (all audio tracks in one stream)
+            line = re.sub(r'URI="(a\d{1,2}\.m3u8)"', lambda m: f'URI="{signed(m.group(1))}"', line)
         lines.append(line)
     return "\n".join(lines)
 
 
+_PLAYLIST = r"(video|a(\d{1,2}))\.m3u8"
+
+
 @router.get("/fs/hls/{session}/index.m3u8", dependencies=[READ])
 def fs_hls_playlist(session: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """The session's playlist: every six-second segment of the film."""
+    """The session's playlist: every six-second segment of the film, or with all audio tracks in one
+    stream the master playlist naming the picture's and each audio track's own playlists."""
     s = _session(session, principal)
+    return _playlist_response(hls.master(s) if s.tracks else hls.playlist(s), request)
+
+
+def _playlist_response(text: str, request: Request) -> Response:
     return Response(
-        content=_signed_pieces(hls.playlist(s), request).encode(),
+        content=_signed_pieces(text, request).encode(),
         media_type="application/vnd.apple.mpegurl",
         headers={"Cache-Control": "no-store"},
     )
 
 
 @router.get("/fs/hls/{session}/{segment}", dependencies=[READ])
-def fs_hls_segment(session: str, segment: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """One segment (MPEG-TS), converted when it is first asked for."""
-    m = re.fullmatch(r"(\d{1,6})\.ts", segment)
-    if not m:
+def fs_hls_segment(
+    session: str, segment: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """One segment (MPEG-TS), converted when it is first asked for. With all audio tracks in one
+    stream also the picture's playlist (video.m3u8), each audio track's (a<track>.m3u8) and their
+    segments (a<track>-<n>.ts)."""
+    m = re.fullmatch(r"(?:a(\d{1,2})-)?(\d{1,6})\.ts", segment)
+    named = re.fullmatch(_PLAYLIST, segment)
+    if not m and not named:
         raise HTTPException(status_code=404, detail="No such segment")
     s = _session(session, principal)
     try:
-        f = hls.segment(s, int(m.group(1)))
+        if named or m is None:
+            if not s.tracks or named is None:
+                raise LookupError("no renditions")
+            track = named.group(2)
+            return _playlist_response(hls.audio_playlist(s, int(track)) if track else hls.playlist(s), request)
+        f = hls.segment(s.rendition(int(m.group(1))) if m.group(1) else s, int(m.group(2)))
     except LookupError as e:
         raise HTTPException(status_code=404, detail="No such segment") from e
     except TimeoutError as e:

@@ -1,5 +1,6 @@
 /** The sound-track and quality menus. A new sound track restarts the stream at the same second
- *  (&audio=N), except where the browser switches tracks itself (Safari's audioTracks). */
+ *  (&audio=N), except where the browser switches tracks itself (Safari's audioTracks) or the NAS's
+ *  HLS stream carries every track (all audio tracks in one stream: hls.js switches at once). */
 import { t } from '../../i18n.js';
 import { audioPlaysHere, codecName } from '../media-support.js';
 import { openMenu } from './menu.js';
@@ -42,7 +43,8 @@ export function switchAudio(P, a) {
   const pos = tracks.indexOf(a);
   Object.assign(P.prefs, savePrefs({ audioLang: normLang(a.language) || null }));
   P.setAudio(a);
-  if ((P.plan.kind === 'direct' || P.plan.kind === 'hls') && nativeSwitch(P.media, tracks, pos)) {
+  const instant = P.plan.kind === 'hls' && Boolean(P.hlsAudio?.(a));
+  if (instant || ((P.plan.kind === 'direct' || P.plan.kind === 'hls') && nativeSwitch(P.media, tracks, pos))) {
     P.announce(t('player.audio_now', 'Sound: {name}', { name: trackLabel(a, pos) }));
     return;
   }

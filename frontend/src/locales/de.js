@@ -13405,6 +13405,8 @@ export default {
   "vsg.intros_note": "Nur solange ihr Laufwerk wach ist. Jeder kann eine Intro auch im Player von Hand markieren.",
   "vsg.intros": "Intros durch Vergleich der Folgen finden",
   "vsg.autoskip": "Intros von selbst überspringen",
+  "vsg.all_audio": "Alle Tonspuren in einem Stream",
+  "vsg.all_audio_note": "Wenn das NAS ein Video umwandelt, startet eine andere Tonspur sofort.",
   "vsg.night": "Nachtmodus: klarere Stimmen",
   "vsg.quality": "Qualität beim Umwandeln",
   "vsg.styled": "Gestaltete Untertitel",

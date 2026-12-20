@@ -10,6 +10,8 @@ Cinema settings: "Scale on the graphics chip" (off unless turned on, under "Use 
 
 Virtual Machines: Copy files out… in a running machine's ⋯ menu copies a file (on Linux a whole folder too) from inside the machine into a NAS folder you may write to, through its guest tools, as a task you can follow and cancel; a machine that is off or has no guest tools says what to do instead.
 
+Cinema settings: "All audio tracks in one stream" (For me, Playback; off unless turned on) puts every sound track of a converted film into its one stream, so choosing another language in the player switches at once without restarting the picture; only the track you hear is converted, and films with one sound track play as before.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

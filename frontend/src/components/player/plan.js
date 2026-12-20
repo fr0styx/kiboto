@@ -65,6 +65,7 @@ export function hlsBody(path, opts = {}) {
   if (opts.night) body.night = true;
   if (opts.burn != null) body.burn = opts.burn;
   if (opts.q && QUALITIES.includes(opts.q)) body.q = opts.q;
+  if (opts.allAudio) body.all_audio = true; // every audio track as its own rendition (Videos setting)
   return body;
 }
 
@@ -124,6 +125,7 @@ export function choosePlan(info, name, path, choice = {}, probe, family, ms = pa
     q: choice.q || null,
     channels: choice.channels || null,
     night: Boolean(choice.night),
+    ...(choice.allAudio ? { allAudio: true } : {}), // all audio tracks in one stream, when HLS plays it
   };
   // keep: false — a video in an encrypted folder: the NAS keeps no converted copy of it
   const plain = !altAudio && choice.burn == null && !choice.q && !choice.channels && info.keep !== false;

@@ -564,7 +564,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/formats` | any of `shares:read`, `storage:read`, `system:view` | The picture formats the viewer knows and how each is shown: as it is, through a copy the server makes, or a RAW file's embedded preview (… |
 | `POST` | `/api/v1/fs/hls` | any of `shares:read`, `storage:read`, `system:view` | Starts converted playback as HLS: returns the session and its playlist's address |
 | `DELETE` | `/api/v1/fs/hls/{session}` | any of `shares:read`, `storage:read`, `system:view` | Ends the session now (the player closed); its segments are removed |
-| `GET` | `/api/v1/fs/hls/{session}/index.m3u8` | any of `shares:read`, `storage:read`, `system:view` | The session's playlist: every six-second segment of the film |
+| `GET` | `/api/v1/fs/hls/{session}/index.m3u8` | any of `shares:read`, `storage:read`, `system:view` | The session's playlist: every six-second segment of the film, or with all audio tracks in one stream the master playlist naming the pictu… |
 | `GET` | `/api/v1/fs/hls/{session}/{segment}` | any of `shares:read`, `storage:read`, `system:view` | One segment (MPEG-TS), converted when it is first asked for |
 | `GET` | `/api/v1/fs/image` | any of `shares:read`, `storage:read`, `system:view` | The picture for the viewer |
 | `GET` | `/api/v1/fs/image/browse` | any of `shares:read`, `storage:read`, `system:view` | One folder inside the image |

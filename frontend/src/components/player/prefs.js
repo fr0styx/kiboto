@@ -31,6 +31,7 @@ export const DEFAULTS = Object.freeze({
   night: false, // night mode: loud scenes quieter, voices clearer
   subStyle: 'made',
   autoSkip: false, // a known intro is skipped without pressing Skip intro (off unless turned on)
+  allAudio: false, // all audio tracks in one stream: the sound switches at once (off unless turned on)
   volume: 1,
   speed: 1,
   sync: {}, // file path -> seconds (+ later, - earlier); this browser only
@@ -79,6 +80,7 @@ export function forAccount(prefs) {
     night: Boolean(prefs.night),
     subStyle: SUB_STYLES.includes(prefs.subStyle) ? prefs.subStyle : null,
     autoSkip: Boolean(prefs.autoSkip),
+    allAudio: Boolean(prefs.allAudio),
     volume: Math.max(0, Math.min(1, Number(prefs.volume ?? 1) || 0)),
     speed: Math.max(0.25, Math.min(4, Number(prefs.speed) || 1)),
   };

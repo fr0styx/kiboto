@@ -4,10 +4,17 @@
  * browsers with HLS of their own never load it. The library is kept in the repository
  * (frontend/vendor/hlsjs/, Apache-2.0, pinned) and loaded the first time such a browser plays a film
  * the NAS converts; nothing is downloaded from anywhere else.
+ *
+ * All audio tracks in one stream (the person's Videos setting): the NAS's master playlist lists each
+ * audio track as its own rendition. The light build can't play those, so such a session loads the
+ * library's full build (same version, same folder) and switches the sound with hls.js's audioTrack,
+ * without restarting the picture.
  */
 
 /** @type {Promise<any> | null} */
 let lib = null;
+/** @type {Promise<any> | null} */
+let full = null;
 
 /** hls.js, loaded once, on first use (a failed load is tried again next time). */
 export function loadHlsJs(importer = () => import('../../../vendor/hlsjs/hls.light.min.mjs')) {
@@ -23,9 +30,30 @@ export function loadHlsJs(importer = () => import('../../../vendor/hlsjs/hls.lig
   return lib;
 }
 
+/** hls.js's full build, with audio renditions, loaded once on first use (all audio tracks in one stream). */
+export function loadHlsJsFull(importer = () => import('../../../vendor/hlsjs/hls.min.mjs')) {
+  if (!full) {
+    full = importer().then(
+      (m) => m.default,
+      (err) => {
+        full = null;
+        throw err;
+      }
+    );
+  }
+  return full;
+}
+
 /** Forgets the loaded library (tests). */
 export function resetHlsJs() {
   lib = null;
+  full = null;
+}
+
+/** The file's audio track an hls.js audio track plays: the N of the NAS's a<N>.m3u8 (null: another). */
+export function renditionTrack(track) {
+  const m = /(?:^|\/)a(\d{1,2})\.m3u8(?:[?#]|$)/.exec(String((track && track.url) || ''));
+  return m ? Number(m[1]) : null;
 }
 
 // The NAS makes a piece when it is first asked for (up to 45 s on a busy NAS, then 503 "busy"), and
@@ -53,15 +81,20 @@ export function hlsConfig(startAt = 0) {
   };
 }
 
+/** @typedef {{destroy: () => void, recover: () => boolean, setAudio: (track: number) => boolean}} HlsPlayback */
+
 /**
  * Plays the playlist at `src` (already signed) in `media` with hls.js, from `at` seconds.
  * onFatal({status, type}) is called once when it can't go on: a piece refused or gone (status 401,
  * 403 or 404: the session ended), or an error hls.js can't get past; a picture the browser couldn't
  * decode is first retried once (recover()).
- * Returns {destroy(), recover()}; throws when hls.js can't load or can't play in this browser.
+ * Returns {destroy(), recover(), setAudio(track)}; setAudio switches to the file's audio track `track`
+ * when the playlist has it as a rendition (true), else false. Throws when hls.js can't load or can't
+ * play in this browser.
  * @param {HTMLMediaElement} media
  * @param {string} src
  * @param {{at?: number, onFatal?: (e: {status: number, type: string}) => void, load?: () => Promise<any>}} [opts]
+ * @returns {Promise<HlsPlayback>}
  */
 export async function playHls(media, src, { at = 0, onFatal = () => {}, load = loadHlsJs } = {}) {
   const Hls = await load();
@@ -91,6 +124,13 @@ export async function playHls(media, src, { at = 0, onFatal = () => {}, load = l
   hls.attachMedia(media);
   return {
     recover,
+    setAudio(track) {
+      const list = Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
+      const i = list.findIndex((x) => renditionTrack(x) === track);
+      if (over || i < 0) return false;
+      if (hls.audioTrack !== i) hls.audioTrack = i; // the sound changes at once; the picture goes on
+      return true;
+    },
     destroy() {
       over = true;
       hls.destroy();

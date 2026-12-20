@@ -15,6 +15,12 @@ and is removed after five idle minutes. The audio track, 5.1, a burned-in pictur
 the quality are chosen when the session is made (another choice is another session). Text
 subtitles are not part of the stream: the film's clock starts at 0, so /fs/subtitles fits it.
 
+All audio tracks in one stream (the person's Videos setting, off unless turned on): a film with
+two or more audio tracks gets a master playlist with each track as its own HLS audio rendition
+(up to MAX_RENDITIONS). The picture is converted once, without sound; each track's segments are
+made only when the player asks for them (AAC, copied when the track is AAC-LC already), so the
+player switches the sound at once and only the track it plays costs anything.
+
 A video inside an open encrypted folder gets no session (its segments would be readable on the
 system disk; NSEC-3): the player streams it live instead. Segment folders no live session owns
 (left by a restart mid-film) are removed by the scheduler's sweep.
@@ -26,6 +32,7 @@ import io
 import logging
 import math
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -57,6 +64,8 @@ PRODUCER_IDLE_S = 60.0  # the encoder stops (and frees its slot) when nothing wa
 MAX_SESSIONS = 4
 MAX_PER_PERSON = 2
 SEGMENT_WAIT_S = 45.0
+MAX_RENDITIONS = 8  # audio tracks a master playlist offers at most (all audio tracks in one stream)
+VIDEO_PLAYLIST = "video.m3u8"
 
 _sessions: dict[str, Session] = {}
 _lock = threading.Lock()
@@ -74,7 +83,7 @@ def cache_dir() -> str:
 
 
 class Session:
-    def __init__(self, owner: str, path: str, opts: Options, duration: float):
+    def __init__(self, owner: str, path: str, opts: Options, duration: float, tracks: list[dict] | None = None):
         self.id = secrets.token_urlsafe(12)
         self.owner, self.path, self.opts, self.duration = owner, path, opts, duration
         self.count = max(1, math.ceil(duration / SEGMENT_S - 1e-6))
@@ -85,6 +94,16 @@ class Session:
         self.wanted = 0
         self.run_id = 0
         self.error: str | None = None
+        # all audio tracks in one stream: the renditions offered (empty: the sound is in the segments)
+        self.tracks = list(tracks or [])
+        self.audio = {int(t["index"]): AudioRendition(self, t) for t in self.tracks}
+
+    def rendition(self, index: int) -> AudioRendition:
+        r = self.audio.get(index)
+        if r is None:
+            raise LookupError("no such audio track")
+        r.touched = self.touched = time.monotonic()
+        return r
 
     def seg_file(self, n: int) -> str:
         return os.path.join(self.dir, f"{n}.ts")
@@ -98,10 +117,29 @@ class Session:
             "duration": self.duration,
             "segment_seconds": SEGMENT_S,
             "segments": self.count,
+            "audio_tracks": [int(t["index"]) for t in self.tracks],  # [] unless all tracks are in the stream
         }
 
 
-def playlist(session: Session) -> str:
+class AudioRendition(Session):
+    """One audio track of a session with all audio tracks in one stream: its own segments, in a
+    folder of the session's, made by an encoder of its own only while the player asks for them."""
+
+    def __init__(self, parent: Session, track: dict):
+        self.parent, self.index = parent, int(track["index"])
+        self.id = f"{parent.id}-a{self.index}"
+        self.owner, self.path, self.opts, self.duration = parent.owner, parent.path, parent.opts, parent.duration
+        self.count = parent.count
+        self.dir = os.path.join(parent.dir, f"a{self.index}")
+        self.touched = time.monotonic()
+        self.cond = threading.Condition()
+        self.next_index, self.wanted, self.run_id = -1, 0, 0
+        self.error = None
+        self.tracks, self.audio = [], {}
+
+
+def playlist(session: Session, prefix: str = "") -> str:
+    """A media playlist: every segment of the film (prefix: an audio rendition's, "a<track>-")."""
     lines = [
         "#EXTM3U",
         "#EXT-X-VERSION:3",
@@ -110,9 +148,101 @@ def playlist(session: Session) -> str:
         "#EXT-X-MEDIA-SEQUENCE:0",
     ]
     for n in range(session.count):
-        lines += [f"#EXTINF:{session.seg_length(n):.3f},", f"{n}.ts"]
+        lines += [f"#EXTINF:{session.seg_length(n):.3f},", f"{prefix}{n}.ts"]
     lines.append("#EXT-X-ENDLIST")
     return "\n".join(lines) + "\n"
+
+
+def audio_playlist(session: Session, index: int) -> str:
+    session.rendition(index)  # LookupError: not one of the session's tracks
+    return playlist(session, f"a{index}-")
+
+
+# --- all audio tracks in one stream ----------------------------------------------------------
+
+_LANG_TAG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$")
+_BITRATE = {"original": 8_000_000, "1080": 6_000_000, "720": 3_500_000, "phone": 1_500_000}
+
+
+def renditions(streams: list[dict] | None, wanted: int | None) -> list[dict]:
+    """The audio tracks a master playlist offers, in the file's order: all of them up to
+    MAX_RENDITIONS; past that the chosen and the default track first, then the others, leaving out
+    a track that only repeats an earlier one's language and title in another codec."""
+    tracks = [t for t in streams or [] if isinstance(t, dict) and isinstance(t.get("index"), int)]
+    if len(tracks) <= MAX_RENDITIONS:
+        return tracks
+
+    def same(t: dict) -> tuple:
+        return (str(t.get("language") or "").lower(), str(t.get("title") or "").strip().lower())
+
+    first = [t for t in tracks if t["index"] == wanted] + [t for t in tracks if t.get("default")]
+    kept: list[dict] = []
+    for t in first + tracks:
+        if len(kept) >= MAX_RENDITIONS or t in kept:
+            continue
+        if t not in first and any(same(k) == same(t) for k in kept):
+            continue  # the same sound in another codec (TrueHD and its AC-3 copy)
+        kept.append(t)
+    return sorted(kept, key=lambda t: t["index"])
+
+
+def _attr(text: str) -> str:
+    """A value fit for a quoted playlist attribute: no quotes, commas kept, no line breaks."""
+    return re.sub(r"[\x00-\x1f\x7f\"]", "", text).strip()[:60]
+
+
+def _names(tracks: list[dict]) -> list[str]:
+    """Each rendition's NAME, unique in the group as the HLS rules ask: language and title."""
+    names: list[str] = []
+    for i, t in enumerate(tracks):
+        lang = str(t.get("language") or "")
+        lang = "" if lang.lower() in ("und", "zxx", "mis", "mul") else lang
+        name = _attr(" · ".join(x for x in (lang, str(t.get("title") or "")) if x)) or f"Track {i + 1}"
+        base, k = name, 2
+        while name in names:
+            name, k = f"{base} ({k})", k + 1
+        names.append(name)
+    return names
+
+
+def default_rendition(tracks: list[dict], wanted: int | None) -> int | None:
+    """The track the player starts with: the one asked for (the person's language), else the
+    file's default, else the first."""
+    indices = [t["index"] for t in tracks]
+    if wanted in indices:
+        return wanted
+    return next((t["index"] for t in tracks if t.get("default")), indices[0] if indices else None)
+
+
+def master(session: Session) -> str:
+    """The master playlist of a session with all audio tracks in one stream: each audio track an
+    EXT-X-MEDIA rendition of one group (DEFAULT=YES on the one the player starts with), and the
+    picture without sound as the only variant."""
+    tracks = session.tracks
+    start = default_rendition(tracks, session.opts.audio)
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
+    for t, name in zip(tracks, _names(tracks), strict=True):
+        on = "YES" if t["index"] == start else "NO"
+        lang = str(t.get("language") or "")
+        attrs = [
+            "TYPE=AUDIO",
+            'GROUP-ID="audio"',
+            f'NAME="{name}"',
+            *([f'LANGUAGE="{lang}"'] if _LANG_TAG.match(lang) and lang.lower() != "und" else []),
+            f"DEFAULT={on}",
+            f"AUTOSELECT={on}",
+            f'CHANNELS="{_out_channels(t, session.opts)}"',
+            f'URI="a{t["index"]}.m3u8"',
+        ]
+        lines.append("#EXT-X-MEDIA:" + ",".join(attrs))
+    rate = _BITRATE.get(session.opts.quality, 3_500_000) + 160_000
+    lines += [f'#EXT-X-STREAM-INF:BANDWIDTH={rate},AUDIO="audio"', VIDEO_PLAYLIST]
+    return "\n".join(lines) + "\n"
+
+
+def _out_channels(track: dict, opts: Options) -> int:
+    """The channels a track's rendition has: 5.1 only when asked for and the track has six or more."""
+    return 6 if opts.channels == 6 and int(track.get("channels") or 2) >= 6 else 2
 
 
 # --- sessions --------------------------------------------------------------------------------
@@ -125,13 +255,15 @@ def offered(path: str) -> bool:
     return not inside_encrypted(path)
 
 
-def create(path: str, owner: str, opts: Options) -> Session:
+def create(path: str, owner: str, opts: Options, all_audio: bool = False) -> Session:
+    """A new session; all_audio: every audio track as its own rendition (two or more tracks)."""
     if not offered(path):
         raise ValueError("not offered inside an encrypted folder")
     info = media_info.probe(path) or {}
     duration = float(info.get("duration") or 0)
     if not info.get("video") or duration <= 0:
         raise ValueError("not a video with a known length")
+    tracks = renditions(info.get("audio_streams"), opts.audio) if all_audio else []
     sweep()
     with _lock:
         mine = sorted((s for s in _sessions.values() if s.owner == owner), key=lambda s: s.touched)
@@ -139,9 +271,11 @@ def create(path: str, owner: str, opts: Options) -> Session:
             _drop(mine.pop(0))
         if len(_sessions) >= MAX_SESSIONS:
             raise Busy("Too many videos are being played at once")
-        s = Session(owner, path, opts, duration)
+        s = Session(owner, path, opts, duration, tracks if len(tracks) >= 2 else None)
         _sessions[s.id] = s
     os.makedirs(s.dir, exist_ok=True)
+    for r in s.audio.values():
+        os.makedirs(r.dir, exist_ok=True)
     _start_sweeper()
     return s
 
@@ -164,9 +298,10 @@ def close(session_id: str, owner: str) -> None:
 def _drop(s: Session) -> None:
     """Called with _lock held."""
     _sessions.pop(s.id, None)
-    with s.cond:
-        s.run_id += 1  # the running encoder sees it is no longer wanted and stops
-        s.cond.notify_all()
+    for x in (s, *s.audio.values()):
+        with x.cond:
+            x.run_id += 1  # the running encoder sees it is no longer wanted and stops
+            x.cond.notify_all()
     shutil.rmtree(s.dir, ignore_errors=True)
 
 
@@ -256,9 +391,11 @@ def _trim(s: Session, playing: int) -> None:
 
 
 def _start(s: Session, n: int) -> None:
-    """Starts the encoder at segment n (called with s.cond held); a running one is told to stop."""
+    """Starts the encoder at segment n (called with s.cond held); a running one is told to stop.
+    An audio rendition's encoder takes no conversion slot: sound alone costs little."""
     from backend.services import video_compat
 
+    sound = isinstance(s, AudioRendition)
     s.run_id += 1
     run = s.run_id
     s.next_index = n
@@ -267,7 +404,7 @@ def _start(s: Session, n: int) -> None:
     s.cond.notify_all()
 
     def work():
-        if not video_compat.take_slot(f"hls:{s.id}"):
+        if not sound and not video_compat.take_slot(f"hls:{s.id}"):
             with s.cond:
                 if s.run_id == run:
                     s.error = "busy"
@@ -278,14 +415,15 @@ def _start(s: Session, n: int) -> None:
         from av.error import FFmpegError
 
         try:
-            _Producer(s, run).run(n)
+            (_AudioProducer if sound else _Producer)(s, run).run(n)
         except (FFmpegError, OSError, ValueError, LookupError, RuntimeError, TypeError) as e:
             logger.warning("HLS conversion failed for %s: %s", os.path.basename(s.path), e)
             with s.cond:
                 if s.run_id == run:
                     s.error = "failed"
         finally:
-            video_compat.give_slot(f"hls:{s.id}")
+            if not sound:
+                video_compat.give_slot(f"hls:{s.id}")
             with s.cond:
                 if s.run_id == run:
                     s.next_index = -1
@@ -363,7 +501,7 @@ class _Producer:
             if vin is None:
                 raise ValueError("no video stream")
             vin.thread_type = "AUTO"
-            ain = pick_audio(src, s.opts.audio)
+            ain = None if s.tracks else pick_audio(src, s.opts.audio)  # renditions carry the sound
             sub = pick_burn(src, s.opts.burn)
             base = base_time(src)
             t0 = first * SEGMENT_S
@@ -489,3 +627,124 @@ class _Producer:
             self._mux_audio(list(audio.flush()), float("inf"))
         self._mux_audio([], float("inf"))
         self._close_segment()
+
+
+def copies_as_is(ain, opts: Options) -> bool:
+    """Whether an audio rendition copies the track instead of converting it: AAC-LC already, with
+    no more channels than asked for and night mode off (its filters need the sound decoded)."""
+    cc = ain.codec_context
+    channels = getattr(getattr(cc, "layout", None), "nb_channels", 0) or 0
+    return (
+        (cc.name or "") == "aac"
+        and str(getattr(cc, "profile", "") or "") == "LC"
+        and 0 < channels <= (6 if opts.channels == 6 else 2)
+        and not opts.night
+    )
+
+
+class _AudioProducer(_Producer):
+    """One audio rendition's segments from a segment on: the track alone, converted to AAC (or
+    copied, copies_as_is), on the film's own clock like the sound of a whole segment, cut every
+    SEGMENT_S seconds."""
+
+    def run(self, first: int) -> None:
+        import av
+
+        r = self.s
+        with open_source(r.path, decode_video=False) as src:
+            ain = pick_audio(src, getattr(r, "index", None))
+            if ain is None:
+                raise LookupError("no such audio track")
+            base = base_time(src)
+            t0 = first * SEGMENT_S
+            if t0 > 0:
+                src.seek(int((base + t0) * 1_000_000))
+            holder = av.open(io.BytesIO(), "w", format="mpegts")  # holds the encoder; never written
+            audio = None
+            if copies_as_is(ain, r.opts):
+                aout = holder.add_stream_from_template(ain)
+            else:
+                audio = AudioEncoder(holder, ain, r.opts.channels, r.opts.night)
+                audio.aout.codec_context.open()
+                aout = audio.aout
+            holder.start_encoding()
+            self.n = first
+            for packet in src.demux(ain):
+                if not self._alive():
+                    break
+                if not self._place_all(self._sound(packet, base, t0, audio), aout):
+                    break
+            else:
+                tail = list(audio.flush()) if audio is not None else []
+                if self._place_all(tail, aout):
+                    self._close_rest(aout)
+            if self.seg is not None:  # stopped part-way through a segment: it is not kept
+                self.seg[0].close()
+                os.remove(self.seg[4])
+                self.seg = None
+            holder.close()
+
+    def _sound(self, packet, base: float, t0: float, audio) -> list:
+        """The packets for one packet of the track: encoded from its frames, or the packet itself
+        moved onto the film's clock."""
+        import av
+
+        if audio is not None:
+            out = []
+            for frame in packet.decode():
+                if isinstance(frame, av.AudioFrame) and frame.time is not None and frame.time - base >= t0:
+                    out += list(audio.frames(frame, base))
+            return out
+        if packet.pts is None or packet.time_base is None or not packet.size:
+            return []
+        shift = int(round(base / packet.time_base))
+        if float((packet.pts - shift) * packet.time_base) < t0 - 1e-3:
+            return []
+        packet.pts -= shift
+        if packet.dts is not None:
+            packet.dts -= shift
+        return [packet]
+
+    def _place_all(self, packets, aout) -> bool:
+        for p in packets:
+            if p.pts is not None and p.pts < 0:
+                continue  # the encoder's priming packet sits before 0 (see _mux_audio)
+            t = float(p.pts * p.time_base) if p.pts is not None else 0.0
+            n = self.n  # the segment this packet goes in, open or not yet
+            while t >= (n + 1) * SEGMENT_S - 1e-3 and n + 1 < self.s.count:
+                if self.seg is None and not self._open_audio(n, aout):
+                    return False
+                self._close_segment()  # a segment is ready once the next one's sound arrives
+                n = self.n = n + 1
+            if self.seg is None and not self._open_audio(n, aout):
+                return False
+            c, _sv, sa, _n, _tmp = self.seg  # type: ignore[misc]
+            p.stream = sa
+            c.mux(p)
+        return True
+
+    def _open_audio(self, n: int, aout) -> bool:
+        import av
+
+        if not self._pace(n):
+            return False
+        tmp = f"{self.s.seg_file(n)}.{self.run_id}.part"
+        c = av.open(tmp, "w", format="mpegts")
+        sa = c.add_stream_from_template(aout)
+        self.seg = (c, None, sa, n, tmp)
+        self.n = n
+        with self.s.cond:
+            self.s.next_index = n
+            self.s.cond.notify_all()
+        return True
+
+    def _close_rest(self, aout) -> None:
+        """The track ended: its last segment, and any after it (a track shorter than the film) as
+        segments without sound, so the player never waits for them."""
+        while self.n < self.s.count:
+            if self.seg is None:
+                if not self._open_audio(self.n, aout):
+                    return
+                self.seg[0].start_encoding()  # type: ignore[index]
+            self._close_segment()
+            self.n += 1

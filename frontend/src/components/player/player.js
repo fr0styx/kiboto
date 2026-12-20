@@ -142,7 +142,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     autoSkipped: '', // the intro "Skip intros by themselves" jumped over (once a film)
     hls: /** @type {string | null} */ (null), // the NAS's HLS session while one plays
     hlsSeq: 0,
-    hlsJs: /** @type {{destroy: () => void, recover: () => boolean} | null} */ (null), // hls.js playing it
+    hlsJs: /** @type {import('./hls-engine.js').HlsPlayback | null} */ (null), // hls.js playing it
+    hlsAudio: /** @type {number[] | null} */ (null), // the session's audio renditions (all audio tracks in one stream)
     hlsRenewed: false, // an ended session was replaced once since the film last played
     hlsAt: 0, // the second the HLS playlist was asked to start from
   };
@@ -186,6 +187,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     setAudio: (a) => {
       S.audio = a;
     },
+    hlsAudio: (a) => switchRendition(a),
     /** Night mode on or off: a conversion restarts at the same second with the NAS's filters; the
      *  file as it is or a kept copy goes through the browser's compressor without a restart. */
     setNight: (on) => {
@@ -273,6 +275,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     S.hlsSeq++;
     const id = S.hls;
     S.hls = null;
+    S.hlsAudio = null;
     S.hlsJs?.destroy();
     S.hlsJs = null;
     if (id) api.delete(`/api/fs/hls/${encodeURIComponent(id)}`, keepalive ? { keepalive: true } : {}).catch(() => {});
@@ -295,8 +298,9 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       return;
     }
     S.hls = r.session;
+    S.hlsAudio = Array.isArray(r.audio_tracks) && r.audio_tracks.length > 1 ? r.audio_tracks : null;
     if (p.engine === 'hlsjs') {
-      attachHlsJs(signedUrl(src), at, my);
+      attachHlsJs(signedUrl(src), at, my, Boolean(S.hlsAudio));
       return;
     }
     media.src = signedUrl(src);
@@ -304,13 +308,15 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   }
 
   /** Browsers without HLS of their own (Firefox, older Chromium) play the playlist through hls.js, loaded
-   *  now; it starts at the second asked for, so the NAS makes no piece before it. */
-  async function attachHlsJs(src, at, my) {
-    /** @type {{destroy: () => void, recover: () => boolean} | null} */
+   *  now; it starts at the second asked for, so the NAS makes no piece before it. A session with every
+   *  audio track as its own rendition (renditions) needs hls.js's full build. */
+  async function attachHlsJs(src, at, my, renditions = false) {
+    /** @type {import('./hls-engine.js').HlsPlayback | null} */
     let engine = null;
     try {
-      const { playHls } = await import('./hls-engine.js');
-      engine = await playHls(media, src, { at, onFatal: hlsFailed });
+      const lib = await import('./hls-engine.js');
+      const more = renditions ? { load: lib.loadHlsJsFull } : {};
+      engine = await lib.playHls(media, src, { at, onFatal: hlsFailed, ...more });
     } catch (err) {
       console.warn('hls.js unavailable, streaming live instead:', err);
     }
@@ -325,6 +331,22 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     S.hlsJs = engine;
     if (S.pendingSeek === at) S.pendingSeek = 0; // hls.js starts there itself
     if (S.wantPlay) playMedia();
+  }
+
+  /** All audio tracks in one stream: plays the track `a` from the session's renditions at once (hls.js's
+   *  audioTrack, or the browser's own audioTracks), without a new session; false when it can't. */
+  function switchRendition(a) {
+    const list = S.hlsAudio;
+    if (S.plan.kind !== 'hls' || !list || !a || !list.includes(a.index)) return false;
+    let done = false;
+    if (S.hlsJs) done = S.hlsJs.setAudio(a.index);
+    else if (S.plan.engine === 'native') {
+      const own = /** @type {any} */ (media).audioTracks;
+      done = Boolean(own && own.length === list.length);
+      for (let i = 0; done && i < own.length; i++) own[i].enabled = list[i] === a.index;
+    }
+    if (done) S.choice = { ...S.choice, audio: a.index }; // a new session (another quality) starts with it
+    return done;
   }
 
   /** The HLS playlist can't go on: a session that ended while the film stood (the NAS drops one after
@@ -1215,6 +1237,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   if (prefs.quality && first.kind !== 'direct') S.choice.q = prefs.quality;
   if (prefs.surround && first.kind !== 'direct') S.choice.channels = 6;
   if (prefs.night) S.choice.night = true;
+  if (prefs.allAudio) S.choice.allAudio = true; // all audio tracks in one stream (Videos setting, off unless on)
   const startPlan = plan();
   const minLen = video ? 0 : 300; // songs start from the top; audiobooks and long mixes resume
   const resumable = (duration() || 0) >= minLen || !info ? resumePoint(prog, info && info.duration) : 0;

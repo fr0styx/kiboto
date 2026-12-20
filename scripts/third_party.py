@@ -106,6 +106,14 @@ VENDORED = [
         "frontend/vendor/hlsjs/hls.light.min.mjs",
         "963b9f6d1ada1a71db6b57eaa548c1b71f48a4c249940b2a0b487b1f668c98ba",
     ),
+    (
+        "hls.js",
+        "1.7.5",
+        "Apache-2.0",
+        "hls.js with audio tracks (npm hls.js 1.7.5, dist/hls.min.mjs)",
+        "frontend/vendor/hlsjs/hls.min.mjs",
+        "64d469ad9bb075166d42348a6b71e41239835bbb0c30af7e47ec492203adb849",
+    ),
 ]
 VENDORED_NOTICE = [
     "JASSUB: Copyright (c) 2021-2022 JASSUB contributors; Copyright (c) 2017-2021 JavascriptSubtitlesOctopus contributors.",

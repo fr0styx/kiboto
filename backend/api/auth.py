@@ -1415,6 +1415,7 @@ class PlayerPrefs(BaseModel):
     # styled (ASS/SSA) tracks drawn as the film made them, or as plain words in the person's own look
     subStyle: Literal["made", "mine"] | None = None  # noqa: N815
     autoSkip: bool | None = None  # noqa: N815 (skip a known intro without pressing Skip intro)
+    allAudio: bool | None = None  # noqa: N815 (all audio tracks in one stream: the sound switches at once)
     volume: float | None = Field(default=None, ge=0, le=1)
     speed: float | None = Field(default=None, ge=0.25, le=4)
 

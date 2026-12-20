@@ -13405,6 +13405,8 @@ export default {
   "vsg.intros_note": "Seulement quand leur disque est éveillé. Chacun peut aussi en marquer un à la main dans le lecteur.",
   "vsg.intros": "Trouver les génériques en comparant les épisodes",
   "vsg.autoskip": "Passer les génériques tout seul",
+  "vsg.all_audio": "Toutes les pistes son dans un seul flux",
+  "vsg.all_audio_note": "Quand le NAS convertit une vidéo, une autre piste son démarre aussitôt.",
   "vsg.night": "Mode nuit : voix plus claires",
   "vsg.quality": "Qualité lors de la conversion",
   "vsg.styled": "Sous-titres stylisés",

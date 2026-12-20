@@ -196,6 +196,16 @@ export const APP_SETS = [
   [
     'videos',
     'me',
+    'vsg.all_audio',
+    'All audio tracks in one stream',
+    'input[data-vset-pref="allAudio"]',
+    'p:player.allAudio',
+    'b0',
+    'sound track, language',
+  ],
+  [
+    'videos',
+    'me',
     'vshow.hide_spoilers',
     'Hide spoilers',
     'input[data-vset-view="spoilers"]',

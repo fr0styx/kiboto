@@ -13405,6 +13405,8 @@ export default {
   "vsg.intros_note": "Solo mientras su disco está activo. Cualquiera puede marcar una a mano en el reproductor.",
   "vsg.intros": "Encontrar intros comparando episodios",
   "vsg.autoskip": "Saltar las intros solas",
+  "vsg.all_audio": "Todas las pistas de sonido en una transmisión",
+  "vsg.all_audio_note": "Cuando el NAS convierte un vídeo, otra pista de sonido empieza al instante.",
   "vsg.night": "Modo noche: voces más claras",
   "vsg.quality": "Calidad al convertir",
   "vsg.styled": "Subtítulos con estilo",

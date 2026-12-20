@@ -1,0 +1,15 @@
+{
+  "_about": "audio_streams as media_info.probe reports them (PyAV's reading of the file, the same fields ffprobe's streams give), for files with one, two and three audio tracks",
+  "one": [
+    {"index": 1, "codec": "aac", "language": "eng", "title": null, "channels": 2, "layout": "stereo", "default": true, "browser_ok": true}
+  ],
+  "two": [
+    {"index": 1, "codec": "aac", "language": "eng", "title": "Stereo", "channels": 2, "layout": "stereo", "default": false, "browser_ok": true},
+    {"index": 2, "codec": "ac3", "language": "ger", "title": null, "channels": 6, "layout": "5.1(side)", "default": true, "browser_ok": false}
+  ],
+  "three": [
+    {"index": 1, "codec": "truehd", "language": "eng", "title": null, "channels": 8, "layout": "7.1", "default": true, "browser_ok": false},
+    {"index": 2, "codec": "ac3", "language": "eng", "title": null, "channels": 6, "layout": "5.1(side)", "default": false, "browser_ok": false},
+    {"index": 3, "codec": "aac", "language": "und", "title": "Director's \"cut\" commentary", "channels": 2, "layout": "stereo", "default": false, "browser_ok": true}
+  ]
+}

@@ -6660,6 +6660,7 @@ class FsFolderSizesResponse(_Doc):
 class FsHlsStartResponse(_Doc):
     """POST /fs/hls"""
 
+    audio_tracks: list[int] | None = None
     duration: float | None = None
     playlist_url: str | None = None
     segment_seconds: float | None = None

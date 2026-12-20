@@ -13405,6 +13405,8 @@ export default {
   "vsg.intros_note": "仅在其硬盘唤醒时进行。任何人也可以在播放器中手动标记片头。",
   "vsg.intros": "通过比较各集找出片头",
   "vsg.autoskip": "自动跳过片头",
+  "vsg.all_audio": "所有音轨合在一个流中",
+  "vsg.all_audio_note": "NAS 转换视频时，换音轨会立即生效。",
   "vsg.night": "夜间模式：人声更清晰",
   "vsg.quality": "转换时的画质",
   "vsg.styled": "带样式的字幕",

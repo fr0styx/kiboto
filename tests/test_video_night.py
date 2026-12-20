@@ -104,9 +104,9 @@ def test_the_live_stream_and_hls_carry_night_mode(client, auth_headers, here, mo
     seen = []
     real = hls.create
 
-    def create(path, owner, opts):
+    def create(path, owner, opts, **kw):
         seen.append(opts)
-        return real(path, owner, opts)
+        return real(path, owner, opts, **kw)
 
     monkeypatch.setattr(hls, "create", create)
     r = client.post("/api/fs/hls", json={"path": clip, "night": True}, headers=auth_headers)

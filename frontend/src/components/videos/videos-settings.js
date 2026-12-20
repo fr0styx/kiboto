@@ -167,18 +167,25 @@ export function subtitlesHtml(p) {
     </div>`;
 }
 
-/** Playback: quality when converting, surround, night mode and skipping intros by themselves. */
+/** Playback: quality when converting, surround, night mode, skipping intros by themselves and all
+ *  audio tracks in one stream. */
 export function playbackHtml(p) {
   return html`${line(t('vsg.quality', 'Quality when converting'), '', prefSelect('quality', QUALITIES, p.quality || 'auto'))}
     ${line(t('player.surround', 'Keep surround sound (5.1)'), '', sw('data-vset-pref="surround"', p.surround))}
     ${line(t('vsg.night', 'Night mode: clearer voices'), '', sw('data-vset-pref="night"', p.night))}
-    ${line(t('vsg.autoskip', 'Skip intros by themselves'), '', sw('data-vset-pref="autoSkip"', p.autoSkip), newBadge())}`;
+    ${line(t('vsg.autoskip', 'Skip intros by themselves'), '', sw('data-vset-pref="autoSkip"', p.autoSkip), newBadge())}
+    ${line(
+      t('vsg.all_audio', 'All audio tracks in one stream'),
+      t('vsg.all_audio_note', 'When the NAS converts a video, a new sound track starts at once.'),
+      sw('data-vset-pref="allAudio"', p.allAudio),
+      newBadge()
+    )}`;
 }
 
 /** Keeps one player choice (the select's, the switch's or the chosen radio's value) with the account. */
 export function savePref(el, save = savePrefs) {
   const name = el.dataset.vsetPref || '';
-  if (name === 'surround' || name === 'night' || name === 'autoSkip')
+  if (name === 'surround' || name === 'night' || name === 'autoSkip' || name === 'allAudio')
     return save({ [name]: Boolean(/** @type {HTMLInputElement} */ (el).checked) });
   if (name === 'quality') return save({ quality: el.value === 'auto' ? null : el.value });
   return save({ [name]: el.value });

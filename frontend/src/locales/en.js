@@ -13405,6 +13405,8 @@ export default {
   "vsg.intros_note": "Only while their drive is awake. Anyone can also mark one by hand in the player.",
   "vsg.intros": "Find intros by comparing episodes",
   "vsg.autoskip": "Skip intros by themselves",
+  "vsg.all_audio": "All audio tracks in one stream",
+  "vsg.all_audio_note": "When the NAS converts a video, a new sound track starts at once.",
   "vsg.night": "Night mode: clearer voices",
   "vsg.quality": "Quality when converting",
   "vsg.styled": "Styled subtitles",
