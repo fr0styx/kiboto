@@ -1,0 +1,107 @@
+# ADR 0032: Install on a PC over the network (PXE network boot)
+
+- **Status:** Accepted (owner's answers of 21 Dec 2026 below). N1 built (21 Dec 2026): Kiboto OS
+  installs Kiboto OS on a PC at home over the network (see *N1 as built*). The other batches are
+  listed at the end.
+- **Date:** 2026-12-21
+- **Decides:** how a PC on the home network starts from the network and gets a system from
+  Kiboto, and how no family PC can ever be reinstalled by accident
+
+## Problem
+
+Installing Kiboto OS, or another system, on a PC at home takes a USB stick written on another
+computer. A PC can start from the network instead (PXE), but a network starter that answers any PC
+is dangerous in a home: a PC set to try the network first could be reinstalled by a wrong click.
+Nothing in Kiboto did network boot before.
+
+## Decisions (owner, 21 Dec 2026)
+
+| # | Question | Chosen |
+| --- | --- | --- |
+| 1 | What must happen at the PC to erase a disk | **A person at the PC**: the installer's own questions (or typing ERASE for the disk writer); fully unattended only for PCs an administrator marked "may be erased without asking" (a later batch). |
+| 2 | Secure Boot on the PC | **Debian's signed files only**: Debian's Microsoft-signed shim and Debian-signed GRUB start Kiboto OS (and later the disk writer) with Secure Boot on; other systems say to turn it off. No iPXE shim from GitHub. |
+| 3 | Editions | **Kiboto OS first**; both Companions later as a small helper container. |
+| 4 | A virtual machine's disk onto a real PC | Linux machines and ready-made disks only (a later batch). |
+| 5 | Windows over the network | Not in this plan (no wimboot). |
+| 6 | Catalog systems without a tested network recipe | Not offered over the network: "use a USB stick". |
+| 7 | Network card firmware for the installer | **Not added yet** (Debian's non-free firmware is outside the approved packages): open, asked again. PCs whose card needs it use a USB stick. |
+| 8 | How long a readied PC is answered | **30 minutes and one start only.** |
+
+The owner approved Debian's `dnsmasq-base` and `ipxe` packages and the host door operations
+`packages.netboot`, `netboot.apply` and `netboot.status` (administrators only, logged, fixed
+argument shapes, off by default).
+
+## Design
+
+- **dnsmasq in proxy-DHCP mode** (`dhcp-range=<network>,proxy`): the router keeps handing out
+  addresses; Kiboto only tells a PC where to start. It answers **only PCs on its list**
+  (`dhcp-hostsfile` plus `dhcp-ignore=tag:!known`), which holds only PCs an administrator readied.
+- **A PC is readied** in *Install on a PC* by its network card address, with the administrator's
+  password (and second-step code) and a confirmation naming the PC. At most four at a time.
+- **One start**: the readied PC is answered until it fetches its own menu; fetching the menu takes
+  it off the list (dnsmasq rereads the list on SIGHUP) and hands it a token for its files. A PC
+  nobody started is taken off after 30 minutes; the service (a transient systemd unit) ends after
+  2 hours whatever happens.
+- **Every menu's first entry is "Start from this PC's own disk"**, chosen by itself after 30
+  seconds. *Install Kiboto OS* runs the same installer as the USB stick, which asks which disk to
+  use and asks again before writing.
+- **The start chain**: UEFI PCs get Debian's signed shim and GRUB over TFTP (Secure Boot on or
+  off); GRUB fetches the PC's menu over HTTP. BIOS PCs get iPXE (`undionly.kpxe`), which fetches
+  one first script over HTTP and then the PC's menu. The kernel, Debian's installer and Kiboto's
+  extra initrd come over HTTP from Kiboto's own web port, under `/api/netboot/pc/`, plain HTTP
+  (iPXE and GRUB can't check the box's certificate), answered only to an address in the home
+  network the service runs on, from the socket's own peer, with nothing that says a proxy passed it
+  on; menus only to the readied PC asking from its own address (the box's neighbour table), files
+  only with the token its menu carried, to the address that started.
+- **Debian's files** (kernel, installer initrd, shim, GRUB: about 55 MB) are downloaded only when
+  an administrator turns the feature on, and kept only after Debian's chain is checked: the
+  release file's signature with Debian's archive keyring (gpgv), the SHA-256 of the installer's
+  list in the signed part, each file's SHA-256 in that list.
+- **Kiboto's extra initrd** holds the stick's answers (`preseed.cfg`, its paths under `/kiboto`),
+  `late.sh` and its helpers, the brand files and the release's `install.sh`, whose checksum is
+  read from the release's signed checksum list (Sigstore, Kiboto's build service for that very
+  release). `late.sh` reads its files from `/kiboto` when the marker `from-network` is there.
+- **Root**: the web process asks the host door. `netboot.apply` checks every argument again (the
+  port is one of the box's own home ports, the network is that port's, the box's address is that
+  port's own, the PCs are network card addresses, at most four) and writes dnsmasq's settings only
+  from them into `/run/kiboto-netboot`; dnsmasq binds as root, then runs as Kiboto's user with
+  `tftp-secure` (only that user's own files), `NoNewPrivileges` and a read-only system.
+- **Firewall**: its block (DHCP 67 and PXE 4011 from the chosen home port only; never over the
+  mesh) is in the rules only while the service runs, read from a root-owned mark; while off the
+  rules are the same text as without the feature.
+- **Look for PCs**: the service runs for five minutes answering nobody, and lists the network card
+  addresses of PCs that asked (from this run's own log lines), so the administrator can add one.
+
+## N1 as built
+
+`backend/services/netboot_rules.py` (checked values and the texts dnsmasq, iPXE and GRUB read),
+`netboot_host.py` (root side), `netboot_debian.py` (Debian's chain), `netboot_initrd.py` (the
+extra initrd and the release's install script), `netboot.py` (state, PCs, jobs, the PCs' menus and
+files), `backend/api/netboot.py`, the firewall block, `packaging/image/late.sh`'s source folder,
+the *Install on a PC* window (`frontend/src/components/netboot/`), its words in five languages, the
+feature matrix row and Q110.
+
+Choices made while building, beyond the design:
+
+- The TFTP folder is in Kiboto's data folder, written by Kiboto's user (dnsmasq serves only that
+  user's files), so root never reads a file the web process chose and 55 MB stay out of `/run`.
+- *Look for PCs* uses dnsmasq itself (answering none) rather than a listener in the web process:
+  the firewall would drop the PCs' broadcasts without the service's block.
+- Kiboto OS jobs always take Debian's signed path on UEFI (Secure Boot on or off), so one path is
+  tested; iPXE's `snponly.efi` stays for later batches on UEFI PCs with Secure Boot off.
+- A main build (not a release) has no signed install script to hand out, so readying a PC there
+  says so.
+- GRUB's way of naming a port differs between builds (`(http,host,port)` in 2.12, a colon in older
+  patches): the TFTP menu tries both, each asking for a menu of its own name, and the menu that
+  comes uses the way that worked.
+- A QEMU check in a throwaway container confirmed the BIOS chain: dnsmasq in proxy mode answers a
+  listed PC and ignores others ("proxy-ignored"), iPXE fetches the first script and its own menu by
+  its address, and the PC is answered no more after that, with no loop. The UEFI chain (Debian's
+  shim and GRUB, with and without Secure Boot) could not be checked there: the test image's OVMF
+  did not start from the network. It is checked in trial Q110 on a test machine or a real PC.
+
+## Later batches
+
+N2 catalog systems with a tested recipe, N3 the disk writer (ready-made disks and Linux machines'
+disks), N4 unattended installs for PCs marked so, N5 the Companions' helper container. Network card
+firmware (question 7) waits for the owner.

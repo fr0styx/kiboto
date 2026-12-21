@@ -3021,6 +3021,50 @@
     "title": "ArchiveExtractRequest",
     "type": "object"
    },
+   "ArmIn": {
+    "additionalProperties": false,
+    "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
+     },
+     "typed_name": {
+      "default": "",
+      "description": "The PC's name, typed, for a job that erases a disk.",
+      "maxLength": 60,
+      "title": "Typed Name",
+      "type": "string"
+     },
+     "what": {
+      "default": "kiboto_os",
+      "pattern": "^[a-z_]{1,32}$",
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "title": "ArmIn",
+    "type": "object"
+   },
    "AskableAppOut": {
     "properties": {
      "category": {
@@ -13689,6 +13733,46 @@
      }
     },
     "title": "EjectMediaRequest",
+    "type": "object"
+   },
+   "EnableIn": {
+    "additionalProperties": false,
+    "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "interface": {
+      "maxLength": 15,
+      "minLength": 1,
+      "title": "Interface",
+      "type": "string"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
+     }
+    },
+    "required": [
+     "interface"
+    ],
+    "title": "EnableIn",
     "type": "object"
    },
    "EnableMfaResponse": {
@@ -49989,6 +50073,18 @@
     "title": "LookAlikeHideOut",
     "type": "object"
    },
+   "LookIn": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "default": true,
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "title": "LookIn",
+    "type": "object"
+   },
    "LookPreference": {
     "description": "The person's look (APP-B): it follows their account to every device.",
     "properties": {
@@ -50085,6 +50181,50 @@
      }
     },
     "title": "LostDeviceRequest",
+    "type": "object"
+   },
+   "MachineChange": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "MachineChange",
+    "type": "object"
+   },
+   "MachineIn": {
+    "additionalProperties": false,
+    "properties": {
+     "firmware": {
+      "default": "unknown",
+      "pattern": "^(uefi|bios|unknown)$",
+      "title": "Firmware",
+      "type": "string"
+     },
+     "mac": {
+      "pattern": "^[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}$",
+      "title": "Mac",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "mac"
+    ],
+    "title": "MachineIn",
     "type": "object"
    },
    "MachineUpdate": {
@@ -126422,6 +126562,411 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/netboot": {
+   "get": {
+    "description": "On or off, the edition, the home ports, Debian's files, the named PCs and their jobs; with\nservice=1 also what the network starter saw (Look for PCs).",
+    "operationId": "get_netboot_api_v1_netboot_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "service",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Service",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Netboot Api V1 Netboot Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Netboot",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/disable": {
+   "post": {
+    "description": "Turns it off: every job stops and the network starter ends.",
+    "operationId": "post_disable_api_v1_netboot_disable_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post Disable",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/enable": {
+   "post": {
+    "description": "Turns it on for one home port: Debian's dnsmasq-base and ipxe are installed and Debian's\nnetboot files (about 55 MB) downloaded and checked, in the background. Asks for the password.",
+    "operationId": "post_enable_api_v1_netboot_enable_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EnableIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Enable",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/look": {
+   "post": {
+    "description": "Look for PCs for five minutes (on), or stop looking. Nothing is answered meanwhile.",
+    "operationId": "post_look_api_v1_netboot_look_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LookIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Look",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/machines": {
+   "post": {
+    "description": "Names a PC by its network card address (never this box's own, at most 32 PCs).",
+    "operationId": "post_machine_api_v1_netboot_machines_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MachineIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Machine",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/machines/{mid}": {
+   "delete": {
+    "description": "Removes a PC that has no job running.",
+    "operationId": "delete_machine_api_v1_netboot_machines__mid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Machine",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "patch": {
+    "description": "Renames a PC.",
+    "operationId": "patch_machine_api_v1_netboot_machines__mid__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MachineChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Patch Machine",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/machines/{mid}/arm": {
+   "post": {
+    "description": "Readies this PC for one start from the network (30 minutes). The password first, then a\nconfirmation naming the PC.",
+    "operationId": "post_arm_api_v1_netboot_machines__mid__arm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ArmIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Arm",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/machines/{mid}/stop": {
+   "post": {
+    "description": "Stops this PC's job at once.",
+    "operationId": "post_stop_api_v1_netboot_machines__mid__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Stop",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

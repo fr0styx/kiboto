@@ -616,6 +616,8 @@ def is_public_path(path: str) -> bool:
         or path.startswith(("/api/docker/git-hook/", "/api/v1/docker/git-hook/"))
         # a film a TV or speaker fetches while it is cast: the token in the address, home network only
         or path.startswith(("/api/cast/media/", "/api/v1/cast/media/"))
+        # a PC starting from the network (ADR 0032): a readied PC's address, then its token; home network only
+        or path.startswith(("/api/netboot/pc/", "/api/v1/netboot/pc/"))
         # a desktop widget's sandboxed frame (mkt-o): the signed token in the address is the credential
         or path.startswith(("/api/app-widgets/f/", "/api/v1/app-widgets/f/"))
     )

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1632 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1641 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -759,6 +759,20 @@ request and response schemas.
 | `PUT` | `/api/v1/immich/phone` | signed in | Marks this person's phone as backing up to Immich (Getting started, B8) |
 | `GET` | `/api/v1/immich/thumbnail/{asset_id}` | any of `shares:read`, `system:read` | Get Thumbnail |
 | `PUT` | `/api/v1/immich/url` | any of `system:config`, `ai:manage` | Put Url |
+
+### Install on a PC
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/netboot` | `system:config` | On or off, the edition, the home ports, Debian's files, the named PCs and their jobs; with service=1 also what the network starter saw (L… |
+| `POST` | `/api/v1/netboot/disable` | `system:config` | Turns it off: every job stops and the network starter ends |
+| `POST` | `/api/v1/netboot/enable` | `system:config` | Turns it on for one home port: Debian's dnsmasq-base and ipxe are installed and Debian's netboot files (about 55 MB) downloaded and check… |
+| `POST` | `/api/v1/netboot/look` | `system:config` | Look for PCs for five minutes (on), or stop looking |
+| `POST` | `/api/v1/netboot/machines` | `system:config` | Names a PC by its network card address (never this box's own, at most 32 PCs) |
+| `DELETE` | `/api/v1/netboot/machines/{mid}` | `system:config` | Removes a PC that has no job running |
+| `PATCH` | `/api/v1/netboot/machines/{mid}` | `system:config` | Renames a PC |
+| `POST` | `/api/v1/netboot/machines/{mid}/arm` | `system:config` | Readies this PC for one start from the network (30 minutes) |
+| `POST` | `/api/v1/netboot/machines/{mid}/stop` | `system:config` | Stops this PC's job at once |
 
 ### Integrations
 

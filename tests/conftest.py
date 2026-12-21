@@ -914,6 +914,10 @@ def _no_background_threads_of_their_own(monkeypatch):
     from backend.services import snapraid_runner
 
     monkeypatch.setattr(snapraid_runner, "SNAPRAID", "/nonexistent/kiboto-test/snapraid")
+    # pxe-1: Install on a PC's getting ready, its watcher and its start after a restart never run for real
+    from backend.services import netboot
+
+    monkeypatch.setattr(netboot, "_spawn", lambda target, name: None)
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so

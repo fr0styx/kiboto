@@ -204,6 +204,7 @@
  "alert.root_service_down.title": "Le service root de Kiboto ne tourne pas",
  "alert.security.admin_account_disabled": "Compte administrateur désactivé",
  "alert.security.api_token_created": "Jeton d’API créé",
+ "alert.security.confirm_netboot_arm": "Un PC a été préparé pour une installation par le réseau",
  "alert.security.confirm_network_headscale_on": "Votre propre serveur Headscale a démarré",
  "alert.security.confirm_network_netbird_install": "NetBird démarré",
  "alert.security.confirm_storage_pool_create": "Pool de stockage créé (disques effacés)",

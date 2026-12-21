@@ -51,6 +51,8 @@ export const ROUTES = {
   vms: () => KibotoEventBus.emit('app:open', { id: 'vm' }),
   // a machine's page with "Why it stopped" over it, where the alert that it stopped leads (#/vms/why/<id>)
   'vms/why': (id = '') => lazy('vms/why', id),
+  // Install on a PC: start a PC at home from the network and install Kiboto OS on it (ADR 0032)
+  'vms/netboot': () => lazy('vms/netboot'),
   // Security, where older alerts about sign-ins, tokens and the guard lead; a page of Settings has its own
   // address, #/settings/<group>/<page> (settings-nav.js), and the Overview is #/settings/overview
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),

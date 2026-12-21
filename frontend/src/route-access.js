@@ -40,6 +40,7 @@ export const ROUTE_SCOPES = {
   power: ['hardware:read', 'system:power'],
   ai: ['ai:manage'],
   vms: ['vms:manage', 'vms:read'],
+  'vms/netboot': ['system:config'], // Install on a PC, administrators only (backend/api/netboot.py)
   // #/activity is the Activity app: My activity is every person's, so it needs no scope
   performance: ['logs:read'],
   hardware: ['hardware:read'],

@@ -104,6 +104,7 @@ SEGMENTS: dict[str, str] = {
     "vm-desktop": "vms",
     "console-share": "vms",
     "containers": "vms",  # light machines (LXC containers) in Virtual Machines
+    "netboot": "vms",  # install on a PC over the network (ADR 0032)
     "storage": "storage",
     "snapshots": "storage",
     "encrypted-folders": "storage",

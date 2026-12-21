@@ -3,10 +3,16 @@
 # start of the new system, when it has its own network and its own kernel: a one-time service
 # runs the release's install script and shows its progress on the screen.
 set -e
-cp /cdrom/kiboto/install.sh /target/root/kiboto-install.sh
+# where Kiboto's files are: on the install stick, or under /kiboto in the extra initrd of an install
+# started over the network (Install on a PC, ADR 0032), which has no stick to check
+K=/cdrom/kiboto
+[ -f /kiboto/from-network ] && K=/kiboto
+cp "$K/install.sh" /target/root/kiboto-install.sh
 chmod 700 /target/root/kiboto-install.sh
-cp /cdrom/kiboto/check.sh /target/root/kiboto-check.sh
-chmod 700 /target/root/kiboto-check.sh
+if [ -f "$K/check.sh" ]; then
+  cp "$K/check.sh" /target/root/kiboto-check.sh
+  chmod 700 /target/root/kiboto-check.sh
+fi
 
 # root may sign in over SSH with the password typed during the install, from the home network (below),
 # until the first sign-in to Kiboto's page, which turns password sign-in off (keys keep working;
@@ -49,9 +55,9 @@ Match all
 SSHD
 
 # SSH keys put on the image when it was built (KIBOTO_ROOT_KEYS) sign in as root as well
-if [ -f /cdrom/kiboto/authorized_keys ]; then
+if [ -f "$K/authorized_keys" ]; then
   mkdir -p /target/root/.ssh
-  cp /cdrom/kiboto/authorized_keys /target/root/.ssh/authorized_keys
+  cp "$K/authorized_keys" /target/root/.ssh/authorized_keys
   chmod 700 /target/root/.ssh
   chmod 600 /target/root/.ssh/authorized_keys
 fi
@@ -60,18 +66,18 @@ fi
 # signed lists, Kiboto's native bundle and its signature) goes into the new system. When it carries
 # Debian's packages, the installer's package step has copied it already (stick-source.sh), and its
 # lines go from the package sources now: Debian's servers stay the machine's sources.
-if [ -d /cdrom/kiboto/offline ] && [ ! -d /target/var/cache/kiboto/offline ]; then
+if [ -d "$K/offline" ] && [ ! -d /target/var/cache/kiboto/offline ]; then
   mkdir -p /target/var/cache/kiboto/offline
-  cp -a /cdrom/kiboto/offline/. /target/var/cache/kiboto/offline/
+  cp -a "$K/offline/." /target/var/cache/kiboto/offline/
 fi
-if [ -f /cdrom/kiboto/stick-source.sh ]; then
-  sh /cdrom/kiboto/stick-source.sh late
+if [ -f "$K/stick-source.sh" ]; then
+  sh "$K/stick-source.sh" late
 fi
 
 # Kiboto's start-up look inside the new system: boot menu theme and the "Kiboto OS" entry, the
 # splash (Plymouth, installed by pkgsel/include), the console font (packaging/brand/apply.sh)
-if [ -f /cdrom/kiboto/brand/apply.sh ]; then
-  rm -rf /target/tmp/kiboto-brand && cp -r /cdrom/kiboto/brand /target/tmp/kiboto-brand
+if [ -f "$K/brand/apply.sh" ]; then
+  rm -rf /target/tmp/kiboto-brand && cp -r "$K/brand" /target/tmp/kiboto-brand
   in-target sh /tmp/kiboto-brand/apply.sh /tmp/kiboto-brand || true
   rm -rf /target/tmp/kiboto-brand
 fi
@@ -269,4 +275,4 @@ in-target systemctl enable kiboto-ssh-lan.timer
 # installer's answers): the image's older kernel goes when the full-upgrade brought a newer one, then
 # one build with everything above in it (the splash, the console font, the encrypted disk's unlock),
 # checked, and the boot menu written again. A failure stops the installer with an error here.
-sh /cdrom/kiboto/boot-files.sh now
+sh "$K/boot-files.sh" now

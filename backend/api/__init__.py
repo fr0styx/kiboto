@@ -80,6 +80,7 @@ from backend.api.music_own import router as music_own_router
 from backend.api.my_profile import router as my_profile_router
 from backend.api.nas_name import router as nas_name_router
 from backend.api.navidrome_phone import router as navidrome_phone_router
+from backend.api.netboot import router as netboot_router
 from backend.api.network import router as network_router
 from backend.api.notes import router as notes_router
 from backend.api.notifications import router as notifications_router
@@ -240,6 +241,7 @@ api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of
 api_router.include_router(vm_backup_plans_router)  # before vms: /vms/backup-plans ahead of /vms/{vm_id}
 api_router.include_router(vm_household_router)  # before vms: /vms/household ahead of /vms/{vm_id}
 api_router.include_router(containers_router)  # light machines (LXC containers), administrators only
+api_router.include_router(netboot_router)  # install on a PC over the network (ADR 0032), administrators only
 api_router.include_router(vm_page_router)  # a machine page's usage ranges and Undo changes
 api_router.include_router(vm_move_router)  # Where machines live › Change, and the save note
 api_router.include_router(vm_compact_router)  # Free N GB on a machine's Disk fact
@@ -324,6 +326,7 @@ __all__ = [
     "vm_backup_plans_router",
     "vm_household_router",
     "containers_router",
+    "netboot_router",
     "vm_move_router",
     "vm_compact_router",
     "vm_copy_out_router",

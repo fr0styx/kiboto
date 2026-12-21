@@ -1,0 +1,15 @@
+/* Install on a PC (netboot-app.js, ADR 0032): the PCs, the form to add one and Look for PCs. The dialog's
+   own look comes from drive-tools-lazy.css (.dt-dialog). */
+.nbt-h { margin: 14px 0 6px; font-size: var(--kb-fs-sm); }
+.nbt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nbt-pc { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 8px; }
+.nbt-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nbt-name { font-weight: 600; overflow-wrap: anywhere; }
+.nbt-meta, .nbt-hint { color: var(--muted); font-size: var(--kb-fs-sm); }
+.nbt-live { margin: 4px 0; line-height: 1.45; }
+.nbt-bad { color: var(--crit); }
+.nbt-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.nbt-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.nbt-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); min-width: 0; }
+.nbt-field input, .nbt-field select { min-height: 36px; }
+:root body.phone-shell .nbt-field input, :root body.phone-shell .nbt-field select { min-height: 44px; }

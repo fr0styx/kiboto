@@ -655,6 +655,15 @@ def _tailnet_only_rules() -> list[str]:
     return lines
 
 
+def _network_install() -> list[str]:
+    """Install on a PC (ADR 0032): its block only while the network starter runs, on the port root
+    marked for it; while off the rules are the same text as without the feature."""
+    from backend.services import netboot_rules
+
+    iface = netboot_rules.interface_on()
+    return netboot_rules.firewall_lines(iface) if iface else []
+
+
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink, st)
@@ -676,6 +685,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         *_sign_in_only_input(),
         *_tailnet_only_rules(),
+        *_network_install(),
         f"    ip saddr {_set(v4)} accept  # the home network",
         *(
             [

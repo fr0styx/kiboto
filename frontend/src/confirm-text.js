@@ -449,6 +449,10 @@ const ACTIONS = {
     'Put it online and move Immich',
     'Put the family portal on the internet, and move Immich to {target}? The portal needs the port Immich’s secure address uses now, and a port on the internet must carry nothing else. Phones and browsers that open Immich at the old address need the new one.',
   ],
+  'netboot.arm': [
+    'Ready the PC',
+    'Ready {target} to start from the network once, in the next 30 minutes? At the PC, choose network boot in its start menu. Its own installer asks which disk to use before anything is written.',
+  ],
   'network.headscale_on': [
     'Start your own Headscale server',
     'Start this NAS’s own remote access server in {target}? It is a container on this NAS’s own network that answers on ports 443 and 3478, with a Let’s Encrypt certificate for your Dynamic DNS name. Nothing is opened to the internet until you forward those ports and allow them in the firewall.',

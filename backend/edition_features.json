@@ -516,6 +516,11 @@
    "linux": "view",
    "os": "yes"
   },
+  "network_install": {
+   "beside": "soon",
+   "linux": "soon",
+   "os": "check"
+  },
   "nfs": {
    "beside": "host",
    "linux": "no",

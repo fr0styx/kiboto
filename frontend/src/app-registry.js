@@ -300,6 +300,16 @@ export const APPS = [
     desktopIconId: 'vm-desktop-icon',
     childWindows: ['vm-console', 'vm-rdp', 'vm-iso-manager'],
   },
+  {
+    // start a PC at home from the network and install Kiboto OS on it (ADR 0032), administrators only
+    id: 'netboot',
+    kind: 'tool',
+    title: () => t('nbt.title', 'Install on a PC'),
+    icon: '#i-net',
+    group: 'vms',
+    keywords: ['pxe', 'network boot', 'netboot', 'install', 'ipxe', 'pc', 'kiboto os'],
+    route: 'vms/netboot',
+  },
   // Tools
   {
     id: 'kib',

@@ -110,6 +110,10 @@ Music server: players can rate songs, albums and artists, keep a play queue that
 
 Music server: the calls older and newer players make are answered (your own account and picture, scan status, older list and search calls), and an administrator's player can start a scan.
 
+Install on a PC (Kiboto OS): start a PC at home from the network and install Kiboto OS on it, with no USB stick. Off until an administrator turns it on and picks the home network port, with their password; administrators only. Turning it on installs Debian's dnsmasq-base and ipxe and downloads Debian's network installer (about 55 MB), kept only after it is checked with Debian's signing key.
+
+Install on a PC: Kiboto never hands out addresses (the router keeps doing that). It answers only a PC an administrator readied by its network card address, with their password and a confirmation, once, for 30 minutes, on the home network only; the service ends after 2 hours whatever happens, and the firewall opens its ports only while it runs. Every menu starts the PC's own disk by itself after 30 seconds, and the installer asks which disk to use before writing. UEFI PCs start with Debian's signed starter (Secure Boot on or off), BIOS PCs with iPXE. Look for PCs lists PCs that ask to start from the network, answering none.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -204,6 +204,7 @@
  "alert.root_service_down.title": "Kiboto 的 root 服务没有运行",
  "alert.security.admin_account_disabled": "管理员账户已停用",
  "alert.security.api_token_created": "已创建 API 令牌",
+ "alert.security.confirm_netboot_arm": "已准备一台电脑通过网络安装",
  "alert.security.confirm_network_headscale_on": "你自己的 Headscale 服务器已启动",
  "alert.security.confirm_network_netbird_install": "已启动 NetBird",
  "alert.security.confirm_storage_pool_create": "已创建存储池（硬盘已清空）",

@@ -44,6 +44,9 @@ EXEMPT_PREFIXES = (
     "/api/csp-report",
     "/api/cast/media/",
     "/api/v1/cast/media/",
+    # a PC starting from the network (ADR 0032): iPXE and GRUB can't check the box's own certificate
+    "/api/netboot/pc/",
+    "/api/v1/netboot/pc/",
 )
 _HOST = re.compile(r"^(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9.\-]+)(:[0-9]{1,5})?$")
 

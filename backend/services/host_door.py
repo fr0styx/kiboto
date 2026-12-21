@@ -1347,6 +1347,20 @@ def _lxc(name: str) -> Callable[..., Any]:
     return run
 
 
+def _netboot(name: str) -> Callable[..., Any]:
+    """Install on a PC over the network (ADR 0032): netboot_host's own root step. It checks every
+    argument again (the port and address are the machine's own home port's, the PCs are network card
+    addresses, at most four) and writes dnsmasq's settings only from them; the packages are its own
+    fixed list."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import netboot_host
+
+        return getattr(netboot_host, name)(**kw)
+
+    return run
+
+
 def _btrfs_maint(name: str) -> Callable[..., Any]:
     """btrfs_maintenance's own root operation for a checked Btrfs pool id."""
 
@@ -2226,6 +2240,15 @@ OPERATIONS: dict[str, Operation] = {
     "lxc.stop": Operation(_lxc("stop_here"), {"name": TEXT, "force": ON}, max_len=64, at_once=4),
     "lxc.delete": Operation(_lxc("delete_here"), {"name": TEXT, "keep_disk": ON}, max_len=64, at_once=2),
     "lxc.list": Operation(_lxc("list_here"), {}, at_once=4),
+    # install on a PC over the network (ADR 0032; administrators only in the web process, off by default)
+    "packages.netboot": Operation(_netboot("packages_here"), {}, at_once=1),
+    "netboot.apply": Operation(
+        _netboot("apply_here"),
+        {"interface": TEXT, "network": TEXT, "http": TEXT, "machines": LIST, "look": ON},
+        max_len=32,
+        at_once=1,
+    ),
+    "netboot.status": Operation(_netboot("status_here"), {}, at_once=2),
 }
 
 

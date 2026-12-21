@@ -29,6 +29,7 @@ ALERT_EVENTS: dict[str, tuple] = {
     "api_token.created": ("API token created", "warning"),
     "admin.account.disabled": ("Admin account disabled", "warning"),
     "worm_break_glass_delete": ("Protected (WORM) data deleted", "critical"),
+    "confirm.netboot.arm": ("A PC was readied to install over the network", "warning"),
     "confirm.storage.pool.create": ("Storage pool created (disks erased)", "warning"),
     "confirm.storage.pool.delete": ("Storage pool disconnected", "critical"),
     "confirm.system.restore": ("Settings restored from a backup", "warning"),

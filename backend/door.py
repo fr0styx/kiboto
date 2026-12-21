@@ -59,6 +59,7 @@ LONG = {  # seconds an operation may take, where the default is too short
     "lxc.create": 2400,  # an image downloaded, checked and unpacked
     "lxc.stop": 120,  # a clean shutdown gets a minute
     "lxc.delete": 900,  # a container's disk removed
+    "packages.netboot": 1500,  # Debian's package lists read again, then dnsmasq-base and ipxe
 }
 
 

@@ -211,6 +211,9 @@ def _start_network_services() -> None:
     from backend.services import federation
 
     federation.start_at_boot()  # Friends' Kiboto's port 8095, only while it is on (off by default)
+    from backend.services import netboot
+
+    netboot.at_start()  # install on a PC: PCs still readied in time are answered again (off by default)
 
 
 def _warn_default_password() -> None:

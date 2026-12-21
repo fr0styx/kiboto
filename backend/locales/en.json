@@ -204,6 +204,7 @@
  "alert.root_service_down.title": "Kiboto's root service is not running",
  "alert.security.admin_account_disabled": "Admin account disabled",
  "alert.security.api_token_created": "API token created",
+ "alert.security.confirm_netboot_arm": "A PC was readied to install over the network",
  "alert.security.confirm_network_headscale_on": "Your own Headscale server started",
  "alert.security.confirm_network_netbird_install": "NetBird started",
  "alert.security.confirm_storage_pool_create": "Storage pool created (disks erased)",

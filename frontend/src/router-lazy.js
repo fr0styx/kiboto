@@ -5,6 +5,8 @@ export function openLazyRoute(kind, arg = '') {
   switch (kind) {
     case 'drives/damaged':
       return import('./components/damaged-files.js').then((m) => m.openDamagedFiles());
+    case 'vms/netboot':
+      return import('./components/netboot/netboot-app.js').then((m) => m.openNetboot());
     case 'vms/why':
       return import('./components/vm-manager.js').then((m) => m.openVmWhyStopped(arg));
     case 'time':

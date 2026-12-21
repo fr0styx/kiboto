@@ -151,5 +151,9 @@
   "de-vmnew": 2000,
   "es-vmnew": 1800,
   "fr-vmnew": 1900,
-  "zh-vmnew": 1800
+  "zh-vmnew": 1800,
+  "de-netboot": 1700,
+  "zh-netboot": 1450,
+  "fr-netboot": 1600,
+  "es-netboot": 1450
 }
