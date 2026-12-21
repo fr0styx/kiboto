@@ -120,8 +120,9 @@ def test_a_machine_that_is_off_leaves_no_socket_and_nothing_else_is_removed(tmp_
     assert not os.path.exists(mine) and keep.exists()
 
 
-def test_an_unpacked_disk_image_is_for_kiboto_alone(tmp_path):
-    """Alert 529: the image becomes a machine's disk."""
+def test_an_unpacked_disk_image_is_for_kiboto_and_qemu_alone(tmp_path):
+    """Alert 529: nobody else reads it. QEMU, its own user on Kiboto OS, reads it through Kiboto's
+    group: a 0600 OPNsense disc made the router machine fail to start ("Permission denied")."""
     import lzma
 
     from backend.services import vm_store
@@ -130,7 +131,13 @@ def test_an_unpacked_disk_image_is_for_kiboto_alone(tmp_path):
     with lzma.open(xz, "wb") as f:
         f.write(b"disk" * 100)
     out = vm_store.unpack_xz(str(xz))
-    assert oct(os.stat(out).st_mode & 0o777) == "0o600"
+    assert oct(os.stat(out).st_mode & 0o777) == "0o640"
+    gz = tmp_path / "disc.iso.gz"
+    import gzip
+
+    with gzip.open(gz, "wb") as f:
+        f.write(b"disc" * 100)
+    assert oct(os.stat(vm_store.unpack(str(gz), "gz")).st_mode & 0o777) == "0o640"
 
 
 def test_a_renamed_file_stays_in_its_folder_and_an_upload_too(tmp_path):

@@ -45,9 +45,10 @@ STOP_WAIT = 60
 STATES = ("running", "stopped", "starting", "stopping", "aborting", "freezing", "frozen", "thawed")
 
 
-def _run(cmd: list[str], timeout: float = 120) -> Any:
+def _run(cmd: list[str], timeout: float = 120, **_ignored: Any) -> Any:
     """Starts a program through host_basics.run, the door's own runner (ADR 0006): this module
-    starts none itself. Its answer is the program's output, else its error text."""
+    starts none itself. Its answer is the program's output, else its error text. It always
+    captures text, so a caller's capture_output and text (lxc_images.verify) change nothing."""
     from backend.services import host_basics
 
     rc, text = host_basics.run(cmd, timeout)

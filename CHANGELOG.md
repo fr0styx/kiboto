@@ -112,6 +112,8 @@ VMs: a linked copy of a machine that changed since its last linked copy now has 
 
 VMs: a linked copy of a machine in its own dataset or subvolume whose disk sits on a shared base now starts, and that base stays while the copy uses it.
 
+Machines: a router made from the OPNsense disc starts, an adapter whose VLAN was refused says so, light machines can be created, and the Docker recipe works on Alpine.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

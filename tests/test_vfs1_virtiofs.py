@@ -132,6 +132,8 @@ def test_without_virtiofsd_the_folders_go_over_9p_and_the_machine_says_so(storag
     assert not any("memory-backend" in a or "vhost-user-fs" in a for a in cmd)
     assert vm["shares_fell_back"] is True
     assert "shares_fell_back" in __import__("backend.api.vms", fromlist=["_START_KEEPS"])._START_KEEPS
+    # a refused VLAN's adapter is shown "not on its network now" only if the start keeps it too
+    assert "more_nics_fell_back" in __import__("backend.api.vms", fromlist=["_START_KEEPS"])._START_KEEPS
 
 
 def test_one_folder_that_did_not_come_up_goes_over_9p_beside_a_virtiofs_one(storage, tmp_path, monkeypatch):
