@@ -186,8 +186,9 @@ def stop() -> None:
 
 
 def start_if_enabled() -> bool:
-    """At Kiboto's start and when the switch changes: runs while the switch is on, else stopped."""
-    if peer_link.enabled():
+    """At Kiboto's start and when the switch changes: runs while Friends' Kiboto is on, else stopped
+    (Manage several boxes alone never opens port 8095: household boxes call the web port)."""
+    if peer_link.friends_enabled():
         return start()
     stop()
     return False

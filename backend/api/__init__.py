@@ -18,6 +18,7 @@ from backend.api.app_widgets import router as app_widgets_router
 from backend.api.auth import router as auth_router
 from backend.api.avatars import router as avatars_router
 from backend.api.backup import router as backup_router
+from backend.api.boxes import router as boxes_router
 from backend.api.calendar import router as calendar_router
 from backend.api.calendar_app import router as calendar_app_router
 from backend.api.calendar_phones import router as calendar_phones_router
@@ -231,6 +232,7 @@ api_router.include_router(portal_admin_router)  # the family portal, owner side 
 api_router.include_router(family_access_router)  # NFEAT-1
 api_router.include_router(fleet_router)  # RES-9
 api_router.include_router(federation_router)  # Friends' Kiboto (ADR 0028)
+api_router.include_router(boxes_router)  # Manage several boxes (ADR 0030)
 api_router.include_router(ha_router)  # high availability: the link between two boxes
 api_router.include_router(family_signin_router)  # NFEAT-6
 api_router.include_router(sso_provider_router)  # Kiboto's own sign-in for apps (OpenID Connect provider, sso-1)
@@ -316,6 +318,7 @@ __all__ = [
     "family_access_router",
     "fleet_router",
     "federation_router",
+    "boxes_router",
     "family_signin_router",
     "sso_provider_router",
     "malware_scan_router",

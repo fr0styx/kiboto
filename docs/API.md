@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1652 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1655 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -204,6 +204,14 @@ request and response schemas.
 | `POST` | `/api/v1/system/restore/apply` | `*` | Restarts Kiboto so the waiting settings backup is applied, where Docker starts it again by itself; otherwise says that someone has to res… |
 | `DELETE` | `/api/v1/system/restore/staged` | `*` | Discards the waiting settings backup: the settings stay as they are, and the root service forgets that an administrator allowed it to rep… |
 | `GET` | `/api/v1/system/restore/staged` | `*` | Whether an uploaded settings backup is waiting for the next restart |
+
+### Boxes
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/boxes/managers` | `system:config` | Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the household with what it may do here (watch, man… |
+| `POST` | `/api/v1/boxes/managers/{box_id}` | `system:config` | What that household box may do here |
+| `POST` | `/api/v1/boxes/switch` | `system:config` | Turns Manage several boxes on (with the administrator's own password: 409 until it comes) or off (at once: every watch and manage call is… |
 
 ### Calendar & Notes
 

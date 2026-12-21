@@ -71,6 +71,8 @@ export const PARTS = {
   ssop: ['src/components/sso-provider-card.js'],
   // its apps and My account's list of them (sso-2)
   ssoa: ['src/components/sso-apps.js'],
+  // Manage several boxes on Away from home (ADR 0030, multi-1): the switch and what other boxes may do here
+  boxes: ['src/components/boxes-manage.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for
