@@ -1,5 +1,7 @@
 // de UI strings. Keys must match en.js (checked by the translation lint).
 export default {
+  "acv.hide_stop": "Warnung für {name} bis zum nächsten Stopp ausblenden",
+  "acv.hidden_stop": "Warnung ausgeblendet. Sie finden {name} weiterhin unter „Bitte ansehen“.",
   "uf.review": "Prüfen Sie die Ergebnisse unten. Suchen Sie vor einem neuen Versuch erneut nach Updates.",
   "uf.prepare": "Sicherung wird vorbereitet…",
   "uf.bytes": "{done} von {total} kopiert",

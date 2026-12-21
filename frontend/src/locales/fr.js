@@ -1,5 +1,7 @@
 // fr UI strings. Keys must match en.js (checked by the translation lint).
 export default {
+  "acv.hide_stop": "Masquer cet avertissement pour {name} jusqu’au prochain arrêt",
+  "acv.hidden_stop": "Avertissement masqué. Vous trouverez toujours {name} dans « À vérifier ».",
   "uf.review": "Consultez les résultats ci-dessous. Vérifiez les mises à jour avant de réessayer.",
   "uf.prepare": "Préparation de la sauvegarde…",
   "uf.bytes": "{done} sur {total} copiés",

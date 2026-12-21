@@ -38,7 +38,8 @@ import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { clearWindowRouteHash, mirrorRouteHash } from '../route-hash.js';
-import { showToast, showConfirmToast } from '../toast.js';
+import { nextStop, hideStop } from './app-stop-banner.js';
+import { showToast, showConfirmToast, showActionToast } from '../toast.js';
 import { openAppMenu } from './app-menu.js';
 import { sourceItems } from './app-source-items.js';
 import { followJob } from './stack-apply.js';
@@ -1034,7 +1035,7 @@ function renderInstalledHead(list) {
   }
   const banner = /** @type {HTMLElement | null} */ (document.getElementById('aps-inst-banner'));
   if (!banner) return;
-  const ended = (list || []).find((x) => needsLook(x) && ['crashed', 'dead'].includes(conditionOf(x)));
+  const ended = list && nextStop(list);
   banner.hidden = !ended;
   if (!ended) {
     if (banner.textContent) banner.textContent = '';
@@ -1046,14 +1047,31 @@ function renderInstalledHead(list) {
   const why =
     info.oom || ['out_of_memory', 'oom'].includes(ended.reason) ? t('acv.oom', 'It ran out of memory.') : view.why;
   const id = String(ended.id || '');
+  const hide = t('acv.hide_stop', 'Hide this warning for {name} until it stops again', { name: ended.name });
   const start = canManageApps()
     ? html`<button type="button" class="aps-pill aps-pill-warn btn-container-act" data-id="${id}" data-name="${ended.name}" data-action="start">${t('acv.start_again', 'Start again')}</button>`
     : '';
   const next = String(
     html`${iconSvg('warn', 'aps-inst-banner-ic')}<p class="aps-inst-banner-t"><strong>${t('acv.stopped_itself', '{name} stopped by itself', { name: ended.name })}</strong> ${why || ''}</p>
-      <button type="button" class="aps-pill btn-docker-name-link" data-id="${id}" data-name="${ended.name}" aria-label="${t('acv.why_named', 'Why did {name} stop?', { name: ended.name })}">${t('acv.why', 'Why?')}</button>${start}`
+      <button type="button" class="aps-pill btn-docker-name-link" data-id="${id}" data-name="${ended.name}" aria-label="${t('acv.why_named', 'Why did {name} stop?', { name: ended.name })}">${t('acv.why', 'Why?')}</button>${start}
+      <button type="button" class="btn-pill-toggle is-ghost aps-hide-stop" title="${hide}" aria-label="${hide}">${iconSvg('close', 'aps-ic')}</button>`
   );
   if (banner.innerHTML !== next) banner.innerHTML = next;
+  const button = /** @type {HTMLButtonElement} */ (banner.querySelector('.aps-hide-stop'));
+  button.onclick = () => {
+    const undo = hideStop(ended);
+    renderAppsSummary();
+    const nextButton = /** @type {HTMLButtonElement | null} */ (banner.querySelector('.aps-hide-stop'));
+    (nextButton || document.getElementById('cw-docker-search-input'))?.focus();
+    showActionToast(
+      t('acv.hidden_stop', 'Warning hidden. You can still find {name} under Needs a look.', { name: ended.name }),
+      t('fm.undo', 'Undo'),
+      () => {
+        undo();
+        renderAppsSummary();
+      }
+    );
+  };
 }
 
 export async function loadContainersData(isBackground = false) {

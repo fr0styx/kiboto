@@ -1,5 +1,7 @@
 // zh UI strings. Keys must match en.js (checked by the translation lint).
 export default {
+  "acv.hide_stop": "隐藏 {name} 的这条警告，直到它再次停止",
+  "acv.hidden_stop": "已隐藏警告。你仍可在“需要查看”中找到 {name}。",
   "uf.review": "请查看下方的结果。重试前请再次检查更新。",
   "uf.prepare": "正在准备备份…",
   "uf.bytes": "已复制 {done}，共 {total}",

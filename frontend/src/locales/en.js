@@ -1,5 +1,7 @@
 // en UI strings. Keys must match en.js (checked by the translation lint).
 export default {
+  "acv.hide_stop": "Hide this warning for {name} until it stops again",
+  "acv.hidden_stop": "Warning hidden. You can still find {name} under Needs a look.",
   "uf.review": "Review the results below. Check again before retrying.",
   "uf.prepare": "Preparing the backup…",
   "uf.bytes": "{done} of {total} copied",

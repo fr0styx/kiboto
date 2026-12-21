@@ -1,5 +1,7 @@
 // es UI strings. Keys must match en.js (checked by the translation lint).
 export default {
+  "acv.hide_stop": "Ocultar este aviso de {name} hasta que vuelva a detenerse",
+  "acv.hidden_stop": "Aviso oculto. Puedes seguir viendo {name} en «Conviene revisarlo».",
   "uf.review": "Revisa los resultados. Vuelve a buscar actualizaciones antes de intentarlo de nuevo.",
   "uf.prepare": "Preparando la copia…",
   "uf.bytes": "{done} de {total} copiados",

@@ -456,6 +456,14 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 #containers-manager-window .cw-docker-status-chip.is-quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .aps-inst-banner { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--kb-text-warn) 35%, transparent); background: color-mix(in srgb, var(--kb-text-warn) 12%, transparent); }
 .aps-inst-banner[hidden] { display: none; }
+.aps-inst-banner .aps-hide-stop { flex: none; min-width: 32px; padding: 0; color: var(--kb-text-soft); }
+.aps-inst-banner .aps-inst-banner-t { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .aps-inst-banner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .aps-inst-banner .aps-hide-stop { grid-area: 1 / 3; min-width: 44px; min-height: 44px; }
+  .aps-inst-banner .btn-docker-name-link { grid-column: 1 / 3; justify-self: start; }
+  .aps-inst-banner .btn-container-act { grid-column: 3; justify-self: end; }
+}
 .aps-inst-banner-ic { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--kb-text-warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .aps-inst-banner-t { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
 .aps-inst-banner-t strong { color: var(--kb-text-strong); }
