@@ -75,7 +75,7 @@ describe('the kept copy', () => {
   it('is never listed, even when its old id still has the app’s entry', async () => {
     await openUpdates();
     expect(listed()).toEqual(['dozzle']);
-    expect($('[data-upd-all]').textContent).toBe('Update all 1');
+    expect($('[data-upd-all]').hidden).toBe(true);
     expect($('#aps-upd-said').textContent).toMatch(/^1 app has a new version\./);
   });
 
@@ -99,7 +99,7 @@ describe('Updates follows the server', () => {
     expect($('.aps-upd-empty')).not.toBeNull();
   });
 
-  it('while Update all runs, each app that ends leaves the list, and the rest at its end', async () => {
+  it('Update all keeps completed rows in place until Check now', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     containers.push({ id: 'cccccccccccc', name: 'kuma', image: 'louislam/uptime-kuma', state: 'running' });
     const kuma = { name: 'kuma', has_update: true };
@@ -118,21 +118,109 @@ describe('Updates follows the server', () => {
       .mockResolvedValue({ status: 'started', job_id: 'job:1', apps: ['dozzle', 'kuma'] });
     $('[data-upd-all]').click();
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/docker/updates/apply-all'));
-    // dozzle is done: the server's answer has it up to date, and the list follows at once
+    // The first result remains while the server drops it from the update list.
     updates = { checked_at: 1765000000, updates_available_count: 1, containers: { dozzle: { name: 'dozzle' }, kuma } };
     await vi.advanceTimersByTimeAsync(2100);
-    await vi.waitFor(() => expect(listed()).toEqual(['kuma']));
-    expect($('[data-upd-all]').textContent).toBe('Update all 1');
+    await vi.waitFor(() => expect($('[data-status=updated] .aps-upd-name')?.textContent).toBe('dozzle'));
+    expect(listed()).toEqual(['dozzle', 'kuma']);
+    expect($('[data-upd-all]').disabled).toBe(true);
     updates = { checked_at: 1765000000, updates_available_count: 0, containers: {} };
     await vi.advanceTimersByTimeAsync(2100);
-    await vi.waitFor(() => expect(listed()).toEqual([]));
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-status=updated]')).toHaveLength(2));
+    expect(listed()).toEqual(['dozzle', 'kuma']);
+    expect($('[data-upd-check]').hidden).toBe(false);
   });
 
-  it('after a failed Update all as well', async () => {
+  it('shows a rejected batch in the affected rows', async () => {
+    containers.push({ id: 'cccccccccccc', name: 'kuma', image: 'louislam/uptime-kuma', state: 'running' });
+    updates.containers.kuma = { name: 'kuma', has_update: true };
     await openUpdates();
-    vi.spyOn(api, 'post').mockRejectedValue(new Error('The server did not answer within 300 s.'));
-    updates = { checked_at: 1765000100, updates_available_count: 0, containers: {} };
+    vi.spyOn(api, 'post').mockRejectedValue(new Error('No space'));
     $('[data-upd-all]').click();
-    await vi.waitFor(() => expect(listed()).toEqual([]));
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-status=failed]')).toHaveLength(2));
+    expect($('.aps-upd-line').textContent).toContain('No space');
+    await vi.waitFor(() => expect($('#aps-upd-said').textContent).toContain('Review the results'));
+    expect($('[data-upd-all]').hidden).toBe(true);
+    expect($('[data-upd-check]').disabled).toBe(false);
+  });
+});
+
+describe('inline progress on the pending request', () => {
+  it('keeps the same row through refresh, shows real bytes and cannot submit twice', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await openUpdates();
+    const original = $('.aps-upd-row');
+    const button = $('[data-upd-one]');
+    const active = {
+      id: 'job:1',
+      title_params: { name: 'dozzle' },
+      kind: 'app_update',
+      status: 'running',
+      detail_id: 'jobs.d.app_copy_of',
+      detail_params: { done_bytes: 512, total_bytes: 1024 },
+    };
+    const read = api.get.getMockImplementation();
+    api.get.mockImplementation((url) => (url === '/api/jobs' ? Promise.resolve({ active: [active] }) : read(url)));
+    let resolve;
+    const post = vi.spyOn(api, 'post').mockImplementation(
+      () =>
+        new Promise((ok) => {
+          resolve = ok;
+        })
+    );
+    button.click();
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(button.hidden).toBe(true);
+    expect(button.disabled).toBe(true);
+    await cm.refreshCwUpdatesStatus();
+    expect($('.aps-upd-row')).toBe(original);
+    expect($('[data-upd-one]')).toBe(button);
+    button.click();
+    expect(post).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect($('.aps-progress-note').textContent).toBe('512 B of 1 KB copied');
+    expect($('.aps-stages i').style.getPropertyValue('--copied')).toBe('0.5');
+    expect($('.aps-upd-line').getAttribute('role')).toBe('status');
+    const progress = $('.aps-stages');
+    active.detail_id = 'jobs.d.apply_getting';
+    updates = { checked_at: 1765000200, updates_available_count: 0, containers: {} };
+    await cm.refreshCwUpdatesStatus();
+    await vi.advanceTimersByTimeAsync(1300);
+    expect($('.aps-stages')).toBe(progress);
+    expect($('.aps-upd-tag').textContent).toBe('Step 2 of 4');
+    expect($('.aps-upd-line').textContent).toBe('Downloading the update…');
+    expect($('.aps-stages .current').classList.contains('indefinite')).toBe(true);
+    resolve({ outcome: 'updated', was_running: true });
+    await vi.waitFor(() => expect(original.dataset.status).toBe('updated'));
+    expect($('.aps-upd-row')).toBe(original);
+    expect($('.aps-upd-tag').textContent).toBe('Updated');
+    expect($('[data-upd-check]').hidden).toBe(false);
+    post.mockResolvedValue(updates);
+    $('[data-upd-check]').click();
+    await vi.waitFor(() => expect($('.aps-upd-empty')).not.toBeNull());
+  });
+  it('can stop at the password prompt without leaving a failed row', async () => {
+    await openUpdates();
+    vi.spyOn(api, 'post').mockRejectedValue({ error: 'cancelled' });
+    $('[data-upd-one]').click();
+    await vi.waitFor(() => expect($('[data-upd-one]').disabled).toBe(false));
+    expect($('.aps-upd-row').dataset.status).toBe('ready');
+  });
+  it('follows the returned job for a multi-container app', async () => {
+    containers = [
+      { id: 'aaaaaaaaaaac', name: 'web', stack: 'shop', state: 'running' },
+      { id: 'aaaaaaaaaaad', name: 'db', stack: 'shop', state: 'running' },
+    ];
+    updates.containers = { web: { name: 'web', has_update: true } };
+    await openUpdates();
+    expect(listed()).toEqual(['shop']);
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ job: 'job:shop' });
+    const read = api.get.getMockImplementation();
+    api.get.mockImplementation((url) =>
+      url === '/api/jobs' ? Promise.resolve({ history: [{ id: 'job:shop', status: 'done' }] }) : read(url)
+    );
+    $('[data-upd-one]').click();
+    await vi.waitFor(() => expect($('.aps-upd-row').dataset.status).toBe('updated'));
+    expect(post).toHaveBeenCalledWith('/api/docker/stacks/shop/update');
   });
 });

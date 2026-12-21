@@ -229,7 +229,7 @@ def test_a_whole_app_update_moves_its_bar_forward_only(seen, monkeypatch, tmp_pa
         "update_single_container",
         lambda name, keep_backup=True, **_kw: {"target_name": name, "new_id": f"n-{name}", "was_running": True},
     )
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (True, ""))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
     monkeypatch.setattr("backend.state.add_event", lambda *a, **k: None)
     out = whole_app.run_app_update("job:1", "shop", ["db", "web"])
     assert out["outcome"] == "updated"
@@ -260,6 +260,7 @@ def test_update_all_gives_each_app_its_slice(seen, monkeypatch):
     res = update_runs.start_update_all("admin")
     assert done.wait(5) and res["status"] == "started"
     assert _percents(seen) == [0.0, 75.0, 75.0, 75.0, 100.0, 100.0]
+    assert [line["detail_params"]["update_app"] for line in seen] == ["big"] * 3 + ["solo"] * 3
 
 
 def test_one_containers_job_says_its_steps(seen, monkeypatch, tmp_path):
@@ -272,7 +273,36 @@ def test_one_containers_job_says_its_steps(seen, monkeypatch, tmp_path):
         "update_single_container",
         lambda name, keep, reauth, *c: {"target_name": name, "new_id": "new", "was_running": True},
     )
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (True, ""))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
     safe_update.update_container_safely("kuma", bar=_bar().part(0))
     assert [ln["detail_id"] for ln in seen] == ["jobs.d.app_copy_first", "jobs.d.app_updating", "jobs.d.app_checking"]
     assert _percents(seen) == [0.0, 0.0, 80.0]
+
+
+def test_app_update_watch_is_the_actual_server_window(seen, monkeypatch):
+    b = _bar()
+    b.current_app = "media"
+    steps = update_progress.AppSteps(b.part(0))
+    now = [0.0]
+
+    def nap(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(safe_update, "inspect", lambda _: {"State": {"Running": True}})
+    assert safe_update.wait_healthy("web", nap, lambda: now[0], steps.checking) == (True, "")
+    assert now[0] == 60
+    assert seen[-1]["detail_params"] == {"duration": 60, "elapsed": 57, "update_app": "media"}
+    assert {row["percent"] for row in seen} == {80}
+    steps.restoring()
+    assert seen[-1]["detail_id"] == "jobs.d.app_restoring"
+    assert seen[-1]["detail_params"] == {"update_app": "media"}
+
+
+def test_a_real_health_check_does_not_promise_a_fixed_wait(monkeypatch):
+    checks = iter(["starting", "healthy"])
+    monkeypatch.setattr(
+        safe_update, "inspect", lambda _: {"State": {"Running": True, "Health": {"Status": next(checks)}}}
+    )
+    samples = []
+    assert safe_update.wait_healthy("example", lambda _: None, progress=lambda *a: samples.append(a)) == (True, "")
+    assert samples == []
