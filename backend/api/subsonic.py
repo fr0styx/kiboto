@@ -109,13 +109,15 @@ def _json(value: Any) -> bytes:
 
 
 class Ctx:
-    """The request's arguments, the person, and their library (made when first asked)."""
+    """The request's arguments, the person, their view of the library (worked out when first asked)
+    and their rights for one item at a time (stream, cover, star: no library is built for those)."""
 
-    def __init__(self, args: dict[str, list[str]], person: dict[str, Any]):
-        self.args, self.person = args, person
+    def __init__(self, args: dict[str, list[str]], person: dict[str, Any], headers: Any = None):
+        self.args, self.person, self.headers = args, person, headers or {}
         self.user = str(person.get("user_id") or "")
-        self._lib: sv.Library | None = None
+        self._lib: sv.View | None = None
         self._mine: sv.Mine | None = None
+        self._readable: Callable[[str], bool] | None = None
 
     def one(self, name: str, default: str | None = None) -> str | None:
         values = self.args.get(name)
@@ -140,9 +142,15 @@ class Ctx:
             raise Failed(GENERIC, f"{name} is not a number") from e
 
     @property
-    def lib(self) -> sv.Library:
+    def readable(self) -> Callable[[str], bool]:
+        if self._readable is None:
+            self._readable = music_phones.readable(self.person)
+        return self._readable
+
+    @property
+    def lib(self) -> sv.View:
         if self._lib is None:
-            self._lib = sv.library_for(self.person, music_phones.readable(self.person))
+            self._lib = sv.library_for(self.person, self.readable)
         return self._lib
 
     @property
@@ -160,8 +168,7 @@ class Ctx:
         return items[start : start + size]
 
 
-def _found(table: dict[str, Any], item_id: str, what: str) -> Any:
-    item = table.get(item_id)
+def _found(item: Any, what: str) -> Any:
     if item is None:
         raise Failed(NOT_FOUND, f"{what} not found")
     return item
@@ -188,53 +195,43 @@ def _artists(c: Ctx) -> dict:
     return {"artists": {"ignoredArticles": sv.IGNORED_ARTICLES, "index": sv.indexes(c.lib, c.mine, c.folder())}}
 
 
-def _albums_of(c: Ctx, ar: dict[str, Any]) -> list[dict[str, Any]]:
-    """The artist's own albums by year; for one who only sings on others' (a compilation), those."""
-    own = ar["albums"] or ar["appears"]
-    return [c.lib.albums[a] for a in sorted(own, key=lambda a: (c.lib.albums[a]["year"], c.lib.albums[a]["name"]))]
-
-
 def _artist(c: Ctx) -> dict:
-    ar = _found(c.lib.artists, c.need("id"), "Artist")
-    return {"artist": {**sv.artist(c.lib, ar, c.mine), "album": [sv.album(a, c.mine) for a in _albums_of(c, ar)]}}
+    ar = _found(c.lib.artist(c.need("id")), "Artist")
+    albums = [sv.album(c.lib, a, c.mine) for a in c.lib.albums_of(ar)]
+    return {"artist": {**sv.artist(c.lib, ar, c.mine), "album": albums}}
 
 
-def _songs(c: Ctx, ids: list[str]) -> list[dict[str, Any]]:
-    return [sv.song(c.lib, c.lib.songs[i], c.mine) for i in ids if i in c.lib.songs]
+def _songs(c: Ctx, songs: list[sv.Song]) -> list[dict[str, Any]]:
+    return [sv.song(s, c.mine) for s in songs]
 
 
 def _album(c: Ctx) -> dict:
-    al = _found(c.lib.albums, c.need("id"), "Album")
-    return {"album": {**sv.album(al, c.mine), "song": _songs(c, al["songs"])}}
+    al = _found(c.lib.album(c.need("id")), "Album")
+    return {"album": {**sv.album(c.lib, al, c.mine), "song": _songs(c, c.lib.songs_of(al))}}
 
 
 def _song(c: Ctx) -> dict:
-    s = _found(c.lib.songs, c.need("id"), "Song")
-    return {"song": sv.song(c.lib, s, c.mine)}
+    return {"song": sv.song(_found(c.lib.song(c.need("id")), "Song"), c.mine)}
 
 
 def _directory(c: Ctx) -> dict:
     item_id = c.need("id")
-    if item_id in c.lib.artists:
-        ar = c.lib.artists[item_id]
-        kids = [sv.album_dir(a, c.mine) for a in _albums_of(c, ar)]
-        return {"directory": {"id": ar["id"], "name": ar["name"], "child": kids}}
-    al = _found(c.lib.albums, item_id, "Directory")
-    out = {"id": al["id"], "name": al["name"], "parent": al["artist_id"], "child": _songs(c, al["songs"])}
+    ar = c.lib.artist(item_id) if item_id.startswith("ar-") else None
+    if ar is not None:
+        kids = [sv.album_dir(a, c.mine) for a in c.lib.albums_of(ar)]
+        return {"directory": {"id": ar.id, "name": ar.name, "child": kids}}
+    al = _found(c.lib.album(item_id), "Directory")
+    out = {"id": al.id, "name": al.name, "parent": al.artist_id, "child": _songs(c, c.lib.songs_of(al))}
     return {"directory": out}
 
 
 def _search3(c: Ctx) -> dict:
-    artists, albums, songs = sv.search(c.lib, c.one("query", "") or "")
-    folder = c.folder()
-    if folder:
-        albums = [a for a in albums if a["folder"] == folder]
-        songs = [s for s in songs if c.lib.folders.get(s["root"]) == folder]
+    artists, albums, songs = sv.search(c.lib, c.one("query", "") or "", c.folder())
     return {
         "searchResult3": {
             "artist": [sv.artist(c.lib, a, c.mine) for a in c.page(artists, "artistCount", "artistOffset")],
-            "album": [sv.album(a, c.mine) for a in c.page(albums, "albumCount", "albumOffset")],
-            "song": [sv.song(c.lib, s, c.mine) for s in c.page(songs, "songCount", "songOffset")],
+            "album": [sv.album(c.lib, a, c.mine) for a in c.page(albums, "albumCount", "albumOffset")],
+            "song": [sv.song(s, c.mine) for s in c.page(songs, "songCount", "songOffset")],
         }
     }
 
@@ -246,25 +243,25 @@ def _album_list2(c: Ctx) -> dict:
         raise Failed(MISSING, "Required parameter is missing: fromYear, toYear")
     if kind == "byGenre" and not args["genre"]:
         raise Failed(MISSING, "Required parameter is missing: genre")
+    want = (c.number("offset", 0) or 0) + (c.number("size", 10, 0, MAX_LIST) or 0)
     try:
-        albums = sv.album_list(c.lib, c.mine, kind, args)
+        albums = sv.album_list(c.lib, c.mine, kind, args, want)
     except ValueError as e:
         raise Failed(GENERIC, f"Unknown list type: {kind}") from e
-    return {"albumList2": {"album": [sv.album(a, c.mine) for a in c.page(albums, "size", "offset", 10)]}}
+    return {"albumList2": {"album": [sv.album(c.lib, a, c.mine) for a in c.page(albums, "size", "offset", 10)]}}
 
 
 def _random_songs(c: Ctx) -> dict:
     args = {"folder": c.folder(), "genre": c.one("genre")}
     args.update(fromYear=c.number("fromYear", None), toYear=c.number("toYear", None))
     songs = sv.random_songs(c.lib, args, c.number("size", 10, 0, MAX_LIST) or 0)
-    return {"randomSongs": {"song": [sv.song(c.lib, s, c.mine) for s in songs]}}
+    return {"randomSongs": {"song": [sv.song(s, c.mine) for s in songs]}}
 
 
 def _star(on: bool) -> Callable[[Ctx], dict]:
     def run(c: Ctx) -> dict:
-        lib = c.lib
-        items = [i for i in c.many("id") if i in lib.songs or i in lib.albums or i in lib.artists]
-        items += [i for i in c.many("albumId") if i in lib.albums] + [i for i in c.many("artistId") if i in lib.artists]
+        wanted = c.many("id") + c.many("albumId") + c.many("artistId")
+        items = [i for i in dict.fromkeys(wanted) if sv.may_open(i, c.readable)]
         ml.set_stars(c.user, items, on)
         return {}
 
@@ -272,13 +269,15 @@ def _star(on: bool) -> Callable[[Ctx], dict]:
 
 
 def _starred2(c: Ctx) -> dict:
-    stars = c.mine.stars
-    lib = c.lib
+    stars, lib = c.mine.stars, c.lib
+    artists = [a for a in (lib.artist(i) for i in stars) if a is not None]
+    albums = [a for a in (lib.album(i) for i in stars) if a is not None]
+    songs = [s for s in (lib.song(i) for i in stars) if s is not None]
     return {
         "starred2": {
-            "artist": [sv.artist(lib, lib.artists[i], c.mine) for i in stars if i in lib.artists],
-            "album": [sv.album(lib.albums[i], c.mine) for i in stars if i in lib.albums],
-            "song": [sv.song(lib, lib.songs[i], c.mine) for i in stars if i in lib.songs],
+            "artist": [sv.artist(lib, a, c.mine) for a in artists],
+            "album": [sv.album(lib, a, c.mine) for a in albums],
+            "song": [sv.song(s, c.mine) for s in songs],
         }
     }
 
@@ -288,7 +287,7 @@ def _scrobble(c: Ctx) -> dict:
         return {}  # "now playing": nothing is kept
     times = c.many("time")
     for n, song_id in enumerate(c.many("id")):
-        if song_id in c.lib.songs:
+        if sv.one_song(song_id, c.readable) is not None:
             try:
                 at = int(times[n]) / 1000 if n < len(times) else time.time()
             except ValueError:
@@ -301,7 +300,7 @@ def _scrobble(c: Ctx) -> dict:
 
 
 def _playlist(c: Ctx, pl: dict[str, Any], entries: bool) -> dict[str, Any]:
-    songs = [c.lib.songs[i] for i in pl["songs"] if i in c.lib.songs]
+    songs = [s for s in (c.lib.song(i) for i in pl["songs"]) if s is not None]
     out: dict[str, Any] = {
         "id": pl["id"],
         "name": pl["name"],
@@ -309,15 +308,15 @@ def _playlist(c: Ctx, pl: dict[str, Any], entries: bool) -> dict[str, Any]:
         "owner": c.person.get("username", ""),
         "public": False,
         "songCount": len(songs),
-        "duration": int(sum(s["duration"] for s in songs)),
+        "duration": int(sum(s.duration for s in songs)),
         "created": sv.iso(pl["created"]),
         "changed": sv.iso(pl["changed"]),
     }
-    cover = next((s["id"] for s in songs if s["art"] or s["cover"]), "")
+    cover = next((s.cover_id for s in songs if s.cover_id), "")
     if cover:
         out["coverArt"] = cover
     if entries:
-        out["entry"] = [sv.song(c.lib, s, c.mine) for s in songs]
+        out["entry"] = [sv.song(s, c.mine) for s in songs]
     return out
 
 
@@ -343,9 +342,9 @@ def _create_playlist(c: Ctx) -> dict:
     playlist_id, name = c.one("playlistId", "") or "", c.one("name")
     if not playlist_id and not name:
         raise Failed(MISSING, "Required parameter is missing: name or playlistId")
-    songs = [i for i in c.many("songId") if i in c.lib.songs]
+    songs = [i for i in c.many("songId") if c.lib.song(i)]
     if playlist_id:
-        hidden = [i for i in _own(c, playlist_id)["songs"] if i not in c.lib.songs]
+        hidden = [i for i in _own(c, playlist_id)["songs"] if not c.lib.song(i)]
         songs += hidden  # songs the person can't open now stay where they were kept
     try:
         playlist_id = ml.save_playlist(c.user, playlist_id, {"name": name, "songs": songs})
@@ -358,14 +357,14 @@ def _create_playlist(c: Ctx) -> dict:
 
 def _update_playlist(c: Ctx) -> dict:
     pl = _own(c, c.need("playlistId"))
-    shown = [i for i in pl["songs"] if i in c.lib.songs]
-    hidden = [i for i in pl["songs"] if i not in c.lib.songs]
+    shown = [i for i in pl["songs"] if c.lib.song(i)]
+    hidden = [i for i in pl["songs"] if not c.lib.song(i)]
     drop = set()
     for value in c.many("songIndexToRemove"):
         if value.isdigit():
             drop.add(int(value))
     shown = [s for n, s in enumerate(shown) if n not in drop]
-    shown += [i for i in c.many("songIdToAdd") if i in c.lib.songs]
+    shown += [i for i in c.many("songIdToAdd") if c.lib.song(i)]
     try:
         ml.save_playlist(
             c.user, pl["id"], {"name": c.one("name"), "comment": c.one("comment"), "songs": shown + hidden}
@@ -385,27 +384,38 @@ def _delete_playlist(c: Ctx) -> dict:
 
 
 def _cover(c: Ctx) -> Response:
-    song = c.lib.cover_song(c.need("id"))
-    got = music_stream.picture(song, c.number("size", 0, 0, 4000) or 0) if song else None
+    """A cover by its id: one album's picture for all its songs, made smaller once per size step and
+    kept (music_stream.cover); a player that has it already gets 304."""
+    source = sv.cover_source(c.need("id"), c.readable)
+    has = str(c.headers.get("if-none-match") or "")
+    got = music_stream.cover(source, c.number("size", 0, 0, 4000) or 0, has) if source else None
     if not got:
         raise Failed(NOT_FOUND, "Cover art not found")
-    return Response(content=got[0], media_type=got[1], headers={"Cache-Control": "private, max-age=86400"})
+    data, kind, tag = got
+    headers = {"Cache-Control": f"private, max-age={music_stream.COVER_MAX_AGE}", "ETag": tag}
+    if data is None:
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=kind, headers=headers)
 
 
-def _file(c: Ctx, song: dict[str, Any], attachment: bool) -> Response:
-    path = music_stream.checked(song["path"])
+def _file(c: Ctx, song: sv.Song, attachment: bool) -> Response:
+    path = music_stream.checked(song.path)
     if not path:
         raise Failed(NOT_FOUND, "Song not found")
-    kind = ml.AUDIO.get("." + song["suffix"], "application/octet-stream")
-    name = song["path"].rsplit("/", 1)[-1] if attachment else None
+    kind = ml.AUDIO.get("." + song.suffix, "application/octet-stream")
+    name = song.path.rsplit("/", 1)[-1] if attachment else None
     return FileResponse(path, media_type=kind, filename=name, content_disposition_type="attachment")
 
 
 def _stream(c: Ctx) -> Response:
-    song = _found(c.lib.songs, c.need("id"), "Song")
-    wanted = music_stream.plan(song, c.number("maxBitRate", 0, 0, 10_000) or 0, c.one("format", "") or "")
+    song = _found(sv.one_song(c.need("id"), c.readable), "Song")
+    wanted = music_stream.plan(
+        {"suffix": song.suffix, "bitrate": song.bitrate},
+        c.number("maxBitRate", 0, 0, 10_000) or 0,
+        c.one("format", "") or "",
+    )
     if wanted:
-        started = music_stream.start_conversion(song["path"], *wanted)
+        started = music_stream.start_conversion(song.path, *wanted)
         if started:
             chunks, kind = started
             return StreamingResponse(chunks, media_type=kind, headers={"Cache-Control": "no-store"})
@@ -413,7 +423,7 @@ def _stream(c: Ctx) -> Response:
 
 
 def _download(c: Ctx) -> Response:
-    return _file(c, _found(c.lib.songs, c.need("id"), "Song"), attachment=True)
+    return _file(c, _found(sv.one_song(c.need("id"), c.readable), "Song"), attachment=True)
 
 
 METHODS: dict[str, Callable[[Ctx], Any]] = {
@@ -505,7 +515,7 @@ async def subsonic(method: str, request: Request) -> Response:
         if run is None:
             raise Failed(GENERIC, "Not implemented here", 404)
         person = {} if name in OPEN else await asyncio.to_thread(_sign_in, request, args)
-        got = await asyncio.to_thread(run, Ctx(args, person))
+        got = await asyncio.to_thread(run, Ctx(args, person, request.headers))
     except Failed as e:
         return answer({}, fmt, e)
     return got if isinstance(got, Response) else answer(got, fmt)

@@ -11,20 +11,29 @@ MAX_CONVERSIONS at once (another player then gets the original file), stops when
 reading for IDLE_S and after MAX_S in all.
 
 Picture: the one in the song's tags (tinytag), else its folder's cover.jpg or folder.jpg; made
-smaller (Pillow) when the player asks for a size.
+smaller (Pillow) when the player asks for a size. Covers (cover) are kept in data/cache/music-art, named
+by the picture's hash and a size step (64, 128, 256, 512, 1024 or the original), so players asking for
+300 or 320 share one file; at most COVER_CAP bytes, the least recently read go first. The ETag is the
+hash and the size asked, so a player that has it gets 304 without anything read. Never inside an
+encrypted folder (the system disk's data folder), names are hashes, and turning the server off drops
+the cache (drop_caches).
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import hashlib
 import io
 import os
 import queue
+import shutil
 import threading
 import time
 from collections.abc import AsyncIterator
 from typing import Any
 
+from backend import config
 from backend.config import logger
 from backend.services import music_library
 
@@ -42,6 +51,13 @@ FORMATS = {
 }
 DEFAULT_FORMAT = "mp3"
 _SLOTS = threading.BoundedSemaphore(MAX_CONVERSIONS)
+COVER_DIR = ""  # tests point it at their own folder; else data/cache/music-art
+COVER_STEPS = (64, 128, 256, 512, 1024)
+COVER_CAP = 500 * 1024 * 1024
+COVER_MAX_AGE = 7 * 24 * 3600
+TRIM_EVERY = 50  # covers written between two looks at the cache's size
+_COVERS = {"written": 0}
+_TRIM = threading.Lock()
 
 
 def checked(path: str) -> str:
@@ -207,3 +223,134 @@ def picture(song: dict[str, Any], size: int = 0) -> tuple[bytes, str] | None:
             if len(data) <= MAX_PICTURE:
                 return _small(data, "image/png" if path.lower().endswith(".png") else "image/jpeg", size)
     return None
+
+
+# --- covers, kept ---------------------------------------------------------------------------------
+
+
+def art_dir() -> str:
+    return COVER_DIR or os.path.join(config.DATA_DIR, "cache", "music-art")
+
+
+def _step(size: int) -> int:
+    """The kept size a request uses: the next step up, or the original (0) past the last."""
+    return next((step for step in COVER_STEPS if size <= step), 0) if size else 0
+
+
+def _kind(data: bytes, name: str = "") -> str:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    return "image/png" if data[:2] != b"\xff\xd8" and name.lower().endswith(".png") else "image/jpeg"
+
+
+def _raw(path: str, picture: str) -> bytes | None:
+    """The picture's bytes: a file beside the song (picture), else the one in its tags."""
+    if picture:
+        try:
+            with open(path, "rb") as f:
+                data = f.read(MAX_PICTURE + 1)
+        except OSError:
+            return None
+        return data if len(data) <= MAX_PICTURE else None
+    from tinytag import TinyTag, TinyTagException
+
+    try:
+        image = TinyTag.get(path, duration=False, image=True).images.any
+    except (TinyTagException, OSError, ValueError, LookupError, EOFError):
+        return None
+    return image.data if image is not None and image.data and len(image.data) <= MAX_PICTURE else None
+
+
+def _keep(name: str, data: bytes) -> None:
+    folder = art_dir()
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        part = os.path.join(folder, f".{name}.{threading.get_ident()}.part")
+        with open(part, "wb") as f:
+            f.write(data)
+        os.replace(part, os.path.join(folder, name))
+    except OSError:
+        logger.debug("[Music] a cover was not kept", exc_info=True)
+        return
+    _COVERS["written"] += 1
+    if _COVERS["written"] % TRIM_EVERY == 0:
+        trim_covers()
+
+
+def trim_covers(cap: int | None = None) -> int:
+    """Drops the least recently read covers until the cache is under 90% of its cap; how many went."""
+    cap = COVER_CAP if cap is None else cap
+    with _TRIM:
+        try:
+            with os.scandir(art_dir()) as it:
+                files = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in it if e.is_file(follow_symlinks=False)]
+        except OSError:
+            return 0
+        total = sum(size for _, size, _ in files)
+        gone = 0
+        if total <= cap:
+            return 0
+        for _at, size, path in sorted(files):
+            if total <= cap * 0.9:
+                break
+            with contextlib.suppress(OSError):
+                os.remove(path)
+                total -= size
+                gone += 1
+        return gone
+
+
+def drop_caches() -> None:
+    """The server was turned off: what it kept of people's music goes."""
+    shutil.rmtree(art_dir(), ignore_errors=True)
+
+
+def cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | None, str, str] | None:
+    """(picture bytes, content type, ETag) for a cover (subsonic_view.cover_source), made `size` pixels
+    at most, or None when it can't be read. Bytes are None when `has` (If-None-Match) holds the ETag
+    already: nothing was read then."""
+    path = checked(str(source.get("path") or ""))
+    if not path:
+        return None
+    picture = ""
+    if source.get("file"):
+        picture = checked(os.path.join(os.path.dirname(path), str(source["file"])))
+        if not picture:
+            return None
+        try:
+            st = os.stat(picture)
+        except OSError:
+            return None
+        key = hashlib.blake2b(f"{picture}\0{st.st_mtime_ns}\0{st.st_size}".encode(), digest_size=8).hexdigest()
+    else:
+        key = str(source.get("hash") or "")
+        if not key:  # a song read before music-2 has no picture hash
+            try:
+                st = os.stat(path)
+            except OSError:
+                return None
+            key = hashlib.blake2b(f"{path}\0{st.st_mtime_ns}".encode(), digest_size=8).hexdigest()
+    tag = f'"{key}-{size}"'
+    if has and tag in has:
+        return None, "", tag
+    step = _step(size)
+    name = f"{key}-{step}"
+    kept = os.path.join(art_dir(), name)
+    try:
+        with open(kept, "rb") as f:
+            data = f.read()
+        if time.time() - os.stat(kept).st_mtime > 3600:
+            os.utime(kept)  # read lately: dropped last
+    except OSError:
+        raw = _raw(picture or path, picture)
+        if raw is None:
+            return None
+        data, kind = _small(raw, _kind(raw, picture), step) if step else (raw, _kind(raw, picture))
+        if data is raw and step:  # not a picture Pillow reads: sent as it is, not kept
+            return raw, kind, tag
+        _keep(name, data)
+    if size and size != step:
+        data, kind = _small(data, _kind(data, picture), size)
+    else:
+        kind = _kind(data, picture)
+    return data, kind, tag

@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.services import music_library, music_phones
+from backend.services import music_library, music_phones, music_stream, subsonic_view
 
 router = APIRouter(prefix="/music/own", tags=["Music"])
 READ = [Depends(require_scope("shares:read", "storage:read", "system:view"))]
@@ -118,6 +118,9 @@ async def music_own_switch(body: MusicOwnSwitchIn, principal: AuthenticatedPrinc
     _log("music.server.on" if body.on else "music.server.off", principal, {})
     if body.on:
         _scan_soon()
+    else:  # what it kept of people's music (covers, the library in memory) goes
+        await asyncio.to_thread(music_stream.drop_caches)
+        subsonic_view.forget()
     return await asyncio.to_thread(_state, principal)
 
 

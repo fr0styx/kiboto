@@ -501,7 +501,9 @@ def test_a_v1_library_is_upgraded_in_place_and_nothing_happens_while_off(client,
         rows = conn.execute("SELECT id, tags_v, album_id, folder_id FROM songs").fetchall()
         assert {r["tags_v"] for r in rows} == {ml.TAGS_VERSION} and {r["folder_id"] for r in rows} == {1}
         assert {r["id"] for r in rows} == {ids["Song 1"], ids["Song 2"], ids["Song 3"]}
-        assert conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "2"
+        assert conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == str(
+            ml.SCHEMA_VERSION
+        )
         moves = json.loads(conn.execute("SELECT value FROM meta WHERE key = 'album_moves'").fetchone()[0])
     albums = call("getAlbumList2", type="alphabeticalByName")["albumList2"]["album"]
     assert [(a["name"], a["artist"], a["songCount"]) for a in albums] == [("Summer Mix", "Various Artists", 3)]
