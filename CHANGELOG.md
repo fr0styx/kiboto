@@ -198,6 +198,10 @@ Kiboto OS: light machines on the private network (lxcbr0) reach the internet aga
 
 Machines: a network named like one of the links Kiboto makes for machines (a VLAN link or bridge, a machine's tap) is refused as a machine's or light machine's network.
 
+Sign in to apps: when an app's sign-in request is wrong, the error goes back only to the app address that was already matched for it.
+
+The router check for Kiboto's own Headscale server never accepts TLS older than 1.2, whatever the system allows.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
