@@ -1,24 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0a101d"/>
-      <stop offset="48%" stop-color="#14233c"/>
-      <stop offset="100%" stop-color="#0d1729"/>
-    </linearGradient>
-    <radialGradient id="g1" cx="72%" cy="24%" r="58%">
-      <stop offset="0%" stop-color="#64bdf8" stop-opacity="0.52"/>
-      <stop offset="52%" stop-color="#2c639e" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#0d1729" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="g2" cx="22%" cy="78%" r="54%">
-      <stop offset="0%" stop-color="#8b9cf6" stop-opacity="0.42"/>
-      <stop offset="55%" stop-color="#2c3e75" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#0a101d" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop offset="0%" stop-color="#323f65"/><stop offset="20%" stop-color="#849cb5"/><stop offset="40%" stop-color="#e9e0dc"/><stop offset="60%" stop-color="#8fc4d3"/><stop offset="80%" stop-color="#567b9e"/><stop offset="100%" stop-color="#233752"/></linearGradient>
+    <radialGradient id="glow" cx=".68" cy=".37" r=".46"><stop offset="0%" stop-color="#fff5e8" stop-opacity="0.9"/><stop offset="50%" stop-color="#fff5e8" stop-opacity="0.34"/><stop offset="100%" stop-color="#fff5e8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sheet" x1="0" x2=".26" y2="1"><stop offset="0%" stop-color="#fff5e8" stop-opacity="0.9"/><stop offset="33%" stop-color="#e9e0dc" stop-opacity="0.8"/><stop offset="67%" stop-color="#849cb5" stop-opacity="0.98"/><stop offset="100%" stop-color="#323f65"/></linearGradient>
+    <linearGradient id="silk" x2="1" y2=".28"><stop offset="0%" stop-color="#567b9e"/><stop offset="25%" stop-color="#8fc4d3"/><stop offset="50%" stop-color="#e9e0dc"/><stop offset="75%" stop-color="#567b9e"/><stop offset="100%" stop-color="#323f65"/></linearGradient>
+    <linearGradient id="fold" x2=".22" y2="1"><stop offset="0%" stop-color="#e9e0dc"/><stop offset="50%" stop-color="#567b9e"/><stop offset="100%" stop-color="#233752"/></linearGradient>
+    <linearGradient id="edge" x2="1"><stop offset="0%" stop-color="#fff5e8" stop-opacity="0"/><stop offset="25%" stop-color="#fff5e8"/><stop offset="50%" stop-color="#fff5e8" stop-opacity="0.1"/><stop offset="75%" stop-color="#fff5e8" stop-opacity="0.6"/><stop offset="100%" stop-color="#fff5e8" stop-opacity="0"/></linearGradient>
   </defs>
-  <rect width="1920" height="1080" fill="url(#bg)"/>
-  <rect width="1920" height="1080" fill="url(#g1)"/>
-  <rect width="1920" height="1080" fill="url(#g2)"/>
-  <path d="M-80 620 C420 430, 860 720, 1380 480 C1680 340, 1840 420, 2000 360 L2000 1140 L-80 1140 Z" fill="#64bdf8" fill-opacity="0.11"/>
-  <path d="M-80 840 C520 620, 1020 890, 1560 660 C1780 570, 1900 610, 2000 560 L2000 1140 L-80 1140 Z" fill="#182f52" fill-opacity="0.42"/>
+  <rect width="100%" height="100%" fill="url(#sky)"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.88"/>
+  <path d="M-20 690 Q1400 1790 2580 590 T4100 260 V2300 H-250Z" fill="url(#sheet)" opacity="0.67"/>
+  <path d="M-20 690 Q1400 1790 2580 590 T4100 260" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-120 1500 C1290 670 1690 2020 3970 840 V2300 H-250Z" fill="url(#silk)" opacity="0.78"/>
+  <path d="M-120 1500 C1290 670 1690 2020 3970 840" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-30 1470 Q1550 2400 2470 1450 T4020 1180 V2300 H-250Z" fill="url(#fold)" opacity="0.96"/>
+  <path d="M-30 1470 Q1550 2400 2470 1450 T4020 1180" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.26"/>
 </svg>

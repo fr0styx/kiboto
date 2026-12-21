@@ -1,29 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#051317"/>
-      <stop offset="50%" stop-color="#0a2830"/>
-      <stop offset="100%" stop-color="#041016"/>
-    </linearGradient>
-    <radialGradient id="g1" cx="25%" cy="22%" r="55%">
-      <stop offset="0%" stop-color="#33cdb8" stop-opacity="0.58"/>
-      <stop offset="55%" stop-color="#147a74" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#0a2830" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="g2" cx="78%" cy="74%" r="52%">
-      <stop offset="0%" stop-color="#2ea8d4" stop-opacity="0.48"/>
-      <stop offset="50%" stop-color="#0f4c64" stop-opacity="0.2"/>
-      <stop offset="100%" stop-color="#051317" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0.4">
-      <stop offset="0%" stop-color="#48e5cc" stop-opacity="0.16"/>
-      <stop offset="50%" stop-color="#33cdb8" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#1b7ea8" stop-opacity="0.1"/>
-    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop offset="0%" stop-color="#031723"/><stop offset="20%" stop-color="#0b4654"/><stop offset="40%" stop-color="#27bfb2"/><stop offset="60%" stop-color="#236a82"/><stop offset="80%" stop-color="#082137"/><stop offset="100%" stop-color="#040e1a"/></linearGradient>
+    <radialGradient id="glow" cx=".68" cy=".37" r=".46"><stop offset="0%" stop-color="#80ffe3" stop-opacity="0.9"/><stop offset="50%" stop-color="#80ffe3" stop-opacity="0.34"/><stop offset="100%" stop-color="#80ffe3" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sheet" x1="0" x2=".26" y2="1"><stop offset="0%" stop-color="#80ffe3" stop-opacity="0.9"/><stop offset="33%" stop-color="#27bfb2" stop-opacity="0.8"/><stop offset="67%" stop-color="#0b4654" stop-opacity="0.98"/><stop offset="100%" stop-color="#031723"/></linearGradient>
+    <linearGradient id="silk" x2="1" y2=".28"><stop offset="0%" stop-color="#082137"/><stop offset="25%" stop-color="#236a82"/><stop offset="50%" stop-color="#27bfb2"/><stop offset="75%" stop-color="#082137"/><stop offset="100%" stop-color="#031723"/></linearGradient>
+    <linearGradient id="fold" x2=".22" y2="1"><stop offset="0%" stop-color="#27bfb2"/><stop offset="50%" stop-color="#082137"/><stop offset="100%" stop-color="#040e1a"/></linearGradient>
+    <linearGradient id="edge" x2="1"><stop offset="0%" stop-color="#80ffe3" stop-opacity="0"/><stop offset="25%" stop-color="#80ffe3"/><stop offset="50%" stop-color="#80ffe3" stop-opacity="0.1"/><stop offset="75%" stop-color="#80ffe3" stop-opacity="0.6"/><stop offset="100%" stop-color="#80ffe3" stop-opacity="0"/></linearGradient>
   </defs>
-  <rect width="1920" height="1080" fill="url(#bg)"/>
-  <rect width="1920" height="1080" fill="url(#g1)"/>
-  <rect width="1920" height="1080" fill="url(#g2)"/>
-  <path d="M-100 760 C380 540, 820 880, 1340 610 C1620 465, 1810 530, 2020 430 L2020 1180 L-100 1180 Z" fill="url(#ribbon)"/>
-  <path d="M-100 920 C480 680, 980 990, 1520 710 C1750 590, 1890 650, 2020 590 L2020 1180 L-100 1180 Z" fill="#0d3d47" fill-opacity="0.38"/>
+  <rect width="100%" height="100%" fill="url(#sky)"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.88"/>
+  <path d="M-60 1820 C1260 1790 1060 170 2240 680 S3700 590 4010 -220 V2300 H-250Z" fill="url(#sheet)" opacity="0.67"/>
+  <path d="M-60 1820 C1260 1790 1060 170 2240 680 S3700 590 4010 -220" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-110 1165 C1440 -560 1810 2890 3970 370 V2300 H-250Z" fill="url(#silk)" opacity="0.78"/>
+  <path d="M-110 1165 C1440 -560 1810 2890 3970 370" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-100 2050 C1440 2220 1810 660 3980 1260 V2300 H-250Z" fill="url(#fold)" opacity="0.96"/>
+  <path d="M-100 2050 C1440 2220 1810 660 3980 1260" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.26"/>
 </svg>

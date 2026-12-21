@@ -1571,9 +1571,9 @@ body.phone-shell .look-seg .wp-motion-btn { min-height: 44px; }
 .look-card .effects-style.active { box-shadow: var(--kb-sel-mark); background: var(--kb-glaze-4); }
 .look-card .effects-style-swatch { flex: none; width: 44px; height: 30px; }
 .look-fine > summary { color: var(--kb-text-accent); font-size: var(--kb-fs-xs); }
-.look-card .wallpaper-gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 0; max-height: 260px; padding: 2px; }
+.look-card .wallpaper-gallery-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 114px), 1fr)); gap: 8px; min-height: 0; max-height: 290px; padding: 2px; }
 .look-card .wallpaper-card { padding: 0; border-radius: 8px; }
-.look-card .wallpaper-card-thumb-wrap { aspect-ratio: 1; border-radius: 7px; }
+.look-card .wallpaper-card-thumb-wrap { aspect-ratio: 16 / 9; border-radius: 7px; }
 .look-card .wallpaper-card-footer, .look-card .wallpaper-count-badge, .look-card .wallpaper-card-active-indicator span { display: none; }
 /* the touch rule draws every checkbox 22 px square: a switch keeps its shape */
 input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }

@@ -10,7 +10,7 @@ import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
 // Kept decoupled from wallpaper-presets.js so the preset catalog stays in the lazy Settings chunk.
 const PRESET_ID_RE = /^(?:gradient|scenic|neon|black|live)-[a-z0-9-]+$/;
-const LIVE_URL_RE = /^\/wallpapers\/(live-[a-z0-9-]+)\.svg$/;
+const LIVE_URL_RE = /^\/wallpapers\/(live-[a-z0-9-]+)\.(?:webp|svg)$/;
 let _liveMod = null;
 const _liveGen = new WeakMap();
 import { isPhone } from '../device.js';
@@ -23,7 +23,7 @@ let _view = null; // the last answer of GET /api/wallpapers
  *  the household default, 'none' the theme gradient, 'shared:NAME' or 'mine:NAME' a picture. */
 export const CHOICE_KEY = 'kiboto_wallpaper_choice'; // gitleaks:allow (a storage key name)
 
-/** Returns the live wallpaper scene id when url points to a bundled live poster SVG, else ''. */
+/** Returns the live wallpaper scene id when url points to a bundled live photo or legacy SVG, else ''. */
 export const liveWallpaperId = (url) => (typeof url === 'string' && LIVE_URL_RE.exec(url)?.[1]) || '';
 
 function isLiveSuppressed() {
@@ -79,8 +79,11 @@ export function resolveWallpaper(choice, view) {
   const at = (route, name, version) =>
     `/api/wallpapers/${route}/${encodeURIComponent(name)}${version ? `?v=${version}` : ''}`;
   const shared = (name) => ({ url: at('download', name, v.versions?.[name] ?? v.version), name, own: false });
-  const preset = (id) =>
-    PRESET_ID_RE.test(id || '') ? { url: `/wallpapers/${id}.svg`, name: id, own: false, preset: true } : null;
+  const preset = (id) => {
+    if (!PRESET_ID_RE.test(id || '')) return null;
+    const photo = /^(?:live-|scenic-|black-(?:eclipse|starfield)$|neon-tokyo-dusk$)/.test(id);
+    return { url: '/wallpapers/' + id + (photo ? '.webp' : '.svg'), name: id, own: false, preset: true };
+  };
   if (choice === 'none') return null;
   const colon = (choice || '').indexOf(':');
   const kind = colon > 0 ? choice.slice(0, colon) : '';

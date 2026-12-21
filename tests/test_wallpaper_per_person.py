@@ -436,28 +436,38 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
 
     assert len(wallpaper_choice.BUILTIN_PRESET_IDS) == 24
     assert wallpaper_choice.parse("preset:live-nordic-aurora") == ("preset", "live-nordic-aurora")
-    assert wallpaper_choice.preset_url("live-alabaster-mist") == "/wallpapers/live-alabaster-mist.svg"
+    assert wallpaper_choice.preset_url("live-alabaster-mist") == "/wallpapers/live-alabaster-mist.webp"
     assert "kiboto_wallpaper_motion" in desktop_prefs.DESKTOP_KEYS
     assert wallpaper_choice.parse("preset:scenic-alpine-lake") == ("preset", "scenic-alpine-lake")
     assert wallpaper_choice.parse("preset:not-a-real-preset") == ("default", None)
-    assert wallpaper_choice.preset_url("scenic-alpine-lake") == "/wallpapers/scenic-alpine-lake.svg"
+    assert wallpaper_choice.preset_url("scenic-alpine-lake") == "/wallpapers/scenic-alpine-lake.webp"
     assert wallpaper_choice.preset_url("not-a-real-preset") is None
 
-    # Each bundled preset has its static SVG under frontend/public/wallpapers/
+    # Every URL resolves offline. Full photos are UHD, and gallery cards use smaller files.
     pub_dir = Path(__file__).resolve().parent.parent / "frontend" / "public" / "wallpapers"
     for pid in wallpaper_choice.BUILTIN_PRESET_IDS:
-        assert (pub_dir / f"{pid}.svg").is_file(), f"missing preset SVG: {pid}"
+        url = wallpaper_choice.preset_url(pid)
+        assert url
+        asset = pub_dir / Path(url).name
+        assert asset.is_file(), f"missing preset: {pid}"
+        if asset.suffix == ".webp":
+            from PIL import Image
+
+            with Image.open(asset) as full, Image.open(pub_dir / "thumbs" / asset.name) as thumb:
+                assert full.size == (3840, 2160)
+                assert thumb.size == (320, 180)
+                assert not full.getexif()
 
     alice = _sign_in(client, "preset_alice")
 
     # Admin selects a built-in preset as the household default
     res = client.post("/api/wallpapers/select", headers=auth_headers, json={"filename": "preset:black-starfield"})
     assert res.status_code == 200, res.text
-    assert res.json() == {"success": True, "url": "/wallpapers/black-starfield.svg"}
+    assert res.json() == {"success": True, "url": "/wallpapers/black-starfield.webp"}
     listed = client.get("/api/wallpapers", headers=auth_headers).json()
     assert listed["active"] == "preset:black-starfield"
     assert listed["version"] is None
-    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.svg"}
+    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.webp"}
 
     # Person chooses their own built-in preset, overriding the household default
     _choose(client, alice, "preset:neon-cyber-grid")
@@ -465,4 +475,4 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
 
     # Unknown preset falls back to household default
     _choose(client, alice, "preset:does-not-exist")
-    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.svg"}
+    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.webp"}
