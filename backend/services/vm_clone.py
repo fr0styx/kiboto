@@ -11,14 +11,22 @@ copied as for a full clone. Elsewhere the system disk becomes a read-only base (
 folder, _bases), and the original and the clone each write to a small disk of their own on top of
 it. Neither can then change what the other sees. A base is removed with the last machine that uses
 it; a ZFS snapshot with its copy's dataset.
+
+A copy shows the machine as it is when the copy is made. A machine already on a base (it has linked
+copies, or is one) shares that base again only while nothing was written on top of it (a template
+never is). Once it has changed, a fresh base is read from its whole disk in a job (as much room as
+a full copy): the new copy and the machine itself go on top of it, and the machine can't start
+until then. The old base is never rewritten; it goes when no machine uses it any more.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
 import shutil
+import stat
 import tarfile
 import threading
 import time
@@ -65,10 +73,12 @@ def _job(
     owner: str | None,
     work: Callable[[Progress, Callable[[], bool]], None],
     new_vm: str | None = None,
+    hold: str | None = None,
 ) -> str:
     """Runs work(progress, cancelled) on a thread as a job of the Jobs centre; the job's id. A new
     machine whose disks the job fills is marked "cloning" with the job meanwhile, and taken away
-    again when the job fails."""
+    again when the job fails. The machine `hold` (whose disk the job reads and then replaces) is
+    marked too, so it neither starts nor changes meanwhile."""
     from backend.services import vm_qemu
     from backend.services.jobs import job_manager
 
@@ -76,8 +86,9 @@ def _job(
     job = job_manager.register(
         kind, title, owner=owner, cancel=stop.set, title_id=f"jobs.t.{kind}", title_params={"name": name}
     )
-    if new_vm:
-        vm_qemu.save_fields(new_vm, {"cloning": job.id})
+    for vm_id in (new_vm, hold):
+        if vm_id:
+            vm_qemu.save_fields(vm_id, {"cloning": job.id})
 
     def run() -> None:
         try:
@@ -96,6 +107,9 @@ def _job(
                 error_id=f"srv.vmx_{kind}_failed",
                 error_params={"error": str(e)},
             )
+        finally:
+            if hold:
+                vm_qemu.save_fields(hold, {}, ("cloning",))
 
     threading.Thread(target=run, daemon=True, name=f"{kind}-{name}").start()
     return job.id
@@ -181,9 +195,10 @@ def clone(
         disks, placed = _link_by_storage(vm, new, disks, new_dir)
     else:
         vm_places.make_own(new["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
+    fresh: dict[str, Any] | None = None
     if linked and main and not by_storage:
         try:
-            _link(vm, new, main["path"], new_dir)
+            fresh = _link(vm, new, main["path"], new_dir)
         except (CopyRefused, vm_tools.ToolError, OSError):
             _drop_new_place(new["id"])
             raise
@@ -200,13 +215,17 @@ def clone(
         new["disk_path"] = os.path.join(new_dir, "disk.qcow2")
         new["disk_format"] = "qcow2"
     save(new)
-    if not copies:
+    if not copies and not fresh:
         if not by_storage:
             _copy_small_files(vm["id"], new_dir)
         return {"vm_id": new["id"], "job_id": None}
+    steps = [(dst, os.path.getsize(d["path"])) for d, dst in copies]
+    steps = ([(fresh["base"], fresh["weight"])] if fresh else []) + steps
 
     def work(progress: Progress, cancelled: Callable[[], bool]) -> None:
-        convert = _converter(progress, cancelled, [(dst, os.path.getsize(d["path"])) for d, dst in copies])
+        convert = _converter(progress, cancelled, steps)
+        if fresh:
+            _fresh_base(str(vm["id"]), fresh, convert)
         for d, dst in copies:
             convert(
                 d["path"], dst, "qcow2", os.path.getsize(d["path"]), os.path.basename(d["path"]), src_fmt=d["format"]
@@ -214,7 +233,8 @@ def clone(
         if not by_storage:
             _copy_small_files(vm["id"], new_dir)
 
-    job_id = _job("vm_clone", f"Clone {vm.get('name')}", name, owner, work, new_vm=new["id"])
+    hold = str(vm["id"]) if fresh else None
+    job_id = _job("vm_clone", f"Clone {vm.get('name')}", name, owner, work, new_vm=new["id"], hold=hold)
     return {"vm_id": new["id"], "job_id": job_id}
 
 
@@ -250,6 +270,7 @@ def _link_by_storage(
     main = next((d for d in disks if d["role"] == "main"), None)
     if not main or not inside(main["path"]):
         raise CopyRefused(LINKED_PLACE, "srv.vmx_linked_place")
+    on_base = vm_store.main_disk_base(vm, main["path"])[0] if main["format"] == "qcow2" else None
     try:
         made = vm_places.link(str(vm["id"]), str(new["id"]))
     except (OSError, RuntimeError, ValueError) as e:  # a refusal in the door is a ValueError
@@ -257,6 +278,8 @@ def _link_by_storage(
         raise CopyRefused(f"The clone was not made: {e}", "srv.vmx_vm_clone_failed", error=str(e)) from e
     if made.get("snapshot"):  # the ZFS snapshot the copy needs: the original stays while it does
         new["place_link"] = str(made["snapshot"])
+    if on_base:  # its system disk came along as it is, on the machine's qcow2 base: that stays for it
+        new["disk_base"] = on_base
     rest: list[dict[str, Any]] = []
     placed: dict[int, str] = {}
     for d in disks:
@@ -322,10 +345,16 @@ def _copy_small_files(src_id: str, new_dir: str) -> None:
             ) from e
 
 
-def _link(vm: dict[str, Any], new: dict[str, Any], src_disk: str, new_dir: str, runner=None) -> None:
+def _link(vm: dict[str, Any], new: dict[str, Any], src_disk: str, new_dir: str, runner=None) -> dict[str, Any] | None:
     """Turns the original's system disk into a read-only base, with a disk of its own on top for the
-    original and one for the clone."""
+    original and one for the clone. A machine on a base already shares it again while nothing was
+    written on top (a template never is); else a fresh base is planned, made by the clone's job
+    (_fresh_base): {"src", "old", "base", "clone", "weight"}, or None when the clone is ready."""
     run = runner or vm_tools.run
+    if still_copying(vm):  # its disk is filled, moved, or read for another linked copy now
+        raise CopyRefused(
+            "Its disks are still being copied. It can start when the job is done.", "srv.vmx_still_copying"
+        )
     info = vm_tools.image_info(src_disk, runner)
     if info.get("snapshots"):
         raise CopyRefused(
@@ -335,10 +364,16 @@ def _link(vm: dict[str, Any], new: dict[str, Any], src_disk: str, new_dir: str, 
     bases = os.path.join(pool_places.vms_root(DATA_DIR), BASES)
     os.makedirs(bases, exist_ok=True)
     base = vm.get("disk_base") if vm.get("disk_base") and info.get("backing-filename") else None
+    clone_disk = os.path.join(new_dir, "disk.qcow2")
+    if base and not vm.get("template") and vm_tools.written_on_top(src_disk, runner):
+        fresh = _base_name(bases, str(vm["id"]))
+        new.update(disk_path=clone_disk, disk_format="qcow2", disk_base=fresh, linked_clone=True)
+        weight = sum(os.path.getsize(p) for p in (src_disk, str(base)) if os.path.exists(p))
+        return {"src": src_disk, "old": str(base), "base": fresh, "clone": clone_disk, "weight": weight}
     if not base:
         if os.stat(src_disk).st_dev != os.stat(bases).st_dev:
             raise CopyRefused(LINKED_PLACE, "srv.vmx_linked_place")
-        base = os.path.join(bases, f"{vm['id']}-{time.strftime('%Y%m%d%H%M%S')}.qcow2")
+        base = _base_name(bases, str(vm["id"]))
         os.replace(src_disk, base)
         os.chmod(base, 0o440)
         try:
@@ -349,9 +384,87 @@ def _link(vm: dict[str, Any], new: dict[str, Any], src_disk: str, new_dir: str, 
         from backend.services import vm_qemu
 
         vm_qemu.save_fields(vm["id"], {"disk_base": base})
-    clone_disk = os.path.join(new_dir, "disk.qcow2")
     run([vm_tools.qemu_img(), "create", "-f", "qcow2", "-b", base, "-F", "qcow2", clone_disk], timeout=60)
     new.update(disk_path=clone_disk, disk_format="qcow2", disk_base=base, linked_clone=True)
+    return None
+
+
+def _base_name(bases: str, vm_id: str) -> str:
+    """A free name for a new base in the bases folder: <machine>-<time>.qcow2 (-2, -3... when taken)."""
+    stem = os.path.join(bases, f"{vm_id}-{time.strftime('%Y%m%d%H%M%S')}")
+    path, n = stem + ".qcow2", 1
+    while os.path.lexists(path) or os.path.lexists(path + ".part"):
+        n += 1
+        path = f"{stem}-{n}.qcow2"
+    return path
+
+
+def _fresh_base(vm_id: str, plan: dict[str, Any], convert, runner=None) -> None:
+    """The clone's job, for a machine that changed since its base was made: its whole disk read into
+    a fresh read-only base, the clone's disk on it, and the machine's own disk moved on top of it too
+    (_onto). Nothing of it stays when it fails; the old base is never written."""
+    run = runner or vm_tools.run
+    part, done = plan["base"] + ".part", False
+    try:
+        convert(plan["src"], part, "qcow2", plan["weight"], os.path.basename(plan["src"]), src_fmt="qcow2")
+        os.chmod(part, 0o440)
+        os.replace(part, plan["base"])
+        run(
+            [vm_tools.qemu_img(), "create", "-f", "qcow2", "-b", plan["base"], "-F", "qcow2", plan["clone"]], timeout=60
+        )
+        done = True
+    finally:
+        if not done:
+            for path in (part, plan["base"]):
+                with contextlib.suppress(OSError):
+                    os.remove(path)
+    _onto(vm_id, plan, run)
+
+
+def _onto(vm_id: str, plan: dict[str, Any], run) -> None:
+    """The machine's own disk becomes an empty one on the fresh base (which holds all it had), so a
+    later linked copy shares that base while the machine does not change; then its old base goes if
+    no machine uses it. When that fails, or the machine was started all the same, it keeps its own
+    disk on the old base: the clone is right either way."""
+    from backend.services import vm_qemu
+
+    src, tag = plan["src"], uuid.uuid4().hex[:8]
+    new_disk, old_disk = f"{src}.{tag}.new", f"{src}.{tag}.old"
+    try:
+        run([vm_tools.qemu_img(), "create", "-f", "qcow2", "-b", plan["base"], "-F", "qcow2", new_disk], timeout=60)
+        os.chmod(new_disk, stat.S_IMODE(os.stat(src).st_mode))
+        if vm_qemu.is_machine_running(vm_id):
+            raise OSError("it was started")
+        os.replace(src, old_disk)
+        try:
+            os.replace(new_disk, src)
+            vm_qemu.save_fields(vm_id, {"disk_base": plan["base"]})
+        except OSError:
+            os.replace(old_disk, src)
+            raise
+    except (OSError, vm_tools.ToolError) as e:
+        logger.warning("[VM clone] %s keeps its own disk on its old base: %s", vm_id, e)
+        with contextlib.suppress(OSError):
+            os.remove(new_disk)
+        return
+    with contextlib.suppress(OSError):
+        os.remove(old_disk)
+    _drop_if_unused(plan["old"])
+
+
+def _drop_if_unused(base: str) -> None:
+    """Removes one base in the bases folder when no machine names it any more."""
+    from backend.services import vm_qemu
+
+    real = os.path.realpath(base)
+    if os.path.dirname(real) != os.path.realpath(os.path.join(pool_places.vms_root(DATA_DIR), BASES)):
+        return
+    if any(os.path.realpath(str(v["disk_base"])) == real for v in vm_qemu.load_vms() if v.get("disk_base")):
+        return
+    try:
+        os.remove(real)
+    except OSError as e:
+        logger.warning("[VM clone] the base %s no machine uses stays: %s", os.path.basename(real), e)
 
 
 def prune_bases(vms: list[dict[str, Any]]) -> list[str]:

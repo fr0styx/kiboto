@@ -106,6 +106,10 @@ Tests: a test that changes the admin's password puts it back when it ends, the l
 
 Tests: the admin's password is put back before the next test starts, so a test that hands out its own accounts database no longer fails at its end.
 
+VMs: a linked copy of a machine that changed since its last linked copy now has those changes; it gets a fresh shared disk made from the machine as it is now.
+
+VMs: a linked copy of a machine in its own dataset or subvolume whose disk sits on a shared base now starts, and that base stays while the copy uses it.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
