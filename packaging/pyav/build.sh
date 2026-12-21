@@ -53,7 +53,8 @@ python3 -m venv "$work/venv"
 "$work/venv/bin/pip" install --no-cache-dir --require-hashes -r "$here/build-requirements.lock"
 (
   cd "$work/av-$PYAV_VERSION"
-  patch -p1 < "$here/buffersrc-hw-frames.patch"
+  # PyAV 19.1 compiles the Cython sources under generated/ (not the Nim sources).
+  (cd generated && patch -p1 < "$here/buffersrc-hw-frames.patch")
   PKG_CONFIG_PATH="$prefix/lib/pkgconfig" "$work/venv/bin/pip" wheel --no-cache-dir --no-build-isolation --no-deps -w "$work/wheel" .
 )
 rm -rf "$out/site"

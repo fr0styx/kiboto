@@ -195,7 +195,7 @@ def _tiles(path: str, duration: float, step: float) -> list:
         stream = media_info.main_video(container)
         if stream is None:
             return []
-        stream.thread_count = 1  # decode one selected frame at a time
+        stream.codec_context.thread_count = 1  # decode one selected frame at a time
         stream.codec_context.skip_frame = "NONKEY"  # keyframes only: one decode per step
         base = (container.start_time or 0) / 1_000_000
         t = 0.0

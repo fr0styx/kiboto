@@ -418,8 +418,8 @@ class AudioEncoder:
         src_ch = getattr(getattr(ain.codec_context, "layout", None), "nb_channels", 2) or 2
         self.layout = "5.1" if channels == 6 and src_ch >= 6 else "stereo"
         self.aout = out.add_stream("aac", rate=48000)
-        self.aout.layout = self.layout
-        self.aout.bit_rate = 384_000 if self.layout == "5.1" else 160_000
+        self.aout.codec_context.layout = self.layout
+        self.aout.codec_context.bit_rate = 384_000 if self.layout == "5.1" else 160_000
         self.resampler = av.AudioResampler(format="fltp", layout=self.layout, rate=48000)
         self.next_pts: int | None = None
         self.night = night

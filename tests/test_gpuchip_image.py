@@ -82,7 +82,7 @@ def test_the_sources_are_checked_before_anything_of_them_is_used():
     assert script.index("sha256sum -c") < script.index("tar -xJf")
     assert script.index('"$PYAV_SHA256" "$work/av.tar.gz" | sha256sum -c') < script.index('tar -xzf "$work/av.tar.gz"')
     assert script.index('--require-hashes -r "$here/build-requirements.lock"') < script.index('pip" wheel')
-    assert 'patch -p1 < "$here/buffersrc-hw-frames.patch"' in script
+    assert 'cd generated && patch -p1 < "$here/buffersrc-hw-frames.patch"' in script
     assert "'vaapi' in d and 'qsv' in d" in script
 
 

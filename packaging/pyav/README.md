@@ -18,7 +18,7 @@ So the amd64 image builds both from their source in the Dockerfile's `pyav-build
 - `build-requirements.lock`: Cython and setuptools for PyAV's build, pinned with hashes; build stage only.
 - `vendor.py`: puts the libraries FFmpeg is built with into `av.libs` under hashed names, as the wheel
   does, so a machine of its own needs no new packages. VA-API, libdrm and oneVPL stay the system's.
-- `buffersrc-hw-frames.patch`: a ~25-line change to PyAV. `Graph.add_buffer` hands the template frame's
+- `buffersrc-hw-frames.patch`: a change to the Cython sources in PyAV’s `generated/` folder. `Graph.add_buffer` hands the template frame's
   `hw_frames_ctx` to the buffer source (`av_buffersrc_parameters_set`) before it starts, so a filter
   such as `vpp_qsv` can take frames that are still on the chip. Without it PyAV's buffer source only
   knows the frame's size and format, and the graph can't be configured for chip frames. The change is

@@ -223,17 +223,18 @@ class _VideoOut:
         vout = out.add_stream(codec, rate=fps)
         if not isinstance(vout, VideoStream):
             raise TypeError(f"{codec} is not a video encoder")
-        vout.width, vout.height, vout.pix_fmt = self.w, self.h, self.pix
-        vout.codec_context.time_base = Fraction(1, 90_000)
+        cc = vout.codec_context
+        cc.width, cc.height, cc.pix_fmt = self.w, self.h, self.pix
+        cc.time_base = Fraction(1, 90_000)
         self.vout = vout
         self._keep_rotation(path)
         if codec == "h264_qsv":
-            vout.options = video_gpu.encoder_options(QUALITY_QSV[opts.quality], gop)
+            cc.options = dict(video_gpu.encoder_options(QUALITY_QSV[opts.quality], gop))
         else:
-            vout.options = {"preset": "veryfast", "crf": QUALITY_CRF[opts.quality], "g": gop}
+            cc.options = {"preset": "veryfast", "crf": QUALITY_CRF[opts.quality], "g": gop}
         # opened now, before any packet: the audio may be written first, and a complete MP4's
         # header needs the video encoder's settings by then
-        vout.codec_context.open()
+        cc.open()
         return vout
 
     def _keep_rotation(self, path: str) -> None:
@@ -442,7 +443,7 @@ def _convert_once(
         vin = media_info.main_video(src)
         if vin is None:
             raise ValueError("no video stream")
-        vin.thread_type = "AUTO"
+        vin.codec_context.thread_type = "AUTO"
         ain = pick_audio(src, opts.audio)
         sub = pick_burn(src, opts.burn)
         base = base_time(src)
@@ -464,9 +465,13 @@ def _convert_once(
             for packet in src.demux(*wanted):
                 if stop is not None and stop.is_set():
                     break
-                if packet.stream.index == vin.index:
+                # A demux flush packet can have stream_index 0 even for the audio stream.
+                stream = packet.stream
+                if stream is None:
+                    continue
+                if stream.index == vin.index:
                     video.packet(packet, begin)
-                elif sub is not None and packet.stream.index == sub.index:
+                elif sub is not None and stream.index == sub.index:
                     if video.burner is not None:
                         video.burner.packet(packet)
                 elif audio is not None:

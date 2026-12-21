@@ -274,8 +274,9 @@ def make_clip(codec: str = "h264") -> bytes:
     with av.open(buf, "w", format="mp4") as out:
         v = out.add_stream(name, rate=TEST_FPS)
         assert isinstance(v, VideoStream)  # CLIP_ENCODERS are video encoders
-        v.width, v.height, v.pix_fmt = TEST_SIZE[0], TEST_SIZE[1], "yuv420p"
-        v.options = {**options, "x265-params": "log-level=none"} if name == "libx265" else dict(options)
+        cc = v.codec_context
+        cc.width, cc.height, cc.pix_fmt = TEST_SIZE[0], TEST_SIZE[1], "yuv420p"
+        cc.options = {**options, "x265-params": "log-level=none"} if name == "libx265" else dict(options)
         for i in range(TEST_FRAMES):
             for p in v.encode(_frame(i)):
                 out.mux(p)
@@ -309,7 +310,7 @@ def _check(frames, size: tuple[int, int] | None = None) -> str:
     return "" if n == TEST_FRAMES else f"{n} of {TEST_FRAMES} frames came out"
 
 
-def encoder_options(quality: str, gop: str) -> dict[str, object]:
+def encoder_options(quality: str, gop: str) -> dict[str, str]:
     """Quick Sync's settings for a conversion (the test uses the same): no B-frames, whose reordered
     timestamps a complete MP4 refuses, and no look-ahead, which a live stream can't wait for."""
     return {"preset": "veryfast", "global_quality": quality, "look_ahead": "0", "g": gop, "bf": "0"}

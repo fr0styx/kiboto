@@ -500,7 +500,7 @@ class _Producer:
             vin = media_info.main_video(src)
             if vin is None:
                 raise ValueError("no video stream")
-            vin.thread_type = "AUTO"
+            vin.codec_context.thread_type = "AUTO"
             ain = None if s.tracks else pick_audio(src, s.opts.audio)  # renditions carry the sound
             sub = pick_burn(src, s.opts.burn)
             base = base_time(src)
@@ -519,10 +519,14 @@ class _Producer:
             for packet in src.demux(*wanted):
                 if not self._alive():
                     break
-                if packet.stream.index == vin.index:
+                # A demux flush packet can have stream_index 0 even for the audio stream.
+                stream = packet.stream
+                if stream is None:
+                    continue
+                if stream.index == vin.index:
                     if not self._video(packet, base, t0, picture, burner, vout, audio, state):
                         break
-                elif burner is not None and sub is not None and packet.stream.index == sub.index:
+                elif burner is not None and sub is not None and stream.index == sub.index:
                     burner.packet(packet)
                 elif audio is not None:
                     self._audio(packet, base, t0, audio, state)
@@ -542,20 +546,21 @@ class _Producer:
         codec = video_compat.pick_encoder()
         pix = "nv12" if codec == "h264_qsv" else "yuv420p"
         vout = holder.add_stream(codec, rate=fps)
-        vout.width, vout.height, vout.pix_fmt = w, h, pix
-        vout.codec_context.time_base = Fraction(1, 90_000)
+        cc = vout.codec_context
+        cc.width, cc.height, cc.pix_fmt = w, h, pix
+        cc.time_base = Fraction(1, 90_000)
         gop = str(int(round(float(fps) * SEGMENT_S)))
         from backend.services.video_pipeline import QUALITY_CRF, QUALITY_QSV
 
         if codec == "h264_qsv":
-            vout.options = {
+            cc.options = {
                 "preset": "veryfast",
                 "global_quality": QUALITY_QSV[self.s.opts.quality],
                 "g": gop,
                 "bf": "0",
             }
         else:
-            vout.options = {
+            cc.options = {
                 "preset": "veryfast",
                 "crf": QUALITY_CRF[self.s.opts.quality],
                 "g": gop,
@@ -563,7 +568,7 @@ class _Producer:
                 "forced-idr": "1",
                 "x264-params": "repeat-headers=1",
             }
-        vout.codec_context.open()
+        cc.open()
         return vout, Picture(w, h, pix, hdr_transfer(vin)), w, h
 
     def _video(self, packet, base, t0, picture, burner, vout, audio, state) -> bool:

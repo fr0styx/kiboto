@@ -80,17 +80,18 @@ def decoder(stream) -> Any:
     return dec
 
 
-def add_encoder(out, rate, size: tuple[int, int], options: dict[str, object]):
+def add_encoder(out, rate, size: tuple[int, int], options: dict[str, str]):
     """The H.264 stream on the chip, not opened: it opens with the first frame it gets."""
     from av.video.stream import VideoStream
 
     vout = out.add_stream(KIT.encoder, rate=rate)
     if not isinstance(vout, VideoStream):
         raise TypeError(f"{KIT.encoder} is not a video encoder")
-    vout.width, vout.height = size
-    vout.pix_fmt = KIT.pix
-    vout.codec_context.time_base = Fraction(1, 90_000)
-    vout.options = dict(options)  # type: ignore[assignment]
+    cc = vout.codec_context
+    cc.width, cc.height = size
+    cc.pix_fmt = KIT.pix
+    cc.time_base = Fraction(1, 90_000)
+    cc.options = dict(options)
     return vout
 
 

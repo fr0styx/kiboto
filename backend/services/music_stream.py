@@ -199,18 +199,18 @@ _JOBS: dict[str, _Job] = {}
 _LOCK = threading.Lock()
 
 
-def _convert(path: str, fmt: str, kbps: int, out_file: Any, offset: float, stop: threading.Event) -> None:
+def _convert(path: str, fmt: str, kbps: int, out_file: io.BufferedWriter, offset: float, stop: threading.Event) -> None:
     import av
 
     encoder, container, _type, rate, sample_format = FORMATS[fmt]
     deadline = time.monotonic() + MAX_S
-    with av.open(path, "r") as src, av.open(out_file, "w", format=container, options=MUX_OPTIONS.get(fmt)) as out:
+    with av.open(path, "r") as src, av.open(out_file, mode="w", format=container, options=MUX_OPTIONS.get(fmt)) as out:
         ain = src.streams.audio[0]
         if offset > 0:
             src.seek(int(offset * 1_000_000))  # the nearest point before, in AV_TIME_BASE
         aout: Any = out.add_stream(encoder, rate=rate, options=ENCODER_OPTIONS.get(fmt))  # an encoder named by a table
-        aout.layout = "stereo"
-        aout.bit_rate = kbps * 1000
+        aout.codec_context.layout = "stereo"
+        aout.codec_context.bit_rate = kbps * 1000
         resampler = av.AudioResampler(format=sample_format, layout="stereo", rate=rate)
         for frame in src.decode(ain):
             if stop.is_set():
@@ -228,7 +228,7 @@ def _convert(path: str, fmt: str, kbps: int, out_file: Any, offset: float, stop:
             out.mux(packet)
 
 
-def _work(job: _Job, path: str, fmt: str, kbps: int, offset: float, out_file: Any) -> None:
+def _work(job: _Job, path: str, fmt: str, kbps: int, offset: float, out_file: io.BufferedWriter) -> None:
     from backend.services.thread_priority import lower_this_thread
 
     lower_this_thread(19)

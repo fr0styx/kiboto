@@ -1,10 +1,8 @@
-diff -u a/av/filter/graph.py b/av/filter/graph.py
 --- a/av/filter/graph.py
 +++ b/av/filter/graph.py
-@@ -122,6 +122,17 @@
-             if not ptr.hw_device_ctx:
+@@ -119,4 +119,14 @@
+             if raw.hw_device_ctx == cython.NULL:
                  raise MemoryError("Could not reference graph hardware device")
- 
 +        hw_template = kwargs.pop("_hw_frames", None)
 +        if hw_template is not None:
 +            vf: VideoFrame = hw_template
@@ -12,32 +10,39 @@ diff -u a/av/filter/graph.py b/av/filter/graph.py
 +            if par == cython.NULL:
 +                raise MemoryError("av_buffersrc_parameters_alloc() failed")
 +            par.hw_frames_ctx = vf.ptr.hw_frames_ctx
-+            res: cython.int = lib.av_buffersrc_parameters_set(ptr, par)
++            res: cython.int = lib.av_buffersrc_parameters_set(raw, par)
 +            lib.av_free(par)
 +            err_check(res)
-+
-         # Manually construct this context (so we can return it).
-         ctx: FilterContext = wrap_filter_context(self, cy_filter, ptr)
-         ctx.init(args, **kwargs)
-@@ -197,6 +208,7 @@
-             pix_fmt=str(int(VideoFormat(format))),
-             time_base=str(time_base),
-             pixel_aspect="1/1",
-+            _hw_frames=template if isinstance(template, VideoFrame) and cython.cast(VideoFrame, template).ptr.hw_frames_ctx != cython.NULL else None,
-         )
+         result: FilterContext = wrap_filter_context(self, cy_filter, raw)
+         result.init(args, **kwargs)
+@@ -137,5 +147,5 @@
+         if template is None:
+             return addBufferOf(self, width, height, format, name, time_base)
+-        return addBufferOf(self, templateCtx(template).width if width is None else width, templateCtx(template).height if height is None else height, templateCtx(template).format if format is None else format, name, template.time_base if time_base is None else time_base)
++        return addBufferOf(self, templateCtx(template).width if width is None else width, templateCtx(template).height if height is None else height, templateCtx(template).format if format is None else format, name, template.time_base if time_base is None else time_base, template)
  
      def add_abuffer(
-diff -u a/include/avfilter.pxd b/include/avfilter.pxd
+@@ -295,4 +305,5 @@
+     name: object,
+     timeBase: object,
++    template: object = None,
+ ) -> FilterContext:
+     """Adds a `buffer` filter once `add_buffer` has the values from its template."""
+@@ -306,3 +317,7 @@
+         warnings.warn("missing time_base. Guessing 1/1000 time base. This is deprecated and may be removed in future releases.", DeprecationWarning)
+         timeBase = AVRational(1, 1000)
+-    return self.add("buffer", name=name, video_size=f"{width}x{height}", pix_fmt=str(int(VideoFormat(format))), time_base=str(timeBase), pixel_aspect="1/1")
++    return self.add(
++        "buffer", name=name, video_size=f"{width}x{height}", pix_fmt=str(int(VideoFormat(format))),
++        time_base=str(timeBase), pixel_aspect="1/1",
++        _hw_frames=template if isinstance(template, VideoFrame) and cython.cast(VideoFrame, template).ptr.hw_frames_ctx != cython.NULL else None,
++    )
 --- a/include/avfilter.pxd
 +++ b/include/avfilter.pxd
-@@ -91,3 +91,10 @@
- 
- cdef extern from "libavfilter/buffersrc.h" nogil:
-     int av_buffersrc_write_frame(AVFilterContext *ctx, const AVFrame *frame)
+@@ -82,2 +82,6 @@
+     int av_buffersrc_add_frame(AVFilterContext *ctx, AVFrame *frame)
+     int av_buffersrc_add_frame_flags(AVFilterContext *ctx, AVFrame *frame, int flags)
 +    ctypedef struct AVBufferSrcParameters:
-+        int format
-+        int width
-+        int height
 +        AVBufferRef *hw_frames_ctx
 +    AVBufferSrcParameters *av_buffersrc_parameters_alloc()
 +    int av_buffersrc_parameters_set(AVFilterContext *ctx, AVBufferSrcParameters *param)
