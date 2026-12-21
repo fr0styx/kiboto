@@ -254,6 +254,8 @@ Install on a PC: the light machines' bridge (lxcbr0) is no longer offered as the
 
 Light machines: making one failed with "Missing required tool: xz": the image and Kiboto OS now have xz-utils, which LXC needs to unpack a system, and the light-machine check in Settings also looks for tar and xz, so a missing tool is named there before anything is made.
 
+Machines: the disc catalog's search forgives a small typing slip in a longer word, so "omachy" finds Omarchy and "ubunut" finds Ubuntu; numbers and short words still have to match exactly.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
