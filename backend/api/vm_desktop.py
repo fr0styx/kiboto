@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
-from backend.services import cast_find, console_shares, vm_desktop, vm_spice, vm_viewers
+from backend.rate_limit import rate_limit
+from backend.services import cast_find, console_shares, spice_gate, vm_desktop, vm_spice, vm_viewers
 
 router = APIRouter(tags=["Virtual Machines"])
 VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -23,6 +24,7 @@ USE_SCOPES = ("vms:write", "vms:manage", "vms:console", "system:config")
 # the machine's remembered account is used only by those who look after the machine: anyone else
 # who may open its desktop types the account's password
 REMEMBERED_SCOPES = ("vms:manage", "system:config")
+SPICE_PER_MIN = 10  # files and tickets per person per minute
 _MIME = re.compile(r"^[a-z]+/[A-Za-z0-9.+-]+(;[A-Za-z0-9=.,-]+)*$")
 
 
@@ -228,9 +230,14 @@ async def desktop_tunnel(websocket: WebSocket, vm_id: VmId):
         await guac_tunnel.run(websocket, address, entry["params"], entry["screen"], on_open=on_open)
 
 
-@router.post("/vms/{vm_id}/spice/file", dependencies=[Depends(require_scope(*USE_SCOPES))])
+@router.post(
+    "/vms/{vm_id}/spice/file",
+    dependencies=[Depends(require_scope(*USE_SCOPES)), Depends(rate_limit("vm.spice", SPICE_PER_MIN, 60))],
+)
 def spice_file(vm_id: VmId, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """A .vv file for Remote Viewer with a password that works for one minute (home network only)."""
+    """A .vv file for Remote Viewer with a password that works for one minute (home network only).
+    A machine started since ADR 0031 is reached through Kiboto's web port (`proxy=`, TLS, a ticket
+    in the host name); one still running from before gets the old file with its own port."""
     from backend.auth import client_ip
     from backend.services import vm_qemu
 
@@ -245,8 +252,8 @@ def spice_file(vm_id: VmId, request: Request, principal: AuthenticatedPrincipal 
     if not _running(vm):
         raise ApiError(409, "Start the machine first.", "conflict", text=said("vmdesk_stopped"))
     qmp = functools.partial(vm_qemu._qmp_command, vm_id)
-    port = vm_spice.running_port(qmp)
-    if not port:
+    served = vm_spice.running_spice(qmp)
+    if not served["mode"]:
         raise ApiError(
             409, "Turn on the desktop app for this machine and restart it.", "conflict", text=said("vmdesk_nospice")
         )
@@ -255,16 +262,78 @@ def spice_file(vm_id: VmId, request: Request, principal: AuthenticatedPrincipal 
         raise ApiError(
             400, "Open Kiboto by its name or address and try again.", "bad_request", text=said("vmdesk_host")
         )
-    try:
-        password = vm_spice.one_time_password(qmp)
-    except RuntimeError:
-        raise ApiError(
-            409, "The machine didn't take a password for the desktop app.", "conflict", text=said("vmdesk_qmp")
-        ) from None
+    if served["mode"] == "unix":
+        body = _vv_through_kiboto(request, vm, principal, host, qmp)
+    else:
+        try:
+            password = vm_spice.one_time_password(qmp)
+        except RuntimeError:
+            raise _no_password() from None
+        body = vm_spice.vv_file(vm.get("name", vm_id), host, served["port"], password)
     console_shares.audit("vm_desktop.spice_file", actor=principal.username, ip=client_ip(request), vm=vm_id)
-    body = vm_spice.vv_file(vm.get("name", vm_id), host, port, password)
     return Response(
         content=body,
         media_type="application/x-virt-viewer",
         headers={"Content-Disposition": f'attachment; filename="{vm_id}.vv"', "Cache-Control": "no-store"},
     )
+
+
+def _no_password() -> ApiError:
+    return ApiError(409, "The machine didn't take a password for the desktop app.", "conflict", text=said("vmdesk_qmp"))
+
+
+def _via_proxy(request: Request) -> bool:
+    """The page came through someone's own reverse proxy: a CONNECT would not get through it."""
+    from backend.auth import client_ip
+    from backend.services import home_address
+
+    peer = request.client.host if request.client else ""
+    names = {k.lower() for k in request.headers.keys()}
+    return any(h in names for h in home_address.PROXIED) or client_ip(request) != peer
+
+
+def _vv_through_kiboto(
+    request: Request, vm: dict[str, Any], principal: AuthenticatedPrincipal, host: str, qmp: Any
+) -> str:
+    """The file for a machine on its SPICE socket: Remote Viewer comes back to this web port."""
+    from backend import web_front
+    from backend.auth import client_ip
+    from backend.services import local_tls
+
+    if not web_front.serving_tls():
+        raise ApiError(409, "The desktop app needs Kiboto's built-in HTTPS.", "conflict", text=said("vmdesk_notls"))
+    if _via_proxy(request):
+        raise ApiError(
+            409,
+            "Open Kiboto by its own address on the home network to use the desktop app.",
+            "conflict",
+            text=said("vmdesk_via_proxy"),
+        )
+    if host.startswith("["):  # Remote Viewer can't read an IPv6 address in proxy=: the home IPv4
+        host = _home_ipv4()
+        if not host:
+            raise ApiError(
+                400, "Open Kiboto by its name or address and try again.", "bad_request", text=said("vmdesk_host")
+            )
+    port = vm_spice.host_port(request.headers.get("host", "")) or int((request.scope.get("server") or ("", 0))[1])
+    try:
+        ticket, password = spice_gate.issue(
+            vm["id"], principal.user_id, principal.username, client_ip(request), "app", qmp
+        )
+    except RuntimeError:
+        raise _no_password() from None
+    return vm_spice.vv_through_kiboto(
+        vm.get("name", vm["id"]),
+        spice_gate.ticket_key(ticket),
+        password,
+        f"http://{host}:{port}",
+        local_tls.ca_pem().decode("ascii"),
+        vm_spice.port(_display(vm["id"])),
+    )
+
+
+def _home_ipv4() -> str:
+    from backend.hardware.net.topology import read_ip
+
+    ip = str(read_ip() or "")
+    return ip if ip.count(".") == 3 else ""

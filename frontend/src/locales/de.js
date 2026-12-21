@@ -11662,6 +11662,8 @@ export default {
   "srv.vmdesk_nospice": "Schalten Sie die Desktop-App für diese Maschine ein und starten Sie sie neu.",
   "srv.vmdesk_host": "Öffnen Sie Kiboto über seinen Namen oder seine Adresse und versuchen Sie es erneut.",
   "srv.vmdesk_qmp": "Die Maschine hat kein Passwort für die Desktop-App angenommen.",
+  "srv.vmdesk_notls": "Die Desktop-App braucht das eingebaute HTTPS von Kiboto.",
+  "srv.vmdesk_via_proxy": "Öffnen Sie Kiboto über seine eigene Adresse im Heimnetz, um die Desktop-App zu nutzen.",
   "confirm.vm_console_shares.title": "Links erlauben",
   "confirm.vm_console_shares.msg": "Links zum Teilen der Konsole erlauben? Wer einen erhält, sieht oder bedient den Bildschirm einer Maschine bis zu 24 Stunden lang, aus dem Heimnetz oder dem Tailnet.",
   "confirm.vm_desktop.title": "Einschalten",

@@ -1590,3 +1590,14 @@ def _fresh_sso_provider(monkeypatch):
 
     monkeypatch.setattr(sso_store, "_made", set())
     monkeypatch.setattr(sso_keys, "_cache", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_spice_gate(monkeypatch):
+    """SPICE sessions and tickets (spice_gate, ADR 0031) are each test's own, and so is the cached
+    SPICE TLS context (a test's own authority)."""
+    from backend.services import spice_gate
+
+    monkeypatch.setattr(spice_gate, "_SESSIONS", {})
+    monkeypatch.setattr(spice_gate, "_NEWEST", {})
+    monkeypatch.setattr(spice_gate, "_CTX", [None, 0.0])

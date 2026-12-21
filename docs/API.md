@@ -2036,7 +2036,7 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/snapshots` | any of `vms:manage`, `system:config` | Creates a live snapshot (savevm via QMP if running, qemu-img if stopped) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}` | any of `vms:manage`, `system:config` | Deletes a named snapshot |
 | `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}/revert` | any of `vms:manage`, `system:config` | Puts the machine back to a snapshot |
-| `POST` | `/api/v1/vms/{vm_id}/spice/file` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A .vv file for Remote Viewer with a password that works for one minute (home network only) |
+| `POST` | `/api/v1/vms/{vm_id}/spice/file` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` ⏱ | A .vv file for Remote Viewer with a password that works for one minute (home network only) |
 | `POST` | `/api/v1/vms/{vm_id}/start` | any of `vms:manage`, `system:config` | Starts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |

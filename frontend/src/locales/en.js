@@ -11662,6 +11662,8 @@ export default {
   "srv.vmdesk_nospice": "Turn on the desktop app for this machine and restart it.",
   "srv.vmdesk_host": "Open Kiboto by its name or address and try again.",
   "srv.vmdesk_qmp": "The machine didn't take a password for the desktop app.",
+  "srv.vmdesk_notls": "The desktop app needs Kiboto's built-in HTTPS.",
+  "srv.vmdesk_via_proxy": "Open Kiboto by its own address on the home network to use the desktop app.",
   "confirm.vm_console_shares.title": "Allow links",
   "confirm.vm_console_shares.msg": "Allow console share links? Whoever gets one sees, or uses, one machine's screen for up to 24 hours from the home network or the tailnet.",
   "confirm.vm_desktop.title": "Turn on",

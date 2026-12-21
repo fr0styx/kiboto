@@ -272,17 +272,17 @@ def test_guacd_runs_with_nothing_published_and_no_capabilities(monkeypatch, data
 
 def test_spice_is_off_until_turned_on_for_a_machine(data, tmp_path, monkeypatch):
     vm = {"id": "vm1", "machine": "q35"}
-    assert vm_spice.args("vm1", vm, 3) == []
+    assert vm_spice.args("vm1", vm) == []
     vm_desktop.set_machine("vm1", spice=True)
     module = tmp_path / "ui-spice-core.so"
     module.write_text("")
     assert vm_spice.module_present((str(module),))
     monkeypatch.setattr(vm_spice, "MODULE_GLOBS", (str(module),))
-    out = vm_spice.args("vm1", vm, 3)
-    assert out[out.index("-spice") + 1].startswith("port=61003,")
+    out = vm_spice.args("vm1", vm)
+    assert out[out.index("-spice") + 1].startswith("unix=on,addr=")  # its own socket (ADR 0031)
     assert "ich9-intel-hda,id=kbhda0" in out and "spicevmc,id=kbspice0,name=vdagent" in out
     assert "password" not in " ".join(out)  # no password at all: QEMU refuses until one is set
-    clip = vm_spice.args("vm1", {**vm, "clipboard_channel": True, "machine": "pc"}, 3)
+    clip = vm_spice.args("vm1", {**vm, "clipboard_channel": True, "machine": "pc"})
     assert "intel-hda,id=kbhda0" in clip and not any("spicevmc" in a for a in clip)
     os.remove(module)
     assert vm_spice.module_present((str(module),)) is False
@@ -295,7 +295,7 @@ def test_the_desktop_app_file_and_its_one_minute_password():
         asked.append((command, arguments))
         return {"return": {"enabled": True, "port": 61003}} if command == "query-spice" else {"return": {}}
 
-    assert vm_spice.running_port(qmp) == 61003
+    assert vm_spice.running_spice(qmp) == {"mode": "tcp", "port": 61003}  # started before ADR 0031
     password = vm_spice.one_time_password(qmp)
     assert asked[1] == ("set_password", {"protocol": "spice", "password": password, "connected": "keep"})
     assert asked[2] == ("expire_password", {"protocol": "spice", "time": "+60"})

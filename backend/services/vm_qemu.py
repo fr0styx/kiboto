@@ -1001,7 +1001,7 @@ def _build_qemu_cmd(
     )
     # the SPICE desktop app, when turned on (ADR 0017), after the serial bus its agent port sits on:
     # before it, QEMU found no bus 'qga-serial.0' and no machine with SPICE on ever started
-    c.extend(vm_spice.args(vm_id, target_vm, vnc_display))
+    c.extend(vm_spice.args(vm_id, target_vm))
     c.extend(_extra_channels(target_vm))
 
     chosen = str(target_vm.get("bridge") or vm_net.NAT)
@@ -1531,6 +1531,7 @@ def _forget_process(vm_id: str) -> None:
         os.path.join(sock_dir, f"{vm_id}-serial.sock"),
         _qmp_socket_path(vm_id),
         vnc_socket(vm_id),
+        vm_spice.spice_socket(vm_id),
         vm_unit.stop_socket(vm_id),
         vm_guest._qga_socket_path(vm_id),
     ):

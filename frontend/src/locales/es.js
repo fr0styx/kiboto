@@ -11662,6 +11662,8 @@ export default {
   "srv.vmdesk_nospice": "Activa la app de escritorio para esta máquina y reiníciala.",
   "srv.vmdesk_host": "Abre Kiboto por su nombre o dirección y vuelve a intentarlo.",
   "srv.vmdesk_qmp": "La máquina no aceptó una contraseña para la app de escritorio.",
+  "srv.vmdesk_notls": "La app de escritorio necesita el HTTPS integrado de Kiboto.",
+  "srv.vmdesk_via_proxy": "Abre Kiboto con su propia dirección en la red doméstica para usar la app de escritorio.",
   "confirm.vm_console_shares.title": "Permitir enlaces",
   "confirm.vm_console_shares.msg": "¿Permitir enlaces para compartir la consola? Quien reciba uno ve, o usa, la pantalla de una máquina hasta 24 horas desde la red de casa o la tailnet.",
   "confirm.vm_desktop.title": "Activar",

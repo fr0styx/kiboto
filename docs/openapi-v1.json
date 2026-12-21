@@ -163506,7 +163506,7 @@
   },
   "/api/v1/vms/{vm_id}/spice/file": {
    "post": {
-    "description": "A .vv file for Remote Viewer with a password that works for one minute (home network only).",
+    "description": "A .vv file for Remote Viewer with a password that works for one minute (home network only).\nA machine started since ADR 0031 is reached through Kiboto's web port (`proxy=`, TLS, a ticket\nin the host name); one still running from before gets the old file with its own port.",
     "operationId": "spice_file_api_v1_vms__vm_id__spice_file_post",
     "parameters": [
      {
@@ -163540,12 +163540,19 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Spice File",
     "tags": [
      "Virtual Machines"
     ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 60
+    },
     "x-required-scopes": [
      "vms:write",
      "vms:manage",

@@ -1537,7 +1537,11 @@ class ZettServer(uvicorn.Server):
             logger.error("The web port %s could not be opened: %s", config.port, exc)
             await self.lifespan.shutdown()
             sys.exit(3)
-        self.servers = [web_front.listen(sock, create_protocol)]  # type: ignore[list-item,assignment]
+        from backend.services import spice_gate
+
+        # Remote Viewer reaches a machine's SPICE through this port (ADR 0031)
+        front = web_front.listen(sock, create_protocol, spice_gate.connect_handler)
+        self.servers = [front]  # type: ignore[list-item,assignment]
         logger.info("Kiboto answers HTTPS and HTTP on :%s", config.port)
         self.started = True
 

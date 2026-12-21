@@ -11662,6 +11662,8 @@ export default {
   "srv.vmdesk_nospice": "请为这台机器开启桌面应用并重启它。",
   "srv.vmdesk_host": "请通过名称或地址打开 Kiboto 后重试。",
   "srv.vmdesk_qmp": "机器没有接受桌面应用的密码。",
+  "srv.vmdesk_notls": "桌面应用需要 Kiboto 内置的 HTTPS。",
+  "srv.vmdesk_via_proxy": "请在家庭网络中用 Kiboto 自己的地址打开它，才能使用桌面应用。",
   "confirm.vm_console_shares.title": "允许链接",
   "confirm.vm_console_shares.msg": "允许控制台共享链接？收到链接的人可在家庭网络或 tailnet 上观看或操作一台机器的屏幕，最长 24 小时。",
   "confirm.vm_desktop.title": "开启",

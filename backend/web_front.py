@@ -12,7 +12,10 @@ Let's Encrypt name when one is set up (backend/services/acme_dns.py), that certi
 Plain requests from another machine are sent on to https:// on the same port (307, never cached), so
 the address people already use becomes secure; the machine's own calls (the front panel, health
 checks), API calls with a bearer token, requests through a proxy and the health and ACME paths stay
-plain. The redirect can be switched off in Settings; HTTPS itself stays on."""
+plain. The redirect can be switched off in Settings; HTTPS itself stays on.
+
+A connection that starts with "CONNECT " goes to `on_connect` instead (Remote Viewer reaching a
+machine's SPICE, ADR 0031: services/spice_gate.py); uvicorn refused CONNECT before."""
 
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ import ipaddress
 import re
 import socket
 import ssl
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from backend.config import logger
@@ -35,6 +38,8 @@ MAX_WAITING = 256
 BUSY_WAITING = 64
 PEEK_BUSY_SECS = 5.0
 HANDSHAKE_SECS = 15.0
+CONNECT = b"CONNECT "
+CONNECT_PEEK_SECS = 2.0
 # a TV fetching a cast film can't trust the machine's own certificate, so its address stays plain
 EXEMPT_PREFIXES = (
     "/api/health",
@@ -120,10 +125,17 @@ class DualListener:
     """The web port: accepts, looks at the first byte, hands the connection to uvicorn's protocol
     with or without TLS. Has close() and wait_closed() as uvicorn expects of its servers."""
 
-    def __init__(self, sock: socket.socket, create_protocol: Callable[..., asyncio.Protocol], contexts: Contexts):
+    def __init__(
+        self,
+        sock: socket.socket,
+        create_protocol: Callable[..., asyncio.Protocol],
+        contexts: Contexts,
+        on_connect: Callable[[socket.socket], Awaitable[None]] | None = None,
+    ):
         self.sock = sock
         self.create_protocol = create_protocol
         self.contexts = contexts
+        self.on_connect = on_connect  # an HTTP CONNECT (Remote Viewer's SPICE, ADR 0031) goes here
         self._task: asyncio.Task[None] | None = None
         self._pending: set[asyncio.Task[None]] = set()
         self._closed = asyncio.Event()
@@ -168,6 +180,24 @@ class DualListener:
             loop.remove_reader(conn.fileno())
         return conn.recv(1, socket.MSG_PEEK)
 
+    async def _says_connect(self, conn: socket.socket) -> bool:
+        """Whether the connection starts with "CONNECT " (looked at without reading it, up to
+        CONNECT_PEEK_SECS for the rest of the word to arrive)."""
+        loop = asyncio.get_running_loop()
+        until = loop.time() + CONNECT_PEEK_SECS
+        while True:
+            try:
+                got = conn.recv(len(CONNECT), socket.MSG_PEEK)
+            except BlockingIOError:
+                got = b"C"
+            except OSError:
+                return False
+            if got == CONNECT:
+                return True
+            if not got or not CONNECT.startswith(got) or loop.time() > until:
+                return False
+            await asyncio.sleep(0.02)
+
     async def _hand_over(self, conn: socket.socket) -> None:
         loop = asyncio.get_running_loop()
         conn.setblocking(False)
@@ -184,6 +214,9 @@ class DualListener:
                 self._slots.release()
         if not first:
             conn.close()
+            return
+        if first == CONNECT[:1] and self.on_connect is not None and await self._says_connect(conn):
+            await self.on_connect(conn)  # never a general proxy: it reads its ticket and nothing else
             return
         ctx = self.contexts.get() if first[0] == 0x16 else None
         if first[0] == 0x16 and ctx is None:
@@ -222,8 +255,12 @@ def bind(host: str, port: int, backlog: int = 2048) -> socket.socket:
     return sock
 
 
-def listen(sock: socket.socket, create_protocol: Callable[..., asyncio.Protocol]) -> DualListener:
-    listener = DualListener(sock, create_protocol, CONTEXTS)
+def listen(
+    sock: socket.socket,
+    create_protocol: Callable[..., asyncio.Protocol],
+    on_connect: Callable[[socket.socket], Awaitable[None]] | None = None,
+) -> DualListener:
+    listener = DualListener(sock, create_protocol, CONTEXTS, on_connect)
     listener.start()
     _serving[0] = True
     return listener

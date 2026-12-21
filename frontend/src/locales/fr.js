@@ -11662,6 +11662,8 @@ export default {
   "srv.vmdesk_nospice": "Activez l’application de bureau pour cette machine et redémarrez-la.",
   "srv.vmdesk_host": "Ouvrez Kiboto par son nom ou son adresse et réessayez.",
   "srv.vmdesk_qmp": "La machine n’a pas accepté de mot de passe pour l’application de bureau.",
+  "srv.vmdesk_notls": "L’application de bureau a besoin du HTTPS intégré de Kiboto.",
+  "srv.vmdesk_via_proxy": "Ouvrez Kiboto par sa propre adresse sur le réseau domestique pour utiliser l’application de bureau.",
   "confirm.vm_console_shares.title": "Autoriser les liens",
   "confirm.vm_console_shares.msg": "Autoriser les liens de partage de console ? Quiconque en reçoit un voit, ou utilise, l’écran d’une machine pendant 24 heures au plus, depuis le réseau domestique ou le tailnet.",
   "confirm.vm_desktop.title": "Activer",

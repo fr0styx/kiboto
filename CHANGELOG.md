@@ -228,6 +228,8 @@ Music server: podcasts, shares, videos, the jukebox, chat and account changes an
 
 Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's box can never see or manage this one.
 
+A machine's desktop app (SPICE) now works in the Companion's standard setup too: Remote Viewer reaches the machine through Kiboto's own web port, encrypted with Kiboto's own certificate, and machines no longer open a SPICE port of their own (from their next start).
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

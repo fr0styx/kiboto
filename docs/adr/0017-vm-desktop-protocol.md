@@ -189,3 +189,7 @@ lazy client M, credentials S). The native SPICE file alone would be **S** to **M
   The SPICE traffic itself is not encrypted (no TLS): the tailnet encrypts it, the home network
   does not. As a Companion the port is reachable only when Kiboto's container uses the host's
   network.
+  **Changed by ADR 0031 (21 Dec 2026):** SPICE now listens on a unix socket, not a port; Remote
+  Viewer reaches it through Kiboto's web port (CONNECT, TLS from the local authority) on every
+  edition, and a browser view with spice-html5 follows, so "spice-html5 is not chosen" above no
+  longer holds.

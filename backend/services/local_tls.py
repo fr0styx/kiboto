@@ -17,7 +17,9 @@ certificate lists <name>.local instead. A device that trusts it therefore trusts
 internet: even its key, should it ever be taken, could not stand in for any public site.
 
 Files, all in DATA_DIR/tls/local (0700, the web process's): ca.key and server.key (0600), ca.crt,
-server.crt, local.json (the redirect switch). The web process needs server.key to serve HTTPS; the
+server.crt, local.json (the redirect switch), and spice.key (0600) and spice.crt: the certificate
+Remote Viewer sees when it reaches a machine's SPICE through the web port (ADR 0031), its own so
+its name stays the same whatever the server certificate's names are. The web process needs server.key to serve HTTPS; the
 authority's key sits beside it (see the name constraints above for why that is acceptable)."""
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ import time
 from typing import Any
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
@@ -43,6 +46,8 @@ from backend.tls_names import PERMITTED_DNS, PERMITTED_NETS, allowed_ip, allowed
 LOCAL_DIR = os.path.join(DATA_DIR, "tls", "local")
 CA_KEY, CA_CERT = "ca.key", "ca.crt"
 SERVER_KEY, SERVER_CERT = "server.key", "server.crt"
+SPICE_KEY, SPICE_CERT = "spice.key", "spice.crt"  # Remote Viewer's TLS through the web port (ADR 0031)
+SPICE_NAME = "Kiboto SPICE"
 STATE = "local.json"
 CA_DAYS = 3650
 SERVER_DAYS = 390  # browsers refuse a certificate valid for more than 397 days
@@ -289,6 +294,64 @@ def ensure(
             logger.warning("[HTTPS] the built-in certificate could not be made: %s", e)
             return {"changed": False, "error": str(e), "cert": "", "key": ""}
     return {"changed": changed, "cert": _path(SERVER_CERT, base), "key": _path(SERVER_KEY, base)}
+
+
+def _spice_leaf(
+    base: str, ca_key: ec.EllipticCurvePrivateKey, ca: x509.Certificate, now: dt.datetime
+) -> x509.Certificate:
+    key = ec.generate_private_key(ec.SECP256R1())
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, SPICE_NAME)]))
+        .issuer_name(ca.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_after(now + dt.timedelta(days=SERVER_DAYS))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
+    )
+    cert = builder.sign(ca_key, hashes.SHA256())
+    _write_key(_path(SPICE_KEY, base), key)
+    chain = cert.public_bytes(serialization.Encoding.PEM) + ca.public_bytes(serialization.Encoding.PEM)
+    atomic_write_text(_path(SPICE_CERT, base), chain.decode("ascii"), mode=0o644)
+    logger.info("[HTTPS] SPICE certificate made (until %s)", cert.not_valid_after_utc.date())
+    return cert
+
+
+def _issued_by(cert: x509.Certificate, ca: x509.Certificate) -> bool:
+    try:
+        cert.verify_directly_issued_by(ca)
+    except (ValueError, TypeError, InvalidSignature):
+        return False
+    return True
+
+
+def ensure_spice(base: str = "", now: float | None = None) -> dict[str, Any]:
+    """The SPICE certificate (no names, CN "Kiboto SPICE"), from the machine's own authority; made
+    again when the authority changed or 30 days before it runs out. {"cert", "key"} or {"error"}
+    (no authority yet: built-in HTTPS makes it at start)."""
+    base = base or LOCAL_DIR
+    when = dt.datetime.fromtimestamp(time.time() if now is None else now, dt.UTC)
+    with _lock:
+        try:
+            ca_key, ca = _load_key(_path(CA_KEY, base)), _load_cert(_path(CA_CERT, base))
+            if ca_key is None or ca is None:
+                return {"error": "no certificate authority yet", "cert": "", "key": ""}
+            leaf = _load_cert(_path(SPICE_CERT, base))
+            if (
+                leaf is None
+                or _load_key(_path(SPICE_KEY, base)) is None
+                or not _issued_by(leaf, ca)
+                or leaf.not_valid_after_utc - when < dt.timedelta(days=RENEW_DAYS)
+            ):
+                _spice_leaf(base, ca_key, ca, when)
+        except (OSError, ValueError) as e:
+            logger.warning("[HTTPS] the SPICE certificate could not be made: %s", e)
+            return {"error": str(e), "cert": "", "key": ""}
+    return {"cert": _path(SPICE_CERT, base), "key": _path(SPICE_KEY, base)}
 
 
 def ca_pem(base: str = "") -> bytes:

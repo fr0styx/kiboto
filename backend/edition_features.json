@@ -872,8 +872,8 @@
    "os": "check"
   },
   "vm_spice_app": {
-   "beside": "partly",
-   "linux": "partly",
+   "beside": "check",
+   "linux": "check",
    "os": "check"
   },
   "vm_templates": {

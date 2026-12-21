@@ -72,7 +72,7 @@ and the OS support scope in sync.
 | Q044 | VM backups while the machine runs, clone, export and import | Virtualization | Preview | Restore a running guest backup into an isolated network and compare files. |
 | Q045 | One-click machines: Windows 11, Home Assistant OS and cloud images | Virtualization | Preview | Boot each supported template on documented hardware and verify guest networking. |
 | Q046 | Android machine from your own disc | Virtualization | Preview | Install from a supported disc and confirm the guest restarts with persistent data. |
-| Q047 | A machine's screen with sound in a desktop app (SPICE) | Virtualization | Preview | Open a remote display with sound and confirm disconnect closes the console. |
+| Q047 | A machine's screen with sound in a desktop app (SPICE) | Virtualization | Preview | Open the machine in Remote Viewer on Windows and Linux through the web port (on Kiboto OS and on a Companion without host networking) with sound; confirm a wrong authority is refused, no SPICE port listens, a guest on the private network can't reach 10.0.2.2:61001, and disconnect closes the console. |
 | Q048 | Free a machine's unused disk space (Free N GB on its Disk fact) | Virtualization | Preview | Compact an offline disk and compare guest files and reported free space. |
 | Q049 | Guest tools put in from a machine's page, and a clean shutdown through them | Virtualization | Preview | Install guest tools and verify clean shutdown and recovery when the agent stops. |
 | Q050 | Restore one app from any backup | Recovery | Required | Restore one app with its database and compare a private attachment and record. |
