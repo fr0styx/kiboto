@@ -12,7 +12,7 @@ from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principa
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
 from backend.rate_limit import rate_limit
-from backend.services import fleet, fleet_buddy, peer_link
+from backend.services import boxes, fleet, fleet_buddy, peer_link
 
 router = APIRouter(tags=["Fleet"])
 
@@ -208,7 +208,14 @@ async def peer_sealed_call(req: EnvelopeIn, request: Request) -> dict[str, Any]:
     """A sealed message from a linked box; the answer is sealed too. 409 while Friends' Kiboto is
     off here; an address that sent too many messages that could not be read gets 429 for a while."""
     envelope = req.model_dump(by_alias=True)
+    address = client_ip(request)
+    # a household box given watch or manage here (ADR 0030) is answered only from home or the tailnet,
+    # before its message is opened; other links as before
+    if not peer_link.answered_from_anywhere(req.sender) and not await asyncio.to_thread(
+        boxes.from_home_or_tailnet, address
+    ):
+        raise _link_refused(peer_link.LinkError("outside", "Not from the home network or the tailnet."))
     try:
-        return await asyncio.to_thread(peer_link.answer_call, envelope, client_ip(request))
+        return await asyncio.to_thread(peer_link.answer_call, envelope, address)
     except peer_link.LinkError as e:
         raise _link_refused(e) from None

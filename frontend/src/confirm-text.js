@@ -416,6 +416,11 @@ const ACTIONS = {
     "Pair with the Kiboto box at {target}? Each box then sees the other's name, version, free space and backups.",
     false,
   ],
+  'boxes.give_manage': [
+    'Allow that box',
+    'Let {target} see this box’s health or manage it from there? People linked from that box then act here with their own accounts on this box, never with passwords, people, encryption keys or storage that can be erased.',
+    false,
+  ],
   'fleet.offer_space': [
     'Give backup space',
     'Let {target} back up to this box? Its backups are append-only and encrypted with its own key; they use space here.',

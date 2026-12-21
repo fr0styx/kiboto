@@ -639,7 +639,7 @@ def tailnet_only() -> dict[str, tuple[tuple[int, ...], bool]]:
     outside never do. While off, the rules do not name the port (nothing listens on it)."""
     from backend.services import peer_link
 
-    return {"federation": ((peer_link.PORT,), peer_link.enabled())}
+    return {"federation": ((peer_link.PORT,), peer_link.friends_enabled())}
 
 
 def _tailnet_only_rules() -> list[str]:

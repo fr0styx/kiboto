@@ -36,6 +36,7 @@ ALERT_EVENTS: dict[str, tuple] = {
     "confirm.updates.revert": ("Kiboto reverted to a previous version", "warning"),
     "confirm.users.delete": ("User account deleted", "warning"),
     "security.posture.degraded": ("Security posture score dropped", "warning"),
+    "boxes.manage_given": ("Another Kiboto box may now see or manage this one", "warning"),  # ADR 0030
 }
 
 

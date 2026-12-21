@@ -120,6 +120,10 @@ Sign in to apps with Kiboto: administrators can add an app by hand, make it a ne
 
 Feature list: seeing and looking after several of the household's Kiboto boxes from one place is listed as planned, off by default; its plan is ADR 0030.
 
+Several boxes (preview, off by default): a new switch, Manage several boxes, in Settings › Away from home, and for each of the household's other boxes already paired with a code: Show its health there, Manage it from there and Pause.
+
+Several boxes: allowing another box to see or manage this one needs a SuperAdmin's password and a confirmation, alerts the administrators and is kept in the security record; taking it back or pausing works at once.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -215,6 +219,8 @@ Music server: an album has one cover for all its songs (a folder's only picture 
 Kiboto boxes already paired with a code move onto sealed messages by themselves when both have Friends' Kiboto on, and work exactly as before otherwise.
 
 Music server: podcasts, shares, videos, the jukebox, chat and account changes answer empty or "Manage this in Kiboto" instead of an unknown-call error, so players don't break on them.
+
+Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's box can never see or manage this one.
 
 #### Changes
 

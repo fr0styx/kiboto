@@ -20,7 +20,7 @@ def status() -> dict[str, Any]:
 def set_enabled(on: bool, actor: str = "") -> dict[str, Any]:
     """Turns it on or off. Refused (LinkError "port_taken") when it is turned on while another
     program holds port 8095 (an app such as Music Assistant on the host network): it stays off."""
-    was = peer_link.enabled()
+    was = peer_link.friends_enabled()
     peer_link.set_switch(on)
     if on and not peer_listener.start_if_enabled():
         peer_link.set_switch(was)

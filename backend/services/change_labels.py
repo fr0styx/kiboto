@@ -65,6 +65,7 @@ SEGMENTS: dict[str, str] = {
     "ha": "connections",
     "fleet": "connections",
     "federation": "connections",  # Friends' Kiboto (ADR 0028)
+    "boxes": "connections",  # Manage several boxes (ADR 0030)
     "layout": "desktop",
     "state": "desktop",
     "wallpapers": "desktop",

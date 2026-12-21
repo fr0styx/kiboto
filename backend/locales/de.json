@@ -205,6 +205,7 @@
  "alert.security.admin_account_disabled": "Administratorkonto deaktiviert",
  "alert.security.api_token_created": "API-Token erstellt",
  "alert.security.confirm_netboot_arm": "Ein PC wurde für die Installation über das Netzwerk vorbereitet",
+ "alert.security.boxes_manage_given": "Eine andere Kiboto-Box darf diese jetzt sehen oder verwalten",
  "alert.security.confirm_network_headscale_on": "Eigener Headscale-Server gestartet",
  "alert.security.confirm_network_netbird_install": "NetBird gestartet",
  "alert.security.confirm_storage_pool_create": "Speicherpool angelegt (Festplatten gelöscht)",

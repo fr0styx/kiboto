@@ -116,6 +116,7 @@ ACTIONS: dict[str, str] = {
     "ha.app_add": "Set the app {target} of the first NAS up on this NAS and start it. It uses this NAS's copy of its folders, as they were at the last fetch",
     "ha.unpair": "Unpair this NAS from the other one. Neither stands in for the other any more; what was copied stays where it is",
     "fleet.pair": "Pair with the Kiboto box at {target}. Each box then sees the other's name, version, free space and backups",
+    "boxes.give_manage": "Let {target} see this box's health or manage it from there. People linked from that box then act here with their own accounts on this box, never with passwords, people, encryption keys or storage that can be erased",
     "fleet.offer_space": "Let {target} back up to this box. Its backups are append-only and encrypted with its own key; they use space here",
     "network.family_invite": "Invite {target} to reach this NAS from anywhere through their own Tailscale account. They see only this NAS and still sign in to Kiboto",
     "network.publish_app": "Put {target} on the internet through Tailscale Funnel, behind Kiboto's sign-in. Anyone with its address sees Kiboto's sign-in first; only administrators get in until you choose who can open it",

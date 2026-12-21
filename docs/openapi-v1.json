@@ -41967,6 +41967,35 @@
     "title": "GpuState",
     "type": "object"
    },
+   "GrantsIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "manage": {
+      "title": "Manage",
+      "type": "boolean"
+     },
+     "paused": {
+      "default": false,
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "watch": {
+      "title": "Watch",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "watch",
+     "manage"
+    ],
+    "title": "GrantsIn",
+    "type": "object"
+   },
    "GroupDeleteRequest": {
     "properties": {
      "book": {
@@ -88935,6 +88964,25 @@
     "title": "NoteIn",
     "type": "object"
    },
+   "backend__api__boxes__SwitchIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "SwitchIn",
+    "type": "object"
+   },
    "backend__api__calendar_app__NoteIn": {
     "properties": {
      "calendar": {
@@ -97464,6 +97512,145 @@
      "backup:manage",
      "system:config",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/boxes/managers": {
+   "get": {
+    "description": "Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the\nhousehold with what it may do here (watch, manage, paused). `can_give`: whether this person may\ngive (a SuperAdmin signed in as a person). Friends' boxes are never listed.",
+    "operationId": "get_managers_api_v1_boxes_managers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Managers Api V1 Boxes Managers Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Managers",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/managers/{box_id}": {
+   "post": {
+    "description": "What that household box may do here. Giving watch or manage, or managing again after a pause,\nneeds a SuperAdmin's own password (409 until it comes) and a confirmation (428 boxes.give_manage);\ntaking back and pausing happen at once. 403 boxes_not_household for a friend's box.",
+    "operationId": "post_grants_api_v1_boxes_managers__box_id__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GrantsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Grants Api V1 Boxes Managers  Box Id  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Grants",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/switch": {
+   "post": {
+    "description": "Turns Manage several boxes on (with the administrator's own password: 409 until it comes) or\noff (at once: every watch and manage call is refused from then on).",
+    "operationId": "post_switch_api_v1_boxes_switch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__boxes__SwitchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Switch Api V1 Boxes Switch Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Switch",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

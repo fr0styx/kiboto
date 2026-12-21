@@ -1020,6 +1020,7 @@ export function initManagement() {
       import('./ddns-card.js').then((m) => m.renderDdnsCard()).catch(() => {}); // Dynamic DNS (audit A8)
       import('./tls-card.js').then((m) => m.renderTlsCard()).catch(() => {}); // built-in HTTPS, trusting this NAS
       import('./https-card.js').then((m) => m.renderHttpsCard()).catch(() => {}); // HTTPS at home (audit A9)
+      import('./boxes-manage.js').then((m) => m.renderBoxesManageCard()).catch(() => {}); // several boxes (ADR 0030)
       fetchAndRenderTailscaleDetails();
     } else if (paneId === 'mgmt-pane-unraid') {
       if (state.lastStats) updateManagementTelemetry(state.lastStats);

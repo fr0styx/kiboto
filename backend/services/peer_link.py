@@ -18,9 +18,14 @@ names the version, both boxes, the sequence number, the day key's number and, fo
 message it answers. The sealed text carries the time (±120 s). What a linked box may ask for is the
 table OPS, each operation with the trust it needs; other modules add theirs (fleet).
 
-Everything here is behind the switch: while it is off nothing is sealed, answered or made. The box
-key and the links live in `data/federation/`, which settings backups leave out (backup_engine): a
-box restored on new hardware is a new box to its friends."""
+Everything here is behind the switches (Friends' Kiboto, and Manage several boxes of ADR 0030): while
+both are off nothing is sealed, answered or made. The box key and the links live in `data/federation/`,
+which settings backups leave out (backup_engine): a box restored on new hardware is a new box to its
+friends.
+
+Several boxes (ADR 0030, batch M1): the grants `watch` and `manage` are given only by the managed box
+(set_box_grants), only to a link of the household's own (origin fleet, household or ha), and hold only
+while its switch is on; `household` does not imply them, and a friend's link never gets them."""
 
 from __future__ import annotations
 
@@ -57,6 +62,8 @@ from backend.fsutil import atomic_write_json, json_locked, locked_json, read_jso
 from backend.rate_limit import hit, waiting
 
 SETTINGS_FILE = os.path.join(DATA_DIR, "federation.json")  # the household switch (in settings backups)
+# Manage several boxes (ADR 0030): its own switch, in settings backups (services/boxes.py writes it)
+BOXES_FILE = os.path.join(DATA_DIR, "boxes.json")
 FED_DIR = "federation"  # in the data folder: this machine's alone, never in a settings backup
 IDENTITY_FILE = os.path.join(DATA_DIR, FED_DIR, "identity.json")
 LINKS_FILE = os.path.join(DATA_DIR, FED_DIR, "links.json")
@@ -74,7 +81,11 @@ KEEP_KEYS = 3
 TIMEOUT = 10.0
 MAX_REPLY = 4 * 1024 * 1024
 UNREADABLE = (30, 60.0)  # messages that cannot be read, per address: then refused for a while
-GRANTS = ("backups", "sharing", "household")  # "known" is every linked box
+GRANTS = ("backups", "sharing", "household")  # given at pairing; "known" is every linked box
+PAIR_GRANTS = ("backups", "sharing")  # what "household" implies (ADR 0030: never watch or manage)
+BOX_GRANTS = ("watch", "manage")  # Manage several boxes: given only by the managed box, never at pairing
+HOUSEHOLD_ORIGINS = ("fleet", "household", "ha")  # links of the household's own boxes
+MAX_MANAGERS = 8  # boxes that may watch or manage this one
 _ID = re.compile(r"^[a-f0-9]{16}$")
 _MASK = (1 << WINDOW) - 1
 
@@ -97,10 +108,25 @@ class LinkError(RuntimeError):
         self.wait = wait  # "busy": in how many seconds to ask again
 
 
-# --- the switch --------------------------------------------------------------------------------------
-def enabled() -> bool:
-    data = read_json(SETTINGS_FILE, {})
+# --- the switches ------------------------------------------------------------------------------------
+def _on(path: str) -> bool:
+    data = read_json(path, {})
     return isinstance(data, dict) and data.get("enabled") is True
+
+
+def friends_enabled() -> bool:
+    """Friends' Kiboto: the 8095 listener and its firewall rule follow this switch alone."""
+    return _on(SETTINGS_FILE)
+
+
+def boxes_enabled() -> bool:
+    """Manage several boxes (ADR 0030): off by default and on upgrade."""
+    return _on(BOXES_FILE)
+
+
+def enabled() -> bool:
+    """Whether links are made and answered at all: either switch on."""
+    return friends_enabled() or boxes_enabled()
 
 
 def set_switch(on: bool) -> None:
@@ -521,9 +547,68 @@ def _answer_rekey(peer: str, args: dict[str, Any], _rec: dict[str, Any]) -> dict
 OPS: dict[str, tuple[Handler, str]] = {"hello": (_hello, "known"), "rekey": (_answer_rekey, "known")}
 
 
-def allowed(rec: dict[str, Any], need: str) -> bool:
+def household(rec: dict[str, Any]) -> bool:
+    """A link of the household's own boxes (paired with a code, the household pairing, or HA)."""
+    return rec.get("origin") in HOUSEHOLD_ORIGINS
+
+
+def box_grants(rec: dict[str, Any]) -> dict[str, bool]:
+    """What the managed box gave that box, as it holds now: watch, manage, paused. A friend's link, or
+    a grant the file holds while the switch is off, holds nothing."""
     grants = rec.get("grants") or []
-    return need == "known" or need in grants or "household" in grants
+    ok = household(rec) and boxes_enabled()
+    return {
+        "watch": ok and "watch" in grants,
+        "manage": ok and "manage" in grants and rec.get("paused") is not True,
+        "paused": rec.get("paused") is True,
+    }
+
+
+def allowed(rec: dict[str, Any], need: str) -> bool:
+    """Whether a linked box may ask for something needing `need`. `household` implies only the
+    pairing grants (backups, sharing); `watch` and `manage` (ADR 0030) hold only as box_grants says,
+    whatever the file holds."""
+    grants = rec.get("grants") or []
+    if need in BOX_GRANTS:
+        return box_grants(rec)[need]
+    return need == "known" or need in grants or (need in PAIR_GRANTS and "household" in grants)
+
+
+def household_links() -> dict[str, dict[str, Any]]:
+    """The links of the household's own boxes, by box id (copies)."""
+    return {peer: dict(rec) for peer, rec in _links().items() if household(rec)}
+
+
+def answered_from_anywhere(peer: str) -> bool:
+    """False for a household link that was given watch or manage: its messages are answered only from
+    the home network or the tailnet (the route checks the address before the message is opened)."""
+    rec = _links().get(str(peer or ""))
+    return not (rec and household(rec) and any(g in (rec.get("grants") or []) for g in BOX_GRANTS))
+
+
+def set_box_grants(peer: str, watch: bool, manage: bool, paused: bool) -> dict[str, Any]:
+    """The managed box gives or takes watch and manage, and pauses managing (ADR 0030). LinkError
+    "not_household" for a friend's link (never, whatever is asked), "too_many" past MAX_MANAGERS, "off"
+    while Manage several boxes is off and something is given. The link record after the change."""
+
+    def put(data: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        rec = data.get(peer)
+        if rec is None:
+            raise LinkError("not_linked", "That box is not linked.")
+        if not household(rec):
+            raise LinkError("not_household", "Only the household's own boxes can watch or manage this one.")
+        kept = [g for g in (rec.get("grants") or []) if g not in BOX_GRANTS]
+        given = [g for g, on in (("watch", watch), ("manage", manage)) if on]
+        if given and not boxes_enabled():
+            raise LinkError("off", "Manage several boxes is off on this box.")
+        others = [p for p, r in data.items() if p != peer and any(g in (r.get("grants") or []) for g in BOX_GRANTS)]
+        if given and len(others) >= MAX_MANAGERS:
+            raise LinkError("too_many", f"At most {MAX_MANAGERS} boxes may watch or manage this one.")
+        rec["grants"] = kept + given
+        rec["paused"] = bool(paused and manage)
+        return dict(rec)
+
+    return _change(put)
 
 
 def handle_call(envelope: dict[str, Any]) -> dict[str, Any]:
@@ -583,7 +668,7 @@ def answer_call(envelope: dict[str, Any], address: str) -> dict[str, Any]:
         raise
 
 
-THEIR_REASONS = ("off", "not_linked", "epoch", "bad_message", "clock", "replay", "busy", "bad_link")
+THEIR_REASONS = ("off", "not_linked", "epoch", "bad_message", "clock", "replay", "busy", "bad_link", "outside")
 
 
 def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -761,4 +846,4 @@ def status() -> dict[str, Any]:
                 "error": last.get("error") or "",
             }
         )
-    return {"enabled": enabled(), "fingerprint": fingerprint(), "port": PORT, "links": links}
+    return {"enabled": friends_enabled(), "fingerprint": fingerprint(), "port": PORT, "links": links}

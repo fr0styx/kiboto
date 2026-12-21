@@ -29,6 +29,7 @@ export const DRAWN = [
   ['ddns-card', 'ddns.title', 'A name for your home address (Dynamic DNS)', '', ''],
   ['tls-card', 'tls.title', 'HTTPS on this NAS', '', ''],
   ['https-card', 'https.title', 'HTTPS at home', '', ''],
+  ['boxes-manage-card', 'boxm.title', 'Manage several boxes', '', ''],
   [
     'general-front-panel',
     'front.title',

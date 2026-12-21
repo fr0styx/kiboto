@@ -1,7 +1,8 @@
 # ADR 0030: Several Kiboto boxes from one place ("Boxes")
 
-- **Status:** Accepted (owner's answers of 21 Dec 2026 below). Nothing is built by this record;
-  the batches are listed under *Delivery*.
+- **Status:** Accepted (owner's answers of 21 Dec 2026 below). M1 built (21 Dec 2026): the
+  switch, the grants with their origin checks, and the managed box's side (see *M1 as built*).
+  The other batches are listed under *Delivery*.
 - **Date:** 2026-12-21
 - **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
   may do what on the other box, what can never be done from another box, and the order of work
@@ -216,6 +217,37 @@ that already exist, and Wake-on-LAN is a UDP broadcast from the web process.
 
 M1 to M5 work for boxes already paired with RES-9 (tailnet); M6 adds new pairs on the home
 network once the friends' pairing ceremony exists.
+
+## M1 as built
+
+- `peer_link`: `friends_enabled()` (Friends' Kiboto, `data/federation.json`) and
+  `boxes_enabled()` (Manage several boxes, `data/boxes.json`); `enabled()` is either. The 8095
+  listener, its firewall rule and `/api/federation`'s `enabled` follow Friends' Kiboto alone.
+  `PAIR_GRANTS` (`backups`, `sharing`) is all `household` implies; `BOX_GRANTS` (`watch`,
+  `manage`) hold only through `box_grants()`: a household origin, the grant in the file, the
+  switch on, and for `manage` not paused. `set_box_grants()` refuses a link that is not the
+  household's (`not_household`), more than `MAX_MANAGERS` (8) boxes (`too_many`), and giving while
+  the switch is off (`off`). Pairing still filters grants to `GRANTS`, so neither comes with a
+  pairing. `answered_from_anywhere()` is False for a household link given either.
+- `services/boxes.py`: the switch (on makes the box key), `status()` (household links only, no
+  key or address), `set_grants()` with the security log lines named above, `widens()` (what needs
+  a SuperAdmin), `from_home_or_tailnet()` (the tailnet through the mesh, or `firewall.is_home`).
+- Routes: `GET /api/boxes/managers` (`system:config`, with `can_give`), `POST /api/boxes/switch`
+  (on: the administrator's own password, 409 `admin_password_needed` until it comes; off: at
+  once), `POST /api/boxes/managers/{id}` (giving or resuming: a SuperAdmin signed in as a person,
+  their password, then confirmation `boxes.give_manage`; taking back and Pause: at once). POST,
+  not PUT, so the page's own-password dialog (`admin-password.js`) sends them again.
+- `POST /api/fleet/peer/call` refuses a household link given `watch` or `manage` from outside
+  the home network and the tailnet (`fed_outside`) before the message is opened; other links are
+  answered as before, so existing pairs (a Companion in a Docker bridge network included) keep
+  working after the upgrade.
+- `boxes.manage_given` is a security alert (`security_alerts.ALERT_EVENTS`), so the
+  administrators hear of it through their channels in the household's language.
+- Settings › Away from home: the card *Manage several boxes* (`components/boxes-manage.js`, its
+  own words in the locale part `boxes`, its own sheet `boxes-lazy.css`), hidden for anyone
+  without `system:config`.
+- HA pairs are not on the sealed link yet, so only RES-9 pairs are listed for now; the origin `ha`
+  is accepted for when they are.
 
 ## Consequences
 
