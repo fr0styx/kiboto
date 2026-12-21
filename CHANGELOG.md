@@ -116,6 +116,8 @@ VMs: machines with folders shared over virtiofs start on Kiboto OS again; if vir
 
 Tests: the Find Immich card test no longer fails on a busy machine.
 
+Machines: a router made from the OPNsense disc starts, an adapter whose VLAN was refused says so, light machines can be created, and the Docker recipe works on Alpine.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

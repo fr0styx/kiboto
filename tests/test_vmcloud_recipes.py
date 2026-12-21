@@ -69,6 +69,12 @@ def test_each_image_and_role_makes_plain_cloud_init(entry, role):
     if kind == "docker":
         assert set(system["docker"]) <= set(doc["packages"])
         assert vm_cloud_recipes._service_on(system, "docker")[0] in doc["runcmd"]
+        cgroups = ["rc-service", "cgroups", "start"]
+        if system["init"] == "openrc":  # Alpine: dockerd stops at once without the cgroups service
+            assert ["rc-update", "add", "cgroups", "boot"] in doc["runcmd"]
+            assert doc["runcmd"].index(cgroups) < doc["runcmd"].index(["rc-service", "docker", "start"])
+        else:
+            assert cgroups not in doc["runcmd"]
         joins = ["addgroup", "anna", "docker"] if system["init"] == "openrc" else ["usermod", "-aG", "docker", "anna"]
         assert doc["runcmd"][-1] == joins
         assert ("yum_repos" in doc) is (system["flavour"] == "el")
