@@ -10,6 +10,12 @@ side tells the other box, which then forgets too.
 
 Addresses are Tailscale addresses (a *.ts.net name or a 100.x address): the tunnel encrypts the
 traffic, and a box on the internet can't be paired with.
+
+Friends' Kiboto (ADR 0028, F1): when both boxes have its switch on, a pair moves onto the sealed link
+(services/peer_link.py) by itself at the next contact: one box offers a link over the token route,
+bound to both pairing tokens, and from then on the summary, backup space and unpairing travel sealed
+to `/api/fleet/peer/call` at the same address. With the switch off on either box, or when the other
+box no longer knows the link, the pair uses its tokens, exactly as before.
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ from urllib.parse import urlsplit
 from backend import __version__, secret_box
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
+from backend.services import peer_link
 
 STATE_FILE = os.path.join(DATA_DIR, "fleet.json")
 CODE_SECONDS = 600
@@ -47,6 +54,9 @@ _TS6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 _ID = re.compile(r"^[a-f0-9]{16}$")
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
+LINK_RETRY_SECS = 3600.0  # a pair that could not move onto the sealed link is offered one again after this
+_link_tried: dict[str, float] = {}  # box id -> when a link was last offered to it (monotonic)
+SEALED = ("summary", "buddy", "unpair")  # what travels over the sealed link once there is one
 
 Opener = Callable[..., Any]
 
@@ -81,6 +91,16 @@ def _save(data: dict[str, Any]) -> None:
 
 def _hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def box_id() -> str:
+    """This box's id to paired boxes and on the sealed link: made and kept the first time."""
+    with _lock:
+        kept = read_json(STATE_FILE, {})
+        data = _state()
+        if not isinstance(kept, dict) or kept.get("box_id") != data["box_id"]:
+            _save(data)
+    return str(data["box_id"])
 
 
 def on_tailnet(address: str) -> bool:
@@ -264,7 +284,111 @@ def peer(box_id: str) -> dict[str, Any]:
 
 def call_peer(box_id: str, path: str, method: str = "GET", body: Any = None, opener: Opener | None = None) -> Any:
     p = peer(box_id)
+    sealed, answer = _sealed(box_id, path, body, opener)
+    if sealed:
+        return answer
     return _call(f"{p['address']}{PEER_PATH}/{path}", method, body, secret_box.unseal(p["send"]), opener)
+
+
+# ---- the sealed link (Friends' Kiboto, ADR 0028) ----------------------------------------------
+
+
+def _binding(asker: str, answerer: str) -> bytes:
+    """What both boxes know from the pairing: the hashes of the token each sends (in the order
+    asker, answerer). Goes into the link key, so a link can't be made without the pairing."""
+    return hashlib.sha256(f"kiboto-fed-v1-pair|{asker}|{answerer}".encode()).digest()
+
+
+def _link_record(p: dict[str, Any]) -> dict[str, Any]:
+    """A pair made with a code is the household's own: it keeps seeing the full summary, as before."""
+    return {
+        "name": str(p.get("name") or "Kiboto"),
+        "url": str(p.get("address") or ""),
+        "path": f"{PEER_PATH}/call",
+        "grants": ["household"],
+        "origin": "fleet",
+    }
+
+
+def _sealed(box_id: str, path: str, body: Any, opener: Opener | None = None) -> tuple[bool, Any]:
+    """(True, answer) when the call went over the sealed link; (False, None) when the token route
+    carries it: the switch is off here or there, the other box is older, or it lost its side."""
+    if path not in SEALED or not peer_link.enabled():
+        return False, None
+    if not peer_link.linked(box_id) and not link_up(box_id, opener):
+        return False, None
+    try:
+        return True, peer_link.call(box_id, f"fleet.{path}", body if isinstance(body, dict) else {})
+    except peer_link.LinkError as e:
+        if e.key in ("off", "old", "not_linked", "epoch"):
+            if e.key in ("not_linked", "epoch"):
+                peer_link.forget(box_id)  # the other box lost its side (a restore): offered again later
+            return False, None
+        raise FleetError(str(e)) from None
+
+
+def link_up(box_id: str, opener: Opener | None = None) -> bool:
+    """Offers the paired box a sealed link over the token route (at most once an hour). True when
+    the link is made; False when the pair stays on its tokens for now."""
+    now = time.monotonic()
+    tried = _link_tried.get(box_id)
+    if tried is not None and now - tried < LINK_RETRY_SECS:
+        return False
+    _link_tried[box_id] = now
+    p = peer(box_id)
+    token = secret_box.unseal(p["send"])
+    theirs = str(p.get("accept") or "")
+    try:
+        private, offered = peer_link.offer(box_id)
+        said = _call(f"{p['address']}{PEER_PATH}/link", "POST", offered, token, opener)
+        if not isinstance(said, dict):
+            raise FleetError("The other box did not answer the offer.")
+        peer_link.finish(
+            box_id, private, offered, said, _binding(_hash(token), theirs), bytes.fromhex(theirs), **_link_record(p)
+        )
+    except (FleetError, peer_link.LinkError, ValueError) as e:
+        logger.info("[Fleet] %s stays on its pairing tokens for now: %s", p.get("name"), e)
+        return False
+    logger.info("[Fleet] %s now talks over the sealed link", p.get("name"))
+    return True
+
+
+def accept_link(box_id: str, offered: dict[str, Any]) -> dict[str, Any]:
+    """The paired box (its token checked by the route) offers a sealed link: this box's answer."""
+    if not peer_link.enabled():
+        raise peer_link.LinkError("off", "Friends' Kiboto is off on this box.")
+    p = peer(box_id)
+    mine = _hash(secret_box.unseal(p["send"]))
+    binding = _binding(str(p.get("accept") or ""), mine)
+    return peer_link.answer(box_id, offered, binding, bytes.fromhex(mine), **_link_record(p))
+
+
+def friend_summary() -> dict[str, Any]:
+    """What a linked box that is not the household's own sees (ADR 0028, "Known"): the name, the
+    version and that this box answers. No storage, backups, addresses or people."""
+    return {"name": my_name(), "version": __version__, "at": time.time()}
+
+
+def _op_summary(_box_id: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
+    return summary() if "household" in (rec.get("grants") or []) else friend_summary()
+
+
+def _op_unpair(box_id: str, _args: dict[str, Any], _rec: dict[str, Any]) -> dict[str, Any]:
+    try:
+        forget(box_id, "", False)
+    except KeyError:
+        peer_link.forget(box_id, unpaired=True)
+    return {"ok": True}
+
+
+# what a linked box may ask for here (peer_link.OPS), with the trust each needs; fleet_buddy adds
+# "fleet.buddy" (backup space), which needs "backups"
+LINK_OPS: dict[str, tuple[Callable[[str, dict[str, Any], dict[str, Any]], Any], str]] = {
+    "fleet.summary": (_op_summary, "known"),
+    "fleet.unpair": (_op_unpair, "known"),
+}
+peer_link.OPS.update(LINK_OPS)
+peer_link.ID_SOURCE[:] = [box_id]
 
 
 def forget(box_id: str, actor: str = "", tell: bool = True, opener: Opener | None = None) -> dict[str, Any]:
@@ -278,6 +402,8 @@ def forget(box_id: str, actor: str = "", tell: bool = True, opener: Opener | Non
         data = _state()
         gone = data["peers"].pop(box_id, None)
         _save(data)
+    peer_link.forget(box_id, unpaired=True)
+    _link_tried.pop(box_id, None)
     if gone is None:
         raise KeyError(box_id)
     _cache.pop(box_id, None)
@@ -381,6 +507,7 @@ def status(with_summaries: bool = False) -> dict[str, Any]:
             "paired_at": p.get("paired_at"),
             "offer_space": bool(p.get("offer_space")),
             "backup_repo": p.get("backup_repo") or "",
+            "sealed": peer_link.linked(box_id),
         }
         if with_summaries:
             item["summary"] = peer_summary(box_id)

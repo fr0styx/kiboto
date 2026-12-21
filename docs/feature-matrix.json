@@ -1746,7 +1746,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Preview, off by default (ADR 0028). Planned in batches: pairing by a one-time invite and check numbers read on a call, each box's own key, sealed messages between the boxes over Kiboto's own tailnet (a friend on another Headscale joins as one tagged node), an encrypted append-only backup on a friend's box within a limit the friend sets, a printed friend backup code to restore from a friend when a box is lost, live shared folders, and calendars and albums others can read and change. Nothing of it can be turned on yet."
+          "note": "Preview, off by default (ADR 0028). Built so far: the household switch (for administrators, through the API; its page comes next), each box's own key with a fingerprint to compare on a call, kept out of settings backups, sealed messages between linked boxes with numbers kept on disk so a captured message is refused even after a restart, a new key every day, and a listener on port 8095 that answers only the tailnet and only its own requests. Kiboto boxes already paired with a code move onto the sealed messages by themselves when both have the switch on, and work as before otherwise. Planned: pairing friends' boxes by a one-time invite and check numbers read on a call (a friend on another Headscale joins as one tagged node), an encrypted append-only backup on a friend's box within a limit the friend sets, a printed friend backup code to restore from a friend when a box is lost, live shared folders, and calendars and albums others can read and change. Tried in tests; not yet between two real boxes."
         },
         {
           "id": "user_scripts",

@@ -13919,34 +13919,6 @@
     "title": "EngineStatusResponse",
     "type": "object"
    },
-   "EnvelopeIn": {
-    "properties": {
-     "c": {
-      "maxLength": 12000000,
-      "minLength": 24,
-      "title": "C",
-      "type": "string"
-     },
-     "from": {
-      "pattern": "^[a-f0-9]{16}$",
-      "title": "From",
-      "type": "string"
-     },
-     "n": {
-      "maxLength": 24,
-      "minLength": 16,
-      "title": "N",
-      "type": "string"
-     }
-    },
-    "required": [
-     "from",
-     "n",
-     "c"
-    ],
-    "title": "EnvelopeIn",
-    "type": "object"
-   },
    "EraseRequest": {
     "properties": {
      "parts": {
@@ -45490,6 +45462,48 @@
      "url"
     ],
     "title": "LinkIn",
+    "type": "object"
+   },
+   "LinkOfferIn": {
+    "properties": {
+     "box_id": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Box Id",
+      "type": "string"
+     },
+     "box_pub": {
+      "maxLength": 64,
+      "minLength": 40,
+      "title": "Box Pub",
+      "type": "string"
+     },
+     "sig": {
+      "maxLength": 100,
+      "minLength": 80,
+      "title": "Sig",
+      "type": "string"
+     },
+     "v": {
+      "maximum": 1.0,
+      "minimum": 1.0,
+      "title": "V",
+      "type": "integer"
+     },
+     "x_pub": {
+      "maxLength": 64,
+      "minLength": 40,
+      "title": "X Pub",
+      "type": "string"
+     }
+    },
+    "required": [
+     "v",
+     "box_id",
+     "box_pub",
+     "x_pub",
+     "sig"
+    ],
+    "title": "LinkOfferIn",
     "type": "object"
    },
    "LinkRules": {
@@ -88758,6 +88772,19 @@
     "title": "KeyIn",
     "type": "object"
    },
+   "backend__api__federation__SwitchIn": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "SwitchIn",
+    "type": "object"
+   },
    "backend__api__files__favorites__FavoriteRequest": {
     "properties": {
      "name": {
@@ -88783,6 +88810,61 @@
      "path"
     ],
     "title": "FavoriteRequest",
+    "type": "object"
+   },
+   "backend__api__fleet__EnvelopeIn": {
+    "properties": {
+     "c": {
+      "maxLength": 1500000,
+      "minLength": 24,
+      "title": "C",
+      "type": "string"
+     },
+     "e": {
+      "exclusiveMaximum": 2147483648.0,
+      "minimum": 0.0,
+      "title": "E",
+      "type": "integer"
+     },
+     "from": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "From",
+      "type": "string"
+     },
+     "n": {
+      "maxLength": 24,
+      "minLength": 16,
+      "title": "N",
+      "type": "string"
+     },
+     "seq": {
+      "exclusiveMaximum": 4.611686018427388e+18,
+      "minimum": 0.0,
+      "title": "Seq",
+      "type": "integer"
+     },
+     "to": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "To",
+      "type": "string"
+     },
+     "v": {
+      "maximum": 1.0,
+      "minimum": 1.0,
+      "title": "V",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "v",
+     "from",
+     "to",
+     "seq",
+     "e",
+     "n",
+     "c"
+    ],
+    "title": "EnvelopeIn",
     "type": "object"
    },
    "backend__api__fleet__PairIn": {
@@ -88847,6 +88929,34 @@
      "token"
     ],
     "title": "PeerPairIn",
+    "type": "object"
+   },
+   "backend__api__ha__EnvelopeIn": {
+    "properties": {
+     "c": {
+      "maxLength": 12000000,
+      "minLength": 24,
+      "title": "C",
+      "type": "string"
+     },
+     "from": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "From",
+      "type": "string"
+     },
+     "n": {
+      "maxLength": 24,
+      "minLength": 16,
+      "title": "N",
+      "type": "string"
+     }
+    },
+    "required": [
+     "from",
+     "n",
+     "c"
+    ],
+    "title": "EnvelopeIn",
     "type": "object"
    },
    "backend__api__ha__PairIn": {
@@ -112234,6 +112344,83 @@
     ]
    }
   },
+  "/api/v1/federation": {
+   "get": {
+    "description": "Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095 and each\nlinked box (name, origin, what it may do here, its day key's number, the last contact).",
+    "operationId": "get_federation_api_v1_federation_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Federation Api V1 Federation Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Federation",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns Friends' Kiboto on or off. On: this box's key is made (once), port 8095 listens for\nthe tailnet only, and boxes paired with a code move onto sealed messages when theirs is on too.\n409 fed_port_taken when another program holds port 8095.",
+    "operationId": "put_federation_api_v1_federation_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__federation__SwitchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Federation Api V1 Federation Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Federation",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/fleet": {
    "get": {
     "description": "This box, a waiting pairing code, and each paired box with its summary (asked at most once a minute).",
@@ -112323,6 +112510,89 @@
     },
     "security": [],
     "summary": "Peer Buddy",
+    "tags": [
+     "Fleet"
+    ],
+    "x-rate-limit": {
+     "requests": 120,
+     "seconds": 60
+    }
+   }
+  },
+  "/api/v1/fleet/peer/call": {
+   "post": {
+    "description": "A sealed message from a linked box; the answer is sealed too. 409 while Friends' Kiboto is\noff here; an address that sent too many messages that could not be read gets 429 for a while.",
+    "operationId": "peer_sealed_call_api_v1_fleet_peer_call_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__fleet__EnvelopeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Peer Sealed Call Api V1 Fleet Peer Call Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "security": [],
+    "summary": "Peer Sealed Call",
+    "tags": [
+     "Fleet"
+    ]
+   }
+  },
+  "/api/v1/fleet/peer/link": {
+   "post": {
+    "description": "A paired box (its token) offers a sealed link; this box answers with its half. 409 while\nFriends' Kiboto is off here: the pair then stays on its tokens.",
+    "operationId": "peer_link_offer_api_v1_fleet_peer_link_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkOfferIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Peer Link Offer Api V1 Fleet Peer Link Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "security": [],
+    "summary": "Peer Link Offer",
     "tags": [
      "Fleet"
     ],
@@ -119961,7 +120231,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/EnvelopeIn"
+        "$ref": "#/components/schemas/backend__api__ha__EnvelopeIn"
        }
       }
      },

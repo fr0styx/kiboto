@@ -8,10 +8,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
+from backend.errors import ApiError
 from backend.rate_limit import rate_limit
-from backend.services import fleet, fleet_buddy
+from backend.services import fleet, fleet_buddy, peer_link
 
 router = APIRouter(tags=["Fleet"])
 
@@ -158,3 +159,56 @@ async def peer_unpair(request: Request) -> dict[str, Any]:
     box_id = _peer(request)
     await asyncio.to_thread(fleet.forget, box_id, "", False)
     return {"ok": True}
+
+
+# ---- the sealed link (Friends' Kiboto, ADR 0028): only while its switch is on here ----
+
+
+class LinkOfferIn(BaseModel):
+    v: int = Field(ge=1, le=1)
+    box_id: str = Field(pattern=r"^[a-f0-9]{16}$")
+    box_pub: str = Field(min_length=40, max_length=64)
+    x_pub: str = Field(min_length=40, max_length=64)
+    sig: str = Field(min_length=80, max_length=100)
+
+
+class EnvelopeIn(BaseModel):
+    v: int = Field(ge=1, le=1)
+    sender: str = Field(alias="from", pattern=r"^[a-f0-9]{16}$")
+    to: str = Field(pattern=r"^[a-f0-9]{16}$")
+    seq: int = Field(ge=0, lt=1 << 62)
+    e: int = Field(ge=0, lt=1 << 31)
+    n: str = Field(min_length=16, max_length=24)
+    c: str = Field(min_length=24, max_length=1_500_000)
+
+
+def _link_refused(e: peer_link.LinkError) -> ApiError:
+    status = {"off": 409, "busy": 429}.get(e.key, 403)
+    err = ApiError(status, str(e), f"fed_{e.key}")
+    if e.key == "busy" and e.wait:
+        err.headers = {"Retry-After": str(e.wait)}
+    return err
+
+
+@router.post("/fleet/peer/link", dependencies=[Depends(rate_limit("fleet.peer", 120, 60, per="ip"))])
+async def peer_link_offer(req: LinkOfferIn, request: Request) -> dict[str, Any]:
+    """A paired box (its token) offers a sealed link; this box answers with its half. 409 while
+    Friends' Kiboto is off here: the pair then stays on its tokens."""
+    box_id = _peer(request)
+    if box_id != req.box_id:
+        raise HTTPException(status_code=403, detail="Not that box's token.")
+    try:
+        return await asyncio.to_thread(fleet.accept_link, box_id, req.model_dump())
+    except peer_link.LinkError as e:
+        raise _link_refused(e) from None
+
+
+@router.post("/fleet/peer/call")
+async def peer_sealed_call(req: EnvelopeIn, request: Request) -> dict[str, Any]:
+    """A sealed message from a linked box; the answer is sealed too. 409 while Friends' Kiboto is
+    off here; an address that sent too many messages that could not be read gets 429 for a while."""
+    envelope = req.model_dump(by_alias=True)
+    try:
+        return await asyncio.to_thread(peer_link.answer_call, envelope, client_ip(request))
+    except peer_link.LinkError as e:
+        raise _link_refused(e) from None

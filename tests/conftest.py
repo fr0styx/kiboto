@@ -279,6 +279,28 @@ def _fresh_damaged_files():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_federation_listener(monkeypatch):
+    """Friends' Kiboto's listener (services/peer_listener.py) never binds port 8095 or starts its
+    server thread in a test: turning the switch on says it started. tests/test_fed1_peer_link.py
+    puts the real one back where it means to."""
+    from backend.services import fleet, peer_link, peer_listener
+
+    monkeypatch.setattr(peer_listener, "start", lambda port=8095: True)
+    # The process-wide stores start empty in each test: sending numbers set aside (peer_link._next,
+    # peer_link._reserved), the tailnet answers cached (peer_listener._mesh), the listener's
+    # server (peer_listener._running) and when a link was last offered (fleet._link_tried). The
+    # registered tables (peer_link.ID_SOURCE, peer_link.OPS) are copies a test may change.
+    monkeypatch.setattr(peer_link, "_next", {})
+    monkeypatch.setattr(peer_link, "_reserved", {})
+    monkeypatch.setattr(peer_link, "ID_SOURCE", list(peer_link.ID_SOURCE))
+    monkeypatch.setattr(peer_link, "OPS", dict(peer_link.OPS))
+    monkeypatch.setattr(peer_listener, "_mesh", {})
+    monkeypatch.setattr(peer_listener, "_running", {})
+    monkeypatch.setattr(fleet, "_link_tried", {})
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_health_check():
     """/api/health caches its database check (PERF-30): each test starts without a cached answer."""
     from backend.api import system

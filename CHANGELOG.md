@@ -100,6 +100,8 @@ Firewall: a Headscale entry (TCP 443 and UDP 3478) that counts only while the re
 
 Feature list: Friends' Kiboto, where two households' boxes keep each other's backups and share folders, calendars and albums, is listed as a preview; its plan is ADR 0028.
 
+Friends' Kiboto (preview, off by default): an administrator can turn on a switch that gives the box its own key and lets Kiboto boxes linked with it talk in sealed messages over the tailnet, on a port that answers only the tailnet; pairing friends' boxes comes next.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -174,6 +176,8 @@ Music server: search finds songs by the start of their words with accents left o
 
 Music server: an album has one cover for all its songs (a folder's only picture counts too), so players fetch one per album instead of one per song; covers are kept per size, capped at 500 MB, and dropped when the server is turned off.
 
+Kiboto boxes already paired with a code move onto sealed messages by themselves when both have Friends' Kiboto on, and work exactly as before otherwise.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
@@ -203,6 +207,8 @@ WebDAV and SFTP servers, remote copies and syncs never show an encrypted shared 
 Light machines' settings are written by root only from a fixed list of keys, and every name, folder and choice is checked first, so no typed value can add a setting.
 
 The root service makes a machine's extra adapters through a new, strictly checked operation (adapter 0 to 3, VLAN 1 to 4094, only Kiboto's own bridges); the old one stays as it was for older versions.
+
+Messages between linked boxes are accepted only once, even after a restart, and their keys change every day; this box's key is never in a settings backup.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

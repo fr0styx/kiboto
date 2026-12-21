@@ -208,6 +208,9 @@ def _start_network_services() -> None:
     from backend.services import dlna
 
     dlna.start_soon()  # the media server for TVs at home, as it was left (off by default)
+    from backend.services import federation
+
+    federation.start_at_boot()  # Friends' Kiboto's port 8095, only while it is on (off by default)
 
 
 def _warn_default_password() -> None:

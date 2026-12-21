@@ -1,0 +1,764 @@
+"""Friends' Kiboto (ADR 0028, batch F1): the sealed link between Kiboto boxes.
+
+High availability's link (`ha_link`) made for many peers. Each box has a box key (Ed25519, made the
+first time the household switch "Friends' Kiboto" is turned on); its fingerprint is what two owners
+compare. Each linked box has:
+
+  - its box public key, pinned when the link was made;
+  - a link key from an X25519 exchange, bound to what the pairing proved;
+  - a key for the day ("epoch"): once a day the box with the lower id sends a fresh X25519 key
+    signed with its box key, the other answers in kind, and the day's key is derived from the link
+    key and that exchange. Old day keys are dropped, so a copy of the data folder reads at most the
+    current day's messages;
+  - a sequence number per direction, kept on disk: a message is accepted once, also after a restart
+    (ha_link's "seen once" set lives in memory only).
+
+A message is an envelope {v, from, to, seq, e, n, c} sealed with AES-256-GCM; the additional data
+names the version, both boxes, the sequence number, the day key's number and, for an answer, the
+message it answers. The sealed text carries the time (±120 s). What a linked box may ask for is the
+table OPS, each operation with the trust it needs; other modules add theirs (fleet).
+
+Everything here is behind the switch: while it is off nothing is sealed, answered or made. The box
+key and the links live in `data/federation/`, which settings backups leave out (backup_engine): a
+box restored on new hardware is a new box to its friends."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from typing import Any
+
+from cryptography.exceptions import InvalidSignature, InvalidTag
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)  # gitleaks:allow (an import, not a key)
+from cryptography.hazmat.primitives.asymmetric.x25519 import (
+    X25519PrivateKey,
+    X25519PublicKey,
+)  # gitleaks:allow (an import, not a key)
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+from backend import __version__, secret_box
+from backend.config import DATA_DIR, logger
+from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
+from backend.rate_limit import hit, waiting
+
+SETTINGS_FILE = os.path.join(DATA_DIR, "federation.json")  # the household switch (in settings backups)
+FED_DIR = "federation"  # in the data folder: this machine's alone, never in a settings backup
+IDENTITY_FILE = os.path.join(DATA_DIR, FED_DIR, "identity.json")
+LINKS_FILE = os.path.join(DATA_DIR, FED_DIR, "links.json")
+# the box key each box last linked with, kept past a dropped link (not past unpairing): a new key is said
+PINS_FILE = os.path.join(DATA_DIR, FED_DIR, "pins.json")
+PORT = 8095  # the federation listener (peer_listener): /fed/v1/* only
+CALL_PATH = "/fed/v1/call"
+VERSION = 1
+CLOCK_SLACK_SECS = 120
+WINDOW = 64  # sequence numbers that may arrive out of order
+SEND_BLOCK = 256  # sequence numbers set aside on disk at a time
+REKEY_SECS = 86400
+OLD_KEY_SECS = 600  # a day key the other box no longer uses is kept this long for messages on the way
+KEEP_KEYS = 3
+TIMEOUT = 10.0
+MAX_REPLY = 4 * 1024 * 1024
+UNREADABLE = (30, 60.0)  # messages that cannot be read, per address: then refused for a while
+GRANTS = ("backups", "sharing", "household")  # "known" is every linked box
+_ID = re.compile(r"^[a-f0-9]{16}$")
+_MASK = (1 << WINDOW) - 1
+
+_mem_lock = threading.Lock()
+_next: dict[tuple[str, str], int] = {}  # (links file, peer) -> the next sequence number to send
+_reserved: dict[tuple[str, str], int] = {}  # (links file, peer) -> the first number not yet set aside
+_last: dict[str, dict[str, Any]] = {}  # peer -> the last contact: at, ok, error
+
+Handler = Callable[[str, dict[str, Any], dict[str, Any]], Any]
+Sender = Callable[[str, dict[str, Any]], dict[str, Any]]
+
+
+class LinkError(RuntimeError):
+    """Something that cannot be done; `key` names it for the other box and the screen. Never
+    carries a key or a message's text."""
+
+    def __init__(self, key: str, message: str, wait: int = 0):
+        super().__init__(message)
+        self.key = key
+        self.wait = wait  # "busy": in how many seconds to ask again
+
+
+# --- the switch --------------------------------------------------------------------------------------
+def enabled() -> bool:
+    data = read_json(SETTINGS_FILE, {})
+    return isinstance(data, dict) and data.get("enabled") is True
+
+
+def set_switch(on: bool) -> None:
+    """Keeps the switch; the box key is made the first time it is turned on (federation.set_enabled
+    starts and stops what follows it)."""
+    atomic_write_json(SETTINGS_FILE, {"enabled": bool(on)})
+    if on:
+        _identity()
+
+
+def _off() -> LinkError:
+    return LinkError("off", "Friends' Kiboto is off on this box.")
+
+
+# --- who this box is ---------------------------------------------------------------------------------
+# This box's 16-hex id, the one fleet already uses (fleet registers it): kept so pairs keep their names.
+ID_SOURCE: list[Callable[[], str]] = []
+
+
+def my_id() -> str:
+    for source in ID_SOURCE:
+        found = source()
+        if _ID.match(found or ""):
+            return found
+    raise LinkError("no_id", "This box has no id yet.")
+
+
+def my_name() -> str:
+    from backend.services import nas_name
+
+    try:
+        return str(nas_name.config().get("name") or "") or "Kiboto"
+    except (OSError, ValueError):
+        return "Kiboto"
+
+
+def _b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode()
+
+
+def _unb64(text: Any) -> bytes:
+    return base64.b64decode(str(text or ""), validate=True)
+
+
+def _made(path: str) -> None:
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+
+
+@json_locked(lambda *a, **k: IDENTITY_FILE)
+def _identity() -> dict[str, Any]:
+    data = read_json(IDENTITY_FILE, None)
+    if isinstance(data, dict) and secret_box.is_sealed(str(data.get("key") or "")) and data.get("public"):
+        return data
+    private = Ed25519PrivateKey.generate()
+    raw = private.private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()
+    )
+    public = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    data = {"key": secret_box.seal(_b64(raw)), "public": _b64(public), "made_at": time.time()}
+    _made(IDENTITY_FILE)
+    atomic_write_json(IDENTITY_FILE, data)
+    logger.info("[Federation] This box's key was made: %s", fingerprint(data["public"]))
+    return data
+
+
+def box_public() -> str:
+    return str(_identity()["public"])
+
+
+def _sign(text: str) -> str:
+    private = Ed25519PrivateKey.from_private_bytes(_unb64(secret_box.unseal(_identity()["key"])))
+    return _b64(private.sign(text.encode()))
+
+
+def _verify(public: str, text: str, signature: Any) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(_unb64(public)).verify(_unb64(signature), text.encode())
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+    return True
+
+
+def fingerprint(public: str | None = None) -> str:
+    """kb-XXXX-XXXX-XXXX-XXXX-XXXX: the first 100 bits of SHA-256 of a box public key, in base32
+    ("" when this box has no key yet and none is given)."""
+    if public is None:
+        data = read_json(IDENTITY_FILE, None)
+        public = str(data.get("public") or "") if isinstance(data, dict) else ""
+        if not public:
+            return ""
+    signs = base64.b32encode(hashlib.sha256(_unb64(public)).digest()[:13]).decode()[:20]
+    return "kb-" + "-".join(signs[i : i + 4] for i in range(0, 20, 4))
+
+
+# --- keys --------------------------------------------------------------------------------------------
+def _hkdf(secret: bytes, salt: bytes | None, info: str) -> bytes:
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=info.encode()).derive(secret)
+
+
+def _x_public(private: X25519PrivateKey) -> str:
+    return _b64(private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+
+
+def _exchange(private: X25519PrivateKey, their_public: Any) -> bytes:
+    try:
+        return private.exchange(X25519PublicKey.from_public_bytes(_unb64(their_public)))
+    except (ValueError, TypeError) as e:
+        raise LinkError("bad_link", "The other box sent a key that cannot be used.") from e
+
+
+def _day_key(link_key: bytes, one: str, other: str, epoch: int, shared: bytes = b"") -> bytes:
+    low, high = sorted((one, other))
+    return _hkdf(link_key, shared or None, f"kiboto-fed-v1-day|{low}|{high}|{epoch}")
+
+
+# --- what is kept ------------------------------------------------------------------------------------
+def _links() -> dict[str, dict[str, Any]]:
+    data = read_json(LINKS_FILE, {})
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if _ID.match(str(k)) and isinstance(v, dict)}
+
+
+@json_locked(lambda *a, **k: LINKS_FILE)
+def _change(change: Callable[[dict[str, dict[str, Any]]], Any]) -> Any:
+    data = _links()
+    out = change(data)
+    _made(LINKS_FILE)
+    atomic_write_json(LINKS_FILE, data)
+    return out
+
+
+def _forget_memory(peer: str) -> None:
+    with _mem_lock:
+        _next.pop((LINKS_FILE, peer), None)
+        _reserved.pop((LINKS_FILE, peer), None)
+
+
+def linked(peer: str) -> bool:
+    return peer in _links()
+
+
+def link(peer: str) -> dict[str, Any] | None:
+    return _links().get(peer)
+
+
+def forget(peer: str, unpaired: bool = False) -> bool:
+    """Drops the link to that box. Its box key stays pinned (a new one is said when it links
+    again) unless the boxes were unpaired. True when there was a link."""
+
+    def drop(data: dict[str, dict[str, Any]]) -> bool:
+        return data.pop(peer, None) is not None
+
+    gone = bool(_change(drop)) if peer in _links() else False
+    _forget_memory(peer)
+    _last.pop(peer, None)
+    if unpaired and peer in _pins():
+        _pin(peer, "")
+    return gone
+
+
+def _pins() -> dict[str, str]:
+    data = read_json(PINS_FILE, {})
+    return {k: str(v) for k, v in data.items() if _ID.match(str(k))} if isinstance(data, dict) else {}
+
+
+@json_locked(lambda *a, **k: PINS_FILE)
+def _pin(peer: str, box_pub: str) -> str:
+    """Pins that box's key ("" unpins it); the one pinned before."""
+    data = _pins()
+    before = data.pop(peer, "")
+    if box_pub:
+        data[peer] = box_pub
+    _made(PINS_FILE)
+    atomic_write_json(PINS_FILE, data)
+    return before
+
+
+def _key(rec: dict[str, Any], epoch: int) -> bytes | None:
+    kept = (rec.get("keys") or {}).get(str(epoch))
+    if not isinstance(kept, dict) or float(kept.get("drop_at") or 0) and float(kept["drop_at"]) <= time.time():
+        return None
+    try:
+        return _unb64(secret_box.unseal(str(kept.get("k") or "")))
+    except (secret_box.SecretBoxError, ValueError):
+        return None
+
+
+def _keep_key(rec: dict[str, Any], epoch: int, key: bytes) -> None:
+    keys = rec.setdefault("keys", {})
+    keys[str(epoch)] = {"k": secret_box.seal(_b64(key)), "at": time.time()}
+    for old in sorted(keys, key=int)[:-KEEP_KEYS]:
+        del keys[old]
+
+
+def _settle(rec: dict[str, Any], epoch: int) -> bool:
+    """A message under `epoch` came from the other box: a day key it answered is now the one this
+    box sends with, and older ones go after OLD_KEY_SECS. True when something changed."""
+    now, changed = time.time(), False
+    if rec.get("pending") == epoch:
+        rec["tx_e"], rec["pending"], changed = epoch, None, True
+    keys = rec.get("keys") or {}
+    if epoch == int(rec.get("tx_e") or 0):
+        for e, kept in keys.items():
+            if int(e) < epoch and not kept.get("drop_at"):
+                kept["drop_at"], changed = now + OLD_KEY_SECS, True
+    for e in [e for e, kept in keys.items() if kept.get("drop_at") and float(kept["drop_at"]) <= now]:
+        del keys[e]
+        changed = True
+    return changed
+
+
+def _accept_seq(rec: dict[str, Any], seq: int) -> bool:
+    """Whether a sequence number from that box is new (then it is recorded): greater than any seen,
+    or within the last WINDOW and not seen."""
+    high, bits = int(rec.get("rx_high") or 0), int(rec.get("rx_bits") or 0)
+    if seq <= 0:
+        return False
+    if seq > high:
+        shift = seq - high
+        rec["rx_high"], rec["rx_bits"] = seq, ((bits << shift) | 1) & _MASK if shift < WINDOW else 1
+        return True
+    back = high - seq
+    if back >= WINDOW or (bits >> back) & 1:
+        return False
+    rec["rx_bits"] = bits | (1 << back)
+    return True
+
+
+def _next_seq(peer: str) -> int:
+    """The next sequence number to send to that box. Numbers are set aside on disk SEND_BLOCK at a
+    time, so after a restart this box starts above any it may have used."""
+    k = (LINKS_FILE, peer)
+    with _mem_lock:
+        n = _next.get(k)
+        if n is None or n >= _reserved.get(k, 0):
+            low = n or 1
+
+            def take(data: dict[str, dict[str, Any]]) -> int:
+                rec = data.get(peer)
+                if rec is None:
+                    raise LinkError("not_linked", "That box is not linked.")
+                start = max(int(rec.get("tx_reserved") or 1), low)
+                rec["tx_reserved"] = start + SEND_BLOCK
+                return start
+
+            n = int(_change(take))
+            _reserved[k] = n + SEND_BLOCK
+        _next[k] = n + 1
+        return n
+
+
+# --- envelopes ---------------------------------------------------------------------------------------
+def _aad(sender: str, receiver: str, seq: int, epoch: int, reply_to: str) -> bytes:
+    return f"kiboto-fed-v{VERSION}|{sender}|{receiver}|{seq}|{epoch}|{reply_to}".encode()
+
+
+def seal(key: bytes, sender: str, receiver: str, seq: int, epoch: int, message: Any, reply_to: str = "") -> dict:
+    nonce = secrets.token_bytes(12)
+    plain = json.dumps({"t": time.time(), "m": message}, separators=(",", ":")).encode()
+    sealed = AESGCM(key).encrypt(nonce, plain, _aad(sender, receiver, seq, epoch, reply_to))
+    return {"v": VERSION, "from": sender, "to": receiver, "seq": seq, "e": epoch, "n": _b64(nonce), "c": _b64(sealed)}
+
+
+def _number(value: Any, below: int) -> int:
+    """A whole number 0 <= value < below (never a bool); -1 for anything else."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < below else -1
+
+
+def _shape(envelope: Any) -> tuple[str, str, int, int]:
+    """(from, to, seq, e) of an envelope of this version; LinkError for anything else."""
+    if not isinstance(envelope, dict) or envelope.get("v") != VERSION:
+        raise LinkError("bad_message", "That is not a message from a linked box.")
+    sender, receiver = str(envelope.get("from") or ""), str(envelope.get("to") or "")
+    seq, epoch = _number(envelope.get("seq"), 1 << 62), _number(envelope.get("e"), 1 << 31)
+    if not (_ID.match(sender) and _ID.match(receiver)) or seq < 0 or epoch < 0:
+        raise LinkError("bad_message", "That is not a message from a linked box.")
+    return sender, receiver, seq, epoch
+
+
+def _open(key: bytes, envelope: dict[str, Any], reply_to: str = "") -> Any:
+    sender, receiver, seq, epoch = _shape(envelope)
+    try:
+        nonce, sealed = _unb64(envelope.get("n")), _unb64(envelope.get("c"))
+        said = json.loads(AESGCM(key).decrypt(nonce, sealed, _aad(sender, receiver, seq, epoch, reply_to)))
+        at = float(said.get("t") or 0) if isinstance(said, dict) else 0.0
+    except (InvalidTag, ValueError, TypeError) as e:
+        raise LinkError("bad_message", "A message from the other box could not be read.") from e
+    if abs(time.time() - at) > CLOCK_SLACK_SECS:
+        raise LinkError("clock", "The two boxes do not agree on the time.")
+    return said.get("m")
+
+
+# --- making a link -----------------------------------------------------------------------------------
+def offer(peer: str) -> tuple[X25519PrivateKey, dict[str, Any]]:
+    """The asking box's half of a new link: a fresh X25519 key signed with this box's key. The way
+    the offer travels authenticates the asker (fleet: its pairing token)."""
+    if not enabled():
+        raise _off()
+    mine, private = my_id(), X25519PrivateKey.generate()
+    x_pub, box = _x_public(private), box_public()
+    sig = _sign(f"kiboto-fed-v1-link|{mine}|{peer}|{x_pub}|{box}")
+    return private, {"v": VERSION, "box_id": mine, "box_pub": box, "x_pub": x_pub, "sig": sig}
+
+
+def _transcript(answerer: str, asker: str, ans_x: str, ask_x: str, ans_box: str, ask_box: str) -> str:
+    return f"kiboto-fed-v1-link-answer|{answerer}|{asker}|{ans_x}|{ask_x}|{ans_box}|{ask_box}"
+
+
+def answer(asker: str, said: dict[str, Any], binding: bytes, proof_key: bytes, **record: Any) -> dict[str, Any]:
+    """The answering box's half: checks the offer's signature, keeps the link, and answers with its
+    own key, signed, and an HMAC under `proof_key` (a secret of the pairing the asker can check).
+    `binding` (both boxes know it from the pairing) goes into the link key."""
+    if not enabled():
+        raise _off()
+    mine = my_id()
+    their_box, their_x = str(said.get("box_pub") or ""), str(said.get("x_pub") or "")
+    if said.get("v") != VERSION or said.get("box_id") != asker or asker == mine:
+        raise LinkError("bad_link", "That is not an offer for a link.")
+    if not _verify(their_box, f"kiboto-fed-v1-link|{asker}|{mine}|{their_x}|{their_box}", said.get("sig")):
+        raise LinkError("bad_link", "The other box's offer is not signed by its key.")
+    private = X25519PrivateKey.generate()
+    shared = _exchange(private, their_x)
+    my_x, my_box = _x_public(private), box_public()
+    _keep_link(asker, their_box, _hkdf(shared, binding, f"kiboto-fed-v1-link|{asker}|{mine}"), **record)
+    text = _transcript(mine, asker, my_x, their_x, my_box, their_box)
+    proof = hmac.new(proof_key, text.encode(), hashlib.sha256).hexdigest()
+    return {"v": VERSION, "box_id": mine, "box_pub": my_box, "x_pub": my_x, "sig": _sign(text), "proof": proof}
+
+
+def finish(
+    peer: str,
+    private: X25519PrivateKey,
+    offered: dict[str, Any],
+    said: dict[str, Any],
+    binding: bytes,
+    proof_key: bytes,
+    **record: Any,
+) -> None:
+    """The asking box checks the answer (its proof and signature) and keeps the link."""
+    mine = my_id()
+    if not isinstance(said, dict) or said.get("v") != VERSION or said.get("box_id") != peer:
+        raise LinkError("bad_link", "The other box did not answer the offer.")
+    their_box, their_x = str(said.get("box_pub") or ""), str(said.get("x_pub") or "")
+    text = _transcript(peer, mine, their_x, str(offered["x_pub"]), their_box, str(offered["box_pub"]))
+    want = hmac.new(proof_key, text.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(want, str(said.get("proof") or "")) or not _verify(their_box, text, said.get("sig")):
+        raise LinkError("bad_link", "The other box could not show that it is the paired one.")
+    shared = _exchange(private, their_x)
+    _keep_link(peer, their_box, _hkdf(shared, binding, f"kiboto-fed-v1-link|{mine}|{peer}"), **record)
+
+
+def _keep_link(
+    peer: str, box_pub: str, link_key: bytes, name: str, url: str, path: str, grants: list[str], origin: str
+) -> None:
+    mine, now = my_id(), time.time()
+    rec: dict[str, Any] = {
+        "name": str(name or "Kiboto")[:64],
+        "url": url,
+        "path": path,
+        "box_pub": box_pub,
+        "link_key": secret_box.seal(_b64(link_key)),
+        "tx_e": 0,
+        "pending": None,
+        "tx_reserved": 1,
+        "rx_high": 0,
+        "rx_bits": 0,
+        "grants": [g for g in grants if g in GRANTS],
+        "origin": origin,
+        "linked_at": now,
+    }
+    _keep_key(rec, 0, _day_key(link_key, mine, peer, 0))
+
+    def put(data: dict[str, dict[str, Any]]) -> None:
+        data[peer] = rec
+
+    _change(put)
+    before = _pin(peer, box_pub)
+    _forget_memory(peer)
+    if before and before != box_pub:
+        audit("federation.key_changed", f"{rec['name']}: now {fingerprint(box_pub)}, was {fingerprint(before)}", "")
+    audit("federation.linked", f"{rec['name']} ({fingerprint(box_pub)})", "")
+
+
+# --- talking -----------------------------------------------------------------------------------------
+def _hello(_peer: str, _args: dict[str, Any], _rec: dict[str, Any]) -> dict[str, Any]:
+    return {"name": my_name(), "version": __version__, "time": time.time()}
+
+
+def _answer_rekey(peer: str, args: dict[str, Any], _rec: dict[str, Any]) -> dict[str, Any]:
+    """The other box (the lower id) starts a new day key: its fresh key, signed with its box key."""
+    mine, their_x = my_id(), str(args.get("pub") or "")
+    epoch = args.get("e")
+    if not isinstance(epoch, int) or isinstance(epoch, bool):
+        raise LinkError("bad_rekey", "That is not a new day key.")
+    private = X25519PrivateKey.generate()
+    my_x = _x_public(private)
+
+    def keep(data: dict[str, dict[str, Any]]) -> None:
+        rec = data.get(peer)
+        if rec is None:
+            raise LinkError("not_linked", "That box is not linked.")
+        if epoch not in (int(rec.get("tx_e") or 0) + 1, rec.get("pending")):
+            raise LinkError("bad_rekey", "That day key is not the next one.")
+        text = f"kiboto-fed-v1-rekey|{peer}|{mine}|{epoch}|{their_x}"
+        if not _verify(str(rec.get("box_pub") or ""), text, args.get("sig")):
+            raise LinkError("bad_rekey", "The new day key is not signed by the other box's key.")
+        link_key = _unb64(secret_box.unseal(rec["link_key"]))
+        _keep_key(rec, epoch, _day_key(link_key, mine, peer, epoch, _exchange(private, their_x)))
+        rec["pending"] = epoch  # this box sends with it once the other box has used it
+
+    _change(keep)
+    return {"pub": my_x, "sig": _sign(f"kiboto-fed-v1-rekey-answer|{mine}|{peer}|{epoch}|{my_x}|{their_x}")}
+
+
+# What a linked box may ask for: name -> (handler(peer, args, link record), the trust it needs).
+# fleet adds its operations (fleet.LINK_OPS); later batches add theirs.
+OPS: dict[str, tuple[Handler, str]] = {"hello": (_hello, "known"), "rekey": (_answer_rekey, "known")}
+
+
+def allowed(rec: dict[str, Any], need: str) -> bool:
+    grants = rec.get("grants") or []
+    return need == "known" or need in grants or "household" in grants
+
+
+def handle_call(envelope: dict[str, Any]) -> dict[str, Any]:
+    """A linked box asked for something: the sealed answer. LinkError for anyone else, a message
+    that cannot be read, one too old or too new, or one seen before (also before a restart)."""
+    if not enabled():
+        raise _off()
+    sender, receiver, seq, epoch = _shape(envelope)
+    rec = _links().get(sender)
+    mine = my_id()
+    if rec is None or not hmac.compare_digest(receiver, mine):
+        raise LinkError("not_linked", "Not a linked box.")
+    key = _key(rec, epoch)
+    if key is None:
+        raise LinkError("epoch", "That message used a day key this box does not have.")
+    asked = _open(key, envelope)
+
+    def accept(data: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        found = data.get(sender)
+        if found is None:
+            raise LinkError("not_linked", "Not a linked box.")
+        if not _accept_seq(found, seq):
+            raise LinkError("replay", "A message from the other box came twice or too late.")
+        _settle(found, epoch)
+        return dict(found)
+
+    rec = _change(accept)
+    said = asked if isinstance(asked, dict) else {}
+    raw = said.get("args")
+    args: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    op = OPS.get(str(said.get("op") or ""))
+    _last[sender] = {"at": time.time(), "ok": True, "error": ""}
+    if op is None:
+        out: Any = {"error": "This box does not know that request."}
+    elif not allowed(rec, op[1]):
+        out = {"error": "This box does not allow that to the other box."}
+    else:
+        try:
+            out = op[0](sender, args, rec)
+        except LinkError as e:
+            out = {"error": str(e)}
+    return seal(key, mine, sender, 0, epoch, out, reply_to=str(envelope.get("n") or ""))
+
+
+def answer_call(envelope: dict[str, Any], address: str) -> dict[str, Any]:
+    """handle_call for a route: an address that sent too many messages that could not be read is
+    refused for a while ("busy", with the wait). Readable messages are not counted."""
+    who = "fed.unreadable:ip:" + address
+    wait = waiting(who, *UNREADABLE)
+    if wait:
+        raise LinkError("busy", "Too many messages that could not be read.", wait)
+    try:
+        return handle_call(envelope)
+    except LinkError as e:
+        if e.key != "off":
+            hit(who, *UNREADABLE)
+        raise
+
+
+THEIR_REASONS = ("off", "not_linked", "epoch", "bad_message", "clock", "replay", "busy", "bad_link")
+
+
+def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
+    """One request to the other box: no redirects followed, a bounded answer."""
+
+    class _Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a: Any, **k: Any) -> None:
+            return None
+
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.build_opener(_Stay).open(req, timeout=TIMEOUT) as r:  # noqa: S310 (a linked box's kept address)
+            said = json.loads(r.read(MAX_REPLY + 1)[:MAX_REPLY])
+    except urllib.error.HTTPError as e:
+        raise LinkError(_their_reason(e), f"The other box refused ({e.code}).") from e
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise LinkError("unreachable", "The other box did not answer.") from e
+    if not isinstance(said, dict):
+        raise LinkError("refused", "The other box answered with something else.")
+    return said
+
+
+def _their_reason(e: urllib.error.HTTPError) -> str:
+    """Why the other box refused, when it said a reason this box knows; "old" for a box that does
+    not know the route (a version before the link); else "refused"."""
+    if e.code in (404, 405):
+        return "old"
+    try:
+        said = json.loads(e.read(4096))
+    except (OSError, ValueError):
+        return "refused"
+    key = str(said.get("error") or "") if isinstance(said, dict) else ""
+    return key[4:] if key.startswith("fed_") and key[4:] in THEIR_REASONS else "refused"
+
+
+def call(peer: str, op: str, args: dict[str, Any] | None = None, send: Sender | None = None) -> Any:
+    """Asks a linked box for something, sealed both ways. LinkError when it cannot be asked, does
+    not answer, or answers with an error ("refused", with its sentence)."""
+    if not enabled():
+        raise _off()
+    rec = _links().get(peer)
+    if rec is None:
+        raise LinkError("not_linked", "That box is not linked.")
+    mine, epoch = my_id(), int(rec.get("tx_e") or 0)
+    key = _key(rec, epoch)
+    if key is None:
+        raise LinkError("epoch", "The day key for that box is missing.")
+    envelope = seal(key, mine, peer, _next_seq(peer), epoch, {"op": op, "args": args or {}})
+    try:
+        said = (send or _post)(str(rec.get("url") or "") + str(rec.get("path") or CALL_PATH), envelope)
+        if _shape(said)[:4] != (peer, mine, 0, epoch):
+            raise LinkError("bad_message", "The other box's answer is not for this message.")
+        out = _open(key, said, reply_to=envelope["n"])
+    except LinkError as e:
+        _last[peer] = {"at": time.time(), "ok": False, "error": e.key}
+        raise
+    _last[peer] = {"at": time.time(), "ok": True, "error": ""}
+    if rec.get("pending") == epoch or any(not k.get("drop_at") for e, k in rec["keys"].items() if int(e) < epoch):
+        _change(lambda data: data.get(peer) is not None and _settle(data[peer], epoch))
+    if isinstance(out, dict) and out.get("error"):
+        raise LinkError("refused", str(out["error"]))
+    return out
+
+
+# --- the day key -------------------------------------------------------------------------------------
+def rekey(peer: str, send: Sender | None = None) -> int:
+    """Starts a new day key with that box; its number."""
+    rec = _links().get(peer)
+    if rec is None:
+        raise LinkError("not_linked", "That box is not linked.")
+    mine, epoch = my_id(), int(rec.get("tx_e") or 0) + 1
+    private = X25519PrivateKey.generate()
+    my_x = _x_public(private)
+    sig = _sign(f"kiboto-fed-v1-rekey|{mine}|{peer}|{epoch}|{my_x}")
+    said = call(peer, "rekey", {"e": epoch, "pub": my_x, "sig": sig}, send=send)
+    their_x = str(said.get("pub") or "") if isinstance(said, dict) else ""
+    text = f"kiboto-fed-v1-rekey-answer|{peer}|{mine}|{epoch}|{their_x}|{my_x}"
+    if not _verify(str(rec.get("box_pub") or ""), text, said.get("sig") if isinstance(said, dict) else ""):
+        raise LinkError("bad_rekey", "The other box's day key is not signed by its key.")
+    shared = _exchange(private, their_x)
+
+    def keep(data: dict[str, dict[str, Any]]) -> None:
+        found = data.get(peer)
+        if found is None:
+            raise LinkError("not_linked", "That box is not linked.")
+        link_key = _unb64(secret_box.unseal(found["link_key"]))
+        _keep_key(found, epoch, _day_key(link_key, mine, peer, epoch, shared))
+        found.update(tx_e=epoch, pending=None, rekeyed_at=time.time())
+
+    _change(keep)
+    return epoch
+
+
+def rekey_due(now: float | None = None, send: Sender | None = None) -> int:
+    """The scheduler's look: each link whose day key is a day old (or still the first one, made from
+    the link key alone) gets a new one, started by the box with the lower id. How many."""
+    links = _links() if enabled() else {}
+    if not links:
+        return 0
+    now, mine, done = time.time() if now is None else now, my_id(), 0
+    for peer, rec in links.items():
+        epoch = int(rec.get("tx_e") or 0)
+        kept = (rec.get("keys") or {}).get(str(epoch)) or {}
+        if mine > peer or (epoch and now - float(kept.get("at") or 0) < REKEY_SECS):
+            continue
+        try:
+            rekey(peer, send)
+            done += 1
+        except LinkError as e:
+            logger.info("[Federation] A new day key with %s could not be made: %s", rec.get("name"), e.key)
+    return done
+
+
+# --- the rest ----------------------------------------------------------------------------------------
+def reseal() -> int:
+    """After the install's secret key was replaced: the box key and every link and day key sealed
+    with the new one. How many."""
+    done = 0
+
+    def again(value: str) -> str:
+        nonlocal done
+        done += 1
+        return secret_box.seal(secret_box.unseal(value))
+
+    with locked_json(IDENTITY_FILE):
+        ident = read_json(IDENTITY_FILE, None)
+        if isinstance(ident, dict) and secret_box.is_sealed(str(ident.get("key") or "")):
+            ident["key"] = again(ident["key"])
+            atomic_write_json(IDENTITY_FILE, ident)
+
+    def links(data: dict[str, dict[str, Any]]) -> None:
+        for rec in data.values():
+            if secret_box.is_sealed(str(rec.get("link_key") or "")):
+                rec["link_key"] = again(rec["link_key"])
+            for kept in (rec.get("keys") or {}).values():
+                if secret_box.is_sealed(str(kept.get("k") or "")):
+                    kept["k"] = again(kept["k"])
+
+    if _links():
+        _change(links)
+    return done
+
+
+def audit(event: str, detail: str, actor: str) -> None:
+    import sqlite3
+
+    from backend.users_db import log_security_event
+
+    try:
+        log_security_event(event, "success", actor_username=actor or None, details={"detail": detail})
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        logger.debug("[Federation] could not write the security log", exc_info=True)
+
+
+def status() -> dict[str, Any]:
+    """The switch, this box's fingerprint and each link: name, where it came from, what it may do,
+    its day key's number and the last contact. No key, address or sequence number."""
+    links = []
+    for peer, rec in _links().items():
+        last = _last.get(peer) or {}
+        links.append(
+            {
+                "id": peer,
+                "name": rec.get("name") or "",
+                "origin": rec.get("origin") or "",
+                "grants": list(rec.get("grants") or []),
+                "fingerprint": fingerprint(str(rec.get("box_pub") or "")) if rec.get("box_pub") else "",
+                "day_key": int(rec.get("tx_e") or 0),
+                "linked_at": rec.get("linked_at"),
+                "rekeyed_at": rec.get("rekeyed_at"),
+                "last_contact": last.get("at"),
+                "reachable": last.get("ok"),
+                "error": last.get("error") or "",
+            }
+        )
+    return {"enabled": enabled(), "fingerprint": fingerprint(), "port": PORT, "links": links}

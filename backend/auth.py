@@ -587,6 +587,11 @@ _PUBLIC_API_PATHS = {
     "/api/v1/fleet/peer/buddy",
     "/api/fleet/peer/unpair",
     "/api/v1/fleet/peer/unpair",
+    # the sealed link (ADR 0028): the pairing token, then the key the two boxes share, is the credential
+    "/api/fleet/peer/link",
+    "/api/v1/fleet/peer/link",
+    "/api/fleet/peer/call",
+    "/api/v1/fleet/peer/call",
     # the paired NAS of high availability: the pairing key, then the key the two boxes share, is the credential
     "/api/ha/peer/pair",
     "/api/v1/ha/peer/pair",

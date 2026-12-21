@@ -633,6 +633,28 @@ def _home_network_only() -> list[str]:
     ]
 
 
+def tailnet_only() -> dict[str, tuple[tuple[int, ...], bool]]:
+    """Services only the tailnet may reach, by id -> (tcp ports, on): Friends' Kiboto's listener
+    (ADR 0028). While on, Tailscale peers in its ranges reach the port; the home network and the
+    outside never do. While off, the rules do not name the port (nothing listens on it)."""
+    from backend.services import peer_link
+
+    return {"federation": ((peer_link.PORT,), peer_link.enabled())}
+
+
+def _tailnet_only_rules() -> list[str]:
+    lines: list[str] = []
+    for sid, (tcp, on) in tailnet_only().items():
+        if on and tcp:
+            ports = _set(tcp)
+            lines += [
+                f'    iifname "tailscale*" ip saddr {MESH_V4} tcp dport {ports} accept  # {sid}: the tailnet only',
+                f'    iifname "tailscale*" ip6 saddr {MESH_V6} tcp dport {ports} accept  # {sid}: the tailnet only',
+                f"    tcp dport {ports} drop  # {sid}: not from the home network or the outside",
+            ]
+    return lines
+
+
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink, st)
@@ -653,6 +675,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         f'    iifname {{ "docker0", "br-*" }} tcp dport {_set(web)} accept  # apps reach Kiboto',
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         *_sign_in_only_input(),
+        *_tailnet_only_rules(),
         f"    ip saddr {_set(v4)} accept  # the home network",
         *(
             [

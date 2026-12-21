@@ -1,7 +1,9 @@
 # ADR 0028: Kiboto-to-Kiboto federation ("Friends' Kiboto")
 
-- **Status:** Accepted (owner's answers of 20 Dec 2026 below). Nothing built yet; the batches
-  are listed at the end.
+- **Status:** Accepted (owner's answers of 20 Dec 2026 below). F1 built (20 Dec 2026): the
+  switch, box keys, the sealed link with sequence numbers on disk and the daily rekey, the 8095
+  listener, and RES-9 pairs moved onto the link (see *F1 as built*). The other batches are listed
+  at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -293,6 +295,36 @@ actions go through the Headscale feature's admin interface. Each batch is off by
 F1, F2, F4 and F5 work for the same-tailnet case before F3, so the 15 Dec order holds and the
 two-owner path lands with Kiboto's Headscale. Open Cloud Mesh, if ever, would be a second
 transport under the same share records (each share records `via`: `kiboto` for now).
+
+## F1 as built
+
+- `services/peer_link.py`: the switch (`data/federation.json`, in settings backups), the box key
+  (`data/federation/identity.json`), the links (`links.json`) and the box key each peer last linked
+  with (`pins.json`, so a changed key is logged as `federation.key_changed` even after a dropped
+  link). `data/federation/` is this machine's alone: settings backups leave it out and a restore
+  never puts it back. Sending numbers are set aside on disk 256 at a time, so a restarted box never
+  sends a number twice; numbers seen are written before the answer is sealed.
+- The day key: the box with the lower id starts a new one when its key is a day old, looking once
+  an hour; the link's first key comes from the link key alone, so it is replaced at the first look. The other box answers and keeps the
+  new key waiting until a message under it arrives; the old key is kept 10 minutes for messages on
+  the way, then dropped. A lost answer is tried again at the next look.
+- RES-9 pairs: both boxes need the switch on. The offer goes over `POST /api/fleet/peer/link` with
+  the pairing token, its link key is bound to both tokens' hashes, and the answer is proved with
+  an HMAC keyed by the hash of the answering box's own token. Their sealed calls go to
+  `POST /api/fleet/peer/call` on the address they were paired with (the web port, as before), so
+  nothing about how they reach each other changes; the 8095 listener is for friends' boxes (F2 on).
+  Moved pairs keep *Household* (the full summary). A refusal because the switch is off, the box is
+  older, or it lost its side sends the call over the tokens, as before.
+- The listener: `POST /fed/v1/call` only; every other path is 404. Addresses outside Tailscale's
+  ranges, or inside them but not through the mesh VPN's own port, get 403; bodies over 1 MB, 413.
+  The firewall names port 8095 only while the switch is on: from `tailscale*` in Tailscale's IPv4
+  and IPv6 ranges accepted, from anywhere else dropped (before the home network's rules, since the
+  home IPv6 range holds Tailscale's).
+- Port 8095 is also the default of two catalog apps (Music Assistant on the host network, SFTPGo).
+  Turning the switch on while another program holds the port is refused and the switch stays off.
+- The switch is `PUT /api/federation` (administrators); its page comes with F2.
+- High availability keeps its own link for now; moving it onto `peer_link` (and so onto sequence
+  numbers on disk) is a follow-up.
 
 ## Consequences
 

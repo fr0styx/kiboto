@@ -124,7 +124,7 @@ def reseal_everything() -> dict[str, int]:
     for row in rows:
         _evict_user_caches(row["id"])
     other = _reseal_json_files()
-    from backend.services import ha_apps, ha_link, ha_state
+    from backend.services import ha_apps, ha_link, ha_state, peer_link
     from backend.services.adguard_kids import reseal as reseal_adguard
     from backend.services.encrypted_folders import reseal as reseal_encrypted
     from backend.services.family_access import reseal as reseal_family
@@ -134,6 +134,7 @@ def reseal_everything() -> dict[str, int]:
 
     other += reseal_rest_passwords() + reseal_adguard() + reseal_encrypted() + reseal_family()
     other += reseal_fleet() + reseal_signin() + ha_link.reseal() + ha_state.reseal() + ha_apps.reseal()
+    other += peer_link.reseal()  # Friends' Kiboto: the box key and the links (data/federation/)
     from backend.services import rclone_conf
 
     other += rclone_conf.reseal(os.path.dirname(config.RCLONE_CONFIG_FILE))

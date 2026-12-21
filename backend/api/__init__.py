@@ -49,6 +49,7 @@ from backend.api.family_access import router as family_access_router
 from backend.api.family_filter import router as family_filter_router
 from backend.api.family_signin import router as family_signin_router
 from backend.api.fans import router as fans_router
+from backend.api.federation import router as federation_router
 from backend.api.file_versions import router as file_versions_router  # noqa: E402
 from backend.api.files.photos import router as photos_router
 from backend.api.firewall import router as firewall_router
@@ -225,6 +226,7 @@ api_router.include_router(public_links_router)  # NFEAT-2
 api_router.include_router(portal_admin_router)  # the family portal, owner side (ADR 0007)
 api_router.include_router(family_access_router)  # NFEAT-1
 api_router.include_router(fleet_router)  # RES-9
+api_router.include_router(federation_router)  # Friends' Kiboto (ADR 0028)
 api_router.include_router(ha_router)  # high availability: the link between two boxes
 api_router.include_router(family_signin_router)  # NFEAT-6
 api_router.include_router(malware_scan_router)  # NFEAT-11
@@ -306,6 +308,7 @@ __all__ = [
     "portal_admin_router",
     "family_access_router",
     "fleet_router",
+    "federation_router",
     "family_signin_router",
     "malware_scan_router",
     "app_scan_router",

@@ -63,6 +63,7 @@ SEGMENTS: dict[str, str] = {
     "mcp": "connections",
     "ha": "connections",
     "fleet": "connections",
+    "federation": "connections",  # Friends' Kiboto (ADR 0028)
     "layout": "desktop",
     "state": "desktop",
     "wallpapers": "desktop",

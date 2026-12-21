@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from backend.config import logger
-from backend.services import fleet
+from backend.services import fleet, peer_link
 
 REST_IMAGE = "restic/rest-server"
 REST_PORT = "8000/tcp"
@@ -98,3 +98,17 @@ def back_up_to(box_id: str, paths: list[str], actor: str = "") -> dict[str, Any]
     fleet.set_backup(box_id, repo_id)
     fleet.audit("fleet.buddy_backup", str(peer.get("name") or ""), actor)
     return fleet.status()
+
+
+def _op_buddy(box_id: str, _args: dict[str, Any], _rec: dict[str, Any]) -> dict[str, Any]:
+    """A linked box asks for backup space over the sealed link (Friends' Kiboto, ADR 0028): the
+    same answer as the token route, or the same refusal as its sentence."""
+    try:
+        return give_space(box_id)
+    except fleet.FleetError as e:
+        return {"error": str(e)}
+    except KeyError:
+        return {"error": "That box is not paired with this one."}
+
+
+peer_link.OPS["fleet.buddy"] = (_op_buddy, "backups")

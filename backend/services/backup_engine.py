@@ -164,9 +164,15 @@ MACHINE_MARKS = (
 SET_ASIDE_PREFIX = "rag_index.db."
 
 
+FEDERATION_DIR = "federation"  # this box's key and its links to other boxes (peer_link, ADR 0028)
+
+
 def _machine_only(parts: list[str]) -> bool:
-    """A log (_a_log), a restore's mark or a search index moved aside: this machine's alone."""
+    """A log (_a_log), a restore's mark, a search index moved aside, or this box's key and links to
+    other boxes (a box restored on new hardware is a new box to them): this machine's alone."""
     name = parts[0]
+    if name == FEDERATION_DIR and len(parts) > 1:
+        return True
     return _a_log(parts) or (len(parts) == 1 and (name in MACHINE_MARKS or name.startswith(SET_ASIDE_PREFIX)))
 
 

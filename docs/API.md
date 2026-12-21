@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1624 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1628 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -535,6 +535,13 @@ request and response schemas.
 | `GET` | `/api/v1/fs/editor/read` | any of `shares:read`, `storage:read`, `system:view` | Reads a bounded text file for the built-in Editor app |
 | `PUT` | `/api/v1/fs/editor/save` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Atomically saves a text file with ETag conflict detection and encoding preservation |
 
+### Federation
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/federation` | `system:view` | Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095 and each linked box (name, origin, what it may do here,… |
+| `PUT` | `/api/v1/federation` | `system:config` | Turns Friends' Kiboto on or off |
+
 ### File System & Shares
 
 | Method | Path | Access | What it does |
@@ -697,6 +704,8 @@ request and response schemas.
 | `GET` | `/api/v1/fleet` | `system:view` | This box, a waiting pairing code, and each paired box with its summary (asked at most once a minute) |
 | `POST` | `/api/v1/fleet/pairing` | `system:config` | A pairing code (10 minutes, single use) for another box to type in, with this box's address |
 | `POST` | `/api/v1/fleet/peer/buddy` | public ⏱ | A paired box asks for backup space; given only when this box's owner allowed it |
+| `POST` | `/api/v1/fleet/peer/call` | public | A sealed message from a linked box; the answer is sealed too |
+| `POST` | `/api/v1/fleet/peer/link` | public ⏱ | A paired box (its token) offers a sealed link; this box answers with its half |
 | `POST` | `/api/v1/fleet/peer/pair` | public ⏱ | Another box pairs with this one, using the pairing code shown here |
 | `GET` | `/api/v1/fleet/peer/summary` | public ⏱ | This box's summary for a paired box: name, version, storage, backups |
 | `POST` | `/api/v1/fleet/peer/unpair` | public ⏱ | A paired box unpaired: this one forgets it too |

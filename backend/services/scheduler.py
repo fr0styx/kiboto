@@ -732,6 +732,23 @@ def _run_watchers(now: float) -> None:
     _maybe_watch_door(now)
     _maybe_cover_new_drives(now)
     _maybe_remind_kept_copies(now)
+    _maybe_rekey_friends(now)
+
+
+REKEY_LOOK_SECS = 3600
+_REKEY = {"at": 0.0}
+
+
+def _maybe_rekey_friends(now: float) -> None:
+    """Once an hour: links to other boxes whose day key is a day old get a new one (Friends'
+    Kiboto, ADR 0028; nothing while it is off)."""
+    if now - _REKEY["at"] < REKEY_LOOK_SECS:
+        return
+    _REKEY["at"] = now
+    from backend.services import peer_link
+
+    if peer_link.enabled():
+        on_its_own("friends' day keys", peer_link.rekey_due, now)
 
 
 KEPT_COPIES_EVERY_SECS = 86400
