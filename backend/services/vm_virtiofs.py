@@ -142,6 +142,11 @@ def checked_folder(path: Any) -> str:
     real = vm_store._confined(norm, vm_store._vm_share_roots(), "dir")
     if not real or real != norm or not os.path.isdir(real):
         raise ValueError("A shared folder must be a folder inside the storage pool.")
+    from backend import encrypted_places
+
+    why = encrypted_places.refused_for_programs(real)
+    if why:
+        raise ValueError(why)
     return real
 
 

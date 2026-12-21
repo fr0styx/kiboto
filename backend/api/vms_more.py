@@ -83,6 +83,7 @@ def share_folders(principal: AuthenticatedPrincipal = Depends(get_current_princi
     """The NAS's shared folders a machine can be given, and how a machine made now by this person
     shares them (method: virtiofs, or virtio 9p), with the Linux mount command for that. A Windows guest
     reaches them over the network too, as windows_hint says (\\\\nas\\share)."""
+    from backend import encrypted_places
     from backend.hardware.pal_storage import get_storage_platform
     from backend.services import vm_store, vm_virtiofs
 
@@ -93,8 +94,8 @@ def share_folders(principal: AuthenticatedPrincipal = Depends(get_current_princi
     out = []
     for share in get_storage_platform().list_shares():
         path = share.mountpoint
-        if not path or not vm_store._confined(path, roots, "dir"):
-            continue
+        if not path or not vm_store._confined(path, roots, "dir") or encrypted_places.refused_for_programs(path):
+            continue  # never an encrypted one
         tag = "".join(c if c.isalnum() or c in "_-" else "_" for c in share.name)[:31]
         out.append(
             {

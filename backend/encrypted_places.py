@@ -93,6 +93,19 @@ def inside_encrypted(path: str, resolve: bool = True) -> bool:
     return place_of(path, resolve) is not None
 
 
+NOT_FOR_PROGRAMS = "Apps, virtual machines and light machines can't use an encrypted folder."
+
+
+def refused_for_programs(path: str, shown: str = "") -> str:
+    """Why `path` can't be given to an app, a virtual machine or a light machine: "" when it can.
+    None of them gets a folder inside an encrypted one, open or locked (owner decision, 20 Dec):
+    what such a program reads there would leave the folder unencrypted, and a locked folder's
+    empty place would take its writes. `shown` names it in the sentence (its share's name)."""
+    if not path or not inside_encrypted(path):
+        return ""
+    return f"{shown or path} is encrypted. {NOT_FOR_PROGRAMS}"
+
+
 def roots() -> list[str]:
     """Every encrypted top as a "<path>/" prefix, for prefix filters on stored paths (a file never
     sits at a top itself)."""

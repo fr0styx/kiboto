@@ -149,6 +149,8 @@ def test_new_folder_checks(pool, monkeypatch):
     (full / "a.txt").write_text("x")
     assert key_of(path=str(full)) == "not_empty"
     (pool.top / ".kiboto-crypt" / "Old").mkdir(parents=True)
+    es.refuse_new(str(pool.top / "Old"))  # an empty one, left by a failed making (encfix-1): made again
+    (pool.top / ".kiboto-crypt" / "Old" / "data").mkdir()
     assert key_of(path=str(pool.top / "Old")) == "taken"
     from backend.hardware.pal import generic_linux
 

@@ -374,12 +374,17 @@ def _release_index(index: int) -> None:
 
 def _shares_ok(spec: dict[str, Any]) -> None:
     """Each shared folder is a real folder inside the storage folders (root checks again what the
-    web process checked against the person's own access)."""
+    web process checked against the person's own access), and none is inside an encrypted folder
+    (encrypted_places: the web process's register can only make this stricter)."""
+    from backend import encrypted_places
     from backend.fsutil import in_storage
 
     for s in spec["shares"]:
         if in_storage(s["path"]) != s["path"] or not _real_dir(s["path"]):
             raise Refused(f"{s['path']} is not a shared folder here.")
+        why = encrypted_places.refused_for_programs(s["path"])
+        if why:
+            raise Refused(why)
 
 
 # --- the operations -----------------------------------------------------------------------------

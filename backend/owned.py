@@ -205,14 +205,21 @@ def to_people(folder: str, user: str = "nobody", group: str = "users", mode: int
     gave another owner, or opened to everyone, is left as it is. True when it was handed over."""
     if _through_door():
         return bool(_door("files.to_people", folder=folder, user=user, group=group, mode=mode))
+    if not _in_storage(folder):
+        return False  # a system folder (root's, say /etc/systemd/system) is never handed to anyone
+    return hand_to_people(folder, user, group, mode)
+
+
+def hand_to_people(folder: str, user: str, group: str, mode: int) -> bool:
+    """to_people's own work, as root, on a folder whose place its caller checked itself (the one
+    place inside an encrypted shared folder's hidden folder that is handed over:
+    encrypted_shares.give_place). No door operation reaches it."""
     try:
         st = os.stat(folder)
     except OSError:
         return False
     if _me() != 0 or not stat.S_ISDIR(st.st_mode) or stat.S_IMODE(st.st_mode) & 0o002:
         return False  # only root hands a folder over; a file, or a folder open to everyone, stays as it is
-    if not _in_storage(folder):
-        return False  # a system folder (root's, say /etc/systemd/system) is never handed to anyone
     uid, gid = _ids(user, group)
     if (st.st_uid, st.st_gid) == (uid, gid):  # handed over before: its group may still be shut out
         _group_like_mode(folder, mode, st)

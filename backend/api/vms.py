@@ -1065,6 +1065,7 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
     pfSense from the person's own disc, with two networks: `adapters`, or a network card in
     pci_passthrough) fills in the rest."""
     vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
+    vm_store.refuse_encrypted_shares(req.host_shares)
     vm_store._validate_vm_inputs([], req.driver_iso_path, [])
     vm_store._validate_vm_inputs([], req.disk_image_path, [])
     vm_store.new_disks_problem(req.secondary_disks)
@@ -1340,6 +1341,7 @@ def update_vm(
 ):
     """Updates virtual machine configuration (RAM, vCPUs, name, description, ISO path, boot order, autostart)."""
     vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
+    vm_store.refuse_encrypted_shares(req.host_shares)
     vms = vm_qemu._load_vms()
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:

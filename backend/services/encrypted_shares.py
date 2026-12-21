@@ -117,8 +117,17 @@ def refuse_new(path: str, *, nfs: bool = False, timemachine: bool = False) -> No
         no("inside", "That folder is inside an encrypted folder already.")
     if os.path.lexists(norm) and (not os.path.isdir(norm) or os.path.islink(norm) or os.listdir(norm)):
         no("not_empty", "Only a new, empty folder can be encrypted. Make a new shared folder for the files.")
-    if os.path.lexists(st.cipher_root(norm)):
+    if os.path.lexists(st.cipher_root(norm)) and not _empty_place(st.cipher_root(norm)):
         no("taken", "There are encrypted files for a folder of that name here already.")
+
+
+def _empty_place(root: str) -> bool:
+    """An empty hidden folder for the files, which a making that failed on Kiboto OS leaves (its
+    web process may empty it but not remove it): it holds nothing of anyone's, and is made again."""
+    try:
+        return os.path.isdir(root) and not os.path.islink(root) and not os.listdir(root)
+    except OSError:
+        return False
 
 
 # --- the record --------------------------------------------------------------------------------------
@@ -222,15 +231,20 @@ def _gocryptfs(args: list[str], feed: str, tool: str = "gocryptfs") -> tuple[int
 
 def _init_cipher(path: str, quota_bytes: int) -> bytes:
     """The hidden folder beside the shared folder, gocryptfs's files in it, and its master key."""
-    from backend import owned
     from backend.hardware.pal_storage import get_storage_platform
 
     root = st.cipher_root(path)
     # made as a shared folder's own folder is (the door checks the place); its size limit is the
-    # shared folder's, since the files really are here
+    # shared folder's, since the files really are here. The door hands it to the file server's
+    # people as it makes it (give_place); without a door, a root process does that here.
     make: Any = get_storage_platform()  # Kiboto's own storage only (why_not_here)
     make.make_share_folder(root, quota_bytes)
-    owned.to_people(root, "nobody", "users", 0o770)
+    if os.geteuid() == 0:
+        give_place(root)
+    if not os.access(root, os.W_OK | os.X_OK):
+        raise EncryptedShareError(
+            "The folder for the encrypted files was made, but Kiboto can't write in it. Update Kiboto and try again."
+        )
     data = st.cipher_dir(path)
     os.mkdir(data, 0o700)
     throwaway = secrets.token_urlsafe(32)  # gocryptfs.conf's own password: never kept, never needed
@@ -256,12 +270,12 @@ def create(name: str, password: str, quota_bytes: int = 0) -> dict[str, Any]:
     path, folder_id = str(r["path"]), str(r["id"])
     try:
         key = _init_cipher(path, quota_bytes)
+        recovery = fk.new_recovery_key()
+        box = fk.create(folder_id, key, password, recovery)
+        fk.write_box(st.box_path(path), box)
     except (OSError, ValueError, RuntimeError, EncryptedShareError):
         _tidy_failed(path)
         raise
-    recovery = fk.new_recovery_key()
-    box = fk.create(folder_id, key, password, recovery)
-    fk.write_box(st.box_path(path), box)
     _update(name, box=box, making=None)  # a second copy, for a key box deleted beside the files
     _protect_place(path)
     out: dict[str, Any] = {"name": name, "recovery_key": recovery, "unlocked": True}
@@ -274,14 +288,56 @@ def create(name: str, password: str, quota_bytes: int = 0) -> dict[str, Any]:
     return out
 
 
+_MADE_BY_INIT = {st.CONF, "gocryptfs.diriv"}
+
+
 def _tidy_failed(path: str) -> None:
-    """What a making that failed left beside the folder, gone when it holds nothing of anyone's."""
-    root = st.cipher_root(path)
-    with contextlib.suppress(OSError):
-        data = st.cipher_dir(path)
-        if os.path.isdir(data) and set(os.listdir(data)) <= {st.CONF, "gocryptfs.diriv"}:
+    """What a making that failed left beside the folder, gone when it holds nothing of anyone's:
+    gocryptfs's first files and the key box (the web process's own), then the hidden folders.
+    Only root removes those on Kiboto OS (they are root's, a btrfs one a subvolume): there the
+    folder for the files is left empty, and the next making takes it again (refuse_new)."""
+    root, data, box = st.cipher_root(path), st.cipher_dir(path), st.box_path(path)
+    try:
+        if os.path.isdir(data) and not os.path.islink(data):
+            if not set(os.listdir(data)) <= _MADE_BY_INIT:
+                logger.warning("[Encrypted shares] %s holds more than a new folder's files: left as it is", data)
+                return
             shutil.rmtree(data)
-        os.rmdir(root)
+        if os.path.isfile(box) and not os.path.islink(box):
+            os.unlink(box)
+    except OSError as e:
+        logger.warning("[Encrypted shares] what a failed making left in %s stays: %s", root, e)
+        return
+    for folder in (root, os.path.dirname(root)):  # .kiboto-crypt only when no other folder is in it
+        try:
+            os.rmdir(folder)
+        except OSError as e:
+            logger.debug("[Encrypted shares] %s stays: %s", folder, e)
+            return
+
+
+def give_place(root: str) -> bool:
+    """As root (the host door's storage.share_folder, or a Companion run as root): a new encrypted
+    shared folder's hidden folder for its files, <parent>/.kiboto-crypt/<name>, goes to the file
+    server's people (nobody:users, 0770) as a shared folder does, so Kiboto's web process (in the
+    users group) can make the encrypted files and write the key box in it. Only that exact place,
+    beside a folder inside the storage and through no link: everything else in or below
+    .kiboto-crypt stays refused (fsutil.encrypted_refused). False for any other folder (left as it
+    is); ValueError or RuntimeError when the place is not one or could not be handed over."""
+    from backend import owned
+    from backend.fsutil import in_storage
+
+    norm = os.path.normpath(root or "")
+    if not st.is_cipher_root(norm):
+        return False
+    beside = os.path.dirname(os.path.dirname(norm))
+    if in_storage(beside) != beside or os.path.realpath(norm) != norm or not os.path.isdir(norm):
+        raise ValueError("an encrypted shared folder's files are kept only beside it, inside the storage")
+    owned.hand_to_people(norm, "nobody", "users", 0o770)
+    now = os.lstat(norm)
+    if (now.st_uid, now.st_gid) != owned._ids("nobody", "users") or now.st_mode & 0o770 != 0o770:
+        raise RuntimeError("the folder for the encrypted files could not be handed to the file server's people")
+    return True
 
 
 # --- opening and locking ---------------------------------------------------------------------------

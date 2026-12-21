@@ -216,13 +216,27 @@ def offered() -> list[dict[str, Any]]:
 
 
 def shares() -> dict[str, str]:
-    """{shared folder's name: its folder} for the shared folders here ({} when they can't be listed)."""
+    """{shared folder's name: its folder} for the shared folders an app may be given ({} when they
+    can't be listed): never an encrypted one."""
+    from backend.services.app_catalog import share_mounts_for_apps
+
+    try:
+        return share_mounts_for_apps()
+    except (OSError, ValueError, RuntimeError, AttributeError):
+        return {}
+
+
+def _encrypted_share(name: str) -> str:
+    """Why the shared folder `name` can't be offered to apps: it is encrypted ("" when it isn't)."""
+    from backend import encrypted_places
     from backend.services.app_catalog import share_mounts
 
     try:
-        return share_mounts()
+        found = {n.lower(): (n, p) for n, p in share_mounts().items()}
     except (OSError, ValueError, RuntimeError, AttributeError):
-        return {}
+        return ""
+    hit = found.get(name.lower())
+    return encrypted_places.refused_for_programs(hit[1], hit[0]) if hit else ""
 
 
 def set_offered(items: list[dict[str, Any]], who: Any = None) -> list[dict[str, Any]]:
@@ -237,7 +251,7 @@ def set_offered(items: list[dict[str, Any]], who: Any = None) -> list[dict[str, 
         if not _NAME.match(name) or name in (".", ".."):
             raise ValueError("Pick a shared folder by its name.")
         if name.lower() not in known:
-            raise ValueError(f"There is no shared folder called {name}.")
+            raise ValueError(_encrypted_share(name) or f"There is no shared folder called {name}.")
         if all(o["name"].lower() != name.lower() for o in out):
             out.append({"name": name, "read_only": item.get("read_only") is not False})
     before = offered()

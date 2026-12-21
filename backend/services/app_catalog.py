@@ -1228,6 +1228,7 @@ def media_library_bind(app: dict[str, Any]) -> str | None:
     if not target:
         return None
     try:
+        from backend import encrypted_places
         from backend.hardware.pal_storage import get_storage_platform
 
         names = LIBRARY_NAMES.get(str(target), LIBRARY_NAMES["/media"])
@@ -1235,7 +1236,9 @@ def media_library_bind(app: dict[str, Any]) -> str | None:
         for sh in get_storage_platform().list_shares():
             rank = names.get(str(sh.name).lower())
             mp = getattr(sh, "mountpoint", "")
-            if rank is not None and mp and os.path.isdir(mp) and (best is None or rank < best[0]):
+            if rank is None or not mp or not os.path.isdir(mp) or encrypted_places.refused_for_programs(mp):
+                continue  # an encrypted library is never given to an app
+            if best is None or rank < best[0]:
                 best = (rank, mp)
         if best:
             return f"{best[1]}:{target}:ro"
@@ -1281,6 +1284,14 @@ def share_mounts() -> dict[str, str]:
     return out
 
 
+def share_mounts_for_apps() -> dict[str, str]:
+    """share_mounts without the encrypted shared folders: apps, virtual machines and light machines
+    are never given one (encrypted_places.refused_for_programs)."""
+    from backend import encrypted_places
+
+    return {n: p for n, p in share_mounts().items() if not encrypted_places.refused_for_programs(p)}
+
+
 def share_folder_paths(app: dict[str, Any], picks: dict[str, str] | None) -> tuple[dict[str, str], str | None]:
     """{app folder: share folder} for the shares picked at install, or why a pick can't be used."""
     picks = {str(k): str(v) for k, v in (picks or {}).items() if v}
@@ -1297,6 +1308,12 @@ def share_folder_paths(app: dict[str, Any], picks: dict[str, str] | None) -> tup
     missing = sorted({v for v in picks.values() if v not in mounts})
     if missing:
         return {}, f"There is no share called {', '.join(missing)} on this server."
+    from backend import encrypted_places
+
+    for v in sorted(set(picks.values())):
+        why = encrypted_places.refused_for_programs(mounts[v], v)
+        if why:
+            return {}, why
     return {k: mounts[v] for k, v in picks.items()}, None
 
 
@@ -1316,6 +1333,10 @@ def app_dir_for(storage_root: str, slug: str) -> tuple[str, str]:
     system = root == "/" or any(root == p or root.startswith(p + "/") for p in FORBIDDEN_PREFIXES)
     if system or is_protected(root) or is_protected(app_dir) or not app_dir.startswith(root.rstrip("/") + "/"):
         return "", f"Apps can't keep their data in {raw}: it is a system folder or Kiboto's own."
+    from backend import encrypted_places
+
+    if encrypted_places.refused_for_programs(app_dir):
+        return "", encrypted_places.refused_for_programs(app_dir, raw)
     try:
         os.makedirs(app_dir, exist_ok=True)
     except OSError as e:

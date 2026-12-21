@@ -160,6 +160,12 @@ Virtual Machines: at the NAS's start a router ("starts first") starts before lig
 
 Security: the HTTPS certificate files and the remote access server's data folder are readable by fewer accounts (tightened).
 
+Apps, virtual machines and light machines are no longer offered encrypted shared folders or encrypted folders, and are refused one with a plain reason when it is picked, typed into a Compose file or already given (a machine with one does not start until it is taken off).
+
+Kiboto OS: an encrypted shared folder on a btrfs or ext4 pool can be made again (it failed with a permission error), and a making that fails no longer blocks the next try with the same name.
+
+A wrong password or recovery key for an encrypted folder is refused the same way as for an encrypted shared folder.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

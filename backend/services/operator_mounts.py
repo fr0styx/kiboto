@@ -95,6 +95,19 @@ def reasons(principal: Any, bodies: Sequence[dict[str, Any]] = (), paths: Sequen
     return found
 
 
+def refuse_encrypted(bodies: Sequence[dict[str, Any]] = (), paths: Sequence[str] = ()) -> None:
+    """ComposeError (a plain 400) when a container would be given a folder inside an encrypted
+    one: no app gets one, whoever asks, and no password allows it (encrypted_places)."""
+    from backend import encrypted_places
+
+    for src in [*paths, *(src for body in bodies for src in bind_sources(body))]:
+        why = encrypted_places.refused_for_programs(str(src))
+        if why:
+            from backend.services.compose_apply import ComposeError
+
+            raise ComposeError(why)
+
+
 def admin_confirmed(reauth: Any) -> bool:
     """The confirmation is an administrator's own password (and code), checked already."""
     if reauth is None or not getattr(reauth, "user_id", ""):
@@ -115,7 +128,9 @@ class AdminNeeded(Exception):
 
 
 def require(principal: Any, reauth: Any, bodies: Sequence[dict[str, Any]] = (), paths: Sequence[str] = ()) -> None:
-    """AdminNeeded unless nothing needs it or an administrator's password came with the request."""
+    """AdminNeeded unless nothing needs it or an administrator's password came with the request.
+    A folder inside an encrypted one is refused first, for everyone (refuse_encrypted)."""
+    refuse_encrypted(bodies, paths)
     found = reasons(principal, bodies, paths)
     if found and not admin_confirmed(reauth):
         raise AdminNeeded(found)

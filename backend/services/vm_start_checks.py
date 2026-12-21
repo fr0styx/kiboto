@@ -40,7 +40,7 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
             "text_key": SRV + "vmx_still_copying",
             "params": {},
         }
-    held = held_problem(vm)
+    held = held_problem(vm) or encrypted_share_problem(vm)
     if held:
         return held
     wrong = _disk_format_problem(vm)
@@ -75,6 +75,20 @@ def held_problem(vm: dict[str, Any]) -> dict[str, Any] | None:
         return {"slug": "vm_start_refused", "text": said, "text_key": "", "params": {}}
     if vm.get("restore_kept"):
         return {"slug": "vm_start_refused", "text": vm_store.RESTORE_CUT_SAID, "text_key": "", "params": {}}
+    return None
+
+
+def encrypted_share_problem(vm: dict[str, Any]) -> dict[str, Any] | None:
+    """A shared folder of the machine is inside an encrypted folder (one made encrypted after it was
+    given): it does not start until that folder is taken off it (encrypted_places)."""
+    from backend import encrypted_places
+
+    for sh in vm.get("host_shares") or []:
+        path = str(sh.get("host_path") or "") if isinstance(sh, dict) else ""
+        why = encrypted_places.refused_for_programs(path)
+        if why:
+            text = f"{why} Take it off the machine's shared folders to start it."
+            return {"slug": "vm_encrypted_share", "text": text, "text_key": "", "params": {}}
     return None
 
 

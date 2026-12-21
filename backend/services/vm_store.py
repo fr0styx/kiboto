@@ -215,6 +215,18 @@ def _validate_vm_inputs(
             raise HTTPException(status_code=400, detail=f"Host share {i + 1}: mode must be ro or rw.")
 
 
+def refuse_encrypted_shares(host_shares: list[dict[str, Any]] | None) -> None:
+    """400 for a shared folder inside an encrypted one: no machine is given one, open or locked
+    (encrypted_places). Starts are refused too (vm_start_checks), for machines that had one before."""
+    from backend import encrypted_places
+
+    for i, sh in enumerate(host_shares or []):
+        path = str(sh.get("host_path") or "") if isinstance(sh, dict) else ""
+        why = encrypted_places.refused_for_programs(path)
+        if why:
+            raise HTTPException(status_code=400, detail=f"Host share {i + 1}: {why}")
+
+
 def _own_places() -> list[str]:
     """The machines' folder and the installer folders: what machine management itself looks after."""
     places = [pool_places.vms_root(DATA_DIR), pool_places.iso_dir(DATA_DIR), VM_ISO_DIR]

@@ -90,7 +90,9 @@ def _errors(fn: Any, *args: Any) -> Any:
             if "no gocryptfs" in text
             else "conflict"
         )
-        raise ApiError(409 if slug != "rate_limited" else 429, text, slug) from None
+        # a wrong password or key is refused (403) as for an encrypted shared folder; the rest is 409
+        status = {"rate_limited": 429, "wrong_password": 403}.get(slug, 409)
+        raise ApiError(status, text, slug) from None
 
 
 @router.get("", dependencies=[READ])

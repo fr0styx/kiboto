@@ -133,13 +133,23 @@ def containers() -> list[dict[str, Any]]:
     return out
 
 
+def _givable(shares: list[dict[str, Any]], may_use: Callable[[str], bool]) -> None:
+    """Each folder is one this person may give, and none is encrypted (encrypted_places)."""
+    from backend import encrypted_places
+
+    for s in shares:
+        why = encrypted_places.refused_for_programs(s["path"])
+        if why:
+            raise Refused(why)
+        if not may_use(s["path"]):
+            raise Refused(f"You can't give {s['path']} to a light machine.")
+
+
 def check_new(spec: Any, pool: str, serial: str, may_use: Callable[[str], bool]) -> dict[str, Any]:
     """A new container's choices, checked against what this person may give it."""
     spec = lxc_rules.checked_spec(spec)
     lxc_rules.check_serial(serial)
-    for s in spec["shares"]:
-        if not may_use(s["path"]):
-            raise Refused(f"You can't give {s['path']} to a light machine.")
+    _givable(spec["shares"], may_use)
     if spec["name"] in {c["name"] for c in containers()}:
         raise NameTaken(f"A light machine named {spec['name']} is already there.")
     if not lxc_host.companion() and not any(p["path"] == pool for p in pools()):
@@ -173,9 +183,7 @@ def one(name: str) -> dict[str, Any]:
 
 
 def configure(name: str, changes: dict[str, Any], may_use: Callable[[str], bool]) -> dict[str, Any]:
-    for s in lxc_rules.check_shares(changes.get("shares", [])):
-        if not may_use(s["path"]):
-            raise Refused(f"You can't give {s['path']} to a light machine.")
+    _givable(lxc_rules.check_shares(changes.get("shares", [])), may_use)
     _root("lxc.configure", lxc_host.configure_here, name=lxc_rules.check_name(name), changes=changes)
     return one(name)
 
@@ -278,8 +286,14 @@ def choices(may_use: Callable[[str], bool]) -> dict[str, Any]:
 
 
 def may_use_for(principal: Any) -> Callable[[str], bool]:
-    """Whether this person may give a folder: one of the shared folders, and one they may open."""
+    """Whether this person may give a folder: one of the shared folders, not an encrypted one, and
+    one they may open."""
+    from backend import encrypted_places
     from backend.services.path_access import user_can_access_path
     from backend.services.shared_folders import in_a_shared_folder
 
-    return lambda path: in_a_shared_folder(path) and user_can_access_path(path, principal)
+    return lambda path: (
+        in_a_shared_folder(path)
+        and not encrypted_places.refused_for_programs(path)
+        and user_can_access_path(path, principal)
+    )

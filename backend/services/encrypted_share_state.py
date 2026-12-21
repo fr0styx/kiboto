@@ -23,7 +23,7 @@ import re
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.fsutil import ENCRYPTED_SHARES_HIDDEN, read_json
+from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, ENCRYPTED_SHARES_HIDDEN, read_json
 
 # beside the shared folder, in its parent, never inside a share's own tree; one of fsutil's
 # ENCRYPTED_HIDDEN_NAMES, so SMB, Files, rclone serves and snapshot rollbacks leave it alone
@@ -50,6 +50,17 @@ def cipher_dir(path: str) -> str:
 
 def box_path(path: str) -> str:
     return os.path.join(cipher_root(path), BOX)
+
+
+def is_cipher_root(path: str) -> bool:
+    """Whether `path` has the shape of a shared folder's hidden folder of encrypted files,
+    <parent>/.kiboto-crypt/<name>, and no other hidden encrypted name on the way. By its words
+    only, for the host door too."""
+    norm = os.path.normpath(path or "")
+    parts = norm.split(os.sep)
+    if not os.path.isabs(norm) or ".." in (path or "").split(os.sep) or len(parts) < 4 or parts[-2] != HIDDEN:
+        return False
+    return parts[-1] not in ENCRYPTED_HIDDEN_NAMES and not set(ENCRYPTED_HIDDEN_NAMES) & set(parts[:-2])
 
 
 def record() -> dict[str, dict[str, Any]]:

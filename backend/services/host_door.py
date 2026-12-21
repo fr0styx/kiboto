@@ -306,6 +306,20 @@ def _share_folder(kw: dict[str, Any]) -> None:
         raise ValueError("quota_bytes must be a size in bytes")
 
 
+def _share_folder_made(**kw: Any) -> Any:
+    """storage.share_folder: the folder made (_share_folder checks it); when it is the hidden folder
+    of an encrypted shared folder's files, <parent>/.kiboto-crypt/<name>, it is handed to the file
+    server's people as it is made, the one place there the web process may write
+    (encrypted_shares.give_place, which checks that shape again)."""
+    from backend.services import encrypted_shares
+
+    checked = dict(kw)
+    _share_folder(checked)  # its real path, inside the storage and off the system disk
+    made = _storage("make_share_folder")(**checked)
+    encrypted_shares.give_place(checked["path"])
+    return made
+
+
 def _self_test(dev_name: str, action: str) -> tuple[int, str, str]:
     """A self-test of a drive: the name must be a block device's (sda, nvme0n1), not a path."""
     import stat
@@ -2196,9 +2210,7 @@ OPERATIONS: dict[str, Operation] = {
     "storage.share_limit": Operation(
         _storage("set_share_limit", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
     ),
-    "storage.share_folder": Operation(
-        _storage("make_share_folder", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
-    ),
+    "storage.share_folder": Operation(_share_folder_made, {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096),
     # "Start from this copy once" (A4): the choice is written for GRUB, nothing restarts here
     "boot.start_once": Operation(_boot_start_once, {"name": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256),
     "boot.cancel_once": Operation(_boot_cancel_once, {}),

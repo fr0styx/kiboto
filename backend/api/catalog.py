@@ -379,7 +379,7 @@ async def get_docker_catalog_share_folders(app_id: str):
     """The app's folders that can live on a share (FEAT-06), and the shares to choose from."""
     if not app_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", app_id):
         raise HTTPException(status_code=400, detail="Invalid application ID")
-    from backend.services.app_catalog import get_catalog_app, share_folder_choices, share_mounts
+    from backend.services.app_catalog import get_catalog_app, share_folder_choices, share_mounts_for_apps
 
     app = await asyncio.to_thread(get_catalog_app, app_id)
     if not app:
@@ -388,7 +388,7 @@ async def get_docker_catalog_share_folders(app_id: str):
 
     folders = share_folder_choices(app)
     try:
-        mounts = await asyncio.to_thread(share_mounts)
+        mounts = await asyncio.to_thread(share_mounts_for_apps)  # never an encrypted one
     except (OSError, ValueError, RuntimeError, AttributeError):
         mounts = {}
     offered = [

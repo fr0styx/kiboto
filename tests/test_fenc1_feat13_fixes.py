@@ -336,7 +336,7 @@ def test_the_api_opens_with_the_key_and_changes_the_password(client, auth_header
     base = "/api/encrypted-folders/Taxes"
     before = {e: len(_security(e)) for e in ("recovery_open", "password_changed", "people_changed")}
     wrong = client.post(f"{base}/unlock-with-key", headers=auth_headers, json={"recovery_key": "f" * 64})
-    assert wrong.status_code == 409 and wrong.json()["error"] == "wrong_password"
+    assert wrong.status_code == 403 and wrong.json()["error"] == "wrong_password"
     ok = client.post(f"{base}/unlock-with-key", headers=auth_headers, json={"recovery_key": KEY})
     assert ok.status_code == 200 and ok.json()["unlocked"] is True
     assert len(_security("recovery_open")) == before["recovery_open"] + 1
