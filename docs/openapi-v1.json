@@ -16337,6 +16337,22 @@
       "title": "Reopen Tabs",
       "type": "boolean"
      },
+     "side_folded": {
+      "items": {
+       "enum": [
+        "pinned",
+        "shared",
+        "views",
+        "drives",
+        "cloud",
+        "system"
+       ],
+       "type": "string"
+      },
+      "maxItems": 6,
+      "title": "Side Folded",
+      "type": "array"
+     },
      "sort": {
       "default": "name",
       "enum": [
@@ -16386,6 +16402,14 @@
       ],
       "title": "Thumbs",
       "type": "string"
+     },
+     "tree_open": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 60,
+      "title": "Tree Open",
+      "type": "array"
      },
      "view": {
       "default": "list",

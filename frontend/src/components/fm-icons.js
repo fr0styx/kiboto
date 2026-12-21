@@ -27,6 +27,8 @@ const PATHS = {
   film: 'M3 5h18v14H3z M7 5v14 M17 5v14 M3 9h4 M3 15h4 M17 9h4 M17 15h4',
   doc: 'M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6',
   download: 'M12 4v11 M7 10l5 5 5-5 M5 20h14',
+  disc: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  screen: 'M3 4h18v12H3z M8 20h8 M12 16v4',
 };
 
 /**

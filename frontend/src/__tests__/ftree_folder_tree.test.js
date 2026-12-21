@@ -407,12 +407,18 @@ describe("Files' sidebar and the setting", () => {
     side.destroy();
   });
 
-  it('turned on, shows the places as a tree under Storage and opens the way to the folder on screen', async () => {
+  it('turned on, puts a tree under each place of the sidebar and opens the way to the folder on screen', async () => {
     /** @type {any} */ (globalThis).kibotoUser = person({ folder_tree: true });
     const { side, win } = await sidebar();
     side.render();
-    expect(document.querySelector('.fm-tree-folders .fm-tree-group-title')?.textContent).toBe('Folders');
-    await vi.waitFor(() => expect(document.querySelector('[role="tree"]')).not.toBeNull());
+    // fmside-1: no separate Folders group; each section's places are its tree's first level
+    expect(document.querySelector('.fm-tree-folders')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="tree"]')).toHaveLength(3));
+    expect(document.querySelector('.fm-tree-home [role="tree"]')).not.toBeNull(); // My files
+    expect(document.querySelector('[data-side="shared"] [role="tree"]')?.getAttribute('aria-label')).toBe(
+      'Shared folders'
+    );
+    expect(document.querySelector('[data-side="drives"] [role="tree"]')?.getAttribute('aria-label')).toBe('Drives');
     const names = [...document.querySelectorAll('[role="treeitem"][aria-level="1"] .fm-tree-label')].map(
       (e) => e.textContent
     );
@@ -431,9 +437,9 @@ describe("Files' sidebar and the setting", () => {
     /** @type {HTMLElement} */ (target.querySelector('.fm-tree-label')).click();
     expect(win.loadPath).toHaveBeenCalledWith('/mnt/user/Photos/2026');
     // drawn again (a pin, a label): the same tree comes back
-    const before = document.querySelector('[role="tree"]');
+    const before = document.querySelector('[data-side="shared"] [role="tree"]');
     side.render();
-    expect(document.querySelector('[role="tree"]')).toBe(before);
+    await vi.waitFor(() => expect(document.querySelector('[data-side="shared"] [role="tree"]')).toBe(before));
     // on Home and in the Bin nothing is marked
     win.atHome = true;
     side.updateActive('/');
@@ -448,8 +454,8 @@ describe("Files' sidebar and the setting", () => {
     // turned off: the tree goes at once
     /** @type {any} */ (globalThis).kibotoUser = person({ folder_tree: false });
     KibotoEventBus.emit('fm:folder-tree', { on: false });
-    expect(document.querySelector('.fm-tree-folders')).toBeNull();
-    expect(side.folderTree).toBeNull();
+    expect(document.querySelector('[role="tree"]')).toBeNull();
+    expect(side.folderTrees.size).toBe(0);
     side.destroy();
     KibotoEventBus.emit('fm:folder-tree', { on: false }); // a closed window no longer listens
   });
@@ -461,7 +467,8 @@ describe("Files' sidebar and the setting", () => {
     side.household = null;
     side.pools = undefined;
     side.array = { path: '/mnt/storage' };
-    expect(side.treePlaces()).toEqual([{ path: '/mnt/storage', name: 'Shared folders' }]);
+    side.render();
+    expect(side._treePlaces.shared.map((p) => [p.path, p.name])).toEqual([['/mnt/storage', 'Shared folders']]);
     side.destroy();
   });
 
@@ -470,7 +477,8 @@ describe("Files' sidebar and the setting", () => {
     document.body.className = 'phone-shell';
     const { side } = await sidebar();
     side.render();
-    expect(document.querySelector('.fm-tree-folders')).toBeNull();
+    expect(document.querySelector('.fm-ftree-host')).toBeNull();
+    expect(document.querySelector('[data-side="shared"] .fm-tree-item[data-path="/mnt/user/Photos"]')).not.toBeNull();
     side.destroy();
   });
 

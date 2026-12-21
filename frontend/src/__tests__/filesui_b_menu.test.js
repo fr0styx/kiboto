@@ -123,6 +123,8 @@ describe('the person’s Files choices', () => {
       warn_ending: true,
       drag_other: 'copy',
       folder_tree: false, // ftree-1: the sidebar's folder tree, off until turned on
+      side_folded: ['system'], // fmside-1: the sidebar's System section starts folded
+      tree_open: [], // fmside-1: no folder of the tree opened by the person yet
     });
     expect(filesChoices(null)).toEqual({ one_click: false, ask_bin: false, ...rest });
     vi.useFakeTimers();

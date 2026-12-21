@@ -246,6 +246,11 @@
    "linux": "check",
    "os": "check"
   },
+  "fm_sidebar_sections": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "fm_tabs_split": {
    "beside": "check",
    "linux": "check",

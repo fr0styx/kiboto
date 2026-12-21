@@ -13,7 +13,7 @@ import { liveDrag, readDropPayload, setLiveDrag } from './fm-actions.js';
 import { dropAction, markDrop, settleDrop } from './fm-drop.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { api } from '../api.js';
-import { canMakeLinks, currentUser, filesChoices } from './fm-view-prefs.js';
+import { canMakeLinks, currentUser, filesChoices, saveFilesView, startingView } from './fm-view-prefs.js';
 import { canOpen } from '../route-access.js';
 
 import { isCompact } from '../device.js';
@@ -23,9 +23,22 @@ import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } 
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
 import { mayManageIndex, textIndexAction } from './fm-content-search.js';
 import { actionList, menuHtml } from './fm-menu-list.js';
-import { cloudItemsHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
-import { FM_HOME, FM_SHARED, asleepMark, placeMeta, setPlaces } from './fm-places.js';
+import { cloudItemHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
+import { FM_HOME, FM_SHARED, asleepMark, setPlaces } from './fm-places.js';
 import { sideIcon } from './fm-icons.js';
+import { html, raw } from '../html.js';
+import {
+  SECTIONS,
+  driveInner,
+  driveRows,
+  foldedSet,
+  freeOnRow,
+  rememberOpen,
+  sectionHtml,
+  splitPlaces,
+  systemInner,
+  systemKind,
+} from './fm-side-sections.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
  *  folder Files may show, else Unraid's /mnt/user. Files used /mnt/user everywhere, which does not
  *  exist on Kiboto's own OS images (Files finding 28). */
@@ -300,6 +313,9 @@ export function takesDrop(item) {
   return Boolean(to) && to !== '/mnt/remotes' && !('cloudConnect' in item.dataset);
 }
 
+/** Numbers each window's sidebar, for the ids its section headings point to. */
+let sidebarCount = 0;
+
 export class FmSidebarTree {
   constructor(fmWindow, containerEl) {
     this.fm = fmWindow;
@@ -336,7 +352,12 @@ export class FmSidebarTree {
       this.updateActive(this.fm.currentPath);
     };
     KibotoEventBus.on('fm:folder-tree', this._onTreeChoice);
-    this._onFolders = (payload) => this.folderTree?.changed(payload?.dirs);
+    // fmside-1: a section folded in one window is folded in every window
+    KibotoEventBus.on('fm:side', this._onTreeChoice);
+    /** @type {Map<string, any>} the folder trees, one per section of places (fmside-1) */
+    this.folderTrees = new Map();
+    this._uid = String(++sidebarCount); // ids the section headings point at, one set per window
+    this._onFolders = (payload) => this.folderTrees.forEach((tree) => tree.changed(payload?.dirs));
     KibotoEventBus.on('fm:refresh', this._onFolders);
     this.init();
   }
@@ -373,9 +394,10 @@ export class FmSidebarTree {
       this._onMountChanged = null;
     }
     KibotoEventBus.off('fm:folder-tree', this._onTreeChoice);
+    KibotoEventBus.off('fm:side', this._onTreeChoice);
     KibotoEventBus.off('fm:refresh', this._onFolders);
-    this.folderTree?.destroy();
-    this.folderTree = null;
+    this.folderTrees.forEach((tree) => tree.destroy());
+    this.folderTrees.clear();
     this.container = null;
   }
 
@@ -416,142 +438,205 @@ export class FmSidebarTree {
     const treeScroll = this.container.querySelector('.fm-tree-scroll');
     if (!treeScroll) return;
     const here = String(this.fm.currentPath || '');
+    // a section heading pressed by keyboard keeps the focus when the sidebar is drawn again
+    const had = /** @type {HTMLElement | null} */ (document.activeElement);
+    const keepFocus = treeScroll.contains(had) ? had?.getAttribute('data-side-toggle') : null;
 
     // UX-29: places are buttons with names in the person's language, built from where this
     // server keeps its files (Unraid's /mnt/user, or /mnt/storage, or the first browse root).
-    // filesui-a: named groups (Home, Pinned, Views, Storage) and the Recycle Bin at the bottom; each
-    // local place says its free space and whether its drive sleeps (told without waking it)
+    // fmside-1: at the top Home, My files, Recent and the shared pages; then sections the person can
+    // fold (remembered with their account): Pinned, Shared folders, Views, Drives (each drive's free
+    // space said once, with a bar), Cloud and, for administrators, System (folded at first); the
+    // Recycle Bin at the bottom. Free space and sleep marks are told without waking a drive.
     const base = (this.array && this.array.path) || fmHome();
     const onUnraid = base === '/mnt/user';
     const admin = isFilesAdmin(); // App data and System files are for the people who may open them
     const hasRoot = (p) => (this.roots || []).some((r) => (typeof r === 'string' ? r : r && r.path) === p);
     const atHome = Boolean(this.fm.atHome);
     const I = (name) => sideIcon(name);
-    const place = (path, icon, label, active, meta = '') => `
-        <div class="fm-tree-item ${active ? 'active' : ''}" data-path="${escapeHtml(path)}" role="button" tabindex="0"${active ? ' aria-current="true"' : ''} title="${escapeHtml(label)}">
-          <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
-          <span class="fm-tree-label">${escapeHtml(label)}</span>${meta}
-        </div>`;
+    const tree = this.wantsFolderTree();
+    const folded = foldedSet(filesChoices().side_folded);
+    const uid = this._uid;
     const at = (p) => !atHome && here === p;
     const inBin = here.includes('/.RecycleBin');
     const inside = (p) => !atHome && !inBin && (here === p || here.startsWith(`${p}/`)); // the bin is its own place
+    /** A place's row as a button; `inner` is what follows its icon (its name, then its free space). */
+    const row = (path, icon, inner, title, active, cls = '') =>
+      html`<div class="fm-tree-item${cls}${active ? ' active' : ''}" data-path="${path}" role="button" tabindex="0"${raw(active ? ' aria-current="true"' : '')} title="${title}"><span class="fm-tree-icon" aria-hidden="true">${raw(icon)}</span>${raw(String(inner))}</div>`;
+    const named = (label, meta = '') => html`<span class="fm-tree-label">${label}</span>${raw(meta)}`;
+    const place = (path, icon, label, active, meta = '') => row(path, icon, named(label, meta), label, active);
     const view = (attr, icon, label, active = false, hint = '', count = '') => `
         <div class="fm-tree-item${active ? ' active' : ''}" ${attr} role="button" tabindex="0"${hint}>
           <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
           <span class="fm-tree-label">${escapeHtml(label)}</span>${count ? `<span class="fm-tree-count">${escapeHtml(count)}</span>` : ''}
         </div>`;
-    const group = (cls, title, body) =>
-      body.trim()
-        ? `<div class="fm-tree-group ${cls}"><div class="fm-tree-group-title">${escapeHtml(title)}</div>${body}</div>`
-        : '';
     const home = this.home;
-    const shares = this.household;
+    const household = this.household;
     const labels = labelsInUse();
-    let html = `
-      <div class="fm-tree-group fm-tree-home">
-        <div class="fm-tree-item${atHome ? ' active' : ''}" data-fm-home role="button" tabindex="0"${atHome ? ' aria-current="true"' : ''}>
-          <span class="fm-tree-icon" aria-hidden="true">${I('home')}</span>
-          <span class="fm-tree-label">${escapeHtml(t('fmhome.home', 'Home'))}</span>
-        </div>
-        ${home?.path ? place(home.path, I('person'), t('fmhome.my_files', 'My files'), inside(home.path), placeMeta(home)) : ''}
-      </div>
+    const drives = driveRows({ pools: this.pools, array: this.array, household, onUnraid, boot: hasRoot('/boot') });
+    // Unraid's App data and System files are the household's appdata and system: one row each, under System
+    const extra = onUnraid && admin ? [{ path: '/mnt/user/appdata' }, { path: '/mnt/user/system' }] : [];
+    const { shares, system } = splitPlaces(household || [], { admin, extra });
+    /** A place's free space on its row (only when Drives does not say it already) and its sleep mark. */
+    const metaOf = (p, sleepMark = true) => {
+      const free = freeOnRow(p, drives);
+      const mark = sleepMark ? asleepMark(p) : '';
+      return free || mark
+        ? `<span class="fm-place-meta">${free ? `<span class="fm-place-free">${escapeHtml(free)}</span>` : ''}${mark}</span>`
+        : '';
+    };
+    const sysIcon = { appdata: 'box', system: 'gear', isos: 'disc', domains: 'screen' };
+    // each place that holds folders: how its row is drawn, as a button or (the folder tree on) as a tree's place
+    const mine = home?.path
+      ? [{ ...home, name: t('fmhome.my_files', 'My files'), icon: I('person'), meta: (s) => metaOf(home, s) }]
+      : [];
+    // an older server names no household folders: the main pool, and the folders opened to the person
+    const sharedPlaces = household
+      ? shares.map((sh) => ({ ...sh, icon: I('folder'), meta: (s) => metaOf(sh, s) }))
+      : [
+          { ...(this.array || {}), path: base, name: t('fm.place_shares', 'Shared folders'), icon: I('drive') },
+          ...(this.shared || []).map((sh) => ({ ...sh, icon: I('people'), plainRow: true })),
+        ].map((p) => ({ ...p, meta: p.plainRow ? null : (s) => metaOf(p, s) }));
+    const drivePlaces = drives.map((d) => {
+      const { inner, title } = driveInner(d);
+      return { ...d, icon: I(d.kind), inner, title, leaf: Boolean(d.main) };
+    });
+    const sysPlaces = system.map((p) => {
+      const { inner, title } = systemInner(p);
+      return { ...p, icon: I(sysIcon[systemKind(p)] || 'folder'), inner, title };
+    });
+    /** A place's markup after its icon, and its tooltip. */
+    const innerOf = (p, sleepMark) =>
+      p.inner
+        ? raw(`${p.inner}${sleepMark ? asleepMark(p) : ''}`)
+        : named(p.name, p.meta ? p.meta(sleepMark) : sleepMark ? asleepMark(p) : '');
+    const plain = (list) => list.map((p) => row(p.path, p.icon, innerOf(p, true), p.title || p.name, inside(p.path)));
+    // the folder tree on: the places go to a tree of their section (its code loads once); until it is
+    // there, and with the tree off, they are buttons as before
+    /** @type {Record<string, any[]>} */
+    this._treePlaces = {};
+    const places = (key, list) => {
+      if (!tree || !list.length) return html`${plain(list)}`;
+      this._treePlaces[key] = list.map((p) => ({
+        path: p.path,
+        name: p.name,
+        asleep: p.asleep,
+        inner: html`<span class="fm-tree-icon" aria-hidden="true">${raw(p.icon)}</span>${innerOf(p, false)}`,
+        title: p.title || p.name,
+        leaf: p.leaf,
+      }));
+      return html`<div class="fm-ftree-host" data-tree="${key}">${plain(list)}</div>`;
+    };
+    // a folded section says on its heading that the folder on screen is in it
+    const section = (id, title, body, list = [], add = '', always = false) =>
+      always || String(body).trim()
+        ? sectionHtml({ id, uid, title, body, add, folded: folded.has(id), here: list.some((p) => inside(p.path)) })
+        : '';
 
-      ${group(
-        'fm-tree-favorites fmh-x',
-        t('fmside.pinned', 'Pinned'),
-        favorites()
-          .map(
-            (f) => `
+    const top = html`
+      <div class="fm-tree-group fm-tree-home">
+        <div class="fm-tree-item${atHome ? ' active' : ''}" data-fm-home role="button" tabindex="0"${raw(atHome ? ' aria-current="true"' : '')}>
+          <span class="fm-tree-icon" aria-hidden="true">${raw(I('home'))}</span>
+          <span class="fm-tree-label">${t('fmhome.home', 'Home')}</span>
+        </div>
+        ${places('mine', mine)}
+        ${raw(
+          [
+            view(
+              'data-recent',
+              I('clock'),
+              t('fmrec.recent', 'Recent'),
+              Boolean(this.fm._serverSearch?.recent),
+              ` data-i18n-title="fmrec.hint" title="${escapeHtml(t('fmrec.hint', 'Files you opened, uploaded or changed lately'))}"`
+            ),
+            // kept by the owner's decisions: links live here (D4)
+            canOpen('links', currentUser())
+              ? view('data-shared-links', I('link'), t('fm.shared_by_me', 'Shared by me'), Boolean(this.fm._atShared))
+              : '',
+            // filescv-a: the folders opened to the person, on Home
+            (this.shared || []).length
+              ? view(
+                  'data-shared-home',
+                  I('people'),
+                  t('fmhome.shared_with_me', 'Shared with me'),
+                  false,
+                  '',
+                  String(this.shared.length)
+                )
+              : '',
+          ].join('')
+        )}
+      </div>`;
+
+    const pinned = favorites()
+      .map(
+        (f) => `
           <div class="fm-tree-item fm-fav-item ${at(f.path) ? 'active' : ''}${f.available === false ? ' is-missing' : ''}" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.available === false ? t('fm.fav_missing', 'This folder is no longer available') : f.name)}">
             <span class="fm-tree-icon" aria-hidden="true">${I('star')}</span>
             <span class="fm-tree-label" role="button" tabindex="0"${at(f.path) ? ' aria-current="true"' : ''}>${escapeHtml(f.name)}</span>${asleepMark(f)}
             <button type="button" class="fm-fav-remove" data-fav-remove="${escapeHtml(f.path)}" title="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}" data-i18n-title="fm.fav_remove" aria-label="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}: ${escapeHtml(f.name)}">✕</button>
           </div>`
-          )
-          .join('')
-      )}
+      )
+      .join('');
 
-      ${group(
-        'fm-tree-views',
-        t('fmside.views', 'Views'),
-        [
-          view(
-            'data-recent',
-            I('clock'),
-            t('fmrec.recent', 'Recent'),
-            Boolean(this.fm._serverSearch?.recent),
-            ` data-i18n-title="fmrec.hint" title="${escapeHtml(t('fmrec.hint', 'Files you opened, uploaded or changed lately'))}"`
-          ),
-          // filescv-a: the folders opened to the person, on Home; "Shared by me" is the share sheet's All my links
-          (this.shared || []).length
-            ? view(
-                'data-shared-home',
-                I('people'),
-                t('fmhome.shared_with_me', 'Shared with me'),
-                false,
-                '',
-                String(this.shared.length)
-              )
-            : '',
-          // kept by the owner's decisions: links live here (D4), Free up space is Files' (D3), Photos has an entry (P4)
-          canOpen('links', currentUser())
-            ? view('data-shared-links', I('link'), t('fm.shared_by_me', 'Shared by me'), Boolean(this.fm._atShared))
-            : '',
-          canOpen('duplicates', currentUser()) // its one action moves copies to the Bin: not for guests
-            ? view(
-                'data-free-space',
-                I('sparkle'),
-                t('fsp.title', 'Free up space'),
-                false,
-                ` data-i18n-title="fsp.hint" title="${escapeHtml(t('fsp.hint', 'Files kept more than once, of every kind'))}"`
-              )
-            : '',
-          view('data-photos-app', I('photo'), t('photos.title', 'Photos')),
-          view('data-videos-app', I('film'), t('vapp.title', 'Cinema')),
-          labels
-            .map(
-              (l) => `
+    const views = [
+      // Free up space is Files' (D3), Photos has an entry (P4): named for what they open, not like a folder
+      canOpen('duplicates', currentUser()) // its one action moves copies to the Bin: not for guests
+        ? view(
+            'data-free-space',
+            I('sparkle'),
+            t('fsp.title', 'Free up space'),
+            false,
+            ` data-i18n-title="fsp.hint" title="${escapeHtml(t('fsp.hint', 'Files kept more than once, of every kind'))}"`
+          )
+        : '',
+      view('data-photos-app', I('photo'), t('fmsec.photo_library', 'Photo library')),
+      view('data-videos-app', I('film'), t('vapp.title', 'Cinema')),
+      labels
+        .map(
+          (l) => `
           <div class="fm-tree-item fm-label-item" data-label-colour="${l.colour}">
             <span class="fm-tree-icon" aria-hidden="true"><span class="fm-label-dot" data-colour="${l.colour}"></span></span>
             <span class="fm-tree-label" role="button" tabindex="0">${escapeHtml(labelName(l.colour))}</span>
             <span class="fm-tree-count">${l.count}</span>
           </div>`
-            )
-            .join(''),
-        ].join('')
-      )}
+        )
+        .join(''),
+    ].join('');
 
-      ${group(
-        'fm-tree-storage fmh-x',
-        t('fmside.storage', 'Storage'),
-        [
-          // each household folder by its name (filescv-a); an older server lists the main pool instead
-          ...(shares && shares.length
-            ? shares.map((sh) => place(sh.path, I('drive'), sh.name, inside(sh.path), placeMeta(sh)))
-            : [place(base, I('drive'), t('fm.place_shares', 'Shared folders'), at(base), placeMeta(this.array))]),
-          ...(shares ? [] : (this.shared || []).map((sh) => place(sh.path, I('people'), sh.name, inside(sh.path)))),
-          onUnraid && admin
-            ? place('/mnt/user/appdata', I('box'), t('fm.place_appdata', 'App data'), at('/mnt/user/appdata'))
-            : '',
-          onUnraid && admin
-            ? place('/mnt/user/system', I('gear'), t('fm.place_system', 'System files'), at('/mnt/user/system'))
-            : '',
-          ...(this.pools || []).map((p) =>
-            place(p.path, I(p.type === 'disk' ? 'usb' : 'drive'), p.name, inside(p.path), placeMeta(p))
-          ),
-          cloudItemsHtml(this.remotes, here, admin),
-          hasRoot('/boot') ? place('/boot', I('chip'), t('fm.place_boot', 'Boot drive'), at('/boot')) : '',
-        ].join('')
-      )}
+    const addCloud = t('cloudf.connect', 'Add a cloud account or computer');
+    const cloudAdd = html`<button type="button" class="fm-side-add" data-cloud-add title="${addCloud}" aria-label="${addCloud}">${raw(I('plus'))}</button>`;
+    const clouds = (this.remotes || []).map((r) => cloudItemHtml(r, here, admin)).join('');
 
-      ${this.wantsFolderTree() ? `<div class="fm-tree-group fm-tree-folders"><div class="fm-tree-group-title">${escapeHtml(t('fm.folders', 'Folders'))}</div><div class="fm-ftree-host"></div></div>` : ''}
-
+    treeScroll.innerHTML = html`${top}${raw(
+      [
+        section('pinned', t('fmside.pinned', 'Pinned'), pinned, favorites()),
+        section('shared', t('fm.place_shares', 'Shared folders'), places('shared', sharedPlaces), sharedPlaces),
+        section('views', t('fmside.views', 'Views'), views),
+        section('drives', t('fmsec.drives', 'Drives'), places('drives', drivePlaces), drivePlaces),
+        // Cloud is there even with no account yet: its "+" adds one
+        section('cloud', t('fmsec.cloud', 'Cloud'), clouds, this.remotes || [], cloudAdd, true),
+        admin ? section('system', t('fmsec.system', 'System'), places('system', sysPlaces), sysPlaces) : '',
+      ].join('')
+    )}
       <div class="fm-tree-group fm-tree-bin">
-        ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Trash'), !atHome && here.includes('.RecycleBin'), this.binMeta?.() ? `<span class="fm-tree-count">${escapeHtml(this.binMeta())}</span>` : '')}
-      </div>
-    `;
+        ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Trash'), !atHome && inBin, this.binMeta?.() ? `<span class="fm-tree-count">${escapeHtml(this.binMeta())}</span>` : '')}
+      </div>`;
 
-    treeScroll.innerHTML = html;
+    if (keepFocus)
+      /** @type {HTMLElement | null} */ (treeScroll.querySelector(`[data-side-toggle="${keepFocus}"]`))?.focus();
+
+    // fmside-1: a section's heading folds it; Cloud's "+" adds an account
+    treeScroll.querySelectorAll('[data-side-toggle]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.fold(btn.getAttribute('data-side-toggle') || '');
+      });
+    });
+    treeScroll.querySelector('[data-cloud-add]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openCloudConnect();
+    });
 
     // Click and Drag & Drop handlers for tree items
     treeScroll.querySelectorAll('[data-fav-remove]').forEach((btn) => {
@@ -648,46 +733,86 @@ export class FmSidebarTree {
     return filesChoices().folder_tree && !isCompact();
   }
 
-  /** The places the folder tree starts from: My files, the shared folders and the other drives. */
-  treePlaces() {
-    const mine = this.home?.path ? [{ ...this.home, name: t('fmhome.my_files', 'My files') }] : [];
-    const base = (this.array && this.array.path) || fmHome();
-    const shares = this.household?.length
-      ? this.household
-      : [{ ...(this.array || {}), path: base, name: t('fm.place_shares', 'Shared folders') }];
-    return [...mine, ...shares, ...(this.pools || [])];
+  /** The window's view with one choice changed, saved with the person's account (every window follows). */
+  saveChoice(choice) {
+    saveFilesView({ ...(this.fm.filesView ? this.fm.filesView() : startingView()), ...choice });
   }
 
-  /** Draws the folder tree in its place (its code loads the first time); takes it away when turned off. */
+  /** Folds or unfolds a section of the sidebar (fmside-1), in every window, kept with the person's account. */
+  fold(id) {
+    if (!SECTIONS.includes(id)) return;
+    const now = foldedSet(filesChoices().side_folded);
+    if (now.has(id)) now.delete(id);
+    else now.add(id);
+    const folded = SECTIONS.filter((s) => now.has(s));
+    this.saveChoice({ side_folded: folded });
+    KibotoEventBus.emit('fm:side', { side_folded: folded });
+  }
+
+  /**
+   * The folder trees in their sections (their code loads the first time); taken away when turned off.
+   * A tree new to the window opens again the folders the person had open.
+   */
   mountFolderTree(treeScroll) {
-    const host = treeScroll.querySelector('.fm-ftree-host');
-    if (!host) {
-      this.folderTree?.destroy();
-      this.folderTree = null;
-      return;
-    }
-    const show = (tree) => {
-      if (!host.isConnected || this.folderTree !== tree) return;
-      tree.setRoots(this.treePlaces());
-      tree.attach(host);
-      tree.reveal(this.treeHere());
-    };
-    if (this.folderTree) return show(this.folderTree);
-    this._treeCode ||= import('./fm-folder-tree.js');
-    this._treeCode.then(
-      (m) => {
-        if (!this.container || !this.wantsFolderTree()) return;
-        this.folderTree ||= new m.FolderTree({
-          open: (path) => this.fm.loadPath(path),
-          wireDrop: (row) => this.wireDrop?.(row),
-          icon: sideIcon('folder'),
-        });
-        show(this.folderTree);
-      },
-      () => {
-        this._treeCode = null; // tried again the next time the sidebar is drawn
+    const hosts = /** @type {HTMLElement[]} */ ([...treeScroll.querySelectorAll('.fm-ftree-host[data-tree]')]);
+    const keys = new Set(hosts.map((h) => h.getAttribute('data-tree') || ''));
+    this.folderTrees.forEach((tree, key) => {
+      if (keys.has(key)) return;
+      tree.destroy();
+      this.folderTrees.delete(key);
+    });
+    if (!hosts.length) return;
+    const show = (m) => {
+      if (!this.container || !this.wantsFolderTree()) return;
+      const fresh = [];
+      for (const host of hosts) {
+        const key = host.getAttribute('data-tree') || '';
+        if (!host.isConnected) continue;
+        let tree = this.folderTrees.get(key);
+        if (!tree) {
+          tree = new m.FolderTree({
+            open: (path) => this.fm.loadPath(path),
+            wireDrop: (row) => this.wireDrop?.(row),
+            icon: sideIcon('folder'),
+            label: host.closest('.fm-side-sec')?.querySelector('.fm-tree-group-title')?.textContent || '',
+            onToggle: (path, open) =>
+              this.saveChoice({ tree_open: rememberOpen(filesChoices().tree_open, path, open) }),
+          });
+          this.folderTrees.set(key, tree);
+          fresh.push(tree);
+        }
+        tree.setRoots(this._treePlaces?.[key] || []);
+        tree.attach(host);
       }
-    );
+      this.revealTrees();
+      const kept = filesChoices().tree_open;
+      for (const tree of fresh) tree.restore(kept.filter((p) => this.treeOf(p) === tree));
+    };
+    this._treeCode ||= import('./fm-folder-tree.js');
+    this._treeCode.then(show, () => {
+      this._treeCode = null; // tried again the next time the sidebar is drawn
+    });
+  }
+
+  /** The tree whose place holds `path` most closely (My files inside the main pool is My files'). */
+  treeOf(path) {
+    let best = null;
+    let len = -1;
+    this.folderTrees.forEach((tree) => {
+      const top = path ? tree.model.rootOf(path) : null;
+      if (top && top.path.length > len) {
+        len = top.path.length;
+        best = tree;
+      }
+    });
+    return best;
+  }
+
+  /** The folder on screen, marked and opened up to in the one tree it belongs to. */
+  revealTrees() {
+    const here = this.treeHere();
+    const owner = this.treeOf(here);
+    this.folderTrees.forEach((tree) => tree.reveal(tree === owner ? here : ''));
   }
 
   /** The folder the tree marks: none on Home, Shared by me or in the Bin. */
@@ -698,9 +823,18 @@ export class FmSidebarTree {
 
   updateActive(currentPath) {
     if (!this.container) return;
-    this.folderTree?.reveal(this.treeHere());
+    this.revealTrees();
     const atHome = Boolean(this.fm?.atHome);
-    this.container.querySelectorAll('.fm-tree-item').forEach((item) => {
+    const here = String(currentPath || '');
+    // fmside-1: the place the folder on screen is in is marked (the closest one: a pinned folder inside a
+    // shared folder), not only the place itself; the folder trees mark their own rows
+    const holds = (p) => Boolean(p) && (here === p || here.startsWith(`${p}/`));
+    let closest = '';
+    this.container.querySelectorAll('.fm-tree-item[data-path]:not(.fm-ftree-row)').forEach((item) => {
+      const p = item.dataset.path || '';
+      if (holds(p) && p.length > closest.length) closest = p;
+    });
+    this.container.querySelectorAll('.fm-tree-item:not(.fm-ftree-row)').forEach((item) => {
       const p = item.dataset.path;
       if (atHome || this.fm?._atShared || 'fmHome' in item.dataset || 'sharedLinks' in item.dataset) {
         const on =
@@ -715,11 +849,10 @@ export class FmSidebarTree {
           item.classList.remove('active');
         }
       } else {
-        if (p === currentPath) {
-          item.classList.add('active');
-        } else {
-          item.classList.remove('active');
-        }
+        const on = Boolean(p) && p === closest;
+        item.classList.toggle('active', on);
+        if (on && item.getAttribute('role') === 'button') item.setAttribute('aria-current', 'true');
+        else item.removeAttribute('aria-current');
       }
     });
   }

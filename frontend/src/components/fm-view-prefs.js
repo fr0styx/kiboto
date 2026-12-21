@@ -91,7 +91,8 @@ export function startingView(person = personFilesView(), local = readLocal()) {
  * window starts, whether its tabs come back, pictures of files and the answer to a taken name
  * (filesui-c); photo folders as a grid, name endings, dates, the picture size limit, folder sizes,
  * the warning before an ending changes and a drag onto another drive (filescv-c); the folder tree in
- * the sidebar (ftree-1). Each starts as the server's default until chosen.
+ * the sidebar (ftree-1); the sidebar's folded sections and the tree's folders the person opened
+ * (fmside-1). Each starts as the server's default until chosen.
  */
 export function filesChoices(person = personFilesView()) {
   const pick = (key, allowed, start) => (allowed.includes(person?.[key]) ? person[key] : start);
@@ -113,7 +114,20 @@ export function filesChoices(person = personFilesView()) {
     drag_other: pick('drag_other', CHOICES.drag_other, 'copy'),
     // ftree-1: the folder tree in the sidebar, off until the person turns it on
     folder_tree: person?.folder_tree === true,
+    // fmside-1: the sidebar's sections the person folded (System until they open it), the tree's open folders
+    side_folded: Array.isArray(person?.side_folded)
+      ? person.side_folded.filter((s) => SIDE_SECTIONS.includes(s))
+      : ['system'],
+    tree_open: Array.isArray(person?.tree_open) ? person.tree_open.filter(isFolderPath).slice(-60) : [],
   };
+}
+
+/** The sidebar's sections a person may fold (fmside-1), in their order. */
+export const SIDE_SECTIONS = ['pinned', 'shared', 'views', 'drives', 'cloud', 'system'];
+
+/** A folder's path as the account keeps it: absolute, with no ".." in it. */
+function isFolderPath(p) {
+  return typeof p === 'string' && p.startsWith('/') && p.length <= 1024 && !p.split('/').includes('..');
 }
 
 const CHOICES = {
@@ -160,6 +174,8 @@ function pickChoices(v) {
   if (v.thumb_max_mb != null && THUMB_MAX_MB.includes(Number(v.thumb_max_mb)))
     out.thumb_max_mb = Number(v.thumb_max_mb);
   if (v.icon_size != null) out.icon_size = iconSize(v.icon_size);
+  if (Array.isArray(v.side_folded)) out.side_folded = v.side_folded.filter((s) => SIDE_SECTIONS.includes(s));
+  if (Array.isArray(v.tree_open)) out.tree_open = v.tree_open.filter(isFolderPath).slice(-60);
   return out;
 }
 
