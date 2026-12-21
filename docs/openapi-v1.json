@@ -97959,7 +97959,7 @@
   },
   "/api/v1/browse": {
    "get": {
-    "description": "A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,\nall of them as before. A folder on a sleeping disk is listed only once the person confirms\nwaking it (428 confirmation_required, action folder.wake): listing it would spin it up.\n\nFM-1: the folder is read once and its pages served from memory while it is unchanged (a\nshort while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders\nfirst), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says\nwhether the person may change things in it, and a folder's `size` is null (unknown).",
+    "description": "A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,\nall of them as before. A folder on a sleeping disk is listed only once the person confirms\nwaking it (428 confirmation_required, action folder.wake): listing it would spin it up.\n\nFM-1: the folder is read once and its pages served from memory while it is unchanged (a\nshort while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders\nfirst), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says\nwhether the person may change things in it, and a folder's `size` is null (unknown). In a locked\nencrypted shared folder `locked` is true and `can_write` false: its empty place is not a folder.",
     "operationId": "browse_api_v1_browse_get",
     "parameters": [
      {
