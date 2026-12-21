@@ -15,6 +15,8 @@ export function openLazyRoute(kind, arg = '') {
       return import('./components/container-network-map.js').then((m) => m.openNetworkMap());
     case 'monitor':
       return import('./components/monitor-app/monitor-app.js').then((m) => m.openMonitorApp(arg ? { tab: arg } : {}));
+    case 'boxes':
+      return import('./components/boxes/boxes-app.js').then((m) => m.openBoxes());
     case 'calendar':
       return import('./components/calendar-app/calendar-app.js').then((m) => m.openCalendarApp({ day: arg }));
     default:

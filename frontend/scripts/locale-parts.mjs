@@ -88,6 +88,8 @@ export const PARTS = {
   tsess: ['src/components/terminal-app/term-sessions.js'],
   // the music server's converted songs (music-4): a person's format and the administrators' cap
   musconv: ['src/components/music-conv.js'],
+  // the Boxes window (ADR 0030, multi-2): the household's other boxes at a glance, opened from Start
+  boxv: ['src/components/boxes/boxes-app.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

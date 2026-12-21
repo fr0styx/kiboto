@@ -1,4 +1,4 @@
-"""Several Kiboto boxes from one place (ADR 0030), batch M1: the managed box's routes.
+"""Several Kiboto boxes from one place (ADR 0030): the managed box's routes (M1) and the Boxes window's (M2).
 
 The switch "Manage several boxes" and what each household box may do here. Giving (watch, manage, or
 managing again after a pause) needs a SuperAdmin of this box, signed in as a person, with their own
@@ -8,6 +8,7 @@ the switch on asks the administrator's password; turning it off does not."""
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -16,11 +17,12 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
-from backend.services import boxes, peer_link
+from backend.services import boxes, boxes_console, peer_link
 
 router = APIRouter(tags=["Boxes"])
 
 PASSWORD_NEEDED = "admin_password_needed"  # the frontend asks for the password and sends again (admin-password.js)
+_BOX_ID = re.compile(r"^[a-f0-9]{16}$")
 _STATUS = {"not_linked": 404, "not_household": 403, "too_many": 409, "off": 409}
 
 
@@ -110,3 +112,41 @@ async def post_grants(
         )
     except peer_link.LinkError as e:
         raise _refused(e) from None
+
+
+# --- M2: the Boxes window (the console's side, read-only) ------------------------------------------------
+def _for_viewer(card: dict[str, Any], principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """A box as this person may see it: the list of apps only for those who may see apps here (ADR 0010),
+    machines only for those who may see machines here."""
+    overview = card.get("overview")
+    if not isinstance(overview, dict):
+        return card
+    hidden = {
+        "apps": not principal.has_any_scope("containers:read", "containers:manage"),
+        "machines": not principal.has_any_scope("vms:read", "system:config"),
+    }
+    if not any(hidden.values()):
+        return card
+    return {**card, "overview": {k: v for k, v in overview.items() if not hidden.get(k)}}
+
+
+@router.get("/boxes", dependencies=[Depends(require_scope("system:view"))])
+async def get_boxes(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked
+    box of the household's own as last seen (no box is asked): its state (ok, away, not_watched, off,
+    old, clock, busy, refused, new), what each box gave the other, its overview and alerts."""
+    out = await asyncio.to_thread(boxes_console.listing)
+    if out.get("this"):
+        out["this"] = _for_viewer(out["this"], principal)
+    out["boxes"] = [_for_viewer(c, principal) for c in out.get("boxes") or []]
+    return out
+
+
+@router.get("/boxes/{box_id}", dependencies=[Depends(require_scope("system:view"))])
+async def get_box(box_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """One box, asked again when its answer is older than 30 seconds (read-only: nothing changes there).
+    404 for a box that is not a linked box of the household's own, or while Manage several boxes is off."""
+    found = await asyncio.to_thread(boxes_console.detail, box_id) if _BOX_ID.match(box_id) else None
+    if found is None:
+        raise ApiError(404, "No linked box with that id.", "boxes_not_linked")
+    return _for_viewer(found, principal)

@@ -1257,6 +1257,11 @@ def _drive_model(dev_name: str) -> str:
     return ""
 
 
+def drive_model(dev_name: str) -> str:
+    """A drive's model from the cached list (a sleeping drive is not woken)."""
+    return _drive_model(dev_name)
+
+
 def drive_identity(dev_name: str) -> str:
     """A drive's lasting name: its WWN or serial, or the kernel name when neither is known (REL-7)."""
     try:

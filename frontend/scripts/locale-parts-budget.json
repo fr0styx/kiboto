@@ -199,5 +199,10 @@
   "de-nbsys": 750,
   "zh-nbsys": 620,
   "fr-nbsys": 730,
-  "es-nbsys": 670
+  "es-nbsys": 670,
+  "en-boxv": 200,
+  "de-boxv": 1500,
+  "zh-boxv": 1350,
+  "fr-boxv": 1450,
+  "es-boxv": 1400
 }
