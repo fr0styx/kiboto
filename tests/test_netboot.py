@@ -56,6 +56,7 @@ def nb(tmp_path, monkeypatch):
     monkeypatch.setattr(netboot, "neighbour_mac", lambda ip, table="": PC if ip == PC_IP else "")
     monkeypatch.setattr(netboot, "web_port", lambda: 8082)
     monkeypatch.setattr(netboot, "extra_initrd", lambda: "/nonexistent/kiboto.cpio.gz")
+    monkeypatch.setattr(netboot, "_given", {})
     rate_limit.reset()
     yield door
     rate_limit.reset()
@@ -335,9 +336,32 @@ def test_the_menu_goes_once_and_only_to_the_pc_itself(nb, caplog):
     job = netboot.state()["jobs"][0]
     assert job["state"] == "started" and job["bound_ip"] == PC_IP and job["token_sha256"] != token
     assert nb.applied[-1] == ("enp3s0", [], False)  # one start: answered no more
-    assert netboot.menu_for(PC, PC_IP, "ipxe") == ""  # and no second menu
+    assert netboot.menu_for(PC, PC_IP, "ipxe", now=time.time() + netboot.REFETCH_SECS + 1) == ""  # no second menu
     shown = netboot.status()
     assert token not in str(shown) and "token_sha256" not in str(shown) and "bound_ip" not in str(shown)
+
+
+def test_the_same_menu_again_to_the_same_pc_for_a_short_while(nb):
+    """pxefix-1: GRUB read the menu a second time (with a byte range, 31 s later) and got 404, so
+    the menu never showed. The same menu goes again to the same address and loader, briefly, while
+    the job is the started one; it starts nothing new."""
+    _ready()
+    pc = _pc()
+    netboot.arm(pc["id"], "kiboto_os", "admin")
+    t0 = time.time()
+    menu = netboot.menu_for(PC, PC_IP, "grub-colon", now=t0)
+    assert menu and netboot.menu_for(PC, PC_IP, "grub-colon", now=t0 + 31) == menu
+    applied = len(nb.applied)
+    assert netboot.menu_for(PC, PC_IP, "grub-colon", now=t0 + 32) == menu and len(nb.applied) == applied
+    assert netboot.menu_for(PC, "192.0.2.99", "grub-colon", now=t0 + 33) == ""  # another address
+    assert netboot.menu_for(PC, PC_IP, "ipxe", now=t0 + 33) == ""  # another loader
+    assert netboot.menu_for(PC, PC_IP, "grub-colon", now=t0 + netboot.REFETCH_SECS + 1) == ""
+    assert [j["state"] for j in netboot.state()["jobs"]] == ["started"]
+    netboot.stop(pc["id"])  # a stopped job's menu is not given again
+    netboot.arm(pc["id"], "kiboto_os", "admin")
+    assert netboot.menu_for(PC, PC_IP, "grub-colon", now=t0)
+    netboot.stop(pc["id"])
+    assert netboot.menu_for(PC, PC_IP, "grub-colon", now=t0 + 1) == ""
 
 
 def test_an_older_grub_gets_the_colon_form(nb):
@@ -401,6 +425,31 @@ def test_the_pc_routes_answer_the_home_network_only(nb, monkeypatch, tmp_path):
     assert r.status_code == 206 and r.content == b"0123456789"
     assert pc_client.get(f"/api/netboot/pc/m/{PC}/grub.cfg").status_code == 404  # one start
     assert pc_client.get(f"/api/netboot/pc/m/{PC}/other").status_code == 404
+
+
+def test_grub_gets_the_length_line_it_reads(nb, monkeypatch, tmp_path):
+    """pxefix-1: GRUB's http matches exactly "Content-Length: "; with the name in small letters it
+    waited for the connection to close, read the menu again with a byte range and got 404."""
+    _ready()
+    netboot.arm(_pc()["id"], "kiboto_os", "admin")
+    pc_client = _pc_client()
+    plain = {"Accept-Encoding": "identity"}
+    r = pc_client.get(f"/api/netboot/pc/m/{PC}/grub-colon.cfg", headers=plain)
+    assert r.status_code == 200 and r.text.startswith("set timeout=30")
+    names = [k for k, _ in r.headers.raw]
+    assert b"Content-Length" in names and b"content-length" not in names
+    assert dict(r.headers.raw)[b"Content-Length"] == str(len(r.content)).encode()
+    again = pc_client.get(f"/api/netboot/pc/m/{PC}/grub-colon.cfg", headers={**plain, "Range": "bytes=0-"})
+    assert again.status_code == 200 and again.text == r.text  # GRUB's second read
+    token = r.text.split("/api/netboot/pc/t/")[1].split("/")[0]
+    kernel = tmp_path / "linux"
+    kernel.write_bytes(b"k" * 100)
+    monkeypatch.setattr(netboot_debian, "path_of", lambda name, data_dir="": str(kernel))
+    for ranged in ({}, {"Range": "bytes=10-19"}):
+        f = pc_client.get(f"/api/netboot/pc/t/{token}/f/linux", headers={**plain, **ranged})
+        assert f.status_code in (200, 206) and b"Content-Length" in [k for k, _ in f.headers.raw]
+    first = pc_client.get("/api/netboot/pc/boot.ipxe", headers=plain)
+    assert first.status_code == 404 or b"Content-Length" in [k for k, _ in first.headers.raw]
 
 
 def test_the_pc_routes_need_no_session_and_stay_plain(nb):
@@ -519,7 +568,10 @@ def test_the_tftp_folder_is_written_from_fixed_sources(nb, tmp_path, monkeypatch
     monkeypatch.setattr(netboot, "web_port", lambda: 8082)
     netboot.write_grub_stub(dict(PORT), str(data))
     with open(os.path.join(top, "debian-installer/amd64/grub/grub.cfg"), encoding="utf-8") as f:
-        assert "configfile (http,192.0.2.10,8082)/api/netboot/pc/m/${net_default_mac}/grub.cfg" in f.read()
+        stub = f.read()
+    # pxefix-1: Debian's GRUB 2.12 opens no connection for (http,host,port): the colon form only
+    assert "configfile (http,192.0.2.10:8082)/api/netboot/pc/m/${net_default_mac}/grub-colon.cfg" in stub
+    assert "(http,192.0.2.10,8082)" not in stub
     monkeypatch.setattr(netboot_host, "IPXE_DIR", str(ipxe))
     monkeypatch.setattr(netboot_debian, "path_of", lambda name, data_dir="": "")
     with pytest.raises(netboot.NetbootError):

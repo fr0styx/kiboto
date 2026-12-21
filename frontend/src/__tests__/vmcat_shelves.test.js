@@ -60,6 +60,17 @@ describe('the search', () => {
     expect(catalogMatch({ name: 'Debian', aliases: ['服务器'] }, '服务器')).toBe(true); // every script stays
   });
 
+  it('forgives a small typing slip in a longer word, never in a short one or a number', () => {
+    const OMARCHY = { id: 'omarchy', name: 'Omarchy 4.6.1', distribution: 'Omarchy', aliases: ['omakub', 'hyprland'] };
+    for (const q of ['omachy', 'omarhcy', 'omarchyy', 'omrachy', 'omarc', 'hyprlnad'])
+      expect(catalogMatch(OMARCHY, q)).toBe(true);
+    expect(catalogMatch({ name: 'Ubuntu Server 24.04' }, 'ubunut')).toBe(true);
+    expect(catalogMatch({ name: 'Ubuntu Server 24.04' }, 'ubuntu 22.04')).toBe(false); // numbers exact
+    expect(catalogMatch(OMARCHY, 'omx')).toBe(false); // too short to guess
+    expect(catalogMatch(OMARCHY, 'windows')).toBe(false);
+    expect(catalogMatch(MINT, 'mint xfce')).toBe(false);
+  });
+
   it('leaves the entries of a shelf that match, in their order', () => {
     const all = [POP, MINT, OPN, ARCH, null];
     expect(onShelf(all).map((e) => e.id)).toEqual(['popos-2404', 'mint', 'opnsense', 'arch']);

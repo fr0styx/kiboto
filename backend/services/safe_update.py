@@ -74,7 +74,10 @@ def _verdict(info: dict[str, Any], base_restarts: int) -> str | None:
 
 
 def wait_healthy(
-    cid: str, sleep: Callable[[float], Any] = time.sleep, clock: Callable[[], float] = time.monotonic
+    cid: str,
+    sleep: Callable[[float], Any] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[bool, str]:
     """(True, "") once the container holds up; (False, why) as soon as it does not."""
     start = clock()
@@ -96,6 +99,8 @@ def wait_healthy(
             return True, ""
         if has_check and waited >= HEALTH_TIMEOUT_SECS:
             return False, "its own health check did not pass in time"
+        if progress and not has_check:
+            progress(int(waited), int(HEALTH_SETTLE_SECS))
         sleep(POLL_SECS)
 
 
@@ -196,9 +201,10 @@ def update_container_safely(
     res: dict[str, Any] = got or {}
     if res.get("was_running"):
         steps.checking()
-    ok, why = wait_healthy(str(res.get("new_id") or name)) if res.get("was_running") else (True, "")
-    if not ok:
-        raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))
+        ok, why = wait_healthy(str(res.get("new_id") or name), progress=steps.checking)
+        if not ok:
+            steps.restoring()
+            raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))
     remember_way_back(name, [res], str(guard.get("backup_id") or ""), guard=guard)
     app_update_journal.end(key)
     return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}

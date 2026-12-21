@@ -1625,3 +1625,37 @@ def _fresh_music_conversions(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(music_stream, "_JOBS", {})
     monkeypatch.setattr(music_stream, "_STREAMS", {})
     monkeypatch.setattr(music_stream, "_USABLE", {})
+
+
+@pytest.fixture(autouse=True)
+def _no_netboot_menu_given_before(monkeypatch):
+    """Install on a PC (pxefix-1): no test sees a menu another test's PC was given (netboot._given)."""
+    from backend.services import netboot
+
+    monkeypatch.setattr(netboot, "_given", {})
+
+
+@pytest.fixture(autouse=True)
+def _no_real_netboot_disc_check(monkeypatch):
+    """Install on a PC (pxe-2): a test that presses Check the disc never starts the real check thread
+    (it would read a whole disc and reach the distributions' servers); tests pass their own spawn."""
+    from backend.services import netboot_systems
+
+    def _refuse(work):
+        raise RuntimeError("netboot_systems would start a real disc check: pass spawn=")
+
+    monkeypatch.setattr(netboot_systems, "_spawn", _refuse)
+    monkeypatch.setattr(netboot_systems, "_checking", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_friends_calendars(monkeypatch):
+    """Calendars shared with friends' boxes (ADR 0028 F8): which boxes were read when, which said
+    something changed and which are to be told start empty in each test (services/fed_calendar.py)."""
+    from backend.services import fed_calendar
+
+    monkeypatch.setattr(fed_calendar, "_pulled", {})
+    monkeypatch.setattr(fed_calendar, "_wanted", set())
+    monkeypatch.setattr(fed_calendar, "_told", {"gen": -1})
+    monkeypatch.setattr(fed_calendar, "_to_tell", set())
+    yield

@@ -32,6 +32,7 @@ import {
   sideHtml,
   stepBack,
 } from './apps-store.js';
+import { AppUpdateRun } from './apps-progress.js';
 import { renderUpdates, updateLine, updatesHtml } from './apps-updates.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
@@ -117,6 +118,7 @@ import {
   partIds,
   partUpdateInfo,
   runAppAction,
+  updateWholeApp,
 } from './app-rows.js';
 import { watchSideScroll } from '../side-scroll.js';
 import { appsFamilyHtml, installAppsFamily, openFamily } from './apps-family.js';
@@ -144,6 +146,8 @@ let containersWindow = null;
 let _cwContainersList = [];
 let _cwDockerState = null; // {available, answering, as_of, stale}: whether the list can be trusted
 let _cwUpdatesCache = null;
+/** @type {AppUpdateRun|null} */
+let _cwUpdateRun = null;
 /** E3: the apps whose last update can be undone, fetched with the list so the menu opens at once */
 let _cwWayBack = {};
 let _cwFilter = 'all';
@@ -633,6 +637,8 @@ export function _resetCwAutoRefreshForTesting() {
   _cwLastSseAt = 0;
   _cwContainersList = [];
   _cwUpdatesCache = null;
+  if (_cwUpdateRun) _cwUpdateRun.active = false;
+  _cwUpdateRun = null;
   _cwCatalogApps = [];
   _cwPendingPage = '';
 }
@@ -750,6 +756,8 @@ export function openContainersManager(opts = {}) {
 
 /** Looks for new versions now (Installed's "Check for updates", Updates' "Check now"). */
 async function checkUpdatesNow(btn) {
+  if (_cwUpdateRun?.active) return;
+  _cwUpdateRun = null;
   btn.disabled = true;
   const orig = btn.innerHTML;
   btn.innerHTML = '<span aria-hidden="true">⏳</span> <span>' + escapeHtml(t('cw.checking', 'Checking…')) + '</span>';
@@ -770,6 +778,7 @@ async function checkUpdatesNow(btn) {
 
 /** Updates every app with a new version, after asking (Installed's and Updates' "Update all"). */
 function confirmUpdateAll(btn) {
+  if (_cwUpdateRun?.active) return;
   showConfirmToast(
     t('cw.update_all_title', 'Update all containers?'),
     t(
@@ -777,6 +786,7 @@ function confirmUpdateAll(btn) {
       'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Tasks.'
     ),
     async () => {
+      if (btn.hasAttribute('data-upd-all')) return runInlineUpdate();
       btn.disabled = true;
       showToast(t('toast.batch_container_update_initiated', 'Batch container update initiated…'), 'info');
       try {
@@ -807,19 +817,70 @@ function renderCwUpdates() {
     canManage: canManageApps(),
     checkedAt: Number(_cwUpdatesCache?.checked_at) || 0,
     info: cwUpdateInfo,
+    run: _cwUpdateRun,
   });
+}
+
+/** One update request, even if the list refreshes or a replacement gets a new ID. */
+async function runInlineUpdate(row = null) {
+  if (!canManageApps() || _cwUpdateRun?.active) return;
+  const rows = cwUpdateRows();
+  if (!rows.length || (row && !rows.some((c) => c.id === row.id))) return;
+  const run = new AppUpdateRun(row ? [row] : rows, renderCwUpdates);
+  run.order = rows.map((c) => c.name);
+  _cwUpdateRun = run;
+  renderCwUpdates();
+  /** @type {HTMLElement|null} */ (
+    document.querySelector('#aps-upd-list [data-status="waiting"] .aps-upd-name')
+  )?.focus({ preventScroll: true });
+  try {
+    if (!row) {
+      const started = await api.post('/api/docker/updates/apply-all');
+      if (!started?.job_id && !started?.job) {
+        run.items.clear();
+        await updateAllFollowed(started);
+      } else await run.batch(started);
+    } else if (isAppRow(row)) {
+      const started = await updateWholeApp(row, encodeURIComponent(row.stack));
+      if (!started || started.status === 'up_to_date') run.items.clear();
+      else {
+        run.id = started.job;
+        await run.follow();
+      }
+    } else {
+      await run.single(() =>
+        withElevationPassword((extra) => {
+          // The server forgets the tentative job when it asks for a password.
+          run.id = '';
+          return updateImageAsking(row.id, row.name, extra, () => {
+            run.id = '';
+          });
+        })
+      );
+      if (run.items.get(row.name)?.status === 'updated') markCwContainerUpdated(row.name, row.id);
+    }
+  } catch (err) {
+    run.fail(err);
+  } finally {
+    try {
+      if (run === _cwUpdateRun) await cwAfterUpdate();
+    } finally {
+      run.active = false;
+      if (run === _cwUpdateRun) renderCwUpdates();
+    }
+  }
 }
 
 /** Updates' buttons: Check now, Update all and each app's Update. */
 function onUpdatesClick(e) {
+  if (!canManageApps() || _cwUpdateRun?.active) return;
   const btn = e.target instanceof Element ? /** @type {HTMLButtonElement | null} */ (e.target.closest('button')) : null;
-  if (!btn) return;
+  if (!btn || btn.disabled || btn.hidden) return;
   if (btn.hasAttribute('data-upd-check')) return checkUpdatesNow(btn);
   if (btn.hasAttribute('data-upd-all')) return confirmUpdateAll(btn);
   const row = cwUpdateRows().find((c) => c.id === btn.dataset.updOne);
   if (!row) return;
-  if (isAppRow(row)) return onAppRowAct(row, 'update-single', btn);
-  return cwContainerAct('update-single', row.id, row.name, btn);
+  return askUpdate(row.name, updateFacts(row, _cwUpdatesCache), () => runInlineUpdate(row), isAppRow(row));
 }
 
 /** A tab came into view: Discover loads the catalog the first time, Settings reads its switches. */
@@ -2024,6 +2085,7 @@ function onAppRowAct(app, act, anchor = null) {
   const reload = reloadCw;
   const hasUpdate = Boolean(cwUpdateInfo(app)?.has_update);
   const update = () =>
+    !_cwUpdateRun?.active &&
     askUpdate(app.name, updateFacts(app, _cwUpdatesCache), () => runAppAction(app, 'update', { reload }), true);
   if (act === 'stack' || act === 'edit') return openCwAppPage(app, 'compose');
   if (act === 'update-single') return update();
@@ -2166,6 +2228,7 @@ function cwBusy(btn, on, before = '') {
 
 /** One container: its newest image, after the update question (from and to, a major version, what changed). */
 function cwUpdateOne(cid, cname, actBtn) {
+  if (_cwUpdateRun?.active) return;
   const c = _cwContainersList.find((x) => x.id === cid || x.name === cname);
   askUpdate(cname, updateFacts(c || { id: cid, name: cname }, _cwUpdatesCache), async () => {
     const before = cwBusy(actBtn, true);
@@ -2529,7 +2592,7 @@ export function runItems(c, actBtn, act = null) {
  * @param {string} cname
  * @param {Record<string, unknown>} extra an admin's password, when one was asked for
  */
-export async function updateImageAsking(cid, cname, extra) {
+export async function updateImageAsking(cid, cname, extra, resetJob = () => {}) {
   const url = `/api/docker/containers/${encodeURIComponent(cid)}/update-image`;
   try {
     return await api.post(url, extra);
@@ -2546,6 +2609,7 @@ export async function updateImageAsking(cid, cname, extra) {
       showToast(t('toast.creating_backup_for_2', 'Creating backup for {cname}…', { cname }), 'info');
       await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/backup`);
     }
+    resetJob();
     return api.post(url, { ...extra, confirm_database_upgrade: true });
   }
 }

@@ -265,6 +265,31 @@ def _maybe_refresh_calendar_links(now: float) -> None:
     on_its_own("calendar links", _run_calendar_links, now)
 
 
+_FRIENDS_CALENDARS = {"at": 0.0}
+
+
+def _maybe_friends_calendars(now: float) -> None:
+    """Calendars shared with friends' boxes (ADR 0028 F8), once a minute in a thread of its own while
+    Friends' Kiboto is on: friends' boxes are told what changed here, and what they share is read
+    when they said it changed, or every 15 minutes (fed_calendar.tick)."""
+    if now - _FRIENDS_CALENDARS["at"] < 55:
+        return
+    _FRIENDS_CALENDARS["at"] = now
+    from backend.services import peer_link
+
+    if peer_link.friends_enabled():
+        on_its_own("friends' calendars", _run_friends_calendars, now)
+
+
+def _run_friends_calendars(now: float) -> None:
+    try:
+        from backend.services import fed_calendar
+
+        fed_calendar.tick(now)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Friends' calendars failed: %s", e)
+
+
 def _run_calendar_links(now: float) -> None:
     try:
         from backend.services import calendar_feeds
@@ -971,6 +996,7 @@ def _run_scheduled_tasks():
         on_its_own("alert retries", _run_alert_retries, now)
         on_its_own("calendar reminders", _run_calendar_reminders, now)
         _maybe_refresh_calendar_links(now)
+        _maybe_friends_calendars(now)
         _run_replication(now)
         _run_vm_plans(now)
         _run_usb_disks()

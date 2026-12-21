@@ -42,31 +42,126 @@ export function updatesSaid(count, checkedAt) {
   return `${what} ${when}`;
 }
 
+/** Reuse the button, live region and progress tracks across status refreshes. */
+function makeRow(c, manage) {
+  const row = document.createElement('li');
+  row.className = 'aps-upd-row';
+  row.dataset.key = c.name;
+  const labels = [
+    t('uf.backup', 'Back up'),
+    t('uf.get', 'Download'),
+    t('uf.restart', 'Restart'),
+    t('uf.check', 'Check'),
+  ];
+  row.innerHTML = html`${raw(appIconHtml(c))}
+    <span class="aps-upd-text">
+      <span class="aps-upd-name" tabindex="-1">${c.name}</span>
+      <span class="aps-upd-line" role="status" aria-atomic="true"></span>
+    </span>
+    <span class="aps-upd-tag"></span>
+    ${manage ? html`<button type="button" class="aps-pill aps-pill-warn" data-upd-one="${c.id}" aria-label="${t('aps.update_named', 'Update {name}', { name: c.name })}">${t('dkt.update_badge', 'Update')}</button>` : ''}
+    <div class="aps-progress"><div class="aps-progress-body">
+      <div class="aps-stages" aria-hidden="true">${labels.map((label) => html`<div><span><i></i></span>${label}</div>`)}</div>
+      <div class="aps-progress-note"></div>
+    </div></div>`;
+  return row;
+}
+
+function patchRow(row, c, item, active, info) {
+  const get = (selector) => row.querySelector(selector);
+  const phase = item?.phase || 0;
+  const status = item?.status || 'ready';
+  row.dataset.updId = c.id;
+  row.dataset.status = status;
+  const button = get('[data-upd-one]');
+  if (button) {
+    button.dataset.updOne = c.id;
+    button.hidden = !!item;
+    button.disabled = active || !!item;
+  }
+  put(get('.aps-upd-line'), item?.text || updateLine(info));
+  const tag = get('.aps-upd-tag');
+  let word = phase ? t('uf.step', 'Step {n} of 4', { n: phase }) : '';
+  if (status === 'updated') word = t('uf.updated', 'Updated');
+  if (status === 'skipped') word = t('uf.skip', 'Skipped');
+  if (status === 'failed' || status === 'rolled_back') word = t('uf.not', 'Not updated');
+  put(tag, word);
+  tag.hidden = !word;
+  const track = get('.aps-progress');
+  track.classList.toggle('shown', phase > 0);
+  track.setAttribute('aria-hidden', String(!phase));
+  if (!phase) return;
+  put(get('.aps-progress-note'), item.note || '');
+  get('.aps-stages')
+    .querySelectorAll('div')
+    .forEach((step, i) => {
+      const current = phase === i + 1;
+      step.classList.toggle('finished', phase > i + 1);
+      step.classList.toggle('current', current);
+      step.classList.toggle('indefinite', current && item.fraction == null);
+      const bar = step.querySelector('i');
+      if (current && item.fraction != null) bar.style.setProperty('--copied', String(item.fraction));
+      else bar.style.removeProperty('--copied');
+    });
+}
+
+function put(el, value) {
+  if (el && el.textContent !== value) el.textContent = value;
+}
+
 /**
- * Draws the list.
- * @param {HTMLElement} panel #aps-updates
- * @param {any[]} rows the apps with a new version
- * @param {{ canManage: boolean, checkedAt: number, info: (c: any) => any }} ctx
+ * @param {HTMLElement} panel
+ * @param {any[]} rows
+ * @param {{canManage:boolean,checkedAt:number,info:(c:any)=>any,run?:import('./apps-progress.js').AppUpdateRun|null}} ctx
  */
 export function renderUpdates(panel, rows, ctx) {
   if (!panel) return;
-  const said = panel.querySelector('#aps-upd-said');
-  if (said) said.textContent = updatesSaid(rows.length, ctx.checkedAt);
-  const all = /** @type {HTMLElement | null} */ (panel.querySelector('[data-upd-all]'));
-  if (all) {
-    all.hidden = !(ctx.canManage && rows.length);
-    all.textContent = t('acv.update_all_n', 'Update all {count}', { count: rows.length });
-  }
   const list = panel.querySelector('#aps-upd-list');
   if (!list) return;
-  list.innerHTML = String(
-    rows.length
-      ? html`${rows.map(
-          (c) => html`<li class="aps-upd-row" data-upd-id="${c.id}">${raw(appIconHtml(c))}
-            <span class="aps-upd-text"><span class="aps-upd-name">${c.name}</span><span class="aps-upd-line">${updateLine(ctx.info(c))}</span></span>
-            ${ctx.canManage ? html`<button type="button" class="aps-pill aps-pill-warn" data-upd-one="${c.id}" aria-label="${t('aps.update_named', 'Update {name}', { name: c.name })}">${t('dkt.update_badge', 'Update')}</button>` : ''}
-          </li>`
-        )}`
-      : html`<li class="aps-upd-empty">${t('acv.upd_empty', 'Nothing to update right now.')}</li>`
-  );
+  const run = ctx.canManage ? ctx.run : null;
+  const busy = !!run?.active;
+  const items = run?.items || new Map();
+  const live = new Map(rows.map((c) => [c.name, c]));
+  const total = items.size;
+  const finished = [...items.values()].filter((i) => !['waiting', 'running'].includes(i.status)).length;
+  const needsAttention = [...items.values()].some((i) => i.status !== 'updated');
+  const said = busy
+    ? total > 1
+      ? t('uf.count', '{n} of {total} finished.', { n: finished, total })
+      : t('uf.continue', 'You can keep using Kiboto.')
+    : needsAttention
+      ? t('uf.review', 'Review the results below. Check again before retrying.')
+      : updatesSaid(rows.length, ctx.checkedAt);
+  put(panel.querySelector('#aps-upd-said'), said);
+  const check = /** @type {HTMLButtonElement|null} */ (panel.querySelector('[data-upd-check]'));
+  if (check && (busy || check.hasAttribute('data-in-progress'))) {
+    check.toggleAttribute('data-in-progress', busy);
+    check.disabled = busy;
+  }
+  const all = /** @type {HTMLButtonElement|null} */ (panel.querySelector('[data-upd-all]'));
+  if (all) {
+    const count = busy ? run.order.length : rows.length;
+    all.hidden = !ctx.canManage || count < 2 || (!busy && needsAttention);
+    all.disabled = busy;
+    put(all, t('acv.update_all_n', 'Update all {count}', { count }));
+  }
+  const shown = run && total ? run.visibleRows(rows) : rows;
+  if (!shown.length) {
+    if (!list.querySelector('.aps-upd-empty'))
+      list.innerHTML = html`<li class="aps-upd-empty">${t('acv.upd_empty', 'Nothing to update right now.')}</li>`;
+    return;
+  }
+  const old = new Map([...list.children].map((el) => [/** @type {HTMLElement} */ (el).dataset.key, el]));
+  shown.forEach((c, index) => {
+    let row = old.get(c.name);
+    if (row && !!row.querySelector('[data-upd-one]') !== ctx.canManage) {
+      row.remove();
+      row = undefined;
+    }
+    if (!row) row = makeRow(c, ctx.canManage);
+    old.delete(c.name);
+    patchRow(row, live.get(c.name) || c, items.get(c.name), busy, ctx.info(c));
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+  });
+  old.forEach((el) => el.remove());
 }

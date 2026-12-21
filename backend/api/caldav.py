@@ -62,6 +62,7 @@ from backend.services import (
     calendar_invites,
     calendar_looks,
     contacts_store,
+    fed_calendar,
     ical_items,
     ical_tz,
 )
@@ -247,6 +248,8 @@ class Ctx:
             return i18n.t("calx.my_calendar", "My calendar", lang=self.lang)
         if cal.get("family"):
             return i18n.t("calx.family", "Family", lang=self.lang)
+        if cal.get("kind") == fed_calendar.KIND and cal.get("box"):  # whose box it comes from
+            return f"{cal.get('name') or ''} ({cal['box']})"
         return str(cal.get("name") or "")
 
 
@@ -382,6 +385,10 @@ def _calendar_principal(ctx: Ctx) -> Props:
 
 
 def _object_text(ctx: Ctx, item: dict[str, Any], kind: str) -> str:
+    if item.get("busy"):  # a friend's box shares only when it is busy: the word in the phone's language
+        from backend import i18n
+
+        item = {**item, "title": i18n.t("calx.busy", "Busy", lang=ctx.lang)}
     people = caldav_view.people_of(item, ctx.names) if kind == "event" else None
     files = ctx.file_lines(item) if kind == "event" and item.get("files") else None
     if not files:
@@ -718,6 +725,10 @@ def change(ctx: Ctx, method: str, path: str, body: bytes) -> Response:
     if target is None:
         return Response(status_code=404) if _where(ctx, path) is None else _refused(405)
     cal_id, name = target
+    if fed_calendar.friend_calendar(ctx.store, cal_id) or fed_calendar.friend_event(ctx.store, name):
+        # an event of a friend's calendar: made, changed or deleted on the friend's box (ADR 0028 F8)
+        heads = {k: ctx.request.headers.get(k, "").strip() for k in ("if-match", "if-none-match")}
+        return Response(status_code=fed_calendar.phone_change(ctx.who, cal_id, name, method, body, heads, ctx.zone))
     if_match = ctx.request.headers.get("if-match", "").strip()
     try:
         if method == "DELETE":

@@ -72,6 +72,8 @@ class Bar:
             widths = [1.0] * len(widths)
         total = sum(widths)
         self.job_id = job_id
+        # A batch uses one job even while working on an individual Compose service.
+        self.current_app = ""
         self.percent = 0.0
         self._slices: list[tuple[float, float]] = []
         start = 0.0
@@ -112,6 +114,8 @@ class Slice:
         from backend.services.jobs import job_manager
 
         values = dict(params or {})
+        if self.bar.current_app:
+            values["update_app"] = self.bar.current_app
         why = self.bar.slow()
         if why:
             values["slow_id"], values["slow"] = SLOW[why]
@@ -237,7 +241,12 @@ class AppSteps:
         elif kind == "restarting":
             rest.say(UPDATE_SHARE * (i + 0.6) / count, f"Restarting {value}…", "appact.restart_doing", {"name": value})
 
-    def checking(self) -> None:
+    def restoring(self) -> None:
+        if self.where:
+            self.where.say(None, "Restoring the previous version", "jobs.d.app_restoring")
+
+    def checking(self, elapsed: int = 0, duration: int = 0) -> None:
         rest = self._rest()
         if rest:
-            rest.say(UPDATE_SHARE, "Checking that it runs", "jobs.d.app_checking", {})
+            watch = {"elapsed": elapsed, "duration": duration} if duration else {}
+            rest.say(UPDATE_SHARE, "Checking that it runs", "jobs.d.app_checking", watch)

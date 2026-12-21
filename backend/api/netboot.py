@@ -15,7 +15,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend import rate_limit
@@ -30,6 +30,7 @@ MAC = r"^[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}$"
 FORWARDED = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "tailscale-user-login", "via")
 BAD_LIMIT, BAD_WINDOW = 20, 3600  # unknown PCs or tokens from one address: refused for the hour
 PC_LIMIT, PC_WINDOW = 300, 10  # a PC's requests (its files come in ranges)
+TREE_LIMIT = 2000  # a PC installing from a disc's folder asks for each package (Fedora, Alpine)
 
 
 class Password(BaseModel):
@@ -61,6 +62,7 @@ class MachineChange(BaseModel):
 
 class ArmIn(Password):
     what: str = Field("kiboto_os", pattern=r"^[a-z_]{1,32}$")
+    ref: str = Field("", pattern=r"^[a-z0-9-]{0,40}$", description="The catalog system, for what=catalog.")
     typed_name: str = Field("", max_length=60, description="The PC's name, typed, for a job that erases a disk.")
 
 
@@ -161,7 +163,32 @@ async def post_arm(
         raise ApiError(404, "No such PC.", "netboot_no_such_pc")
     await asyncio.to_thread(_password, principal, body)
     confirm_or_raise(request, principal, "netboot.arm", machine["name"])
-    return await _call(netboot.arm, mid, body.what, principal.username or "", body.typed_name)
+    return await _call(netboot.arm, mid, body.what, principal.username or "", body.typed_name, ref=body.ref)
+
+
+@router.get("/systems", dependencies=ADMIN)
+async def get_systems() -> dict[str, Any]:
+    """The catalog systems a PC can install over the network: whether each disc is in the ISO folder
+    and passed its distribution's signature check, the memory the PC needs, whether it starts with
+    Secure Boot on; and the catalog's other systems (a USB stick only)."""
+    return await _call(netboot.systems)
+
+
+@router.post("/systems/{cid}/check", dependencies=ADMIN)
+async def post_check(cid: str):
+    """Checks a system's disc along its distribution's signed chain, in the background (one at a
+    time): the signature by the distribution's own key, then the disc's SHA-256."""
+    try:
+        await asyncio.to_thread(netboot.check_system, cid[:40])
+    except LookupError as e:
+        raise ApiError(404, str(e), "netboot_no_such_system") from None
+    except FileNotFoundError as e:
+        raise ApiError(409, str(e), "netboot_no_disc") from None
+    except BlockingIOError as e:
+        raise ApiError(409, str(e), "netboot_check_busy") from None
+    except netboot.NetbootError as e:
+        raise ApiError(409, str(e), e.code) from None
+    return await _call(netboot.systems)
 
 
 @router.post("/machines/{mid}/stop", dependencies=ADMIN)
@@ -173,14 +200,14 @@ async def post_stop(mid: str):
 # ---- the PCs' own routes (no session) -----------------------------------------------------------
 
 
-def _pc_ip(request: Request) -> str:
+def _pc_ip(request: Request, kind: str = "pc", limit: int = PC_LIMIT) -> str:
     """The PC's address: the socket's peer, in the service's home network, with nothing that says
     the request came through a proxy. 404 for anything else (the route does not exist for it)."""
     ip = request.client.host if request.client else ""
     if any(h in request.headers for h in FORWARDED) or not ip:
         raise ApiError(404, "Not found.", "not_found")
     if rate_limit.waiting(f"netboot.bad:{ip}", BAD_LIMIT, BAD_WINDOW) or rate_limit.hit(
-        f"netboot.pc:{ip}", PC_LIMIT, PC_WINDOW
+        f"netboot.{kind}:{ip}", limit, PC_WINDOW
     ):
         raise ApiError(429, "Too many requests.", "rate_limited")
     if not netboot.pc_allowed(ip):
@@ -196,6 +223,40 @@ def _missed(ip: str) -> ApiError:
 _PLAIN = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
+def _cased(send: Any) -> Any:
+    """GRUB's http reads the length only from a line that starts exactly "Content-Length: "; without
+    it GRUB waits for the connection to close and reads the file again with a byte range. Starlette
+    writes the name in small letters, and uvicorn (h11) sends a name as it was given."""
+
+    async def out(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            heads = [(b"Content-Length" if k.lower() == b"content-length" else k, v) for k, v in message["headers"]]
+            message = {**message, "headers": heads}
+        await send(message)
+
+    return out
+
+
+class _Plain(PlainTextResponse):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await super().__call__(scope, receive, _cased(send))
+
+
+class _File(FileResponse):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await super().__call__(scope, receive, _cased(send))
+
+
+class _Bare(Response):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await super().__call__(scope, receive, _cased(send))
+
+
+class _Stream(StreamingResponse):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await super().__call__(scope, receive, _cased(send))
+
+
 @router.get("/pc/boot.ipxe", include_in_schema=False)
 def get_first_script(request: Request):
     """iPXE's first script, the same for every readied PC."""
@@ -203,7 +264,7 @@ def get_first_script(request: Request):
     text = netboot.first_script()
     if not text:
         raise _missed(ip)
-    return PlainTextResponse(text, headers=_PLAIN)
+    return _Plain(text, headers=_PLAIN)
 
 
 @router.get("/pc/m/{mac}/{name}", include_in_schema=False)
@@ -215,7 +276,7 @@ def get_menu(mac: str, name: str, request: Request):
     text = netboot.menu_for(mac[:20], ip, loader) if loader else ""
     if not text:
         raise _missed(ip)
-    return PlainTextResponse(text, headers=_PLAIN)
+    return _Plain(text, headers=_PLAIN)
 
 
 @router.api_route("/pc/t/{token}/f/{name}", methods=["GET", "HEAD"], include_in_schema=False)
@@ -231,4 +292,46 @@ def get_file(token: str, name: str, request: Request) -> Response:
         raise ApiError(503, "Not ready.", "netboot_not_ready") from None
     if not path:
         raise _missed(ip)
-    return FileResponse(path, media_type="application/octet-stream", headers=_PLAIN)
+    return _File(path, media_type="application/octet-stream", headers=_PLAIN)
+
+
+@router.api_route("/pc/t/{token}/iso/{inner:path}", methods=["GET", "HEAD"], include_in_schema=False)
+def get_disc_file(token: str, inner: str, request: Request) -> Response:
+    """A file inside a started job's disc (a system from the catalog), as byte ranges of the disc,
+    which passed its distribution's signature check and has not changed since."""
+    ip = _pc_ip(request, "tree", TREE_LIMIT)
+    found = netboot.disc_file(token[:64], inner[:1024], ip)
+    if found is None:
+        raise _missed(ip)
+    from backend.services import disc_image
+    from backend.services.dlna_server import byte_range
+
+    disc, row, extents = found
+    size = int(row["size"])
+    headers = {**_PLAIN, "Accept-Ranges": "bytes"}
+    span = byte_range(request.headers.get("range"), size) if size else None
+    if isinstance(span, str):
+        return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{size}"})
+    first, last = span if span else (0, size - 1)
+    length = max(0, last - first + 1)
+    headers["Content-Length"] = str(length)
+    if span:
+        headers["Content-Range"] = f"bytes {first}-{last}/{size}"
+    if request.method == "HEAD" or not length:
+        return _Bare(status_code=206 if span else 200, headers=headers, media_type="application/octet-stream")
+    return _Stream(
+        disc_image.read_span(disc, extents, first, length),
+        status_code=206 if span else 200,
+        media_type="application/octet-stream",
+        headers=headers,
+    )
+
+
+@router.api_route("/pc/t/{token}/disc.iso", methods=["GET", "HEAD"], include_in_schema=False)
+def get_whole_disc(token: str, request: Request) -> Response:
+    """The whole disc of a started job whose installer loads it into memory (Ubuntu)."""
+    ip = _pc_ip(request)
+    disc = netboot.whole_disc(token[:64], ip)
+    if not disc:
+        raise _missed(ip)
+    return _File(disc, media_type="application/octet-stream", headers=_PLAIN)

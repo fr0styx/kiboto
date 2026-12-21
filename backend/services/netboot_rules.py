@@ -169,6 +169,8 @@ def dnsmasq_conf(iface: str, net: ipaddress.IPv4Network, http: tuple[str, int], 
         "tftp-no-fail",
         f"tftp-max={TFTP_MAX}",
         "log-dhcp",
+        # proxy-DHCP hands out no addresses: no lease file (the unit's file system is read-only there)
+        "leasefile-ro",
     ]
     return "\n".join(lines) + "\n"
 
@@ -183,10 +185,7 @@ def grub_stub(http: tuple[str, int]) -> str:
     (each PC's by its own network card address)."""
     return (
         "# Written by Kiboto (Install on a PC)\n"
-        # GRUB 2.12 names a port after a second comma; older builds after a colon: each way asks for a
-        # menu of its own name, so the menu that comes uses the way that worked (one start: only the
-        # first one fetched is given)
-        f"configfile {grub_device(http, ',')}{ROUTE}/m/${{net_default_mac}}/grub.cfg\n"
+        # (http,host:port): Debian's GRUB 2.12 opens no connection for the (http,host,port) form
         f"configfile {grub_device(http, ':')}{ROUTE}/m/${{net_default_mac}}/grub-colon.cfg\n"
         # nothing came: the PC starts from its own disk
         "exit\n"
@@ -210,8 +209,38 @@ def _say(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9 .,:()'-]", "", str(text))[:70]
 
 
-def ipxe_menu(base: str, title: str, args: str) -> str:
-    """This PC's menu in iPXE: "Start from this PC's own disk" starts after MENU_SECS."""
+def boot_args(text: str) -> str:
+    """A kernel command line for a menu: plain words, paths and web addresses only. No quotes,
+    semicolons, braces, dollars or line breaks reach GRUB's or iPXE's syntax (iPXE would expand
+    ${...}; GRUB would end the line)."""
+    if not re.fullmatch(r"[A-Za-z0-9 =/:._,+-]{0,1000}", text):
+        raise Refused("not a plain kernel command line")
+    return text
+
+
+def _rel(path: str) -> str:
+    """A file's place under a job's web address: plain names and folders, never "..", never "$"."""
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*", path) or ".." in path.split("/"):
+        raise Refused("not a plain file path")
+    return path
+
+
+# N1's Kiboto OS job: Debian's kernel and installer and Kiboto's extra initrd, all in the f/ folder
+KIBOTO_FILES = ("linux", ("initrd.gz", "kiboto.cpio.gz"))
+TAIL = " --- quiet"  # Debian's installer: what follows "---" also goes to the installed system
+
+
+def ipxe_menu(
+    base: str,
+    title: str,
+    args: str,
+    files: tuple[str, tuple[str, ...]] = KIBOTO_FILES,
+    tail: str = TAIL,
+) -> str:
+    """This PC's menu in iPXE: "Start from this PC's own disk" starts after MENU_SECS. `files` is
+    the kernel and its initrds, each under `base`."""
+    kernel, initrds = files
+    lines = "".join(f"initrd {base}/{_rel(i)}\n" for i in initrds)
     return (
         "#!ipxe\n"
         f"menu {_say('Kiboto: install on this PC')}\n"
@@ -222,23 +251,32 @@ def ipxe_menu(base: str, title: str, args: str) -> str:
         ":disk\n"
         "exit 0\n"
         ":go\n"
-        f"kernel {base}/linux {args} --- quiet\n"
-        f"initrd {base}/initrd.gz\n"
-        f"initrd {base}/kiboto.cpio.gz\n"
+        f"kernel {base}/{_rel(kernel)} {boot_args(args + tail)}\n"
+        f"{lines}"
         "boot || goto disk\n"
     )
 
 
-def grub_menu(http: tuple[str, int], path: str, title: str, args: str, sep: str = ",") -> str:
+def grub_menu(
+    http: tuple[str, int],
+    path: str,
+    title: str,
+    args: str,
+    sep: str = ",",
+    files: tuple[str, tuple[str, ...]] = KIBOTO_FILES,
+    tail: str = TAIL,
+) -> str:
     """This PC's menu in GRUB (Secure Boot): the same two entries, the kernel checked by the shim."""
     dev = grub_device(http, sep)
+    kernel, initrds = files
+    inits = " ".join(f"{dev}{path}/{_rel(i)}" for i in initrds)
     return (
         f"set timeout={MENU_SECS}\n"
         "set default=0\n"
         f'menuentry "{_say(OWN_DISK)}" {{\n  exit\n}}\n'
         f'menuentry "{_say(title)}" {{\n'
-        f"  linux {dev}{path}/linux {args} --- quiet\n"
-        f"  initrd {dev}{path}/initrd.gz {dev}{path}/kiboto.cpio.gz\n"
+        f"  linux {dev}{path}/{_rel(kernel)} {boot_args(args + tail)}\n"
+        f"  initrd {inits}\n"
         "}\n"
     )
 

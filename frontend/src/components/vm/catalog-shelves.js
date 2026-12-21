@@ -49,8 +49,50 @@ const fold = (text) =>
     .trim();
 
 /**
+ * At most `max` letters added, left out, changed or swapped between a and b (a and b short words).
+ * @param {string} a
+ * @param {string} b
+ * @param {number} max
+ */
+function near(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev2 = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let d = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, prev2[j - 2] + 1);
+      row.push(d);
+      best = Math.min(best, d);
+    }
+    if (best > max) return false;
+    prev2 = prev;
+    prev = row;
+  }
+  return prev[b.length] <= max;
+}
+
+/**
+ * A typed word with a small slip ("omachy", "ubunut") still finds the word it meant: one slip from
+ * four letters, two from eight. The word may be the start of a longer one ("omarc" finds Omarchy).
+ * @param {string} w
+ * @param {string[]} tokens
+ */
+function nearWord(w, tokens) {
+  if (w.length < 4 || /^\p{N}+$/u.test(w)) return false; // short words and numbers must be exact
+  const max = w.length >= 8 ? 2 : 1;
+  return tokens.some(
+    (tk) => tk.length >= 3 && (near(w, tk, max) || (tk.length > w.length && near(w, tk.slice(0, w.length), max)))
+  );
+}
+
+/**
  * True when every word typed is found in the entry's name, distribution, version, description, other
- * names or shelf name. Spaces may be left out: "popos" finds Pop!_OS.
+ * names or shelf name, allowing a small typing slip in longer words (nearWord). Spaces may be left
+ * out: "popos" finds Pop!_OS.
  * @param {any} e a catalog entry (or a picker tile's fields)
  * @param {string} query
  */
@@ -62,7 +104,8 @@ export function catalogMatch(e, query) {
     [e?.name, e?.distribution, e?.version, e?.description, aliases, shelfWords(shelfOf(e))].filter(Boolean).join(' ')
   );
   const tight = hay.replace(/ /g, '');
-  return words.every((w) => hay.includes(w) || tight.includes(w));
+  const tokens = hay.split(' ');
+  return words.every((w) => hay.includes(w) || tight.includes(w) || nearWord(w, tokens));
 }
 
 /**

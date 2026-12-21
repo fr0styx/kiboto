@@ -30,26 +30,34 @@ export function updateQuestionHtml(name, facts, wholeApp = false) {
         'Each part with a newer version is updated, one after the other; folders and settings stay as they are.'
       )
     : t('cw.update_keeps', 'Volumes, folders and environment settings stay as they are.');
+  const plan = t(
+    'uf.plan',
+    'Kiboto protects the app’s data before downloading the update. If the app was running, Kiboto restarts it and checks it.'
+  );
   if (!facts) {
-    if (wholeApp) return html`<p class="cw-upd-line">${keeps}</p>`;
+    if (wholeApp) return html`<p class="cw-upd-line">${plan}</p><p class="cw-upd-line">${keeps}</p>`;
     // the server says nothing more: the sentence it always had, with the app's name in bold
     const lead = t('cw.update_one_msg', 'This pulls the latest image and updates {name} to its newest release.', {
       name,
     });
     const bold = lead.split(name).map((part) => html`${part}`);
     return html`<p class="cw-upd-line">${bold.flatMap((p, i) => (i ? [html`<strong>${name}</strong>`, p] : [p]))}</p>
-      <p class="cw-upd-line cw-upd-muted">${keeps}</p>`;
+      <p class="cw-upd-line">${plan}</p><p class="cw-upd-line cw-upd-muted">${keeps}</p>`;
   }
   const from = facts.from_version || facts.from_tag || '?';
   const to = facts.to_version || facts.to_tag || '?';
   const link = /^https:\/\//i.test(facts.changelog_url || '')
     ? html`<p class="cw-upd-line"><a class="cw-upd-link" href="${facts.changelog_url}" target="_blank" rel="noopener noreferrer">${t('apv.upd_changelog', 'Read what changed')} ↗</a></p>`
     : html`<p class="cw-upd-line cw-upd-muted">${t('apv.upd_no_changelog', 'The app does not say what changed.')}</p>`;
-  return html`<p class="cw-upd-line">${t('apv.upd_from_to', '{name}: from {from} to {to}.', { name, from, to })}</p>
+  const change =
+    from === to || from === '?' || to === '?'
+      ? t('uf.build', 'A newer build is available.')
+      : t('apv.upd_from_to', '{name}: from {from} to {to}.', { name, from, to });
+  return html`<p class="cw-upd-line">${change}</p>
     ${facts.major_jump ? html`<p class="cw-upd-line cw-upd-warn" role="note">⚠ ${t('apv.upd_major', 'This is a new major version. It can change how the app works or need steps of its own; read what changed first. A copy is made before the update, and you can go back to the version before.')}</p>` : ''}
     ${facts.pinned ? html`<p class="cw-upd-line cw-upd-muted">${t('apv.upd_pinned', 'This app is held at {tag}: it only gets newer builds of that version.', { tag: facts.pinned === true ? from : facts.pinned })}</p>` : ''}
     ${link}
-    <p class="cw-upd-line cw-upd-muted">${keeps}</p>`;
+    <p class="cw-upd-line">${plan}</p><p class="cw-upd-line cw-upd-muted">${keeps}</p>`;
 }
 
 /**

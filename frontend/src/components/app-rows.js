@@ -409,7 +409,7 @@ export function offerStartFix(said, body, reload = () => {}) {
 }
 
 /** Starts a whole-app update; a part whose database moves to another major version asks first. */
-async function updateWholeApp(app, enc) {
+export async function updateWholeApp(app, enc) {
   try {
     return await api.post(`/api/docker/stacks/${enc}/update`);
   } catch (err) {

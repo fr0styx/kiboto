@@ -99,6 +99,10 @@
   "zh-encconv": 1300,
   "fr-encconv": 1500,
   "es-encconv": 1350,
+  "de-fedcal": 850,
+  "zh-fedcal": 720,
+  "fr-fedcal": 850,
+  "es-fedcal": 750,
   "de-hsetup": 2750,
   "zh-hsetup": 2500,
   "fr-hsetup": 2750,
@@ -191,5 +195,9 @@
   "de-vmspx": 900,
   "zh-vmspx": 800,
   "fr-vmspx": 900,
-  "es-vmspx": 850
+  "es-vmspx": 850,
+  "de-nbsys": 750,
+  "zh-nbsys": 620,
+  "fr-nbsys": 730,
+  "es-nbsys": 670
 }
