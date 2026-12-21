@@ -135,7 +135,9 @@ def reseal_everything() -> dict[str, int]:
     other += reseal_rest_passwords() + reseal_adguard() + reseal_encrypted() + reseal_family()
     other += reseal_fleet() + reseal_signin() + ha_link.reseal() + ha_state.reseal() + ha_apps.reseal()
     other += peer_link.reseal()  # Friends' Kiboto: the box key and the links (data/federation/)
-    from backend.services import rclone_conf
+    from backend.services import rclone_conf, sso_keys
+
+    other += sso_keys.reseal()  # the signing keys of sign-in for apps
 
     other += rclone_conf.reseal(os.path.dirname(config.RCLONE_CONFIG_FILE))
     return {"mfa": mfa, "other": other}

@@ -1973,6 +1973,9 @@ def create_new_user(
             actor_ip=_client_ip(request),
             details={"created_user": data.username, "role": data.role_id},
         )
+        from backend.services import sso_provider
+
+        sso_provider.admin_entered_email(new_user["id"], data.email)  # apps may be told it (sso-1)
         # the same clean-up as the read and update routes: the stored password record, the two-step
         # secret and its recovery codes never leave the server (SET-03)
         return {"status": "ok", "user": _sanitize_user_dict(new_user)}
@@ -2130,6 +2133,11 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
     )
     if not ok:
         raise HTTPException(status_code=404, detail="User not found.")
+    from backend.services import sso_provider
+
+    if is_user_admin and data.email is not None:  # an address an administrator typed (sso-1)
+        sso_provider.admin_entered_email(user_id, data.email)
+    sso_provider.person_turned_off(user_id, status_to_set)  # apps can't renew a turned-off person's sign-in
     if quota_to_set is not None and quota_to_set != before.get("storage_quota_bytes"):
         _apply_quota(before.get("username") or "", int(quota_to_set or 0))
     if hours_to_set is not False:

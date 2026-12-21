@@ -28,6 +28,9 @@ OWN_SIGN_IN = (
     "/console-share/",
     "/share-target",
     "/rest/",  # music players: a music phone password, never a helper's (music_phones.NOT_USERS)
+    # sign-in to apps: a helper is refused by role (sso_provider.refusal, test_sso1_provider); "Not you?"
+    # and "Sign out of Kiboto" there end only the caller's own session
+    "/sso/",
 )
 
 

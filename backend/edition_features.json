@@ -696,6 +696,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "sso_provider": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "support_bundle": {
    "beside": "yes",
    "linux": "yes",
