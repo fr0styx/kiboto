@@ -5,7 +5,13 @@
 Methods: ping, getLicense, getOpenSubsonicExtensions, getMusicFolders, getIndexes, getArtists,
 getArtist, getAlbum, getSong, getMusicDirectory, getCoverArt, stream, download, search3,
 getAlbumList2, getRandomSongs, star, unstar, getStarred2, scrobble, getPlaylists, getPlaylist,
-createPlaylist, updatePlaylist, deletePlaylist. Answers are XML, or JSON with f=json.
+createPlaylist, updatePlaylist, deletePlaylist; and since music-1 the calls older and newer players
+make: getUser, getUsers (the person themselves only), getGenres, getSongsByGenre, getAlbumList,
+search, search2, getStarred, setRating, getPlayQueue, savePlayQueue (and ByIndex: OpenSubsonic's
+indexBasedQueue), getScanStatus, startScan (administrators), getBookmarks, createBookmark,
+deleteBookmark, getAvatar (one's own). Podcasts, shares, videos, the jukebox, chat and accounts
+answer empty or "not allowed" (REFUSED), so no player breaks on them. Answers are XML, or JSON with
+f=json.
 
 Before anything else: while the household switch is off every address here answers 404; it answers
 over HTTPS only, and only to the home network and Tailscale (403 otherwise), as /dav/ does. A player
@@ -18,7 +24,9 @@ their folder rights open, and keeps their own stars, play counts and playlists.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
+import threading
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -236,7 +244,8 @@ def _search3(c: Ctx) -> dict:
     }
 
 
-def _album_list2(c: Ctx) -> dict:
+def _listed(c: Ctx) -> list[sv.Album]:
+    """The albums of getAlbumList2's (and getAlbumList's) type, the page asked for."""
     kind = c.need("type")
     args = {"folder": c.folder(), "genre": c.one("genre"), "fromYear": c.one("fromYear"), "toYear": c.one("toYear")}
     if kind == "byYear" and (args["fromYear"] is None or args["toYear"] is None):
@@ -248,7 +257,54 @@ def _album_list2(c: Ctx) -> dict:
         albums = sv.album_list(c.lib, c.mine, kind, args, want)
     except ValueError as e:
         raise Failed(GENERIC, f"Unknown list type: {kind}") from e
-    return {"albumList2": {"album": [sv.album(c.lib, a, c.mine) for a in c.page(albums, "size", "offset", 10)]}}
+    return c.page(albums, "size", "offset", 10)
+
+
+def _album_list2(c: Ctx) -> dict:
+    return {"albumList2": {"album": [sv.album(c.lib, a, c.mine) for a in _listed(c)]}}
+
+
+def _songs_by_genre(c: Ctx) -> dict:
+    size, start = c.number("count", 10, 0, MAX_LIST) or 0, c.number("offset", 0) or 0
+    songs = sv.songs_by_genre(c.lib, c.need("genre"), c.folder(), start, size)
+    return {"songsByGenre": {"song": [sv.song(s, c.mine) for s in songs]}}
+
+
+def _album_list(c: Ctx) -> dict:
+    """getAlbumList (v1): the same lists as getAlbumList2, each album as a folder."""
+    return {"albumList": {"album": [sv.album_dir(a, c.mine) for a in _listed(c)]}}
+
+
+def _artist_v1(c: Ctx, ar: sv.Artist) -> dict[str, Any]:
+    return {"id": ar.id, "name": ar.name, **c.mine.marks(ar.id)}
+
+
+def _search2(c: Ctx) -> dict:
+    artists, albums, songs = sv.search(c.lib, c.one("query", "") or "", c.folder())
+    return {
+        "searchResult2": {
+            "artist": [_artist_v1(c, a) for a in c.page(artists, "artistCount", "artistOffset")],
+            "album": [sv.album_dir(a, c.mine) for a in c.page(albums, "albumCount", "albumOffset")],
+            "song": [sv.song(s, c.mine) for s in c.page(songs, "songCount", "songOffset")],
+        }
+    }
+
+
+def _search_v1(c: Ctx) -> dict:
+    """search (v1): songs by any words, narrowed by artist, album and title, and newer than a time."""
+    fields = {"artist": c.one("artist"), "album": c.one("album"), "title": c.one("title")}
+    words = " ".join(w for w in [c.one("any"), *fields.values()] if w)
+    _artists, _albums, songs = sv.search(c.lib, words, None)
+    for field, value in fields.items():
+        if value:
+            want = sv.fold(value)
+            songs = [s for s in songs if want in sv.fold(getattr(s, field) or "")]
+    newer = c.number("newerThan", 0, 0, 10**16) or 0
+    if newer:
+        songs = [s for s in songs if s.added * 1000 > newer]
+    offset = c.number("offset", 0) or 0
+    shown = c.page(songs, "count", "offset", 20)
+    return {"searchResult": {"offset": offset, "totalHits": len(songs), "match": [sv.song(s, c.mine) for s in shown]}}
 
 
 def _random_songs(c: Ctx) -> dict:
@@ -280,6 +336,33 @@ def _starred2(c: Ctx) -> dict:
             "song": [sv.song(s, c.mine) for s in songs],
         }
     }
+
+
+def _starred(c: Ctx) -> dict:
+    """getStarred (v1): getStarred2's items, albums as folders."""
+    stars, lib = c.mine.stars, c.lib
+    artists = [a for a in (lib.artist(i) for i in stars) if a is not None]
+    albums = [a for a in (lib.album(i) for i in stars) if a is not None]
+    songs = [s for s in (lib.song(i) for i in stars) if s is not None]
+    return {
+        "starred": {
+            "artist": [_artist_v1(c, a) for a in artists],
+            "album": [sv.album_dir(a, c.mine) for a in albums],
+            "song": [sv.song(s, c.mine) for s in songs],
+        }
+    }
+
+
+def _set_rating(c: Ctx) -> dict:
+    item, rating = c.need("id"), c.number("rating", None, -1, 6)
+    if rating is None:
+        raise Failed(MISSING, "Required parameter is missing: rating")
+    if not 0 <= rating <= 5:
+        raise Failed(GENERIC, "A rating is 0 to 5.")
+    if not sv.may_open(item, c.readable):
+        raise Failed(NOT_FOUND, "Not found")
+    ml.set_rating(c.user, item, rating)
+    return {}
 
 
 def _scrobble(c: Ctx) -> dict:
@@ -380,6 +463,214 @@ def _delete_playlist(c: Ctx) -> dict:
     return {}
 
 
+# --- the person: their account, play queue, bookmarks; the scan -----------------------------------
+
+
+def _yourself(c: Ctx) -> None:
+    """Accounts are Kiboto's: a player may ask about the person signed in, nobody else."""
+    who = c.one("username")
+    if who and who.casefold() != str(c.person.get("username") or "").casefold():
+        raise Failed(NOT_ALLOWED, "Only your own account")
+
+
+def _user_row(c: Ctx) -> dict[str, Any]:
+    """The person as Subsonic's user: what a player may do here (stream, download, playlists, covers;
+    never settings, accounts, shares, podcasts or the jukebox) and their music folders."""
+    roles: dict[str, bool] = {name: name in ROLES for name in ROLES + NO_ROLES}
+    return {"username": c.person.get("username", ""), **roles, "folder": sorted(c.lib.folders.values())}
+
+
+ROLES = ("scrobblingEnabled", "downloadRole", "playlistRole", "coverArtRole", "streamRole")
+NO_ROLES = (
+    "adminRole",
+    "settingsRole",
+    "uploadRole",
+    "commentRole",
+    "podcastRole",
+    "jukeboxRole",
+    "shareRole",
+    "videoConversionRole",
+)
+
+
+def _user(c: Ctx) -> dict:
+    _yourself(c)
+    return {"user": _user_row(c)}
+
+
+def _users(c: Ctx) -> dict:
+    return {"users": {"user": [_user_row(c)]}}
+
+
+def _avatar(c: Ctx) -> Response:
+    """The person's own Kiboto picture (an uploaded one; a ready-made drawing is a picture players
+    can't show, so it is "not found" as no picture is)."""
+    from backend.services import avatars
+
+    _yourself(c)
+    path = avatars.picture_file(c.user) if c.user else None
+    data = b""
+    if path:
+        with contextlib.suppress(OSError), open(path, "rb") as f:  # removed meanwhile: as no picture
+            data = f.read(4 * 1024 * 1024)
+    if not data:
+        raise Failed(NOT_FOUND, "No picture")
+    return Response(content=data, media_type="image/webp", headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _queue(c: Ctx, by_index: bool) -> dict:
+    """The person's play queue, as they may hear it now (a song whose folder was shut is left out)."""
+    q = ml.play_queue(c.user)
+    if q is None:
+        return {}
+    kept = [(n, s) for n, s in enumerate(c.lib.song(i) for i in q["songs"]) if s is not None]
+    now = next((k for k, (n, _s) in enumerate(kept) if n == q["current"]), None)
+    out: dict[str, Any] = {"username": c.person.get("username", "")}
+    if now is not None:
+        out.update({"currentIndex": now} if by_index else {"current": kept[now][1].id})
+    out.update(position=q["position"], changed=sv.iso(q["changed"]), changedBy=q["changed_by"])
+    out["entry"] = [sv.song(s, c.mine) for _n, s in kept]
+    return {"playQueueByIndex" if by_index else "playQueue": out}
+
+
+def _save_queue(c: Ctx, by_index: bool) -> dict:
+    """Keeps the queue a player sends (songs the person may hear; others are left out), with the song
+    playing and where in it; no songs clears it."""
+    asked = c.many("id")
+    if len(asked) > ml.MAX_QUEUE_SONGS:
+        raise Failed(GENERIC, f"A play queue holds at most {ml.MAX_QUEUE_SONGS} songs.")
+    kept = [(n, i) for n, i in enumerate(asked) if c.lib.song(i) is not None]
+    if by_index:
+        at = c.number("currentIndex", 0 if asked else None, -1)
+        if asked and (at is None or not 0 <= at < len(asked)):
+            raise Failed(GENERIC, "currentIndex is outside the queue")
+        now = next((k for k, (n, _i) in enumerate(kept) if n == at), -1)
+    else:
+        current = c.one("current")
+        now = next((k for k, (_n, i) in enumerate(kept) if i == current), -1)
+    songs = [i for _n, i in kept]
+    position = c.number("position", 0) or 0
+    ml.save_play_queue(c.user, songs, now, position, _CONTROL.sub("", c.one("c", "") or ""))
+    return {}
+
+
+def _bookmarks(c: Ctx) -> dict:
+    out = []
+    for b in ml.bookmarks(c.user):
+        s = c.lib.song(b["song"])
+        if s is None:
+            continue
+        row = {"position": int(b["position_ms"]), "username": c.person.get("username", ""), "comment": b["comment"]}
+        row.update(created=sv.iso(b["created"]), changed=sv.iso(b["changed"]), entry=sv.song(s, c.mine))
+        out.append(row)
+    return {"bookmarks": {"bookmark": out}}
+
+
+def _create_bookmark(c: Ctx) -> dict:
+    song = _found(sv.one_song(c.need("id"), c.readable), "Song")
+    position = c.number("position", None)
+    if position is None:
+        raise Failed(MISSING, "Required parameter is missing: position")
+    try:
+        ml.save_bookmark(c.user, song.id, position, c.one("comment", "") or "")
+    except ValueError as e:
+        raise Failed(GENERIC, str(e)) from e
+    return {}
+
+
+def _delete_bookmark(c: Ctx) -> dict:
+    if not ml.delete_bookmark(c.user, c.need("id")):
+        raise Failed(NOT_FOUND, "Bookmark not found")
+    return {}
+
+
+def _is_admin(c: Ctx) -> bool:
+    from backend.auth import has_scope
+
+    return has_scope([str(s) for s in c.person.get("role_scopes") or []], "system:config")
+
+
+def _scan_status(c: Ctx) -> dict:
+    """Whether a scan runs, how many songs the person hears, how many music folders, the last scan."""
+    state = ml.summary()
+    out: dict[str, Any] = {"scanning": state["scanning"], "count": len(c.lib.visible())}
+    out["folderCount"] = len(c.lib.folders)
+    if state["scanned_at"]:
+        out["lastScan"] = sv.iso(state["scanned_at"])
+    return {"scanStatus": out}
+
+
+def _scan_soon() -> None:
+    threading.Thread(target=ml.scan, name="music-scan", daemon=True).start()
+
+
+def _start_scan(c: Ctx) -> dict:
+    """An administrator's player asks for a scan now (Kiboto's own "Look for new music")."""
+    if not _is_admin(c):
+        raise Failed(NOT_ALLOWED, "Only an administrator can start a scan")
+    if not ml.summary()["scanning"]:
+        _scan_soon()
+    out = _scan_status(c)
+    out["scanStatus"]["scanning"] = True
+    return out
+
+
+# --- calls answered empty or refused, so no player breaks (podcasts, shares, videos, accounts) ------
+
+MANAGE_IN_KIBOTO = "Manage this in Kiboto"
+
+
+def _empty(key: str, inner: str) -> Callable[[Ctx], dict]:
+    return lambda c: {key: {inner: []}}
+
+
+def _refuse(message: str) -> Callable[[Ctx], dict]:
+    def run(c: Ctx) -> dict:
+        raise Failed(NOT_ALLOWED, message)
+
+    return run
+
+
+def _none_here(what: str) -> Callable[[Ctx], dict]:
+    def run(c: Ctx) -> dict:
+        raise Failed(NOT_FOUND, f"{what} not found")
+
+    return run
+
+
+REFUSED: dict[str, Callable[[Ctx], dict]] = {
+    "getPodcasts": _empty("podcasts", "channel"),
+    "getNewestPodcasts": _empty("newestPodcasts", "episode"),
+    "getPodcastEpisode": _none_here("Podcast episode"),
+    **dict.fromkeys(
+        (
+            "refreshPodcasts",
+            "createPodcastChannel",
+            "deletePodcastChannel",
+            "deletePodcastEpisode",
+            "downloadPodcastEpisode",
+        ),
+        _refuse("Podcasts are not kept here"),
+    ),
+    "getShares": _empty("shares", "share"),
+    **dict.fromkeys(("createShare", "updateShare", "deleteShare"), _refuse("Share links are made in Kiboto's Files")),
+    "getVideos": _empty("videos", "video"),
+    **dict.fromkeys(("getVideoInfo", "getCaptions", "hls"), _none_here("Video")),
+    **dict.fromkeys(
+        (
+            "jukeboxControl",
+            "getChatMessages",
+            "addChatMessage",
+            "createUser",
+            "updateUser",
+            "deleteUser",
+            "changePassword",
+        ),
+        _refuse(MANAGE_IN_KIBOTO),
+    ),
+}
+
+
 # --- files ----------------------------------------------------------------------------------------
 
 
@@ -429,7 +720,7 @@ def _download(c: Ctx) -> Response:
 METHODS: dict[str, Callable[[Ctx], Any]] = {
     "ping": lambda c: {},
     "getLicense": lambda c: {"license": {"valid": True}},
-    "getOpenSubsonicExtensions": lambda c: {"openSubsonicExtensions": [{"name": "formPost", "versions": [1]}]},
+    "getOpenSubsonicExtensions": lambda c: {"openSubsonicExtensions": EXTENSIONS},
     "getMusicFolders": _folders,
     "getIndexes": _indexes,
     "getArtists": _artists,
@@ -452,7 +743,30 @@ METHODS: dict[str, Callable[[Ctx], Any]] = {
     "createPlaylist": _create_playlist,
     "updatePlaylist": _update_playlist,
     "deletePlaylist": _delete_playlist,
+    # music-1
+    "getUser": _user,
+    "getUsers": _users,
+    "getAvatar": _avatar,
+    "getGenres": lambda c: {"genres": {"genre": sv.genres(c.lib)}},
+    "getSongsByGenre": _songs_by_genre,
+    "getAlbumList": _album_list,
+    "search": _search_v1,
+    "search2": _search2,
+    "getStarred": _starred,
+    "setRating": _set_rating,
+    "getPlayQueue": lambda c: _queue(c, False),
+    "savePlayQueue": lambda c: _save_queue(c, False),
+    "getPlayQueueByIndex": lambda c: _queue(c, True),
+    "savePlayQueueByIndex": lambda c: _save_queue(c, True),
+    "getScanStatus": _scan_status,
+    "startScan": _start_scan,
+    "getBookmarks": _bookmarks,
+    "createBookmark": _create_bookmark,
+    "deleteBookmark": _delete_bookmark,
+    **REFUSED,
 }
+# what getOpenSubsonicExtensions says this server does beyond Subsonic 1.16.1
+EXTENSIONS = [{"name": "formPost", "versions": [1]}, {"name": "indexBasedQueue", "versions": [1]}]
 # methods that need no sign-in, as the protocol has it
 OPEN = ("getOpenSubsonicExtensions",)
 

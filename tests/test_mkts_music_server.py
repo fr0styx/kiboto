@@ -281,7 +281,7 @@ def test_only_home_and_tailscale_over_https(client, auth_headers, music):
     r = _call(_phone(), "noSuchMethod", sam["username"], pw, f="json")
     assert r.status_code == 404 and r.json()["subsonic-response"]["error"]["code"] == 0
     ext = _ok(_phone().get("/rest/getOpenSubsonicExtensions", params={"f": "json"}))
-    assert ext["openSubsonicExtensions"] == [{"name": "formPost", "versions": [1]}]
+    assert ext["openSubsonicExtensions"][0] == {"name": "formPost", "versions": [1]}  # music-1 adds more
     xml = ET.fromstring(_phone().get("/rest/getOpenSubsonicExtensions").content)
     found = xml.find("s:openSubsonicExtensions", NS)
     assert found.get("name") == "formPost" and found.find("s:versions", NS).text == "1"

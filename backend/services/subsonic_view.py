@@ -609,6 +609,7 @@ class View:
             root: n for root, n in lib.folders.items() if any(counts[a.idx] and a.folder == n for a in lib.albums)
         }
         self._visible: list[int] | None = None
+        self.genres: list[dict[str, Any]] | None = None  # getGenres, worked out when first asked
 
     # songs
     def song(self, song_id: str) -> Song | None:
@@ -729,16 +730,19 @@ def cover_source(item_id: str, readable: Callable[[str], bool]) -> dict[str, Any
 
 
 class Mine:
-    """What the person keeps: stars and play counts, read once per answer."""
+    """What the person keeps: stars, ratings and play counts, read once per answer."""
 
     def __init__(self, user: str):
         self.stars = ml.stars(user)
         self.plays = ml.plays(user)
+        self.ratings = ml.ratings(user)
 
     def marks(self, item_id: str) -> dict[str, Any]:
         out: dict[str, Any] = {}
         if item_id in self.stars:
             out["starred"] = iso(self.stars[item_id])
+        if item_id in self.ratings:
+            out["userRating"] = self.ratings[item_id]
         if item_id in self.plays:
             out["playCount"], out["played"] = self.plays[item_id][0], iso(self.plays[item_id][1])
         return out
@@ -841,9 +845,10 @@ def album(view: View, al: Album, mine: Mine) -> dict[str, Any]:
 
 
 def album_dir(al: Album, mine: Mine) -> dict[str, Any]:
-    """An album as a folder of getMusicDirectory."""
+    """An album as a folder of getMusicDirectory (and of the v1 lists: getAlbumList, search2, getStarred)."""
     out = {"id": al.id, "parent": al.artist_id, "isDir": True, "title": al.name, "album": al.name}
-    out.update(artist=al.artist, year=al.year or None, coverArt=al.cover or None, **mine.marks(al.id))
+    out.update(artist=al.artist, year=al.year or None, genre=al.genre or None, coverArt=al.cover or None)
+    out.update(created=iso(al.added), **mine.marks(al.id))
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -918,7 +923,7 @@ def album_list(view: View, mine: Mine, kind: str, args: dict[str, Any], want: in
     albums = list(view.albums(folder=folder))
     if kind == "random":
         return random.sample(albums, min(want, len(albums)))
-    if kind in ("frequent", "highest", "recent"):  # no ratings here: the most played stand for the highest rated
+    if kind in ("frequent", "highest", "recent"):
         plays: dict[int, int] = {}
         last: dict[int, float] = {}
         for song_id, (count, at) in mine.plays.items():
@@ -927,6 +932,12 @@ def album_list(view: View, mine: Mine, kind: str, args: dict[str, Any], want: in
                 a = s.aidx
                 plays[a] = plays.get(a, 0) + count
                 last[a] = max(last.get(a, 0.0), at)
+        if kind == "highest":  # the rated first, best first; then the most played stand for the rest
+            scores = rated_albums(view, mine)
+            rated = sorted((a for a in albums if a.idx in scores), key=lambda a: (-scores[a.idx], -plays.get(a.idx, 0)))
+            return rated + sorted(
+                (a for a in albums if a.idx in plays and a.idx not in scores), key=lambda a: -plays[a.idx]
+            )
         picked = [a for a in albums if a.idx in plays]
         key = (lambda a: -plays[a.idx]) if kind != "recent" else (lambda a: -last[a.idx])
         return sorted(picked, key=key)
@@ -940,6 +951,63 @@ def album_list(view: View, mine: Mine, kind: str, args: dict[str, Any], want: in
         genre = str(args.get("genre") or "").casefold()
         return sorted((a for a in albums if a.genre.casefold() == genre), key=lambda a: sort_name(a.name))
     raise ValueError(kind)
+
+
+def rated_albums(view: View, mine: Mine) -> dict[int, float]:
+    """{album index: the average of the person's rating of the album and of its songs} for the albums
+    they rated (or rated songs of) and may hear."""
+    votes: dict[int, list[int]] = {}
+    for item, rating in mine.ratings.items():
+        s = view.song(item) if item.startswith("tr-") else None
+        al = view.album(item) if item.startswith("al-") else None
+        idx = s.aidx if s is not None else al.idx if al is not None else None
+        if idx is not None:
+            votes.setdefault(idx, []).append(rating)
+    return {idx: sum(v) / len(v) for idx, v in votes.items()}
+
+
+def genres(view: View) -> list[dict[str, Any]]:
+    """getGenres: each genre of the person's songs (a song of several genres counts in each), with how
+    many of their songs and albums it has; one entry per genre whatever its case (named as most of its
+    songs spell it), by name."""
+    lib = view.lib
+    if view.genres is None:
+        spellings: dict[str, dict[str, int]] = {}
+        songs: dict[str, int] = {}
+        albums: dict[str, set[int]] = {}
+        for i in view.visible():
+            s = lib.songs[i]
+            for g in s.genre_list:
+                key = g.casefold()
+                spelt = spellings.setdefault(key, {})
+                spelt[g] = spelt.get(g, 0) + 1
+                songs[key] = songs.get(key, 0) + 1
+                albums.setdefault(key, set()).add(s.aidx)
+        names = {k: min(v, key=lambda g: (-v[g], g)) for k, v in spellings.items()}
+        view.genres = [
+            {"songCount": songs[k], "albumCount": len(albums[k]), "value": names[k]}
+            for k in sorted(names, key=lambda k: (fold(names[k]), names[k]))
+        ]
+    return view.genres
+
+
+def songs_by_genre(view: View, genre: str, folder: int | None, start: int, size: int) -> list[Song]:
+    """getSongsByGenre: the person's songs of a genre (any case; one of a song's genres), in the
+    library's fixed order, `size` of them from `start`."""
+    lib, want = view.lib, genre.casefold()
+    found: list[Song] = []
+    if size <= 0:
+        return found
+    seen = 0
+    for i in view.visible():
+        s = lib.songs[i]
+        if (not folder or _in(lib, i, folder)) and any(g.casefold() == want for g in s.genre_list):
+            if seen >= start:
+                found.append(s)
+                if len(found) >= size:
+                    break
+            seen += 1
+    return found
 
 
 def random_songs(view: View, args: dict[str, Any], size: int) -> list[Song]:

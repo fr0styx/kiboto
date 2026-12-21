@@ -106,6 +106,10 @@ Remote access: a setup window for this NAS's own remote access server (Beta, off
 
 Remote access: a phone test for the router's ports. Open the page at home, turn Wi-Fi off and tap Run the test: the phone reaches the server and its relay over mobile data, and the result shows on the NAS once Wi-Fi is back. No outside service is asked.
 
+Music server: players can rate songs, albums and artists, keep a play queue that carries over to another player, set bookmarks in long tracks, and list genres and songs by genre.
+
+Music server: the calls older and newer players make are answered (your own account and picture, scan status, older list and search calls), and an administrator's player can start a scan.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -193,6 +197,8 @@ Music server: search finds songs by the start of their words with accents left o
 Music server: an album has one cover for all its songs (a folder's only picture counts too), so players fetch one per album instead of one per song; covers are kept per size, capped at 500 MB, and dropped when the server is turned off.
 
 Kiboto boxes already paired with a code move onto sealed messages by themselves when both have Friends' Kiboto on, and work exactly as before otherwise.
+
+Music server: podcasts, shares, videos, the jukebox, chat and account changes answer empty or "Manage this in Kiboto" instead of an unknown-call error, so players don't break on them.
 
 #### Changes
 

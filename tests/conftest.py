@@ -1551,12 +1551,13 @@ def _no_ups_grace_thread(monkeypatch):
 def _fresh_music_server(monkeypatch, tmp_path_factory):
     """Each test has its own music library file, no library kept from another test, and the music
     server's hourly round not yet run (music_library, subsonic_view._CACHE, music_phones._LAST). No test
-    starts a scan thread (music_own._scan_soon) or a conversion thread (music_stream.start_conversion
+    starts a scan thread (music_own._scan_soon, subsonic._scan_soon) or a conversion thread (music_stream.start_conversion
     answers "none free", so the original file is sent) unless it asks for one."""
-    from backend.api import music_own
+    from backend.api import music_own, subsonic
     from backend.services import music_library, music_phones, music_stream, subsonic_view
 
     monkeypatch.setattr(music_own, "_scan_soon", lambda *_a, **_k: None)
+    monkeypatch.setattr(subsonic, "_scan_soon", lambda *_a, **_k: None)  # music-1: a player's startScan
     monkeypatch.setattr(music_stream, "start_conversion", lambda *_a, **_k: None)
 
     monkeypatch.setattr(music_library, "DB_FILE", str(tmp_path_factory.mktemp("music") / "music_library.db"))

@@ -21,7 +21,8 @@ or its stars move there once (meta "album_moves").
 Who sees what is not decided here: every song is kept once, and the server filters them by the
 person's folder rights on each answer (music_phones.readable).
 
-File: data/music_library.db (songs, stars, plays, playlists, playlist_songs, folders, albums, meta).
+File: data/music_library.db (songs, stars, plays, playlists, playlist_songs, folders, albums, meta; and
+since music-1 each person's ratings, play queue and bookmarks).
 A v1 file gains columns and tables only; nothing is dropped, so v1 code still reads it.
 """
 
@@ -50,8 +51,11 @@ MAX_SONGS = 300_000
 MAX_DEPTH = 12
 MAX_PLAYLISTS = 500
 MAX_PLAYLIST_SONGS = 5000
+MAX_QUEUE_SONGS = 5000
+MAX_BOOKMARKS = 1000
+MAX_COMMENT = 500
 BATCH = 500
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 TAGS_VERSION = 2  # a song read with an older reader is read again by the next scan
 DERIVE_VERSION = 3  # albums, covers, artists and the search index are made again once after an update
 MAX_MOVES_KEPT = 200
@@ -102,6 +106,15 @@ SCHEMA = (
     # v3: which artist (album artist or a song's own) each song is by, for an artist's picture or star
     """CREATE TABLE IF NOT EXISTS song_artists (song TEXT NOT NULL, artist TEXT NOT NULL, role TEXT NOT NULL,
        PRIMARY KEY (artist, role, song))""",
+    # v4 (music-1): each person's ratings (1-5) of songs, albums and artists
+    """CREATE TABLE IF NOT EXISTS ratings (user TEXT NOT NULL, item TEXT NOT NULL, rating INTEGER NOT NULL,
+       at REAL NOT NULL, PRIMARY KEY (user, item))""",
+    # v4: each person's play queue (song ids as a JSON list; current is an index into it, -1 for none)
+    """CREATE TABLE IF NOT EXISTS play_queue (user TEXT PRIMARY KEY, songs TEXT NOT NULL, current INTEGER NOT NULL,
+       position_ms INTEGER NOT NULL, changed REAL NOT NULL, changed_by TEXT NOT NULL)""",
+    # v4: each person's bookmarks, one per song
+    """CREATE TABLE IF NOT EXISTS bookmarks (user TEXT NOT NULL, song TEXT NOT NULL, position_ms INTEGER NOT NULL,
+       comment TEXT NOT NULL, created REAL NOT NULL, changed REAL NOT NULL, PRIMARY KEY (user, song))""",
 )
 # v3 columns of albums: its picture (a folder picture next to cover_song, else the picture in the tags of
 # cover_song, whose hash is cover_hash) and how many songs it has
@@ -985,6 +998,96 @@ def delete_playlist(user: str, playlist_id: str) -> bool:
         if went:
             conn.execute("DELETE FROM playlist_songs WHERE playlist = ?", (playlist_id,))
     return bool(went)
+
+
+def ratings(user: str) -> dict[str, int]:
+    """The person's ratings: {song, album or artist id: 1 to 5}."""
+    with db() as conn:
+        rows = conn.execute("SELECT item, rating FROM ratings WHERE user = ?", (user,))
+        return {r["item"]: int(r["rating"]) for r in rows}
+
+
+def set_rating(user: str, item: str, rating: int, now: float | None = None) -> None:
+    """Rates an item 1 to 5; 0 takes the rating away. Raises ValueError for anything else."""
+    if not 0 <= rating <= 5:
+        raise ValueError("A rating is 0 to 5.")
+    now = time.time() if now is None else now
+    with db(write=True) as conn:
+        if rating:
+            conn.execute(
+                """INSERT INTO ratings (user, item, rating, at) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(user, item) DO UPDATE SET rating = excluded.rating, at = excluded.at""",
+                (user, item, rating, now),
+            )
+        else:
+            conn.execute("DELETE FROM ratings WHERE user = ? AND item = ?", (user, item))
+
+
+def play_queue(user: str) -> dict[str, Any] | None:
+    """The person's saved play queue: {songs, current (an index, -1 for none), position (ms), changed,
+    changed_by (the player's name)}, or None."""
+    with db() as conn:
+        row = conn.execute("SELECT * FROM play_queue WHERE user = ?", (user,)).fetchone()
+    if row is None:
+        return None
+    songs = _list(row["songs"])
+    return {
+        "songs": songs,
+        "current": int(row["current"]),
+        "position": int(row["position_ms"]),
+        "changed": float(row["changed"]),
+        "changed_by": str(row["changed_by"]),
+    }
+
+
+def save_play_queue(
+    user: str, songs: list[str], current: int, position_ms: int, client: str, now: float | None = None
+) -> None:
+    """Keeps the person's play queue (one per person; a later save replaces it, an empty one clears
+    it). Raises ValueError past MAX_QUEUE_SONGS."""
+    if len(songs) > MAX_QUEUE_SONGS:
+        raise ValueError(f"A play queue holds at most {MAX_QUEUE_SONGS} songs.")
+    now = time.time() if now is None else now
+    current = current if 0 <= current < len(songs) else -1
+    with db(write=True) as conn:
+        if not songs:
+            conn.execute("DELETE FROM play_queue WHERE user = ?", (user,))
+            return
+        conn.execute(
+            """INSERT OR REPLACE INTO play_queue (user, songs, current, position_ms, changed, changed_by)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (user, json.dumps(songs), current, max(0, position_ms), now, client[:64]),
+        )
+
+
+def bookmarks(user: str) -> list[dict[str, Any]]:
+    """The person's bookmarks, the latest changed first."""
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM bookmarks WHERE user = ? ORDER BY changed DESC, song", (user,))
+        return [dict(r) for r in rows]
+
+
+def save_bookmark(user: str, song: str, position_ms: int, comment: str, now: float | None = None) -> None:
+    """Makes or moves the person's bookmark in a song. Raises ValueError when they already have
+    MAX_BOOKMARKS others (counted in the same statement that adds it)."""
+    now = time.time() if now is None else now
+    with db(write=True) as conn:
+        added = conn.execute(
+            """INSERT INTO bookmarks (user, song, position_ms, comment, created, changed)
+               SELECT ?, ?, ?, ?, ?, ?
+               WHERE EXISTS (SELECT 1 FROM bookmarks WHERE user = ? AND song = ?)
+                  OR (SELECT COUNT(*) FROM bookmarks WHERE user = ?) < ?
+               ON CONFLICT(user, song) DO UPDATE SET position_ms = excluded.position_ms,
+                  comment = excluded.comment, changed = excluded.changed""",
+            (user, song, max(0, position_ms), comment[:MAX_COMMENT], now, now, user, song, user, MAX_BOOKMARKS),
+        ).rowcount
+    if not added:
+        raise ValueError(f"At most {MAX_BOOKMARKS} bookmarks each.")
+
+
+def delete_bookmark(user: str, song: str) -> bool:
+    with db(write=True) as conn:
+        return bool(conn.execute("DELETE FROM bookmarks WHERE user = ? AND song = ?", (user, song)).rowcount)
 
 
 # --- reading the library without building it (one song, one album: stream, cover, star) ----------
