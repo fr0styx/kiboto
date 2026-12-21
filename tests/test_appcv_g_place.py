@@ -475,3 +475,14 @@ def test_the_root_service_takes_an_apps_folder_only_on_a_mounted_pool(nas, monke
     monkeypatch.setattr(door_places, "live_pools", lambda: [os.path.dirname(there)])
     assert os.path.realpath(there) in app_folders_root._apps_roots()
     assert not any(r.endswith("forged/appdata") for r in app_folders_root._apps_roots())
+
+
+def test_app_folder_checks_the_child_before_lookup(tmp_path, monkeypatch):
+    monkeypatch.setattr(apps_new_place, "app_places", lambda own: [str(tmp_path)])
+    for name in ("", ".", "..", "one/two", "/absolute"):
+        with pytest.raises(ValueError):
+            apps_new_place.folder_of(name)
+    assert apps_new_place.folder_of("Team.wiki-2_2") == str(tmp_path / "Team.wiki-2_2")
+    monkeypatch.setattr(apps_new_place, "app_places", lambda own: [])
+    with pytest.raises(ValueError, match="No app storage"):
+        apps_new_place.folder_of("notes")

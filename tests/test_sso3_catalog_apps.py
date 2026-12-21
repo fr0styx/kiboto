@@ -478,6 +478,56 @@ def test_turning_it_on_and_off_puts_the_app_back_byte_for_byte(grafana, tmp_path
     assert sso_apps.turn_off("grafana")["on"] is False  # off again: nothing to do
 
 
+@pytest.mark.parametrize("name", ["", ".", "..", "two/parts", "/absolute", "app\n"])
+def test_sign_in_needs_one_complete_app_name(name):
+    from backend.api.sso_provider import _installed
+
+    assert not _installed(name)
+
+
+def test_sign_in_uses_the_picked_pool_and_leaves_a_shared_library_alone(grafana, tmp_path, monkeypatch):
+    from backend.services import apps_new_place
+
+    own, pool = tmp_path / "first", tmp_path / "picked"
+    app = pool / "grafana"
+    app.mkdir(parents=True)
+    library = tmp_path / "shared" / "library"
+    library.mkdir(parents=True)
+    monkeypatch.setattr(apps_new_place, "app_places", lambda own_root: [str(own), str(pool)])
+    grafana.info["HostConfig"]["Binds"] = ["volume:/other", f"{library}:/var/lib/grafana:rw"]
+    assert sso_apps.turn_on("grafana", "nas.local")["on"]
+    assert (app / sso_apps.SECRETS_FILE).stat().st_mode & 0o777 == 0o600
+    ca = app / sso_apps.CA_FOLDER
+    assert ca.stat().st_mode & 0o777 == 0o711
+    assert (ca / "ca.pem").read_bytes() == FAKE_CA
+    assert (ca / "ca-bundle.pem").read_bytes().endswith(FAKE_CA)
+    assert not own.exists() and list(library.parent.iterdir()) == [library]
+    assert sso_apps.turn_off("grafana")["on"] is False
+
+
+@pytest.mark.parametrize("leaf", [sso_apps.CA_FOLDER, sso_apps.SECRETS_FILE, sso_apps.legacy_names.OLD_APP_MADE_FILE])
+def test_sign_in_refuses_linked_settings_before_registering_a_client(grafana, tmp_path, leaf):
+    outside = tmp_path / "other"
+    outside.mkdir(mode=0o700)
+    (tmp_path / "apps" / "grafana" / leaf).symlink_to(outside)
+    with pytest.raises(sso_apps.AppSsoError, match="own folder"):
+        sso_apps.turn_on("grafana", "nas.local")
+    assert outside.stat().st_mode & 0o777 == 0o700 and not list(outside.iterdir())
+    assert not grafana.made and sso_apps.record("grafana") is None
+    assert not [c for c in sso_clients.all_clients() if c["app"] == "grafana"]
+
+
+def test_sign_in_rejects_a_link_in_the_fallback_place(grafana, monkeypatch, tmp_path):
+    from backend.services import apps_new_place
+
+    monkeypatch.setattr(apps_new_place, "app_places", lambda own: [str(tmp_path)])
+    grafana.info["HostConfig"]["Binds"] = []
+    (tmp_path / "grafana").symlink_to(tmp_path / "apps")
+    with pytest.raises(sso_apps.AppSsoError, match="app's name"):
+        sso_apps.turn_on("grafana", "nas.local")
+    assert not grafana.made
+
+
 def test_an_app_that_does_not_restart_is_left_as_it_was(grafana):
     grafana.fail = True
     with pytest.raises(sso_apps.AppSsoError) as e:
