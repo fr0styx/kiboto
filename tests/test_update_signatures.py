@@ -24,10 +24,16 @@ def _bundle() -> bytes:
 
 
 @pytest.fixture(scope="module")
-def verifier():
+def verifier(tmp_path_factory):
+    """sigstore's own trust root, read from a cache folder of this test module's own: test workers that
+    share the home cache read it while another was writing it (an empty file, seen on CI)."""
     from sigstore.verify import Verifier
 
-    return Verifier.production(offline=True)  # the trust root shipped with sigstore; no network
+    home = tmp_path_factory.mktemp("sigstore")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("XDG_CACHE_HOME", str(home / "cache"))
+        mp.setenv("XDG_DATA_HOME", str(home / "data"))
+        return Verifier.production(offline=True)  # the trust root shipped with sigstore; no network
 
 
 def test_a_real_ci_signature_verifies(verifier):
