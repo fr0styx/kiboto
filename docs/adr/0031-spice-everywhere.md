@@ -3,8 +3,8 @@
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). Amends ADR 0017, whose "spice-html5
   is not chosen" no longer holds. Batch B1 built (21 Dec 2026): SPICE on a unix socket, the
   session gate, Remote Viewer through the web port with TLS, the new `.vv` file (see *B1 as
-  built*). B2 (the browser view) and B3 (the SPICE guest agent's hints) are built too. The other
-  batches are listed at the end. Not yet tried on real hardware (OS
+  built*). B2 (the browser view), B3 (the SPICE guest agent's hints) and B4 (USB devices from
+  the viewer's computer, more screens) are built too. The other batches are listed at the end. Not yet tried on real hardware (OS
   qualification Q047).
 - **Date:** 2026-12-21
 - **Decides:** how a machine's SPICE is reached on every edition, how it is kept safe, and what a
@@ -138,6 +138,30 @@ authority refused, never a general proxy, the failure limit, the file's contents
 - The words are a locale part of their own (`vmspx`, `components/vm/spice-extras.js`), shared by
   both windows.
 
+## B4 as built (21 Dec 2026)
+
+- Two settings per machine in `vm_desktop.json`, set in the Desktop app dialog by those who manage
+  machines (`PUT /api/vms/{id}/desktop`, audited `vm_desktop.spice_options`), used from the next
+  start, and carried by the machine's backup: `spice_usb` 0 (the default), 2 or 4, and
+  `spice_screens` 1 (the default) to 4. The API refuses any other value; a kept value outside them
+  reads as 0 or 1. Nothing is added to a machine unless SPICE is on and QEMU has its SPICE module.
+- **USB redirection:** per slot `-chardev spicevmc,id=kbusbr<i>,name=usbredir` and
+  `-device usb-redir,chardev=kbusbr<i>,id=kbusbrd<i>,bus=xhci.0`, after the controller and the
+  tablet. `qemu-xhci` has 4 ports (its `p2` and `p3` share them); `vm_usb.controller` keeps the plain
+  controller while the machine's passthrough entries, the tablet and the slots fit, and otherwise
+  gives it two more ports than they need, at least 8 and at most 15. The `.vv` file of a machine
+  running with slots (`query-chardev` names them) says `enable-usbredir=1` and
+  `enable-usb-autoshare=0`, so only a device the viewer picks goes to the machine. The browser view
+  has no USB (spice-html5 has no usbredir channel) and says so.
+- **Screens** (`vm_spice.screen_layout`): a Linux machine on virtio gets
+  `-vga none -device virtio-vga,id=kbvga0,max_outputs=<n>`, on QXL
+  `-vga none -device qxl-vga,id=kbvga0,max_outputs=<n>`; Windows on QXL keeps its `-vga qxl` and
+  gets one more `qxl` card per further screen (`vgamem_mb=16`; QXL-WDDM-DOD drives one head per
+  card), whose memory (128 MB each) the start check counts. Standard VGA, no display, Windows on
+  virtio (its driver shows one screen) and a machine whose screen is its own graphics card keep
+  their display as it was; the dialog says why. The browser view and the console show the first
+  screen, and the browser view says so for a machine with more.
+
 ## Batches
 
 | # | What | State |
@@ -145,7 +169,7 @@ authority refused, never a general proxy, the failure limit, the file's contents
 | B1 | SPICE on a unix socket, the gate, CONNECT + TLS on the web port, the new `.vv` file | built |
 | B2 | Browser "Screen with sound": spice-html5 0.3.0 vendored, WebSocket path, window, absolute pointer, LZ | built |
 | B3 | Guest tools hints (`spice-vdagent`, Windows disc) | built |
-| B4 | USB redirect slots, more screens | later |
+| B4 | USB redirect slots, more screens | built |
 | B5 | Copy and paste in the browser (Kiboto's own add-on) | later |
 
 ## Consequences

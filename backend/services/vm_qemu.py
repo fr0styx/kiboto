@@ -927,11 +927,14 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
         with contextlib.suppress(OSError):
             os.makedirs("/dev/bus", exist_ok=True)
             os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
-    # always a USB controller, so a device can be attached while the machine runs (ADR 0014)
-    c.extend(vm_usb.qemu_args(vm_id, target_vm))
+    # always a USB controller, so a device can be attached while the machine runs (ADR 0014), with
+    # ports for the tablet and SPICE's USB redirection slots too (ADR 0031 B4)
+    tablet = bool(target_vm.get("tablet_input") or vm_spice.wants_tablet(vm_id))
+    c.extend(vm_usb.qemu_args(vm_id, target_vm, more=int(tablet) + vm_spice.usb_slots(vm_id)))
     # Android (vm_presets), and a machine with SPICE on (ADR 0031): the pointer lands where the screen points
-    if target_vm.get("tablet_input") or vm_spice.wants_tablet(vm_id):
+    if tablet:
         c.extend(["-device", "usb-tablet,bus=xhci.0,id=tablet0"])
+    c.extend(vm_spice.usb_redirect_args(vm_id))  # the viewer's own USB devices, when asked for (B4)
 
     c.extend(vm_gpu.device_args(vm_id, target_vm))  # a card whole, as the screen, with its own vBIOS (vm_gpu)
 
@@ -976,7 +979,9 @@ def _build_qemu_cmd(
 
     video_adapter = target_vm.get("video_adapter") or target_vm.get("display_adapter") or "virtio-gpu"
     vga_map = {"none": "none", "qxl": "qxl", "vga": "std"}
-    c.extend(["-vga", "none" if vm_gpu.primary_card(target_vm) else vga_map.get(video_adapter, "virtio")])
+    gpu_screen = bool(vm_gpu.primary_card(target_vm))
+    vga = ["-vga", "none" if gpu_screen else vga_map.get(video_adapter, "virtio")]
+    c.extend(vm_spice.display_args(vm_id, target_vm, vga, gpu_screen))  # more screens for SPICE (ADR 0031 B4)
 
     # the screen on a socket of its own, never on loopback: a guest on private networking reaches
     # the host's 127.0.0.1 as 10.0.2.2, and from there every other machine's screen (C3-1)

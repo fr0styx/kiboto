@@ -2023,8 +2023,8 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/console/token` | any of `vms:write`, `vms:manage`, `system:config` | Issues single-use ephemeral ticket for noVNC / serial console WebSocket streaming |
 | `GET` | `/api/v1/vms/{vm_id}/copy-out` | any of `vms:manage`, `system:config` | Whether files can be copied out of the machine now: it must run with its guest tools, and those must allow reading files |
 | `POST` | `/api/v1/vms/{vm_id}/copy-out` | any of `vms:manage`, `system:config` | Copies a file (or, in a Linux machine, a folder) out of the running machine into a NAS folder the person may write to, as a job of the Jo… |
-| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered, and whether this person may use it (`re… |
-| `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE is used from the machine's next start |
+| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app with its USB slots and screens (`screen_layout` says how its display shows… |
+| `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE, its USB slots (0, 2 or 4) and its screens (1 to 4) are used from the machine's next start |
 | `POST` | `/api/v1/vms/{vm_id}/desktop/ticket` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A single-use ticket (60 seconds) for one remote desktop session with this machine |
 | `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP block_resize) while it runs |
 | `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |

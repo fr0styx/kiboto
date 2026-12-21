@@ -257,14 +257,32 @@ def qemu_id(entry: dict[str, Any]) -> str:
     return "usb-" + str(entry.get("key") or entry_key(entry))
 
 
-def qemu_args(vm_id: str, vm: dict[str, Any], devices: list[dict[str, Any]] | None = None) -> list[str]:
+XHCI_PORTS = 4  # qemu-xhci's own ports: each takes a device of any speed (its p2 and p3 share them)
+XHCI_MAX_PORTS = 15  # the most QEMU gives it
+
+
+def controller(entries: int, more: int = 0) -> str:
+    """The USB controller for a machine with `entries` passthrough entries and `more` devices of its
+    own on it (a tablet, SPICE's USB redirection slots, ADR 0031 B4). The plain controller, as every
+    machine had, while they fit its 4 ports; else enough ports for them and two more plugged in later,
+    at most 15."""
+    need = max(0, int(entries)) + max(0, int(more))
+    if need <= XHCI_PORTS:
+        return "qemu-xhci,id=xhci"
+    ports = min(XHCI_MAX_PORTS, max(8, need + 2))
+    return f"qemu-xhci,id=xhci,p2={ports},p3={ports}"
+
+
+def qemu_args(vm_id: str, vm: dict[str, Any], devices: list[dict[str, Any]] | None = None, more: int = 0) -> list[str]:
     """The controller (always, so devices can come later) and each entry plugged in now: the exact
-    bus and port for serial and port entries, vendor and product for an entry by model."""
+    bus and port for serial and port entries, vendor and product for an entry by model. `more`: the
+    machine's own devices that go on the controller after these (controller())."""
     devices = plugged() if devices is None else devices
-    args = ["-device", "qemu-xhci,id=xhci"]
+    entries = normalize(vm.get("usb_passthrough") or [], devices)
+    args = ["-device", controller(len(entries), more)]
     attached: dict[str, str] = {}
     models: set[str] = set()
-    for entry in normalize(vm.get("usb_passthrough") or [], devices):
+    for entry in entries:
         vid, pid = ids(entry)
         if entry["match"] == "model":
             args += ["-device", f"usb-host,vendorid=0x{vid},productid=0x{pid},bus=xhci.0,id={qemu_id(entry)}"]

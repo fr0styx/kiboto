@@ -87400,6 +87400,37 @@
        }
       ],
       "title": "Spice"
+     },
+     "spice_screens": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Screens the machine shows in Remote Viewer, from its next start.",
+      "title": "Spice Screens"
+     },
+     "spice_usb": {
+      "anyOf": [
+       {
+        "enum": [
+         0,
+         2,
+         4
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "USB devices from the viewer's computer at a time (Remote Viewer), from the next start.",
+      "title": "Spice Usb"
      }
     },
     "title": "VmDesktopMachine",
@@ -163093,7 +163124,7 @@
   },
   "/api/v1/vms/{vm_id}/desktop": {
    "get": {
-    "description": "The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is\nremembered, and whether this person may use it (`remembered_usable`).",
+    "description": "The machine's desktop settings: RDP port, sound, the SPICE app with its USB slots and screens\n(`screen_layout` says how its display shows more than one), how the SPICE agent goes in\n(`spice_agent`), whether an account is remembered, and whether this person may use it\n(`remembered_usable`).",
     "operationId": "get_machine_desktop_api_v1_vms__vm_id__desktop_get",
     "parameters": [
      {
@@ -163143,7 +163174,7 @@
     ]
    },
    "put": {
-    "description": "Changes them; SPICE is used from the machine's next start. forget_password drops the sealed one.",
+    "description": "Changes them; SPICE, its USB slots (0, 2 or 4) and its screens (1 to 4) are used from the\nmachine's next start. forget_password drops the sealed one.",
     "operationId": "put_machine_desktop_api_v1_vms__vm_id__desktop_put",
     "parameters": [
      {

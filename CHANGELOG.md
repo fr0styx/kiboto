@@ -148,6 +148,8 @@ Your own remote access server (Beta): the NAS itself can now join the server's p
 
 SPICE guest tools hints: Screen with sound and the Desktop app dialog show the line that installs the SPICE agent for the machine's system (or the Windows guest tools disc), with Copy, for copy and paste and a screen that follows the window.
 
+SPICE in Remote Viewer: a machine can get 2 or 4 slots for USB devices from the viewer's computer (only the ones picked) and up to 4 screens, off until someone who manages it turns them on, from its next start.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

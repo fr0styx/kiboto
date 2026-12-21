@@ -7,7 +7,7 @@ import asyncio
 import contextlib
 import functools
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Request, WebSocket
 from fastapi.responses import Response
@@ -37,6 +37,12 @@ class VmDesktopMachine(BaseModel):
     rdp_port: int | None = Field(None, ge=1, le=65535)
     audio: bool | None = None
     spice: bool | None = None
+    spice_usb: Literal[0, 2, 4] | None = Field(
+        None, description="USB devices from the viewer's computer at a time (Remote Viewer), from the next start."
+    )
+    spice_screens: int | None = Field(
+        None, ge=1, le=4, description="Screens the machine shows in Remote Viewer, from its next start."
+    )
     forget_password: bool = False
 
 
@@ -101,7 +107,15 @@ def _machine_view(vm_id: str, vm: dict[str, Any]) -> dict[str, Any]:
         "chosen": str(vm.get("bridge") or "nat"),
         "fell_back": not bridged and bool(vm.get("network_fell_back")),
         "spice_agent": _spice_agent(vm),
+        "screen_layout": _screen_layout(vm),
     }
+
+
+def _screen_layout(vm: dict[str, Any]) -> str:
+    """How the machine's display shows more than one screen (vm_spice.screen_layout, ADR 0031 B4)."""
+    from backend.services import vm_gpu
+
+    return vm_spice.screen_layout(vm, bool(vm_gpu.primary_card(vm)))
 
 
 def _spice_agent(vm: dict[str, Any]) -> dict[str, Any]:
@@ -125,8 +139,10 @@ def _may_use_remembered(principal: AuthenticatedPrincipal) -> bool:
 def get_machine_desktop(
     vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
-    """The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is
-    remembered, and whether this person may use it (`remembered_usable`)."""
+    """The machine's desktop settings: RDP port, sound, the SPICE app with its USB slots and screens
+    (`screen_layout` says how its display shows more than one), how the SPICE agent goes in
+    (`spice_agent`), whether an account is remembered, and whether this person may use it
+    (`remembered_usable`)."""
     return {**_machine_view(vm_id, _machine(vm_id)), "remembered_usable": _may_use_remembered(principal)}
 
 
@@ -134,13 +150,25 @@ def get_machine_desktop(
 def put_machine_desktop(
     req: VmDesktopMachine, vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
-    """Changes them; SPICE is used from the machine's next start. forget_password drops the sealed one."""
+    """Changes them; SPICE, its USB slots (0, 2 or 4) and its screens (1 to 4) are used from the
+    machine's next start. forget_password drops the sealed one."""
     vm = _machine(vm_id)
-    vm_desktop.set_machine(vm_id, rdp_port=req.rdp_port, audio=req.audio, spice=req.spice)
+    vm_desktop.set_machine(
+        vm_id,
+        rdp_port=req.rdp_port,
+        audio=req.audio,
+        spice=req.spice,
+        spice_usb=req.spice_usb,
+        spice_screens=req.spice_screens,
+    )
     if req.forget_password:
         vm_desktop.forget(vm_id)
     if req.spice is not None:
         console_shares.audit("vm_desktop.spice", actor=principal.username, vm=vm_id, on=req.spice)
+    if req.spice_usb is not None or req.spice_screens is not None:  # the viewer's USB devices reach the machine
+        console_shares.audit(
+            "vm_desktop.spice_options", actor=principal.username, vm=vm_id, usb=req.spice_usb, screens=req.spice_screens
+        )
     return _machine_view(vm_id, vm)
 
 
@@ -338,6 +366,7 @@ def _vv_through_kiboto(
         f"http://{host}:{port}",
         local_tls.ca_pem().decode("ascii"),
         vm_spice.port(_display(vm["id"])),
+        usb=vm_spice.running_usb_slots(qmp) > 0,
     )
 
 

@@ -1,4 +1,5 @@
-/** SPICE extras (ADR 0031 B3): how the SPICE guest agent goes in, in Screen with sound and the Desktop app dialog. */
+/** SPICE extras (ADR 0031 B3, B4): how the SPICE guest agent goes in, and the Desktop app dialog's USB
+ *  devices and screens, in Screen with sound and the Desktop app dialog. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), downloadBlob: vi.fn() } }));
@@ -9,7 +10,13 @@ vi.mock('../utils.js', async (importOriginal) => ({ ...(await importOriginal()),
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
 import { copyText } from '../utils.js';
-import { agentHintHtml, agentLines, copyAgentLine } from '../components/vm/spice-extras.js';
+import {
+  agentHintHtml,
+  agentLines,
+  copyAgentLine,
+  firstScreenHtml,
+  optionsHtml,
+} from '../components/vm/spice-extras.js';
 import { closeSpiceView, loadSpice, openSpiceView } from '../components/vm/spice-view.js';
 import { openDesktopAppDialog } from '../components/vm/desktop-app.js';
 
@@ -126,5 +133,79 @@ describe('the Desktop app dialog', () => {
     vi.mocked(copyText).mockResolvedValueOnce(undefined);
     /** @type {HTMLButtonElement} */ (modal.querySelector('[data-spice-copy]')).click();
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith(APT));
+  });
+});
+
+describe('USB devices and screens (B4)', () => {
+  const ON = { spice: true, spice_module: true, spice_usb: 0, spice_screens: 1, screen_layout: 'virtio' };
+
+  it('offers them only to those who manage a machine with SPICE on', () => {
+    expect(optionsHtml(ON, false)).toBe('');
+    expect(optionsHtml({ ...ON, spice: false }, true)).toBe('');
+    expect(optionsHtml({ ...ON, spice_module: false }, true)).toBe('');
+    const div = box(optionsHtml({ ...ON, spice_usb: 2, spice_screens: 3 }, true));
+    const usb = /** @type {HTMLSelectElement} */ (div.querySelector('[data-spice-opt="spice_usb"]'));
+    expect([...usb.options].map((o) => o.value)).toEqual(['0', '2', '4']);
+    expect(usb.value).toBe('2');
+    const screens = /** @type {HTMLSelectElement} */ (div.querySelector('[data-spice-opt="spice_screens"]'));
+    expect([...screens.options].map((o) => o.value)).toEqual(['1', '2', '3', '4']);
+    expect(screens.value).toBe('3');
+    expect(div.textContent).toMatch(/only the ones you pick/);
+  });
+
+  it('says why a display shows one screen, or none of SPICE’s', () => {
+    const one = box(optionsHtml({ ...ON, screen_layout: 'one' }, true));
+    expect(one.querySelector('[data-spice-opt="spice_screens"]')).toBeNull();
+    expect(one.textContent).toMatch(/choose Virtio \(Linux\) or QXL \(Windows\)/);
+    const gpu = box(optionsHtml({ ...ON, screen_layout: 'gpu' }, true));
+    expect(gpu.textContent).toMatch(/graphics card of its own/);
+    expect(
+      box(optionsHtml({ ...ON, screen_layout: 'qxl-windows' }, true)).querySelector('[data-spice-opt="spice_screens"]')
+    ).not.toBeNull();
+  });
+
+  it('saves a changed choice in the Desktop app dialog, and puts it back when refused', async () => {
+    vi.mocked(api.get).mockResolvedValue(ON);
+    const modal = await openDesktopAppDialog({ id: 'vm1', name: 'Den' });
+    const usb = /** @type {HTMLSelectElement} */ (modal.querySelector('[data-spice-opt="spice_usb"]'));
+    vi.mocked(api.put).mockResolvedValueOnce({ ...ON, spice_usb: 4 });
+    usb.value = '4';
+    usb.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/vms/vm1/desktop', { spice_usb: 4 }));
+    vi.mocked(api.put).mockRejectedValueOnce(new Error('Not allowed'));
+    usb.value = '2';
+    usb.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Not allowed', 'error'));
+    expect(usb.value).toBe('4');
+    const screens = /** @type {HTMLSelectElement} */ (modal.querySelector('[data-spice-opt="spice_screens"]'));
+    vi.mocked(api.put).mockResolvedValueOnce({ ...ON, spice_screens: 2 });
+    screens.value = '2';
+    screens.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/api/vms/vm1/desktop', { spice_screens: 2 }));
+  });
+
+  it('shows no choices to someone who does not manage the machine, and brings them when SPICE is turned on', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:read'] };
+    vi.mocked(api.get).mockResolvedValue(ON);
+    let modal = await openDesktopAppDialog({ id: 'vm1', name: 'Den' });
+    expect(modal.querySelector('[data-spice-opt]')).toBeNull();
+    modal.remove();
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:manage'] };
+    vi.mocked(api.get).mockResolvedValue({ ...ON, spice: false });
+    vi.mocked(api.put).mockResolvedValue(ON);
+    modal = await openDesktopAppDialog({ id: 'vm1', name: 'Den' });
+    expect(modal.querySelector('[data-spice-opt]')).toBeNull();
+    const toggle = /** @type {HTMLInputElement} */ (modal.querySelector('#vmdesk-spice'));
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(modal.querySelector('[data-spice-opt="spice_usb"]')).not.toBeNull());
+  });
+
+  it('tells the browser view that it shows the first of several screens', async () => {
+    expect(firstScreenHtml({ spice_screens: 1 })).toBe('');
+    expect(firstScreenHtml(null)).toBe('');
+    vi.mocked(api.get).mockResolvedValue({ ...ON, spice_screens: 2 });
+    await openSpiceView({ id: 'vm1', name: 'Den' });
+    expect(document.getElementById('vm-spice-window').textContent).toMatch(/the browser shows the first/);
   });
 });

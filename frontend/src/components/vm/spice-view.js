@@ -16,7 +16,7 @@ import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { bringToFront, makeDraggable } from '../dock.js';
 import { userMay } from './rdp-offer.js';
-import { agentHintHtml, copyAgentLine } from './spice-extras.js';
+import { agentHintHtml, copyAgentLine, firstScreenHtml } from './spice-extras.js';
 import '../../styles/vm-lazy.css';
 // this window's words, before anything of it draws (frontend/scripts/locale-parts.mjs "vmspice")
 await loadTexts('vmspice');
@@ -126,7 +126,7 @@ function offHtml(info) {
     }`;
 }
 
-function readyHtml() {
+function readyHtml(info) {
   return html`<p class="vmx-hint">
       ${t(
         'vmspice.intro',
@@ -135,6 +135,7 @@ function readyHtml() {
     </p>
     ${playsSound() ? '' : html`<p class="vmx-hint">${t('vmspice.no_sound', 'Sound needs a computer browser.')}</p>`}
     <p class="vmx-hint">${t('vmspice.usb_hint', 'USB devices from your computer: use the desktop app.')}</p>
+    ${firstScreenHtml(info)}
     <div class="vm-rdp-actions">
       <button type="button" class="btn-pill-toggle is-primary" data-spice="connect">${t('vmspice.connect', 'Connect')}</button>
     </div>`;
@@ -301,7 +302,7 @@ async function turnOn(win, btn) {
 
 function showFor(win, info) {
   view.info = info;
-  showPanel(win, info.spice && info.spice_module ? readyHtml() : offHtml(info));
+  showPanel(win, info.spice && info.spice_module ? readyHtml(info) : offHtml(info));
 }
 
 /** Closes the window and its connection. */

@@ -173,6 +173,8 @@ def test_a_remembered_password_is_kept_sealed_and_can_be_forgotten(data):
         "rdp_port": 3389,
         "audio": True,
         "spice": False,
+        "spice_usb": 0,
+        "spice_screens": 1,
         "remembered": False,
         "user": "",
     }

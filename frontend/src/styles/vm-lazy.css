@@ -52,6 +52,11 @@
 .vm-spice-lines { margin: 4px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .vm-spice-lines li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .vm-spice-lines code { user-select: all; overflow-wrap: anywhere; }
+/* the Desktop app dialog's USB devices and screens (ADR 0031 B4) */
+.vm-spice-opts:empty { display: none; }
+.vm-spice-opts { display: flex; flex-direction: column; gap: 6px; }
+.vm-spice-opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vm-spice-opt .vm-spice-select { width: auto; }
 .vm-rdp-pill[data-tone="ok"] { color: var(--kb-text-ok); }
 .vm-rdp-pill[data-tone="warn"] { color: var(--kb-text-warn); }
 .vm-rdp-pill[data-tone="crit"] { color: var(--kb-text-crit); }
