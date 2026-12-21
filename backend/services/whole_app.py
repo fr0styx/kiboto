@@ -162,27 +162,37 @@ def run_app_update(
     back. `bar` is its slice of the job's bar ("Update all" gives each app one; else the whole bar).
     Returns {"outcome": "updated"|"rolled_back"|"failed", "error", "error_id", "error_params"}."""
     from backend.services import app_way_back, safe_update
-    from backend.services.docker_updates import STEP
+    from backend.services.docker_updates import STEP, pull_app_images
     from backend.services.update_progress import AppSteps, Bar
     from backend.state import add_event, event_text
 
     steps = AppSteps(bar or Bar(job_id).part(0))
     steps.copying()
     try:
-        guard = safe_update.guard_data(stack, _inspects(parts), stack=stack, progress=steps.meter)
+        inspects = _inspects(parts)
+        guard = safe_update.guard_data(stack, inspects, stack=stack, progress=steps.meter)
     except _FAILS as e:
         return _failed(job_id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [], {})
     done: list[dict[str, Any]] = []
+    steps.begin(parts)
+    try:
+        prepared = pull_app_images(parts, inspects, database_ok, steps.download)
+    except _FAILS as e:
+        # No part was touched or journalled. Settle the backup without ending a
+        # potentially unrelated container journal under the project's name.
+        error, key, params = _tell_not_updated(job_id, stack, stack, str(e).rstrip("."), [], {"guard": guard})
+        return {"outcome": "failed", "error": error, "error_id": f"jobs.e.{key}", "error_params": params}
     confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
     said = STEP.set(steps.step)  # each part's own steps on the job's bar
     try:
-        failed = _update_parts(job_id, stack, parts, steps, guard, done, confirmed)
+        failed = _update_parts(job_id, stack, parts, steps, guard, done, confirmed, prepared)
     finally:
         STEP.reset(said)
     if failed:
         return failed
-    for res in done:
+    for name, res in zip(parts, done, strict=True):
         if res.get("was_running"):
+            steps.verifying(name)
             steps.checking()
             ok, why = safe_update.wait_healthy(
                 str(res.get("new_id") or res.get("target_name")), progress=steps.checking
@@ -192,6 +202,7 @@ def run_app_update(
                 log = safe_update.log_tail(str(res.get("new_id") or ""))
                 name = str(res.get("target_name") or stack)
                 return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
+            steps.checked(name)
     app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard)
     add_event(
         "success",
@@ -210,6 +221,7 @@ def _update_parts(
     guard: dict[str, Any],
     done: list[dict[str, Any]],
     confirmed: dict[str, bool],
+    prepared: dict[str, tuple[str, str]],
 ) -> dict[str, Any] | None:
     """Each part's new version, one after the other (into `done`); what _failed says when one fails."""
     from backend.services import app_update_journal, safe_update
@@ -221,7 +233,11 @@ def _update_parts(
         before = safe_update.started_mark(name)
         app_update_journal.note(name, guard=guard, app=stack)  # cut off by a restart: settled (A11-REL-9)
         try:
-            done.append(update_single_container(name, keep_backup=True, **confirmed) or {})
+            options: dict[str, Any] = dict(confirmed)
+            if name in prepared:
+                options["prepared"] = prepared[name]
+            done.append(update_single_container(name, keep_backup=True, **options) or {})
+            steps.applied(name, bool(done[-1].get("was_running")))
         except admin_needed_errors():
             # the thread used to die here: the job stayed "running" and the parts already
             # updated stayed on their new versions

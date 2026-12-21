@@ -213,6 +213,39 @@ class AppSteps:
         self.where = where
         self.meter = CopyMeter(where) if where else None
         self._part = (0, 1)  # which part is being updated, of how many
+        self._name = ""
+        self._image = ""
+        self._parts: dict[str, dict[str, Any]] = {}
+
+    def begin(self, parts: list[str]) -> None:
+        self._parts = {name: {"state": "waiting"} for name in parts}
+
+    def _snapshot(self) -> dict[str, Any]:
+        # Replace each entry on transition so earlier samples never change under a reader.
+        return {"update_parts": self._parts.copy()} if self._parts else {}
+
+    def download(self, names: list[str], image: str, state: str, size: int) -> None:
+        """A shared image can serve several rows. Worker reports are serialized by the caller."""
+        for name in names:
+            self._parts[name] = {"state": state, "bytes": size}
+        rest = self._rest()
+        if rest:
+            active = [n for n, p in self._parts.items() if p["state"] == "pulling"]
+            if active:
+                which = ", ".join(active) if len(self._parts) > 1 else image
+                ready = sum(p["state"] == "ready" for p in self._parts.values())
+                i, count = self._part
+                frac = UPDATE_SHARE * ((i + 0.1) / count if self._name else 0.1 + 0.4 * ready / len(self._parts))
+                rest.say(frac, f"Getting {which}", "jobs.d.apply_getting", {"image": which, **self._snapshot()})
+
+    def applied(self, name: str, running: bool) -> None:
+        self._parts[name] = {"state": "started" if running else "checked"}
+
+    def verifying(self, name: str) -> None:
+        self._parts[name] = {"state": "checking"}
+
+    def checked(self, name: str) -> None:
+        self._parts[name] = {"state": "checked"}
 
     def _rest(self) -> Slice | None:
         if not self.where or not self.meter:
@@ -225,9 +258,15 @@ class AppSteps:
 
     def updating(self, i: int, count: int, name: str) -> None:
         self._part = (i, max(1, count))
+        self._name = name
         rest = self._rest()
         if rest:
-            rest.say(UPDATE_SHARE * i / max(1, count), f"Updating {name}", "jobs.d.app_updating", {"name": name})
+            rest.say(
+                UPDATE_SHARE * i / max(1, count),
+                f"Updating {name}",
+                "jobs.d.app_updating",
+                {"name": name, **self._snapshot()},
+            )
 
     def step(self, kind: str, value: str) -> None:
         """A step inside a part's update (docker_updates.STEP): getting its new version, then
@@ -237,9 +276,18 @@ class AppSteps:
         if not rest:
             return
         if kind == "getting":
-            rest.say(UPDATE_SHARE * (i + 0.1) / count, f"Getting {value}", "jobs.d.apply_getting", {"image": value})
+            self._image = value
+            self.download([self._name], value, "pulling", 0)
+        elif kind == "downloaded":
+            self.download([self._name], self._image, "pulling", int(value))
         elif kind == "restarting":
-            rest.say(UPDATE_SHARE * (i + 0.6) / count, f"Restarting {value}…", "appact.restart_doing", {"name": value})
+            self._parts[self._name] = {"state": "restarting"}
+            rest.say(
+                UPDATE_SHARE * (i + 0.6) / count,
+                f"Restarting {value}…",
+                "appact.restart_doing",
+                {"name": value, **self._snapshot()},
+            )
 
     def restoring(self) -> None:
         if self.where:
@@ -249,4 +297,6 @@ class AppSteps:
         rest = self._rest()
         if rest:
             watch = {"elapsed": elapsed, "duration": duration} if duration else {}
-            rest.say(UPDATE_SHARE, "Checking that it runs", "jobs.d.app_checking", watch)
+            if self._name and len(self._parts) == 1:
+                self.verifying(self._name)
+            rest.say(UPDATE_SHARE, "Checking that it runs", "jobs.d.app_checking", {**watch, **self._snapshot()})

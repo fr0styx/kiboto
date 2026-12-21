@@ -184,12 +184,12 @@ def update_container_safely(
         check_database_jump(info, database_ok)
     steps.copying()
     guard = guard_data(name, [info], progress=steps.meter) if info else {"kind": "none"}
-    steps.updating(0, 1, name)
+    key = str((info or {}).get("Name") or name).lstrip("/")  # what recreate_container notes it as
+    steps.updating(0, 1, key)  # the button can send the old id, while progress rows use names
     before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
     confirmed = (True,) if database_ok else ()
     got: dict[str, Any] | None = None
     said = STEP.set(steps.step)  # getting the new version, then restarting it, on the job's bar
-    key = str((info or {}).get("Name") or name).lstrip("/")  # what recreate_container notes it as
     app_update_journal.note(key, guard=guard, app=key)  # a cut-off update records it with this (A11-REL-9)
     try:
         got = update_single_container(name, True, reauth, *confirmed) or {}
