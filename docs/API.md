@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1680 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1682 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -209,9 +209,11 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/boxes` | `system:view` | The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked box of the household's own as last seen (… |
 | `GET` | `/api/v1/boxes/managers` | `system:config` | Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the household with what it may do here (watch, man… |
 | `POST` | `/api/v1/boxes/managers/{box_id}` | `system:config` | What that household box may do here |
 | `POST` | `/api/v1/boxes/switch` | `system:config` | Turns Manage several boxes on (with the administrator's own password: 409 until it comes) or off (at once: every watch and manage call is… |
+| `GET` | `/api/v1/boxes/{box_id}` | `system:view` | One box, asked again when its answer is older than 30 seconds (read-only: nothing changes there) |
 
 ### Calendar & Notes
 

@@ -1659,3 +1659,14 @@ def _fresh_friends_calendars(monkeypatch):
     monkeypatch.setattr(fed_calendar, "_told", {"gen": -1})
     monkeypatch.setattr(fed_calendar, "_to_tell", set())
     yield
+
+
+@pytest.fixture(autouse=True)
+def _fresh_boxes_window(monkeypatch):
+    """The Boxes window (ADR 0030 M2): each test counts another box's asks from zero, reads this
+    box's own overview anew and holds none of another test's per-box locks."""
+    from backend.services import boxes_console, boxes_watch
+
+    monkeypatch.setattr(boxes_watch, "_asked", {})
+    monkeypatch.setattr(boxes_watch, "_own", {"at": -1e9, "overview": None})
+    monkeypatch.setattr(boxes_console, "_look_locks", {})

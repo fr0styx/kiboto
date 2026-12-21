@@ -109,6 +109,7 @@ class LinkError(RuntimeError):
         super().__init__(message)
         self.key = key
         self.wait = wait  # "busy": in how many seconds to ask again
+        self.theirs = ""  # "refused": the reason the other box named (ADR 0030 M2), "" when it named none
 
 
 # --- the switches ------------------------------------------------------------------------------------
@@ -738,15 +739,17 @@ def handle_call(envelope: dict[str, Any]) -> dict[str, Any]:
     args: dict[str, Any] = raw if isinstance(raw, dict) else {}
     op = OPS.get(str(said.get("op") or ""))
     _last[sender] = {"at": time.time(), "ok": True, "error": ""}
+    # a refusal names its reason beside the sentence (ADR 0030 M2): the asking box tells an older box
+    # ("unknown_op") from one that was not allowed to it ("not_allowed") without reading the words
     if op is None:
-        out: Any = {"error": "This box does not know that request."}
+        out: Any = {"error": "This box does not know that request.", "reason": "unknown_op"}
     elif not allowed(rec, op[1]):
-        out = {"error": "This box does not allow that to the other box."}
+        out = {"error": "This box does not allow that to the other box.", "reason": "not_allowed"}
     else:
         try:
             out = op[0](sender, args, rec)
         except LinkError as e:
-            out = {"error": str(e)}
+            out = {"error": str(e), "reason": e.key}
     return seal(key, mine, sender, 0, epoch, out, reply_to=str(envelope.get("n") or ""))
 
 
@@ -835,7 +838,9 @@ def call(peer: str, op: str, args: dict[str, Any] | None = None, send: Sender | 
     if rec.get("pending") == epoch or any(not k.get("drop_at") for e, k in rec["keys"].items() if int(e) < epoch):
         _change(lambda data: data.get(peer) is not None and _settle(data[peer], epoch))
     if isinstance(out, dict) and out.get("error"):
-        raise LinkError("refused", str(out["error"]))
+        refused = LinkError("refused", str(out["error"]))
+        refused.theirs = str(out.get("reason") or "")[:40]
+        raise refused
     return out
 
 

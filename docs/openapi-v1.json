@@ -98178,6 +98178,39 @@
     ]
    }
   },
+  "/api/v1/boxes": {
+   "get": {
+    "description": "The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked\nbox of the household's own as last seen (no box is asked): its state (ok, away, not_watched, off,\nold, clock, busy, refused, new), what each box gave the other, its overview and alerts.",
+    "operationId": "get_boxes_api_v1_boxes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Boxes Api V1 Boxes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Boxes",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/boxes/managers": {
    "get": {
     "description": "Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the\nhousehold with what it may do here (watch, manage, paused). `can_give`: whether this person may\ngive (a SuperAdmin signed in as a person). Friends' boxes are never listed.",
@@ -98314,6 +98347,56 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}": {
+   "get": {
+    "description": "One box, asked again when its answer is older than 30 seconds (read-only: nothing changes there).\n404 for a box that is not a linked box of the household's own, or while Manage several boxes is off.",
+    "operationId": "get_box_api_v1_boxes__box_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Box Api V1 Boxes  Box Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Box",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
     ]
    }
   },

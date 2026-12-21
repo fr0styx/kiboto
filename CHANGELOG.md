@@ -158,6 +158,8 @@ Friends' Kiboto (preview, off by default): share a calendar with a friend's box 
 
 Calendar: a calendar from a friend's box shows to the people an administrator picks, in the window and on phones; each gets the lower of both boxes' rights, kids only look, and changes are made on the sharing box with who made them.
 
+Boxes (Preview, off by default): a window in Start that shows this box and each of the household's other Kiboto boxes that lets it see its health, on a desktop or a phone: a light in words, version, an update waiting, storage and alerts, and per box its pools, drives by bay with their verdict and temperature, apps, machines, updates and alerts, plus All alerts and All updates. Read-only: nothing is changed on another box. A box that has not answered for 30 minutes is told to the administrators once, and once when it is back; another box's new alerts appear in the bell. No serial numbers, file names, people or secrets leave a box.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
