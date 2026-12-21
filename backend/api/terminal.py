@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
-from backend import docker_client, page_key, runtime
+from backend import docker_client, page_key, runtime, settings
 from backend.auth import (
     CLIENT_IP_CTX,
     CLIENT_UA_CTX,
@@ -29,12 +29,15 @@ from backend.auth import (
     validate_websocket_origin,
     websocket_held_back,
 )
+from backend.config import logger
 from backend.errors import ApiError, error_response
-from backend.services import elevation_password, host_terminal, terminal_snippets
+from backend.logging_config import one_line
+from backend.services import elevation_password, host_terminal, term_sessions, terminal_snippets
 from backend.services.operator_mounts import is_admin
 from backend.users_db import log_security_event
 
 router = APIRouter(tags=["Terminal"])
+term_sessions.register_hooks()
 
 ADMIN = Depends(require_scope("system:config"))
 
@@ -62,11 +65,16 @@ class TerminalTargetsResponse(BaseModel):
     max_tabs: int
     containers: list[TerminalContainerTarget] = Field(default_factory=list)
     quick_checks: list[QuickCheckItem] = Field(default_factory=list)
+    keep_sessions: bool = False
+    background_limit_seconds: int = host_terminal.DEFAULT_KEEP_BACKGROUND
+    keep_survives_restart: bool = False
 
 
 class TerminalSettingsRequest(BaseModel):
     host_shell_enabled: bool | None = None
     idle_timeout_seconds: int | None = Field(default=None, ge=60, le=3600)
+    keep_sessions: bool | None = None
+    background_limit_seconds: int | None = None
     current_password: str = ""
     mfa_code: str = ""
 
@@ -74,6 +82,8 @@ class TerminalSettingsRequest(BaseModel):
 class TerminalSettingsResponse(BaseModel):
     host_shell_enabled: bool
     idle_timeout_seconds: int
+    keep_sessions: bool = False
+    background_limit_seconds: int = host_terminal.DEFAULT_KEEP_BACKGROUND
 
 
 class HostPermitRequest(BaseModel):
@@ -84,6 +94,55 @@ class HostPermitRequest(BaseModel):
 class HostPermitResponse(BaseModel):
     permit: str
     expires_in: int = host_terminal.PERMIT_SECONDS
+
+
+class TerminalSessionRow(BaseModel):
+    id: str
+    name: str
+    kind: str
+    app: str = ""
+    container_id: str = ""
+    holder: str = "pty"
+    started_at: float = 0
+    last_used_at: float = 0
+    viewers: int = 0
+    busy: str = ""
+    background_left_s: int | None = None
+    survives_restart: bool = False
+
+
+class TerminalEndedRow(BaseModel):
+    id: str = ""
+    name: str = ""
+    kind: str = ""
+    app: str = ""
+    reason: str = ""
+    started_at: float = 0
+    ended_at: float = 0
+    by: str = ""
+
+
+class TerminalOtherSession(BaseModel):
+    id: str
+    owner: str
+    kind: str
+    started_at: float = 0
+    viewers: int = 0
+
+
+class TerminalSessionsResponse(BaseModel):
+    sessions: list[TerminalSessionRow] = Field(default_factory=list)
+    ended: list[TerminalEndedRow] = Field(default_factory=list)
+    others: list[TerminalOtherSession] = Field(default_factory=list)
+
+
+class TerminalSessionRename(BaseModel):
+    name: str = Field(min_length=1, max_length=term_sessions.NAME_MAX)
+
+
+class TerminalSessionEnded(BaseModel):
+    ended: bool = True
+    id: str
 
 
 class TerminalSnippetItem(BaseModel):
@@ -218,6 +277,7 @@ async def get_terminal_targets(
     """Lists available shell targets (host shell + running containers) for the Terminal app."""
     _require_admin(principal)
     cfg = await asyncio.to_thread(host_terminal.load_settings)
+    keep = await asyncio.to_thread(host_terminal.load_keep_settings)
     containers = await asyncio.to_thread(_list_running_containers)
     return TerminalTargetsResponse(
         edition=runtime.edition(),
@@ -227,6 +287,9 @@ async def get_terminal_targets(
         max_tabs=host_terminal.MAX_TABS,
         containers=containers,
         quick_checks=[QuickCheckItem(**c) for c in host_terminal.QUICK_CHECKS],
+        keep_sessions=bool(keep["keep_sessions"]),
+        background_limit_seconds=int(keep["background_limit_seconds"]),
+        keep_survives_restart=term_sessions.make_host_holder().survives_restart,
     )
 
 
@@ -235,24 +298,38 @@ async def put_terminal_settings(
     req: TerminalSettingsRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Any:
-    """Updates opt-in host shell availability and idle timeout (enabling requires admin re-auth)."""
+    """Updates opt-in host shell availability, idle timeout and kept sessions (turning the host shell or keeping on
+    requires admin re-auth; turning either off ends the kept sessions it covers)."""
     _require_admin(principal)
     cur = await asyncio.to_thread(host_terminal.load_settings)
+    keep_cur = await asyncio.to_thread(host_terminal.load_keep_settings)
     next_enabled = cur["host_shell_enabled"] if req.host_shell_enabled is None else bool(req.host_shell_enabled)
     next_idle = cur["idle_timeout_seconds"] if req.idle_timeout_seconds is None else int(req.idle_timeout_seconds)
+    next_keep = keep_cur["keep_sessions"] if req.keep_sessions is None else bool(req.keep_sessions)
+    next_limit = (
+        keep_cur["background_limit_seconds"] if req.background_limit_seconds is None else req.background_limit_seconds
+    )
+    if next_limit not in host_terminal.KEEP_BACKGROUND_CHOICES:
+        raise ApiError(400, "Choose 1 hour, 8 hours, 24 hours or 3 days.", "bad_background_limit")
 
-    if next_enabled and not cur["host_shell_enabled"]:
+    turning_on = (next_enabled and not cur["host_shell_enabled"]) or (next_keep and not keep_cur["keep_sessions"])
+    if turning_on:
         if not req.current_password:
             return _needs_password_response(
                 principal,
                 "Terminal",
-                "Enabling the host shell requires your administrator password.",
+                "Enabling the host shell requires your administrator password."
+                if next_enabled and not cur["host_shell_enabled"]
+                else "Keeping sessions running requires your administrator password.",
             )
         from backend.api.elevation_auth import check_person
 
         await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
 
     saved = await asyncio.to_thread(host_terminal.save_settings, next_enabled, next_idle)
+    keep_saved = keep_cur
+    if (next_keep, next_limit) != (keep_cur["keep_sessions"], keep_cur["background_limit_seconds"]):
+        keep_saved = await asyncio.to_thread(host_terminal.save_keep_settings, next_keep, next_limit)
     await asyncio.to_thread(
         log_security_event,
         "terminal.settings.updated",
@@ -261,9 +338,14 @@ async def put_terminal_settings(
         actor_username=principal.username,
         actor_ip=CLIENT_IP_CTX.get(),
         actor_user_agent=CLIENT_UA_CTX.get(),
-        details=saved,
+        details={**saved, **keep_saved} if keep_saved is not keep_cur else saved,
     )
-    return TerminalSettingsResponse(**saved)
+    who = {"by_id": principal.user_id, "by_name": principal.username, "ip": CLIENT_IP_CTX.get() or ""}
+    if keep_cur["keep_sessions"] and not next_keep:
+        await term_sessions.broker().end_all("keeping_off", **who)
+    elif cur["host_shell_enabled"] and not next_enabled:
+        await term_sessions.broker().end_all("host_shell_off", kind="host", **who)
+    return TerminalSettingsResponse(**saved, **keep_saved)
 
 
 @router.post("/terminal/host/permit", dependencies=[ADMIN], response_model=HostPermitResponse)
@@ -319,6 +401,9 @@ async def websocket_host_terminal(websocket: WebSocket) -> None:
         await websocket.accept()
         await websocket.close(code=1008, reason="Host shell is turned off")
         return
+    if websocket.query_params.get("keep") == "1" and await _keeping():
+        await _serve_new_kept_host(websocket, principal)
+        return
 
     # Acquire concurrency slot BEFORE consuming the single-use permit so a slot-cap
     # rejection does not burn a fresh administrator elevation permit.
@@ -364,6 +449,243 @@ async def websocket_host_terminal(websocket: WebSocket) -> None:
                 actor_ip=ip,
                 details={"duration_s": duration},
             )
+
+
+# ---- sessions that keep running after their tab closes (term_sessions; only while keeping is on) ----
+
+
+async def _keeping() -> bool:
+    keep = await asyncio.to_thread(host_terminal.load_keep_settings)
+    return bool(keep["keep_sessions"])
+
+
+def _sign_in_token(websocket: WebSocket) -> str:
+    """The browser's own sign-in beside the ticket (memory only): a screen of a browser still signed in keeps its
+    host session through "sign out everywhere" elsewhere."""
+    return session_cookie(websocket.cookies) or websocket.cookies.get("session_token") or ""
+
+
+async def _refuse(websocket: WebSocket, reason: str, code: int = 1008) -> None:
+    # accepted first: a socket closed before the handshake reaches the page as a plain HTTP 403
+    await websocket.accept()
+    await websocket.close(code=code, reason=reason)
+
+
+def _room_refusal(principal: AuthenticatedPrincipal, kind: str, ip: str) -> str:
+    """Why no new kept session (or screen) may open now, before any permit is used up; "" when one may."""
+    if not term_sessions.attach_allowed(principal.user_id, ip):
+        return "Too many terminal openings in a minute. Wait a moment."
+    if kind:
+        try:
+            term_sessions.broker().room_for(principal.user_id, kind)
+        except term_sessions.SessionError as exc:
+            return str(exc)
+    return ""
+
+
+async def _start_and_serve(
+    websocket: WebSocket,
+    principal: AuthenticatedPrincipal,
+    *,
+    kind: str,
+    holder: term_sessions.Holder,
+    name: str,
+    container_id: str = "",
+    container_name: str = "",
+) -> None:
+    ip = client_ip(websocket)
+    brk = term_sessions.broker()
+    try:
+        session = await brk.create(
+            owner_id=principal.user_id,
+            owner_name=principal.username,
+            kind=kind,
+            holder=holder,
+            name=name,
+            container_id=container_id,
+            container_name=container_name,
+            ip=ip,
+        )
+    except term_sessions.SessionError as exc:
+        await websocket.close(code=1008, reason=str(exc))
+        return
+    except OSError as exc:
+        logger.warning("[Terminal] Could not start a kept %s shell: %s", kind, one_line(exc))
+        test = kind == "host" and settings.test_mode()
+        await websocket.send_bytes(
+            b"\r\n[Host shell is disabled in test mode.]\r\n" if test else b"\r\n[Could not start the shell.]\r\n"
+        )
+        await websocket.close(code=1008 if test else 1011, reason="Could not start the shell")
+        return
+    await brk.serve(
+        session,
+        websocket,
+        via="permit",
+        user_id=principal.user_id,
+        user_name=principal.username,
+        ip=ip,
+        sign_in_token=_sign_in_token(websocket),
+    )
+
+
+def _name_param(websocket: WebSocket) -> tuple[str, str]:
+    """The session name the page asked for, checked: (name, why it can't be)."""
+    raw = websocket.query_params.get("name") or ""
+    if not raw:
+        return "", ""
+    try:
+        return term_sessions.clean_name(raw), ""
+    except term_sessions.SessionError as exc:
+        return "", str(exc)
+
+
+async def _serve_new_kept_host(websocket: WebSocket, principal: AuthenticatedPrincipal) -> None:
+    name, bad = _name_param(websocket)
+    refused = bad or _room_refusal(principal, "host", client_ip(websocket))
+    if refused:
+        await _refuse(websocket, refused)
+        return
+    if not host_terminal.take_permit(websocket.query_params.get("permit") or "", principal.user_id):
+        await _refuse(websocket, "An administrator's password is needed for a host shell")
+        return
+    await websocket.accept()
+    await _start_and_serve(websocket, principal, kind="host", holder=term_sessions.make_host_holder(), name=name)
+
+
+async def kept_app_allowed(principal: AuthenticatedPrincipal) -> bool:
+    """Whether an app terminal this person opens is a kept session: administrators only, with keeping on."""
+    return _is_terminal_admin(principal, allow_stream_ticket=True) and await _keeping()
+
+
+def kept_app_refusal(websocket: WebSocket, principal: AuthenticatedPrincipal) -> str:
+    _name, bad = _name_param(websocket)
+    return bad or _room_refusal(principal, "container", client_ip(websocket))
+
+
+def _app_name(container_id: str) -> str:
+    try:
+        status, info = docker_client.request("GET", f"/containers/{container_id}/json", timeout=4.0)
+    except docker_client.DockerUnavailable:
+        return container_id
+    raw = str(info.get("Name") or "") if status == 200 and isinstance(info, dict) else ""
+    return raw.lstrip("/")[: term_sessions.NAME_MAX] or container_id
+
+
+async def serve_new_kept_app(
+    websocket: WebSocket, principal: AuthenticatedPrincipal, container_id: str, shell: str, user: str
+) -> None:
+    """An accepted app terminal WebSocket (its permit, where needed, already used) as a new kept session."""
+    name, _bad = _name_param(websocket)
+    app = await asyncio.to_thread(_app_name, container_id)
+    await _start_and_serve(
+        websocket,
+        principal,
+        kind="container",
+        holder=term_sessions.make_app_holder(container_id, shell, user),
+        name=name,
+        container_id=container_id,
+        container_name=app,
+    )
+
+
+@router.get("/terminal/sessions", dependencies=[ADMIN], response_model=TerminalSessionsResponse)
+async def get_terminal_sessions(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TerminalSessionsResponse:
+    """The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions
+    (owner, kind, started, screens only)."""
+    _require_admin(principal)
+    brk = term_sessions.broker()
+    await brk.ensure_loaded()
+    listing = brk.listing(principal.user_id)
+    return TerminalSessionsResponse(**listing)
+
+
+@router.patch("/terminal/sessions/{session_id}", dependencies=[ADMIN], response_model=TerminalSessionRow)
+async def patch_terminal_session(
+    session_id: str,
+    req: TerminalSessionRename,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Any:
+    """Renames one of the administrator's own kept sessions."""
+    _require_admin(principal)
+    brk = term_sessions.broker()
+    try:
+        await brk.rename(session_id, principal.user_id, principal.username, req.name, CLIENT_IP_CTX.get() or "")
+    except term_sessions.SessionError as exc:
+        raise ApiError(404 if exc.code == "not_found" else 400, str(exc), exc.code) from exc
+    row = next(r for r in brk.listing(principal.user_id)["sessions"] if r["id"] == session_id)
+    return TerminalSessionRow(**row)
+
+
+@router.delete("/terminal/sessions/{session_id}", dependencies=[ADMIN], response_model=TerminalSessionEnded)
+async def delete_terminal_session(
+    session_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TerminalSessionEnded:
+    """Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator)."""
+    _require_admin(principal)
+    brk = term_sessions.broker()
+    session = brk.get(session_id)
+    if session is None:
+        raise ApiError(404, "No such session.", "not_found")
+    reason = "ended_by_owner" if session.owner_id == principal.user_id else "ended_by_admin"
+    await brk.end(session.id, reason, by_id=principal.user_id, by_name=principal.username, ip=CLIENT_IP_CTX.get() or "")
+    return TerminalSessionEnded(ended=True, id=session.id)
+
+
+@router.websocket("/terminal/sessions/{session_id}/ws")
+async def websocket_terminal_session(websocket: WebSocket, session_id: str) -> None:
+    """Opens one of the administrator's own kept sessions on this screen: a host session with a fresh host permit
+    (password), an app's with what its terminal asks today (terminal_gate), or either with this tab's resume token
+    within two minutes of losing its connection."""
+    principal = await _authenticate_ws(websocket)
+    if isinstance(principal, tuple):
+        await websocket.close(code=principal[0], reason=principal[1])
+        return
+    if not principal:
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
+    brk = term_sessions.broker()
+    session = brk.get(session_id)
+    if session is None or session.owner_id != principal.user_id:
+        await _refuse(websocket, "No such session")
+        return
+    ip = client_ip(websocket)
+    refused = _room_refusal(principal, "", ip)
+    if refused:
+        await _refuse(websocket, refused)
+        return
+    via = await _attach_via(websocket, principal, session)
+    if not via:
+        await _refuse(websocket, "An administrator's password is needed to open this session")
+        return
+    await websocket.accept()
+    await brk.serve(
+        session,
+        websocket,
+        via=via,
+        user_id=principal.user_id,
+        user_name=principal.username,
+        ip=ip,
+        sign_in_token=_sign_in_token(websocket),
+    )
+
+
+async def _attach_via(websocket: WebSocket, principal: AuthenticatedPrincipal, session: term_sessions.Session) -> str:
+    """How this screen may open the session ("resume", "permit", "admin"), "" when it may not."""
+    resume = websocket.query_params.get("resume") or ""
+    if resume and term_sessions.broker().take_resume(resume, principal.user_id, session.id):
+        return "resume"
+    permit = websocket.query_params.get("permit") or ""
+    if session.kind == "host":
+        return "permit" if host_terminal.take_permit(permit, principal.user_id) else ""
+    from backend.services import terminal_gate
+
+    needed, _reasons = await asyncio.to_thread(terminal_gate.needs_permit, session.container_id, principal)
+    if not needed:
+        return "admin"
+    return "permit" if terminal_gate.take(permit, principal.user_id, session.container_id) else ""
 
 
 @router.get("/terminal/snippets", dependencies=[ADMIN], response_model=TerminalSnippetsResponse)

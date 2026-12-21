@@ -9,6 +9,7 @@ const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
 const showToast = vi.fn();
+const showActionToast = vi.fn();
 const copyText = vi.fn();
 const askElevationPassword = vi.fn();
 
@@ -25,7 +26,7 @@ vi.mock('../api.js', () => ({
   ApiError: MockApiError,
   api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
 }));
-vi.mock('../toast.js', () => ({ showToast }));
+vi.mock('../toast.js', () => ({ showToast, showActionToast, showDangerConfirm: vi.fn() }));
 vi.mock('../utils.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, copyText };

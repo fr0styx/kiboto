@@ -76,6 +76,8 @@ export const PARTS = {
   boxes: ['src/components/boxes-manage.js'],
   // pairing friends' boxes on Away from home (Friends' Kiboto, ADR 0028 F2): its own words
   friends: ['src/components/friends-kiboto.js'],
+  // Terminal sessions that keep running after their tab closes (term-1): the Sessions list and its settings
+  tsess: ['src/components/terminal-app/term-sessions.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

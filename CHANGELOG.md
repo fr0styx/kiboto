@@ -132,6 +132,8 @@ Friends' Kiboto (preview, off by default): a card on Away from home to turn it o
 
 Friends' Kiboto: choose per friend's box what it may do here (more needs your password), renew the link, unpair, block a stolen box for good, or make a new box key that paired boxes are told of.
 
+Terminal: sessions can keep running after their tab closes. Off until an administrator turns it on in the Terminal's settings with their password; then a closed tab says the session still runs, Sessions lists it with Open and End, reopening it elsewhere asks for the password, the same tab reconnects by itself for 2 minutes, and a session idle at its prompt in the background ends after 8 hours unless chosen (every session ends after 7 days).
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

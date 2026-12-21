@@ -19,6 +19,7 @@ import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../doc
 import { canOpen, currentUser } from '../../route-access.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
+import * as sess from './term-sessions.js';
 import '../../styles/terminal-lazy.css';
 import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 
@@ -148,6 +149,14 @@ const TOUCH_KEYS = [
  *   ws: WebSocket | null,
  *   view: any,
  *   paneEl: HTMLElement | null,
+ *   keep?: boolean,
+ *   sid?: string,
+ *   resume?: string,
+ *   ended?: string,
+ *   idleClosed?: boolean,
+ *   autoTries?: number,
+ *   gotSession?: boolean,
+ *   viewers?: number,
  * }} TermTab
  */
 
@@ -301,6 +310,12 @@ let _stickyCtrl = false;
 
 // Tab inline rename state
 let _renamingTabId = '';
+
+// Sessions that keep running after their tab closes (term-sessions.js)
+let _sessionsOpen = false;
+/** @type {{ sessions: any[], loading: boolean, error: string }} */
+let _sessionsState = { sessions: [], loading: false, error: '' };
+let _lastSessionsKey = '';
 
 function activeTab() {
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
@@ -543,6 +558,9 @@ export function closeTerminalApp() {
   _renamingTabId = '';
   _lastCopiedSelection = '';
   _userChoice = '';
+  _sessionsOpen = false;
+  _sessionsState = { sessions: [], loading: false, error: '' };
+  _lastSessionsKey = '';
   clearCopySelectTimer();
   for (const [timerId, url] of _revokeTimers.entries()) {
     clearTimeout(timerId);
@@ -599,6 +617,7 @@ function ensureWindow() {
           </header>
           <div id="tm-banner-slot"></div>
           <div id="tm-panel-slot"></div>
+          <div id="tm-sessions-slot"></div>
           <div class="tm-workspace">
             <div class="tm-viewport-wrap">
               <div class="tm-viewport" id="tm-viewport">
@@ -696,6 +715,68 @@ async function fetchTargets() {
     _errorMsg = (err && err.message) || t('term.targets_failed', 'Could not load available shells.');
   }
   renderChrome();
+  if (_targets?.keep_sessions) await refreshSessions();
+}
+
+/** The administrator's kept sessions, for the Sessions list and the toolbar's count. */
+async function refreshSessions() {
+  _sessionsState = { ..._sessionsState, loading: true, error: '' };
+  renderSessions();
+  try {
+    const res = await sess.fetchSessions();
+    _sessionsState = { sessions: Array.isArray(res?.sessions) ? res.sessions : [], loading: false, error: '' };
+  } catch (err) {
+    _sessionsState = { ..._sessionsState, loading: false, error: (err && err.message) || '' };
+  }
+  renderSessions();
+  renderToolbar();
+}
+
+/** After the settings changed: the list again while keeping is on (sessions may have ended), else empty. */
+async function afterKeepChange() {
+  if (_targets?.keep_sessions) {
+    await refreshSessions();
+    return;
+  }
+  _sessionsOpen = false;
+  _sessionsState = { sessions: [], loading: false, error: '' };
+  renderSessions();
+}
+
+function backgroundCount() {
+  return _sessionsState.sessions.filter((row) => !row.viewers && !_tabs.some((x) => x.sid === row.id)).length;
+}
+
+function renderSessions() {
+  const slot = document.getElementById('tm-sessions-slot');
+  if (!slot) return;
+  const key = _sessionsOpen ? JSON.stringify(_sessionsState) : '';
+  if (key === _lastSessionsKey) return;
+  _lastSessionsKey = key;
+  slot.innerHTML = _sessionsOpen ? sess.sessionsPanelHtml(_sessionsState) : '';
+}
+
+/** Opens a kept session from the list: its tab when this window has one, else a new tab that attaches to it. */
+async function openKeptSession(sid) {
+  const open = _tabs.find((x) => x.sid === sid);
+  if (open) {
+    setActiveTab(open.id);
+    if (open.status === 'closed') await connectTab(open);
+    return;
+  }
+  const row = _sessionsState.sessions.find((x) => x.id === sid);
+  if (!row) return;
+  _sessionsOpen = false;
+  renderSessions();
+  await openSessionTab({ kind: row.kind, sid: row.id, name: row.name, containerId: row.container_id || '' });
+}
+
+async function endKeptSession(sid) {
+  const done = await sess.endSession(sid);
+  if (done) {
+    for (const tab of _tabs) if (tab.sid === sid) tab.ended = 'ended_by_owner';
+  }
+  await refreshSessions();
 }
 
 async function fetchSnippets() {
@@ -846,10 +927,21 @@ async function connectTab(tab) {
   renderChrome();
   tab.view?.writeln(`\x1b[90m${t('term.connecting_line', 'Connecting to {name}…', { name: tab.label })}\x1b[0m`);
 
-  const permit =
-    tab.kind === 'host' ? await requestHostPermit() : await requestContainerPermit(tab.containerId, tab.label);
+  if (tab.ended) {
+    // the kept session it showed has ended: Reconnect starts a new one
+    tab.sid = '';
+    tab.ended = '';
+    tab.resume = '';
+  }
+  tab.idleClosed = false;
+  tab.gotSession = false;
+  const resume = tab.sid ? tab.resume || '' : '';
+  tab.resume = '';
+  let permit = '';
+  if (!resume)
+    permit = tab.kind === 'host' ? await requestHostPermit() : await requestContainerPermit(tab.containerId, tab.label);
   if (tab.connectSeq !== seq || !_tabs.includes(tab)) return;
-  if (!permit) {
+  if (!permit && !resume) {
     tab.status = 'closed';
     tab.needsAuth = tab.kind === 'host';
     tab.view?.writeln(`\x1b[90m${t('term.not_opened', '[Session not opened]')}\x1b[0m`);
@@ -862,10 +954,15 @@ async function connectTab(tab) {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host || '127.0.0.1:8082';
   const qs = new URLSearchParams();
-  qs.set('permit', permit);
+  if (permit) qs.set('permit', permit);
+  if (resume) qs.set('resume', resume);
   if (ticket) qs.set('ticket', ticket);
+  tab.keep = Boolean(tab.sid || _targets?.keep_sessions);
+  if (tab.keep && !tab.sid) qs.set('keep', '1');
   let wsPath;
-  if (tab.kind === 'host') {
+  if (tab.sid) {
+    wsPath = `/api/terminal/sessions/${encodeURIComponent(tab.sid)}/ws?${qs.toString()}`;
+  } else if (tab.kind === 'host') {
     wsPath = `/api/terminal/host/ws?${qs.toString()}`;
   } else {
     qs.set('shell', tab.shell || '/bin/sh');
@@ -890,6 +987,11 @@ async function connectTab(tab) {
     };
     ws.onmessage = (ev) => {
       if (tab.ws !== ws) return;
+      const frame = tab.keep ? sess.parseFrame(ev.data) : null;
+      if (frame) {
+        handleSessionFrame(tab, frame);
+        return;
+      }
       tab.view?.write?.(ev.data);
       if (tab.id !== _activeId) {
         let changed = false;
@@ -913,6 +1015,7 @@ async function connectTab(tab) {
       tab.status = 'closed';
       tab.ws = null;
       if (_pendingPaste?.tabId === tab.id) _pendingPaste = null;
+      if (tab.keep && keptReconnect(tab, ev, Boolean(resume))) return;
       const reason = ev?.reason ? ` (${ev.reason})` : '';
       tab.view?.writeln(`\r\n\x1b[90m${t('term.disconnected_line', '[Session closed]')}${reason}\x1b[0m`);
       renderChrome();
@@ -923,6 +1026,51 @@ async function connectTab(tab) {
     tab.view?.writeln(`\r\n\x1b[31m${(err && err.message) || t('term.conn_error', '[Connection error]')}\x1b[0m`);
     renderChrome();
   }
+}
+
+/** A note from a kept session (its name and id, the replay starting, the resume token, why it ended...). */
+function handleSessionFrame(tab, frame) {
+  if (frame.type === 'session') {
+    tab.sid = String(frame.id || '');
+    tab.gotSession = true;
+    if (frame.name) tab.label = String(frame.name).slice(0, MAX_TAB_LABEL_LEN);
+    renderTabs();
+    renderStatusBar();
+  } else if (frame.type === 'replay') {
+    tab.view?.clear?.(); // what the session printed comes again, whole
+  } else if (frame.type === 'resume') {
+    tab.resume = String(frame.token || '');
+    tab.autoTries = 0;
+  } else if (frame.type === 'viewers') {
+    tab.viewers = Number(frame.n) || 0;
+  } else {
+    if (frame.type === 'ended') tab.ended = String(frame.reason || 'exited');
+    if (frame.type === 'idle') tab.idleClosed = true;
+    const line = sess.frameLine(frame);
+    if (line) tab.view?.writeln?.(`\r\n\x1b[33m${line}\x1b[0m`);
+  }
+}
+
+/** After a kept session's screen lost its connection: the same tab opens it again by itself, without the password,
+ *  with its resume token (a network blip, a phone waking). True when it is reconnecting. A resume that was refused
+ *  (too late, or Kiboto restarted) asks for the password once. */
+function keptReconnect(tab, ev, usedResume) {
+  if (tab.ended || tab.idleClosed) return false;
+  if (usedResume && !tab.gotSession) {
+    if (!_tabs.includes(tab)) return false;
+    tab.resume = '';
+    connectTab(tab);
+    return true;
+  }
+  const code = Number(ev?.code) || 0;
+  if (!tab.resume || code === 1000 || (tab.autoTries || 0) >= 3) return false;
+  tab.autoTries = (tab.autoTries || 0) + 1;
+  tab.status = 'connecting';
+  renderChrome();
+  setTimeout(() => {
+    if (_tabs.includes(tab) && tab.status === 'connecting' && !tab.ws) connectTab(tab);
+  }, 1000);
+  return true;
 }
 
 export async function openSessionTab(spec, opts = {}) {
@@ -944,7 +1092,11 @@ export async function openSessionTab(spec, opts = {}) {
   const safeShell = isHost ? '' : ALLOWED_SHELLS.includes(rawShell) ? rawShell : '/bin/sh';
 
   const id = `tm-tab-${_nextSeq++}`;
-  const label = isHost ? t('term.host_shell', 'Host shell') : spec.name || spec.containerId;
+  const label = spec.sid
+    ? String(spec.name || '').slice(0, MAX_TAB_LABEL_LEN) || t('term.host_shell', 'Host shell')
+    : isHost
+      ? t('term.host_shell', 'Host shell')
+      : spec.name || spec.containerId;
   const pane = document.createElement('div');
   pane.className = 'tm-pane';
   pane.dataset.tmPane = id;
@@ -969,6 +1121,8 @@ export async function openSessionTab(spec, opts = {}) {
     ws: null,
     view: null,
     paneEl: pane,
+    keep: Boolean(spec.sid),
+    sid: String(spec.sid || ''),
   };
   tab.view = createTerminalView(pane, {
     fontSize: _prefs.fontSize,
@@ -1006,6 +1160,12 @@ function closeSessionTab(tabId) {
   if (idx === -1) return;
   const [tab] = _tabs.splice(idx, 1);
   disposeTab(tab);
+  if (tab.keep && tab.sid && !tab.ended) {
+    // the shell runs on: say where it is, and offer to end it
+    const sid = tab.sid;
+    sess.stillRunningToast(() => endKeptSession(sid));
+    if (_targets?.keep_sessions) refreshSessions();
+  }
   _stickyCtrl = false;
   if (_renamingTabId === tabId) _renamingTabId = '';
   if (_pendingPaste?.tabId === tabId) _pendingPaste = null;
@@ -1521,6 +1681,7 @@ function renderToolbar() {
         <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-up" data-mobile-overflow="1" title="${t('term.font_larger', 'Larger text')}" ${_prefs.fontSize >= MAX_FONT ? raw('disabled') : raw('')}>${t('term.font_up', 'A+')}</button>
       </div>
       <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" data-mobile-overflow="1" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
+      ${_targets?.keep_sessions ? raw(sess.sessionsButtonHtml(backgroundCount(), _sessionsOpen)) : raw('')}
       <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" data-mobile-overflow="1" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
     </div>
     ${primaryAct}
@@ -1587,7 +1748,8 @@ function renderBanner() {
 function panelStateKey() {
   const hostOn = Boolean(_targets?.host_shell_enabled);
   const idle = Number(_targets?.idle_timeout_seconds || 900);
-  return `${_settingsOpen ? 1 : 0}|${hostOn ? 1 : 0}|${idle}|${_prefs.cursorStyle}|${_prefs.themeMode}|${_prefs.touchBar}|${_prefs.copyOnSelect ? 1 : 0}|${_prefs.confirmMultiLinePaste ? 1 : 0}`;
+  const keep = `${_targets?.keep_sessions ? 1 : 0}:${_targets?.background_limit_seconds || 0}`;
+  return `${_settingsOpen ? 1 : 0}|${hostOn ? 1 : 0}|${idle}|${keep}|${_prefs.cursorStyle}|${_prefs.themeMode}|${_prefs.touchBar}|${_prefs.copyOnSelect ? 1 : 0}|${_prefs.confirmMultiLinePaste ? 1 : 0}`;
 }
 
 function renderPanel() {
@@ -1630,6 +1792,7 @@ function renderPanel() {
           </select>
         </div>
       </div>
+      ${raw(sess.keepSettingsHtml(_targets?.keep_sessions, _targets?.background_limit_seconds))}
       <div class="tm-panel-row">
         <div class="tm-field-inline">
           <label for="tm-cursor-select" class="tm-field-label">${t('term.pref_cursor', 'Cursor:')}</label>
@@ -1906,17 +2069,20 @@ function renderChrome() {
   renderStatusBar();
   renderBanner();
   renderPanel();
+  renderSessions();
   renderQuickDrawer();
   syncStageVisibility();
 }
 
 async function saveTerminalSettings(patch) {
+  const keepTexts = patch.keep_sessions ? sess.keepElevationTexts() : null;
   try {
     const updated = await api.put('/api/terminal/settings', patch);
     _targets = { ...(_targets || {}), ...updated };
     if (updated?.host_shell_enabled) _hostNeedsAuth = false;
     showToast(t('term.settings_saved', 'Terminal settings saved'), 'success');
     renderChrome();
+    await afterKeepChange();
   } catch (err) {
     if (!needsPassword(err)) {
       _errorMsg = (err && err.message) || t('term.settings_failed', 'Could not update Terminal settings.');
@@ -1928,7 +2094,7 @@ async function saveTerminalSettings(patch) {
       const ans = await askElevationPassword(
         body,
         (creds) => api.put('/api/terminal/settings', { ...patch, ...creds }),
-        {
+        keepTexts || {
           title: t('term.elev_enable_title', 'Enable host shell?'),
           body: t(
             'term.elev_enable_body',
@@ -1942,6 +2108,7 @@ async function saveTerminalSettings(patch) {
         if (ans.host_shell_enabled) _hostNeedsAuth = false;
         showToast(t('term.settings_saved', 'Terminal settings saved'), 'success');
         renderChrome();
+        await afterKeepChange();
       }
     } catch (elevErr) {
       _errorMsg = (elevErr && elevErr.message) || t('term.settings_failed', 'Could not update Terminal settings.');
@@ -2211,6 +2378,20 @@ function wireEvents(win) {
       updateFontSize(1);
     } else if (act === 'toggle-host-setting') {
       await saveTerminalSettings({ host_shell_enabled: !_targets?.host_shell_enabled });
+    } else if (act === 'toggle-keep') {
+      const running = _sessionsState.sessions.length;
+      if (_targets?.keep_sessions && running)
+        sess.confirmKeepingOff(running, () => saveTerminalSettings({ keep_sessions: false }));
+      else await saveTerminalSettings({ keep_sessions: !_targets?.keep_sessions });
+    } else if (act === 'toggle-sessions') {
+      _sessionsOpen = !_sessionsOpen;
+      renderSessions();
+      renderToolbar();
+      if (_sessionsOpen) await refreshSessions();
+    } else if (act === 'sess-open') {
+      await openKeptSession(actEl.getAttribute('data-sid') || '');
+    } else if (act === 'sess-end') {
+      await endKeptSession(actEl.getAttribute('data-sid') || '');
     } else if (act === 'toggle-paste-guard') {
       _prefs.confirmMultiLinePaste = !_prefs.confirmMultiLinePaste;
       savePrefs(_prefs);
@@ -2275,6 +2456,9 @@ function wireEvents(win) {
       _lastSidebarKey = '';
     } else if (el.id === 'tm-idle-select') {
       await saveTerminalSettings({ idle_timeout_seconds: Number(el.value) || 900 });
+    } else if (el.id === 'tm-bg-select') {
+      const secs = Number(el.value);
+      if (sess.BG_CHOICES.includes(secs)) await saveTerminalSettings({ background_limit_seconds: secs });
     } else if (el.id === 'tm-cursor-select') {
       _prefs.cursorStyle = VALID_CURSORS.has(el.value) ? el.value : 'block';
       savePrefs(_prefs);

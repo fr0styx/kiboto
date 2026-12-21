@@ -94,13 +94,49 @@ def load_settings() -> dict[str, Any]:
     return {"host_shell_enabled": enabled, "idle_timeout_seconds": idle}
 
 
+def _stored() -> dict[str, Any]:
+    """The settings file as written (keys of both settings groups), {} when missing or unreadable."""
+    try:
+        with open(settings_path(), encoding="utf-8") as fh:
+            parsed = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
 def save_settings(host_shell_enabled: bool, idle_timeout_seconds: int) -> dict[str, Any]:
     clamped_idle = max(MIN_IDLE_TIMEOUT, min(MAX_IDLE_TIMEOUT, int(idle_timeout_seconds)))
     payload = {
         "host_shell_enabled": bool(host_shell_enabled),
         "idle_timeout_seconds": clamped_idle,
     }
-    atomic_write_json(settings_path(), payload, indent=2)
+    kept = {k: v for k, v in _stored().items() if k in _KEEP_KEYS}  # the keep settings stay as they were
+    atomic_write_json(settings_path(), {**kept, **payload}, indent=2)
+    return payload
+
+
+# Sessions that keep running after their tab closes (backend/services/term_sessions.py): off by default on both
+# editions, so nothing changes on upgrade; the background limit is one of four choices (8 hours unless chosen).
+KEEP_BACKGROUND_CHOICES = (3600, 28800, 86400, 259200)
+DEFAULT_KEEP_BACKGROUND = 28800
+_KEEP_KEYS = ("keep_sessions", "background_limit_seconds")
+
+
+def load_keep_settings() -> dict[str, Any]:
+    data = _stored()
+    keep = data.get("keep_sessions")
+    limit = data.get("background_limit_seconds")
+    return {
+        "keep_sessions": keep if isinstance(keep, bool) else False,
+        "background_limit_seconds": limit if limit in KEEP_BACKGROUND_CHOICES else DEFAULT_KEEP_BACKGROUND,
+    }
+
+
+def save_keep_settings(keep_sessions: bool, background_limit_seconds: int) -> dict[str, Any]:
+    if background_limit_seconds not in KEEP_BACKGROUND_CHOICES:
+        raise ValueError("background_limit_seconds must be one of the listed choices")
+    payload = {"keep_sessions": bool(keep_sessions), "background_limit_seconds": int(background_limit_seconds)}
+    atomic_write_json(settings_path(), {**_stored(), **payload}, indent=2)
     return payload
 
 
@@ -255,6 +291,14 @@ async def _write_pty(
             return False
         sent += written
     return True
+
+
+# The session broker (term_sessions.py) holds a host shell longer than one WebSocket; it starts and ends it with the
+# same code, so the shell, its clean environment and its one counted program start stay in this module (ADR 0006).
+spawn_shell_pty = _spawn_shell_pty
+resize_pty = _resize_pty
+terminate_proc = _terminate_proc
+write_pty = _write_pty
 
 
 async def stream_host_terminal(

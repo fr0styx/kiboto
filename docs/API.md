@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1665 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1668 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1818,7 +1818,10 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/terminal/host/permit` | `system:config` | Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit |
-| `PUT` | `/api/v1/terminal/settings` | `system:config` | Updates opt-in host shell availability and idle timeout (enabling requires admin re-auth) |
+| `GET` | `/api/v1/terminal/sessions` | `system:config` | The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions (owner, kind, started, screens… |
+| `DELETE` | `/api/v1/terminal/sessions/{session_id}` | `system:config` | Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator) |
+| `PATCH` | `/api/v1/terminal/sessions/{session_id}` | `system:config` | Renames one of the administrator's own kept sessions |
+| `PUT` | `/api/v1/terminal/settings` | `system:config` | Updates opt-in host shell availability, idle timeout and kept sessions (turning the host shell or keeping on requires admin re-auth; turn… |
 | `GET` | `/api/v1/terminal/snippets` | `system:config` | Lists the signed-in administrator's saved command snippets |
 | `POST` | `/api/v1/terminal/snippets` | `system:config` | Creates a saved command snippet for the signed-in administrator (never executes it) |
 | `DELETE` | `/api/v1/terminal/snippets/{snippet_id}` | `system:config` | Deletes a saved command snippet for the signed-in administrator |

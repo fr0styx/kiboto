@@ -1216,6 +1216,17 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         await websocket.close(code=1008, reason=str(exc))
         return
 
+    # a shell that keeps running after its tab closes (term_sessions): administrators, with keeping on; whether
+    # there is room is asked before a permit is used up
+    from backend.api.terminal import kept_app_allowed, kept_app_refusal, serve_new_kept_app
+
+    kept = websocket.query_params.get("keep") == "1" and await kept_app_allowed(principal)
+    refused = kept_app_refusal(websocket, principal) if kept else ""
+    if refused:
+        await websocket.accept()
+        await websocket.close(code=1008, reason=refused)
+        return
+
     # an app with host powers, or anyone's but an administrator's (it shows the app's passwords,
     # A11-QA-5): only with the permit an administrator's password gave (SEC-3)
     needed, _reasons = await asyncio.to_thread(terminal_gate.needs_permit, container_id, principal)
@@ -1238,6 +1249,9 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         actor_ip=client_ip(websocket),
         details={"container": container_id, "shell": shell, "user": user},
     )
+    if kept:
+        await serve_new_kept_app(websocket, principal, container_id, shell, user)
+        return
 
     if user:
         await stream_container_terminal(websocket, container_id, shell=shell, user=user)

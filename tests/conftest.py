@@ -1075,6 +1075,16 @@ def _fresh_rate_limits():
     rate_limit.reset()
 
 
+@pytest.fixture(autouse=True)
+def _fresh_terminal_sessions():
+    """Kept terminal sessions (term_sessions._BROKER) are one test's own: each test starts with no broker."""
+    from backend.services import term_sessions
+
+    term_sessions.reset_for_tests()
+    yield
+    term_sessions.reset_for_tests()
+
+
 try:
     from backend.services import rag_reindex_status as _rrs
 

@@ -721,6 +721,11 @@
    "linux": "host",
    "os": "yes"
   },
+  "terminal_kept_sessions": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "text_editor": {
    "beside": "yes",
    "linux": "yes",

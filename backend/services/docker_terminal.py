@@ -231,3 +231,64 @@ async def stream_container_terminal(
             await writer.wait_closed()
         except Exception:
             ignored("backend.services.docker_terminal.stream_container_terminal")
+
+
+# A shell kept running after its tab closes (term_sessions.DockerHolder) holds the exec stream itself, longer than one
+# WebSocket: the same exec, opened the same way, handed over as (reader, writer, exec id, bytes already read).
+async def open_exec_stream(
+    container_id: str, shell: str = "/bin/sh", user: str = ""
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, str, bytes] | None:
+    """An interactive shell's exec in the app, started and attached; None when it could not be (no Docker socket, no
+    such app, no such shell even as /bin/sh, the upgrade refused)."""
+    safe_shell = validate_container_shell(shell)
+    safe_user = validate_container_user(user)
+    if not await asyncio.to_thread(os.path.exists, docker_sock()):
+        return None
+    exec_id = await _docker_create_exec(container_id, safe_shell, user=safe_user)
+    if not exec_id and safe_shell != "/bin/sh":
+        exec_id = await _docker_create_exec(container_id, "/bin/sh", user=safe_user)
+    if not exec_id:
+        return None
+    try:
+        reader, writer = await asyncio.open_unix_connection(docker_sock())
+    except OSError:
+        return None
+    start_body = json.dumps({"Detach": False, "Tty": True}).encode("utf-8")
+    writer.write(
+        (
+            f"POST /exec/{exec_id}/start HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\n"
+            f"Connection: Upgrade\r\nUpgrade: tcp\r\nContent-Length: {len(start_body)}\r\n\r\n"
+        ).encode()
+        + start_body
+    )
+    head = b""
+    try:
+        await writer.drain()
+        while b"\r\n\r\n" not in head and len(head) < 65536:
+            chunk = await reader.read(1024)
+            if not chunk:
+                break
+            head += chunk
+    except OSError:
+        head = b""
+    if b"\r\n\r\n" not in head:
+        writer.close()
+        return None
+    return reader, writer, str(exec_id), head.split(b"\r\n\r\n", 1)[1]
+
+
+async def resize_exec(exec_id: str, cols: int, rows: int) -> None:
+    """Resizes a kept shell's exec terminal (as a live one's)."""
+    await _docker_resize_exec(exec_id, cols, rows)
+
+
+def exec_pid(exec_id: str) -> int:
+    """The process number of an exec's shell as the machine sees it (0 when unknown): whether it runs a program."""
+    from backend import docker_client
+
+    try:
+        status, info = docker_client.request("GET", f"/exec/{exec_id}/json", timeout=4.0)
+    except docker_client.DockerUnavailable:
+        return 0
+    pid = info.get("Pid") if status == 200 and isinstance(info, dict) else 0
+    return pid if isinstance(pid, int) and pid > 0 else 0

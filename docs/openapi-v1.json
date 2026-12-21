@@ -81408,8 +81408,232 @@
     "title": "TerminalContainerTarget",
     "type": "object"
    },
+   "TerminalEndedRow": {
+    "properties": {
+     "app": {
+      "default": "",
+      "title": "App",
+      "type": "string"
+     },
+     "by": {
+      "default": "",
+      "title": "By",
+      "type": "string"
+     },
+     "ended_at": {
+      "default": 0,
+      "title": "Ended At",
+      "type": "number"
+     },
+     "id": {
+      "default": "",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "default": "",
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+     },
+     "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+     },
+     "started_at": {
+      "default": 0,
+      "title": "Started At",
+      "type": "number"
+     }
+    },
+    "title": "TerminalEndedRow",
+    "type": "object"
+   },
+   "TerminalOtherSession": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "owner": {
+      "title": "Owner",
+      "type": "string"
+     },
+     "started_at": {
+      "default": 0,
+      "title": "Started At",
+      "type": "number"
+     },
+     "viewers": {
+      "default": 0,
+      "title": "Viewers",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "owner",
+     "kind"
+    ],
+    "title": "TerminalOtherSession",
+    "type": "object"
+   },
+   "TerminalSessionEnded": {
+    "properties": {
+     "ended": {
+      "default": true,
+      "title": "Ended",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "TerminalSessionEnded",
+    "type": "object"
+   },
+   "TerminalSessionRename": {
+    "properties": {
+     "name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "TerminalSessionRename",
+    "type": "object"
+   },
+   "TerminalSessionRow": {
+    "properties": {
+     "app": {
+      "default": "",
+      "title": "App",
+      "type": "string"
+     },
+     "background_left_s": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Background Left S"
+     },
+     "busy": {
+      "default": "",
+      "title": "Busy",
+      "type": "string"
+     },
+     "container_id": {
+      "default": "",
+      "title": "Container Id",
+      "type": "string"
+     },
+     "holder": {
+      "default": "pty",
+      "title": "Holder",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_used_at": {
+      "default": 0,
+      "title": "Last Used At",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "started_at": {
+      "default": 0,
+      "title": "Started At",
+      "type": "number"
+     },
+     "survives_restart": {
+      "default": false,
+      "title": "Survives Restart",
+      "type": "boolean"
+     },
+     "viewers": {
+      "default": 0,
+      "title": "Viewers",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind"
+    ],
+    "title": "TerminalSessionRow",
+    "type": "object"
+   },
+   "TerminalSessionsResponse": {
+    "properties": {
+     "ended": {
+      "items": {
+       "$ref": "#/components/schemas/TerminalEndedRow"
+      },
+      "title": "Ended",
+      "type": "array"
+     },
+     "others": {
+      "items": {
+       "$ref": "#/components/schemas/TerminalOtherSession"
+      },
+      "title": "Others",
+      "type": "array"
+     },
+     "sessions": {
+      "items": {
+       "$ref": "#/components/schemas/TerminalSessionRow"
+      },
+      "title": "Sessions",
+      "type": "array"
+     }
+    },
+    "title": "TerminalSessionsResponse",
+    "type": "object"
+   },
    "TerminalSettingsRequest": {
     "properties": {
+     "background_limit_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Background Limit Seconds"
+     },
      "current_password": {
       "default": "",
       "title": "Current Password",
@@ -81439,6 +81663,17 @@
       ],
       "title": "Idle Timeout Seconds"
      },
+     "keep_sessions": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Sessions"
+     },
      "mfa_code": {
       "default": "",
       "title": "Mfa Code",
@@ -81450,6 +81685,11 @@
    },
    "TerminalSettingsResponse": {
     "properties": {
+     "background_limit_seconds": {
+      "default": 28800,
+      "title": "Background Limit Seconds",
+      "type": "integer"
+     },
      "host_shell_enabled": {
       "title": "Host Shell Enabled",
       "type": "boolean"
@@ -81457,6 +81697,11 @@
      "idle_timeout_seconds": {
       "title": "Idle Timeout Seconds",
       "type": "integer"
+     },
+     "keep_sessions": {
+      "default": false,
+      "title": "Keep Sessions",
+      "type": "boolean"
      }
     },
     "required": [
@@ -81565,6 +81810,11 @@
    },
    "TerminalTargetsResponse": {
     "properties": {
+     "background_limit_seconds": {
+      "default": 28800,
+      "title": "Background Limit Seconds",
+      "type": "integer"
+     },
      "containers": {
       "items": {
        "$ref": "#/components/schemas/TerminalContainerTarget"
@@ -81587,6 +81837,16 @@
      "idle_timeout_seconds": {
       "title": "Idle Timeout Seconds",
       "type": "integer"
+     },
+     "keep_sessions": {
+      "default": false,
+      "title": "Keep Sessions",
+      "type": "boolean"
+     },
+     "keep_survives_restart": {
+      "default": false,
+      "title": "Keep Survives Restart",
+      "type": "boolean"
      },
      "max_tabs": {
       "title": "Max Tabs",
@@ -155171,9 +155431,144 @@
     ]
    }
   },
+  "/api/v1/terminal/sessions": {
+   "get": {
+    "description": "The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions\n(owner, kind, started, screens only).",
+    "operationId": "get_terminal_sessions_api_v1_terminal_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSessionsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Terminal Sessions",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/terminal/sessions/{session_id}": {
+   "delete": {
+    "description": "Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator).",
+    "operationId": "delete_terminal_session_api_v1_terminal_sessions__session_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSessionEnded"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Terminal Session",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "patch": {
+    "description": "Renames one of the administrator's own kept sessions.",
+    "operationId": "patch_terminal_session_api_v1_terminal_sessions__session_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TerminalSessionRename"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSessionRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Patch Terminal Session",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/terminal/settings": {
    "put": {
-    "description": "Updates opt-in host shell availability and idle timeout (enabling requires admin re-auth).",
+    "description": "Updates opt-in host shell availability, idle timeout and kept sessions (turning the host shell or keeping on\nrequires admin re-auth; turning either off ends the kept sessions it covers).",
     "operationId": "put_terminal_settings_api_v1_terminal_settings_put",
     "requestBody": {
      "content": {
