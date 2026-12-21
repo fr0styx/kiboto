@@ -18,13 +18,19 @@ Turning it on does not open the firewall to the outside: the `headscale` service
 is ticked by the router step of the setup, and only counts while the server is on. Turning it off
 unticks it first, then stops the container; its state is kept for next time.
 
-Kiboto reaches the server only from this machine (headscale_api): never with an API key."""
+Kiboto reaches the server only from this machine (headscale_api): never with an API key.
+
+When a Kiboto release moves the pin, the server keeps the version it runs until an administrator
+updates it: turn_on is then given the pinned upgrade (headscale_upgrade.swap), which keeps the old
+container and a copy of its state until the new version answers, and goes back by itself when it
+does not (ADR 0029 H5)."""
 
 from __future__ import annotations
 
 import contextlib
 import os
 import time
+from collections.abc import Callable
 from typing import Any
 
 from backend import runtime
@@ -47,7 +53,6 @@ LABEL = "Kiboto remote access server"
 RENEW_DAYS = 30
 MEMORY = 256 * 1024 * 1024
 ELEVATED = {"X-Kiboto-Elevated": "1"}
-_FOLDERS = {"etc": 0o750, "tls": 0o750, "lib": 0o770, "run": 0o770}
 
 
 class HeadscaleError(Exception):
@@ -61,7 +66,7 @@ class HeadscaleError(Exception):
 def folders() -> dict[str, str]:
     """Kiboto's own paths of the server's four folders (etc holds the mount point of tls)."""
     home = headscale_state.HOME
-    return {k: os.path.join(home, k) for k in _FOLDERS}
+    return {k: os.path.join(home, k) for k in headscale_state.FOLDERS}
 
 
 def _prepare() -> None:
@@ -72,8 +77,8 @@ def _prepare() -> None:
     os.makedirs(headscale_state.HOME, mode=0o700, exist_ok=True)
     os.chmod(headscale_state.HOME, 0o700)
     for name, path in folders().items():
-        os.makedirs(path, mode=_FOLDERS[name], exist_ok=True)
-        os.chmod(path, _FOLDERS[name])
+        os.makedirs(path, mode=headscale_state.FOLDERS[name], exist_ok=True)
+        os.chmod(path, headscale_state.FOLDERS[name])
     os.makedirs(os.path.join(folders()["etc"], "tls"), mode=0o750, exist_ok=True)  # where tls is mounted
 
 
@@ -139,18 +144,26 @@ def create_body() -> dict[str, Any]:
     }
 
 
+def _obj(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def container() -> dict[str, Any]:
-    """{exists, running, image} of the server's container."""
+    """{exists, running, image, version} of the server's container (version: the Headscale version
+    Kiboto made it with, from its label; "" when it does not say)."""
     try:
         st, info = _docker("GET", f"/containers/{CONTAINER}/json")
     except HeadscaleError:
-        return {"exists": False, "running": False, "image": ""}
+        return {"exists": False, "running": False, "image": "", "version": ""}
     if st != 200 or not isinstance(info, dict):
-        return {"exists": False, "running": False, "image": ""}
+        return {"exists": False, "running": False, "image": "", "version": ""}
+    config = _obj(info.get("Config"))
+    labels = _obj(config.get("Labels"))
     return {
         "exists": True,
-        "running": bool((info.get("State") or {}).get("Running")),
-        "image": str((info.get("Config") or {}).get("Image") or ""),
+        "running": bool(_obj(info.get("State")).get("Running")),
+        "image": str(config.get("Image") or ""),
+        "version": str(labels.get("kiboto.headscale.version") or ""),
     }
 
 
@@ -224,7 +237,8 @@ def write_files(params: headscale_config.Params) -> None:
         atomic_write_text(policy, headscale_config.POLICY_NOBODY, mode=0o640)
 
 
-def _pull() -> None:
+def pull_image() -> None:
+    """The pinned image, downloaded by its digest when it is not here yet (Docker checks the digest)."""
     from backend.services.container_mutator import pull_container_image
 
     st, _ = _docker("GET", f"/images/{IMAGE}/json")
@@ -239,20 +253,33 @@ def _pull() -> None:
         raise HeadscaleError("The server's image could not be downloaded from ghcr.io.", "pull_failed")
 
 
-def _create(body: dict[str, Any], old: dict[str, Any]) -> None:
-    if old["exists"]:  # made from another pinned image: made again from this one
-        _docker("POST", f"/containers/{CONTAINER}/stop?t=10")
-        _docker("DELETE", f"/containers/{CONTAINER}?force=true")
-    _pull()
+def create_container(body: dict[str, Any]) -> None:
+    """The server's container made from this request (allowed with the admin's password before)."""
     st, res = _docker("POST", f"/containers/create?name={CONTAINER}", body=body, headers=ELEVATED)
     if st != 201:
         said = res.get("message") if isinstance(res, dict) else res
         raise HeadscaleError(f"The server's container could not be made: {str(said)[:200]}", "create_failed")
 
 
-def turn_on(reauth: Any = None, staging: bool = False, now: float | None = None, **acme: Any) -> dict[str, Any]:
+def _create(body: dict[str, Any], old: dict[str, Any]) -> None:
+    if old["exists"]:  # made from another pinned image without the upgrade's way back: made again
+        _docker("POST", f"/containers/{CONTAINER}/stop?t=10")
+        _docker("DELETE", f"/containers/{CONTAINER}?force=true")
+    pull_image()
+    create_container(body)
+
+
+Swap = Callable[[dict[str, Any], headscale_config.Params], None]
+
+
+def turn_on(
+    reauth: Any = None, staging: bool = False, now: float | None = None, swap: Swap | None = None, **acme: Any
+) -> dict[str, Any]:
     """Turns the server on (see the module's text). `reauth`: an admin's password, which Kiboto OS asks
-    for before the container is made. Raises HeadscaleError, or PasswordNeeded / PasswordRefused."""
+    for before the container is made. `swap(body, params)`: how a container of another pinned version
+    is replaced (headscale_upgrade.swap: it writes the files, makes and starts the new one, and goes
+    back when it does not answer); without it that container is made again. Raises HeadscaleError, or
+    PasswordNeeded / PasswordRefused."""
     from backend.services import elevation_password
 
     now = time.time() if now is None else now
@@ -269,6 +296,17 @@ def turn_on(reauth: Any = None, staging: bool = False, now: float | None = None,
         if why:
             headscale_state.update(last_error=why)
             raise HeadscaleError(why, "cert_failed")
+    if body is not None and old["exists"] and swap is not None:
+        swap(body, params)  # the pinned upgrade: the old one is kept until the new one answers
+    else:
+        _write_and_start(params, body, old)
+    headscale_state.update(enabled=True, hostname=hostname, staging=bool(staging), last_error="")
+    _reload_firewall()  # a `headscale` tick kept from before counts again now
+    logger.info("[Headscale] on at %s (%s)", hostname, VERSION)
+    return status()
+
+
+def _write_and_start(params: headscale_config.Params, body: dict[str, Any] | None, old: dict[str, Any]) -> None:
     write_files(params)
     if body is not None:
         _create(body, old)
@@ -278,10 +316,6 @@ def turn_on(reauth: Any = None, staging: bool = False, now: float | None = None,
     if st not in (204, 304):
         headscale_state.update(last_error="The server did not start.")
         raise HeadscaleError("The server did not start.", "start_failed")
-    headscale_state.update(enabled=True, hostname=hostname, staging=bool(staging), last_error="")
-    _reload_firewall()  # a `headscale` tick kept from before counts again now
-    logger.info("[Headscale] on at %s (%s)", hostname, VERSION)
-    return status()
 
 
 def _close_outside() -> None:
@@ -351,6 +385,12 @@ def status(now: float | None = None) -> dict[str, Any]:
         "version": VERSION,
         "image": IMAGE,
         "current_image": c["image"] == IMAGE if c["exists"] else None,
+        # the version its container runs, and whether this Kiboto pins another one (Update, H5)
+        "running_version": c["version"] if c["exists"] else "",
+        "update": bool(c["exists"] and c["image"] != IMAGE),
+        "upgrade": st["upgrade"] if isinstance(st["upgrade"], dict) else {},
+        "copy": {"at": st["copy_at"], "error": st["copy_error"]},
+        "restore_error": st["restore_error"],
         "cert": {"days_left": _days_left(st, now), "error": st["cert_error"], "staging": st["staging"]},
         "outside": _outside_ticked(),
         "ports": {"tcp": [headscale_config.PORT], "udp": [headscale_config.STUN_PORT]},

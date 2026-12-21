@@ -7,7 +7,9 @@ DATA_DIR/headscale (system disk, so it comes back with the settings before any p
     etc/         config.yaml, policy.hujson (and derp.yaml on 0.30), mounted read-only
     tls/         the server's own certificate and key (never the web page's), mounted read-only
     lib/         Headscale's database and its noise and relay keys
-    run/         its unix socket"""
+    run/         its unix socket
+    copy.sealed  the last copy of etc, tls and lib, sealed with the install's key (headscale_copy): the
+                 only part of this folder a settings backup carries, with state.json"""
 
 from __future__ import annotations
 
@@ -20,6 +22,11 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 
 HOME = os.path.join(DATA_DIR, "headscale")
 STATE_FILE = os.path.join(HOME, "state.json")
+# the server's four folders and their modes: its group (Kiboto's) reads etc and tls, writes lib and run
+FOLDERS = {"etc": 0o750, "tls": 0o750, "lib": 0o770, "run": 0o770}
+COPY_NAME = "copy.sealed"
+IN_BACKUP = ("state.json", COPY_NAME)  # what of this folder a settings backup carries (H5)
+RESTORED_MARK = ".restored"  # a settings restore brought a copy back: put in place at the next look
 
 
 def _defaults() -> dict[str, Any]:
@@ -35,6 +42,11 @@ def _defaults() -> dict[str, Any]:
         "port_test": {},  # the phone test's last result: {https, stun, at}
         "policy_error": "",  # why Headscale refused the last access rules Kiboto wrote ("" when it took them)
         "policy_at": 0.0,  # when Kiboto last wrote them
+        "copy_at": 0.0,  # when the last sealed copy was made (H5)
+        "copy_error": "",  # why the last copy could not be made ("" when it was)
+        "restore_error": "",  # why a copy a settings restore brought back was not put in place
+        "restored_at": 0.0,  # when one was
+        "upgrade": {},  # the last pinned upgrade: {from, to, at, error, back}
     }
 
 

@@ -456,7 +456,7 @@ async def post_headscale_on(
     """Turns the server on: a certificate for the Dynamic DNS name, then its container. Asks first;
     on Kiboto OS an admin's password allows the container. The firewall stays closed to the outside."""
     from backend.confirmations import confirm_or_raise
-    from backend.services import acme_dns, headscale_server
+    from backend.services import acme_dns, headscale_server, headscale_upgrade
 
     if not req.accept_terms:
         raise ApiError(
@@ -472,7 +472,10 @@ async def post_headscale_on(
             principal,
             req.current_password,
             req.mfa_code,
-            lambda reauth: headscale_server.turn_on(reauth, staging=req.staging),
+            # a container of the version before goes through the pinned upgrade, with its way back (H5)
+            lambda reauth: headscale_upgrade.turn_on(
+                reauth, staging=req.staging, actor=principal.username, ip=request.client.host if request.client else ""
+            ),
         )
     except headscale_server.HeadscaleError as e:
         raise ApiError(400, str(e), e.code) from None

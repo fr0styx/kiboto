@@ -77,6 +77,8 @@ export const PARTS = {
   hsjoin: ['src/components/headscale-join.js'],
   // people's devices on the own server's network (hs-4): My account, a person's page, Add a device
   hsdev: ['src/components/headscale-devices.js'],
+  // the own server's copy in the settings backup and its pinned update (hs-5): lines in the setup window
+  hskeep: ['src/components/headscale-keep.js'],
   // Install on a PC (pxe-1, ADR 0032): a window of its own opened from Start
   netboot: ['src/components/netboot/netboot-app.js'],
   // its catalog systems (pxe-2): opened under a PC in that window, with words of their own

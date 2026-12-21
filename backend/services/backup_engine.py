@@ -27,7 +27,7 @@ from backend import legacy_names
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json, read_json_cached, resolve_within
 from backend.hardware.pal_storage import PlatformCapabilityError, get_storage_platform
-from backend.services import backup_reasons
+from backend.services import backup_reasons, headscale_state
 from backend.services.rclone_engine import get_rclone_engine
 
 # -------------------------------------------------------------------------
@@ -115,10 +115,16 @@ BACKUP_HISTORY_FILE = os.path.join(DATA_DIR, "backup_history.json")
 # a backup that carried one would let whoever holds it download that person's photos (FM-13).
 ICLOUD_DIR, ICLOUD_SESSION = "icloud", "session"
 
+# Kiboto's own Headscale server (ADR 0029 H5): only its state and its sealed copy go into a backup and
+# come back from one, never its live database, keys or certificate (headscale_copy makes the copy)
+HEADSCALE_DIR = os.path.basename(headscale_state.HOME)
+
 
 def _wanted(rel_path: str, size: int) -> bool:
     parts = rel_path.split(os.sep)
     name = parts[-1]
+    if parts[0] == HEADSCALE_DIR and len(parts) > 1:
+        return len(parts) == 2 and name in headscale_state.IN_BACKUP
     if any(p in HEAVY_BACKUP_DIRS for p in parts[:-1]) or rel_path.startswith(HEAVY_BACKUP_PATHS):
         return False
     if parts[0] == ICLOUD_DIR and len(parts) > 3 and parts[2] == ICLOUD_SESSION:
@@ -281,6 +287,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
     except (OSError, ValueError) as e:
         logger.warning("[Backup] The machine's own settings could not be written down: %s", e)
     sealed_rclone = _seal_rclone()
+    _copy_headscale()
     spool = _settings_zip(passphrase, sealed_rclone, SCHEMA_VERSIONS, __version__, ())
     if _over_restore_limits(spool):
         # what a restore refuses is no backup: the caches that come back by themselves are left out
@@ -423,6 +430,17 @@ def _seal_rclone() -> bool:
         return False
 
 
+def _copy_headscale() -> None:
+    """Kiboto's own Headscale server stopped, copied, sealed and started again when its copy is old
+    (headscale_copy): the backup carries that copy. Nothing when it never ran here."""
+    from backend.services import headscale_copy
+
+    try:
+        headscale_copy.keep_fresh()
+    except (OSError, ValueError, RuntimeError) as e:  # the backup goes on with the copy before, if any
+        logger.warning("[Backup] The remote access server's copy was not made: %s", e)
+
+
 def _plain_rclone(rel_path: str, file_path: str) -> bool:
     from backend.services import rclone_conf
 
@@ -439,6 +457,18 @@ def _settle_rclone(restored: list[str], data_dir: str) -> None:
         rclone_conf.settle(os.path.join(data_dir, "rclone"))
     except (OSError, ValueError, RuntimeError):
         logger.warning("[BACKUP] rclone's restored settings are opened at the next start", exc_info=True)
+
+
+def _headscale_restored(restored: list[str], data_dir: str) -> None:
+    """A restored copy of the own Headscale server is put in place by the scheduler's next look."""
+    if os.path.join(HEADSCALE_DIR, headscale_state.COPY_NAME) not in restored:
+        return
+    from backend.services import headscale_copy
+
+    try:
+        headscale_copy.mark_restored(data_dir)
+    except OSError:
+        logger.warning("[BACKUP] The remote access server's restored copy is not put in place", exc_info=True)
 
 
 def _check_archive_schema(z: "zipfile.ZipFile", names: set) -> None:
@@ -733,6 +763,7 @@ def apply_staged_restore(data_dir: str) -> list[str]:
     if "secret.key" in moved:
         _restored_key_in_use(data_dir)
     _settle_rclone(moved, data_dir)
+    _headscale_restored(moved, data_dir)
     logger.warning("[BACKUP] Applied a staged settings restore: %s file(s)", len(moved))
     if moved:
         from backend.services import moved_in

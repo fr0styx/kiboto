@@ -192,6 +192,8 @@ Several boxes: both boxes write every action to their security record; the manag
 
 Jobs: the main administrator's own scripts show like other scheduled work: each one on a schedule under Coming up with a link to Scheduled tasks, a run while it goes and how it ended under Finished, and a failed run under Needs you with why and See what it printed (one card per script: a newer run replaces it). Nobody else sees them.
 
+Your own remote access server (Beta): each settings backup now carries a sealed copy of the server's devices, keys and certificate (taken while it pauses for a moment), and restoring the backup puts it back. When Kiboto brings a newer Headscale, Update in the server's setup checks it first, keeps the old one, and goes back by itself if the new one does not start, saying why. Off by default; nothing changes until an administrator turns the server on.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -309,6 +311,8 @@ Files: Keyboard shortcuts in Files' Settings opens a tidy panel with the keys in
 Encrypted shared folders: when making one fails, the empty hidden folder it left beside the shared folder is now removed on Kiboto OS too.
 
 Files: Show folder tree now puts the folders under each place of the sidebar, opens the way to the folder on screen and scrolls the sidebar to it; before, the tree sat at the bottom of the sidebar, out of sight. The folders a person opens are remembered and never wake a sleeping drive.
+
+A settings backup could fail on Kiboto OS once your own remote access server had run, and carried its live database and keys: it now takes only the server's sealed copy.
 
 #### Changed
 

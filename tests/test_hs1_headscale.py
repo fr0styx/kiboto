@@ -377,7 +377,7 @@ def test_docker_away_is_said_not_raised_as_a_500(env, monkeypatch):
 
     monkeypatch.undo()  # the real _docker, over a docker_request that fails
     monkeypatch.setattr(docker_client, "docker_request", away)
-    assert headscale_server.container() == {"exists": False, "running": False, "image": ""}
+    assert headscale_server.container() == {"exists": False, "running": False, "image": "", "version": ""}
     with pytest.raises(headscale_server.HeadscaleError) as e:
         headscale_server._docker("GET", "/x")
     assert e.value.code == "no_docker"
@@ -801,7 +801,7 @@ def test_routes_turn_it_on_and_off(client, auth_headers, monkeypatch):
     r = client.post("/api/network/headscale/on", json={}, headers=auth_headers)
     assert r.status_code == 400 and r.json()["error"] == "terms_not_accepted" and r.json()["terms"] == acme_dns.TERMS
 
-    def on(reauth=None, staging=False):
+    def on(reauth=None, staging=False, **_kw):
         seen.append(staging)
         return {"state": "running"}
 
@@ -809,14 +809,14 @@ def test_routes_turn_it_on_and_off(client, auth_headers, monkeypatch):
     r = client.post("/api/network/headscale/on", json={"accept_terms": True, "staging": True}, headers=auth_headers)
     assert r.status_code == 200 and r.json() == {"state": "running"} and seen == [True]
 
-    def fails(reauth=None, staging=False):
+    def fails(reauth=None, staging=False, **_kw):
         raise headscale_server.HeadscaleError("Set up Dynamic DNS first", "needs_name")
 
     monkeypatch.setattr(headscale_server, "turn_on", fails)
     r = client.post("/api/network/headscale/on", json={"accept_terms": True}, headers=auth_headers)
     assert r.status_code == 400 and r.json()["error"] == "needs_name"
 
-    def asks(reauth=None, staging=False):
+    def asks(reauth=None, staging=False, **_kw):
         raise elevation_password.PasswordNeeded(["NetworkMode=host"])
 
     monkeypatch.setattr(headscale_server, "turn_on", asks)
@@ -828,7 +828,7 @@ def test_routes_turn_it_on_and_off(client, auth_headers, monkeypatch):
 
 @pytest.mark.real_confirmations
 def test_turning_it_on_asks_first(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(headscale_server, "turn_on", lambda reauth=None, staging=False: {"state": "running"})
+    monkeypatch.setattr(headscale_server, "turn_on", lambda reauth=None, staging=False, **_kw: {"state": "running"})
     r = client.post("/api/network/headscale/on", json={"accept_terms": True}, headers=auth_headers)
     assert r.status_code == 428 and r.json()["action"] == "network.headscale_on"
     tok = client.post(

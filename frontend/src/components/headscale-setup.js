@@ -4,7 +4,8 @@
  * container), Router (forward TCP 443 and UDP 3478; what this NAS checks by itself; the phone
  * test) and This NAS (it joins the server's network: headscale-join.js, H3). Nothing reaches the
  * internet until the person allows the two ports in Kiboto's firewall and forwards them on the
- * router. Administrators who may change settings only. Its words are a
+ * router. The server step also shows its copy in the settings backup and the pinned update
+ * (headscale-keep.js, H5). Administrators who may change settings only. Its words are a
  * part of their own (locale-parts.mjs "hsetup").
  */
 import { api } from '../api.js';
@@ -13,6 +14,7 @@ import { html, raw } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { bindJoin, joinHtml, joinStepName } from './headscale-join.js';
+import { cardNote, keepHtml, runUpdate } from './headscale-keep.js';
 
 await loadTexts('hsetup');
 
@@ -226,9 +228,10 @@ export function startStep(s) {
         'Kiboto gets a certificate for the name from Let’s Encrypt (no port has to be open for it), then starts the server in a container of its own. Nothing is opened to the internet yet.'
       )}
     </p>
-    <p><span class="kb-tag kb-tag--${running ? 'ok' : 'plain'}">${stateWords(s)}</span></p>
-    ${cert.days_left ? html`<p>${t('hsup.cert_days', 'Days left on the certificate: {days}', { days: cert.days_left })}</p>` : ''}
+    <p class="drive-guide-who"><span class="kb-tag kb-tag--${running ? 'ok' : 'plain'}">${stateWords(s)}</span></p>
+    ${cert.days_left ? html`<p class="drive-guide-who">${t('hsup.cert_days', 'Days left on the certificate: {days}', { days: cert.days_left })}</p>` : ''}
     ${s.last_error ? html`<p class="fw-error" role="alert">${s.last_error}</p>` : ''}
+    ${keepHtml(s)}
     ${
       running
         ? html`<div class="kb-row remote-actions">
@@ -370,6 +373,13 @@ export async function openHeadscaleSetup() {
       view.server = await api.post('/api/network/headscale/off', {});
       draw();
     },
+    update: async () => {
+      try {
+        view.server = await runUpdate();
+      } finally {
+        await refresh(); // a failed update went back: its line says why
+      }
+    },
     outside: async () => {
       const said = await api.post('/api/network/headscale/outside', { allow: !view.server?.outside });
       view.server = { ...view.server, outside: said.outside };
@@ -443,6 +453,7 @@ export function cardHtml(s) {
           : stateWords(s)
       }
     </p>
+    ${cardNote(s) ? html`<p data-hsk-card>${cardNote(s)}</p>` : ''}
     <div class="kb-row remote-actions">
       <button type="button" class="btn-pill-toggle is-small" data-hs-open>
         ${off ? t('hsup.set_up', 'Set up…') : t('hsup.open', 'Open setup')}

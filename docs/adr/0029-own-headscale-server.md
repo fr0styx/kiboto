@@ -1,6 +1,6 @@
 # ADR 0029: This NAS's own remote access server (Headscale)
 
-- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1 to H4 built (20-21 Dec 2026),
+- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1 to H5 built (20-21 Dec 2026),
   off by default: see *As built*. The other batches are listed at the end.
 - **Date:** 2026-12-21
 - **Decides:** how Kiboto runs its own Headscale control server with its own relay, how its name,
@@ -172,6 +172,42 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
 - **Security log:** a window opened, a device joined, added by link, removed; devices signed out or
   deleted when a person was turned off or removed.
 
+## Backups and upgrades (H5)
+
+`services/headscale_copy.py`, `services/headscale_upgrade.py`, `POST /api/network/headscale/upgrade`:
+
+- **Stop, copy, start.** Before a settings backup Kiboto stops the server for a moment, copies its
+  settings (`etc`), its certificate (`tls`) and its database with its noise and relay keys (`lib`), and
+  starts it again; devices' tunnels keep running. `lib`'s files are the server's own (root in its
+  container, keys 0600), so they are read through Docker's archive of the container's folder, which
+  works while it is stopped. A copy made within the hour, or one nothing changed since, is used again:
+  the nightly backups stop the server once at most. A copy that fails is said on the server's step and
+  the backup goes on with the copy before it.
+- **Sealed in the settings backup.** The copy is sealed with the install's key (`secret_box`) into
+  `headscale/copy.sealed`. A settings backup carries only that and `state.json` from the server's
+  folder, never its live files, and a restore takes back only those two: a plain backup holds none of
+  the server's keys in the clear, and an encrypted one carries the install's key that opens the copy.
+  Before H5 the live files went into backups, and on Kiboto OS the server's 0600 keys could not be read,
+  so a backup failed once the server had run.
+- **Restored with the settings.** A restore that brings the copy back leaves a mark; the scheduler's next
+  look stops the server, empties `lib` (a newer write-ahead log must not be read into the copy's
+  database), writes the copy's files readable (and in `lib` writable) by the server's group only, and
+  starts it again if it ran. On new hardware the files wait in place and the server's step starts it
+  again. A copy sealed by another install (a plain backup) or made by a newer Headscale than this Kiboto
+  pins is not put in place, and the step says why.
+- **The pinned upgrade.** A Kiboto release that moves the pin changes nothing by itself: the server's
+  step offers **Update** (on Kiboto OS after an admin's password; asked from home only), and turning it
+  on again takes the same path. The new version is checked first (its image downloaded by its digest
+  must be exactly the pinned one; Kiboto's settings for its minor version pass their check); then the
+  server is stopped, its state copied and sealed (also kept as `before-upgrade.sealed`), and its
+  container renamed, not removed. The new container is made from the same request as turning it on and
+  must answer within 90 seconds and say the pinned version. If it does not, it goes back by itself: the
+  new container removed, the copy put back (the new version may have changed the database already), the
+  old container named again and started. The step says why: the exit code and the last error line, with
+  anything like a key taken out. Both outcomes are in the security log (`headscale.upgraded`,
+  `headscale.upgrade_failed`). On success the old container is removed; its image stays until Docker's
+  own clean-up.
+
 ## Rejected
 
 - A bundled binary or `.deb` (Companion gets nothing; +50 MB for everyone, or a new door op for a
@@ -200,16 +236,18 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
   access rules by role with their own tests, Add a device with a one-time key or a pasted sign-in
   link, My account's list and a person's page in People, remove, the 90-day mark, security-log
   lines. Words in a locale part of their own, `hsdev`.
+- **H5** (21 Dec 2026): backups and upgrades (see *Backups and upgrades*): stop, copy, start; the sealed
+  copy in the settings backup and put back after a restore; the pinned upgrade with its checks, the old
+  container and copy kept, and going back by itself. Words in a locale part of their own, `hskeep`.
 
 ## Still to build
 
 | Batch | What |
 | --- | --- |
-| H5 | Backups and upgrades (stop, copy, start; sealed copy in the settings backup; pinned upgrade with rollback) |
 | H6 | Subnet router and exit node (admin-only), MagicDNS names on the card |
 | H7 | Federation hooks: built with ADR 0028 F3 (21 Dec 2026) as `tag:kb-fed-<8 hex>`, its two grants on the federation port and single-use keys for it, written by `services/fed_headscale.py` after `headscale policy check` |
 | H8 | The move to 0.30 (its API on the socket, pending sign-ins, certificate reload by SIGHUP) |
 
-H1 to H4 ship together as "Remote access server (Beta)", off by default; H5 lands before it leaves
-Beta. A trial on a real router (forwarding, NAT loopback, the phone test over mobile data, the NAS
+H1 to H4 ship together as "Remote access server (Beta)", off by default; H5 (built) lands before it
+leaves Beta. A trial on a real router (forwarding, NAT loopback, the phone test over mobile data, the NAS
 joining and switching back) is OS qualification row Q103.

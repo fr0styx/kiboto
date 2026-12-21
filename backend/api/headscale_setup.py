@@ -169,3 +169,30 @@ async def post_headscale_back(
         return await asyncio.to_thread(headscale_join.go_back, principal.username, peer)
     except headscale_join.JoinError as e:
         raise ApiError(409, str(e), e.code) from None
+
+
+# ------------------------------------------------------------------- the pinned upgrade (H5)
+@router.post("/upgrade", dependencies=[ADMIN, Depends(rate_limit("headscale.upgrade", 6, 300))])
+async def post_headscale_upgrade(
+    req: HeadscaleJoinIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Moves the server to the Headscale version this Kiboto pins. The new version is checked first,
+    the old container and a copy of the server's state are kept, and a new version that does not
+    answer goes back by itself (the answer says why). On Kiboto OS an admin's password allows the new
+    container. Asked from home only: the server is stopped for a moment."""
+    from backend.api.elevation_auth import reauth_from
+    from backend.errors import said
+    from backend.services import elevation_password, headscale_server, headscale_upgrade
+
+    peer = await _from_home(request)
+    reauth = await asyncio.to_thread(reauth_from, principal, req.current_password, req.mfa_code)
+    try:
+        done = await asyncio.to_thread(headscale_upgrade.upgrade, reauth, None, principal.username, peer)
+    except elevation_password.PasswordNeeded as e:
+        return elevation_password.answer("Headscale", e.reasons, getattr(principal, "user_id", "") or "")
+    except elevation_password.PasswordRefused as e:
+        raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
+    except headscale_server.HeadscaleError as e:
+        raise ApiError(409 if e.code in ("headscale_off", "up_to_date", "busy") else 400, str(e), e.code) from None
+    elevation_password.used(reauth)
+    return done

@@ -131537,6 +131537,55 @@
     ]
    }
   },
+  "/api/v1/network/headscale/upgrade": {
+   "post": {
+    "description": "Moves the server to the Headscale version this Kiboto pins. The new version is checked first,\nthe old container and a copy of the server's state are kept, and a new version that does not\nanswer goes back by itself (the answer says why). On Kiboto OS an admin's password allows the new\ncontainer. Asked from home only: the server is stopped for a moment.",
+    "operationId": "post_headscale_upgrade_api_v1_network_headscale_upgrade_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleJoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Upgrade",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 6,
+     "seconds": 300
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/host/apply": {
    "post": {
     "description": "Change the host's address: only on a host Kiboto manages (409 not_on_this_host elsewhere).",

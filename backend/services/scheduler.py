@@ -784,13 +784,23 @@ _HEADSCALE = {"at": 0.0}
 
 def _maybe_sync_headscale(now: float) -> None:
     """At start, then every 15 minutes: the own remote access server's people and access rules match
-    Kiboto's (apps come and go too; ADR 0029 H4). Nothing while it is off."""
-    from backend.services import headscale_devices, headscale_state
+    Kiboto's (apps come and go too; ADR 0029 H4). Nothing while it is off. A copy of the server that a
+    settings restore brought back is put in place first (H5), on or off."""
+    from backend.services import headscale_copy, headscale_devices, headscale_state
 
+    if headscale_copy.restore_waiting():
+        on_its_own("remote access server copy", _headscale_copy_back)
+        return
     if now - _HEADSCALE["at"] < headscale_devices.SYNC_EVERY_SECS or not headscale_state.is_on():
         return
     _HEADSCALE["at"] = now
     on_its_own("remote access server people", headscale_devices.sync_quietly)
+
+
+def _headscale_copy_back() -> None:
+    from backend.services import headscale_copy, headscale_server
+
+    headscale_copy.after_restore(headscale_server.VERSION)
 
 
 REKEY_LOOK_SECS = 3600
