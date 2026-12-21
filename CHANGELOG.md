@@ -150,6 +150,12 @@ Music server: a song moved or renamed keeps its stars, play counts and playlist 
 
 Music server: players get the newer OpenSubsonic details from the tags: several artists and genres, sort names, MusicBrainz ids, ReplayGain, release types, disc titles, composers and explicit marks. With the server on, the first scan after the update reads every song's tags again once.
 
+Music server: the household's library is held once in memory instead of once per person, and each person's share of it is worked out per folder, so a 50,000-song library answers lists and searches in milliseconds and a song or cover starts without waiting for it.
+
+Music server: search finds songs by the start of their words with accents left out ("bjork" finds Björk).
+
+Music server: an album has one cover for all its songs (a folder's only picture counts too), so players fetch one per album instead of one per song; covers are kept per size, capped at 500 MB, and dropped when the server is turned off.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

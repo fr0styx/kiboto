@@ -1,13 +1,17 @@
-"""Kiboto's own music server (mkt-s): one person's library in the shapes the Subsonic API answers with
+"""Kiboto's own music server (mkt-s): the library in the shapes the Subsonic API answers with
 (artists, albums and songs by their ID3 tags; ids "ar-", "al-", "tr-"; playlists "pl-").
 
-A person's Library holds only the songs their folder rights open; it is kept for a short while per
-person (cached) and made again after every scan. Stars and play counts are read per answer.
+One Library for the whole household (music-3), built once per scan from the library file: songs,
+albums and artists as small records, in a fixed order, with the album lists pre-sorted. What one person
+may hear is a View: a mask over it, worked out per folder, not per song (a folder's songs share its
+rights; a folder some rule looks inside, such as a grant on one file, is checked song by song), kept per
+(person, scan, rights). stream, download, getCoverArt, scrobble and star never build either: they read
+one song or album row and ask one rights question (one_song, one_album, may_open).
 
-Albums are the ones the scan grouped (music_library.group_albums: album ids kept in the library file);
-a song the scan has not grouped yet falls back to v1's (album artist, album). Answers carry the
-OpenSubsonic fields (artists, albumArtists, contributors, genres, sortName, musicBrainzId, replayGain,
-isCompilation, releaseTypes, discTitles, explicitStatus...), from the tags v2 reads.
+Albums are the ones the scan grouped (music_library.group_albums). Answers carry the OpenSubsonic fields
+(artists, albumArtists, contributors, genres, sortName, musicBrainzId, replayGain, isCompilation,
+releaseTypes, discTitles, explicitStatus...). An album has one picture id, its own ("al-"); a song
+carries its own ("tr-") only when the picture in its tags differs from its album's.
 """
 
 from __future__ import annotations
@@ -17,8 +21,9 @@ import json
 import os
 import random
 import threading
-import time
+import unicodedata
 from collections import OrderedDict
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from backend.services import music_library as ml
@@ -26,10 +31,12 @@ from backend.services import music_library as ml
 UNKNOWN_ALBUM = ml.UNKNOWN_ALBUM
 UNKNOWN_ARTIST = ml.UNKNOWN_ARTIST
 IGNORED_ARTICLES = "The El La Los Las Le Les"
-KEEP_S = 60.0
-KEEP_PEOPLE = 3
-_CACHE: OrderedDict[str, tuple[float, int, Library]] = OrderedDict()
+KEEP_PEOPLE = 8
+# (person) -> (rights stamp, scan generation, View)
+_CACHE: OrderedDict[str, tuple[tuple, int, View]] = OrderedDict()
 _LOCK = threading.Lock()
+_SHARED: dict[str, Any] = {"gen": -1, "lib": None}
+_BUILD = threading.Lock()
 
 
 def iso(ts: float | None) -> str:
@@ -42,6 +49,12 @@ def sort_name(name: str) -> str:
         if low.startswith(word + " "):
             return low[len(word) + 1 :]
     return low
+
+
+def fold(text: str) -> str:
+    """Casefolded without accents: "Björk" and "bjork" match."""
+    plain = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
 def _names(text: str, fallback: str) -> list[str]:
@@ -69,139 +82,647 @@ def _date(text: str) -> dict[str, int] | None:
     return dict(zip(("year", "month", "day"), (int(p) for p in parts), strict=False))
 
 
+# --- the records -----------------------------------------------------------------------------------
+
+
+class Song:
+    """One song: its BUILD_COLUMNS (in that order: _song unpacks them), then what the build works out.
+    s["x"] reads s.x."""
+
+    __slots__ = (
+        "id",
+        "path",
+        "root",
+        "title",
+        "artist",
+        "album",
+        "album_artist",
+        "track",
+        "disc",
+        "year",
+        "genre",
+        "duration",
+        "bitrate",
+        "suffix",
+        "size",
+        "art",
+        "cover",
+        "added",
+        "artists",
+        "genres",
+        "composer",
+        "sort_title",
+        "sort_artist",
+        "sort_album",
+        "sort_album_artist",
+        "mb_album",
+        "explicit",
+        "disc_subtitle",
+        "more",
+        "pic_hash",
+        "folder_id",
+        "album_id",
+        "album_artists",
+        "idx",
+        "dir",
+        "aidx",
+        "artist_id",
+        "artist_pairs",
+        "album_artist_pairs",
+        "album_shown",
+        "genre_list",
+        "cover_id",
+    )
+    id: str
+    path: str
+    root: str
+    title: str
+    artist: str
+    album: str
+    album_artist: str
+    track: int | None
+    disc: int | None
+    year: int | None
+    genre: str
+    duration: float
+    bitrate: int
+    suffix: str
+    size: int
+    art: int
+    cover: str
+    added: float
+    artists: str
+    genres: str
+    composer: str
+    sort_title: str
+    sort_artist: str
+    sort_album: str
+    sort_album_artist: str
+    mb_album: str
+    explicit: str
+    disc_subtitle: str
+    more: str
+    pic_hash: str
+    folder_id: int
+    album_id: str
+    album_artists: str
+    idx: int
+    dir: int
+    aidx: int
+    artist_id: str
+    artist_pairs: tuple
+    album_artist_pairs: tuple
+    album_shown: str
+    genre_list: tuple
+    cover_id: str
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
+
+    @property
+    def more_d(self) -> dict[str, Any]:
+        return _more(self.more)
+
+
+class Album:
+    __slots__ = (
+        "idx",
+        "id",
+        "name",
+        "artist",
+        "artist_id",
+        "artists",
+        "compilation",
+        "songs",
+        "year",
+        "genre",
+        "genres",
+        "added",
+        "duration",
+        "folder",
+        "sort",
+        "mbid",
+        "more",
+        "disc_titles",
+        "explicit",
+        "cover",
+        "cover_song",
+        "cover_file",
+        "cover_hash",
+        "order",
+    )
+    idx: int
+    id: str
+    name: str
+    artist: str
+    artist_id: str
+    artists: tuple
+    compilation: bool
+    songs: list[Any]
+    year: int
+    genre: str
+    genres: tuple
+    added: float
+    duration: int
+    folder: int
+    sort: str
+    mbid: str
+    more: str
+    disc_titles: list[dict[str, Any]]
+    explicit: str
+    cover: str
+    cover_song: str
+    cover_file: str
+    cover_hash: str
+    order: tuple
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
+
+
+class Artist:
+    __slots__ = (
+        "idx",
+        "id",
+        "name",
+        "albums",
+        "appears",
+        "sort",
+        "mbid",
+        "cover",
+    )
+    idx: int
+    id: str
+    name: str
+    albums: list[int]
+    appears: list[int]
+    sort: str
+    mbid: str
+    cover: bool
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
+
+
+def artist_order(ar: Artist) -> str:
+    """How an artist sorts: its sort tag, else its name without a leading article."""
+    return ar.sort.casefold() if ar.sort else sort_name(ar.name)
+
+
+def _song(row: tuple, pool: dict) -> Song:
+    """A Song from a BUILD_COLUMNS row; repeated words (artist, album, genre, folder...) kept once
+    (pool) for the whole library."""
+    s = Song()
+    (
+        s.id,
+        s.path,
+        root,
+        s.title,
+        artist,
+        album,
+        album_artist,
+        s.track,
+        s.disc,
+        s.year,
+        genre,
+        s.duration,
+        s.bitrate,
+        suffix,
+        s.size,
+        s.art,
+        s.cover,
+        s.added,
+        artists,
+        genres,
+        composer,
+        s.sort_title,
+        sort_artist,
+        sort_album,
+        sort_album_artist,
+        mb_album,
+        explicit,
+        disc_subtitle,
+        s.more,
+        pic_hash,
+        s.folder_id,
+        album_id,
+        album_artists,
+    ) = row
+    p = pool.setdefault
+    s.root, s.artist, s.album, s.album_artist, s.genre = (
+        p(root, root),
+        p(artist, artist),
+        p(album, album),
+        p(album_artist, album_artist),
+        p(genre, genre),
+    )
+    s.suffix, s.artists, s.genres, s.composer = (
+        p(suffix, suffix),
+        p(artists, artists),
+        p(genres, genres),
+        p(composer, composer),
+    )
+    s.sort_artist, s.sort_album, s.sort_album_artist = (
+        p(sort_artist, sort_artist),
+        p(sort_album, sort_album),
+        p(sort_album_artist, sort_album_artist),
+    )
+    s.mb_album, s.explicit, s.disc_subtitle = (
+        p(mb_album, mb_album),
+        p(explicit, explicit),
+        p(disc_subtitle, disc_subtitle),
+    )
+    s.pic_hash, s.album_id, s.album_artists = (
+        p(pic_hash, pic_hash),
+        p(album_id, album_id),
+        p(album_artists, album_artists),
+    )
+    return s
+
+
 class Library:
-    """One person's songs, albums and artists."""
+    """Every song of the household, once; nobody's rights applied (see View)."""
 
-    def __init__(
-        self,
-        songs: list[dict[str, Any]],
-        albums: dict[str, dict[str, Any]] | None = None,
-        folders: dict[str, int] | None = None,
-    ):
-        self.songs: dict[str, dict[str, Any]] = {}
-        self.albums: dict[str, dict[str, Any]] = {}
-        self.artists: dict[str, dict[str, Any]] = {}
-        grouped = albums or {}
-        roots = sorted(dict.fromkeys(s["root"] for s in songs))
-        numbers = folders or {}
-        self.folders = {root: numbers.get(root) or i + 1 for i, root in enumerate(roots)}
-        for s in sorted(songs, key=lambda s: (s["disc"] or 0, s["track"] or 0, s["title"].casefold())):
-            self._add(s, grouped)
-        for al in self.albums.values():
+    def __init__(self, rows: Iterable[tuple], albums: list[tuple], folders: dict[str, int], gen: int = 0):
+        self.gen = gen
+        self.folders = folders
+        self.albums: list[Album] = []
+        self.album_by_id: dict[str, int] = {}
+        self.artists: list[Artist] = []
+        self.artist_by_id: dict[str, int] = {}
+        self.dirs: list[str] = []
+        pool: dict = {}
+        self._appears: set[tuple[str, int]] = set()
+        grouped = {a[0]: a for a in albums}
+        dir_of: dict[str, int] = {}
+        pairs: dict[tuple[str, str], tuple] = {}
+        songs = []
+        for row in rows:
+            s = _song(row, pool)
+            folder = s.path.rpartition("/")[0]
+            d = dir_of.get(folder)
+            if d is None:
+                d = dir_of[folder] = len(dir_of)
+            s.dir = d
+            genres = pairs.get(("g", s.genres or s.genre))
+            if genres is None:
+                genres = pairs[("g", s.genres or s.genre)] = tuple(_names(s.genres, s.genre))
+            s.genre_list = genres
+            who = pairs.get(("a", s.artists or s.artist))
+            if who is None:
+                who = pairs[("a", s.artists or s.artist)] = tuple(
+                    (self._artist(n), n) for n in _names(s.artists, s.artist)
+                )
+            s.artist_pairs = who
+            songs.append(s)
+        self.dirs = list(dir_of)
+        songs.sort(key=lambda s: (s.disc or 0, s.track or 0, s.title.casefold()))
+        for s in songs:
+            self._place(s, grouped, pool)
+        for al in self.albums:
             self._finish(al)
+        self._order(songs)
+        del self._appears
 
-    def _artist(self, name: str, sort: str = "", mbid: str = "") -> str:
+    def _artist(self, name: str) -> str:
         ar_id = ml.make_id("ar", name)
-        ar = self.artists.setdefault(
-            ar_id, {"id": ar_id, "name": name, "albums": [], "appears": [], "sort": "", "mbid": ""}
-        )
-        ar["sort"] = ar["sort"] or sort
-        ar["mbid"] = ar["mbid"] or mbid
+        if ar_id not in self.artist_by_id:
+            ar = Artist()
+            ar.idx, ar.id, ar.name, ar.albums, ar.appears, ar.sort, ar.mbid, ar.cover = (
+                len(self.artists),
+                ar_id,
+                name,
+                [],
+                [],
+                "",
+                "",
+                False,
+            )
+            self.artist_by_id[ar_id] = ar.idx
+            self.artists.append(ar)
         return ar_id
 
-    def _add(self, s: dict[str, Any], grouped: dict[str, dict[str, Any]]) -> None:
-        al_id = s.get("album_id") or ml.v1_album_id(s)
-        info = grouped.get(al_id)
+    def artist_of(self, ar_id: str) -> Artist:
+        return self.artists[self.artist_by_id[ar_id]]
+
+    def _new_album(self, al_id: str, s: Song, info: tuple | None) -> Album:
+        al = Album()
         if info:
-            name, shown, names, compilation = info["name"], info["artist"], info["artists"], info["compilation"]
+            _id, name, shown, artists, compilation, _folder, cover_song, cover_file, cover_hash = info
+            names = _names(artists, shown)
         else:  # not grouped by a v2 scan yet: as v1 did
-            name, shown = s["album"] or UNKNOWN_ALBUM, s["album_artist"] or s["artist"] or UNKNOWN_ARTIST
-            names, compilation = [shown], 0
-        more = _more(s.get("more") or "")
+            name, shown = s.album or UNKNOWN_ALBUM, s.album_artist or s.artist or UNKNOWN_ARTIST
+            names, compilation, cover_song, cover_file, cover_hash = [shown], 0, "", "", ""
         single = len(names) == 1
-        album_artist_ids = [
-            self._artist(
-                n, s.get("sort_album_artist", "") if single else "", more.get("mb_album_artist", "") if single else ""
-            )
-            for n in names
-        ]
-        ar_id = ml.make_id("ar", shown) if single else album_artist_ids[0]
-        track_artists = _names(s.get("artists") or "", s["artist"])
-        one = len(track_artists) == 1
-        artist_ids = [
-            self._artist(n, s.get("sort_artist", "") if one else "", more.get("mb_artist", "") if one else "")
-            for n in track_artists
-        ]
-        s = {
-            **s,
-            "album_id": al_id,
-            "artist_id": artist_ids[0] if artist_ids else ar_id,
-            "album_artist_id": ar_id,
-            "_more": more,
-            "_artists": list(zip(artist_ids, track_artists, strict=True)),
-            "_album_artists": list(zip(album_artist_ids, names, strict=True)),
-            "_album_shown": shown,
-            "_genres": _names(s.get("genres") or "", s["genre"]),
-        }
-        self.songs[s["id"]] = s
-        al = self.albums.get(al_id)
-        if al is None:
-            al = self.albums[al_id] = {
-                "id": al_id,
-                "name": name,
-                "artist": shown,
-                "artist_id": ar_id,
-                "artists": s["_album_artists"],
-                "compilation": bool(compilation),
-                "songs": [],
-                "cover": "",
-                "year": 0,
-                "sort": s.get("sort_album") or "",
-                "mbid": s.get("mb_album") or "",
-                "more": more,
-            }
-            for a_id in album_artist_ids:
-                self.artists[a_id]["albums"].append(al_id)
-        al["songs"].append(s["id"])
-        al["year"] = al["year"] or s["year"] or 0
-        al["cover"] = al["cover"] or (s["id"] if s["art"] or s["cover"] else "")
-        for a_id in artist_ids:
-            if al_id not in self.artists[a_id]["appears"]:
-                self.artists[a_id]["appears"].append(al_id)
+        ids = [self._artist(n) for n in names]
+        if single:
+            ar = self.artist_of(ids[0])
+            ar.sort = ar.sort or s.sort_album_artist
+            ar.mbid = ar.mbid or _more(s.more).get("mb_album_artist", "")
+        al.idx, al.id, al.name, al.artist, al.artist_id = len(self.albums), al_id, name, shown, ids[0]
+        al.artists = tuple(zip(ids, names, strict=True))
+        al.compilation, al.songs, al.year, al.sort, al.mbid, al.more = (
+            bool(compilation),
+            [],
+            0,
+            s.sort_album,
+            s.mb_album,
+            s.more,
+        )
+        al.cover_song, al.cover_file, al.cover_hash = cover_song, cover_file, cover_hash
+        for a_id in ids:
+            self.artist_of(a_id).albums.append(al.idx)
+        self.albums.append(al)
+        return al
 
-    def _finish(self, al: dict[str, Any]) -> None:
-        songs = [self.songs[i] for i in al["songs"]]
+    def _place(self, s: Song, grouped: dict[str, tuple], pool: dict) -> None:
+        al_id = s.album_id or ml.v1_album_id(s)
+        idx = self.album_by_id.get(al_id)
+        al = self.albums[idx] if idx is not None else self._new_album(al_id, s, grouped.get(al_id))
+        self.album_by_id[al_id] = al.idx
+        s.album_id, s.aidx, s.album_shown, s.album_artist_pairs = (
+            pool.setdefault(al_id, al_id),
+            al.idx,
+            al.artist,
+            al.artists,
+        )
+        s.artist_id = s.artist_pairs[0][0] if s.artist_pairs else al.artist_id
+        if len(s.artist_pairs) == 1:
+            ar = self.artist_of(s.artist_id)
+            ar.sort = ar.sort or s.sort_artist
+        al.songs.append(s)
+        al.year = al.year or s.year or 0
+        for a_id, _n in s.artist_pairs:
+            if (a_id, al.idx) not in self._appears:
+                self._appears.add((a_id, al.idx))
+                self.artist_of(a_id).appears.append(al.idx)
+
+    def _finish(self, al: Album) -> None:
+        songs: list[Any] = al.songs
         first = songs[0]
-        al["genre"] = first["genre"]
-        al["genres"] = list(dict.fromkeys(g for s in songs for g in s["_genres"]))
-        al["added"] = min(s["added"] for s in songs)
-        al["duration"] = int(sum(s["duration"] for s in songs))
-        al["folder"] = self.folders.get(first["root"], 0)
-        titles = {s["disc"]: s.get("disc_subtitle") for s in songs if s["disc"] and s.get("disc_subtitle")}
-        al["disc_titles"] = [{"disc": d, "title": t} for d, t in sorted(titles.items())]
-        marks = {s.get("explicit") or "" for s in songs}
-        al["explicit"] = "explicit" if "explicit" in marks else ("clean" if marks == {"clean"} else "")
+        al.genre = first.genre
+        al.genres = tuple(dict.fromkeys(g for s in songs for g in s.genre_list))
+        al.added = min(s.added for s in songs)
+        al.duration = int(sum(s.duration for s in songs))
+        al.folder = self.folders.get(first.root) or 0
+        titles = {s.disc: s.disc_subtitle for s in songs if s.disc and s.disc_subtitle}
+        al.disc_titles = [{"disc": d, "title": t} for d, t in sorted(titles.items())]
+        marks = {s.explicit or "" for s in songs}
+        al.explicit = "explicit" if "explicit" in marks else ("clean" if marks == {"clean"} else "")
+        if not al.cover_song:  # not grouped by a v2 scan: v1's choice, the first song with a picture
+            al.cover_song = next((s.id for s in songs if s.art or s.cover), "")
+        al.cover = al.id if al.cover_song else ""
+        for s in songs:
+            own = al.cover_hash and s.art and s.pic_hash and s.pic_hash != al.cover_hash
+            s.cover_id = s.id if own or (not al.cover and (s.art or s.cover)) else al.cover
+        for a_id, _n in al.artists:
+            ar = self.artist_of(a_id)
+            ar.cover = ar.cover or bool(al.cover)
 
-    def cover_song(self, item_id: str) -> dict[str, Any] | None:
-        """The song whose picture stands for a song, album or artist id."""
-        if item_id in self.songs:
-            return self.songs[item_id]
-        al = self.albums.get(item_id)
-        if al is None and item_id in self.artists:
-            ar = self.artists[item_id]
-            al = next((self.albums[a] for a in ar["albums"] or ar["appears"] if self.albums[a]["cover"]), None)
-        return self.songs.get(al["cover"]) if al and al["cover"] else None
+    def _order(self, songs: list[Song]) -> None:
+        """Songs in a fixed order (album artist, album, disc, track: how a full sync pages through them),
+        each album's songs as indexes into it, and the album lists players ask for, pre-sorted."""
+        for al in self.albums:
+            ar = self.artist_of(al.artist_id)
+            al.order = (artist_order(ar), (al.sort or al.name).casefold(), al.id)
+        by_album = sorted(self.albums, key=lambda a: a.order)
+        self.songs: list[Song] = []
+        for al in by_album:
+            members: list[Any] = al.songs
+            al.songs = list(range(len(self.songs), len(self.songs) + len(members)))
+            for s in members:
+                s.idx = len(self.songs)
+                self.songs.append(s)
+        self.by_id = {s.id: s.idx for s in self.songs}
+        self.newest = sorted(self.albums, key=lambda a: -a.added)
+        self.by_name = sorted(self.albums, key=lambda a: sort_name(a.sort or a.name))
+        self.by_artist = sorted(self.albums, key=lambda a: (a.order[0], a.year, sort_name(a.name)))
+        self.artist_index = sorted(self.artists, key=artist_order)
+        self.folded_artists = [fold(a.name) for a in self.artists]
+        self.folded_albums = [fold(a.name + " " + a.artist) for a in self.albums]
 
-    def in_folder(self, folder: int | None) -> list[dict[str, Any]]:
-        albums = list(self.albums.values())
-        return [a for a in albums if a["folder"] == folder] if folder else albums
+    def song(self, song_id: str) -> Song | None:
+        idx = self.by_id.get(song_id)
+        return self.songs[idx] if idx is not None else None
+
+    def album(self, album_id: str) -> Album | None:
+        idx = self.album_by_id.get(album_id)
+        return self.albums[idx] if idx is not None else None
 
 
-def library_for(person: dict[str, Any], readable: Any, now: float | None = None) -> Library:
-    """The person's Library, kept KEEP_S for the last KEEP_PEOPLE people and made again after a scan."""
-    now = time.monotonic() if now is None else now
-    key, gen = str(person.get("user_id") or ""), ml.generation()
+def shared(build: bool = True) -> Library | None:
+    """The household's Library for the current scan; built here once per scan (one build at a time),
+    or None when it is not built and build is False."""
+    gen = ml.generation()
+    lib = _SHARED["lib"]
+    if lib is not None and _SHARED["gen"] == gen:
+        return lib
+    if not build:
+        return None
+    with _BUILD:
+        if _SHARED["lib"] is not None and _SHARED["gen"] == ml.generation():
+            return _SHARED["lib"]
+        with ml.build_rows() as (songs, albums, folders, gen):
+            lib = Library(songs, albums, folders, gen)
+        _SHARED["lib"], _SHARED["gen"] = lib, gen
+        with _LOCK:  # views of the last scan's library would keep it in memory
+            for key in [k for k, held in _CACHE.items() if held[1] != gen]:
+                del _CACHE[key]
+        return lib
+
+
+def forget() -> None:
+    """The server was turned off: the library and the views go from memory."""
+    with _LOCK:
+        _CACHE.clear()
+    _SHARED["lib"], _SHARED["gen"] = None, -1
+
+
+# --- who may hear what -----------------------------------------------------------------------------
+
+
+def _rule_paths(person: dict[str, Any]) -> tuple[list[tuple[str, str]], list[str], list[str]]:
+    """(the person's grants, their token folders, the homes folders): what their rights name."""
+    from backend import places
+    from backend.services import music_phones, path_access
+    from backend.services.share_access import grants_for
+
+    username = str(person.get("username") or "").lower()
+    grants = list(grants_for(username)) if username else []
+    folders = path_access.token_folders(music_phones.principal(person))
+    return grants, folders, places.homes_roots(resolve=False)
+
+
+def rights_stamp(rules: tuple[list[tuple[str, str]], list[str], list[str]], person: dict[str, Any]) -> tuple:
+    """Everything a person's rights depend on: when it changes, their View is worked out again."""
+    grants, folders, homes = rules
+    scopes = tuple(sorted(str(s) for s in person.get("role_scopes") or ()))
+    return (str(person.get("role_id") or ""), scopes, tuple(grants), tuple(folders), tuple(homes))
+
+
+def song_by_song(rules: tuple[list[tuple[str, str]], list[str], list[str]]) -> Callable[[str], bool]:
+    """Whether a folder's songs must be asked about one by one: a rule names a path inside it (a grant
+    on one file or a subfolder, a token folder), or it is a homes folder or named like one (the name
+    after "homes" decides), or a snapshot area (whose paths stand for others)."""
+    grants, folders, homes = rules
+    inside: set[str] = set()
+    for path in [g for g, _level in grants] + folders + homes:
+        parent = os.path.dirname(os.path.normpath(path))
+        while parent and parent not in inside:
+            inside.add(parent)
+            if parent == "/":
+                break
+            parent = os.path.dirname(parent)
+    homes_set = {os.path.normpath(h) for h in homes}
+
+    def check(folder: str) -> bool:
+        base = os.path.basename(folder).casefold()
+        return folder in inside or folder in homes_set or base == "homes" or "/@snapshots/" in folder + "/"
+
+    return check
+
+
+class View:
+    """One person's part of the Library: which songs they may hear (a mask over lib.songs), how many of
+    each album, and which music folders."""
+
+    def __init__(self, lib: Library, readable: Callable[[str], bool], one_by_one: Callable[[str], bool]):
+        self.lib = lib
+        dir_ok = bytearray(len(lib.dirs))
+        exact = bytearray(len(lib.dirs))
+        first = [""] * len(lib.dirs)
+        for s in lib.songs:
+            if not first[s.dir]:
+                first[s.dir] = s.path
+        for d, folder in enumerate(lib.dirs):
+            exact[d] = not one_by_one(folder)
+            dir_ok[d] = 1 if exact[d] and first[d] and readable(first[d]) else 0
+        mask = bytearray(len(lib.songs))
+        counts = [0] * len(lib.albums)
+        for s in lib.songs:
+            ok = dir_ok[s.dir] if exact[s.dir] else (1 if readable(s.path) else 0)
+            if ok:
+                mask[s.idx] = 1
+                counts[s.aidx] += 1
+        self.mask, self.counts = mask, counts
+        self.folders = {
+            root: n for root, n in lib.folders.items() if any(counts[a.idx] and a.folder == n for a in lib.albums)
+        }
+        self._visible: list[int] | None = None
+
+    # songs
+    def song(self, song_id: str) -> Song | None:
+        idx = self.lib.by_id.get(song_id)
+        return self.lib.songs[idx] if idx is not None and self.mask[idx] else None
+
+    def has(self, item_id: str) -> bool:
+        return self.song(item_id) is not None or self.album(item_id) is not None or self.artist(item_id) is not None
+
+    def visible(self) -> list[int]:
+        if self._visible is None:
+            self._visible = [i for i, ok in enumerate(self.mask) if ok]
+        return self._visible
+
+    def songs_of(self, al: Album) -> list[Song]:
+        return [self.lib.songs[i] for i in al.songs if self.mask[i]]
+
+    # albums
+    def album(self, album_id: str) -> Album | None:
+        idx = self.lib.album_by_id.get(album_id)
+        return self.lib.albums[idx] if idx is not None and self.counts[idx] else None
+
+    def albums(self, order: list[Album] | None = None, folder: int | None = None) -> Iterator[Album]:
+        for al in self.lib.albums if order is None else order:
+            if self.counts[al.idx] and (not folder or al.folder == folder):
+                yield al
+
+    # artists
+    def artist(self, artist_id: str) -> Artist | None:
+        idx = self.lib.artist_by_id.get(artist_id)
+        if idx is None:
+            return None
+        ar = self.lib.artists[idx]
+        return ar if any(self.counts[a] for a in ar.albums or ar.appears) else None
+
+    def albums_of(self, ar: Artist) -> list[Album]:
+        """The artist's own albums by year; for one who only sings on others' (a compilation), those."""
+        own = [self.lib.albums[a] for a in (ar.albums or ar.appears) if self.counts[a]]
+        return sorted(own, key=lambda a: (a.year, a.name))
+
+
+def library_for(person: dict[str, Any], readable: Callable[[str], bool]) -> View:
+    """The person's View of the shared Library, kept per (person, scan, rights) for KEEP_PEOPLE people."""
+    lib = shared()
+    assert lib is not None
+    key = str(person.get("user_id") or "")
+    rules = _rule_paths(person)
+    stamp = rights_stamp(rules, person)
     with _LOCK:
         held = _CACHE.get(key)
-        if held and held[1] == gen and now - held[0] < KEEP_S:
+        if held and held[0] == stamp and held[1] == lib.gen:
+            _CACHE.move_to_end(key)
             return held[2]
-    lib = Library([s for s in ml.all_songs() if readable(s["path"])], ml.albums_table(), ml.folder_ids())
+    view = View(lib, readable, song_by_song(rules))
     with _LOCK:
-        _CACHE[key] = (now, gen, lib)
+        _CACHE[key] = (stamp, lib.gen, view)
         _CACHE.move_to_end(key)
         while len(_CACHE) > KEEP_PEOPLE:
             _CACHE.popitem(last=False)
-    return lib
+    return view
+
+
+# --- one item, no library built (stream, download, cover, scrobble, star) -------------------------
+
+
+def _record(row: tuple) -> Song:
+    return _song(row, {})
+
+
+def one_song(song_id: str, readable: Callable[[str], bool]) -> Song | None:
+    """A song the person may hear: from the built Library when there is one, else its row."""
+    lib = shared(build=False)
+    s = lib.song(song_id) if lib else None
+    if s is None and lib is None and song_id.startswith("tr-"):
+        row = ml.song_row(song_id)
+        s = _record(row) if row else None
+    return s if s is not None and readable(s.path) else None
+
+
+def may_open(item_id: str, readable: Callable[[str], bool]) -> bool:
+    """A song, album or artist id the person may hear at least one song of (no library built)."""
+    if item_id.startswith("tr-"):
+        return one_song(item_id, readable) is not None
+    if item_id.startswith(("al-", "ar-")):
+        return any(readable(p) for p in ml.paths_of(item_id))
+    return False
+
+
+def cover_source(item_id: str, readable: Callable[[str], bool]) -> dict[str, Any] | None:
+    """Where the picture for a cover id is, when the person may hear its song or album: {"path": the
+    song, "file": a picture beside it ("" for the one in its tags), "hash": the tags' picture hash}."""
+    if item_id.startswith("tr-"):
+        s = one_song(item_id, readable)
+        if s is None:
+            return None
+        if s.art:
+            return {"path": s.path, "file": "", "hash": s.pic_hash}
+        if s.cover:
+            return {"path": s.path, "file": s.cover, "hash": ""}
+        return cover_source(s.album_id, readable) if s.album_id else None
+    albums = [item_id] if item_id.startswith("al-") else ml.artist_albums(item_id) if item_id.startswith("ar-") else []
+    for album_id in albums:
+        al = ml.album_row(album_id)
+        if not al or not any(readable(p) for p in ml.paths_of(album_id)):
+            continue
+        chosen = al["cover_song"]
+        row = ml.song_row(chosen or ml.first_pictured(album_id))  # not chosen by a scan yet: the first with one
+        if row is None:
+            continue
+        s = _record(row)
+        if chosen:
+            return {"path": s.path, "file": al["cover_file"], "hash": al["cover_hash"] or s.pic_hash}
+        return {"path": s.path, "file": "" if s.art else s.cover, "hash": s.pic_hash}
+    return None
 
 
 # --- the answers' shapes --------------------------------------------------------------------------
@@ -223,48 +744,48 @@ class Mine:
         return out
 
 
-def _people(pairs: list[tuple[str, str]]) -> list[dict[str, str]]:
+def _people(pairs: tuple) -> list[dict[str, str]]:
     return [{"id": i, "name": n} for i, n in pairs]
 
 
-def song(lib: Library, s: dict[str, Any], mine: Mine) -> dict[str, Any]:
-    more = s["_more"]
-    composers = _names("", s.get("composer") or "")
+def song(s: Song, mine: Mine) -> dict[str, Any]:
+    more = s.more_d
+    composers = _names("", s.composer or "")
     out = {
-        "id": s["id"],
-        "parent": s["album_id"],
+        "id": s.id,
+        "parent": s.album_id,
         "isDir": False,
-        "title": s["title"],
-        "album": s["album"] or UNKNOWN_ALBUM,
-        "artist": s["artist"] or s["album_artist"] or UNKNOWN_ARTIST,
-        "track": s["track"],
-        "year": s["year"],
-        "genre": s["genre"] or None,
-        "coverArt": s["id"] if s["art"] or s["cover"] else lib.albums[s["album_id"]]["cover"] or None,
-        "size": s["size"],
-        "contentType": ml.AUDIO.get("." + s["suffix"], "application/octet-stream"),
-        "suffix": s["suffix"],
-        "duration": int(s["duration"]),
-        "bitRate": s["bitrate"] or None,
-        "path": os.path.relpath(s["path"], s["root"]),
-        "discNumber": s["disc"],
-        "created": iso(s["added"]),
-        "albumId": s["album_id"],
-        "artistId": s["artist_id"],
+        "title": s.title,
+        "album": s.album or UNKNOWN_ALBUM,
+        "artist": s.artist or s.album_artist or UNKNOWN_ARTIST,
+        "track": s.track,
+        "year": s.year,
+        "genre": s.genre or None,
+        "coverArt": s.cover_id or None,
+        "size": s.size,
+        "contentType": ml.AUDIO.get("." + s.suffix, "application/octet-stream"),
+        "suffix": s.suffix,
+        "duration": int(s.duration),
+        "bitRate": s.bitrate or None,
+        "path": os.path.relpath(s.path, s.root),
+        "discNumber": s.disc,
+        "created": iso(s.added),
+        "albumId": s.album_id,
+        "artistId": s.artist_id,
         "type": "music",
         "isVideo": False,
-        **mine.marks(s["id"]),
+        **mine.marks(s.id),
         # OpenSubsonic
         "mediaType": "song",
-        "sortName": s.get("sort_title") or "",
+        "sortName": s.sort_title or "",
         "musicBrainzId": more.get("mb_track", ""),
-        "artists": _people(s["_artists"]),
-        "displayArtist": s["artist"] or s["album_artist"] or UNKNOWN_ARTIST,
-        "albumArtists": _people(s["_album_artists"]),
-        "displayAlbumArtist": s["_album_shown"],
+        "artists": _people(s.artist_pairs),
+        "displayArtist": s.artist or s.album_artist or UNKNOWN_ARTIST,
+        "albumArtists": _people(s.album_artist_pairs),
+        "displayAlbumArtist": s.album_shown,
         "contributors": [{"role": "composer", "artist": {"id": ml.make_id("ar", c), "name": c}} for c in composers],
-        "displayComposer": s.get("composer") or None,
-        "genres": [{"name": g} for g in s["_genres"]],
+        "displayComposer": s.composer or None,
+        "genres": [{"name": g} for g in s.genre_list],
         "bitDepth": more.get("bitdepth"),
         "samplingRate": more.get("samplerate"),
         "channelCount": more.get("channels"),
@@ -273,140 +794,165 @@ def song(lib: Library, s: dict[str, Any], mine: Mine) -> dict[str, Any]:
         "isrc": more.get("isrc") or [],
         "moods": more.get("moods") or [],
         "replayGain": more.get("replay_gain") or None,
-        "explicitStatus": s.get("explicit") or "",
+        "explicitStatus": s.explicit or "",
     }
     return {k: v for k, v in out.items() if v is not None}
 
 
-def _album_plays(al: dict[str, Any], mine: Mine) -> dict[str, Any]:
-    counts = [mine.plays[i] for i in al["songs"] if i in mine.plays]
+def _album_plays(ids: list[str], mine: Mine) -> dict[str, Any]:
+    counts = [mine.plays[i] for i in ids if i in mine.plays]
     if not counts:
         return {}
     return {"playCount": sum(c for c, _ in counts), "played": iso(max(at for _, at in counts))}
 
 
-def album(al: dict[str, Any], mine: Mine) -> dict[str, Any]:
-    more = al["more"]
+def album(view: View, al: Album, mine: Mine) -> dict[str, Any]:
+    """An album as the person hears it: its count and length are those of their songs."""
+    lib = view.lib
+    whole = view.counts[al.idx] == len(al.songs)
+    songs = [lib.songs[i] for i in al.songs] if whole else view.songs_of(al)
+    more = _more(al.more)
     out = {
-        "id": al["id"],
-        "name": al["name"],
-        "artist": al["artist"],
-        "artistId": al["artist_id"],
-        "coverArt": al["cover"] or None,
-        "songCount": len(al["songs"]),
-        "duration": al["duration"],
-        "created": iso(al["added"]),
-        "year": al["year"] or None,
-        "genre": al["genre"] or None,
-        **_album_plays(al, mine),
-        **mine.marks(al["id"]),
+        "id": al.id,
+        "name": al.name,
+        "artist": al.artist,
+        "artistId": al.artist_id,
+        "coverArt": al.cover or None,
+        "songCount": len(songs),
+        "duration": al.duration if whole else int(sum(s.duration for s in songs)),
+        "created": iso(al.added),
+        "year": al.year or None,
+        "genre": al.genre or None,
+        **(_album_plays([s.id for s in songs], mine) if mine.plays else {}),
+        **mine.marks(al.id),
         # OpenSubsonic
-        "sortName": al["sort"],
-        "musicBrainzId": al["mbid"],
-        "artists": _people(al["artists"]),
-        "displayArtist": al["artist"],
-        "isCompilation": al["compilation"],
+        "sortName": al.sort,
+        "musicBrainzId": al.mbid,
+        "artists": _people(al.artists),
+        "displayArtist": al.artist,
+        "isCompilation": al.compilation,
         "releaseTypes": more.get("release_types") or [],
         "originalReleaseDate": _date(more.get("original_date") or ""),
-        "genres": [{"name": g} for g in al["genres"]],
-        "discTitles": al["disc_titles"],
-        "explicitStatus": al["explicit"],
+        "genres": [{"name": g} for g in al.genres],
+        "discTitles": al.disc_titles,
+        "explicitStatus": al.explicit,
     }
     return {k: v for k, v in out.items() if v is not None}
 
 
-def album_dir(al: dict[str, Any], mine: Mine) -> dict[str, Any]:
+def album_dir(al: Album, mine: Mine) -> dict[str, Any]:
     """An album as a folder of getMusicDirectory."""
-    out = {"id": al["id"], "parent": al["artist_id"], "isDir": True, "title": al["name"], "album": al["name"]}
-    out.update(artist=al["artist"], year=al["year"] or None, coverArt=al["cover"] or None, **mine.marks(al["id"]))
+    out = {"id": al.id, "parent": al.artist_id, "isDir": True, "title": al.name, "album": al.name}
+    out.update(artist=al.artist, year=al.year or None, coverArt=al.cover or None, **mine.marks(al.id))
     return {k: v for k, v in out.items() if v is not None}
 
 
-def artist_order(ar: dict[str, Any]) -> str:
-    """How an artist sorts: its sort tag, else its name without a leading article."""
-    return ar["sort"].casefold() if ar["sort"] else sort_name(ar["name"])
-
-
-def artist(lib: Library, ar: dict[str, Any], mine: Mine) -> dict[str, Any]:
-    out = {"id": ar["id"], "name": ar["name"], "albumCount": len(ar["albums"]), **mine.marks(ar["id"])}
-    cover = lib.cover_song(ar["id"])
-    if cover:
-        out["coverArt"] = ar["id"]
-    roles = (["albumartist"] if ar["albums"] else []) + (["artist"] if ar["appears"] else [])
-    out.update(sortName=ar["sort"], musicBrainzId=ar["mbid"], roles=roles)
+def artist(view: View, ar: Artist, mine: Mine) -> dict[str, Any]:
+    out = {
+        "id": ar.id,
+        "name": ar.name,
+        "albumCount": sum(1 for a in ar.albums if view.counts[a]),
+        **mine.marks(ar.id),
+    }
+    if ar.cover:
+        out["coverArt"] = ar.id
+    roles = (["albumartist"] if ar.albums else []) + (["artist"] if ar.appears else [])
+    out.update(sortName=ar.sort, musicBrainzId=ar.mbid, roles=roles)
     return out
 
 
-def indexes(lib: Library, mine: Mine, folder: int | None) -> list[dict[str, Any]]:
+def indexes(view: View, mine: Mine, folder: int | None) -> list[dict[str, Any]]:
     """Album artists under their first letter (articles left out, or by their sort tag), "#" for the rest."""
-    keep = {i for a in lib.in_folder(folder) for i, _n in a["artists"]} | {
-        a["artist_id"] for a in lib.in_folder(folder)
-    }
+    keep = {a_id for al in view.albums(folder=folder) for a_id, _n in al.artists}
     groups: dict[str, list[dict[str, Any]]] = {}
-    for ar in sorted(lib.artists.values(), key=artist_order):
-        if ar["id"] in keep:
+    for ar in view.lib.artist_index:
+        if ar.id in keep:
             first = artist_order(ar)[:1].upper()
-            groups.setdefault(first if first.isalpha() else "#", []).append(artist(lib, ar, mine))
+            groups.setdefault(first if first.isalpha() else "#", []).append(artist(view, ar, mine))
     return [{"name": k, "artist": v} for k, v in sorted(groups.items())]
 
 
 def _words(query: str) -> list[str]:
-    return [w for w in query.replace('"', " ").casefold().split() if w != "*"]
+    return [fold(w.rstrip("*")) for w in query.replace('"', " ").split() if w.rstrip("*")]
 
 
-def search(lib: Library, query: str) -> tuple[list[dict], list[dict], list[dict]]:
-    """Artists, albums and songs whose names hold every word of the query (all for an empty one)."""
+def search(view: View, query: str, folder: int | None) -> tuple[list[Artist], list[Album], list[Song]]:
+    """Album artists and albums whose names hold every word of the query, songs whose words start with
+    them (FTS5; all for an empty query, in the library's fixed order)."""
+    lib = view.lib
     words = _words(query)
-
-    def hit(*texts: str) -> bool:
-        joined = " ".join(texts).casefold()
-        return all(w in joined for w in words)
-
-    artists = sorted((a for a in lib.artists.values() if a["albums"] and hit(a["name"])), key=artist_order)
-    albums = sorted((a for a in lib.albums.values() if hit(a["name"], a["artist"])), key=lambda a: a["name"].casefold())
-    songs = [s for s in lib.songs.values() if hit(s["title"], s["artist"], s["album"])]
+    if not words:
+        artists = [a for a in lib.artist_index if a.albums and view.artist(a.id)]
+        albums = list(view.albums(lib.by_name, folder))
+        return artists, albums, [lib.songs[i] for i in view.visible() if not folder or _in(lib, i, folder)]
+    artists = [
+        a
+        for a in lib.artist_index
+        if a.albums and all(w in lib.folded_artists[a.idx] for w in words) and view.artist(a.id)
+    ]
+    albums = [a for a in view.albums(lib.by_name, folder) if all(w in lib.folded_albums[a.idx] for w in words)]
+    found = ml.search_ids(query)
+    if found is None:  # no FTS5 here, or not indexed yet: read the library
+        hits = [s.idx for s in lib.songs if all(w in fold(f"{s.title} {s.artist} {s.album}") for w in words)]
+    else:
+        hits = sorted(i for i in (lib.by_id.get(x) for x in found) if i is not None)
+    songs = [lib.songs[i] for i in hits if view.mask[i] and (not folder or _in(lib, i, folder))]
     return artists, albums, songs
 
 
-def album_list(lib: Library, mine: Mine, kind: str, args: dict[str, Any]) -> list[dict[str, Any]]:
-    """getAlbumList2's albums of a kind, before paging. Raises ValueError for an unknown kind."""
-    albums = lib.in_folder(args.get("folder"))
-    plays = {a["id"]: sum(mine.plays.get(s, (0, 0.0))[0] for s in a["songs"]) for a in albums}
-    last = {a["id"]: max((mine.plays.get(s, (0, 0.0))[1] for s in a["songs"]), default=0.0) for a in albums}
+def _in(lib: Library, idx: int, folder: int) -> bool:
+    return lib.folders.get(lib.songs[idx].root) == folder
+
+
+def album_list(view: View, mine: Mine, kind: str, args: dict[str, Any], want: int) -> list[Album]:
+    """getAlbumList2's albums of a kind, the first `want` of them. Raises ValueError for an unknown kind."""
+    lib, folder = view.lib, args.get("folder")
+    if kind in ("newest", "alphabeticalByName", "alphabeticalByArtist"):
+        order = {"newest": lib.newest, "alphabeticalByName": lib.by_name, "alphabeticalByArtist": lib.by_artist}[kind]
+        out = []
+        for al in view.albums(order, folder):
+            out.append(al)
+            if len(out) >= want:
+                break
+        return out
+    albums = list(view.albums(folder=folder))
     if kind == "random":
-        return random.sample(albums, len(albums))
-    if kind == "newest":
-        return sorted(albums, key=lambda a: -a["added"])
-    if kind in ("frequent", "highest"):  # no ratings here: the most played stand for the highest rated
-        return sorted((a for a in albums if plays[a["id"]]), key=lambda a: -plays[a["id"]])
-    if kind == "recent":
-        return sorted((a for a in albums if last[a["id"]]), key=lambda a: -last[a["id"]])
-    if kind == "alphabeticalByName":
-        return sorted(albums, key=lambda a: sort_name(a["name"]))
-    if kind == "alphabeticalByArtist":
-        return sorted(albums, key=lambda a: (sort_name(a["artist"]), a["year"], sort_name(a["name"])))
+        return random.sample(albums, min(want, len(albums)))
+    if kind in ("frequent", "highest", "recent"):  # no ratings here: the most played stand for the highest rated
+        plays: dict[int, int] = {}
+        last: dict[int, float] = {}
+        for song_id, (count, at) in mine.plays.items():
+            s = view.song(song_id)
+            if s is not None:
+                a = s.aidx
+                plays[a] = plays.get(a, 0) + count
+                last[a] = max(last.get(a, 0.0), at)
+        picked = [a for a in albums if a.idx in plays]
+        key = (lambda a: -plays[a.idx]) if kind != "recent" else (lambda a: -last[a.idx])
+        return sorted(picked, key=key)
     if kind == "starred":
-        return sorted((a for a in albums if a["id"] in mine.stars), key=lambda a: -mine.stars[a["id"]])
+        return sorted((a for a in albums if a.id in mine.stars), key=lambda a: -mine.stars[a.id])
     if kind == "byYear":
         lo, hi = int(args.get("fromYear") or 0), int(args.get("toYear") or 0)
-        picked = [a for a in albums if min(lo, hi) <= (a["year"] or 0) <= max(lo, hi)]
-        return sorted(picked, key=lambda a: a["year"], reverse=lo > hi)
+        picked = [a for a in albums if min(lo, hi) <= (a.year or 0) <= max(lo, hi)]
+        return sorted(picked, key=lambda a: a.year, reverse=lo > hi)
     if kind == "byGenre":
         genre = str(args.get("genre") or "").casefold()
-        return sorted((a for a in albums if a["genre"].casefold() == genre), key=lambda a: sort_name(a["name"]))
+        return sorted((a for a in albums if a.genre.casefold() == genre), key=lambda a: sort_name(a.name))
     raise ValueError(kind)
 
 
-def random_songs(lib: Library, args: dict[str, Any], size: int) -> list[dict[str, Any]]:
-    songs = list(lib.songs.values())
+def random_songs(view: View, args: dict[str, Any], size: int) -> list[Song]:
+    lib = view.lib
+    songs = [lib.songs[i] for i in view.visible()]
     genre = str(args.get("genre") or "").casefold()
     lo, hi = args.get("fromYear"), args.get("toYear")
     if args.get("folder"):
-        songs = [s for s in songs if lib.folders.get(s["root"]) == args["folder"]]
+        songs = [s for s in songs if lib.folders.get(s.root) == args["folder"]]
     if genre:
-        songs = [s for s in songs if s["genre"].casefold() == genre]
+        songs = [s for s in songs if s.genre.casefold() == genre]
     if lo is not None:
-        songs = [s for s in songs if (s["year"] or 0) >= int(lo)]
+        songs = [s for s in songs if (s.year or 0) >= int(lo)]
     if hi is not None:
-        songs = [s for s in songs if (s["year"] or 0) <= int(hi)]
+        songs = [s for s in songs if (s.year or 0) <= int(hi)]
     return random.sample(songs, min(size, len(songs)))

@@ -1518,4 +1518,8 @@ def _fresh_music_server(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(music_library, "DB_FILE", str(tmp_path_factory.mktemp("music") / "music_library.db"))
     monkeypatch.setattr(music_library, "_STATE", {"scanning": False, "generation": 0})
     monkeypatch.setattr(subsonic_view, "_CACHE", subsonic_view.OrderedDict())
+    monkeypatch.setattr(subsonic_view, "_SHARED", {"gen": -1, "lib": None})  # music-3: the household's library
+    monkeypatch.setattr(music_stream, "COVER_DIR", str(tmp_path_factory.mktemp("music-art")))
+    monkeypatch.setattr(music_library, "_MIGRATED", set())
+    monkeypatch.setattr(music_library, "_NO_FTS", set())
     monkeypatch.setattr(music_phones, "_LAST", {"at": 0.0})

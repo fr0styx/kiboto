@@ -51,8 +51,9 @@ MAX_DEPTH = 12
 MAX_PLAYLISTS = 500
 MAX_PLAYLIST_SONGS = 5000
 BATCH = 500
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 TAGS_VERSION = 2  # a song read with an older reader is read again by the next scan
+DERIVE_VERSION = 3  # albums, covers, artists and the search index are made again once after an update
 MAX_MOVES_KEPT = 200
 UNKNOWN_ALBUM = "[Unknown Album]"
 UNKNOWN_ARTIST = "[Unknown Artist]"
@@ -71,6 +72,7 @@ AUDIO = {
     ".wma": "audio/x-ms-wma",
 }
 COVERS = ("cover.jpg", "folder.jpg", "front.jpg", "album.jpg", "cover.png", "folder.png", "front.png")
+PICTURES = (".jpg", ".jpeg", ".png")
 SONG_COLUMNS = (
     "id, path, root, title, artist, album, album_artist, track, disc, year, genre, duration, bitrate, "
     "suffix, size, art, cover, added, album_artist_tag, artists, album_artists, genres, composer, sort_title, "
@@ -97,7 +99,20 @@ SCHEMA = (
     # v2: the albums the last scan grouped (its key, the id it keeps, what it shows)
     """CREATE TABLE IF NOT EXISTS albums (id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
        artist TEXT NOT NULL, artists TEXT NOT NULL, compilation INTEGER NOT NULL, folder_id INTEGER NOT NULL)""",
+    # v3: which artist (album artist or a song's own) each song is by, for an artist's picture or star
+    """CREATE TABLE IF NOT EXISTS song_artists (song TEXT NOT NULL, artist TEXT NOT NULL, role TEXT NOT NULL,
+       PRIMARY KEY (artist, role, song))""",
 )
+# v3 columns of albums: its picture (a folder picture next to cover_song, else the picture in the tags of
+# cover_song, whose hash is cover_hash) and how many songs it has
+ALBUM_COLUMNS = (
+    ("cover_song", "TEXT NOT NULL DEFAULT ''"),
+    ("cover_file", "TEXT NOT NULL DEFAULT ''"),
+    ("cover_hash", "TEXT NOT NULL DEFAULT ''"),
+)
+# songs by words, accents left out ("Bjork" finds "Björk"); SQLite's FTS5, as Notes uses
+FTS = """CREATE VIRTUAL TABLE IF NOT EXISTS fts_songs USING fts5(song_id UNINDEXED, title, artist, album,
+   album_artist, composer, genre, tokenize = "unicode61 remove_diacritics 2")"""
 # v2 columns of songs (added to a v1 file; JSON lists as text; `more` holds the rest as a JSON object)
 V2_COLUMNS = (
     ("tags_v", "INTEGER NOT NULL DEFAULT 0"),
@@ -125,6 +140,7 @@ _SCAN = threading.Lock()
 _STATE: dict[str, Any] = {"scanning": False, "generation": 0}
 _MIGRATED: set[str] = set()
 _MIGRATE = threading.Lock()
+_NO_FTS: set[str] = set()  # files whose SQLite has no FTS5: search reads the library in memory
 
 
 def _path() -> str:
@@ -143,6 +159,16 @@ def _migrate(conn: sqlite3.Connection, path: str) -> None:
                 with contextlib.suppress(sqlite3.OperationalError):  # another process added it meanwhile
                     conn.execute(f"ALTER TABLE songs ADD COLUMN {name} {kind}")
         conn.execute("CREATE INDEX IF NOT EXISTS songs_album ON songs (album_id)")
+        have = {r[1] for r in conn.execute("PRAGMA table_info(albums)")}
+        for name, kind in ALBUM_COLUMNS:
+            if name not in have:
+                with contextlib.suppress(sqlite3.OperationalError):
+                    conn.execute(f"ALTER TABLE albums ADD COLUMN {name} {kind}")
+        try:
+            conn.execute(FTS)
+        except sqlite3.OperationalError:
+            logger.warning("[Music] this SQLite has no FTS5: search reads the library instead")
+            _NO_FTS.add(path)
         if not conn.execute("SELECT 1 FROM folders LIMIT 1").fetchone():
             roots = sorted(r[0] for r in conn.execute("SELECT DISTINCT root FROM songs"))
             conn.executemany(
@@ -456,6 +482,10 @@ def _walk(root: str) -> Iterator[tuple[str, os.stat_result, str]]:
         except OSError:
             continue
         cover = next((e.name for e in entries if e.name.casefold() in COVERS and e.is_file(follow_symlinks=False)), "")
+        if not cover:  # no cover.jpg: a folder's only picture is its cover
+            pictures = [e for e in entries if e.name.casefold().endswith(PICTURES) and not e.name.startswith(".")]
+            if len(pictures) == 1 and pictures[0].is_file(follow_symlinks=False):
+                cover = pictures[0].name
         if not cover and above and disc_of_folder(os.path.basename(folder)):
             cover = "../" + above  # a CD2 folder without a picture shows its album's
         for e in entries:
@@ -709,13 +739,42 @@ def _move_album_stars(conn: sqlite3.Connection, moves: dict[str, str], now: floa
     )
 
 
+def album_cover(songs: list[Any]) -> tuple[str, str, str]:
+    """(cover_song, cover_file, cover_hash) of an album: the first folder picture of its songs, else the
+    picture most of its songs carry in their tags, else none."""
+    for r in songs:
+        if r["cover"]:
+            return r["id"], r["cover"], ""
+    hashes = Counter(r["pic_hash"] for r in songs if r["art"] and r["pic_hash"])
+    if not hashes:
+        return "", "", ""
+    best = max(hashes.items(), key=lambda x: (x[1], x[0]))[0]
+    return next(r["id"] for r in songs if r["pic_hash"] == best), "", best
+
+
+def _song_artists(conn: sqlite3.Connection, albums: dict[str, dict[str, Any]]) -> None:
+    """Every (song, artist id, role) of the library again: album artists and the songs' own artists."""
+    rows = set()
+    for al in albums.values():
+        album_ids = (
+            [make_id("ar", al["artist"])] if len(al["artists"]) == 1 else [make_id("ar", n) for n in al["artists"]]
+        )
+        for r in al["songs"]:
+            rows.update((r["id"], a, "albumartist") for a in album_ids)
+            names = _list(r["artists"]) or ([r["artist"]] if r["artist"] else [])
+            rows.update((r["id"], make_id("ar", n), "artist") for n in names)
+    conn.execute("DELETE FROM song_artists")
+    conn.executemany("INSERT INTO song_artists (song, artist, role) VALUES (?, ?, ?)", sorted(rows))
+
+
 def _derive(conn: sqlite3.Connection, now: float, new: set[str]) -> int:
     """Groups the songs into albums (group_albums), gives each its id (_album_ids), moves the stars of
     album ids that went, and writes the albums. `new`: ids of songs that had no album before (a v1 song
     had the one v1 gave it). How many albums."""
     rows = conn.execute(
-        """SELECT id, path, title, artist, album, album_artist, album_artist_tag, album_artists, compilation,
-           mb_album, folder_id, tags_v, album_id, album_key, disc, track FROM songs ORDER BY disc, track, path"""
+        """SELECT id, path, title, artist, artists, album, album_artist, album_artist_tag, album_artists, compilation,
+           mb_album, folder_id, tags_v, album_id, album_key, disc, track, art, cover, pic_hash FROM songs
+           ORDER BY disc, track, path"""
     ).fetchall()
     albums = group_albums(rows)
     stored = {r["key"]: r["id"] for r in conn.execute("SELECT key, id FROM albums")}
@@ -740,7 +799,8 @@ def _derive(conn: sqlite3.Connection, now: float, new: set[str]) -> int:
     conn.executemany("UPDATE songs SET album_id = ?, album_key = ? WHERE id = ?", changed)
     conn.execute("DELETE FROM albums")
     conn.executemany(
-        "INSERT INTO albums (id, key, name, artist, artists, compilation, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        """INSERT INTO albums (id, key, name, artist, artists, compilation, folder_id, cover_song, cover_file,
+           cover_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         [
             (
                 ids[k],
@@ -750,11 +810,19 @@ def _derive(conn: sqlite3.Connection, now: float, new: set[str]) -> int:
                 json.dumps(a["artists"], ensure_ascii=False),
                 a["compilation"],
                 a["folder_id"],
+                *album_cover(a["songs"]),
             )
             for k, a in albums.items()
         ],
     )
-    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('derived_v', ?)", (str(SCHEMA_VERSION),))
+    _song_artists(conn, albums)
+    if _path() not in _NO_FTS:
+        conn.execute("DELETE FROM fts_songs")
+        conn.execute(
+            """INSERT INTO fts_songs (song_id, title, artist, album, album_artist, composer, genre)
+               SELECT id, title, artist, album, album_artist, composer, genre FROM songs"""
+        )
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('derived_v', ?)", (str(DERIVE_VERSION),))
     conn.commit()
     return len(albums)
 
@@ -788,7 +856,7 @@ def scan(now: float | None = None) -> dict[str, Any]:
                 done.append(name)
             _keep_moved(conn, seen)
             derived = conn.execute("SELECT value FROM meta WHERE key = 'derived_v'").fetchone()
-            if seen.changed or not derived or derived["value"] != str(SCHEMA_VERSION):
+            if seen.changed or not derived or derived["value"] != str(DERIVE_VERSION):
                 _derive(conn, now, {r["id"] for r in seen.fresh})
             conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('scanned_at', ?)", (str(now),))
             conn.commit()
@@ -917,3 +985,102 @@ def delete_playlist(user: str, playlist_id: str) -> bool:
         if went:
             conn.execute("DELETE FROM playlist_songs WHERE playlist = ?", (playlist_id,))
     return bool(went)
+
+
+# --- reading the library without building it (one song, one album: stream, cover, star) ----------
+
+# what the in-memory library (subsonic_view.Library) is built from, in this order
+BUILD_COLUMNS = (
+    "id, path, root, title, artist, album, album_artist, track, disc, year, genre, duration, bitrate, suffix, "
+    "size, art, cover, added, artists, genres, composer, sort_title, sort_artist, sort_album, sort_album_artist, "
+    "mb_album, explicit, disc_subtitle, more, pic_hash, folder_id, album_id, album_artists"
+)
+
+
+@contextlib.contextmanager
+def build_rows() -> Iterator[tuple[Iterator[tuple], list[tuple], dict[str, int], int]]:
+    """(songs as BUILD_COLUMNS tuples, read as they are used, so they are never all held twice; albums
+    (id, name, artist, artists, compilation, folder_id, cover_song, cover_file, cover_hash); {root: folder
+    id}; the scan generation), all read in one transaction."""
+    gen = generation()
+    with db() as conn:
+        conn.row_factory = None
+        conn.execute("BEGIN")
+        albums = conn.execute(
+            "SELECT id, name, artist, artists, compilation, folder_id, cover_song, cover_file, cover_hash FROM albums"
+        ).fetchall()
+        folders = {root: int(n) for n, root in conn.execute("SELECT id, root FROM folders")}
+        yield conn.execute(f"SELECT {BUILD_COLUMNS} FROM songs"), albums, folders, gen
+        conn.rollback()
+
+
+def song_row(song_id: str) -> tuple | None:
+    """One song as a BUILD_COLUMNS tuple, or None."""
+    with db() as conn:
+        conn.row_factory = None
+        return conn.execute(f"SELECT {BUILD_COLUMNS} FROM songs WHERE id = ?", (song_id,)).fetchone()
+
+
+def first_pictured(album_id: str) -> str:
+    """The id of an album's first song with a picture (its own or its folder's), or ""."""
+    with db() as conn:
+        row = conn.execute(
+            "SELECT id FROM songs WHERE album_id = ? AND (art = 1 OR cover != '') ORDER BY disc, track, path LIMIT 1",
+            (album_id,),
+        ).fetchone()
+        return row["id"] if row else ""
+
+
+def album_row(album_id: str) -> dict[str, Any] | None:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM albums WHERE id = ?", (album_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def paths_of(item_id: str, limit: int = 2000) -> list[str]:
+    """The paths of an album's songs (al-), or an artist's (ar-: as album artist first), at most limit."""
+    with db() as conn:
+        if item_id.startswith("ar-"):
+            rows = conn.execute(
+                """SELECT s.path FROM song_artists a JOIN songs s ON s.id = a.song WHERE a.artist = ?
+                   ORDER BY a.role, s.path LIMIT ?""",
+                (item_id, limit),
+            )
+        else:
+            rows = conn.execute("SELECT path FROM songs WHERE album_id = ? LIMIT ?", (item_id, limit))
+        return [r["path"] for r in rows]
+
+
+def artist_albums(artist_id: str) -> list[str]:
+    """The album ids an artist is on (album artist first), for an artist's picture."""
+    with db() as conn:
+        rows = conn.execute(
+            """SELECT s.album_id, MIN(a.role) AS role FROM song_artists a JOIN songs s ON s.id = a.song
+               WHERE a.artist = ? GROUP BY s.album_id ORDER BY role, s.album_id""",
+            (artist_id,),
+        )
+        return [r["album_id"] for r in rows if r["album_id"]]
+
+
+def fts_query(query: str) -> str:
+    """The words of a player's search as an FTS5 query: each word a quoted prefix, all of them needed."""
+    words = [w for w in query.replace('"', " ").split() if w != "*"]
+    return " ".join('"' + w.rstrip("*") + '"*' for w in words if w.rstrip("*"))
+
+
+def search_ids(query: str) -> list[str] | None:
+    """The ids of the songs whose words start with every word of the query (FTS5), or None when this
+    library can't search that way (no FTS5, or not indexed since the update): the caller reads instead."""
+    text = fts_query(query)
+    if not text:
+        return []
+    with db() as conn:
+        if _path() in _NO_FTS:
+            return None
+        done = conn.execute("SELECT value FROM meta WHERE key = 'derived_v'").fetchone()
+        if not done or done["value"] != str(DERIVE_VERSION):
+            return None
+        try:
+            return [r[0] for r in conn.execute("SELECT song_id FROM fts_songs WHERE fts_songs MATCH ?", (text,))]
+        except sqlite3.OperationalError:
+            return None
