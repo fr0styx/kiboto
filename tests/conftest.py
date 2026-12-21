@@ -1670,3 +1670,12 @@ def _fresh_boxes_window(monkeypatch):
     monkeypatch.setattr(boxes_watch, "_asked", {})
     monkeypatch.setattr(boxes_watch, "_own", {"at": -1e9, "overview": None})
     monkeypatch.setattr(boxes_console, "_look_locks", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sso_app_refresh(monkeypatch):
+    """Sign in with Kiboto for App Center apps (sso-3): no test sees when another last worked out an
+    app's addresses again (sso_apps._LAST_REFRESH)."""
+    from backend.services import sso_apps
+
+    monkeypatch.setattr(sso_apps, "_LAST_REFRESH", {})

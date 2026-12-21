@@ -26,6 +26,8 @@ Each template is deployed by backend/services/app_catalog.py through the Docker 
   signer            {identity, issuer}: who signs the image, for makers that publish Sigstore signatures
                     (an anchored certificate-identity pattern and the OIDC issuer, as cosign verify takes
                     them); the install dialog's "Check the signature" verifies it (catalog_signature)
+  sso               how the app signs people in with Kiboto's own provider (sso-3): catalog_sso.SSO_BLOCKS,
+                    described and checked in app_sso, put to work by sso_apps
   logo              icon name from the dashboard-icons set (github.com/homarr-labs/dashboard-icons, png/);
                     or a full https address on GitHub when the set has none (tests/test_pk3_catalog_logos.py
                     checks that every one is published)
@@ -3580,3 +3582,10 @@ ICON_URL = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/p
 for _app in CURATED_APP_CATALOG:
     if _app.get("logo") and not str(_app["logo"]).startswith("http"):
         _app["logo"] = ICON_URL.format(_app["logo"])
+
+# Sign in with Kiboto (sso-3): the apps that can, and how (catalog_sso)
+from backend.services.catalog_sso import SSO_BLOCKS  # noqa: E402
+
+for _app in CURATED_APP_CATALOG:
+    if _app["id"] in SSO_BLOCKS:
+        _app["sso"] = SSO_BLOCKS[_app["id"]]

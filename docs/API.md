@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1682 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1686 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1362,10 +1362,14 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/sso-provider` | `system:config` | Whether Kiboto's sign-in for apps is on, the issuers it can use and its signing keys |
 | `PUT` | `/api/v1/sso-provider` | `system:config` | Turns the provider on or off, the household switch "Skip it for adults", and the issuer new apps get |
+| `GET` | `/api/v1/sso-provider/catalog/{app_id}` | `system:config` | Whether the install sheet offers "Sign in with Kiboto" for this catalog app (ticked when it does) |
 | `GET` | `/api/v1/sso-provider/clients` | `system:config` | The apps that sign in with Kiboto: names, addresses and issuer; never a secret |
 | `POST` | `/api/v1/sso-provider/clients` | `system:config` | Add an app by hand: its secret is in this answer only (Kiboto keeps its hash) |
 | `DELETE` | `/api/v1/sso-provider/clients/{client_id}` | `system:config` | Disconnect: the app is forgotten and every sign-in it was given ends |
 | `POST` | `/api/v1/sso-provider/clients/{client_id}/secret` | `system:config` | New secret: the old one stops at once; the new one is in this answer only |
+| `GET` | `/api/v1/sso-provider/installed/{name}` | `system:config` | Whether an installed app can sign in with Kiboto, and whether it does |
+| `POST` | `/api/v1/sso-provider/installed/{name}/off` | `system:config` | Turns it off: the app's settings are put back as they were (it restarts) and its sign-ins end |
+| `POST` | `/api/v1/sso-provider/installed/{name}/on` | `system:config` | Sign in with Kiboto on an installed app: it restarts with the settings, then is connected (pressed again while something did not finish:… |
 | `POST` | `/api/v1/sso-provider/keys/rotate` | `system:config` | Rotate now: a new signing key at once; the old ones are dropped (apps fetch the keys again) |
 | `GET` | `/api/v1/sso-provider/me` | signed in | My account: the apps the reader signed in to with Kiboto and whether apps are told their e-mail |
 | `DELETE` | `/api/v1/sso-provider/me/apps/{client_id}` | signed in | Sign out of this app: it can no longer renew the reader's sign-in (its own session may stay open) |

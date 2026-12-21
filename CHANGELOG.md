@@ -160,6 +160,12 @@ Calendar: a calendar from a friend's box shows to the people an administrator pi
 
 Boxes (Preview, off by default): a window in Start that shows this box and each of the household's other Kiboto boxes that lets it see its health, on a desktop or a phone: a light in words, version, an update waiting, storage and alerts, and per box its pools, drives by bay with their verdict and temperature, apps, machines, updates and alerts, plus All alerts and All updates. Read-only: nothing is changed on another box. A box that has not answered for 30 minutes is told to the administrators once, and once when it is back; another box's new alerts appear in the bell. No serial numbers, file names, people or secrets leave a box.
 
+Sign in to apps with Kiboto: when an administrator installs Grafana, Open WebUI, Mealie, Paperless-ngx, Nextcloud, Gitea or Forgejo from the App Center, the install offers Sign in with Kiboto, ticked. Kiboto then sets the app up to sign people in with their Kiboto account, with linking by e-mail or name off and only Kiboto administrators as the app's administrators; the app's own administrator sign-in stays.
+
+Sign in to apps with Kiboto: an installed app that supports it has a Sign in with Kiboto section in its Who can open it sheet, for administrators. Turn on restarts the app with the settings added; Turn off restarts it with its settings exactly as they were and ends the sign-ins Kiboto gave it. Apps installed before are never changed by themselves.
+
+Sign in to apps with Kiboto: an app's sign-in addresses follow the addresses Kiboto knows for it, worked out again when someone comes back at a new one, and an app on a .local address gets Kiboto's certificate authority, read only, to reach the sign-in.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
