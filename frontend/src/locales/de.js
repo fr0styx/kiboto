@@ -20655,7 +20655,7 @@ export default {
   "nbt.add_this": "Diesen PC hinzufügen",
   "nbt.none_seen": "Noch hat kein PC angefragt.",
   "nbt.look_stop": "Suche beenden",
-  "nbt.off_lead": "Installieren Sie Kiboto OS über das Netzwerk auf einem anderen PC zu Hause, ohne USB-Stick. Beim Einschalten wird das Netzwerk-Installationsprogramm von Debian (etwa 55 MB) heruntergeladen und mit dem Signaturschlüssel von Debian geprüft.",
+  "nbt.off_lead": "Installieren Sie Kiboto OS über das Netzwerk auf einem anderen PC zu Hause, ohne USB-Stick. Beim Einschalten wird das Netzwerk-Installationsprogramm von Debian (etwa 65 MB) heruntergeladen und mit dem Signaturschlüssel von Debian geprüft.",
   "nbt.rule_once": "Nur ein PC, den Sie hier vorbereiten, erhält eine Antwort: einmal, 30 Minuten lang.",
   "nbt.rule_disk": "Sein Menü startet nach 30 Sekunden von selbst die eigene Festplatte des PCs.",
   "nbt.rule_router": "Ihr Router vergibt weiterhin die Adressen. Kiboto sagt nur dem vorbereiteten PC, wovon er starten soll.",

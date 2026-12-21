@@ -182,6 +182,8 @@ Machines: a light machine being made shows its steps on its tile: download and s
 
 Machines: a light machine that could not be made or did not start opens its details from its red line, with the reason in plain words, the technical text to copy, Try again and Delete.
 
+Install on a PC: PCs whose wired network card needs firmware (many Realtek and Broadcom cards) can now install over the network; turning it on also downloads Debian's network card firmware (about 9 MB), checked with Debian's archive key.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

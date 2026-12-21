@@ -399,6 +399,40 @@ def test_the_files_go_only_with_the_token_to_the_address_that_started(nb, monkey
     assert netboot.state()["jobs"][0]["state"] == "ended"
 
 
+def test_debians_network_card_firmware_is_one_more_initrd_when_the_set_has_it(nb, monkeypatch, tmp_path):
+    """pxefw-1: Debian's netboot initrd carries no non-free firmware; the checked set's firmware.cpio
+    goes after it, served like Debian's files, and is not one of the files the page counts."""
+    firmware = tmp_path / netboot_debian.FIRMWARE
+    firmware.write_bytes(b"070701")
+    monkeypatch.setattr(
+        netboot_debian, "path_of", lambda name, data_dir="": str(firmware) if name == netboot_debian.FIRMWARE else ""
+    )
+    _ready()
+    pc = _pc()
+    netboot.arm(pc["id"], "kiboto_os", "admin")
+    menu = netboot.menu_for(PC, PC_IP, "ipxe")
+    token = menu.split("/api/netboot/pc/t/")[1].split("/")[0]
+    base = f"http://192.0.2.10:8082/api/netboot/pc/t/{token}/f"
+    assert f"initrd {base}/initrd.gz\ninitrd {base}/kiboto.cpio.gz\ninitrd {base}/firmware.cpio\nboot" in menu
+    assert netboot.file_for(token, netboot_debian.FIRMWARE, PC_IP) == str(firmware)
+    assert netboot.file_for(token, netboot_debian.FIRMWARE, "192.0.2.99") == ""
+    assert netboot.state()["jobs"][0]["fetched"] == [] and netboot.status()["jobs"][0]["total"] == 3
+    netboot.stop(pc["id"])
+    netboot.arm(pc["id"], "kiboto_os", "admin")
+    grub = netboot.menu_for(PC, PC_IP, "grub")
+    assert "/f/initrd.gz (http,192.0.2.10,8082)/api/netboot/pc/t/" in grub and "/f/firmware.cpio\n" in grub
+
+
+def test_a_set_without_firmware_starts_as_before(nb, monkeypatch, tmp_path):
+    monkeypatch.setattr(netboot_debian, "path_of", lambda name, data_dir="": "")
+    _ready()
+    netboot.arm(_pc()["id"], "kiboto_os", "admin")
+    menu = netboot.menu_for(PC, PC_IP, "ipxe")
+    token = menu.split("/api/netboot/pc/t/")[1].split("/")[0]
+    assert "firmware" not in menu and "kiboto.cpio.gz\nboot" in menu
+    assert netboot.file_for(token, netboot_debian.FIRMWARE, PC_IP) == ""
+
+
 # ---- the PCs' own routes -------------------------------------------------------------------------
 
 

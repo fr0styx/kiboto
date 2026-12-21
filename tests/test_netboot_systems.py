@@ -508,6 +508,28 @@ def test_debian_uses_its_own_checked_files_and_secure_boot(nb, monkeypatch, tmp_
     assert netboot.file_for(token, "linux", PC_IP) == str(files["linux"])
     assert netboot.file_for(token, "kiboto.cpio.gz", PC_IP) == ""  # not Kiboto OS: no Kiboto files
     assert netboot.status()["jobs"][0]["fetched"] == ["linux"] and netboot.status()["jobs"][0]["total"] == 2
+    assert "firmware.cpio" not in menu and netboot.file_for(token, "firmware.cpio", PC_IP) == ""  # an older set
+
+
+def test_debian_gets_the_network_card_firmware_and_a_disc_does_not(nb, disc, keys, monkeypatch, tmp_path):
+    files = {n: tmp_path / n for n in ("linux", "initrd.gz", netboot_debian.FIRMWARE)}
+    for p in files.values():
+        p.write_bytes(b"x")
+    monkeypatch.setattr(netboot_debian, "path_of", lambda name, data_dir="": str(files[name]) if name in files else "")
+    _ready()
+    pc = _pc()
+    netboot.arm(pc["id"], "catalog", "admin", ref="debian-13")
+    menu = netboot.menu_for(PC, PC_IP, "grub")
+    token = menu.split("/api/netboot/pc/t/")[1].split("/")[0]
+    assert f"/t/{token}/f/initrd.gz (http,192.0.2.10,8082)/api/netboot/pc/t/{token}/f/firmware.cpio\n" in menu
+    assert netboot.file_for(token, "firmware.cpio", PC_IP) == str(files[netboot_debian.FIRMWARE])
+    assert netboot.status()["jobs"][0]["fetched"] == [] and netboot.status()["jobs"][0]["total"] == 2
+    netboot.stop(pc["id"])
+    _check(disc, Net(sums=_sums(disc)), keys)
+    netboot.arm(pc["id"], "catalog", "admin", ref="ubuntu-2604")
+    menu = netboot.menu_for(PC, PC_IP, "ipxe")
+    token = menu.split("/api/netboot/pc/t/")[1].split("/")[0]
+    assert "firmware" not in menu and netboot.file_for(token, "firmware.cpio", PC_IP) == ""
 
 
 def test_a_system_from_a_disc_never_starts_through_debians_grub(nb, disc, keys):

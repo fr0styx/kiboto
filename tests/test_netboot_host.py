@@ -302,27 +302,58 @@ def test_signed_text_and_signatures():
     assert not netboot_debian.signature_ok("")
 
 
-class Mirror:
-    """Debian's server as files in memory."""
+POOL = "pool/non-free-firmware/f/firmware-nonfree"
+DEBS = {"firmware-realtek": b"!<arch>\nrealtek", "firmware-bnx2": b"!<arch>\nbnx2"}
+CONTENTS = (
+    "usr/lib/firmware/rtl_nic/rtl8168h-2.fw                  non-free-firmware/kernel/firmware-realtek\n"
+    "usr/lib/firmware/bnx2/bnx2-mips-09-6.2.1b.fw            non-free-firmware/kernel/firmware-bnx2\n"
+    "usr/lib/firmware/iwlwifi-9000-pu-b0-jf-b0-46.ucode      non-free-firmware/kernel/firmware-iwlwifi\n"
+    "usr/share/doc/firmware-realtek/copyright                non-free-firmware/kernel/firmware-realtek\n"
+)
 
-    def __init__(self, files, sums_extra=""):
+
+def _packages(debs):
+    return "".join(
+        f"Package: {n}\nVersion: 20250410-2\nSection: non-free-firmware/kernel\n"
+        f"Filename: {POOL}/{n}_20250410-2_all.deb\nSize: {len(d)}\nSHA256: {hashlib.sha256(d).hexdigest()}\n\n"
+        for n, d in debs.items()
+    )
+
+
+class Mirror:
+    """Debian's server as files in memory: the installer's files and the firmware section."""
+
+    def __init__(self, files, sums_extra="", debs=None, packages=None, contents=CONTENTS):
         self.files = {f"./netboot/debian-installer/amd64/{n}": data for n, data in files.items()}
         sums = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in self.files.items()) + sums_extra
         self.sums = sums.encode()
-        sha = hashlib.sha256(self.sums).hexdigest()
-        self.release = _clearsigned(
-            f"Codename: trixie\nVersion: 13.8\nSHA256:\n {sha} {len(self.sums)} {netboot_debian.SUMS_PATH}\n"
-        ).encode()
+        self.debs = dict(DEBS if debs is None else debs)
+        self.lists = {
+            netboot_debian.PACKAGES_PATH: gzip.compress(
+                (_packages(self.debs) if packages is None else packages).encode()
+            ),
+            netboot_debian.CONTENTS_PATH: gzip.compress(contents.encode()),
+        }
+        listed = [(self.sums, netboot_debian.SUMS_PATH)] + [(d, p) for p, d in self.lists.items()]
+        lines = "".join(f" {hashlib.sha256(d).hexdigest()} {len(d)} {p}\n" for d, p in listed)
+        self.release = _clearsigned(f"Codename: trixie\nVersion: 13.8\nSHA256:\n{lines}").encode()
         self.asked = []
 
     def __call__(self, url, path, most):
         self.asked.append(url)
+        rel = url.split("/dists/trixie/", 1)[-1]
         if url.endswith("/InRelease"):
             data = self.release
         elif url.endswith("/SHA256SUMS"):
             data = self.sums
+        elif rel in self.lists:
+            data = self.lists[rel]
+        elif "/pool/" in url:
+            data = self.debs[url.rsplit("/", 1)[1].split("_")[0]]
         else:
             data = self.files["./netboot/debian-installer/amd64/" + url.rsplit("/", 1)[1]]
+        if len(data) > most:
+            raise netboot_debian.Unverified("larger than it can be")
         with open(path, "wb") as f:
             f.write(data)
 
@@ -345,11 +376,14 @@ def test_refresh_keeps_only_a_checked_set(tmp_path, keyring):
     assert got["version"] == "13.8" and set(got["files"]) == set(FILES)
     with open(netboot_debian.path_of("linux", str(tmp_path)), "rb") as f:
         assert f.read() == b"kernel"
-    assert all(u.startswith("https://deb.debian.org/debian/dists/trixie/") for u in mirror.asked)
+    assert all(
+        u.startswith(("https://deb.debian.org/debian/dists/trixie/", f"https://deb.debian.org/debian/{POOL}/"))
+        for u in mirror.asked
+    )
     assert gpgv.calls[0][:5] == ["gpgv", "--status-fd", "1", "--keyring", netboot_debian.KEYRING]
     asked = len(mirror.asked)
     assert netboot_debian.refresh(str(tmp_path), mirror, gpgv)["id"] == got["id"]  # same set: nothing again
-    assert len(mirror.asked) == asked + 2
+    assert len(mirror.asked) == asked + 3  # InRelease, SHA256SUMS, the firmware section's Packages.gz
     assert not os.path.exists(os.path.join(netboot_debian.folder(str(tmp_path)), "incoming"))
 
 
@@ -385,6 +419,142 @@ def test_a_file_too_large_is_refused(tmp_path, keyring, monkeypatch):
 
     with pytest.raises(netboot_debian.Unverified, match="larger"):
         netboot_debian.refresh(str(tmp_path), capped, gpgv)
+
+
+# ---- Debian's network card firmware ------------------------------------------------------------------
+
+
+def test_the_firmware_comes_as_debians_installer_images_carry_it(tmp_path, keyring):
+    gpgv = Run()
+    gpgv.answer(["gpgv"], out=GOOD)
+    mirror = Mirror(FILES)
+    got = netboot_debian.refresh(str(tmp_path), mirror, gpgv)
+    assert got["firmware"] == {
+        n: {"version": "20250410-2", "sha256": hashlib.sha256(d).hexdigest()} for n, d in DEBS.items()
+    }
+    assert f"https://deb.debian.org/debian/{POOL}/firmware-realtek_20250410-2_all.deb" in mirror.asked
+    with open(netboot_debian.path_of(netboot_debian.FIRMWARE, str(tmp_path)), "rb") as f:
+        inside = netboot_initrd.read_newc(f.read())
+    assert inside["firmware/firmware-realtek_20250410-2_all.deb"] == DEBS["firmware-realtek"]
+    assert inside["firmware/firmware-bnx2_20250410-2_all.deb"] == DEBS["firmware-bnx2"]
+    index = inside["firmware/Contents-firmware"].decode().splitlines()
+    # hw-detect: `read fw_file fw_pkg_file component`, the packages chosen only, firmware files only
+    assert [line.split() for line in index] == [
+        ["/usr/lib/firmware/bnx2/bnx2-mips-09-6.2.1b.fw", "firmware-bnx2_20250410-2_all.deb", "non-free-firmware"],
+        ["/usr/lib/firmware/rtl_nic/rtl8168h-2.fw", "firmware-realtek_20250410-2_all.deb", "non-free-firmware"],
+    ]
+    kept = sorted(os.listdir(os.path.join(netboot_debian.folder(str(tmp_path)), got["id"])))
+    assert kept == sorted([*FILES, "SHA256SUMS", netboot_debian.FIRMWARE])
+
+
+def test_a_new_firmware_package_makes_a_new_set(tmp_path, keyring):
+    gpgv = Run()
+    gpgv.answer(["gpgv"], out=GOOD)
+    first = netboot_debian.refresh(str(tmp_path), Mirror(FILES), gpgv)
+    second = netboot_debian.refresh(str(tmp_path), Mirror(FILES, debs={**DEBS, "firmware-bnx2": b"!<arch>\nnew"}), gpgv)
+    assert second["id"] != first["id"]
+    assert not os.path.exists(os.path.join(netboot_debian.folder(str(tmp_path)), first["id"]))
+
+
+def test_a_set_kept_before_the_firmware_is_fetched_again_with_it(tmp_path, keyring):
+    gpgv = Run()
+    gpgv.answer(["gpgv"], out=GOOD)
+    got = netboot_debian.refresh(str(tmp_path), Mirror(FILES), gpgv)
+    os.unlink(netboot_debian.path_of(netboot_debian.FIRMWARE, str(tmp_path)))
+    assert netboot_debian.path_of(netboot_debian.FIRMWARE, str(tmp_path)) == ""
+    assert netboot_debian.path_of("linux", str(tmp_path))  # the rest is served as before
+    assert netboot_debian.refresh(str(tmp_path), Mirror(FILES), gpgv)["id"] == got["id"]
+    assert netboot_debian.path_of(netboot_debian.FIRMWARE, str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "case, match",
+    [
+        ("swapped deb", "firmware-realtek is not the package"),
+        ("unsigned list", "Packages.gz is not the one Debian signed"),
+        ("unsigned contents", "Contents-all.gz is not the one Debian signed"),
+        ("odd file name", "in a way Kiboto does not take"),
+        ("too large", "larger than it can be"),
+        ("none listed", "none of the network card firmware"),
+        ("no lists", "does not name the firmware section"),
+        ("no firmware files", "names no firmware"),
+    ],
+)
+def test_firmware_that_fails_a_check_keeps_nothing(tmp_path, keyring, monkeypatch, case, match):
+    gpgv = Run()
+    gpgv.answer(["gpgv"], out=GOOD)
+    netboot_debian.refresh(str(tmp_path), Mirror(FILES), gpgv)
+    before = netboot_debian.current(str(tmp_path))
+    mirror = Mirror({**FILES, "linux": b"newer"})
+    if case == "swapped deb":
+        mirror.debs["firmware-realtek"] = b"!<arch>\nevil"
+    elif case == "unsigned list":
+        mirror.lists[netboot_debian.PACKAGES_PATH] = gzip.compress(b"Package: firmware-realtek\n")
+    elif case == "unsigned contents":
+        mirror.lists[netboot_debian.CONTENTS_PATH] = gzip.compress(b"x")
+    elif case == "odd file name":
+        mirror = Mirror(FILES, packages=_packages(DEBS).replace(POOL, "pool/main/../../etc"))
+    elif case == "too large":
+        monkeypatch.setattr(netboot_debian, "DEB_MAX", 4)
+    elif case == "none listed":
+        mirror = Mirror(FILES, debs={"firmware-iwlwifi": b"x"})
+    elif case == "no lists":
+        mirror.release = _clearsigned(
+            f"Codename: trixie\nVersion: 13.8\nSHA256:\n {hashlib.sha256(mirror.sums).hexdigest()}"
+            f" {len(mirror.sums)} {netboot_debian.SUMS_PATH}\n"
+        ).encode()
+    elif case == "no firmware files":
+        mirror = Mirror(
+            {**FILES, "linux": b"newer"},
+            contents="usr/share/doc/x/copyright  non-free-firmware/kernel/firmware-realtek\n",
+        )
+    with pytest.raises(netboot_debian.Unverified, match=match):
+        netboot_debian.refresh(str(tmp_path), mirror, gpgv)
+    assert netboot_debian.current(str(tmp_path)) == before
+
+
+def test_a_firmware_package_debian_no_longer_lists_is_left_out(tmp_path, keyring, caplog):
+    gpgv = Run()
+    gpgv.answer(["gpgv"], out=GOOD)
+    got = netboot_debian.refresh(
+        str(tmp_path), Mirror(FILES, debs={"firmware-realtek": DEBS["firmware-realtek"]}), gpgv
+    )
+    assert set(got["firmware"]) == {"firmware-realtek"}
+    assert "firmware-bnx2x" in caplog.text
+
+
+def test_the_lists_are_read_as_debian_writes_them():
+    text = "Package: a\nVersion: 1\nFilename: x\nSize: 2\nSHA256: f\nDescription: d\n more\n\nPackage: a\nVersion: 2\n"
+    assert netboot_debian.packages_of(text) == {"a": {"Version": "1", "Filename": "x", "Size": "2", "SHA256": "f"}}
+    index = netboot_debian.contents_index(
+        "usr/lib/firmware/a.bin   non-free-firmware/kernel/p,non-free-firmware/kernel/q\n"
+        "usr/lib/firmware/b c.bin non-free-firmware/kernel/p\n"
+        "junk\n",
+        {"q": "q_1_all.deb"},
+    )
+    assert index.split() == ["/usr/lib/firmware/a.bin", "q_1_all.deb", "non-free-firmware"]
+
+
+def test_a_broken_list_is_not_read(tmp_path, monkeypatch):
+    data = b"not gzip"
+    fields = {"sha256": {netboot_debian.PACKAGES_PATH: (hashlib.sha256(data).hexdigest(), len(data))}}
+
+    def fetch(url, path, most):
+        with open(path, "wb") as f:
+            f.write(data)
+
+    with pytest.raises(netboot_debian.Unverified, match="could not be unpacked"):
+        netboot_debian._listed(str(tmp_path), fields, netboot_debian.PACKAGES_PATH, fetch)
+    big = gzip.compress(b"x" * 64)
+    fields = {"sha256": {netboot_debian.PACKAGES_PATH: (hashlib.sha256(big).hexdigest(), len(big))}}
+    monkeypatch.setattr(netboot_debian, "UNPACKED_MAX", 8)
+
+    def fetch_big(url, path, most):
+        with open(path, "wb") as f:
+            f.write(big)
+
+    with pytest.raises(netboot_debian.Unverified, match="larger"):
+        netboot_debian._listed(str(tmp_path), fields, netboot_debian.PACKAGES_PATH, fetch_big)
 
 
 def test_only_debians_server_is_asked():

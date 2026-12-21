@@ -20655,7 +20655,7 @@ export default {
   "nbt.add_this": "Ajouter ce PC",
   "nbt.none_seen": "Aucun PC n’a encore demandé.",
   "nbt.look_stop": "Arrêter la recherche",
-  "nbt.off_lead": "Installez Kiboto OS sur un autre PC de la maison par le réseau, sans clé USB. L’activation télécharge l’installateur réseau de Debian (environ 55 Mo) et le vérifie avec la clé de signature de Debian.",
+  "nbt.off_lead": "Installez Kiboto OS sur un autre PC de la maison par le réseau, sans clé USB. L’activation télécharge l’installateur réseau de Debian (environ 65 Mo) et le vérifie avec la clé de signature de Debian.",
   "nbt.rule_once": "Seul un PC que vous préparez ici reçoit une réponse, une fois, pendant 30 minutes.",
   "nbt.rule_disk": "Son menu démarre de lui-même le disque du PC au bout de 30 secondes.",
   "nbt.rule_router": "Votre routeur continue d’attribuer les adresses. Kiboto indique seulement au PC préparé d’où démarrer.",

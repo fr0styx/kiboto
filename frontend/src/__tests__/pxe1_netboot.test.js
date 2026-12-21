@@ -74,7 +74,7 @@ describe('the window', () => {
     askElevationPassword.mockImplementation((info, attempt) => attempt({ current_password: 'pw', mfa_code: '' }));
     api.post.mockResolvedValueOnce({ enabled: true });
     const dlg = await N.openNetboot();
-    expect(dlg.textContent).toContain('about 55 MB');
+    expect(dlg.textContent).toContain('about 65 MB');
     expect(dlg.querySelector('option')?.textContent).toContain('enp3s0');
     /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-nbt-on]')).click();
     await flush();

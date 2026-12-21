@@ -20655,7 +20655,7 @@ export default {
   "nbt.add_this": "Añadir este PC",
   "nbt.none_seen": "Aún no ha preguntado ningún PC.",
   "nbt.look_stop": "Dejar de buscar",
-  "nbt.off_lead": "Instala Kiboto OS en otro PC de casa a través de la red, sin memoria USB. Al activarlo se descarga el instalador de red de Debian (unos 55 MB) y se comprueba con la clave de firma de Debian.",
+  "nbt.off_lead": "Instala Kiboto OS en otro PC de casa a través de la red, sin memoria USB. Al activarlo se descarga el instalador de red de Debian (unos 65 MB) y se comprueba con la clave de firma de Debian.",
   "nbt.rule_once": "Solo se responde a un PC que prepares aquí, una vez, durante 30 minutos.",
   "nbt.rule_disk": "Su menú inicia solo el disco propio del PC tras 30 segundos.",
   "nbt.rule_router": "Tu router sigue repartiendo las direcciones. Kiboto solo indica al PC preparado desde dónde arrancar.",

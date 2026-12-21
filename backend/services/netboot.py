@@ -643,20 +643,31 @@ def _menu(job: dict[str, Any], http: tuple[str, int], token: str, mac: str, load
     sep = ":" if loader == "grub-colon" else ","
     if what["kind"] != "catalog":
         path = f"{rules.ROUTE}/t/{token}/f"
+        kernel, initrds = rules.KIBOTO_FILES
+        files = (kernel, initrds + _firmware(""))
         if grub:
-            return rules.grub_menu(http, path, KINDS[what["kind"]], rules.KIBOTO_OS_ARGS, sep)
-        return rules.ipxe_menu(f"http://{http[0]}:{http[1]}{path}", KINDS[what["kind"]], rules.KIBOTO_OS_ARGS)
+            return rules.grub_menu(http, path, KINDS[what["kind"]], rules.KIBOTO_OS_ARGS, sep, files)
+        return rules.ipxe_menu(f"http://{http[0]}:{http[1]}{path}", KINDS[what["kind"]], rules.KIBOTO_OS_ARGS, files)
     from backend.services import vm_catalog
 
     item = vm_catalog.entry(what["ref"]) or {}
     title = f"Install {item.get('name') or what['ref']}"
     plan = systems.boot_plan(what["ref"], f"http://{http[0]}:{http[1]}{rules.ROUTE}", token, mac)
-    files = (plan["kernel"], plan["initrds"])
+    rec = systems.recipe(what["ref"]) or {}
+    files = (plan["kernel"], plan["initrds"] + (_firmware("f/") if rec.get("source") == "debian" else ()))
     if grub:
         return rules.grub_menu(http, f"{rules.ROUTE}/t/{token}", title, plan["args"], sep, files, plan["tail"])
     return rules.ipxe_menu(
         f"http://{http[0]}:{http[1]}{rules.ROUTE}/t/{token}", title, plan["args"], files, plan["tail"]
     )
+
+
+def _firmware(prefix: str) -> tuple[str, ...]:
+    """Debian's network card firmware as one more initrd after Debian's installer, when the checked
+    set has it (a set kept before it was added has none until the feature is turned on again)."""
+    from backend.services import netboot_debian
+
+    return (prefix + netboot_debian.FIRMWARE,) if netboot_debian.path_of(netboot_debian.FIRMWARE) else ()
 
 
 def file_for(token: str, name: str, ip: str, now: float | None = None) -> str:
@@ -668,10 +679,14 @@ def file_for(token: str, name: str, ip: str, now: float | None = None) -> str:
         digest = _sha(rules.token(token))
     except rules.Refused:
         return ""
-    if name not in ("linux", "initrd.gz", "kiboto.cpio.gz"):
+    if name not in ("linux", "initrd.gz", "kiboto.cpio.gz", netboot_debian.FIRMWARE):
         return ""
     job = _started(digest, ip, now)
-    if job is None or name not in _files_of(job):
+    if job is None:
+        return ""
+    if name == netboot_debian.FIRMWARE:  # with Debian's installer only; not one of the counted files
+        return netboot_debian.path_of(name) if "initrd.gz" in _files_of(job) else ""
+    if name not in _files_of(job):
         return ""
     _fetched(job["id"], name)
     if name == "kiboto.cpio.gz":

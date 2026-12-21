@@ -8,10 +8,22 @@ turns the feature on and checked through Debian's own chain before they are kept
 Four files, about 55 MB: the Debian-signed kernel and the installer's initrd (served over HTTP), and
 Debian's Microsoft-signed shim and Debian-signed GRUB for PCs with Secure Boot (served over TFTP).
 They go to DATA_DIR/netboot/debian/<set>/ and `current.json` names the set; a set that fails a
-check is never named, so the last good one stays. Only deb.debian.org is asked, over HTTPS."""
+check is never named, so the last good one stays. Only deb.debian.org is asked, over HTTPS.
+
+Debian's netboot initrd carries no non-free firmware (the install discs do, since Debian 12), so a
+PC whose wired network card needs some cannot reach Debian's mirror. The set therefore also holds
+`firmware.cpio`, built as Debian's installer images build their firmware folder: a few of Debian's
+non-free-firmware packages for wired network cards (about 9 MB), unchanged, under /firmware with a
+Contents-firmware index that the installer's hw-detect reads to pick the package a card asked for.
+It is served as one more initrd after Debian's; the installer then also installs that package on
+the PC and turns on Debian's non-free-firmware section there. Its chain is the same InRelease:
+
+    InRelease -> the SHA-256 of non-free-firmware/binary-amd64/Packages.gz and Contents-all.gz
+      -> each package's SHA-256 and size in that Packages list"""
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import os
 import re
@@ -35,7 +47,20 @@ FILES = {
     "bootnetx64.efi": 8 << 20,
     "grubx64.efi": 16 << 20,
 }
-SMALL_MAX = 2 << 20  # InRelease, SHA256SUMS
+SMALL_MAX = 2 << 20  # InRelease, SHA256SUMS, the firmware section's Packages.gz and Contents-all.gz
+# Debian's non-free firmware for wired network cards, the packages Debian's installer would pick:
+# realtek (rtl_nic: r8169, r8125...), misc-nonfree (tg3, cxgb...), bnx2 and bnx2x (Broadcom)
+FIRMWARE = "firmware.cpio"
+FIRMWARE_PACKAGES = ("firmware-bnx2", "firmware-bnx2x", "firmware-misc-nonfree", "firmware-realtek")
+FIRMWARE_SECTION = "non-free-firmware"
+PACKAGES_PATH = f"{FIRMWARE_SECTION}/binary-amd64/Packages.gz"
+CONTENTS_PATH = f"{FIRMWARE_SECTION}/Contents-all.gz"
+DEB_MAX = 24 << 20  # one firmware package
+UNPACKED_MAX = 16 << 20  # Packages or Contents-all once unpacked
+_POOL = re.compile(
+    r"pool/non-free-firmware/[a-z0-9]{1,5}/[a-z0-9][a-z0-9.+-]*/([a-z0-9][a-z0-9.+-]*_[A-Za-z0-9.+~-]+_all\.deb)"
+)
+_FW_PATH = re.compile(r"[A-Za-z0-9._+,@/-]*/firmware/[A-Za-z0-9._+,@/-]+")
 BAD = ("BADSIG", "REVKEYSIG", "EXPKEYSIG")
 _SHA_LINE = re.compile(r"^ ([0-9a-f]{64}) +([0-9]{1,12}) (\S+)$")
 _SUM_LINE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
@@ -60,9 +85,10 @@ def current(data_dir: str = "") -> dict[str, Any]:
 
 
 def path_of(name: str, data_dir: str = "") -> str:
-    """A file of the checked set, or "" when there is none."""
+    """A file of the checked set, or "" when there is none (a set kept before the firmware was
+    added has no firmware.cpio until the feature is turned on again)."""
     cur = current(data_dir)
-    if name not in FILES or not cur:
+    if (name not in FILES and name != FIRMWARE) or not cur:
         return ""
     path = os.path.join(folder(data_dir), cur["id"], name)
     return path if os.path.isfile(path) and not os.path.islink(path) else ""
@@ -127,6 +153,38 @@ def sums_of(text: str) -> dict[str, str]:
     return out
 
 
+def packages_of(text: str) -> dict[str, dict[str, str]]:
+    """The stanzas of a Packages list: {package: {"Version", "Filename", "Size", "SHA256"}} (the
+    first stanza of a name)."""
+    out: dict[str, dict[str, str]] = {}
+    for stanza in text.split("\n\n"):
+        fields: dict[str, str] = {}
+        for line in stanza.splitlines():
+            if line and not line[0].isspace():
+                key, _, value = line.partition(":")
+                fields[key] = value.strip()
+        name = fields.get("Package", "")
+        if name and name not in out:
+            out[name] = {k: fields.get(k, "") for k in ("Version", "Filename", "Size", "SHA256")}
+    return out
+
+
+def contents_index(text: str, debs: dict[str, str]) -> str:
+    """Contents-firmware as Debian's installer images write it (debian-cd's make-firmware-image):
+    one line per firmware file of the chosen packages, "/<path> <package file> <section>", which
+    hw-detect greps for the file a network card asked for. `debs` is {package: package file}."""
+    lines = []
+    for line in text.splitlines():
+        parts = line.rsplit(None, 1)
+        if len(parts) != 2 or not _FW_PATH.fullmatch(parts[0].strip()):
+            continue
+        for owner in parts[1].split(","):
+            deb = debs.get(owner.rsplit("/", 1)[-1])
+            if deb:
+                lines.append(f"{'/' + parts[0].strip():<55} {deb} {FIRMWARE_SECTION}\n")
+    return "".join(sorted(lines))
+
+
 def _sha256(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -162,6 +220,81 @@ def _run(cmd: list[str], timeout: float = 60) -> tuple[int, str]:
     from backend.services import host_basics
 
     return host_basics.run(cmd, timeout=timeout)
+
+
+def _listed(work: str, fields: dict[str, Any], rel: str, fetch: Fetch) -> str:
+    """A list the release file's signed part names (the firmware section's Packages.gz or
+    Contents-all.gz): fetched, checked against its SHA-256 and size there, and unpacked."""
+    if rel not in fields["sha256"]:
+        raise Unverified("Debian's release file does not name the firmware section's lists.")
+    want_sha, want_size = fields["sha256"][rel]
+    name = os.path.basename(rel)
+    path = os.path.join(work, name)
+    fetch(f"{MIRROR}/dists/{SUITE}/{rel}", path, SMALL_MAX)
+    if os.path.getsize(path) != want_size or _sha256(path) != want_sha:
+        raise Unverified(f"Debian's {name} is not the one Debian signed.")
+    try:
+        with gzip.open(path, "rb") as f:
+            raw = f.read(UNPACKED_MAX + 1)
+    except (OSError, EOFError):
+        raise Unverified(f"Debian's {name} could not be unpacked.") from None
+    if len(raw) > UNPACKED_MAX:
+        raise Unverified(f"Debian's {name} is larger than it can be.")
+    return raw.decode("utf-8", errors="replace")
+
+
+def firmware_plan(work: str, fields: dict[str, Any], fetch: Fetch) -> dict[str, dict[str, Any]]:
+    """The network card firmware packages as Debian's signed Packages list names them:
+    {package: {"version", "file", "path", "size", "sha256"}}. A package the list does not name is
+    left out (logged); one it names in an unexpected way stops the whole set."""
+    listed = packages_of(_listed(work, fields, PACKAGES_PATH, fetch))
+    plan: dict[str, dict[str, Any]] = {}
+    for name in FIRMWARE_PACKAGES:
+        row = listed.get(name)
+        if row is None:
+            logger.warning("[Netboot] Debian's firmware list does not name %s: left out", name)
+            continue
+        m = _POOL.fullmatch(row["Filename"])
+        size = int(row["Size"]) if row["Size"].isdigit() else 0
+        if not m or not m.group(1).startswith(name + "_") or not re.fullmatch(r"[0-9a-f]{64}", row["SHA256"]):
+            raise Unverified(f"Debian's firmware list names {name} in a way Kiboto does not take.")
+        if not 0 < size <= DEB_MAX:
+            raise Unverified(f"Debian's {name} is larger than it can be.")
+        plan[name] = {
+            "version": row["Version"],
+            "file": m.group(1),
+            "path": row["Filename"],
+            "size": size,
+            "sha256": row["SHA256"],
+        }
+    if not plan:
+        raise Unverified("Debian's firmware list names none of the network card firmware packages.")
+    return plan
+
+
+def _firmware_cpio(work: str, fields: dict[str, Any], plan: dict[str, dict[str, Any]], fetch: Fetch) -> None:
+    """firmware.cpio in `work`: each planned package, checked against the signed Packages list, and
+    the Contents-firmware index from the signed Contents-all.gz, under firmware/ (newc, not
+    packed again: the packages are packed already)."""
+    from backend.services import netboot_initrd
+
+    debs = {}
+    files: list[tuple[str, bytes | None, int]] = []
+    for name, row in sorted(plan.items()):
+        dst = os.path.join(work, row["file"])
+        fetch(f"{MIRROR}/{row['path']}", dst, DEB_MAX)
+        if os.path.getsize(dst) != row["size"] or _sha256(dst) != row["sha256"]:
+            raise Unverified(f"Debian's {name} is not the package Debian's list names.")
+        with open(dst, "rb") as f:
+            files.append((f"firmware/{row['file']}", f.read(), 0o644))
+        os.unlink(dst)
+        debs[name] = row["file"]
+    index = contents_index(_listed(work, fields, CONTENTS_PATH, fetch), debs)
+    if not index:
+        raise Unverified("Debian's list of files names no firmware in the network card packages.")
+    files.append(("firmware/Contents-firmware", index.encode(), 0o644))
+    with open(os.path.join(work, FIRMWARE), "wb") as f:
+        f.write(netboot_initrd.newc(files))
 
 
 def refresh(
@@ -201,9 +334,11 @@ def refresh(
         want = {name: sums.get(f"{NETBOOT}/{name}", "") for name in FILES}
         if not all(want.values()):
             raise Unverified("Debian's installer list does not name every network starter file.")
-        set_id = hashlib.sha256("".join(want[n] for n in sorted(want)).encode()).hexdigest()[:16]
+        firmware = firmware_plan(work, fields, fetch)
+        parts = [want[n] for n in sorted(want)] + [firmware[n]["sha256"] for n in sorted(firmware)]
+        set_id = hashlib.sha256("".join(parts).encode()).hexdigest()[:16]
         cur = current(data_dir)
-        if cur.get("id") == set_id and all(path_of(n, data_dir) for n in FILES):
+        if cur.get("id") == set_id and all(path_of(n, data_dir) for n in (*FILES, FIRMWARE)):
             return cur
         for name, most in FILES.items():
             say(name)
@@ -215,11 +350,20 @@ def refresh(
             )
             if _sha256(dst) != want[name]:
                 raise Unverified(f"Debian's {name} is not the file Debian's list names.")
+        say("firmware")
+        _firmware_cpio(work, fields, firmware, fetch)
         final = os.path.join(top, set_id)
         shutil.rmtree(final, ignore_errors=True)
         os.replace(work, final)
-        os.unlink(os.path.join(final, "InRelease"))
-        record = {"id": set_id, "version": fields.get("version", ""), "files": want, "checked_at": time.time()}
+        for name in ("InRelease", os.path.basename(PACKAGES_PATH), os.path.basename(CONTENTS_PATH)):
+            os.unlink(os.path.join(final, name))
+        record = {
+            "id": set_id,
+            "version": fields.get("version", ""),
+            "files": want,
+            "firmware": {n: {"version": r["version"], "sha256": r["sha256"]} for n, r in firmware.items()},
+            "checked_at": time.time(),
+        }
         atomic_write_json(os.path.join(top, "current.json"), record)
         _prune(top, keep=set_id)
         logger.info("[Netboot] Debian %s installer files checked and kept", record["version"])

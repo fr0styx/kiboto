@@ -20655,7 +20655,7 @@ export default {
   "nbt.add_this": "添加这台电脑",
   "nbt.none_seen": "还没有电脑发出请求。",
   "nbt.look_stop": "停止查找",
-  "nbt.off_lead": "无需 U 盘，通过网络在家中另一台电脑上安装 Kiboto OS。开启后会下载 Debian 的网络安装程序（约 55 MB），并用 Debian 的签名密钥校验。",
+  "nbt.off_lead": "无需 U 盘，通过网络在家中另一台电脑上安装 Kiboto OS。开启后会下载 Debian 的网络安装程序（约 65 MB），并用 Debian 的签名密钥校验。",
   "nbt.rule_once": "只有你在这里准备好的电脑才会得到响应，仅一次，有效 30 分钟。",
   "nbt.rule_disk": "其菜单在 30 秒后会自动从电脑自己的磁盘启动。",
   "nbt.rule_router": "地址仍由你的路由器分配。Kiboto 只告诉准备好的电脑从哪里启动。",

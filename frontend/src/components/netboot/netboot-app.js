@@ -126,7 +126,7 @@ function seenHtml(data) {
 
 function offHtml(data) {
   const ports = data?.ports || [];
-  return html`<p>${t('nbt.off_lead', 'Install Kiboto OS on another PC at home over the network, with no USB stick. Turning this on downloads Debian’s network installer (about 55 MB) and checks it with Debian’s signing key.')}</p>
+  return html`<p>${t('nbt.off_lead', 'Install Kiboto OS on another PC at home over the network, with no USB stick. Turning this on downloads Debian’s network installer (about 65 MB) and checks it with Debian’s signing key.')}</p>
     <ul class="drive-guide-steps">
       <li>${t('nbt.rule_once', 'Only a PC you ready here is answered, once, for 30 minutes.')}</li>
       <li>${t('nbt.rule_disk', 'Its menu starts the PC’s own disk by itself after 30 seconds.')}</li>

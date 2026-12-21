@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). N1 built (21 Dec 2026): Kiboto OS
   installs Kiboto OS on a PC at home over the network (see *N1 as built*). N2 built (21 Dec 2026):
-  catalog systems over the network (see *N2 as built*). The other batches are listed at the end.
+  catalog systems over the network (see *N2 as built*). Network card firmware built (21 Dec 2026,
+  see *Network card firmware as built*). The other batches are listed at the end.
 - **Date:** 2026-12-21
 - **Decides:** how a PC on the home network starts from the network and gets a system from
   Kiboto, and how no family PC can ever be reinstalled by accident
@@ -24,7 +25,7 @@ Nothing in Kiboto did network boot before.
 | 4 | A virtual machine's disk onto a real PC | Linux machines and ready-made disks only (a later batch). |
 | 5 | Windows over the network | Not in this plan (no wimboot). |
 | 6 | Catalog systems without a tested network recipe | Not offered over the network: "use a USB stick". |
-| 7 | Network card firmware for the installer | **Not added yet** (Debian's non-free firmware is outside the approved packages): open, asked again. PCs whose card needs it use a USB stick. |
+| 7 | Network card firmware for the installer | **Not added yet** (Debian's non-free firmware is outside the approved packages): open, asked again. PCs whose card needs it use a USB stick. **Asked again and approved (21 Dec 2026):** Debian's non-free network card firmware (about 9 MB) is fetched with the installer's files; see *Network card firmware as built*. |
 | 8 | How long a readied PC is answered | **30 minutes and one start only.** |
 
 The owner approved Debian's `dnsmasq-base` and `ipxe` packages and the host door operations
@@ -53,7 +54,8 @@ argument shapes, off by default).
   network the service runs on, from the socket's own peer, with nothing that says a proxy passed it
   on; menus only to the readied PC asking from its own address (the box's neighbour table), files
   only with the token its menu carried, to the address that started.
-- **Debian's files** (kernel, installer initrd, shim, GRUB: about 55 MB) are downloaded only when
+- **Debian's files** (kernel, installer initrd, shim, GRUB: about 55 MB; since pxefw-1 also about
+  9 MB of Debian's network card firmware) are downloaded only when
   an administrator turns the feature on, and kept only after Debian's chain is checked: the
   release file's signature with Debian's archive keyring (gpgv), the SHA-256 of the installer's
   list in the signed part, each file's SHA-256 in that list.
@@ -179,8 +181,44 @@ Choices made while building:
   same way, serves it as Kiboto does and starts its kernel in QEMU until the installer has fetched
   the rest of itself; Q110 tries them on a real PC.
 
+## Network card firmware as built (pxefw-1)
+
+Debian 13's netboot initrd carries no non-free firmware: since Debian 12 the install discs carry
+it (in their `firmware/` folder), but the netboot files do not, and Debian's guide says to add its
+firmware archive to the netboot initrd for a PC that needs it. Debian's ready-made archive
+(`cdimage.debian.org/cdimage/firmware/trixie/current/firmware.cpio.gz`) holds every non-free
+firmware package, about 474 MB, and is signed with Debian's CD key rather than the archive key, so
+Kiboto builds the same thing from the archive itself, for wired network cards only:
+
+- When an administrator turns Install on a PC on, `netboot_debian.refresh` also reads
+  `non-free-firmware/binary-amd64/Packages.gz` and `non-free-firmware/Contents-all.gz` from
+  deb.debian.org, each checked against its SHA-256 and size in the same InRelease whose signature
+  gpgv checks with Debian's archive keyring, and then four packages from `pool/non-free-firmware/`,
+  each checked against its SHA-256 and size in that Packages list: `firmware-realtek` (Realtek
+  r8169/r8125 cards, the most common in home PCs), `firmware-misc-nonfree` (Broadcom tg3, Chelsio
+  and others), `firmware-bnx2` and `firmware-bnx2x` (Broadcom NetXtreme II). About 9 MB in all
+  (Debian 13.8: 9.1 MB).
+- They go into `firmware.cpio` in the checked set, as debian-cd's `make-firmware-image` lays out
+  the discs' firmware folder: the packages, unchanged, under `/firmware`, with a
+  `Contents-firmware` index (one line per firmware file: its path, the package file, the section).
+  The installer's hw-detect greps that index for the file a network card asked for, installs that
+  package in the installer, and installs it again on the PC with Debian's non-free-firmware section
+  turned on there (Kiboto's answers already turn that section on), so the PC keeps getting its
+  updates from Debian.
+- Menus for Kiboto OS and for Debian 13 from the catalog give it as one more initrd after Debian's
+  (GRUB and iPXE join them in memory), served like Debian's files: only with the job's token, to
+  the address that started. It is not one of the files the page counts. Systems from a disc never
+  get it.
+- A set kept before this has no `firmware.cpio`; its menus stay as they were until the feature is
+  turned off and on again, which fetches a new set with it. A package Debian's list no longer names
+  is left out (and logged); a package or list that fails a check keeps nothing of the new set, as
+  for the installer's files.
+- The firmware is non-free: each package's licence is inside it
+  (`/usr/share/doc/<package>/copyright` on the PC). Debian's non-free-firmware section holds only
+  firmware that may be passed on unchanged; Kiboto passes it on unchanged, to PCs on the home
+  network only, and never puts it in its own image.
+
 ## Later batches
 
 N3 the disk writer (ready-made disks and Linux machines'
-disks), N4 unattended installs for PCs marked so, N5 the Companions' helper container. Network card
-firmware (question 7) waits for the owner.
+disks), N4 unattended installs for PCs marked so, N5 the Companions' helper container.
