@@ -59,6 +59,8 @@ export const PARTS = {
   vmnet: ['src/components/vm/nic-list.js'],
   // the router and firewall of New machine (vmnet-2): its own words, like the adapters'
   vmrouter: ['src/components/vm/create-router.js'],
+  // an encrypted shared folder's people and own passwords, and Files' lock strip (fextras-1): words of their own
+  encx: ['src/components/encshare-extras.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

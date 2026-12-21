@@ -40,6 +40,7 @@ import { setIconLabel } from '../ui/primitives.js';
 import { binMeta, binSearch, goesSoon, leaveBin, showBin } from './fm-bin-view.js';
 import { kindOf, kindIcon, relativeDate, absoluteDate, shortDate, daysLeft } from './fm-kinds.js';
 import { partBar } from './fm-part-bar.js';
+import { encBar } from './fm-enc-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
 import { makeDraggable, bringToFront, loadSavedWindowBounds, toggleWindowMaximize } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
@@ -2578,6 +2579,7 @@ export class FileManagerWindow {
       partBar(this, res, (whole) => this.loadPath(whole)); // a pool's part of a shared folder (Unraid)
       ownVersionsBar(this, res, () => import('./snapshot-browser.js').then((m) => m.openOwnVersions())); // E3
       imageBar(this, res); // inside a disc image: read-only (ADR 0022)
+      encBar(this, this.currentPath); // an encrypted shared folder: locked or open (fextras-1)
 
       // Update folder title in header
       if (this.titleFolderSpan) {
@@ -2641,6 +2643,7 @@ export class FileManagerWindow {
         return;
       }
       this.showLoadFailed(path, (isImagePath(path) && imageFailReason(err)) || loadFailReason(err));
+      encBar(this, path); // a locked encrypted folder says so, with Unlock
     }
   }
 

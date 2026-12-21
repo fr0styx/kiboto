@@ -1301,9 +1301,10 @@ def _reset_embed_breaker():
 @pytest.fixture(autouse=True)
 def _reset_encrypted_share_guesses(monkeypatch):
     """Wrong passwords counted for an encrypted shared folder stay with the test that typed them."""
-    from backend.services import encrypted_shares
+    from backend.services import encrypted_share_people, encrypted_shares
 
     monkeypatch.setattr(encrypted_shares, "_wrong", {})
+    monkeypatch.setattr(encrypted_share_people, "_wrong", {})  # the list editor's and own passwords' tries
 
 
 @pytest.fixture

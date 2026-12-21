@@ -13732,6 +13732,28 @@
     "title": "EnabledIn",
     "type": "object"
    },
+   "EncryptedShareOwnPasswordIn": {
+    "properties": {
+     "new_password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "New Password",
+      "type": "string"
+     },
+     "secret": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "secret",
+     "new_password"
+    ],
+    "title": "EncryptedShareOwnPasswordIn",
+    "type": "object"
+   },
    "EncryptedSharePasswordIn": {
     "properties": {
      "new_password": {
@@ -13752,6 +13774,39 @@
      "new_password"
     ],
     "title": "EncryptedSharePasswordIn",
+    "type": "object"
+   },
+   "EncryptedSharePeopleIn": {
+    "properties": {
+     "forget_passwords": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Forget Passwords",
+      "type": "array"
+     },
+     "people": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "People",
+      "type": "array"
+     },
+     "secret": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "people",
+     "secret"
+    ],
+    "title": "EncryptedSharePeopleIn",
     "type": "object"
    },
    "EncryptedShareSecretIn": {
@@ -142120,6 +142175,41 @@
     ]
    }
   },
+  "/api/v1/storage/encrypted-shares": {
+   "get": {
+    "description": "The encrypted shared folders this person is on the list of (every one, for an administrator\nwho manages shares): open or locked, and whether they have a password of their own for it.",
+    "operationId": "get_encrypted_shares_api_v1_storage_encrypted_shares_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Encrypted Shares Api V1 Storage Encrypted Shares Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Encrypted Shares",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/storage/media-pools": {
    "get": {
     "description": "The media pools, each with its drives, when the safety copy last matched the files, how many\nfiles are not protected yet, the scrub's age, a run under way and a held sync.",
@@ -146100,6 +146190,77 @@
     ]
    }
   },
+  "/api/v1/storage/shares/{name}/encryption-people": {
+   "put": {
+    "description": "A new list of who may open the folder, with its password or recovery key. Those taken off it\nlose it at once (SMB sessions included) with any password of their own for it.",
+    "operationId": "put_people_api_v1_storage_shares__name__encryption_people_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptedSharePeopleIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put People Api V1 Storage Shares  Name  Encryption People Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Put People",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/shares/{name}/limit": {
    "get": {
     "description": "A shared folder's size limit as chosen (B14).",
@@ -146255,6 +146416,129 @@
     "tags": [
      "Storage"
     ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/own-password": {
+   "delete": {
+    "description": "One's own password for the folder taken away; its password and recovery key still open it.",
+    "operationId": "delete_own_password_api_v1_storage_shares__name__own_password_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Own Password Api V1 Storage Shares  Name  Own Password Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Own Password",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   },
+   "put": {
+    "description": "A password of one's own for the folder, given its password or recovery key once (to change\nit, one's own password as it is now does too). Only for the people on its list.",
+    "operationId": "put_own_password_api_v1_storage_shares__name__own_password_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptedShareOwnPasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Own Password Api V1 Storage Shares  Name  Own Password Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Put Own Password",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
     "x-required-scopes": [
      "files:write",
      "shares:manage",

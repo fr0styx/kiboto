@@ -252,6 +252,16 @@ def remove_slot(box: str, folder_id: str, secret: str, slot_id: str) -> str:
     return _dump(kept)
 
 
+def forget_people(box: str, people: list[str]) -> str:
+    """The own slots of these people taken out, without a secret: it only ever takes ways in away
+    (someone taken off the folder's list once its password was checked, or an account deleted).
+    The folder's password and its recovery key always stay."""
+    gone = {_slot_id("person", str(p)) for p in people if str(p)}
+    data = _parse(box)
+    kept = [s for s in data["slots"] if not (s["kind"] == "person" and s["id"] in gone)]
+    return box if len(kept) == len(data["slots"]) else _dump(kept)
+
+
 def read_box(path: str) -> str:
     """A box kept in a file (gocryptfs whole-share folders keep it beside their files)."""
     with open(path, encoding="utf-8") as f:

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1608 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1612 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1439,10 +1439,14 @@ request and response schemas.
 | `POST` | `/api/v1/encrypted-folders/{name}/unlock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Post Unlock |
 | `PUT` | `/api/v1/encrypted-folders/{name}/unlock-at-start` | `shares:manage` | Put Unlock At Start |
 | `POST` | `/api/v1/encrypted-folders/{name}/unlock-with-key` | `shares:manage` ⏱ | Opens it with its recovery key, for a forgotten password; wrong keys count toward the folder's guess limit |
+| `GET` | `/api/v1/storage/encrypted-shares` | any of `shares:read`, `storage:read`, `system:view` | The encrypted shared folders this person is on the list of (every one, for an administrator who manages shares): open or locked, and whet… |
 | `GET` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Whether this shared folder's changes are recorded, and over which protocols they can be here |
 | `PUT` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Turns recording on or off for this shared folder, with the reads tick and the people left out |
 | `POST` | `/api/v1/storage/shares/{name}/encryption-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new password, given the old one or the recovery key |
+| `PUT` | `/api/v1/storage/shares/{name}/encryption-people` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new list of who may open the folder, with its password or recovery key |
 | `POST` | `/api/v1/storage/shares/{name}/lock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Locks it: SMB (and NFS, on ZFS) stop serving it, then it is closed (refused while a file in it is open) |
+| `DELETE` | `/api/v1/storage/shares/{name}/own-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | One's own password for the folder taken away; its password and recovery key still open it |
+| `PUT` | `/api/v1/storage/shares/{name}/own-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A password of one's own for the folder, given its password or recovery key once (to change it, one's own password as it is now does too) |
 | `POST` | `/api/v1/storage/shares/{name}/recovery-key` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new recovery key, given the password or the current recovery key: shown this once, and the old one no longer opens the folder (copies o… |
 | `POST` | `/api/v1/storage/shares/{name}/unlock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Opens it with its password or its recovery key |
 

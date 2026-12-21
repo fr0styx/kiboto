@@ -105,6 +105,14 @@
           "note": "Off unless chosen: when an administrator ticks Encrypt this folder for a new shared folder made directly in a ZFS pool's own folder, it becomes a ZFS dataset of its own with ZFS's native AES-256-GCM encryption, so Windows sharing (SMB), NFS and snapshots keep working at near full speed. It opens with its password (12 characters or more) or its recovery key, shown once to print or save; an administrator's own password never opens it. Its card in Shared folders says whether it is locked and has Lock, Unlock, a new password (with the old one or the recovery key; nothing on the drives changes) and a new recovery key, for administrators and the people on its list: its maker and the people chosen when it was made. Administrators not on the list open it neither in Kiboto nor over SMB. Every unlock, lock and key change goes into the security record. While it is locked, SMB lists it but serves it to nobody, NFS leaves it out, scheduled uploads, offsite backups and two-way syncs skip it and say so, and a copy to another NAS goes on, sent still encrypted, with its key box beside it. Photos, Cinema and Kib never read it. It stays locked after a restart. Too many wrong passwords hold it shut for a while. Deleting the shared folder (only while locked) keeps its encrypted dataset in the pool. Tried in tests, not yet on a real machine."
         },
         {
+          "id": "encrypted_share_people",
+          "name": "Encrypted shared folders: who may open one, own passwords and a lock strip in Files",
+          "beside": "no",
+          "linux": "check",
+          "os": "check",
+          "note": "For the encrypted shared folders above, made on either kind of pool. Who may open one is changed later from its card in Shared folders (Who may open it), by an administrator who types the folder's password or its recovery key: being an administrator is not enough. Someone taken off the list loses it at once: Files and WebDAV stop showing it to them, Windows sharing (SMB) is set again and their open SMB connections end, and their own password for it is removed. On a pool that is not ZFS, each person on the list can add a password of their own (typing the folder's password or recovery key once) that then opens the folder for them; they change or remove it themselves, and an administrator removes anyone's with the folder's password. Not yet on ZFS pools. Files shows a strip in an encrypted shared folder saying whether it is locked or open, with Unlock and Lock for its people and their own password. Every change and every refused try goes into the security record without any password; wrong passwords count toward the folder's limit. Nothing changes until someone uses it. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "zfs_aux_vdevs",
           "name": "ZFS cache (L2ARC), write log (SLOG), and hot spare drives",
           "beside": "host",
