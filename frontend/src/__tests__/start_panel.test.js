@@ -388,14 +388,7 @@ describe('Pinned and All apps', () => {
     expect(localStorage.getItem(VIEW_STORE)).toBe('groups');
     expect($('.kb-start-view').getAttribute('aria-pressed')).toBe('true');
     const heads = $$('.kb-start-grp').map((h) => h.textContent);
-    expect(heads).toEqual([
-      'Files & media',
-      'Installed apps',
-      'Virtual machines',
-      'Tools',
-      'Storage & backup',
-      'System',
-    ]);
+    expect(heads).toEqual(['Files & media', 'Installed apps', 'Machines', 'Tools', 'Storage & backup', 'System']);
     expect(document.activeElement).toBe($('.kb-start-view'));
   });
 

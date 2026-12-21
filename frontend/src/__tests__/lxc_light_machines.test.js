@@ -467,6 +467,15 @@ describe('a light machine’s tile', () => {
 });
 
 describe('the library with light machines', () => {
+  it('opens an LXC shortcut on the requested card even after an earlier search', async () => {
+    initVmManager();
+    $('#vm-search').value = 'no-match';
+    window.openVmManager(undefined, 'web-1');
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-ct')).toBe('web-1'));
+    expect($('#vm-search').value).toBe('');
+    expect($('#vm-ct-grid [data-ct="web-1"]').hidden).toBe(false);
+    expect(api.post).not.toHaveBeenCalled();
+  });
   it('shows them after the machines for an administrator, and the search finds them', async () => {
     initVmManager();
     await loadVmDashboard();

@@ -95,7 +95,7 @@ function groupLabel(g) {
   const names = {
     files: () => t('stm.grp_files', 'Files & media'),
     installed: () => t('stm.grp_installed', 'Installed apps'),
-    vms: () => t('stm.grp_vms', 'Virtual machines'),
+    vms: () => t('stm.grp_vms', 'Machines'),
     tools: () => t('stm.grp_tools', 'Tools'),
     storage: () => t('stm.grp_storage', 'Storage & backup'),
     system: () => t('stm.grp_system', 'System'),

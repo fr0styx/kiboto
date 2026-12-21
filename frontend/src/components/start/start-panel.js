@@ -49,7 +49,7 @@ import {
   englishName,
   absentItems,
 } from './start-model.js';
-import { householdSource, nameHtml, resetSources, vmSource } from './start-sources.js';
+import { householdSource, lxcSource, nameHtml, resetSources, vmSource } from './start-sources.js';
 import { cancelDrag, wireReorder } from './start-reorder.js';
 import '../../styles/start-lazy.css';
 
@@ -88,7 +88,7 @@ let _pending = false;
  * visibleKeys}), which reads its list when Start opens and resolves true when it changed.
  * @type {{items: (a: any) => any[], refresh: (a: any) => Promise<boolean>}[]}
  */
-const _sources = [householdSource, vmSource];
+const _sources = [householdSource, vmSource, lxcSource];
 export function addSource(source) {
   _sources.push(source);
 }
@@ -210,7 +210,7 @@ function groupName(g) {
   const names = {
     files: () => t('stm.grp_files', 'Files & media'),
     installed: () => t('stm.grp_installed', 'Installed apps'),
-    vms: () => t('stm.grp_vms', 'Virtual machines'),
+    vms: () => t('stm.grp_vms', 'Machines'),
     tools: () => t('stm.grp_tools', 'Tools'),
     storage: () => t('stm.grp_storage', 'Storage & backup'),
     system: () => t('stm.grp_system', 'System'),
