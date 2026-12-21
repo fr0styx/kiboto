@@ -61,6 +61,7 @@ export function loadConnectionsPane() {
       m.renderLdapPanel();
     })
     .catch(() => {});
+  import('../sso-provider-card.js').then((m) => m.renderSsoProviderCard()).catch(() => {}); // sign-in for apps (sso-1)
   return true; // Redfish and SNMP: Network › Monitoring tools; Home Assistant: Apps (setui-b)
 }
 

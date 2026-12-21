@@ -1580,3 +1580,13 @@ def _no_light_machine_slices_held(monkeypatch):
     from backend.services import lxc_host
 
     monkeypatch.setattr(lxc_host, "_RESERVED", set())
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sso_provider(monkeypatch):
+    """Sign-in to apps (sso-1): each test makes its tables again in its own users database
+    (sso_store._made) and loads no signing key another test kept (sso_keys._cache)."""
+    from backend.services import sso_keys, sso_store
+
+    monkeypatch.setattr(sso_store, "_made", set())
+    monkeypatch.setattr(sso_keys, "_cache", {})

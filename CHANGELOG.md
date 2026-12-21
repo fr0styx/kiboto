@@ -114,6 +114,8 @@ Install on a PC (Kiboto OS): start a PC at home from the network and install Kib
 
 Install on a PC: Kiboto never hands out addresses (the router keeps doing that). It answers only a PC an administrator readied by its network card address, with their password and a confirmation, once, for 30 minutes, on the home network only; the service ends after 2 hours whatever happens, and the firewall opens its ports only while it runs. Every menu starts the PC's own disk by itself after 30 seconds, and the installer asks which disk to use before writing. UEFI PCs start with Debian's signed starter (Secure Boot on or off), BIOS PCs with iPXE. Look for PCs lists PCs that ask to start from the network, answering none.
 
+Sign in to apps with Kiboto (preview, off by default): an administrator can turn on Kiboto's own OpenID Connect sign-in, so apps that support it let people in with their Kiboto account after a "Continue as" page; who may sign in follows each app's sharing and sign-in hours, and only Kiboto administrators become administrators in apps.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -241,6 +243,8 @@ Light machines' settings are written by root only from a fixed list of keys, and
 The root service makes a machine's extra adapters through a new, strictly checked operation (adapter 0 to 3, VLAN 1 to 4094, only Kiboto's own bridges); the old one stays as it was for older versions.
 
 Messages between linked boxes are accepted only once, even after a restart, and their keys change every day; this box's key is never in a settings backup.
+
+Apps signed in with Kiboto get an e-mail address only when an administrator entered it or the person confirmed it, and signing out everywhere or turning an account off also signs it out of these apps.
 
 ## v2.1.5 (2026-12-18)
 ### App Center, Calendar and Files

@@ -67,6 +67,8 @@ export const PARTS = {
   hsetup: ['src/components/headscale-setup.js', 'src/components/hs-port-test.js'],
   // Install on a PC (pxe-1, ADR 0032): a window of its own opened from Start
   netboot: ['src/components/netboot/netboot-app.js'],
+  // sign-in to apps with Kiboto (sso-1): the administrators' card in Settings
+  ssop: ['src/components/sso-provider-card.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

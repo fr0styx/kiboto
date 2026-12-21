@@ -422,6 +422,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!state.isLcdDirect && !state.isVmConsoleDirect) {
     import('./pwa.js').then((m) => m.initPwa()).catch(() => {});
     import('./confirm-link.js').then((m) => m.initConfirmLink()).catch(() => {}); // D1
+    // back from an app's sign-in (sso-1): Kiboto's sign-in first, then on to the app
+    if (window.location.search.includes('sso_return='))
+      import('./sso-return.js').then((m) => m.initSsoReturn()).catch(() => {});
   }
 
   // Optimized Direct Modes: Avoid booting desktop window manager & apps

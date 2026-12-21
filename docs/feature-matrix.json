@@ -851,6 +851,14 @@
           "note": "Turned on under Apps, For the family, Kiboto runs Pocket ID with an account for each of its people. Connect makes Immich, Nextcloud, Paperless, Audiobookshelf or Jellyfin a client of it, limited to the family, and shows the issuer, client ID and secret to paste into the app's sign-in settings. Passkeys need HTTPS."
         },
         {
+          "id": "sso_provider",
+          "name": "Sign in to apps with Kiboto (Kiboto's own OpenID Connect provider)",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an administrator turns it on in Settings, Security, Keys for apps and scripts. Apps that support OpenID Connect then sign people in with their Kiboto account: authorization code with PKCE only, redirect addresses matched exactly, codes made only after a \"Continue as\" page in Kiboto's own tab (a household switch skips it for adults, still checked). Who may sign in follows each app's sharing, sign-in hours and turned-off accounts; helpers never. Apps get a group for administrators, adults, kids or guests, and only Kiboto administrators are administrators in apps. An e-mail address is told only when an administrator typed it or the person confirmed it. Signing keys are sealed, rotated every 90 days and published a week before use. Needs an HTTPS address (Tailscale, a home address with a certificate, or .local with Kiboto's certificate). Tried in tests, not yet with real apps."
+        },
+        {
           "id": "app_access",
           "name": "Who can reach each app: home only, your private network, or a public link behind Kiboto's sign-in",
           "beside": "partly",

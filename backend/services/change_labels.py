@@ -45,6 +45,7 @@ AREAS: dict[str, tuple[str, str]] = {
 SEGMENTS: dict[str, str] = {
     "auth": "accounts",
     "family-signin": "accounts",
+    "sso-provider": "accounts",
     "invite": "accounts",
     "users": "people",
     "groups": "people",

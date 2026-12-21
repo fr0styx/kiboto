@@ -69948,6 +69948,46 @@
     "title": "ProgressIn",
     "type": "object"
    },
+   "ProviderSettings": {
+    "properties": {
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "issuer": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Issuer"
+     },
+     "skip_adults": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Skip Adults"
+     }
+    },
+    "title": "ProviderSettings",
+    "type": "object"
+   },
    "PublicAppIn": {
     "properties": {
      "funnel_port": {
@@ -142490,6 +142530,112 @@
     "x-required-scopes": [
      "backup:manage",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/sso-provider": {
+   "get": {
+    "description": "Whether Kiboto's sign-in for apps is on, the issuers it can use and its signing keys.",
+    "operationId": "sso_provider_settings_api_v1_sso_provider_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sso Provider Settings Api V1 Sso Provider Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sso Provider Settings",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Turns the provider on or off, the household switch \"Skip it for adults\", and the issuer new apps get.",
+    "operationId": "sso_provider_save_api_v1_sso_provider_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProviderSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Save Api V1 Sso Provider Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Save",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/keys/rotate": {
+   "post": {
+    "description": "Rotate now: a new signing key at once; the old ones are dropped (apps fetch the keys again).",
+    "operationId": "sso_provider_rotate_api_v1_sso_provider_keys_rotate_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Rotate Api V1 Sso Provider Keys Rotate Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sso Provider Rotate",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

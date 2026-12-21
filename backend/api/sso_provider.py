@@ -1,0 +1,594 @@
+"""Kiboto's own sign-in for apps (OpenID Connect provider, sso-1): the /sso addresses and its settings.
+
+    /sso/.well-known/openid-configuration   discovery, for the issuer recorded at this host
+    /sso/jwks                               the public signing keys
+    /sso/authorize                          an app sends the person here (GET): the "Continue as" page
+    /sso/authorize/resume                   back from Kiboto's sign-in screen with the sign-in's ticket
+    /sso/authorize/continue                 the page's POST: the only place a code is made
+    /sso/authorize/switch                   "Not you?": ends this device's Kiboto session, then signs in
+    /sso/token                              code and refresh token exchange (client authentication)
+    /sso/userinfo                           the person, for an access token
+    /sso/revoke                             RFC 7009
+    /sso/logout                             RFC-initiated logout; /sso/logout/kiboto signs out of Kiboto too
+
+Every /sso address answers 404 while the provider is off, and on a host that is no recorded issuer.
+Settings > Security > Sign in to apps (administrators): /api/sso-provider.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import html
+import json
+import time
+import urllib.parse
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
+
+from backend import (
+    page_key,
+    rate_limit,
+    users_db,  # noqa: E402
+)
+from backend.auth import (
+    AuthenticatedPrincipal,
+    client_ip,
+    get_current_session,
+    is_ip_in_trusted_proxies,
+    require_scope,
+    revoke_session,
+    same_origin,
+    session_cookie,
+)
+from backend.config import logger
+from backend.errors import error_response
+from backend.services import sso_clients, sso_keys, sso_store
+from backend.services import sso_provider as op
+from backend.services.sso_words import language, say
+
+users_db.on_sessions_ended(op.ended_sessions)  # sign out everywhere ends app sign-ins too
+
+public_router = APIRouter(prefix="/sso", include_in_schema=False)
+router = APIRouter(prefix="/sso-provider", tags=["Sign in to apps"])
+
+MAX_FORM = 16 * 1024
+TOKEN_PER_CLIENT, TOKEN_PER_IP, TOKEN_WINDOW = 120, 120, 60.0
+NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+RETURN_PARAM = "sso_return"
+
+# The pages' one script: reads the page key Kiboto's own page keeps in this origin's storage and sends
+# it with the POST (ADR 0025). Allowed by its hash only (PAGE_CSP).
+_SCRIPT = (
+    "(function(){var m=document.getElementById('kb-sso');if(!m)return;var key='';"
+    "try{key=window.localStorage.getItem('kiboto_page_key')||'';}catch(e){key='';}"
+    "function show(id){var a=document.querySelectorAll('[data-msg]');"
+    "for(var i=0;i<a.length;i++)a[i].hidden=a[i].getAttribute('data-msg')!==id;}"
+    "function busy(on){var b=document.querySelectorAll('button');for(var i=0;i<b.length;i++)b[i].disabled=on;}"
+    "function forget(){try{localStorage.removeItem('kiboto_page_key');localStorage.removeItem('kiboto_signed_in');}"
+    "catch(e){}}"
+    "function post(path){if(!key){show('no_key');return;}busy(true);show('sending');"
+    "fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',"
+    "'X-Kiboto-Page':key},body:JSON.stringify({ticket:m.getAttribute('data-ticket')||'',"
+    "csrf:m.getAttribute('data-csrf')||''})}).then(function(r){return r.json().then(function(b){"
+    "return{ok:r.ok,b:b};});}).then(function(x){if(x.ok&&x.b&&x.b.forget)forget();"
+    "if(x.ok&&x.b&&x.b.redirect){window.location.replace(x.b.redirect);return;}"
+    "if(x.ok&&x.b&&x.b.done){show('done');busy(false);return;}show('failed');busy(false);},"
+    "function(){show('failed');busy(false);});}"
+    "var b=document.querySelectorAll('[data-post]');for(var i=0;i<b.length;i++){"
+    "b[i].addEventListener('click',function(e){post(e.currentTarget.getAttribute('data-post'));});}"
+    "if(m.getAttribute('data-auto'))post(m.getAttribute('data-auto'));})();"
+)
+_SCRIPT_HASH = "'sha256-" + base64.b64encode(hashlib.sha256(_SCRIPT.encode()).digest()).decode() + "'"
+PAGE_CSP = (
+    f"default-src 'none'; script-src {_SCRIPT_HASH}; style-src 'unsafe-inline'; connect-src 'self'; "
+    "form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+)
+_STYLE = (
+    "body{font-family:system-ui,sans-serif;background:#0f1a24;color:#e8eef3;margin:0;display:flex;"
+    "min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}"
+    "main{background:#18283a;border-radius:14px;padding:24px;max-width:380px;width:100%}"
+    "h1{font-size:20px;margin:0 0 10px}p{line-height:1.45;margin:0 0 14px}"
+    "button{margin-top:8px;width:100%;padding:11px;border:0;border-radius:8px;background:#2bb3a3;color:#06231f;"
+    "font-size:16px;font-weight:600;cursor:pointer}button.alt{background:transparent;color:#9fd8cf;font-weight:500}"
+    "button:disabled{opacity:.6}a{color:#9fd8cf}.msg{background:#263b52;border-radius:8px;padding:10px}"
+)
+
+
+# --- small helpers ------------------------------------------------------------------------------
+
+
+def _e(text: Any) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _page(lang: str, title: str, body: str, status: int = 200, script: bool = False) -> HTMLResponse:
+    doc = (
+        f"<!doctype html><html lang='{_e(lang)}'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'><meta name='robots' content='noindex'>"
+        f"<meta name='referrer' content='no-referrer'><title>{_e(title)}</title><style>{_STYLE}</style></head>"
+        f"<body>{body}{'<script>' + _SCRIPT + '</script>' if script else ''}</body></html>"
+    )
+    headers = {"Content-Security-Policy": PAGE_CSP, "X-Frame-Options": "DENY", **NO_STORE}
+    return HTMLResponse(doc, status_code=status, headers=headers)
+
+
+def _lang(request: Request) -> str:
+    return language(request.headers.get("accept-language", ""))
+
+
+def _host(request: Request) -> str:
+    """The host the browser or app used: Host, or X-Forwarded-Host from a trusted proxy."""
+    peer = request.client.host if request.client else ""
+    fwd = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+    if fwd and peer and is_ip_in_trusted_proxies(peer):
+        return fwd
+    return request.headers.get("host", "")
+
+
+def _issuer(request: Request) -> str:
+    """The issuer served here; "" while off, over plain http, or on a host no client is bound to."""
+    if not op.enabled():
+        return ""
+    from backend.api.caldav import secure_request
+
+    if not secure_request(request):
+        return ""
+    return op.issuer_for_host(_host(request))
+
+
+def _not_found() -> Response:
+    return Response(status_code=404, headers=NO_STORE)
+
+
+def _from_home(request: Request) -> bool:
+    """The browser pages answer the home network and Tailscale only (never Funnel or a tunnel)."""
+    from backend.api.caldav import from_home_or_tailnet
+
+    return from_home_or_tailnet(request)
+
+
+def _session(request: Request) -> tuple[str, dict[str, Any] | None]:
+    token = session_cookie(request.cookies).strip()
+    if not token:
+        return "", None
+    return token, get_current_session(token)
+
+
+def _msgs(lang: str, app: str) -> str:
+    return (
+        f"<p class='msg' data-msg='sending' hidden>{_e(say('sending', lang))}</p>"
+        f"<p class='msg' data-msg='no_key' hidden>{_e(say('no_key', lang))}</p>"
+        f"<p class='msg' data-msg='failed' hidden>{_e(say('failed', lang))}</p>"
+        f"<p class='msg' data-msg='done' hidden>{_e(say('out_done', lang))}</p>"
+        f"<noscript><p class='msg'>{_e(say('no_script', lang))}</p></noscript>"
+    )
+
+
+def _bad_page(lang: str, key: str = "bad_body", status: int = 400) -> HTMLResponse:
+    return _page(lang, say("bad_title", lang), f"<main><h1>{_e(say('bad_title', lang))}</h1><p>{_e(say(key, lang))}</p></main>", status)  # fmt: skip
+
+
+def _refused_page(lang: str, client: dict[str, Any], params: dict[str, Any], why: str) -> HTMLResponse:
+    app = client["name"]
+    back = op.error_redirect(params, client, "access_denied")
+    reason = say(f"why_{why}", lang, app=app) if f"why_{why}" in _REASONS else say("failed", lang)
+    body = (
+        f"<main><h1>{_e(say('refused_title', lang, app=app))}</h1><p>{_e(reason)}</p>"
+        f"<p><a href='{_e(back)}'>{_e(say('back', lang, app=app))}</a></p></main>"
+    )
+    return _page(lang, say("refused_title", lang, app=app), body, 403)
+
+
+_REASONS = {"why_not_shared", "why_hours", "why_disabled", "why_helper", "why_password", "why_two_step"}
+
+
+def _to_signin(ticket: str, again: bool = False) -> str:
+    return f"/?{RETURN_PARAM}={urllib.parse.quote(ticket)}" + ("&signin=1" if again else "")
+
+
+# --- discovery and keys -------------------------------------------------------------------------
+
+
+@public_router.get("/.well-known/openid-configuration")
+def sso_discovery(request: Request) -> Response:
+    issuer = _issuer(request)
+    if not issuer:
+        return _not_found()
+    return JSONResponse(op.discovery(issuer), headers={"Cache-Control": "max-age=3600"})
+
+
+@public_router.get("/jwks")
+def sso_jwks(request: Request) -> Response:
+    if not _issuer(request):
+        return _not_found()
+    return JSONResponse(sso_keys.jwks(), headers={"Cache-Control": "max-age=3600"})
+
+
+# --- authorize ----------------------------------------------------------------------------------
+
+
+def _decide(request: Request, client: dict[str, Any], params: dict[str, Any], ticket: str = "") -> Response:
+    """With a checked request: sign in first, the "Continue as" page, or an answer to the app."""
+    lang = _lang(request)
+    token, sess = _session(request)
+    none = "none" in str(params.get("prompt") or "").split()
+    if not sess or not page_key.keyed(token) or sess.get("is_api_token"):
+        if none:
+            return RedirectResponse(op.error_redirect(params, client, "login_required"), status_code=303)
+        # back from the sign-in screen without a session: that screen waits for a real sign-in now
+        again = bool(ticket)
+        ticket = ticket or sso_store.put_request(client["client_id"], params)[0]
+        return RedirectResponse(_to_signin(ticket, again), status_code=303)
+    user = op._user(str(sess["user_id"]))
+    if user is None:
+        return _bad_page(lang, "failed")
+    if sess.get("locked"):
+        if none:
+            return RedirectResponse(op.error_redirect(params, client, "login_required"), status_code=303)
+        return _page(lang, say("title", lang, app=client["name"]), f"<main><p>{_e(say('locked', lang))}</p></main>", 403)  # fmt: skip
+    why = op.refusal(user, client)
+    if why:
+        op.log("sso.signin.refused", "blocked", user, app=client["name"], client_id=client["client_id"], why=why)
+        if none:
+            return RedirectResponse(op.error_redirect(params, client, "access_denied"), status_code=303)
+        return _refused_page(lang, client, params, why)
+    fresh = op.needs_fresh_signin(params, sess, time.time())
+    auto = op.skips_page(user) and not fresh
+    if none and not auto:
+        error = "login_required" if fresh else "interaction_required"
+        return RedirectResponse(op.error_redirect(params, client, error), status_code=303)
+    ticket = ticket or sso_store.put_request(client["client_id"], params)[0]
+    csrf = sso_store.new_csrf(ticket, str(user["id"]))
+    return _continue_page(lang, client, user, params, ticket, csrf, fresh, auto)
+
+
+def _continue_page(lang: str, client: dict[str, Any], user: dict[str, Any], params: dict[str, Any], ticket: str, csrf: str, fresh: bool, auto: bool) -> HTMLResponse:  # fmt: skip
+    app = client["name"]
+    name = user.get("display_name") or user.get("username")
+    head = f"<main id='kb-sso' data-ticket='{_e(ticket)}' data-csrf='{_e(csrf)}'"
+    head += " data-auto='/sso/authorize/continue'>" if auto else ">"
+    if fresh:
+        body = (
+            f"{head}<h1>{_e(say('title', lang, app=app))}</h1><p>{_e(say('fresh', lang, app=app))}</p>"
+            f"<button type='button' data-post='/sso/authorize/switch'>{_e(say('sign_in_again', lang))}</button>"
+            f"{_msgs(lang, app)}</main>"
+        )
+        return _page(lang, say("title", lang, app=app), body, script=True)
+    role = say(f"role_{op.role_class(user.get('role_id', ''))}", lang)
+    told = say("told", lang, app=app, role=role)
+    email = op.email_claims(user, client).get("email") if "email" in params["scope"].split() else ""
+    if email:
+        told += " " + say("told_email", lang, email=email)
+    body = (
+        f"{head}<h1>{_e(say('continue_as', lang, name=name))}</h1><p>{_e(told)}</p>"
+        f"<button type='button' data-post='/sso/authorize/continue'>{_e(say('continue', lang))}</button>"
+        f"<button type='button' class='alt' data-post='/sso/authorize/switch'>{_e(say('not_you', lang))}</button>"
+        f"{_msgs(lang, app)}</main>"
+    )
+    return _page(lang, say("title", lang, app=app), body, script=True)
+
+
+@public_router.get("/authorize")
+def sso_authorize(request: Request) -> Response:
+    if not _issuer(request) or not _from_home(request):
+        return _not_found()
+    lang = _lang(request)
+    try:
+        client, params = op.check_request(dict(request.query_params), _host(request))
+    except op.Refused as r:
+        if r.status == 404:
+            return _not_found()
+        if not r.to_app:
+            return _bad_page(lang)
+        client = sso_clients.get(str(request.query_params.get("client_id") or ""))
+        assert client is not None  # to_app comes only after the client and its redirect were checked
+        params = {"redirect_uri": request.query_params.get("redirect_uri", ""), "state": request.query_params.get("state", "")}  # fmt: skip
+        return RedirectResponse(op.error_redirect(params, client, r.error), status_code=303)
+    return _decide(request, client, params)
+
+
+@public_router.get("/authorize/resume")
+def sso_resume(request: Request, ticket: str = "") -> Response:
+    if not _issuer(request) or not _from_home(request):
+        return _not_found()
+    lang = _lang(request)
+    pending = sso_store.get_request(ticket[:128]) if ticket else None
+    client = sso_clients.get(pending["client_id"]) if pending else None
+    if pending is None or client is None:
+        return _bad_page(lang, "expired")
+    if op.issuer_for_host(_host(request)) != client.get("issuer"):
+        return _not_found()
+    return _decide(request, client, pending["params"], ticket[:128])
+
+
+async def _json_body(request: Request) -> dict[str, Any]:
+    raw = await request.body()
+    if len(raw) > MAX_FORM:
+        return {}
+    try:
+        data = json.loads(raw or b"{}")
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _page_post_refused(request: Request, token: str, sess: dict[str, Any] | None) -> JSONResponse | None:
+    """The Continue page's POSTs need this origin, a keyed session and its page key (ADR 0025)."""
+    if not same_origin(request):
+        return JSONResponse({"error": "cross_site"}, status_code=403, headers=NO_STORE)
+    if not sess or not page_key.keyed(token):
+        return JSONResponse({"error": "no_session"}, status_code=401, headers=NO_STORE)
+    if not page_key.holds(token, request.headers.get(page_key.HEADER, "")):
+        logger.warning("[SSO] A sign-in for an app came without the page key from %s", client_ip(request))
+        return JSONResponse({"error": page_key.REFUSED}, status_code=403, headers=NO_STORE)
+    return None
+
+
+@public_router.post("/authorize/continue")
+async def sso_continue(request: Request) -> Response:
+    if not _issuer(request) or not _from_home(request):
+        return _not_found()
+    token, sess = _session(request)
+    refused = _page_post_refused(request, token, sess)
+    if refused is not None:
+        return refused
+    assert sess is not None
+    body = await _json_body(request)
+    pending = sso_store.take_request(str(body.get("ticket") or "")[:128], str(body.get("csrf") or "")[:128], str(sess["user_id"]))  # fmt: skip
+    client = sso_clients.get(pending["client_id"]) if pending else None
+    if pending is None or client is None or op.issuer_for_host(_host(request)) != client.get("issuer"):
+        return JSONResponse({"error": "expired"}, status_code=400, headers=NO_STORE)
+    user = op._user(str(sess["user_id"]))
+    params = pending["params"]
+    if sess.get("locked") or op.needs_fresh_signin(params, sess, time.time()):
+        return JSONResponse({"error": "sign_in_again"}, status_code=403, headers=NO_STORE)
+    try:
+        target = op.issue_code(params, client, user or {}, sess)
+    except op.Refused:
+        return JSONResponse({"redirect": op.error_redirect(params, client, "access_denied")}, headers=NO_STORE)
+    except RuntimeError:
+        return JSONResponse({"error": "busy"}, status_code=429, headers=NO_STORE)
+    return JSONResponse({"redirect": target}, headers=NO_STORE)
+
+
+def _signed_out(resp: Response) -> Response:
+    from backend import legacy_names
+    from backend.auth import SESSION_COOKIE
+
+    resp.delete_cookie(key=SESSION_COOKIE, path="/")
+    resp.delete_cookie(key=legacy_names.OLD_SESSION_COOKIE, path="/")
+    return resp
+
+
+@public_router.post("/authorize/switch")
+async def sso_switch(request: Request) -> Response:
+    """ "Not you?" and "Sign in again": ends this device's Kiboto session, then Kiboto's sign-in screen
+    comes back to the same sign-in."""
+    if not _issuer(request) or not _from_home(request):
+        return _not_found()
+    token, sess = _session(request)
+    refused = _page_post_refused(request, token, sess)
+    if refused is not None:
+        return refused
+    body = await _json_body(request)
+    ticket = str(body.get("ticket") or "")[:128]
+    if sso_store.get_request(ticket) is None:
+        return JSONResponse({"error": "expired"}, status_code=400, headers=NO_STORE)
+    revoke_session(token)
+    return _signed_out(JSONResponse({"redirect": _to_signin(ticket, again=True), "forget": True}, headers=NO_STORE))
+
+
+# --- token, userinfo, revoke --------------------------------------------------------------------
+
+
+def _oauth_error(e: op.TokenError) -> JSONResponse:
+    body = {"error": e.error}
+    if e.description:
+        body["error_description"] = e.description
+    headers = dict(NO_STORE)
+    if e.status == 401:
+        headers["WWW-Authenticate"] = (
+            'Bearer error="invalid_token"' if e.error == "invalid_token" else 'Basic realm="sso"'
+        )
+    return JSONResponse(body, status_code=e.status, headers=headers)
+
+
+async def _form(request: Request) -> dict[str, str]:
+    raw = await request.body()
+    if len(raw) > MAX_FORM:
+        raise op.TokenError("invalid_request", description="too large")
+    if not request.headers.get("content-type", "").lower().startswith("application/x-www-form-urlencoded"):
+        raise op.TokenError("invalid_request", description="form encoding")
+    try:
+        pairs = urllib.parse.parse_qsl(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=False)
+    except UnicodeDecodeError as e:
+        raise op.TokenError("invalid_request") from e
+    out: dict[str, str] = {}
+    for k, v in pairs:
+        if k in out:
+            raise op.TokenError("invalid_request", description=f"{k[:40]} twice")
+        out[k] = v
+    return out
+
+
+def _basic(request: Request) -> tuple[str, str] | None:
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("basic "):
+        return None
+    try:
+        text = base64.b64decode(header[6:].strip(), validate=True).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError) as e:
+        raise op.TokenError("invalid_client", 401) from e
+    user, sep, password = text.partition(":")
+    if not sep:
+        raise op.TokenError("invalid_client", 401)
+    return urllib.parse.unquote_plus(user), urllib.parse.unquote_plus(password)
+
+
+def _limited(request: Request, client_id: str) -> bool:
+    ip = client_ip(request)
+    return bool(
+        rate_limit.hit(f"sso.token:ip:{ip}", TOKEN_PER_IP, TOKEN_WINDOW)
+        or rate_limit.hit(f"sso.token:client:{client_id[:80]}", TOKEN_PER_CLIENT, TOKEN_WINDOW)
+    )
+
+
+@public_router.post("/token")
+async def sso_token(request: Request) -> Response:
+    if not _issuer(request):
+        return _not_found()
+    try:
+        form, basic = await _form(request), _basic(request)
+        if _limited(request, (basic or (form.get("client_id", ""), ""))[0]):
+            return JSONResponse({"error": "slow_down"}, status_code=429, headers={**NO_STORE, "Retry-After": "60"})
+        client = op.authenticate(form, basic)
+        if op.issuer_for_host(_host(request)) != client.get("issuer"):
+            raise op.TokenError("invalid_client", 401)
+        grant = form.get("grant_type", "")
+        if grant == "authorization_code":
+            answer = op.exchange_code(client, form)
+        elif grant == "refresh_token":
+            answer = op.refresh_grant(client, form)
+        else:
+            raise op.TokenError("unsupported_grant_type")
+    except op.TokenError as e:
+        return _oauth_error(e)
+    return JSONResponse(answer, headers=NO_STORE)
+
+
+async def _bearer(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()[:512]
+    if request.method == "POST":
+        try:
+            return (await _form(request)).get("access_token", "")[:512]
+        except op.TokenError:
+            return ""
+    return ""
+
+
+@public_router.api_route("/userinfo", methods=["GET", "POST"])
+async def sso_userinfo(request: Request) -> Response:
+    if not _issuer(request):
+        return _not_found()
+    try:
+        claims = op.userinfo(await _bearer(request))
+    except op.TokenError as e:
+        return _oauth_error(e)
+    return JSONResponse(claims, headers=NO_STORE)
+
+
+@public_router.post("/revoke")
+async def sso_revoke(request: Request) -> Response:
+    if not _issuer(request):
+        return _not_found()
+    try:
+        form, basic = await _form(request), _basic(request)
+        client = op.authenticate(form, basic)
+        op.revoke(client, form)
+    except op.TokenError as e:
+        return _oauth_error(e)
+    return Response(status_code=200, headers=NO_STORE)
+
+
+# --- logout -------------------------------------------------------------------------------------
+
+
+@public_router.get("/logout")
+def sso_logout(request: Request) -> Response:
+    issuer = _issuer(request)
+    if not issuer or not _from_home(request):
+        return _not_found()
+    lang = _lang(request)
+    try:
+        client, back = op.logout_target(dict(request.query_params), issuer)
+    except op.Refused:
+        return _bad_page(lang)
+    app = client["name"] if client else say("an_app", lang)
+    token, sess = _session(request)
+    body = f"<main id='kb-sso'><h1>{_e(say('out_title', lang, app=app))}</h1>"
+    if sess and page_key.keyed(token):
+        body += f"<p>{_e(say('out_body', lang))}</p>"
+        body += (
+            f"<button type='button' class='alt' data-post='/sso/logout/kiboto'>{_e(say('out_kiboto', lang))}</button>"
+        )
+    if back:
+        body += f"<p><a href='{_e(back)}'>{_e(say('back', lang, app=app))}</a></p>"
+    body += f"{_msgs(lang, app)}</main>"
+    return _page(lang, say("out_title", lang, app=app), body, script=True)
+
+
+@public_router.post("/logout/kiboto")
+def sso_logout_kiboto(request: Request) -> Response:
+    if not _issuer(request) or not _from_home(request):
+        return _not_found()
+    token, sess = _session(request)
+    refused = _page_post_refused(request, token, sess)
+    if refused is not None:
+        return refused
+    revoke_session(token)
+    return _signed_out(JSONResponse({"done": True, "forget": True}, headers=NO_STORE))
+
+
+# --- settings (administrators) ------------------------------------------------------------------
+
+
+class ProviderSettings(BaseModel):
+    enabled: bool | None = None
+    skip_adults: bool | None = None
+    issuer: str | None = Field(default=None, max_length=300)
+
+
+def _actor(p: AuthenticatedPrincipal) -> dict[str, Any]:
+    return {"id": p.user_id, "username": p.username}
+
+
+def provider_state() -> dict[str, Any]:
+    st = op.settings()
+    avail = op.available()
+    return {
+        **st,
+        "available": avail,
+        "issuer_now": op.pick_issuer(avail, st["issuer"]),
+        "keys": sso_keys.summary() if st["enabled"] else [],
+        "apps": len(sso_clients.all_clients()),
+    }
+
+
+@router.get("")
+def sso_provider_settings(_p: AuthenticatedPrincipal = Depends(require_scope("system:config"))) -> dict[str, Any]:  # noqa: B008
+    """Whether Kiboto's sign-in for apps is on, the issuers it can use and its signing keys."""
+    return provider_state()
+
+
+@router.put("")
+def sso_provider_save(
+    req: ProviderSettings,
+    p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """Turns the provider on or off, the household switch "Skip it for adults", and the issuer new apps get."""
+    if req.issuer is not None and req.issuer and req.issuer not in op.available().values():
+        return error_response(400, "Pick one of the addresses offered.", error="bad_issuer")
+    before = op.settings()
+    after = op.save(enabled=req.enabled, skip_adults=req.skip_adults, issuer=req.issuer)
+    if after["enabled"] != before["enabled"]:
+        op.log("sso.provider.on" if after["enabled"] else "sso.provider.off", "success", _actor(p))
+    if after["skip_adults"] != before["skip_adults"]:
+        op.log("sso.provider.skip_adults", "success", _actor(p), on=after["skip_adults"])
+    return provider_state()
+
+
+@router.post("/keys/rotate")
+def sso_provider_rotate(p: AuthenticatedPrincipal = Depends(require_scope("system:config"))) -> Any:  # noqa: B008
+    """Rotate now: a new signing key at once; the old ones are dropped (apps fetch the keys again)."""
+    if not op.enabled():
+        return error_response(409, "Turn on sign-in to apps first.", error="sso_off")
+    kid = sso_keys.rotate_now()
+    op.log("sso.keys.rotated", "success", _actor(p), kid=kid)
+    return provider_state()

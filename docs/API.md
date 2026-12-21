@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1641 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1644 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1323,6 +1323,14 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/setup/checklist` | signed in | Get Checklist |
+
+### Sign in to apps
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/sso-provider` | `system:config` | Whether Kiboto's sign-in for apps is on, the issuers it can use and its signing keys |
+| `PUT` | `/api/v1/sso-provider` | `system:config` | Turns the provider on or off, the household switch "Skip it for adults", and the issuer new apps get |
+| `POST` | `/api/v1/sso-provider/keys/rotate` | `system:config` | Rotate now: a new signing key at once; the old ones are dropped (apps fetch the keys again) |
 
 ### Single sign-on
 

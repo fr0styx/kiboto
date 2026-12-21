@@ -108,6 +108,7 @@ from backend.api.snapshots import router as snapshots_router  # noqa: E402
 from backend.api.snmp import router as snmp_router
 from backend.api.spare_copy import router as spare_copy_router
 from backend.api.speedtest import router as speedtest_router
+from backend.api.sso_provider import router as sso_provider_router
 from backend.api.start_menu import router as start_menu_router
 from backend.api.start_order import router as start_order_router
 from backend.api.stats import router as stats_router
@@ -232,6 +233,7 @@ api_router.include_router(fleet_router)  # RES-9
 api_router.include_router(federation_router)  # Friends' Kiboto (ADR 0028)
 api_router.include_router(ha_router)  # high availability: the link between two boxes
 api_router.include_router(family_signin_router)  # NFEAT-6
+api_router.include_router(sso_provider_router)  # Kiboto's own sign-in for apps (OpenID Connect provider, sso-1)
 api_router.include_router(malware_scan_router)  # NFEAT-11
 api_router.include_router(app_scan_router)  # ADR 0009: known weaknesses in app images
 api_router.include_router(home_assistant_router)  # RES-5
@@ -315,6 +317,7 @@ __all__ = [
     "fleet_router",
     "federation_router",
     "family_signin_router",
+    "sso_provider_router",
     "malware_scan_router",
     "app_scan_router",
     "home_assistant_router",

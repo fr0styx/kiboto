@@ -1344,6 +1344,11 @@ from backend.api.subsonic import router as subsonic_router  # noqa: E402
 
 app.include_router(subsonic_router)
 
+# Kiboto's own sign-in for apps at /sso (OpenID Connect provider, sso-1); 404 until an admin turns it on
+from backend.api.sso_provider import public_router as sso_public_router  # noqa: E402
+
+app.include_router(sso_public_router)
+
 # The family portal: everything under /portal, its own sessions (ADR 0007)
 from backend.api.portal import router as portal_router  # noqa: E402
 
