@@ -53,7 +53,7 @@ def _run(rc=0):
     return run
 
 
-ALL = {"newuidmap", "newgidmap", "lxc-create", "lxc-start", "lxc-stop", "lxc-info"}
+ALL = {"newuidmap", "newgidmap", "lxc-create", "lxc-start", "lxc-stop", "lxc-info", "tar", "xz"}
 
 
 def _which(have=ALL):
@@ -82,6 +82,7 @@ def test_everything_set_up_passes(tmp_path):
         ({"caps": "00000000a80425fb"}, 0, ALL, {"net_admin"}),  # Docker's default set: no NET_ADMIN
         ({"caps": "zz"}, 0, ALL, {"net_admin"}),
         ({}, 0, ALL - {"lxc-info"}, {"lxc_tools"}),  # the core image has no lxc
+        ({}, 0, ALL - {"xz"}, {"lxc_tools"}),  # lxc-create's local template refuses to unpack without xz
     ],
 )
 def test_each_check_fails_on_its_own(tmp_path, box, rc, have, failed):

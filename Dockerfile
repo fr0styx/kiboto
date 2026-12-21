@@ -178,7 +178,8 @@ RUN if [ "$TARGETARCH" = "amd64" ]; then \
     fi
 
 # VARIANT=full (default) adds virtual machines (QEMU, OVMF, swtpm, virtiofsd) and light machines (lxc,
-# uidmap: offered only when the container is set up for them, docs/INSTALLATION.md), the front
+# uidmap, and xz-utils for lxc-create's local template, which unpacks the .tar.xz images: offered only
+# when the container is set up for them, docs/INSTALLATION.md), the front
 # LCD renderer (headless Chromium and fonts) and Mesa's VA-API drivers for AMD and other
 # GPUs, with vainfo (in core they would add 47 MB with the LLVM they need). VARIANT=core
 # leaves them out: a smaller image for servers without the LCD that don't run VMs.
@@ -221,6 +222,7 @@ RUN if [ "$VARIANT" = "full" ]; then \
         lxc \
         gpgv \
         uidmap \
+        xz-utils \
     && rm -rf /var/lib/apt/lists/*; \
     elif [ "$VARIANT" != "core" ]; then echo "VARIANT must be full or core" >&2; exit 1; fi
 

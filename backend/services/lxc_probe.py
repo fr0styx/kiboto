@@ -13,7 +13,7 @@ machines only when every check below passes, and says which did not:
 - apparmor: no AppArmor profile confines Kiboto (docker-default refuses the mounts LXC makes);
 - net_admin: Kiboto may make network devices (CAP_NET_ADMIN: the bridge and each container's link);
 - idmap_tools: newuidmap and newgidmap are there;
-- lxc_tools: lxc-create, lxc-start, lxc-stop and lxc-info are there (the full image only).
+- lxc_tools: lxc-create, lxc-start, lxc-stop, lxc-info, tar and xz are there (the full image only).
 
 Reads files and runs one harmless program; the result is kept until Kiboto restarts.
 """
@@ -27,7 +27,8 @@ from typing import Any
 
 from backend import runtime
 
-LXC_TOOLS = ("lxc-create", "lxc-start", "lxc-stop", "lxc-info")
+# tar and xz: lxc-create's local template unpacks the .tar.xz images with them, and refuses without them
+LXC_TOOLS = ("lxc-create", "lxc-start", "lxc-stop", "lxc-info", "tar", "xz")
 IDMAP_TOOLS = ("newuidmap", "newgidmap")
 CHECKS = ("userns", "cgroup", "apparmor", "net_admin", "idmap_tools", "lxc_tools")
 CAP_NET_ADMIN = 12

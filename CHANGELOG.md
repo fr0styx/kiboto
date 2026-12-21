@@ -252,6 +252,8 @@ Install on a PC: UEFI PCs started with Debian's GRUB now show the menu: GRUB rea
 
 Install on a PC: the light machines' bridge (lxcbr0) is no longer offered as the home network port.
 
+Light machines: making one failed with "Missing required tool: xz": the image and Kiboto OS now have xz-utils, which LXC needs to unpack a system, and the light-machine check in Settings also looks for tar and xz, so a missing tool is named there before anything is made.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
