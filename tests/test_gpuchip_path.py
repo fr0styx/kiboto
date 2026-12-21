@@ -71,7 +71,8 @@ def _444(folder):
     path = os.path.join(folder, "full-colour.mp4")
     with av.open(path, "w", format="mp4") as out:
         v = out.add_stream("libx264", rate=10)
-        v.width, v.height, v.pix_fmt = 64, 48, "yuv444p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 64, 48, "yuv444p"
         for i in range(10):
             f = av.VideoFrame(64, 48, "yuv444p")
             for p in f.planes:

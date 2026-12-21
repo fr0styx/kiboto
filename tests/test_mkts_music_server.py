@@ -68,8 +68,8 @@ def _mp3(path, title, artist, album, year, genre, track):
     with av.open(io.BytesIO(_sine_wav()), "r") as src, av.open(str(path), "w", format="mp3") as out:
         out.metadata.update(title=title, artist=artist, album=album, date=str(year), genre=genre, track=str(track))
         st = out.add_stream("libmp3lame", rate=44100)
-        st.layout = "mono"
-        st.bit_rate = 128_000
+        st.cctx.layout = "mono"
+        st.cctx.bit_rate = 128_000
         rs = av.AudioResampler(format="s16p", layout="mono", rate=44100)
         for frame in src.decode(src.streams.audio[0]):
             frame.pts = None

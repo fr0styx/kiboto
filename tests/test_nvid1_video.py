@@ -18,9 +18,10 @@ def _clip(path, seconds=1.0, fps=20):
     """A small H.264 video with PCM audio in a MOV, like the clips that need converting."""
     with av.open(str(path), "w", format="mov") as out:
         v = out.add_stream("libx264", rate=fps)
-        v.width, v.height, v.pix_fmt = 160, 120, "yuv420p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 160, 120, "yuv420p"
         a = out.add_stream("pcm_s16le", rate=44100)
-        a.layout = "mono"
+        a.cctx.layout = "mono"
         for i in range(int(seconds * fps)):
             frame = av.VideoFrame.from_image(Image.new("RGB", (160, 120), ((i * 9) % 255, 80, 160)))
             frame.pts = i

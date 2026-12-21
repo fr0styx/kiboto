@@ -69,7 +69,7 @@ def _flac(path, seconds=SECONDS):
     with av.open(io.BytesIO(_wav(seconds)), "r") as src, av.open(str(path), "w", format="flac") as out:
         out.metadata.update(title="Long Tide", artist="Ana Moss", album="Tides", track="9")
         st = out.add_stream("flac", rate=44100)
-        st.layout = "stereo"
+        st.cctx.layout = "stereo"
         for frame in src.decode(src.streams.audio[0]):
             frame.pts = None
             for p in st.encode(frame):

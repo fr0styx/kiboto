@@ -148,8 +148,9 @@ def test_copy_mode_says_where_it_really_starts(client, auth_headers, here):
 def _keyframe_every_second(path, seconds=4, fps=10):
     with av.open(path, "w", format="matroska") as out:
         v = out.add_stream("libx264", rate=fps)
-        v.width, v.height, v.pix_fmt = 160, 120, "yuv420p"
-        v.options = {"g": str(fps), "keyint_min": str(fps), "sc_threshold": "0", "bf": "0"}
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 160, 120, "yuv420p"
+        codec.options = {"g": str(fps), "keyint_min": str(fps), "sc_threshold": "0", "bf": "0"}
         for i in range(seconds * fps):
             f = av.VideoFrame.from_image(Image.new("RGB", (160, 120), ((i * 9) % 255, 80, 160)))
             f.pts, f.time_base = i, Fraction(1, fps)
@@ -266,7 +267,8 @@ def test_the_thumbnail_is_a_tenth_of_the_way_in(here):
     path = os.path.join(here, "long.mp4")
     with av.open(path, "w") as out:
         v = out.add_stream("libx264", rate=10)
-        v.width, v.height, v.pix_fmt = 64, 48, "yuv420p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 64, 48, "yuv420p"
         for i in range(300):  # 30 s; the colour says which second it is
             f = av.VideoFrame.from_image(Image.new("RGB", (64, 48), (min(255, (i // 10) * 8), 0, 0)))
             f.pts = i
