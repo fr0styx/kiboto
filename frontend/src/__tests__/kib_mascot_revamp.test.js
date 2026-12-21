@@ -236,6 +236,25 @@ describe('kib-buddy runtime: real stats_collector schema, strict owner cache, ey
     ).toEqual({ aiActive: false, indexing: false, standby: true, alert: true });
   });
 
+  it('uses the existing Tasks feed to yield to a running scrub until paused, with AI taking priority', async () => {
+    mountBuddyDom();
+    const { renderJobs, _resetJobsCentreForTesting } = await import('../components/jobs-centre.js');
+    const btn = /** @type {HTMLElement} */ (initKibBuddy());
+    const check = { id: 'storage:check:tank', kind: 'storage_check', status: 'running' };
+    renderJobs({ active: [check] });
+    expect(btn.dataset.state).toBe('checking');
+    KibotoEventBus.emit('kib:busy', true);
+    expect(btn.dataset.state).toBe('thinking');
+    KibotoEventBus.emit('kib:busy', false);
+    expect(btn.dataset.state).toBe('checking');
+    renderJobs({ active: [{ ...check, status: 'paused' }] });
+    expect(btn.dataset.state).toBe('idle');
+    renderJobs({ active: [check] });
+    renderJobs({ active: [] });
+    expect(btn.dataset.state).toBe('idle');
+    _resetJobsCentreForTesting();
+  });
+
   it('wires click bounce, clamped eye tracking, real NAS/security states, user-switch & logout art reset', async () => {
     mountBuddyDom();
     const openKibWindow = vi.fn();

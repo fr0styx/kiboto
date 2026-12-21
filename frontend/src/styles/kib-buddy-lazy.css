@@ -82,9 +82,11 @@
   transform: none;
 }
 
+.kib-buddy[data-state="checking"] .kb-eyes,
 .kib-buddy[data-state="indexing"] .kb-eyes {
   animation: kib-eye-scan 2.2s ease-in-out infinite;
 }
+.kib-buddy[data-state="checking"] .kb-led,
 .kib-buddy[data-state="indexing"] .kb-led {
   animation: kib-led-index 1.1s ease-in-out infinite;
 }
@@ -160,4 +162,68 @@ body[data-performance-mode="eco"] .os-dock-container .kib-buddy.is-tapped .kib-b
 }
 body[data-performance-mode="eco"] .os-dock-container .kib-buddy .kib-buddy-art .kb-eyes {
   transform: none;
+}
+
+/* An occasional idle gesture moves the drawing, leaving the dock hit target fixed.
+   The eyes lead the lean. The shell, seasonal outfit and light settle together. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Solid windows avoid continuous effects. A scan still acknowledges the start. */
+  body[data-performance-mode="eco"] .os-dock-container .kib-buddy:is([data-state="checking"], [data-state="indexing"]) .kib-buddy-art .kb-eyes {
+    animation: kib-eye-scan 2.2s ease-in-out;
+  }
+  .kib-buddy[data-gesture] .kib-buddy-art {
+    transform-origin: 50% 80%;
+    --kib-turn: 1;
+  }
+  .kib-buddy:is([data-gesture="peek-left"], [data-gesture="tilt-left"]) .kib-buddy-art {
+    --kib-turn: -1;
+  }
+  .kib-buddy[data-state="idle"][data-gesture^="peek-"] .kib-buddy-art {
+    animation: kib-curious 1.86s ease-in-out both;
+  }
+  .kib-buddy[data-state="idle"][data-gesture^="tilt-"] .kib-buddy-art {
+    animation: kib-tilt 1.75s ease-in-out both;
+  }
+  .kib-buddy[data-state="idle"]:is([data-gesture^="peek-"], [data-gesture^="tilt-"]) .kb-pill {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: kib-glance 1.65s ease-in-out both;
+  }
+  .kib-buddy[data-state="idle"][data-gesture="bob"] .kib-buddy-art {
+    animation: kib-bob 1.35s ease-in-out both;
+  }
+  .kib-buddy[data-state="standby"][data-gesture="nod"] .kib-buddy-art {
+    animation: kib-nod 2s ease-in-out both;
+  }
+}
+@keyframes kib-glance {
+  0%, 7%, 88%, 100% { transform: translate(0, 0); }
+  12% { transform: scaleY(.08); }
+  20%, 58% { transform: translate(calc(3.3px * var(--kib-turn)), -1.15px); }
+  69% { transform: translate(calc(2px * var(--kib-turn)), .6px); }
+  77% { transform: scaleY(.14); }
+}
+@keyframes kib-curious {
+  0%, 12%, 100% { transform: none; }
+  30%, 54% { transform: translateY(-3%) rotate(calc(7deg * var(--kib-turn))); }
+  77% { transform: rotate(calc(-2deg * var(--kib-turn))); }
+  91% { transform: rotate(calc(.6deg * var(--kib-turn))); }
+}
+@keyframes kib-tilt {
+  0%, 10%, 100% { transform: none; }
+  27% { transform: rotate(calc(-3deg * var(--kib-turn))); }
+  42%, 67% { transform: translateY(-4%) rotate(calc(10deg * var(--kib-turn))); }
+  84% { transform: rotate(calc(-1deg * var(--kib-turn))); }
+}
+@keyframes kib-bob {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.03, .95); }
+  35% { transform: translateY(-8%) rotate(-3deg); }
+  54% { transform: scale(1.03, .96); }
+  74% { transform: translateY(-3%) rotate(2deg); }
+}
+@keyframes kib-nod {
+  0%, 100% { transform: none; }
+  45%, 63% { transform: translateY(4%) rotate(-5deg) scaleY(.94); }
+  82% { transform: translateY(-2%) rotate(1deg); }
 }

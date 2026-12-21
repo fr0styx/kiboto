@@ -6,6 +6,7 @@
  */
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { bindIdleGestures } from './kib-idle.js';
 import { prefersReducedMotion } from '../motion.js';
 import {
   DEFAULT_KIB_SEASON,
@@ -81,14 +82,15 @@ export function clearCachedKibLook() {
 
 /**
  * Pure state resolver for real NAS / AI telemetry.
- * Priority: thinking > indexing > standby > alert > idle.
- * @param {{ busy?: boolean, aiActive?: boolean, indexing?: boolean, standby?: boolean, alert?: boolean, secAlert?: boolean }} ctx
- * @returns {{ state: 'idle' | 'thinking' | 'indexing' | 'standby' | 'alert', alert: boolean }}
+ * Priority: thinking > indexing > checking > standby > alert > idle.
+ * @param {{ busy?: boolean, aiActive?: boolean, indexing?: boolean, checking?: boolean, standby?: boolean, alert?: boolean, secAlert?: boolean }} ctx
+ * @returns {{ state: 'idle' | 'thinking' | 'indexing' | 'checking' | 'standby' | 'alert', alert: boolean }}
  */
 export function deriveKibState(ctx = {}) {
   const alert = Boolean(ctx.alert || ctx.secAlert);
   if (ctx.busy || ctx.aiActive) return { state: 'thinking', alert };
   if (ctx.indexing) return { state: 'indexing', alert };
+  if (ctx.checking) return { state: 'checking', alert };
   if (ctx.standby) return { state: 'standby', alert };
   if (alert) return { state: 'alert', alert: true };
   return { state: 'idle', alert: false };
@@ -191,7 +193,15 @@ export function initKibBuddy(doc = document) {
   const labelEl = /** @type {HTMLElement | null} */ (btn.querySelector('.kib-buddy-label'));
   if (labelEl) labelEl.textContent = label;
 
-  const stateCtx = { busy: false, aiActive: false, indexing: false, standby: false, alert: false, secAlert: false };
+  const stateCtx = {
+    busy: false,
+    aiActive: false,
+    indexing: false,
+    checking: false,
+    standby: false,
+    alert: false,
+    secAlert: false,
+  };
   const resetEyes = () => {
     btn.style.removeProperty('--kb-eye-x');
     btn.style.removeProperty('--kb-eye-y');
@@ -201,7 +211,7 @@ export function initKibBuddy(doc = document) {
     btn.dataset.state = res.state;
     if (res.alert) btn.dataset.alert = '1';
     else delete btn.dataset.alert;
-    if (res.state === 'standby' || res.state === 'indexing') resetEyes();
+    if (res.state === 'standby' || res.state === 'indexing' || res.state === 'checking') resetEyes();
   };
   syncState();
 
@@ -219,20 +229,24 @@ export function initKibBuddy(doc = document) {
 
   btn.addEventListener('click', () => {
     btn.classList.remove('is-tapped');
-    void btn.offsetWidth;
-    btn.classList.add('is-tapped');
+    if (!prefersReducedMotion() && doc.body.dataset.performanceMode !== 'eco') {
+      void btn.offsetWidth;
+      btn.classList.add('is-tapped');
+    }
     openKib(doc.defaultView || undefined);
   });
-  btn.addEventListener('animationend', (e) => {
-    if (/** @type {AnimationEvent} */ (e).animationName === 'kib-buddy-tap') btn.classList.remove('is-tapped');
-  });
+  const finishTap = (e) => {
+    if (e.animationName === 'kib-buddy-tap') btn.classList.remove('is-tapped');
+  };
+  btn.addEventListener('animationend', finishTap);
+  btn.addEventListener('animationcancel', finishTap);
 
-  // Clamped pointer-tracking eyes (skipped on reduced-motion, eco mode, standby or indexing)
+  // Clamped pointer-tracking eyes (skipped on reduced-motion, eco mode, standby, indexing or storage checks)
   btn.addEventListener('pointermove', (e) => {
     if (prefersReducedMotion()) return;
     if (doc.body?.getAttribute('data-performance-mode') === 'eco') return;
     const st = btn.dataset.state;
-    if (st === 'standby' || st === 'indexing') return;
+    if (st === 'standby' || st === 'indexing' || st === 'checking') return;
     const rect = btn.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = ((e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)) * 2.2;
@@ -284,6 +298,10 @@ export function initKibBuddy(doc = document) {
       );
     }
   });
+  sub('jobs:storage-check', (running) => {
+    stateCtx.checking = Boolean(running);
+    syncState();
+  });
   sub('kib:busy', (/** @type {any} */ payload) => {
     stateCtx.busy = Boolean(typeof payload === 'object' && payload !== null ? payload.busy : payload);
     syncState();
@@ -310,6 +328,7 @@ export function initKibBuddy(doc = document) {
     stateCtx.busy = false;
     stateCtx.aiActive = false;
     stateCtx.indexing = false;
+    stateCtx.checking = false;
     stateCtx.standby = false;
     stateCtx.alert = false;
     stateCtx.secAlert = false;
@@ -318,5 +337,6 @@ export function initKibBuddy(doc = document) {
     applyLook({ style: DEFAULT_KIB_STYLE, season: DEFAULT_KIB_SEASON }, false);
   });
 
+  _unsubs.push(bindIdleGestures(btn));
   return btn;
 }
