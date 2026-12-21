@@ -19,7 +19,8 @@
 .kib-buddy .kb-led { animation: kib-buddy-led 3.4s ease-in-out infinite; }
 .kib-buddy:hover .kb-pill, .kib-buddy:focus-visible .kb-pill { opacity: 0; }
 .kib-buddy:hover .kb-smile, .kib-buddy:focus-visible .kb-smile { opacity: 1; }
-.kib-buddy.is-tapped .kb-body { animation: kib-buddy-tap 0.42s linear(0, 0.55, 1.08, 1.02, 0.99, 1); }
+/* Tap must win over standby breathing so animationend can release the next nod. */
+.kib-buddy.is-tapped .kib-buddy-art .kb-body { animation: kib-buddy-tap 0.42s linear(0, 0.55, 1.08, 1.02, 0.99, 1); }
 .kib-buddy-label { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); transition: opacity 0.16s ease, transform 0.18s ease; }
 .kib-buddy:hover .kib-buddy-label, .kib-buddy:focus-visible .kib-buddy-label { opacity: 1; transform: translate(-50%, 0); }
 .os-dock-container.dock-pos-left .kib-buddy-label { left: calc(100% + 10px); top: 50%; bottom: auto; transform: translate(-4px, -50%); }
