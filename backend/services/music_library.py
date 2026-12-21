@@ -7,6 +7,9 @@ out), reads each new or changed song's tags with tinytag (the reader Kiboto has;
 notes the picture of its folder (cover.jpg, folder.jpg, ...). A folder whose drive sleeps is left for
 a later scan (sleep_wait.path_asleep, asked without waking it) and keeps what it had. The scan runs
 while the household switch is on: when it is turned on, then every SCAN_EVERY_S from the scheduler.
+Since music-5 the hourly round is a walk (walk: one stat per known folder, and only changed folders
+listed again, scan_folders), the full scan runs at night, and the change watch (music_watch.py) scans
+the folders it saw change.
 
 Library model (v2, music-2): the tags tinytag gives beyond the common ones (MusicBrainz ids, sort
 names, compilation, release type, ReplayGain, several artists or genres...) come from its `other`
@@ -34,12 +37,13 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import struct
 import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from backend import config
@@ -115,6 +119,9 @@ SCHEMA = (
     # v4: each person's bookmarks, one per song
     """CREATE TABLE IF NOT EXISTS bookmarks (user TEXT NOT NULL, song TEXT NOT NULL, position_ms INTEGER NOT NULL,
        comment TEXT NOT NULL, created REAL NOT NULL, changed REAL NOT NULL, PRIMARY KEY (user, song))""",
+    # music-5: each folder a scan went into and its last change (mtime) then; the hourly walk stats these
+    # and lists again only those that changed, and the change watch watches them
+    "CREATE TABLE IF NOT EXISTS dirs (path TEXT PRIMARY KEY, root TEXT NOT NULL, mtime_ns INTEGER NOT NULL)",
 )
 # v3 columns of albums: its picture (a folder picture next to cover_song, else the picture in the tags of
 # cover_song, whose hash is cover_hash) and how many songs it has
@@ -479,28 +486,43 @@ def read_tags(path: str) -> dict[str, Any]:
 # --- the scan -------------------------------------------------------------------------------------
 
 
-def _walk(root: str) -> Iterator[tuple[str, os.stat_result, str]]:
+def _cover_of(folder: str, entries: list[os.DirEntry[str]], above: str) -> str:
+    """The folder's picture: cover.jpg and the like, else its only picture, else (a "CD2" folder) "../"
+    and its album folder's picture."""
+    cover = next((e.name for e in entries if e.name.casefold() in COVERS and e.is_file(follow_symlinks=False)), "")
+    if not cover:  # no cover.jpg: a folder's only picture is its cover
+        pictures = [e for e in entries if e.name.casefold().endswith(PICTURES) and not e.name.startswith(".")]
+        if len(pictures) == 1 and pictures[0].is_file(follow_symlinks=False):
+            cover = pictures[0].name
+    if not cover and above and disc_of_folder(os.path.basename(folder)):
+        cover = "../" + above  # a CD2 folder without a picture shows its album's
+    return cover
+
+
+def _walk(
+    root: str, dirs: dict[str, int] | None = None, depth: int = 0, above: str = ""
+) -> Iterator[tuple[str, os.stat_result, str]]:
     """(path, stat, the folder's picture) of each song under root; links are never followed, and an
-    encrypted folder is never read: its songs' names would be kept outside it."""
+    encrypted folder is never read: its songs' names would be kept outside it. `dirs` (music-5) gets
+    each folder gone into with its last change, read before the folder is listed (a change made while
+    it is listed is seen by the next walk); `depth` and `above` when root is a folder inside a Music
+    folder."""
     from backend.encrypted_places import inside_encrypted
 
-    stack = [(root, 0, "")]
+    stack = [(root, depth, above)]
     while stack:
         folder, depth, above = stack.pop()
         if inside_encrypted(folder, resolve=False):
             continue
         try:
+            changed = os.stat(folder).st_mtime_ns
             with os.scandir(folder) as it:
                 entries = sorted(it, key=lambda e: e.name)
         except OSError:
             continue
-        cover = next((e.name for e in entries if e.name.casefold() in COVERS and e.is_file(follow_symlinks=False)), "")
-        if not cover:  # no cover.jpg: a folder's only picture is its cover
-            pictures = [e for e in entries if e.name.casefold().endswith(PICTURES) and not e.name.startswith(".")]
-            if len(pictures) == 1 and pictures[0].is_file(follow_symlinks=False):
-                cover = pictures[0].name
-        if not cover and above and disc_of_folder(os.path.basename(folder)):
-            cover = "../" + above  # a CD2 folder without a picture shows its album's
+        if dirs is not None:
+            dirs[folder] = changed
+        cover = _cover_of(folder, entries, above)
         for e in entries:
             if e.name.startswith("."):
                 continue
@@ -528,12 +550,22 @@ _MOVE_KEY = ("size", "title", "artist", "album")
 
 
 class _Seen:
-    """What one scan found: new paths (for move matching), paths that went, and whether anything changed."""
+    """What one scan found: new paths (for move matching), paths that went, and whether anything changed;
+    music-5: the folders it went into with their last change (the change watch watches new ones too)."""
 
     def __init__(self) -> None:
         self.fresh: list[dict[str, Any]] = []
         self.gone: list[dict[str, Any]] = []
         self.changed = False
+        self.dirs: dict[str, int] = {}
+        self._gone_ids: set[str] = set()
+
+    def went(self, rows: Iterable[Any]) -> None:
+        """Notes songs that went, each once (a folder and the folder above it may both say so)."""
+        for r in rows:
+            if r["id"] not in self._gone_ids:
+                self._gone_ids.add(r["id"])
+                self.gone.append(dict(r))
 
 
 def _free_id(conn: sqlite3.Connection, path: str) -> str:
@@ -544,55 +576,182 @@ def _free_id(conn: sqlite3.Connection, path: str) -> str:
     return song_id
 
 
-def _scan_root(conn: sqlite3.Connection, root: str, now: float, room: int, folder_id: int, seen_all: _Seen) -> int:
-    """Adds and updates the songs under one root and notes the ones that went; how many it has."""
-    known = {
-        r["path"]: (r["mtime_ns"], r["size"], r["cover"], r["tags_v"])
-        for r in conn.execute("SELECT path, mtime_ns, size, cover, tags_v FROM songs WHERE root = ?", (root,))
+_GONE_COLUMNS = f"id, path, added, album_id, duration, {', '.join(_MOVE_KEY)}"
+_KNOWN_COLUMNS = "path, mtime_ns, size, cover, tags_v"
+
+
+def _below(top: str) -> tuple[str, str]:
+    """The paths under a folder, as `path >= ? AND path < ?` ("0" comes right after "/")."""
+    top = top.rstrip("/")
+    return top + "/", top + "0"
+
+
+def _known(rows: Iterable[Any]) -> dict[str, tuple]:
+    return {r["path"]: (r["mtime_ns"], r["size"], r["cover"], r["tags_v"]) for r in rows}
+
+
+def _take(
+    conn: sqlite3.Connection,
+    song: tuple[str, os.stat_result, str],
+    known: dict[str, tuple],
+    where: tuple[str, int, float],
+    seen_all: _Seen,
+) -> bool:
+    """Adds or updates one song, its tags read only when it is new or changed; whether it wrote.
+    where: (its Music folder, that folder's number, now)."""
+    path, st, cover = song
+    root, folder_id, now = where
+    if known.get(path) == (st.st_mtime_ns, st.st_size, cover, TAGS_VERSION):
+        return False
+    tags = read_tags(path)
+    if tags["disc"] is None:  # no disc tag: a "CD2" folder's number
+        tags["disc"] = disc_of_folder(os.path.basename(os.path.dirname(path)))
+    row = {
+        **tags,
+        "id": _free_id(conn, path) if path not in known else "",
+        "path": path,
+        "root": root,
+        "mtime_ns": st.st_mtime_ns,
+        "size": st.st_size,
+        "suffix": os.path.splitext(path)[1].lstrip(".").casefold(),
+        "cover": cover,
+        "added": now,
+        "folder_id": folder_id,
     }
-    seen: set[str] = set()
-    pending = 0
-    for path, st, cover in _walk(root):
-        if len(seen) >= room:
-            logger.warning("[Music] more than %d songs: the rest wait", MAX_SONGS)
-            break
-        seen.add(path)
-        if known.get(path) == (st.st_mtime_ns, st.st_size, cover, TAGS_VERSION):
-            continue
-        tags = read_tags(path)
-        if tags["disc"] is None:  # no disc tag: a "CD2" folder's number
-            tags["disc"] = disc_of_folder(os.path.basename(os.path.dirname(path)))
-        row = {
-            **tags,
-            "id": _free_id(conn, path) if path not in known else "",
-            "path": path,
-            "root": root,
-            "mtime_ns": st.st_mtime_ns,
-            "size": st.st_size,
-            "suffix": os.path.splitext(path)[1].lstrip(".").casefold(),
-            "cover": cover,
-            "added": now,
-            "folder_id": folder_id,
-        }
-        conn.execute(_INSERT, row)
-        if path not in known:
-            seen_all.fresh.append({k: row[k] for k in ("id", "path", "duration", *_MOVE_KEY)})
-        seen_all.changed = True
-        pending += 1
-        if pending >= BATCH:
-            conn.commit()
-            pending = 0
-    went = [p for p in known if p not in seen]
+    conn.execute(_INSERT, row)
+    if path not in known:
+        seen_all.fresh.append({k: row[k] for k in ("id", "path", "duration", *_MOVE_KEY)})
+    seen_all.changed = True
+    return True
+
+
+def _note_went(conn: sqlite3.Connection, went: list[str], seen_all: _Seen) -> None:
     for i in range(0, len(went), BATCH):
         part = went[i : i + BATCH]
         marks = ",".join("?" * len(part))
-        rows = conn.execute(
-            f"SELECT id, path, added, album_id, duration, {', '.join(_MOVE_KEY)} FROM songs WHERE path IN ({marks})",
-            part,
+        seen_all.went(conn.execute(f"SELECT {_GONE_COLUMNS} FROM songs WHERE path IN ({marks})", part))
+
+
+def _scan_tree(
+    conn: sqlite3.Connection,
+    where: tuple[str, int, float],
+    top: str,
+    room: int,
+    seen_all: _Seen,
+    start: tuple[int, str] = (0, ""),
+) -> int:
+    """Adds and updates the songs under `top` (a Music folder, or since music-5 a new folder inside one)
+    and notes the ones that went; how many it has. The folders it went into are kept with their last
+    change (table dirs), unless the song limit cut it short (then they are listed again next time).
+    where: (the Music folder, its number, now); start: top's depth and the picture of the folder above."""
+    root = where[0]
+    if top == root:
+        known = _known(conn.execute(f"SELECT {_KNOWN_COLUMNS} FROM songs WHERE root = ?", (root,)))
+    else:
+        known = _known(conn.execute(f"SELECT {_KNOWN_COLUMNS} FROM songs WHERE path >= ? AND path < ?", _below(top)))
+    seen: set[str] = set()
+    dirs: dict[str, int] = {}
+    pending = 0
+    cut = False
+    for song in _walk(top, dirs, *start):
+        if len(seen) >= room:
+            logger.warning("[Music] more than %d songs: the rest wait", MAX_SONGS)
+            cut = True
+            break
+        seen.add(song[0])
+        if _take(conn, song, known, where, seen_all):
+            pending += 1
+            if pending >= BATCH:
+                conn.commit()
+                pending = 0
+    _note_went(conn, [p for p in known if p not in seen], seen_all)
+    if not cut:
+        conn.execute("DELETE FROM dirs WHERE path = ? OR (path >= ? AND path < ?)", (top, *_below(top)))
+        conn.executemany(
+            "INSERT OR REPLACE INTO dirs (path, root, mtime_ns) VALUES (?, ?, ?)",
+            [(d, root, m) for d, m in dirs.items()],
         )
-        seen_all.gone.extend(dict(r) for r in rows)
+        seen_all.dirs.update(dirs)
     conn.commit()
     return len(seen)
+
+
+def _scan_root(conn: sqlite3.Connection, root: str, now: float, room: int, folder_id: int, seen_all: _Seen) -> int:
+    """Adds and updates the songs under one root and notes the ones that went; how many it has."""
+    return _scan_tree(conn, (root, folder_id, now), root, room, seen_all)
+
+
+def _forget_tree(conn: sqlite3.Connection, top: str, seen_all: _Seen) -> None:
+    """A folder that went (deleted, moved away, made a link): its songs went, and its folders are forgotten."""
+    lo, hi = _below(top)
+    seen_all.went(conn.execute(f"SELECT {_GONE_COLUMNS} FROM songs WHERE path >= ? AND path < ?", (lo, hi)))
+    conn.execute("DELETE FROM dirs WHERE path = ? OR (path >= ? AND path < ?)", (top, lo, hi))
+
+
+def _above_cover(root: str, folder: str) -> str:
+    """The picture of the folder above a "CD2" folder (what _walk passes down), else ""."""
+    if folder == root or not disc_of_folder(os.path.basename(folder)):
+        return ""
+    parent = os.path.dirname(folder)
+    try:
+        with os.scandir(parent) as it:
+            cover = _cover_of(parent, sorted(it, key=lambda e: e.name), "")
+    except OSError:
+        return ""
+    return "" if cover.startswith("../") else cover
+
+
+def _depth(root: str, folder: str) -> int:
+    return 0 if folder == root else folder[len(root) :].strip("/").count("/") + 1
+
+
+def _scan_folder(
+    conn: sqlite3.Connection, where: tuple[str, int, float], folder: str, room: int, seen_all: _Seen
+) -> None:
+    """music-5: one folder the change watch or the walk found changed. Its own songs are brought in
+    line, a new folder in it is scanned whole and the songs of one that went are taken out; the other
+    folders in it are left as they are (each is watched and walked on its own)."""
+    from backend.encrypted_places import inside_encrypted
+
+    root = where[0]
+    depth = _depth(root, folder)
+    try:
+        st = os.lstat(folder)
+        if not stat.S_ISDIR(st.st_mode) or depth > MAX_DEPTH or inside_encrypted(folder, resolve=False):
+            raise NotADirectoryError(folder)
+        with os.scandir(folder) as it:
+            entries = sorted(it, key=lambda e: e.name)
+    except (FileNotFoundError, NotADirectoryError):
+        _forget_tree(conn, folder, seen_all)
+        return
+    except OSError:  # unreadable for now (a drive error): the library keeps what it had
+        logger.debug("[Music] could not list %s", folder, exc_info=True)
+        return
+    cover = _cover_of(folder, entries, _above_cover(root, folder))
+    lo, hi = _below(folder)
+    mine = "path >= ? AND path < ? AND instr(substr(path, ?), '/') = 0"  # right in this folder
+    known = _known(conn.execute(f"SELECT {_KNOWN_COLUMNS} FROM songs WHERE {mine}", (lo, hi, len(lo) + 1)))
+    kept_dirs = {r["path"] for r in conn.execute(f"SELECT path FROM dirs WHERE {mine}", (lo, hi, len(lo) + 1))}
+    seen: set[str] = set()
+    present: set[str] = set()
+    for e in entries:
+        if e.name.startswith("."):
+            continue
+        if e.is_dir(follow_symlinks=False):
+            present.add(e.path)
+        elif os.path.splitext(e.name)[1].casefold() in AUDIO and e.is_file(follow_symlinks=False) and len(seen) < room:
+            with contextlib.suppress(OSError):  # gone meanwhile
+                song = (e.path, e.stat(follow_symlinks=False), cover)
+                seen.add(e.path)
+                _take(conn, song, known, where, seen_all)
+    _note_went(conn, [p for p in known if p not in seen], seen_all)
+    for gone in sorted(kept_dirs - present):
+        _forget_tree(conn, gone, seen_all)
+    if depth < MAX_DEPTH:
+        for new in sorted(present - kept_dirs):
+            _scan_tree(conn, where, new, room, seen_all, (depth + 1, "" if cover.startswith("../") else cover))
+    conn.execute("INSERT OR REPLACE INTO dirs (path, root, mtime_ns) VALUES (?, ?, ?)", (folder, root, st.st_mtime_ns))
+    seen_all.dirs[folder] = st.st_mtime_ns
 
 
 def _move_key(row: dict[str, Any]) -> tuple:
@@ -859,6 +1018,9 @@ def scan(now: float | None = None) -> dict[str, Any]:
                 if root not in paths:  # a Music folder that is no longer shared, or renamed
                     conn.execute("DELETE FROM songs WHERE root = ?", (root,))
                     seen.changed = True
+            for (root,) in conn.execute("SELECT DISTINCT root FROM dirs").fetchall():
+                if root not in paths:
+                    conn.execute("DELETE FROM dirs WHERE root = ?", (root,))
             numbers = _number_folders(conn, roots)
             count = 0
             for name, root in roots:
@@ -881,6 +1043,126 @@ def scan(now: float | None = None) -> dict[str, Any]:
     return {"scanned": done, "asleep": asleep, "busy": False}
 
 
+def _root_of(folder: str, paths: list[str]) -> str:
+    return next((p for p in paths if folder == p or folder.startswith(p.rstrip("/") + "/")), "")
+
+
+def _by_folders(folders: list[str], now: float, roots: list[tuple[str, str]]) -> dict[str, Any]:
+    """music-5: scan_folders' and walk's work, with the scan lock held. A Music folder with no folders
+    kept yet (new, or kept by a version before music-5) is scanned whole."""
+    from backend.services import sleep_wait
+
+    paths = [p for _, p in roots]
+    seen = _Seen()
+    awake: dict[str, bool] = {}
+    with db(write=True) as conn:
+        numbers = _number_folders(conn, roots)
+        whole = {p for p in paths if not conn.execute("SELECT 1 FROM dirs WHERE root = ? LIMIT 1", (p,)).fetchone()}
+        room = max(0, MAX_SONGS - int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]))
+        for folder in folders:
+            root = _root_of(folder, paths)
+            if not root:
+                continue
+            if root not in awake:
+                awake[root] = not sleep_wait.path_asleep(root)
+            if not awake[root]:
+                continue
+            where = (root, numbers[root], now)
+            if root in whole:
+                whole.discard(root)
+                _scan_tree(conn, where, root, room, seen)
+            else:
+                _scan_folder(conn, where, folder, room, seen)
+        _keep_moved(conn, seen)
+        if seen.changed:
+            _derive(conn, now, {r["id"] for r in seen.fresh})
+        conn.commit()
+    if seen.changed:
+        _STATE["generation"] += 1
+    asleep = sorted(name for name, p in roots if awake.get(p) is False)
+    return {"busy": False, "changed": seen.changed, "dirs": seen.dirs, "asleep": asleep}
+
+
+def scan_folders(folders: Iterable[str], now: float | None = None) -> dict[str, Any]:
+    """music-5: brings the library in line for these folders only (what the change watch saw change):
+    each one's own songs, new folders in it whole, and the songs of folders in it that went. Folders on
+    a sleeping drive wait for the walk. One scan at a time: while another runs, {"busy": True}.
+    The answer: whether anything changed, the folders gone into ({path: last change}), and the Music
+    folders that were asleep."""
+    if not _SCAN.acquire(blocking=False):
+        return {"busy": True, "changed": False, "dirs": {}, "asleep": []}
+    _STATE["scanning"] = True
+    try:
+        return _by_folders(sorted(set(folders)), time.time() if now is None else now, music_roots())
+    finally:
+        _STATE["scanning"] = False
+        _SCAN.release()
+
+
+def _changed_below(root: str, kept: dict[str, int]) -> list[str]:
+    """The folders under root (root too) whose last change differs from the one kept: one stat each,
+    nothing listed. A folder that went is seen by the folder above it."""
+    children: dict[str, list[str]] = {}
+    lo, _hi = _below(root)
+    for path in kept:
+        if path.startswith(lo):
+            children.setdefault(os.path.dirname(path), []).append(path)
+    out = []
+    stack = [root]
+    while stack:
+        folder = stack.pop()
+        try:
+            changed = os.stat(folder, follow_symlinks=False).st_mtime_ns
+        except OSError:
+            continue
+        if kept.get(folder) != changed:
+            out.append(folder)
+        stack.extend(children.get(folder, ()))
+    return out
+
+
+def walk(now: float | None = None) -> dict[str, Any]:
+    """music-5: the walk (every hour, or every six while the change watch runs): every folder the
+    library knows is looked at (one stat, no listing) and only the ones whose last change differs are
+    listed again, as scan_folders does. That sees songs added, removed or renamed, not a song tagged
+    again in place (the nightly full scan does). Music folders on sleeping drives are left for later."""
+    if not _SCAN.acquire(blocking=False):
+        return {"busy": True, "changed": False, "dirs": {}, "asleep": []}
+    from backend.services import sleep_wait
+
+    now = time.time() if now is None else now
+    _STATE["scanning"] = True
+    try:
+        roots = music_roots()
+        with db() as conn:
+            kept = {r["path"]: int(r["mtime_ns"]) for r in conn.execute("SELECT path, mtime_ns FROM dirs")}
+        changed: list[str] = []
+        asleep = []
+        for name, root in roots:
+            if sleep_wait.path_asleep(root):
+                asleep.append(name)
+            else:
+                changed += _changed_below(root, kept) if root in kept else [root]
+        out = _by_folders(changed, now, roots)
+        with db(write=True) as conn:
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('walked_at', ?)", (str(now),))
+        out["asleep"] = sorted(set(asleep) | set(out["asleep"]))
+        out["looked"] = len(changed)
+        return out
+    finally:
+        _STATE["scanning"] = False
+        _SCAN.release()
+
+
+def kept_folders() -> dict[str, list[str]]:
+    """music-5: {Music folder: the folders the library knows in it}, for the change watch."""
+    out: dict[str, list[str]] = {}
+    with db() as conn:
+        for r in conn.execute("SELECT root, path FROM dirs ORDER BY path"):
+            out.setdefault(r["root"], []).append(r["path"])
+    return out
+
+
 def generation() -> int:
     """Grows with every scan: what was read from the library before is stale."""
     return int(_STATE["generation"])
@@ -895,10 +1177,12 @@ def summary() -> dict[str, Any]:
             or conn.execute("SELECT COUNT(DISTINCT album_artist || char(0) || album) FROM songs").fetchone()[0]
         )
         scanned = conn.execute("SELECT value FROM meta WHERE key = 'scanned_at'").fetchone()
+        walked = conn.execute("SELECT value FROM meta WHERE key = 'walked_at'").fetchone()
     return {
         "songs": int(songs),
         "albums": int(albums),
         "scanned_at": float(scanned["value"]) if scanned else None,
+        "walked_at": float(walked["value"]) if walked else None,  # music-5: the last walk
         "scanning": bool(_STATE["scanning"]),
     }
 

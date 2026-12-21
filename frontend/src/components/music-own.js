@@ -4,7 +4,8 @@
 //   Music folders hold, the last look through them and "Look for new music".
 // - My account › Music: while it is on, the person's music phone passwords (shown once, listed,
 //   removable) and what to type into the player.
-// Both leave a spot for converted songs (music-4, music-conv.js, loaded with its words by fillConv).
+// Both leave a spot for converted songs (music-4, music-conv.js, loaded with its words by fillConv), and
+// the settings card one for how the library keeps up with the folders (music-5, music-watch.js, by fillWatch).
 // GET/PUT /api/music/own and its routes (backend/api/music_own.py). Loaded only with those places.
 import { api } from '../api.js';
 import { formatDateTime, formatNumber } from '../format.js';
@@ -37,6 +38,7 @@ export function ownCardHtml(o) {
     o.on && o.admin
       ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-mown="scan" ${o.scanning ? html`disabled title="${t('mown.scanning', 'Kiboto is looking through the Music folders now.')}" data-i18n-title="mown.scanning"` : ''}>${t('mown.scan', 'Look for new music')}</button></div>`
       : '';
+  const watch = o.on && o.admin ? html`<div data-mwatch></div>` : '';
   const conv = o.on && o.admin ? html`<div data-mconv="admin"></div>` : '';
   return html`<div class="acc-row">
       <div class="acc-row-text"><div class="acc-row-title">${label}</div>
@@ -44,7 +46,7 @@ export function ownCardHtml(o) {
       ${sw}
     </div>
     <p class="vset-state" role="status" aria-live="polite" data-mown-state>${state}</p>
-    ${scanned}${scan}${conv}
+    ${scanned}${watch}${scan}${conv}
     <div class="vset-rule"></div>`;
 }
 
@@ -86,10 +88,25 @@ export function myOwnHtml(o, origin = window.location.origin) {
  * is one. onState(o) hears a new state after a change. Resolves to whether anything was drawn.
  */
 export function fillConv(root, o, http = api, onState = undefined) {
+  fillWatch(root, o);
   if (!root || !o || !o.on || !root.querySelector('[data-mconv]')) return Promise.resolve(false);
   return import('./music-conv.js')
     .then((m) => {
       m.fill(root, o, http, onState);
+      return true;
+    })
+    .catch(() => false);
+}
+
+/**
+ * Draws the settings card's spot for how the library keeps up with the Music folders (music-5):
+ * music-watch.js and its words load only when there is one. Resolves to whether anything was drawn.
+ */
+export function fillWatch(root, o) {
+  if (!root || !o || !o.on || !o.admin || !root.querySelector('[data-mwatch]')) return Promise.resolve(false);
+  return import('./music-watch.js')
+    .then((m) => {
+      m.fill(root, o);
       return true;
     })
     .catch(() => false);
