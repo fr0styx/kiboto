@@ -230,6 +230,8 @@ Machines: starting one whose extra network adapter went on the private network (
 
 Turning off the Headscale server on a box where it never ran no longer leaves an empty folder behind.
 
+Terminal: the Sessions list shows plain words for any reason a session ended, even one it does not know yet.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
