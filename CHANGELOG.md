@@ -160,6 +160,12 @@ Cinema: "Scale on the graphics chip" is hidden for now: on real hardware it coul
 
 Away from home: what reaches the NAS from outside names the remote access server while it runs.
 
+Music server: albums are grouped by their MusicBrainz id, else by folder, so the discs of one album in CD1/CD2 folders are one album, two albums of the same name in two folders stay two, and a folder of one album by several artists without an album artist is a Various Artists compilation.
+
+Music server: a song moved or renamed keeps its stars, play counts and playlist places, music folders keep their numbers in players, and the stars of a compilation that was split per artist move to the one album it becomes.
+
+Music server: players get the newer OpenSubsonic details from the tags: several artists and genres, sort names, MusicBrainz ids, ReplayGain, release types, disc titles, composers and explicit marks. With the server on, the first scan after the update reads every song's tags again once.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
