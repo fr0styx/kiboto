@@ -618,6 +618,7 @@ def test_029_nodes_and_their_names():
         "ips": ["100.64.0.2", "fd7a:115c:a1e0::2"],
         "online": True,
         "last_seen": 1700000000.0,
+        "expiry": 0.0,
     }
 
 

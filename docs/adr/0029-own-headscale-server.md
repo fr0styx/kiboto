@@ -1,7 +1,7 @@
 # ADR 0029: This NAS's own remote access server (Headscale)
 
-- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1, H2 and H3 built (20-21 Dec
-  2026), off by default: see *As built*. The other batches are listed at the end.
+- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1 to H4 built (20-21 Dec 2026),
+  off by default: see *As built*. The other batches are listed at the end.
 - **Date:** 2026-12-21
 - **Decides:** how Kiboto runs its own Headscale control server with its own relay, how its name,
   certificate and router ports are set up and tested, who on the tailnet reaches what, and the
@@ -130,6 +130,48 @@ server"), for administrators, while the server runs (`services/headscale_join.py
 No new container image, package or root operation: the Tailscale image is the one Kiboto already
 uses; recreating it goes through the existing Docker guard and admin-password flow.
 
+## People and their devices (H4)
+
+`services/headscale_policy.py`, `services/headscale_devices.py`, `/api/network/headscale/devices`:
+
+- **One Headscale user per person**, `kb-<Kiboto user id>` (a rename changes nothing), made on their
+  first device. Kiboto is the only writer: at start, every 15 minutes and after every change to the
+  people it makes Headscale match. A person removed from Kiboto loses their devices and their
+  Headscale user; a person turned off, or given a role without devices (guest, helper), has their
+  devices signed out at once.
+- **Access rules by role** (decision 5), written by Kiboto into `policy.hujson`:
+
+  | Group | Roles | Reaches |
+  | --- | --- | --- |
+  | admins | superadmin, admin | everything on the network |
+  | adults | every other role with devices | the NAS's web page (443, Kiboto's ports), its apps (each app the private network may reach, through its sign-in gate where it has one; Immich), its files (SMB, NFS, WebDAV, SFTP); their own other devices |
+  | kids | kid (and a role Kiboto does not know) | the NAS's web page and apps; not each other |
+  | none | guest, helper | no devices |
+
+  The NAS (`tag:nas`, owned by the admins' group) reaches nothing. The home network and the exit
+  node stay off; the generator takes them as arguments and grants them to the admins' group only
+  (batch H6 turns them on).
+- **The rules test themselves.** Each group with a person who has a device gets a `tests` entry
+  (once the NAS is on the network): a kid reaches the web page and is refused SMB and SSH, an
+  adult reaches SMB and is refused SSH, an admin reaches all three. A refusal is never one the
+  grants would allow (an app on port 22 stays reachable). Kiboto writes the rules beside the live
+  ones, has Headscale check them (`policy check`), and only then puts them in place and tells the
+  server (SIGHUP). Refused rules leave the old ones in force and are shown on the person's page.
+- **Add a device** (My account › Devices away from home for adults and administrators; People › a
+  person for administrators, the only way for a kid's): a 15-minute window with a single-use,
+  pre-approved key of that person's. The key is in the answer that opened the window only (no-store),
+  never kept (only its id), logged, in the security log or in an error; closing the window, or its
+  end, expires an unused key, and a new window closes the old one. The window shows the server's
+  address as a QR code and text, steps for Android, iPhone/iPad, Mac, Windows, Linux and Apple TV, the
+  command with the key for computers, and the key's QR code on the person's own screen only. A device
+  that signs in on a web page (iPhone, Apple TV) shows a link: pasted into the open window, Kiboto
+  registers that device to the person (a link to another server is refused). The window sees the
+  device that joins and closes.
+- **Devices stay signed in** (decision 8): each shows when it was last seen; one not seen for 90
+  days is marked; Remove (one device, or all of a person's for an administrator) deletes it.
+- **Security log:** a window opened, a device joined, added by link, removed; devices signed out or
+  deleted when a person was turned off or removed.
+
 ## Rejected
 
 - A bundled binary or `.deb` (Companion gets nothing; +50 MB for everyone, or a new door op for a
@@ -154,12 +196,15 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
   listed before switching, "This NAS's own server" in Use from anywhere, the Funnel and share-invite
   words, fleet names (see *How the NAS joins its own network*). Words in a locale part of their own,
   `hsjoin`.
+- **H4** (21 Dec 2026): people and their devices (see *People and their devices*): user sync,
+  access rules by role with their own tests, Add a device with a one-time key or a pasted sign-in
+  link, My account's list and a person's page in People, remove, the 90-day mark, security-log
+  lines. Words in a locale part of their own, `hsdev`.
 
 ## Still to build
 
 | Batch | What |
 | --- | --- |
-| H4 | People and devices: user sync, the policy with its own tests, Add a device, My devices, remove and expire |
 | H5 | Backups and upgrades (stop, copy, start; sealed copy in the settings backup; pinned upgrade with rollback) |
 | H6 | Subnet router and exit node (admin-only), MagicDNS names on the card |
 | H7 | Federation hooks: built with ADR 0028 F3 (21 Dec 2026) as `tag:kb-fed-<8 hex>`, its two grants on the federation port and single-use keys for it, written by `services/fed_headscale.py` after `headscale policy check` |

@@ -172,6 +172,8 @@ Sign in to apps with Kiboto: Kiboto's administrators are administrators in Immic
 
 Friends' Kiboto (Preview): a friend's box on another network can pair too, when one of the two owners runs Kiboto's own remote access server. The invite carries a single-use key for one tagged device that may reach only the friends' port, and the other box joins with a small tunnel of its own (the official Tailscale image, made only then, with no rights on the box). The card shows each friend's device or tunnel and can restart a tunnel. Off by default.
 
+Your own remote access server (Beta): people can now add their phones, tablets and laptops. Add a device (My account for adults and administrators; People for a kid's) opens a 15-minute window with the server's address as a QR code, steps for Android, iPhone, Mac, Windows, Linux and Apple TV, and a one-time key, or takes the sign-in link an iPhone or Apple TV shows. Each person's devices reach what their role allows: administrators everything, adults the NAS's web page, apps and files plus their own devices, kids the web page and apps only, guests none. Devices stay signed in, show when they were last seen (marked after 90 days) and are removed in one tap; a person turned off is signed out everywhere at once. Off by default; nothing changes until an administrator turns the server on.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

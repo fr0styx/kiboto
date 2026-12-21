@@ -316,6 +316,16 @@ def turn_off() -> dict[str, Any]:
     return status()
 
 
+def reload() -> bool:
+    """Tells the running server to read its access rules again (SIGHUP; a refused file leaves the old
+    rules in force). True when Docker passed the signal on."""
+    try:
+        st, _ = _docker("POST", f"/containers/{CONTAINER}/kill?signal=SIGHUP")
+    except HeadscaleError:
+        return False
+    return st == 204
+
+
 def _days_left(st: dict[str, Any], now: float) -> int:
     na = float(st["cert_not_after"] or 0)
     return int((na - now) // 86400) if na else 0

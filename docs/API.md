@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1688 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1694 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -978,6 +978,12 @@ request and response schemas.
 | `GET` | `/api/v1/network/headscale` | `system:view` | Kiboto's own remote access server (Headscale), off by default; its name, certificate and errors only for someone who may change settings |
 | `POST` | `/api/v1/network/headscale/back` | `system:config` ⏱ | Back to the Tailscale sign-in kept when this NAS joined its own server (one tap, seconds) |
 | `GET` | `/api/v1/network/headscale/checks` | `system:config` ⏱ | Each check this NAS makes by itself for the router step, with a verdict (ok, warn, fail, skip): the server answers here, the firewall, ot… |
+| `GET` | `/api/v1/network/headscale/devices` | signed in | Your devices on this NAS's own private network (while its server is on), each with when it was last seen, and whether you may add one you… |
+| `POST` | `/api/v1/network/headscale/devices/add` | signed in ⏱ | Opens Add a device for 15 minutes: the server's address and a single-use key for one device, shown only in this answer |
+| `POST` | `/api/v1/network/headscale/devices/close` | signed in | Closes Add a device: its key, if unused, stops working at once |
+| `GET` | `/api/v1/network/headscale/devices/people/{user_id}` | `system:config` | A person's devices, for an administrator (People), with why the server refused the last access rules Kiboto wrote, if it did |
+| `POST` | `/api/v1/network/headscale/devices/register` | signed in ⏱ | A device that signs in on a web page (iPhone, Apple TV) joins as this person's: paste the link it showed while Add a device is open |
+| `POST` | `/api/v1/network/headscale/devices/remove` | signed in ⏱ | Removes one device, or every device of the person (all): it must be added again to come back |
 | `GET` | `/api/v1/network/headscale/join` | `system:config` | Whether this NAS is on its own server's network, how Tailscale runs here, the Tailscale sign-in it can go back to, and what stops while i… |
 | `POST` | `/api/v1/network/headscale/join` | `system:config` ⏱ | Puts this NAS on its own server's network as a tagged device |
 | `POST` | `/api/v1/network/headscale/off` | `system:config` | Closes the firewall to the server, then stops it; its devices and keys are kept for next time |

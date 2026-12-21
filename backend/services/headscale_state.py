@@ -33,6 +33,8 @@ def _defaults() -> dict[str, Any]:
         "cert_error": "",
         "last_error": "",
         "port_test": {},  # the phone test's last result: {https, stun, at}
+        "policy_error": "",  # why Headscale refused the last access rules Kiboto wrote ("" when it took them)
+        "policy_at": 0.0,  # when Kiboto last wrote them
     }
 
 

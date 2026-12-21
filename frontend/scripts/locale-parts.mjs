@@ -72,6 +72,8 @@ export const PARTS = {
   hsetup: ['src/components/headscale-setup.js', 'src/components/hs-port-test.js'],
   // the NAS joins its own server (hs-3): the setup window's last step and Use from anywhere's choice
   hsjoin: ['src/components/headscale-join.js'],
+  // people's devices on the own server's network (hs-4): My account, a person's page, Add a device
+  hsdev: ['src/components/headscale-devices.js'],
   // Install on a PC (pxe-1, ADR 0032): a window of its own opened from Start
   netboot: ['src/components/netboot/netboot-app.js'],
   // its catalog systems (pxe-2): opened under a PC in that window, with words of their own

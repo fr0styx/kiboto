@@ -41,6 +41,7 @@ export function loadAccountPane() {
   import('../music-phone.js').then((m) => m.installMyMusic()).catch(() => {}); // Navidrome for phone players (mkt-l)
   import('../desktop-sync.js').then((m) => m.installMyDesktopSync()).catch(() => {}); // Syncthing, own computers (mkt-r)
   import('../sso-apps.js').then((m) => m.installMySsoApps()).catch(() => {}); // apps signed in to with Kiboto (sso-2)
+  import('../headscale-devices.js').then((m) => m.installMyDevices()).catch(() => {}); // own private network (hs-4)
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');
   return adminToo;

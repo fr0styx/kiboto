@@ -238,6 +238,7 @@ export async function openPersonPage(user, deps, doc = document) {
   import('./management/user-data.js').then((m) => m.installUserDataFor(data, user)).catch(() => {});
   fillDevices(page, user);
   offerAppLink(page, user);
+  import('./headscale-devices.js').then((m) => m.installDevicesFor(page, user)).catch(() => {}); // hs-4
   return page;
 }
 

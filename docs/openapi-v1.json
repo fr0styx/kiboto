@@ -42347,6 +42347,86 @@
     "title": "HandledOut",
     "type": "object"
    },
+   "HeadscaleDeviceCode": {
+    "properties": {
+     "code": {
+      "maxLength": 600,
+      "minLength": 8,
+      "title": "Code",
+      "type": "string"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "HeadscaleDeviceCode",
+    "type": "object"
+   },
+   "HeadscaleDeviceFor": {
+    "properties": {
+     "user_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     }
+    },
+    "title": "HeadscaleDeviceFor",
+    "type": "object"
+   },
+   "HeadscaleDeviceRemove": {
+    "properties": {
+     "device_id": {
+      "anyOf": [
+       {
+        "maxLength": 20,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Device Id"
+     },
+     "every": {
+      "default": false,
+      "title": "Every",
+      "type": "boolean"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     }
+    },
+    "title": "HeadscaleDeviceRemove",
+    "type": "object"
+   },
    "HeadscaleJoinIn": {
     "properties": {
      "current_password": {
@@ -130413,6 +130493,279 @@
     "x-required-scopes": [
      "system:config"
     ]
+   }
+  },
+  "/api/v1/network/headscale/devices": {
+   "get": {
+    "description": "Your devices on this NAS's own private network (while its server is on), each with when it was\nlast seen, and whether you may add one yourself.",
+    "operationId": "get_my_headscale_devices_api_v1_network_headscale_devices_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get My Headscale Devices Api V1 Network Headscale Devices Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get My Headscale Devices",
+    "tags": [
+     "Network & Switching"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/devices/add": {
+   "post": {
+    "description": "Opens Add a device for 15 minutes: the server's address and a single-use key for one device,\nshown only in this answer. Closing the window, or its end, makes an unused key stop working.",
+    "operationId": "post_headscale_device_add_api_v1_network_headscale_devices_add_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleDeviceFor"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Device Add Api V1 Network Headscale Devices Add Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Device Add",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 60
+    }
+   }
+  },
+  "/api/v1/network/headscale/devices/close": {
+   "post": {
+    "description": "Closes Add a device: its key, if unused, stops working at once.",
+    "operationId": "post_headscale_device_close_api_v1_network_headscale_devices_close_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleDeviceFor"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Device Close Api V1 Network Headscale Devices Close Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Headscale Device Close",
+    "tags": [
+     "Network & Switching"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/devices/people/{user_id}": {
+   "get": {
+    "description": "A person's devices, for an administrator (People), with why the server refused the last access\nrules Kiboto wrote, if it did.",
+    "operationId": "get_person_headscale_devices_api_v1_network_headscale_devices_people__user_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Person Headscale Devices Api V1 Network Headscale Devices People  User Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Person Headscale Devices",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/devices/register": {
+   "post": {
+    "description": "A device that signs in on a web page (iPhone, Apple TV) joins as this person's: paste the link it\nshowed while Add a device is open. Answers with the device that joined.",
+    "operationId": "post_headscale_device_register_api_v1_network_headscale_devices_register_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleDeviceCode"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Device Register Api V1 Network Headscale Devices Register Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Device Register",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 60
+    }
+   }
+  },
+  "/api/v1/network/headscale/devices/remove": {
+   "post": {
+    "description": "Removes one device, or every device of the person (all): it must be added again to come back.",
+    "operationId": "post_headscale_device_remove_api_v1_network_headscale_devices_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleDeviceRemove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Device Remove Api V1 Network Headscale Devices Remove Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Device Remove",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 30,
+     "seconds": 60
+    }
    }
   },
   "/api/v1/network/headscale/join": {

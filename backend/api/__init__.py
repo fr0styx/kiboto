@@ -58,6 +58,7 @@ from backend.api.firewall import router as firewall_router
 from backend.api.fleet import router as fleet_router
 from backend.api.fs import router as fs_router
 from backend.api.ha import router as ha_router
+from backend.api.headscale_devices import router as headscale_devices_router
 from backend.api.headscale_setup import router as headscale_setup_router
 from backend.api.heat_shutdown import router as heat_shutdown_router
 from backend.api.helpers import router as helpers_router  # noqa: E402
@@ -205,6 +206,7 @@ api_router.include_router(activity_router)  # the Activity screen, My activity, 
 api_router.include_router(ups_router)
 api_router.include_router(network_router)
 api_router.include_router(headscale_setup_router)  # own Headscale: router checks, phone test (hs-2)
+api_router.include_router(headscale_devices_router)  # own Headscale: people's devices (hs-4)
 api_router.include_router(replication_router)
 api_router.include_router(family_filter_router)
 api_router.include_router(encrypted_folders_router)
@@ -297,6 +299,7 @@ __all__ = [
     "ups_router",
     "network_router",
     "headscale_setup_router",
+    "headscale_devices_router",
     "replication_router",
     "family_filter_router",
     "encrypted_folders_router",

@@ -762,6 +762,7 @@ def _run_watchers(now: float) -> None:
     _maybe_remind_kept_copies(now)
     _maybe_rekey_friends(now)
     _maybe_look_at_boxes(now)
+    _maybe_sync_headscale(now)
 
 
 BOXES_LOOK = {"at": 0.0}
@@ -776,6 +777,20 @@ def _maybe_look_at_boxes(now: float) -> None:
         return
     BOXES_LOOK["at"] = now
     on_its_own("other boxes", boxes_console.poll_all, now)
+
+
+_HEADSCALE = {"at": 0.0}
+
+
+def _maybe_sync_headscale(now: float) -> None:
+    """At start, then every 15 minutes: the own remote access server's people and access rules match
+    Kiboto's (apps come and go too; ADR 0029 H4). Nothing while it is off."""
+    from backend.services import headscale_devices, headscale_state
+
+    if now - _HEADSCALE["at"] < headscale_devices.SYNC_EVERY_SECS or not headscale_state.is_on():
+        return
+    _HEADSCALE["at"] = now
+    on_its_own("remote access server people", headscale_devices.sync_quietly)
 
 
 REKEY_LOOK_SECS = 3600

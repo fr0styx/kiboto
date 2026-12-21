@@ -95,6 +95,7 @@ def node(raw: dict[str, Any]) -> dict[str, Any]:
         "ips": [str(a) for a in (raw.get("ip_addresses") or raw.get("ipAddresses") or []) if isinstance(a, str)],
         "online": bool(raw.get("online")),
         "last_seen": _ts(raw.get("last_seen") or raw.get("lastSeen")),
+        "expiry": max(_ts(raw.get("expiry")), 0.0),  # when its sign-in ends; 0: never
     }
 
 
@@ -174,6 +175,10 @@ class Exec029:
             args += ["--display-name", shown]
         doc = self._json(*args)
         return user(doc if isinstance(doc, dict) else {})
+
+    def delete_user(self, user_id: str) -> None:
+        """Removes a person's Headscale user (their devices first: Headscale keeps a user that has some)."""
+        self._json("users", "destroy", "--identifier", _need(_ID, user_id, "user id"), "--force")
 
     def nodes(self) -> list[dict[str, Any]]:
         return [node(n) for n in _items(self._json("nodes", "list"), "nodes")]
@@ -294,6 +299,9 @@ class Socket030:
             body["displayName"] = shown
         doc = self._do("POST", "/users", body, ok=(201,))
         return user(doc.get("user", doc) if isinstance(doc, dict) else {})
+
+    def delete_user(self, user_id: str) -> None:
+        self._do("DELETE", f"/users/{_need(_ID, user_id, 'user id')}", ok=(200, 204))
 
     def nodes(self) -> list[dict[str, Any]]:
         return [node(n) for n in self._paged("/nodes", "nodes")]
