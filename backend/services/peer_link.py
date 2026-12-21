@@ -69,6 +69,8 @@ IDENTITY_FILE = os.path.join(DATA_DIR, FED_DIR, "identity.json")
 LINKS_FILE = os.path.join(DATA_DIR, FED_DIR, "links.json")
 # the box key each box last linked with, kept past a dropped link (not past unpairing): a new key is said
 PINS_FILE = os.path.join(DATA_DIR, FED_DIR, "pins.json")
+# box keys blocked here (a stolen or misbehaving box, F2): never linked again
+BLOCKED_FILE = os.path.join(DATA_DIR, FED_DIR, "blocked.json")
 PORT = 8095  # the federation listener (peer_listener): /fed/v1/* only
 CALL_PATH = "/fed/v1/call"
 VERSION = 1
@@ -76,6 +78,7 @@ CLOCK_SLACK_SECS = 120
 WINDOW = 64  # sequence numbers that may arrive out of order
 SEND_BLOCK = 256  # sequence numbers set aside on disk at a time
 REKEY_SECS = 86400
+PREVIOUS_KEY_SECS = 30 * 86400  # after a new box key, the old one signs for boxes not told yet, this long
 OLD_KEY_SECS = 600  # a day key the other box no longer uses is kept this long for messages on the way
 KEEP_KEYS = 3
 TIMEOUT = 10.0
@@ -196,9 +199,32 @@ def box_public() -> str:
     return str(_identity()["public"])
 
 
-def _sign(text: str) -> str:
-    private = Ed25519PrivateKey.from_private_bytes(_unb64(secret_box.unseal(_identity()["key"])))
+def _previous() -> dict[str, Any] | None:
+    """The box key before the last new one, while it may still sign (PREVIOUS_KEY_SECS)."""
+    kept = _identity().get("previous")
+    if isinstance(kept, dict) and float(kept.get("until") or 0) > time.time() and kept.get("key"):
+        return kept
+    return None
+
+
+def _sign(text: str, previous: bool = False) -> str:
+    """Signed with this box's key, or with the one before it (`previous`, while it may still sign)."""
+    kept = (_previous() if previous else None) or _identity()
+    private = Ed25519PrivateKey.from_private_bytes(_unb64(secret_box.unseal(kept["key"])))
     return _b64(private.sign(text.encode()))
+
+
+def _sign_for(rec: dict[str, Any], text: str) -> str:
+    """Signed with the key that box knows: the one before a new box key until it was told (F2)."""
+    return _sign(text, previous=rec.get("key_told") is False)
+
+
+def sign(text: str) -> str:
+    return _sign(text)
+
+
+def verify(public: str, text: str, signature: Any) -> bool:
+    return _verify(public, text, signature)
 
 
 def _verify(public: str, text: str, signature: Any) -> bool:
@@ -482,6 +508,8 @@ def finish(
 def _keep_link(
     peer: str, box_pub: str, link_key: bytes, name: str, url: str, path: str, grants: list[str], origin: str
 ) -> None:
+    if is_blocked(box_pub):
+        raise LinkError("blocked", "That box was blocked on this box.")
     mine, now = my_id(), time.time()
     rec: dict[str, Any] = {
         "name": str(name or "Kiboto")[:64],
@@ -511,12 +539,58 @@ def _keep_link(
     audit("federation.linked", f"{rec['name']} ({fingerprint(box_pub)})", "")
 
 
+def keep_link(peer: str, box_pub: str, link_key: bytes, **record: Any) -> None:
+    """Keeps a link whose key a pairing made (fed_pairing): name, url, path, grants, origin."""
+    _keep_link(peer, box_pub, link_key, **record)
+
+
+def update(peer: str, **fields: Any) -> bool:
+    """Sets fields of a link that this module does not use itself (grants, both, ...). False when
+    there is no such link."""
+
+    def put(data: dict[str, dict[str, Any]]) -> bool:
+        rec = data.get(peer)
+        if rec is None:
+            return False
+        rec.update(fields)
+        if "grants" in fields:
+            rec["grants"] = [g for g in fields["grants"] or [] if g in GRANTS]
+        return True
+
+    return bool(_change(put)) if peer in _links() else False
+
+
+# --- blocked boxes (F2) ------------------------------------------------------------------------------
+def blocked() -> dict[str, dict[str, Any]]:
+    """Fingerprint -> {name, at} of each box key blocked here."""
+    data = read_json(BLOCKED_FILE, {})
+    return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
+
+
+def is_blocked(box_pub: str) -> bool:
+    try:
+        return bool(box_pub) and fingerprint(box_pub) in blocked()
+    except ValueError:
+        return False
+
+
+@json_locked(lambda *a, **k: BLOCKED_FILE)
+def block(box_pub: str, name: str) -> str:
+    """Blocks that box key for good; its fingerprint."""
+    data = blocked()
+    fp = fingerprint(box_pub)
+    data[fp] = {"name": str(name or "Kiboto")[:64], "at": time.time()}
+    _made(BLOCKED_FILE)
+    atomic_write_json(BLOCKED_FILE, data)
+    return fp
+
+
 # --- talking -----------------------------------------------------------------------------------------
 def _hello(_peer: str, _args: dict[str, Any], _rec: dict[str, Any]) -> dict[str, Any]:
     return {"name": my_name(), "version": __version__, "time": time.time()}
 
 
-def _answer_rekey(peer: str, args: dict[str, Any], _rec: dict[str, Any]) -> dict[str, Any]:
+def _answer_rekey(peer: str, args: dict[str, Any], asked_by: dict[str, Any]) -> dict[str, Any]:
     """The other box (the lower id) starts a new day key: its fresh key, signed with its box key."""
     mine, their_x = my_id(), str(args.get("pub") or "")
     epoch = args.get("e")
@@ -539,12 +613,35 @@ def _answer_rekey(peer: str, args: dict[str, Any], _rec: dict[str, Any]) -> dict
         rec["pending"] = epoch  # this box sends with it once the other box has used it
 
     _change(keep)
-    return {"pub": my_x, "sig": _sign(f"kiboto-fed-v1-rekey-answer|{mine}|{peer}|{epoch}|{my_x}|{their_x}")}
+    text = f"kiboto-fed-v1-rekey-answer|{mine}|{peer}|{epoch}|{my_x}|{their_x}"
+    return {"pub": my_x, "sig": _sign_for(asked_by, text)}
+
+
+def _answer_new_key(peer: str, args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
+    """The other box made a new box key (F2): signed by the key pinned here and by the new one."""
+    new = str(args.get("pub") or "")
+    text = f"kiboto-fed-v1-newkey|{peer}|{my_id()}|{new}"
+    old = str(rec.get("box_pub") or "")
+    if new == old:
+        return {"ok": True}
+    if not (_verify(old, text, args.get("sig_old")) and _verify(new, text, args.get("sig_new"))):
+        raise LinkError("bad_key", "The new box key is not signed by the old one.")
+    if is_blocked(new):
+        raise LinkError("blocked", "That box was blocked on this box.")
+    _change(lambda data: data.get(peer) is not None and data[peer].update(box_pub=new))
+    _pin(peer, new)
+    name = str(rec.get("name") or "")
+    audit("federation.key_changed", f"{name}: now {fingerprint(new)}, was {fingerprint(old)} (it made a new key)", "")
+    return {"ok": True}
 
 
 # What a linked box may ask for: name -> (handler(peer, args, link record), the trust it needs).
 # fleet adds its operations (fleet.LINK_OPS); later batches add theirs.
-OPS: dict[str, tuple[Handler, str]] = {"hello": (_hello, "known"), "rekey": (_answer_rekey, "known")}
+OPS: dict[str, tuple[Handler, str]] = {
+    "hello": (_hello, "known"),
+    "rekey": (_answer_rekey, "known"),
+    "box_key": (_answer_new_key, "known"),
+}
 
 
 def household(rec: dict[str, Any]) -> bool:
@@ -669,6 +766,8 @@ def answer_call(envelope: dict[str, Any], address: str) -> dict[str, Any]:
 
 
 THEIR_REASONS = ("off", "not_linked", "epoch", "bad_message", "clock", "replay", "busy", "bad_link", "outside")
+# a pairing's refusals (fed_pairing, F2)
+THEIR_REASONS += ("no_invite", "bad_invite", "blocked", "already", "too_many", "self", "bad_pair")
 
 
 def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -704,6 +803,11 @@ def _their_reason(e: urllib.error.HTTPError) -> str:
         return "refused"
     key = str(said.get("error") or "") if isinstance(said, dict) else ""
     return key[4:] if key.startswith("fed_") and key[4:] in THEIR_REASONS else "refused"
+
+
+def post(url: str, body: dict[str, Any]) -> dict[str, Any]:
+    """One request to another box's listener (fed_pairing's pairing request)."""
+    return _post(url, body)
 
 
 def call(peer: str, op: str, args: dict[str, Any] | None = None, send: Sender | None = None) -> Any:
@@ -744,7 +848,7 @@ def rekey(peer: str, send: Sender | None = None) -> int:
     mine, epoch = my_id(), int(rec.get("tx_e") or 0) + 1
     private = X25519PrivateKey.generate()
     my_x = _x_public(private)
-    sig = _sign(f"kiboto-fed-v1-rekey|{mine}|{peer}|{epoch}|{my_x}")
+    sig = _sign_for(rec, f"kiboto-fed-v1-rekey|{mine}|{peer}|{epoch}|{my_x}")
     said = call(peer, "rekey", {"e": epoch, "pub": my_x, "sig": sig}, send=send)
     their_x = str(said.get("pub") or "") if isinstance(said, dict) else ""
     text = f"kiboto-fed-v1-rekey-answer|{peer}|{mine}|{epoch}|{their_x}|{my_x}"
@@ -784,6 +888,71 @@ def rekey_due(now: float | None = None, send: Sender | None = None) -> int:
     return done
 
 
+# --- a new box key (F2) ------------------------------------------------------------------------------
+@json_locked(lambda *a, **k: IDENTITY_FILE)
+def new_box_key(actor: str = "") -> str:
+    """Makes a new box key; the old one signs for boxes not told yet (PREVIOUS_KEY_SECS). Each
+    linked box is told at once where it answers, the others at the hourly look. Refused while a
+    box has not been told of the last new key. The new fingerprint."""
+    if not enabled():
+        raise _off()
+    if _previous() and any(rec.get("key_told") is False for rec in _links().values()):
+        raise LinkError("key_waiting", "A linked box has not been told of the last new key yet.")
+    old = _identity()
+    private = Ed25519PrivateKey.generate()
+    raw = private.private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()
+    )
+    public = _b64(private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+    previous = {"key": old["key"], "public": old["public"], "until": time.time() + PREVIOUS_KEY_SECS}
+    atomic_write_json(
+        IDENTITY_FILE,
+        {"key": secret_box.seal(_b64(raw)), "public": public, "made_at": time.time(), "previous": previous},
+    )
+
+    def untold(data: dict[str, dict[str, Any]]) -> None:
+        for rec in data.values():
+            rec["key_told"] = False
+
+    if _links():
+        _change(untold)
+    audit("federation.box_key_new", f"now {fingerprint(public)}, was {fingerprint(old['public'])}", actor)
+    return fingerprint(public)
+
+
+def tell_new_key(peer: str, send: Sender | None = None) -> bool:
+    """Tells that box of this box's new key, signed by the old one and the new one. True when told."""
+    rec = _links().get(peer)
+    if rec is None or rec.get("key_told") is not False:
+        return rec is not None
+    previous = _previous()
+    if previous is None:
+        return False
+    new = box_public()
+    text = f"kiboto-fed-v1-newkey|{my_id()}|{peer}|{new}"
+    try:
+        call(peer, "box_key", {"pub": new, "sig_old": _sign(text, previous=True), "sig_new": _sign(text)}, send=send)
+    except LinkError as e:
+        logger.info("[Federation] %s was not told of the new box key yet: %s", rec.get("name"), e.key)
+        return False
+    _change(lambda data: data.get(peer) is not None and data[peer].pop("key_told", None))
+    return True
+
+
+def tell_new_key_due(send: Sender | None = None) -> int:
+    """The hourly look: boxes not yet told of a new box key are told. How many were."""
+    if not enabled():
+        return 0
+    return sum(1 for peer, rec in _links().items() if rec.get("key_told") is False and tell_new_key(peer, send))
+
+
+def hourly(now: float | None = None) -> int:
+    """The scheduler's hourly look: boxes not told of a new box key are told first (the day keys
+    are signed with it), then day keys a day old are renewed. How many day keys were."""
+    tell_new_key_due()
+    return rekey_due(now)
+
+
 # --- the rest ----------------------------------------------------------------------------------------
 def reseal() -> int:
     """After the install's secret key was replaced: the box key and every link and day key sealed
@@ -799,6 +968,9 @@ def reseal() -> int:
         ident = read_json(IDENTITY_FILE, None)
         if isinstance(ident, dict) and secret_box.is_sealed(str(ident.get("key") or "")):
             ident["key"] = again(ident["key"])
+            before = ident.get("previous")
+            if isinstance(before, dict) and secret_box.is_sealed(str(before.get("key") or "")):
+                before["key"] = again(before["key"])
             atomic_write_json(IDENTITY_FILE, ident)
 
     def links(data: dict[str, dict[str, Any]]) -> None:
@@ -844,6 +1016,9 @@ def status() -> dict[str, Any]:
                 "last_contact": last.get("at"),
                 "reachable": last.get("ok"),
                 "error": last.get("error") or "",
+                "new_key_waiting": rec.get("key_told") is False,
+                "both": rec.get("both"),
+                "transport": rec.get("transport") or "",
             }
         )
     return {"enabled": friends_enabled(), "fingerprint": fingerprint(), "port": PORT, "links": links}

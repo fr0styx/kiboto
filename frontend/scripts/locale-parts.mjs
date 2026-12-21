@@ -74,6 +74,8 @@ export const PARTS = {
   ssoa: ['src/components/sso-apps.js'],
   // Manage several boxes on Away from home (ADR 0030, multi-1): the switch and what other boxes may do here
   boxes: ['src/components/boxes-manage.js'],
+  // pairing friends' boxes on Away from home (Friends' Kiboto, ADR 0028 F2): its own words
+  friends: ['src/components/friends-kiboto.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

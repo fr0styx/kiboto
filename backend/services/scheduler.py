@@ -740,15 +740,15 @@ _REKEY = {"at": 0.0}
 
 
 def _maybe_rekey_friends(now: float) -> None:
-    """Once an hour: links to other boxes whose day key is a day old get a new one (Friends'
-    Kiboto, ADR 0028; nothing while it is off)."""
+    """Once an hour: boxes not yet told of this box's new key are told, and links to other boxes
+    whose day key is a day old get a new one (Friends' Kiboto, ADR 0028; nothing while it is off)."""
     if now - _REKEY["at"] < REKEY_LOOK_SECS:
         return
     _REKEY["at"] = now
     from backend.services import peer_link
 
     if peer_link.enabled():
-        on_its_own("friends' day keys", peer_link.rekey_due, now)
+        on_its_own("friends' day keys", peer_link.hourly, now)
 
 
 KEPT_COPIES_EVERY_SECS = 86400

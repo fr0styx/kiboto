@@ -86,6 +86,9 @@ def document_responses(app: Any) -> int:
 # Operations that answer 429 from their own code rather than through rate_limit()
 # (tests/test_arc25_openapi_truth.py finds them in the source and fails when one is missing).
 OWN_RATE_LIMITS = {
+    "POST /federation/invites": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while.",
+    "PUT /federation/friends/{peer}/trust": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while.",
+    "POST /federation/box-key": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while.",
     "POST /auth/login": "Failed sign-ins lock the address and the account for a while; Retry-After says how long.",
     "POST /auth/mfa/challenge": "Failed second steps lock the address and the account for a while.",
     "POST /auth/unlock": "Wrong passwords or codes count like failed sign-ins: the address and the account wait a while.",

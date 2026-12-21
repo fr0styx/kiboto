@@ -113,6 +113,7 @@ export const DRAWN = [
   ],
   // what code draws into the mounts that once were skipped (setui-a): each found by what it holds
   ['remote-access-mount', 'remote.title', 'Use from anywhere', '', ''],
+  ['friends-kiboto-mount', 'friends.title', "Friends' Kiboto", '', ''],
   ['account-photos-mount', 'phs.title', 'Photo settings', '', ''],
   ['mgmt-pane-hardware-fans-slot', 'settings.fan_curve_title', 'Dynamic fan curve • thermal map', '', ''],
   ['mgmt-pane-hardware-fans-slot', 'settings.zero_rpm_title', 'Fans stop while the drives sleep', '', ''],

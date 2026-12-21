@@ -6664,6 +6664,19 @@
     "title": "ConfirmHostIpConfigEndpointResponse",
     "type": "object"
    },
+   "ConfirmIn": {
+    "properties": {
+     "match": {
+      "title": "Match",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "match"
+    ],
+    "title": "ConfirmIn",
+    "type": "object"
+   },
    "ConfirmationTokenRequest": {
     "properties": {
      "action": {
@@ -44272,6 +44285,21 @@
     "title": "JobsCleared",
     "type": "object"
    },
+   "JoinIn": {
+    "properties": {
+     "invite": {
+      "maxLength": 600,
+      "minLength": 10,
+      "title": "Invite",
+      "type": "string"
+     }
+    },
+    "required": [
+     "invite"
+    ],
+    "title": "JoinIn",
+    "type": "object"
+   },
    "KeepHostIpConfigEndpointResponse": {
     "additionalProperties": true,
     "description": "POST /network/host/keep",
@@ -58584,21 +58612,6 @@
      }
     },
     "title": "PasskeyRegisterOptionsResponseOptionsPublicKeyUser",
-    "type": "object"
-   },
-   "PasswordIn": {
-    "properties": {
-     "password": {
-      "maxLength": 256,
-      "minLength": 1,
-      "title": "Password",
-      "type": "string"
-     }
-    },
-    "required": [
-     "password"
-    ],
-    "title": "PasswordIn",
     "type": "object"
    },
    "PauseAllOut": {
@@ -82262,6 +82275,26 @@
     "title": "TriggerTestNotificationResponse",
     "type": "object"
    },
+   "TrustIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "grants": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Grants",
+      "type": "array"
+     }
+    },
+    "title": "TrustIn",
+    "type": "object"
+   },
    "TvCodeIn": {
     "properties": {
      "code": {
@@ -89067,6 +89100,21 @@
     "title": "KeyIn",
     "type": "object"
    },
+   "backend__api__encrypted_folders__PasswordIn": {
+    "properties": {
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "PasswordIn",
+    "type": "object"
+   },
    "backend__api__family_access__InviteIn": {
     "properties": {
      "user_id": {
@@ -89095,6 +89143,18 @@
      "key"
     ],
     "title": "KeyIn",
+    "type": "object"
+   },
+   "backend__api__federation__PasswordIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "PasswordIn",
     "type": "object"
    },
    "backend__api__federation__SwitchIn": {
@@ -111625,7 +111685,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/PasswordIn"
+        "$ref": "#/components/schemas/backend__api__encrypted_folders__PasswordIn"
        }
       }
      },
@@ -112810,7 +112870,7 @@
   },
   "/api/v1/federation": {
    "get": {
-    "description": "Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095 and each\nlinked box (name, origin, what it may do here, its day key's number, the last contact).",
+    "description": "Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095, each\nlinked box (name, origin, what it may do here, its day key's number, the last contact), and the\nfriends' boxes: open invites (id and expiry), pairings waiting for the check numbers, blocked boxes.",
     "operationId": "get_federation_api_v1_federation_get",
     "responses": {
      "200": {
@@ -112877,6 +112937,465 @@
      }
     },
     "summary": "Put Federation",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/box-key": {
+   "post": {
+    "description": "Makes a new box key (a superadmin's password): every linked box is told, signed by the old\nkey; those away are told when they are back (the old key signs for them for 30 days).",
+    "operationId": "post_box_key_api_v1_federation_box_key_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__federation__PasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Box Key Api V1 Federation Box Key Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Box Key",
+    "tags": [
+     "Federation"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while."
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/friends/{peer}": {
+   "delete": {
+    "description": "Unpairs a friend's box; it is told when it can be reached (\"told\": false when it could not).",
+    "operationId": "delete_friend_api_v1_federation_friends__peer__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Friend",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/friends/{peer}/block": {
+   "post": {
+    "description": "Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can\nnever pair with this box again.",
+    "operationId": "post_block_api_v1_federation_friends__peer__block_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Block",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/friends/{peer}/renew": {
+   "post": {
+    "description": "A new link key with that friend's box, over the link it has.",
+    "operationId": "post_renew_api_v1_federation_friends__peer__renew_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Renew",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/friends/{peer}/trust": {
+   "put": {
+    "description": "What a friend's box may do here: backups, sharing, household. Giving more needs a\nsuperadmin's password; giving less is immediate.",
+    "operationId": "put_trust_api_v1_federation_friends__peer__trust_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrustIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Put Trust Api V1 Federation Friends  Peer  Trust Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Put Trust",
+    "tags": [
+     "Federation"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while."
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/invites": {
+   "post": {
+    "description": "A new invite for a friend's box (a superadmin's password): its text, to send privately or show\nas a QR code; it works once, for 24 hours. Shown this once: the page never gets it again.",
+    "operationId": "post_invite_api_v1_federation_invites_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__federation__PasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Invite Api V1 Federation Invites Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Invite",
+    "tags": [
+     "Federation"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong superadmin passwords lock Friends' Kiboto changes for the account for a while."
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/invites/{invite_id}": {
+   "delete": {
+    "description": "Withdraws an open invite.",
+    "operationId": "delete_invite_api_v1_federation_invites__invite_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "invite_id",
+      "required": true,
+      "schema": {
+       "title": "Invite Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Delete Invite Api V1 Federation Invites  Invite Id  Delete"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Invite",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/join": {
+   "post": {
+    "description": "Takes a friend's invite: asks their box, and answers the check numbers to read on a call.",
+    "operationId": "post_join_api_v1_federation_join_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Join Api V1 Federation Join Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Join",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/waiting/{peer}": {
+   "post": {
+    "description": "The owner compared the check numbers on a call: they match (the boxes are paired once both\nowners said so) or they don't (the pairing is dropped).",
+    "operationId": "post_confirm_api_v1_federation_waiting__peer__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConfirmIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Confirm Api V1 Federation Waiting  Peer  Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Confirm",
     "tags": [
      "Federation"
     ],

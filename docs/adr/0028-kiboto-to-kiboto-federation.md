@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner's answers of 20 Dec 2026 below). F1 built (20 Dec 2026): the
   switch, box keys, the sealed link with sequence numbers on disk and the daily rekey, the 8095
-  listener, and RES-9 pairs moved onto the link (see *F1 as built*). The other batches are listed
+  listener, and RES-9 pairs moved onto the link (see *F1 as built*). F2 built (21 Dec 2026): the
+  pairing ceremony and the Friends' Kiboto card (see *F2 as built*). The other batches are listed
   at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
@@ -325,6 +326,51 @@ transport under the same share records (each share records `via`: `kiboto` for n
 - The switch is `PUT /api/federation` (administrators); its page comes with F2.
 - High availability keeps its own link for now; moving it onto `peer_link` (and so onto sequence
   numbers on disk) is a follow-up.
+
+## F2 as built
+
+- `services/fed_pairing.py`. An invite is `kbinv1:` and base32 of 44 bytes for the same tailnet:
+  version, transport, expiry, the 128-bit secret, the first 13 bytes of the hash of the host's box
+  key, the host's tailnet address and port, what a transport adds (nothing yet) and 2 check bytes,
+  so a mistyped or cut invite is said at once (under 80 signs). The guest asks only a tailnet
+  address for a same-tailnet invite. The host keeps it sealed in
+  `data/federation/pairing.json` by an id derived from the secret; it never shows it again. At most
+  3 open invites, 8 friends' boxes. Making one needs a superadmin signed in as a person and their own
+  password (wrong ones count toward the account's lock and are logged).
+- The guest asks `POST /fed/v1/pair` on the host's listener (16 kB at most, the tailnet only). Both
+  sides send their box key and a fresh X25519 key; the guest signs its offer with its box key and
+  proves the invite with an HMAC keyed by HKDF of the secret; the host answers with its proof and a
+  signature over the transcript hash. The guest checks the host's key against the invite. The invite
+  is used up by the first right request; 5 wrong ones spend it; 20 failed requests from one address
+  in 10 minutes are refused for a while. A blocked key, the box itself or a box already paired is
+  refused.
+- Check numbers: the first 40 bits of the transcript hash as 4 groups of 3 digits. The pairing waits
+  30 minutes for the owners. *They match* keeps the link on that box (origin `friend`, trust *Known*)
+  and tells the other box over it; the other box answers once its owner confirmed too, and both show
+  the friend as paired. *They don't match* drops it.
+- Trust: what the friend's box may do here (`backups`, `sharing`, `household`) is set on this box.
+  Giving more needs the superadmin's password, giving less does not. Each change is logged.
+- Unpair tells the other box over the link when it answers, then both forget the link and run the
+  hooks later batches add (`ON_UNPAIR`: F3's tunnel and Headscale node, F4's 30-day keeping). Block
+  does not tell it; the box key's fingerprint goes into `data/federation/blocked.json` and that key
+  can never link here again, as friend or as a pair made with a code.
+- Renew the link: a new link key over the existing link, offered and answered with the box keys as
+  pinned and bound to the old link key; trust is kept.
+- A new box key (superadmin's password): each linked box is told over the link, signed by the old
+  key and the new one, and pins the new one (`federation.key_changed` there). Boxes that are away are
+  told at the hourly look; until then the old key signs the day keys for them, for 30 days. A second
+  new key waits until every box was told of the first.
+- The transport seam for F3: an invite names its transport by number, and `TRANSPORTS` maps it to
+  how the guest reaches the host. F2 knows the same tailnet; an invite of another transport is
+  refused with "needs a newer Kiboto". F3 adds the Headscale tunnel and its invite bytes.
+- The card is on Settings → Away from home, under what can be reached from outside: the switch,
+  this box's fingerprint, the check numbers, each friend with its trust and Renew, Unpair, Block,
+  inviting (text, Copy, QR code), taking an invite (paste, or the browser's own `BarcodeDetector`
+  where it has one; no new library) and the blocked boxes. Its words are a locale part of their own.
+- Security log: `federation.invited`, `.invite_withdrawn`, `.invite_used`, `.invite_taken`,
+  `.paired`, `.pair_refused`, `.trust_changed`, `.unpaired`, `.blocked`, `.renewed`,
+  `.box_key_new`, `.key_changed`, `.password_refused`. No secret, key or invite text reaches the
+  page, the logs or the security log.
 
 ## Consequences
 

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1656 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1665 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -547,8 +547,17 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/federation` | `system:view` | Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095 and each linked box (name, origin, what it may do here,… |
+| `GET` | `/api/v1/federation` | `system:view` | Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095, each linked box (name, origin, what it may do here, its… |
 | `PUT` | `/api/v1/federation` | `system:config` | Turns Friends' Kiboto on or off |
+| `POST` | `/api/v1/federation/box-key` | `system:config` ⏱ | Makes a new box key (a superadmin's password): every linked box is told, signed by the old key; those away are told when they are back (t… |
+| `DELETE` | `/api/v1/federation/friends/{peer}` | `system:config` | Unpairs a friend's box; it is told when it can be reached ("told": false when it could not) |
+| `POST` | `/api/v1/federation/friends/{peer}/block` | `system:config` | Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can never pair with this box again |
+| `POST` | `/api/v1/federation/friends/{peer}/renew` | `system:config` | A new link key with that friend's box, over the link it has |
+| `PUT` | `/api/v1/federation/friends/{peer}/trust` | `system:config` ⏱ | What a friend's box may do here: backups, sharing, household |
+| `POST` | `/api/v1/federation/invites` | `system:config` ⏱ | A new invite for a friend's box (a superadmin's password): its text, to send privately or show as a QR code; it works once, for 24 hours |
+| `DELETE` | `/api/v1/federation/invites/{invite_id}` | `system:config` | Withdraws an open invite |
+| `POST` | `/api/v1/federation/join` | `system:config` | Takes a friend's invite: asks their box, and answers the check numbers to read on a call |
+| `POST` | `/api/v1/federation/waiting/{peer}` | `system:config` | The owner compared the check numbers on a call: they match (the boxes are paired once both owners said so) or they don't (the pairing is… |
 
 ### File System & Shares
 

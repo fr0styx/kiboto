@@ -1,7 +1,7 @@
 """Friends' Kiboto (ADR 0028): the federation listener on port 8095.
 
-A small app of its own, beside the web port, that answers only `/fed/v1/*` (in batch F1: one
-sealed call, `POST /fed/v1/call`). The sign-in pages, the API and the desktop are not on it: any
+A small app of its own, beside the web port, that answers only `/fed/v1/*`: the sealed call
+(`POST /fed/v1/call`, F1) and a friend's box taking an invite (`POST /fed/v1/pair`, F2). The sign-in pages, the API and the desktop are not on it: any
 other path answers 404. It answers only addresses in Tailscale's ranges that came in through the
 mesh VPN's own port (firewall.came_by_mesh, as CalDAV judges them); the firewall opens the port to
 the tailnet only, and only while the switch is on. It runs only while the switch is on."""
@@ -22,9 +22,10 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from backend.config import logger
-from backend.services import peer_link
+from backend.services import fed_pairing, peer_link
 
 MAX_BODY = 1024 * 1024
+MAX_PAIR_BODY = 16 * 1024  # a pairing request is a few hundred bytes
 TAILNETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 MESH_KEEP_SECS = 30.0  # how long "this address came through the mesh VPN" is kept
 ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
@@ -63,26 +64,27 @@ def _refused(e: peer_link.LinkError) -> JSONResponse:
     return JSONResponse({"error": f"fed_{e.key}", "detail": str(e)}, status_code=status, headers=headers)
 
 
-async def _read(request: Request) -> bytes | None:
-    """The body, or None when it is larger than MAX_BODY."""
+async def _read(request: Request, limit: int = MAX_BODY) -> bytes | None:
+    """The body, or None when it is larger than `limit`."""
     try:
-        if int(request.headers.get("content-length") or 0) > MAX_BODY:
+        if int(request.headers.get("content-length") or 0) > limit:
             return None
     except ValueError:
         return None
     body = b""
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_BODY:
+        if len(body) > limit:
             return None
     return body
 
 
-async def _call(request: Request) -> Response:
+async def _answer(request: Request, limit: int, handler: Any) -> Response:
+    """From the tailnet only, a JSON object of at most `limit` bytes, answered by `handler(it, address)`."""
     host = request.client.host if request.client else ""
     if not await asyncio.to_thread(from_tailnet, host):
         return JSONResponse({"error": "fed_not_tailnet", "detail": "Only the tailnet."}, status_code=403)
-    body = await _read(request)
+    body = await _read(request, limit)
     if body is None:
         return JSONResponse({"error": "fed_too_large", "detail": "Too large."}, status_code=413)
     try:
@@ -92,9 +94,17 @@ async def _call(request: Request) -> Response:
     if not isinstance(envelope, dict):
         return JSONResponse({"error": "fed_bad_message", "detail": "Not a message."}, status_code=400)
     try:
-        return JSONResponse(await asyncio.to_thread(peer_link.answer_call, envelope, host))
+        return JSONResponse(await asyncio.to_thread(handler, envelope, host))
     except peer_link.LinkError as e:
         return _refused(e)
+
+
+async def _call(request: Request) -> Response:
+    return await _answer(request, MAX_BODY, peer_link.answer_call)
+
+
+async def _pair(request: Request) -> Response:
+    return await _answer(request, MAX_PAIR_BODY, fed_pairing.answer_pair)
 
 
 async def _nothing(_request: Request) -> Response:
@@ -102,10 +112,12 @@ async def _nothing(_request: Request) -> Response:
 
 
 def app() -> Starlette:
-    """Only POST /fed/v1/call; everything else is 404 (or 405 for that path with another method)."""
+    """Only POST /fed/v1/call and /fed/v1/pair; everything else is 404 (or 405 for those paths
+    with another method)."""
     return Starlette(
         routes=[
             Route(peer_link.CALL_PATH, _call, methods=["POST"]),
+            Route(fed_pairing.PAIR_PATH, _pair, methods=["POST"]),
             Route("/{rest:path}", _nothing, methods=ALL_METHODS),
         ]
     )

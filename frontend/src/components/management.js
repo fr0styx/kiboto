@@ -1021,6 +1021,7 @@ export function initManagement() {
       import('./tls-card.js').then((m) => m.renderTlsCard()).catch(() => {}); // built-in HTTPS, trusting this NAS
       import('./https-card.js').then((m) => m.renderHttpsCard()).catch(() => {}); // HTTPS at home (audit A9)
       import('./boxes-manage.js').then((m) => m.renderBoxesManageCard()).catch(() => {}); // several boxes (ADR 0030)
+      import('./friends-kiboto.js').then((m) => m.renderFriendsCard()).catch(() => {}); // Friends' Kiboto (ADR 0028)
       fetchAndRenderTailscaleDetails();
     } else if (paneId === 'mgmt-pane-unraid') {
       if (state.lastStats) updateManagementTelemetry(state.lastStats);

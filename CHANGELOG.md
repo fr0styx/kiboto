@@ -128,6 +128,10 @@ Screen with sound: a machine with SPICE on shows its screen and plays its sound 
 
 Encrypted shared folders on ZFS pools: people on a folder's list can now add, change and remove a password of their own for it, as on other pools; taking someone off the list or deleting their account removes it too.
 
+Friends' Kiboto (preview, off by default): a card on Away from home to turn it on, invite a friend's box on your tailnet by a one-time text or QR code, and compare check numbers on a call before the boxes are paired.
+
+Friends' Kiboto: choose per friend's box what it may do here (more needs your password), renew the link, unpair, block a stolen box for good, or make a new box key that paired boxes are told of.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

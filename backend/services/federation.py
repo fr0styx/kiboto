@@ -10,11 +10,13 @@ from __future__ import annotations
 from typing import Any
 
 from backend.config import logger
-from backend.services import peer_link, peer_listener
+from backend.services import fed_pairing, peer_link, peer_listener
 
 
 def status() -> dict[str, Any]:
-    return {**peer_link.status(), **peer_listener.status()}
+    """The switch, this box's key, the listener, every link, and the friends' boxes with their
+    invites, pairings waiting for the check numbers and blocked boxes (fed_pairing, F2)."""
+    return {**peer_link.status(), **peer_listener.status(), **fed_pairing.status()}
 
 
 def set_enabled(on: bool, actor: str = "") -> dict[str, Any]:
