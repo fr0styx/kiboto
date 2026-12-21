@@ -1912,6 +1912,7 @@ _START_KEEPS = (
     "network_note",
     "network_fell_back",
     "shares_fell_back",  # a virtiofs machine's folders went over 9p this run (vm_virtiofs)
+    "more_nics_fell_back",  # extra adapters that went to user networking this run (a refused VLAN)
     "secondary_disks",
 )
 

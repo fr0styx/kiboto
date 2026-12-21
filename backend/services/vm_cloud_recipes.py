@@ -255,6 +255,10 @@ def first_start(settings: dict[str, Any], system: dict[str, Any]) -> dict[str, A
         }
     if kind == "docker":
         packages += system["docker"]
+        if system["init"] == "openrc":
+            # Alpine's cloud image leaves OpenRC's cgroups service out of its runlevels, and dockerd
+            # then stops at once: "Devices cgroup isn't mounted"
+            runcmd += [["rc-update", "add", "cgroups", "boot"], ["rc-service", "cgroups", "start"]]
         runcmd += _service_on(system, "docker")
         user = settings["user"]
         runcmd.append(

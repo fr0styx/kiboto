@@ -446,3 +446,12 @@ def test_programs_start_through_the_doors_own_runner(monkeypatch):
     done = lxc_host._run(["lxc-info", "-n", "web-1", "-s", "-H"], 15)
     assert (done.returncode, done.stdout, done.stderr) == (0, "RUNNING", "")
     assert seen == [(["lxc-info", "-n", "web-1", "-s", "-H"], 15)]
+
+
+def test_the_runner_takes_what_the_image_check_passes(monkeypatch):
+    # lxc_images.verify calls run(..., capture_output=True, text=True): the first create crashed on it
+    from backend.services import host_basics, lxc_host
+
+    monkeypatch.setattr(host_basics, "run", lambda cmd, timeout: (0, "[GNUPG:] GOODSIG"))
+    done = lxc_host._run(["gpgv", "x"], timeout=60, capture_output=True, text=True)
+    assert (done.returncode, done.stdout) == (0, "[GNUPG:] GOODSIG")

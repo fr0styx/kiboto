@@ -331,7 +331,10 @@ def _unpack_stream(path: str, suffix: str, opener: Any, errors: tuple[type[BaseE
             os.remove(part)
         raise
     os.remove(path)
-    os.chmod(out, 0o600)  # it becomes a machine's disk: for Kiboto, which runs QEMU, and nobody else
+    # Kiboto writes it, QEMU reads it: on Kiboto OS QEMU runs as its own user and reaches it through Kiboto's
+    # group (an installer disc such as OPNsense is opened in place; a ready-made disk is copied into the
+    # machine's own disk at its first start); nobody else reads it (CodeQL alert 529)
+    os.chmod(out, 0o640)
     return out
 
 
@@ -372,7 +375,7 @@ def unpack_gz(path: str) -> str:
             os.remove(part)
         raise
     os.remove(path)
-    os.chmod(out, 0o600)
+    os.chmod(out, 0o640)  # as _unpack_stream
     return out
 
 
