@@ -649,3 +649,11 @@ def test_a_machine_with_spice_on_gets_a_command_qemu_can_start(data, tmp_path, m
     ports = [a for a in cmd if "name=com.redhat.spice.0" in a]
     assert len(ports) == 1  # SPICE and the clipboard channel on together: one port of that name
     assert ("chardev=vdagent0" in ports[0]) is clipboard
+
+
+def test_a_spice_machine_command_has_one_tablet_after_its_controller(data, tmp_path, monkeypatch):
+    vm_desktop.set_machine("vm1", spice=True)
+    for fields in ({}, {"tablet_input": True}):
+        cmd = _whole_command(tmp_path, monkeypatch, **fields)
+        assert sum("usb-tablet" in a for a in cmd) == 1
+        assert _undefined_refs(cmd) == []

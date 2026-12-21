@@ -1,3 +1,4 @@
+import { cpSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, minifySync } from 'vite';
@@ -52,10 +53,29 @@ export const stripHtmlComments = () => ({
 // the repository's folder (tests load this file where import.meta.url is not a file: URL)
 const HERE = import.meta.url.startsWith('file:') ? dirname(fileURLToPath(import.meta.url)) : process.cwd();
 
+// Third-party code served as its own files and never bundled (ADR 0031): copied as published from
+// frontend/vendor/<name>/ to static/vendor/<name>/ (spice-html5 loads only when its window connects)
+export const VENDOR_AS_FILES = ['spice-html5-0.3.0'];
+const vendorAsFiles = () => ({
+  name: 'kb-vendor-as-files',
+  apply: 'build',
+  writeBundle(options) {
+    for (const name of VENDOR_AS_FILES) {
+      cpSync(resolve(HERE, 'frontend/vendor', name), resolve(options.dir, 'vendor', name), { recursive: true });
+    }
+  },
+});
 export default defineConfig({
   root: 'frontend',
   // emoji in index.html and the window templates become icons at build time (PERF-8)
-  plugins: [mgmtSectionsPlugin(), settingsIndexPlugin(), localePartsPlugin(), iconsAtBuildTime(), stripHtmlComments()],
+  plugins: [
+    mgmtSectionsPlugin(),
+    settingsIndexPlugin(),
+    localePartsPlugin(),
+    iconsAtBuildTime(),
+    stripHtmlComments(),
+    vendorAsFiles(),
+  ],
   build: {
     outDir: '../static',
     emptyOutDir: false,

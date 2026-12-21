@@ -929,7 +929,8 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
             os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
     # always a USB controller, so a device can be attached while the machine runs (ADR 0014)
     c.extend(vm_usb.qemu_args(vm_id, target_vm))
-    if target_vm.get("tablet_input"):  # Android (vm_presets): the pointer lands where the console points
+    # Android (vm_presets), and a machine with SPICE on (ADR 0031): the pointer lands where the screen points
+    if target_vm.get("tablet_input") or vm_spice.wants_tablet(vm_id):
         c.extend(["-device", "usb-tablet,bus=xhci.0,id=tablet0"])
 
     c.extend(vm_gpu.device_args(vm_id, target_vm))  # a card whole, as the screen, with its own vBIOS (vm_gpu)

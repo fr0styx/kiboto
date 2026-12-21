@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1655 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1656 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -2037,6 +2037,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}` | any of `vms:manage`, `system:config` | Deletes a named snapshot |
 | `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}/revert` | any of `vms:manage`, `system:config` | Puts the machine back to a snapshot |
 | `POST` | `/api/v1/vms/{vm_id}/spice/file` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` ⏱ | A .vv file for Remote Viewer with a password that works for one minute (home network only) |
+| `POST` | `/api/v1/vms/{vm_id}/spice/ticket` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` ⏱ | A ticket for one "Screen with sound" session in the browser (ADR 0031): its channels open within 60 seconds, from this address only, and… |
 | `POST` | `/api/v1/vms/{vm_id}/start` | any of `vms:manage`, `system:config` | Starts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |

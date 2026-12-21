@@ -92,6 +92,10 @@ def test_vendored_code_is_listed_with_its_licence_and_matches_its_digest():
     for name, version, licence, _source, path, digest in tp.VENDORED:
         assert f"{name} {version}: {licence}" in text and digest in text
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
+        if path.startswith("frontend/vendor/spice-html5-"):  # kept whole as published: its licences at its top
+            top = ROOT / "/".join(path.split("/")[:3])
+            assert (top / "COPYING").is_file() and (top / "COPYING.LESSER").is_file()
+            continue
         assert (ROOT / path).with_name("LICENSE").is_file() and (ROOT / path).with_name("NOTICE").is_file()
     assert "The Apache Software Foundation" in text
 

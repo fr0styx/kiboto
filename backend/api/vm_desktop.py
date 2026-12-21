@@ -4,6 +4,7 @@ per machine settings, a session ticket and Kiboto's tunnel), and the SPICE file 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import re
 from typing import Annotated, Any
@@ -337,3 +338,82 @@ def _home_ipv4() -> str:
 
     ip = str(read_ip() or "")
     return ip if ip.count(".") == 3 else ""
+
+
+@router.post(
+    "/vms/{vm_id}/spice/ticket",
+    dependencies=[Depends(require_scope(*USE_SCOPES)), Depends(rate_limit("vm.spice", SPICE_PER_MIN, 60))],
+)
+def spice_ticket(
+    vm_id: VmId, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """A ticket for one "Screen with sound" session in the browser (ADR 0031): its channels open
+    within 60 seconds, from this address only, and the machine's newest viewer takes it over. With
+    the machine's SPICE password for this one session (in this answer only, never in an address)."""
+    from backend.auth import client_ip
+    from backend.services import vm_qemu
+
+    vm = _machine(vm_id)
+    if not _running(vm):
+        raise ApiError(409, "Start the machine first.", "conflict", text=said("vmdesk_stopped"))
+    qmp = functools.partial(vm_qemu._qmp_command, vm_id)
+    mode = vm_spice.running_spice(qmp)["mode"]
+    if mode == "tcp":
+        raise ApiError(409, "Restart the machine once to use this.", "conflict", text=said("vmdesk_spice_restart"))
+    if mode != "unix":
+        raise ApiError(
+            409, "Turn on the desktop app for this machine and restart it.", "conflict", text=said("vmdesk_nospice")
+        )
+    try:
+        ticket, password = spice_gate.issue(
+            vm_id, principal.user_id, principal.username, client_ip(request), "browser", qmp
+        )
+    except RuntimeError:
+        raise _no_password() from None
+    return {
+        "ticket": ticket,
+        "ws_path": f"/api/vms/{vm_id}/spice/ws?ticket={ticket}",
+        "password": password,
+        "expires_in": spice_gate.TICKET_SECS,
+    }
+
+
+class _SpiceWs:
+    """A browser's SPICE channel: binary WebSocket messages both ways."""
+
+    def __init__(self, websocket: WebSocket) -> None:
+        self.ws = websocket
+
+    async def read(self) -> bytes:
+        message = await self.ws.receive()
+        if message.get("type") == "websocket.disconnect":
+            return b""
+        return message.get("bytes") or b""
+
+    async def write(self, data: bytes) -> None:
+        await self.ws.send_bytes(data)
+
+    async def close(self, reason: str) -> None:
+        await self.ws.close(code=1000 if reason == "closed" else 1008, reason=reason)
+
+
+@router.websocket("/vms/{vm_id}/spice/ws")
+async def spice_tunnel(websocket: WebSocket, vm_id: VmId):
+    """One SPICE channel of "Screen with sound" (spice_gate): a ticket in the address, nothing else."""
+    from backend import auth
+
+    session = spice_gate.ticket_key(websocket.query_params.get("ticket") or "")
+    if not session or spice_gate.machine_of(session, "browser") != vm_id:
+        await websocket.close(code=1008, reason="expired")
+        return
+    if not auth.validate_websocket_origin(websocket, is_cookie_auth=False):
+        await websocket.close(code=1008, reason="Forbidden origin")
+        return
+    asked = [s.strip() for s in websocket.headers.get("sec-websocket-protocol", "").split(",") if s.strip()]
+    await websocket.accept(subprotocol="binary" if "binary" in asked else None)
+    try:
+        await spice_gate.attach(session, _SpiceWs(websocket), auth.client_ip(websocket))
+    except (spice_gate.Refused, TimeoutError) as e:
+        reason = e.reason if isinstance(e, spice_gate.Refused) else "refused"
+        with contextlib.suppress(RuntimeError, OSError):
+            await websocket.close(code=1008, reason=reason)

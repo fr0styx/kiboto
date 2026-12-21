@@ -54,7 +54,8 @@ def frontend_packages(lock_path: str) -> list[tuple[str, str, str]]:
 
 
 # Third-party code kept in the repository as published, not installed from package-lock.json
-# (frontend/vendor/<name>/ holds it with its LICENSE and NOTICE): name, version, licence, where it
+# (frontend/vendor/<name>/ holds it with its LICENSE and NOTICE; spice-html5, served as its own files, with its
+# COPYING files): name, version, licence, where it
 # comes from, and the SHA-256 of the file the pages are built from (tests/test_third_party.py checks it).
 VENDORED = [
     (
@@ -114,6 +115,16 @@ VENDORED = [
         "frontend/vendor/hlsjs/hls.min.mjs",
         "64d469ad9bb075166d42348a6b71e41239835bbb0c30af7e47ec492203adb849",
     ),
+    (
+        "spice-html5",
+        "0.3.0",
+        "LGPL-3.0-or-later AND MIT AND BSD-3-Clause AND X11",
+        "spice-html5 (https://gitlab.freedesktop.org/spice/spice-html5, tag spice-html5-0.3.0: src/ with"
+        " src/thirdparty/, COPYING, COPYING.LESSER and README, unmodified; served as its own files,"
+        " frontend/vendor/spice-html5-0.3.0.sha256 lists each file's SHA-256)",
+        "frontend/vendor/spice-html5-0.3.0/src/main.js",
+        "5f171f1121fd66f14f9714a0bf89a987687e27e871c0922eef0b0e0729332e21",
+    ),
 ]
 VENDORED_NOTICE = [
     "JASSUB: Copyright (c) 2021-2022 JASSUB contributors; Copyright (c) 2017-2021 JavascriptSubtitlesOctopus contributors.",
@@ -123,6 +134,10 @@ VENDORED_NOTICE = [
     "This product includes software developed at The Apache Software Foundation (https://www.apache.org/).",
     "hls.js: Copyright (c) 2017 Dailymotion (http://www.dailymotion.com).",
     "hls.js derives parts from videojs-contrib-hls: Copyright (c) 2013-2015 Brightcove.",
+    "spice-html5: Copyright (C) 2012 by Jeremy P. White and the spice-html5 authors (LGPL-3.0-or-later,",
+    "its source as published is the files themselves); jsbn, prng4, rng, rsa: Copyright (c) 2003-2005 Tom Wu;",
+    "sha1: Copyright Paul Johnston 2000 - 2009; atKeynames: Copyright 1990,91 by Thomas Roell,",
+    "Copyright (c) 1994-2003 by The XFree86 Project, Inc.",
 ]
 
 

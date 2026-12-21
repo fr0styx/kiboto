@@ -93,10 +93,10 @@ def get_current_session(token: str) -> dict[str, Any] | None:
         if tok:
             return tok
 
-    if token.startswith(("zct_", "zcs_", "zdt_")):
+    if token.startswith(("zct_", "zcs_", "zdt_", "zsp_")):
         # VM console tickets open that VM's console WebSocket only (vms._validate_console_ticket);
         # console share links one machine's shared screen (ADR 0016); desktop tickets one remote
-        # desktop session (ADR 0017)
+        # desktop session (ADR 0017); SPICE tickets one SPICE session (spice_gate, ADR 0031)
         return None
 
     if token.startswith(("zpt_", "zwt_")):

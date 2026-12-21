@@ -59,6 +59,7 @@ export const PARTS = {
   vmnet: ['src/components/vm/nic-list.js'],
   // the router and firewall of New machine (vmnet-2): its own words, like the adapters'
   vmrouter: ['src/components/vm/create-router.js'],
+  vmspice: ['src/components/vm/spice-view.js'],
   // an encrypted shared folder's people and own passwords, and Files' lock strip (fextras-1): words of their own
   encx: ['src/components/encshare-extras.js'],
   // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card

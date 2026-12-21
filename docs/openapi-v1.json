@@ -163561,6 +163561,67 @@
     ]
    }
   },
+  "/api/v1/vms/{vm_id}/spice/ticket": {
+   "post": {
+    "description": "A ticket for one \"Screen with sound\" session in the browser (ADR 0031): its channels open\nwithin 60 seconds, from this address only, and the machine's newest viewer takes it over. With\nthe machine's SPICE password for this one session (in this answer only, never in an address).",
+    "operationId": "spice_ticket_api_v1_vms__vm_id__spice_ticket_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Spice Ticket Api V1 Vms  Vm Id  Spice Ticket Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Spice Ticket",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "vms:console",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/{vm_id}/start": {
    "post": {
     "description": "Starts the target virtual machine.",

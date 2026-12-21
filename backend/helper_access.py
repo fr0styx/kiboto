@@ -137,6 +137,7 @@ NEVER = (
     "/api/vms/{x}/console",
     "/api/vms/{x}/serial",
     "/api/vms/{x}/desktop",
+    "/api/vms/{x}/spice",
     "/api/vms/{x}/screenshot",
     "/api/vms/{x}/agent",
     "/api/vms/{x}/connection-info",

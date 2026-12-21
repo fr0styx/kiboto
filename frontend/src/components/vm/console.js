@@ -989,6 +989,9 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
                 <button class="btn-console-act" id="btn-vnc-desktop-app" title="${t('vmdesk.button', 'Desktop app')}" data-i18n-title="vmdesk.button">
                   <span>${t('vmdesk.button', 'Desktop app')}</span>
                 </button>
+                <button class="btn-console-act" id="btn-vnc-spice" hidden title="${t('vmspice.button', 'Screen with sound')}" data-i18n-title="vmspice.button">
+                  <span>${t('vmspice.button', 'Screen with sound')}</span>
+                </button>
                 <button class="btn-console-act" id="btn-vnc-rdp" hidden title="${t('vmrdp.button', 'Remote desktop (RDP)')}" data-i18n-title="vmrdp.button">
                   <span>${t('vmrdp.button', 'Remote desktop (RDP)')}</span>
                 </button>
@@ -1483,6 +1486,11 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
       const { openDesktopAppDialog } = await import('./desktop-app.js');
       openDesktopAppDialog(current());
     });
+    // the screen with sound over SPICE (ADR 0031): its window and spice-html5 load on the press
+    consoleWin.querySelector('#btn-vnc-spice')?.addEventListener('click', async () => {
+      const { openSpiceView } = await import('./spice-view.js');
+      openSpiceView(current());
+    });
     // Remote desktop over RDP through guacd (ADR 0017): its window and client load on the press
     consoleWin.querySelector('#btn-vnc-rdp')?.addEventListener('click', async () => {
       const { openRemoteDesktop } = await import('./remote-desktop.js');
@@ -1575,7 +1583,12 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
   consoleWin._vmName = vmName;
   consoleWin._vmId = vmId;
   consoleWin._userClosing = false;
-  offerRemoteDesktop(consoleWin.querySelector('#btn-vnc-rdp'), vmId);
+  offerRemoteDesktop(
+    consoleWin.querySelector('#btn-vnc-rdp'),
+    vmId,
+    undefined,
+    consoleWin.querySelector('#btn-vnc-spice')
+  );
   cancelConsoleReconnect();
 
   if (window.DockManager) {

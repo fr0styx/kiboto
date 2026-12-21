@@ -167,5 +167,9 @@
   "de-netboot": 1700,
   "zh-netboot": 1450,
   "fr-netboot": 1600,
-  "es-netboot": 1450
+  "es-netboot": 1450,
+  "de-vmspice": 800,
+  "zh-vmspice": 700,
+  "fr-vmspice": 800,
+  "es-vmspice": 750
 }

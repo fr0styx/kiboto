@@ -796,6 +796,7 @@ export default {
   "srv.vmdesk_off": "Remote desktop is off. An admin can turn it on.",
   "srv.vmdesk_outside": "The desktop app works on the home network or the tailnet only.",
   "srv.vmdesk_qmp": "The machine didn't take a password for the desktop app.",
+  "srv.vmdesk_spice_restart": "Restart the machine once to use this.",
   "srv.vmdesk_stopped": "Start the machine first.",
   "srv.vmdesk_via_proxy": "Open Kiboto by its own address on the home network to use the desktop app.",
   "srv.vmgpu_need_card": "Choose the graphics card for the Gaming PC.",

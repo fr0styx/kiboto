@@ -124,6 +124,8 @@ Several boxes (preview, off by default): a new switch, Manage several boxes, in 
 
 Several boxes: allowing another box to see or manage this one needs a SuperAdmin's password and a confirmation, alerts the administrators and is kept in the security record; taking it back or pausing works at once.
 
+Screen with sound: a machine with SPICE on shows its screen and plays its sound in a browser window from its console, from the moment it starts, with the pointer landing where the mouse is and the screen following the window once the SPICE guest tools run. One viewer at a time; machines started before this need one restart.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

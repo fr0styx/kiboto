@@ -150,6 +150,13 @@ def ticket_key(ticket: str) -> str:
     return m.group(1) if m else ""
 
 
+def machine_of(key: str, kind: str) -> str:
+    """The machine a ticket's session of this kind ("app" or "browser") is for, or "" (none, ended)."""
+    with _LOCK:
+        s = _SESSIONS.get(key)
+        return s.vm_id if s is not None and not s.ended and s.kind == kind else ""
+
+
 def _find(key: str, ip: str) -> Session:
     """The session a connection names, if it may join it now."""
     now = time.time()
@@ -371,7 +378,8 @@ async def connect_handler(conn: socket.socket) -> None:
         if not m:
             raise Refused("refused", "400 Bad Request")
         key = m.group(1).decode("ascii")
-        _find(key, peer)
+        if _find(key, peer).kind != "app":  # a browser view's ticket opens only its WebSocket
+            raise Refused("expired", "410 Gone")
         ctx = await asyncio.to_thread(tls_context)
         if ctx is None:
             raise Refused("unavailable", "503 Service Unavailable")

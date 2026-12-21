@@ -97,12 +97,37 @@ hand-over), the `.vv` route, words for the two new refusals in five languages, a
 CONNECT and TLS handshake through the listener checked against the authority and the name, a wrong
 authority refused, never a general proxy, the failure limit, the file's contents).
 
+## B2 as built (21 Dec 2026)
+
+- spice-html5 0.3.0 (the freedesktop.org tag `spice-html5-0.3.0`; the Debian orig tarball's SHA-256
+  checked and its contents identical to the tag's) is kept unmodified in
+  `frontend/vendor/spice-html5-0.3.0/`: `src/` with `src/thirdparty/`, `COPYING`,
+  `COPYING.LESSER` and `README`. The build copies it as it is to `static/vendor/` (a small plugin in
+  `vite.config.mjs`); it is never bundled, and
+  `frontend/vendor/spice-html5-0.3.0.sha256` lists every file's SHA-256 (a test checks them). The
+  module loads with `import()` only when the window connects.
+- `POST /api/vms/{id}/spice/ticket` (the console's rights, 10 a minute per person like the file)
+  issues a `browser` session in `spice_gate` and answers the ticket, the WebSocket path and the
+  session's password (in the answer, never in an address). A machine still on its old TCP port says
+  "restart once". `WS /api/vms/{id}/spice/ws?ticket=zsp_…` checks the ticket's machine and kind
+  (a browser ticket opens no CONNECT, an app ticket no WebSocket), the page's origin and the address,
+  accepts the `binary` subprotocol and hands each channel to `spice_gate.attach`; a refusal closes
+  with 1008 and the gate's reason.
+- QEMU's SPICE gets `image-compression=auto_lz,jpeg-wan-compression=auto,
+  zlib-glz-wan-compression=never,playback-compression=on` (spice-html5 has no GLZ), and a machine
+  with SPICE on gets a USB tablet after its USB controller, so the pointer is absolute.
+- `components/vm/spice-view.js`: Screen with sound in the console's More (shown when SPICE is on, or
+  to `vms:manage` to turn it on), one window at a time, Connect / Ctrl+Alt+Del / Full screen /
+  Disconnect, the screen at the machine's own size (no scaling, so the pointer lands true; a larger
+  screen scrolls) and following the window through the guest agent, words for each way it can end.
+  Its words are the `vmspice` locale part.
+
 ## Batches
 
 | # | What | State |
 | --- | --- | --- |
 | B1 | SPICE on a unix socket, the gate, CONNECT + TLS on the web port, the new `.vv` file | built |
-| B2 | Browser "Screen with sound": spice-html5 0.3.0 vendored, WebSocket path, window, absolute pointer, LZ | next |
+| B2 | Browser "Screen with sound": spice-html5 0.3.0 vendored, WebSocket path, window, absolute pointer, LZ | built |
 | B3 | Guest tools hints (`spice-vdagent`, Windows disc) | later |
 | B4 | USB redirect slots, more screens | later |
 | B5 | Copy and paste in the browser (Kiboto's own add-on) | later |

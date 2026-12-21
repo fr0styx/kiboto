@@ -21,20 +21,28 @@ export function mayTurnOnRdp(user = /** @type {any} */ (globalThis).kibotoUser) 
 
 /**
  * Shows or hides the console's button for one machine; resolves to whether it shows. A later call
- * for another machine wins over an earlier answer still on its way.
+ * for another machine wins over an earlier answer still on its way. With `spiceBtn`, the same answer
+ * shows "Screen with sound" (ADR 0031) when SPICE is on for the machine, or to someone who may turn
+ * it on (vms:manage).
  */
-export async function offerRemoteDesktop(btn, vmId, user = undefined) {
+export async function offerRemoteDesktop(btn, vmId, user = undefined, spiceBtn = null) {
   if (!btn) return false;
-  btn.hidden = true;
-  btn.dataset.vm = vmId;
+  const who = user === undefined ? /** @type {any} */ (globalThis).kibotoUser : user;
+  for (const b of [btn, spiceBtn]) {
+    if (!b) continue;
+    b.hidden = true;
+    b.dataset.vm = vmId;
+  }
   let show;
+  let spice = false;
   try {
     const info = await api.get(`/api/vms/${encodeURIComponent(vmId)}/desktop`);
-    show =
-      Boolean(info?.service) || mayTurnOnRdp(user === undefined ? /** @type {any} */ (globalThis).kibotoUser : user);
+    show = Boolean(info?.service) || mayTurnOnRdp(who);
+    spice = Boolean(info?.spice) || userMay('vms:manage', who);
   } catch (err) {
     show = false;
   }
+  if (spiceBtn && spiceBtn.dataset.vm === vmId) spiceBtn.hidden = !spice;
   if (btn.dataset.vm !== vmId) return false;
   btn.hidden = !show;
   return show;

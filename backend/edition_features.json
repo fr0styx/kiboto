@@ -876,6 +876,11 @@
    "linux": "check",
    "os": "check"
   },
+  "vm_spice_browser": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_templates": {
    "beside": "check",
    "linux": "check",

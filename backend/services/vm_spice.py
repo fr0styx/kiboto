@@ -67,6 +67,19 @@ def spice_socket(vm_id: str) -> str:
     return os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-spice.sock")
 
 
+# The screen as LZ pictures (what the browser view decodes; it has no GLZ), JPEG over slow links, sound
+# compressed (ADR 0031 B2): the same for Remote Viewer and the browser.
+COMPRESSION = (
+    "image-compression=auto_lz,jpeg-wan-compression=auto,zlib-glz-wan-compression=never,playback-compression=on"
+)
+
+
+def wants_tablet(vm_id: str) -> bool:
+    """A machine with SPICE on gets an absolute pointer (a USB tablet): the browser view and Remote
+    Viewer point where the mouse is, with no pointer capture."""
+    return spice_on(vm_id) and module_present()
+
+
 def args(vm_id: str, target_vm: dict[str, Any]) -> list[str]:
     """QEMU's SPICE arguments for a machine that has the desktop app turned on, else none."""
     if not spice_on(vm_id):
@@ -77,7 +90,7 @@ def args(vm_id: str, target_vm: dict[str, Any]) -> list[str]:
     hda = "ich9-intel-hda" if target_vm.get("machine") == "q35" else "intel-hda"
     out = [
         "-spice",
-        f"unix=on,addr={spice_socket(vm_id)},seamless-migration=off",
+        f"unix=on,addr={spice_socket(vm_id)},seamless-migration=off,{COMPRESSION}",
         "-audiodev",
         "spice,id=kbsnd0",
         "-device",

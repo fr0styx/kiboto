@@ -466,6 +466,13 @@ def test_an_unknown_ticket_is_gone(front):
     raw.close()
 
 
+def test_a_browser_views_ticket_opens_no_connect(front):
+    ticket, _ = spice_gate.issue("vm1", "u1", "sam", "127.0.0.1", "browser", front["qmp"])
+    raw, head = _connect(front["port"], f"CONNECT kb-{spice_gate.ticket_key(ticket)}:61003 HTTP/1.0\r\n".encode())
+    raw.close()
+    assert head.startswith(b"HTTP/1.0 410")
+
+
 def test_a_head_too_long_or_with_more_after_it_is_refused(front):
     ticket, _ = spice_gate.issue("vm1", "u1", "sam", "127.0.0.1", "app", front["qmp"])
     line = f"CONNECT kb-{spice_gate.ticket_key(ticket)} HTTP/1.0\r\n".encode()
@@ -610,3 +617,159 @@ def test_a_machine_that_refuses_the_password(client, auth_headers, vm, monkeypat
 def test_files_are_limited_per_person(client, auth_headers, vm):
     codes = [client.post("/api/vms/vm1/spice/file", headers=auth_headers).status_code for _ in range(11)]
     assert codes[:10] == [200] * 10 and codes[10] == 429
+
+
+# --- the browser view (B2) -----------------------------------------------------------------------
+
+
+def test_spice_machines_use_lz_and_get_an_absolute_pointer(monkeypatch, tmp_path):
+    from backend.services import vm_desktop
+
+    monkeypatch.setattr(vm_spice.config, "DATA_DIR", str(tmp_path))
+    module = tmp_path / "ui-spice-core.so"
+    module.write_text("")
+    monkeypatch.setattr(vm_spice, "MODULE_GLOBS", (str(module),))
+    monkeypatch.setattr(vm_spice.vm_unit, "vm_socket_dir", lambda vm_id: str(tmp_path))
+    vm_desktop.set_machine("vm1", spice=True)
+    out = vm_spice.args("vm1", {"machine": "q35"})
+    spice = out[out.index("-spice") + 1]
+    assert "image-compression=auto_lz" in spice and "zlib-glz-wan-compression=never" in spice
+    assert "playback-compression=on" in spice
+    assert vm_spice.wants_tablet("vm1")  # the tablet itself goes after the USB controller (vm_qemu)
+    vm_desktop.set_machine("vm1", spice=False)
+    assert not vm_spice.wants_tablet("vm1")
+
+
+def test_a_browser_ticket_comes_with_its_password(client, auth_headers, vm):
+    r = client.post("/api/vms/vm1/spice/ticket", headers=auth_headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ticket"].startswith("zsp_") and body["ws_path"] == f"/api/vms/vm1/spice/ws?ticket={body['ticket']}"
+    assert body["password"] == vm["qmp"].said("set_password")[0]["password"] and body["expires_in"] == 60
+    assert body["password"] not in body["ws_path"]
+    assert spice_gate._find(spice_gate.ticket_key(body["ticket"]), "testclient").kind == "browser"
+
+
+def test_a_browser_ticket_needs_a_machine_on_its_socket(client, auth_headers, vm, monkeypatch):
+    from backend.services import vm_qemu
+
+    vm["qmp"].spice = {"enabled": True, "port": 61003}
+    r = client.post("/api/vms/vm1/spice/ticket", headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.vmdesk_spice_restart"
+    vm["qmp"].spice = {"enabled": False}
+    r = client.post("/api/vms/vm1/spice/ticket", headers=auth_headers)
+    assert r.json()["text"]["msg_key"] == "srv.vmdesk_nospice"
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: False)
+    r = client.post("/api/vms/vm1/spice/ticket", headers=auth_headers)
+    assert r.json()["text"]["msg_key"] == "srv.vmdesk_stopped"
+
+
+def test_a_browser_ticket_the_machine_refuses(client, auth_headers, vm, monkeypatch):
+    from backend.services import vm_qemu
+
+    monkeypatch.setattr(
+        vm_qemu,
+        "_qmp_command",
+        lambda vm_id, c, a=None: (
+            {"return": {"enabled": True, "family": "unix"}} if c == "query-spice" else {"error": {}}
+        ),
+    )
+    r = client.post("/api/vms/vm1/spice/ticket", headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.vmdesk_qmp"
+
+
+def test_a_ticket_is_no_sign_in():
+    from backend.auth import get_current_session
+
+    assert get_current_session("zsp_" + "a" * 32) is None
+
+
+def _origin():
+    return {"origin": "http://testserver"}
+
+
+def test_the_browser_channel_needs_its_ticket_and_machine(client, vm):
+    from starlette.websockets import WebSocketDisconnect
+
+    for url in ("/api/vms/vm1/spice/ws", "/api/vms/vm1/spice/ws?ticket=zsp_" + "a" * 32):
+        with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect(url, headers=_origin()):
+            pass
+        assert e.value.code == 1008
+    ticket, _ = spice_gate.issue("vm2", "u1", "sam", "testclient", "browser", vm["qmp"])
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect(f"/api/vms/vm1/spice/ws?ticket={ticket}"):
+        pass  # another machine's ticket
+
+
+def test_the_browser_channel_checks_where_the_page_came_from(client, vm):
+    from starlette.websockets import WebSocketDisconnect
+
+    ticket, _ = spice_gate.issue("vm1", "u1", "sam", "testclient", "browser", vm["qmp"])
+    url = f"/api/vms/vm1/spice/ws?ticket={ticket}"
+    with (
+        pytest.raises(WebSocketDisconnect) as e,
+        client.websocket_connect(url, headers={"origin": "https://evil.example"}),
+    ):
+        pass
+    assert e.value.reason == "Forbidden origin"
+
+
+def test_the_browser_channel_pipes_to_the_machine(client, vm, monkeypatch, short_dir):
+    got = []
+    path = os.path.join(short_dir, "vm1-spice.sock")
+    monkeypatch.setattr(vm_spice, "spice_socket", lambda vm_id: path)
+    ready = threading.Event()
+    loop = asyncio.new_event_loop()
+
+    def serve():
+        asyncio.set_event_loop(loop)
+        server = loop.run_until_complete(_spice_server(path, got))
+        ready.set()
+        loop.run_forever()
+        server.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    ready.wait(5)
+    ticket, _ = spice_gate.issue("vm1", "u1", "sam", "testclient", "browser", vm["qmp"])
+    url = f"/api/vms/vm1/spice/ws?ticket={ticket}"
+    with client.websocket_connect(url, headers=_origin(), subprotocols=["binary"]) as ws:
+        assert ws.accepted_subprotocol == "binary"
+        ws.send_bytes(spice_gate.link_header(1))
+        assert ws.receive_bytes().startswith(b"ok:REDQ")
+    loop.call_soon_threadsafe(loop.stop)
+    assert got and got[0].startswith(b"REDQ")
+
+
+def test_the_browser_channel_says_why_it_was_refused(client, vm):
+    from starlette.websockets import WebSocketDisconnect
+
+    ticket, _ = spice_gate.issue("vm1", "u1", "sam", "testclient", "browser", vm["qmp"])
+    with (
+        pytest.raises(WebSocketDisconnect) as e,
+        client.websocket_connect(f"/api/vms/vm1/spice/ws?ticket={ticket}", headers=_origin()) as ws,
+    ):
+        ws.send_bytes(spice_gate.link_header(2))  # not main first
+        ws.receive_bytes()
+    assert e.value.reason == "refused"
+
+
+# --- the library, kept as published --------------------------------------------------------------
+
+
+VENDOR = os.path.join(os.path.dirname(__file__), "..", "frontend", "vendor", "spice-html5-0.3.0")
+MANIFEST = os.path.join(os.path.dirname(__file__), "..", "frontend", "vendor", "spice-html5-0.3.0.sha256")
+
+
+def test_every_file_of_spice_html5_is_the_published_one():
+    import hashlib
+
+    with open(MANIFEST) as f:
+        want = dict(reversed(line.split(None, 1)) for line in f.read().splitlines() if line.strip())
+    want = {k.strip(): v for k, v in want.items()}
+    have = {}
+    for top, _dirs, files in os.walk(VENDOR):
+        for name in files:
+            full = os.path.join(top, name)
+            with open(full, "rb") as f:
+                have[os.path.relpath(full, VENDOR)] = hashlib.sha256(f.read()).hexdigest()
+    assert have == want
+    assert {"COPYING", "COPYING.LESSER", "README", "src/main.js"} <= set(have)
