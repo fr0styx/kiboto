@@ -8,6 +8,8 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { openVmDialog } from './dialog.js';
+import { mayManageVms } from './rights.js';
+import { agentHintHtml, copyAgentLine, optionsHtml, saveOption } from './spice-extras.js';
 
 /** What the dialog says about this machine's SPICE: missing part, off, or ready from the next start. */
 export function spiceState(info) {
@@ -31,12 +33,19 @@ function bodyHtml(info) {
       <span>${t('vmdesk.toggle', 'Desktop app for this machine')}</span></label
     >
     <p class="vmx-hint" id="vmdesk-state">${spiceState(info)}</p>
+    <div class="vm-spice-opts" id="vmdesk-opts">${optionsHtml(info, mayManageVms())}</div>
     <p class="vmx-hint">
       ${t(
         'vmdesk.file_hint',
-        'The file works for one minute and is deleted once Remote Viewer has opened it. Remote Viewer is free for Windows, macOS and Linux (virt-viewer).'
+        'The file works for one minute and is deleted once Remote Viewer has opened it. Remote Viewer is free for Windows and Linux (virt-viewer); on a Mac, use Screen with sound in the browser.'
       )}
-    </p>`;
+    </p>
+    <div id="vmdesk-agent">${agentHtml(info)}</div>`;
+}
+
+/** How the SPICE guest agent goes in (ADR 0031 B3), while SPICE is on for the machine. */
+function agentHtml(info) {
+  return info.spice && info.spice_module ? agentHintHtml(info.spice_agent) : '';
 }
 
 /** The "Desktop app" dialog for one machine ({id, name}). */
@@ -61,12 +70,30 @@ export async function openDesktopAppDialog(vm) {
       </button>`,
   });
   modal.querySelector('[data-x="cancel"]')?.addEventListener('click', close);
+  // USB devices from the viewer's computer and screens (ADR 0031 B4): saved as they change
+  modal.addEventListener('change', (e) => {
+    const select = /** @type {HTMLSelectElement} */ (e.target);
+    if (!select.dataset?.spiceOpt) return;
+    saveOption(
+      select,
+      (body) => api.put(`${base}/desktop`, body),
+      (next) => (info = next)
+    );
+  });
+  modal.addEventListener('click', (e) => {
+    const copy = /** @type {HTMLElement} */ (e.target).closest?.('[data-spice-copy]');
+    if (copy) copyAgentLine(copy, info.spice_agent);
+  });
   const box = /** @type {HTMLInputElement} */ (modal.querySelector('#vmdesk-spice'));
   box.addEventListener('change', async () => {
     try {
       info = await api.put(`${base}/desktop`, { spice: box.checked });
       const state = modal.querySelector('#vmdesk-state');
       if (state) state.textContent = spiceState(info);
+      const agent = modal.querySelector('#vmdesk-agent');
+      if (agent) agent.innerHTML = String(agentHtml(info));
+      const opts = modal.querySelector('#vmdesk-opts');
+      if (opts) opts.innerHTML = String(optionsHtml(info, mayManageVms()));
     } catch (err) {
       box.checked = !box.checked;
       showToast(err.message, 'error');

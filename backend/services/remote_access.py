@@ -163,10 +163,13 @@ def status() -> dict[str, Any]:
     ips = [str(ip) for ip in me.get("TailscaleIPs") or [] if "." in str(ip)]
     running = state == "Running"
     https = running and bool(name) and bool(doc.get("CertDomains"))
+    from backend.services import headscale_state
+
     return {
         "state": state,
         "auth_url": str(doc.get("AuthURL") or "") if state == "NeedsLogin" else "",
         "login_server": tailscale.login_server(),
+        "own": headscale_state.is_own(tailscale.login_server()),  # this NAS's own server (ADR 0029, H3)
         "name": name,
         "ips": ips,
         "magic_dns": bool((doc.get("CurrentTailnet") or {}).get("MagicDNSEnabled")),

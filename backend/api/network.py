@@ -480,10 +480,13 @@ async def post_headscale_on(
 
 @router.post("/network/headscale/off", dependencies=[Depends(require_scope("system:config"))])
 async def post_headscale_off():
-    """Closes the firewall to the server, then stops it; its devices and keys are kept for next time."""
-    from backend.services import headscale_server
+    """Closes the firewall to the server, then stops it; its devices and keys are kept for next time.
+    A NAS on it goes back to the Tailscale sign-in it kept, if there is one."""
+    from backend.services import headscale_join, headscale_server
 
-    return await asyncio.to_thread(headscale_server.turn_off)
+    st = await asyncio.to_thread(headscale_server.turn_off)
+    await asyncio.to_thread(headscale_join.after_server_off)
+    return st
 
 
 @router.post("/network/remote-access/connect", dependencies=[Depends(require_scope("system:config"))])

@@ -16,6 +16,7 @@ import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { bringToFront, makeDraggable } from '../dock.js';
 import { userMay } from './rdp-offer.js';
+import { agentHintHtml, copyAgentLine, firstScreenHtml } from './spice-extras.js';
 import '../../styles/vm-lazy.css';
 // this window's words, before anything of it draws (frontend/scripts/locale-parts.mjs "vmspice")
 await loadTexts('vmspice');
@@ -87,11 +88,11 @@ function windowHtml() {
       </div>
     </div>
     <div class="vm-console-toolbar vm-rdp-toolbar" hidden>
-      <span class="vm-rdp-hint" data-spice-hint role="status" hidden></span>
       <button type="button" class="btn-console-act" data-spice="cad"><span translate="no">Ctrl+Alt+Del</span></button>
       <button type="button" class="btn-console-act" data-spice="full" ${canFullScreen() ? '' : 'hidden'}>${t('vmspice.full', 'Full screen')}</button>
       <button type="button" class="btn-console-act" data-spice="end">${t('vmspice.disconnect', 'Disconnect')}</button>
     </div>
+    <div class="vm-spice-agent" data-spice-hint role="status" hidden></div>
     <div class="vm-rdp-body">
       <div class="vm-rdp-panel" data-spice-panel></div>
       <div class="vm-rdp-screen vm-spice-screen" id="${SCREEN_ID}" hidden aria-label="${t('vmspice.screen', "The machine's screen")}"></div>
@@ -125,7 +126,7 @@ function offHtml(info) {
     }`;
 }
 
-function readyHtml() {
+function readyHtml(info) {
   return html`<p class="vmx-hint">
       ${t(
         'vmspice.intro',
@@ -134,6 +135,7 @@ function readyHtml() {
     </p>
     ${playsSound() ? '' : html`<p class="vmx-hint">${t('vmspice.no_sound', 'Sound needs a computer browser.')}</p>`}
     <p class="vmx-hint">${t('vmspice.usb_hint', 'USB devices from your computer: use the desktop app.')}</p>
+    ${firstScreenHtml(info)}
     <div class="vm-rdp-actions">
       <button type="button" class="btn-pill-toggle is-primary" data-spice="connect">${t('vmspice.connect', 'Connect')}</button>
     </div>`;
@@ -184,6 +186,7 @@ export function endConnection() {
 function showPanel(win, body) {
   endConnection();
   showScreen(win, false);
+  win.querySelector('[data-spice-hint]').hidden = true;
   setPill(win, null);
   win.querySelector('[data-spice-panel]').innerHTML = body;
 }
@@ -214,14 +217,18 @@ function watchSize(c, screen) {
   c.observer.observe(screen);
 }
 
+/** When no SPICE guest agent answers within 10 seconds: how to put it in (the line for the machine's
+ *  system, or the Windows disc), from the ticket's answer (ADR 0031 B3). */
 function agentHint(win, c) {
   c.agentTimer = setTimeout(() => {
     if (live !== c || c.agent) return;
     const hint = win.querySelector('[data-spice-hint]');
-    hint.textContent = t(
-      'vmspice.no_agent',
-      'Install the SPICE guest tools in this machine to fit its screen to the window.'
-    );
+    const how = agentHintHtml(c.agentHow);
+    hint.innerHTML = how
+      ? String(how)
+      : html`<p class="vmx-hint">
+          ${t('vmspice.no_agent', 'Install the SPICE guest tools in this machine to fit its screen to the window.')}
+        </p>`;
     hint.hidden = false;
   }, AGENT_WAIT_MS);
 }
@@ -232,7 +239,7 @@ export function startConnection(win, S, res) {
   const screen = win.querySelector(`#${SCREEN_ID}`);
   screen.textContent = '';
   /** @type {any} */
-  const c = { agent: false };
+  const c = { agent: false, agentHow: res.agent };
   live = c;
   c.sc = new S.SpiceMainConn({
     uri: `${scheme}//${location.host}${res.ws_path}`,
@@ -295,7 +302,7 @@ async function turnOn(win, btn) {
 
 function showFor(win, info) {
   view.info = info;
-  showPanel(win, info.spice && info.spice_module ? readyHtml() : offHtml(info));
+  showPanel(win, info.spice && info.spice_module ? readyHtml(info) : offHtml(info));
 }
 
 /** Closes the window and its connection. */
@@ -312,6 +319,8 @@ export function closeSpiceView() {
 }
 
 function onAction(win, e) {
+  const copy = /** @type {HTMLButtonElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-spice-copy]'));
+  if (copy) return copyAgentLine(copy, live?.agentHow);
   const btn = /** @type {HTMLButtonElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-spice]'));
   if (!btn) return;
   const what = btn.dataset.spice;

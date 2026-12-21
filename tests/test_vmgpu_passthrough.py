@@ -194,7 +194,7 @@ def test_qemu_command_uses_the_card_choices(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(vm_gpu, "device_args", lambda vm_id, vm: calls.append(vm_id) or ["-device", "card"])
     monkeypatch.setattr(vm_gpu, "primary_card", lambda vm: True)
-    monkeypatch.setattr(vm_qemu.vm_usb, "qemu_args", lambda vm_id, vm: [])
+    monkeypatch.setattr(vm_qemu.vm_usb, "qemu_args", lambda vm_id, vm, **_kw: [])
     monkeypatch.setattr(vm_qemu, "_append_qemu_uefi_and_boot_disks", lambda c, *a: None)
     vm = {"id": "vm-x", "name": "Gamer", "pci_passthrough": [], "video_adapter": "vga"}
     paths = {k: str(tmp_path / k) for k in ("sock_path", "qmp_path", "qga_path")}

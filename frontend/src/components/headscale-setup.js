@@ -1,9 +1,10 @@
 /**
  * This NAS's own remote access server (Headscale, batch H2): its card on Away from home and its
  * setup window. The window walks through Name (Dynamic DNS), Start (its own certificate, then its
- * container) and Router (forward TCP 443 and UDP 3478; what this NAS checks by itself; the phone
- * test). Nothing reaches the internet until the person allows the two ports in Kiboto's firewall
- * and forwards them on the router. Administrators who may change settings only. Its words are a
+ * container), Router (forward TCP 443 and UDP 3478; what this NAS checks by itself; the phone
+ * test) and This NAS (it joins the server's network: headscale-join.js, H3). Nothing reaches the
+ * internet until the person allows the two ports in Kiboto's firewall and forwards them on the
+ * router. Administrators who may change settings only. Its words are a
  * part of their own (locale-parts.mjs "hsetup").
  */
 import { api } from '../api.js';
@@ -11,6 +12,7 @@ import { formatTime } from '../format.js';
 import { html, raw } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import { bindJoin, joinHtml, joinStepName } from './headscale-join.js';
 
 await loadTexts('hsetup');
 
@@ -18,7 +20,7 @@ const DLG_ID = 'hs-setup-dialog';
 const CARD_ID = 'hs-card';
 const POLL_MS = 4000;
 const CHECKS_TIMEOUT_MS = 60000; // the router read, the loopback and Tailscale's report take seconds
-const STEPS = ['name', 'start', 'router'];
+const STEPS = ['name', 'start', 'router', 'join'];
 const TAG = { ok: 'ok', warn: 'warn', fail: 'crit', skip: 'plain' };
 
 /** Whether this account may set the server up (the server's rule for system:config). */
@@ -190,7 +192,12 @@ export function phoneUrl(loc = window.location) {
 }
 
 function stepNav(step) {
-  const names = [t('hsup.s_name', 'Your address'), t('hsup.s_start', 'The server'), t('hsup.s_router', 'Your router')];
+  const names = [
+    t('hsup.s_name', 'Your address'),
+    t('hsup.s_start', 'The server'),
+    t('hsup.s_router', 'Your router'),
+    joinStepName(),
+  ];
   return html`<ol class="kb-zvpn-steps" aria-label="${t('hsup.steps', 'Steps')}" data-i18n-aria-label="hsup.steps">
     ${names.map((n, i) => html`<li aria-current="${i === step ? 'step' : 'false'}">${i === step ? html`<strong>${n}</strong>` : n}</li>`)}
   </ol>`;
@@ -286,8 +293,8 @@ export async function openHeadscaleSetup() {
   dlg.id = DLG_ID;
   dlg.className = 'drive-guide drive-guide--wide';
   dlg.setAttribute('aria-labelledby', 'hs-dlg-title');
-  /** @type {{ step: number, server: any, ddns: any, checks: any, phone: any, qr: any, timer: any }} */
-  const view = { step: 0, server: null, ddns: null, checks: null, phone: null, qr: '', timer: null };
+  /** @type {{ step: number, server: any, ddns: any, checks: any, phone: any, qr: any, timer: any, join: any }} */
+  const view = { step: 0, server: null, ddns: null, checks: null, phone: null, qr: '', timer: null, join: null };
   const close = () => {
     clearInterval(view.timer);
     try {
@@ -303,14 +310,16 @@ export async function openHeadscaleSetup() {
       ? Boolean(view.ddns?.token_set && view.ddns?.hostname)
       : view.step === 1
         ? ['running', 'starting'].includes(view.server?.state)
-        : false;
+        : view.step === 2; // the phone test is worth doing, but joining doesn't need it (loopback)
   const draw = () => {
     const body =
       view.step === 0
         ? nameStep(view.ddns)
         : view.step === 1
           ? startStep(view.server || {})
-          : routerStep(view.server || {}, view.checks, view.phone, view.qr);
+          : view.step === 2
+            ? routerStep(view.server || {}, view.checks, view.phone, view.qr)
+            : joinHtml(view.join);
     dlg.innerHTML = html`<h2 id="hs-dlg-title" class="drive-guide-title">
         ${t('hsup.title', 'Your own remote access server')} <span class="kb-tag kb-tag--info">${t('hsup.beta', 'Beta')}</span>
       </h2>
@@ -332,6 +341,7 @@ export async function openHeadscaleSetup() {
       api.get('/api/network/ddns').catch(() => null),
     ]);
     if (view.step === 2) view.phone = await api.get('/api/network/headscale/port-test').catch(() => view.phone);
+    if (view.step === 3) view.join = await api.get('/api/network/headscale/join').catch(() => view.join);
     draw();
   };
   const actions = {
@@ -392,6 +402,10 @@ export async function openHeadscaleSetup() {
       if (/** @type {any} */ (err)?.error === 'cancelled') return;
       showToast(/** @type {Error} */ (err).message || String(err), 'error');
     }
+  });
+  bindJoin(dlg, async (st) => {
+    view.join = st;
+    draw();
   });
   dlg.addEventListener('close', () => clearInterval(view.timer));
   document.body.append(dlg);

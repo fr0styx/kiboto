@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1669 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1672 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -964,7 +964,10 @@ request and response schemas.
 | `DELETE` | `/api/v1/network/docker/{net_id_or_name}` | `containers:manage` | Delete a custom Docker network |
 | `GET` | `/api/v1/network/exposure` | `system:view` | What reaches this NAS from outside, read from the live settings: off, private (Tailscale or NetBird) or public (what Funnel publishes), w… |
 | `GET` | `/api/v1/network/headscale` | `system:view` | Kiboto's own remote access server (Headscale), off by default; its name, certificate and errors only for someone who may change settings |
+| `POST` | `/api/v1/network/headscale/back` | `system:config` ⏱ | Back to the Tailscale sign-in kept when this NAS joined its own server (one tap, seconds) |
 | `GET` | `/api/v1/network/headscale/checks` | `system:config` ⏱ | Each check this NAS makes by itself for the router step, with a verdict (ok, warn, fail, skip): the server answers here, the firewall, ot… |
+| `GET` | `/api/v1/network/headscale/join` | `system:config` | Whether this NAS is on its own server's network, how Tailscale runs here, the Tailscale sign-in it can go back to, and what stops while i… |
+| `POST` | `/api/v1/network/headscale/join` | `system:config` ⏱ | Puts this NAS on its own server's network as a tagged device |
 | `POST` | `/api/v1/network/headscale/off` | `system:config` | Closes the firewall to the server, then stops it; its devices and keys are kept for next time |
 | `POST` | `/api/v1/network/headscale/on` | `system:config` | Turns the server on: a certificate for the Dynamic DNS name, then its container |
 | `POST` | `/api/v1/network/headscale/outside` | `system:config` | Lets the internet reach the server's two ports in Kiboto's firewall (or stops it) |
@@ -2020,8 +2023,8 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/console/token` | any of `vms:write`, `vms:manage`, `system:config` | Issues single-use ephemeral ticket for noVNC / serial console WebSocket streaming |
 | `GET` | `/api/v1/vms/{vm_id}/copy-out` | any of `vms:manage`, `system:config` | Whether files can be copied out of the machine now: it must run with its guest tools, and those must allow reading files |
 | `POST` | `/api/v1/vms/{vm_id}/copy-out` | any of `vms:manage`, `system:config` | Copies a file (or, in a Linux machine, a folder) out of the running machine into a NAS folder the person may write to, as a job of the Jo… |
-| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered, and whether this person may use it (`re… |
-| `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE is used from the machine's next start |
+| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app with its USB slots and screens (`screen_layout` says how its display shows… |
+| `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE, its USB slots (0, 2 or 4) and its screens (1 to 4) are used from the machine's next start |
 | `POST` | `/api/v1/vms/{vm_id}/desktop/ticket` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A single-use ticket (60 seconds) for one remote desktop session with this machine |
 | `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP block_resize) while it runs |
 | `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |

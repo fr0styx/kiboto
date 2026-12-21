@@ -12,6 +12,7 @@ DATA_DIR/headscale (system disk, so it comes back with the settings before any p
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from backend.config import DATA_DIR
@@ -59,3 +60,31 @@ def update(**changes: Any) -> dict[str, Any]:
 def is_on() -> bool:
     """The administrator turned the server on (the firewall opens its ports only then)."""
     return state()["enabled"] is True
+
+
+def own_url() -> str:
+    """https://<name> of the server while it is on ("" when off): the login server the NAS uses on its
+    own private network (H3)."""
+    st = state()
+    name = str(st["hostname"] or "").strip().lower()
+    return f"https://{name}" if st["enabled"] is True and name else ""
+
+
+def is_own(login_server: str) -> bool:
+    """The NAS signs in to this server of its own (not Tailscale's, not another Headscale)."""
+    own = own_url()
+    return bool(own) and (login_server or "").strip().rstrip("/").lower() == own
+
+
+def own_domain() -> str:
+    """The private network's MagicDNS domain (<nas name>.internal, as headscale_config writes it) while
+    the server is on, else ""."""
+    if not is_on():
+        return ""
+    from backend.services import nas_name
+
+    try:
+        name = str(nas_name.config().get("name") or "").strip().lower()
+    except (OSError, ValueError):
+        return ""
+    return f"{name}.internal" if re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", name) else ""

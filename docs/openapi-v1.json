@@ -36517,6 +36517,17 @@
       "title": "Name",
       "type": "string"
      },
+     "own": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Own"
+     },
      "state": {
       "title": "State",
       "type": "string"
@@ -42243,6 +42254,36 @@
      "handled"
     ],
     "title": "HandledOut",
+    "type": "object"
+   },
+   "HeadscaleJoinIn": {
+    "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
+     }
+    },
+    "title": "HeadscaleJoinIn",
     "type": "object"
    },
    "HeadscaleOnRequest": {
@@ -87359,6 +87400,37 @@
        }
       ],
       "title": "Spice"
+     },
+     "spice_screens": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Screens the machine shows in Remote Viewer, from its next start.",
+      "title": "Spice Screens"
+     },
+     "spice_usb": {
+      "anyOf": [
+       {
+        "enum": [
+         0,
+         2,
+         4
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "USB devices from the viewer's computer at a time (Remote Viewer), from the next start.",
+      "title": "Spice Usb"
      }
     },
     "title": "VmDesktopMachine",
@@ -129505,6 +129577,46 @@
     ]
    }
   },
+  "/api/v1/network/headscale/back": {
+   "post": {
+    "description": "Back to the Tailscale sign-in kept when this NAS joined its own server (one tap, seconds).",
+    "operationId": "post_headscale_back_api_v1_network_headscale_back_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Back Api V1 Network Headscale Back Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Back",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/headscale/checks": {
    "get": {
     "description": "Each check this NAS makes by itself for the router step, with a verdict (ok, warn, fail,\nskip): the server answers here, the firewall, other programs on its ports, a shared internet\naddress (CGNAT) or a second router, Tailscale's report where it runs, and NAT loopback. Takes a\nfew seconds. Reads the router over UPnP only to learn its internet address; nothing is changed.",
@@ -129545,9 +129657,89 @@
     ]
    }
   },
+  "/api/v1/network/headscale/join": {
+   "get": {
+    "description": "Whether this NAS is on its own server's network, how Tailscale runs here, the Tailscale sign-in\nit can go back to, and what stops while it is on its own server (read live).",
+    "operationId": "get_headscale_join_api_v1_network_headscale_join_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Headscale Join Api V1 Network Headscale Join Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Headscale Join",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Puts this NAS on its own server's network as a tagged device. An earlier Tailscale sign-in is\nkept as a second profile. On Kiboto OS an admin's password allows Tailscale's container when it is\nmade (again).",
+    "operationId": "post_headscale_join_api_v1_network_headscale_join_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleJoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Join",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 10,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/headscale/off": {
    "post": {
-    "description": "Closes the firewall to the server, then stops it; its devices and keys are kept for next time.",
+    "description": "Closes the firewall to the server, then stops it; its devices and keys are kept for next time.\nA NAS on it goes back to the Tailscale sign-in it kept, if there is one.",
     "operationId": "post_headscale_off_api_v1_network_headscale_off_post",
     "responses": {
      "200": {
@@ -162932,7 +163124,7 @@
   },
   "/api/v1/vms/{vm_id}/desktop": {
    "get": {
-    "description": "The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is\nremembered, and whether this person may use it (`remembered_usable`).",
+    "description": "The machine's desktop settings: RDP port, sound, the SPICE app with its USB slots and screens\n(`screen_layout` says how its display shows more than one), how the SPICE agent goes in\n(`spice_agent`), whether an account is remembered, and whether this person may use it\n(`remembered_usable`).",
     "operationId": "get_machine_desktop_api_v1_vms__vm_id__desktop_get",
     "parameters": [
      {
@@ -162982,7 +163174,7 @@
     ]
    },
    "put": {
-    "description": "Changes them; SPICE is used from the machine's next start. forget_password drops the sealed one.",
+    "description": "Changes them; SPICE, its USB slots (0, 2 or 4) and its screens (1 to 4) are used from the\nmachine's next start. forget_password drops the sealed one.",
     "operationId": "put_machine_desktop_api_v1_vms__vm_id__desktop_put",
     "parameters": [
      {
@@ -164584,7 +164776,7 @@
   },
   "/api/v1/vms/{vm_id}/spice/ticket": {
    "post": {
-    "description": "A ticket for one \"Screen with sound\" session in the browser (ADR 0031): its channels open\nwithin 60 seconds, from this address only, and the machine's newest viewer takes it over. With\nthe machine's SPICE password for this one session (in this answer only, never in an address).",
+    "description": "A ticket for one \"Screen with sound\" session in the browser (ADR 0031): its channels open\nwithin 60 seconds, from this address only, and the machine's newest viewer takes it over. With\nthe machine's SPICE password for this one session (in this answer only, never in an address), and\n`agent`: how the SPICE guest agent goes into the machine, for the window's hint when none answers.",
     "operationId": "spice_ticket_api_v1_vms__vm_id__spice_ticket_post",
     "parameters": [
      {
