@@ -66,6 +66,8 @@ export const PARTS = {
   encconv: ['src/components/share-encrypt.js'],
   // this NAS's own remote access server (hs-2): its card and setup window, and the phone test's page
   hsetup: ['src/components/headscale-setup.js', 'src/components/hs-port-test.js'],
+  // the NAS joins its own server (hs-3): the setup window's last step and Use from anywhere's choice
+  hsjoin: ['src/components/headscale-join.js'],
   // Install on a PC (pxe-1, ADR 0032): a window of its own opened from Start
   netboot: ['src/components/netboot/netboot-app.js'],
   // sign-in to apps with Kiboto (sso-1): the administrators' card in Settings

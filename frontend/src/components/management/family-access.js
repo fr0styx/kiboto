@@ -78,6 +78,8 @@ function personHtml(user, p, canInvite) {
 /** The card's body from the status and the Kiboto users. */
 export function familyAccessHtml(st, users) {
   if (!st.tailscale) return (installNeedsTailscale(), needsTailscaleHtml(esc));
+  if (st.own_server)
+    return `<div class="nsv-xs-muted">${esc(t('fa.own_server', 'This NAS is on its own server: share invites are a Tailscale service. People join it with devices of their own instead, or go back to Tailscale under Use from anywhere.'))}</div>`;
   if (st.headscale)
     return `<div class="nsv-xs-muted">${esc(t('fa.headscale', 'This NAS uses your own Headscale server: give each person a key from it instead. Share invites are a Tailscale service.'))}</div>`;
   const byUser = new Map(st.people.map((p) => [String(p.user_id), p]));

@@ -531,6 +531,11 @@ export async function renderRemoteAccess(card, s = null) {
     })
   );
   refreshExposure();
+  // this NAS's own server (ADR 0029, H3): its choice in the form, or the switch and the way back
+  if (mayChange())
+    import('./headscale-join.js')
+      .then((m) => m.decorateRemoteCard(card, status, () => renderRemoteAccess(card)))
+      .catch(() => {});
   if (status.state === 'NeedsLogin')
     pollWhileOpen(card, () => signInDone(card, status), { ms: POLL_MS, limit: POLL_LIMIT });
 }

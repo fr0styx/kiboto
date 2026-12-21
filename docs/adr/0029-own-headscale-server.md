@@ -1,7 +1,7 @@
 # ADR 0029: This NAS's own remote access server (Headscale)
 
-- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1 and H2 built (20-21 Dec 2026),
-  off by default: see *As built*. The other batches are listed at the end.
+- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1, H2 and H3 built (20-21 Dec
+  2026), off by default: see *As built*. The other batches are listed at the end.
 - **Date:** 2026-12-21
 - **Decides:** how Kiboto runs its own Headscale control server with its own relay, how its name,
   certificate and router ports are set up and tested, who on the tailnet reaches what, and the
@@ -93,6 +93,43 @@ The result is kept in the tab and sent (`POST /api/network/headscale/port-test`)
 the setup window shows it (kept a day). The page signs in like any Kiboto page (cookie and page
 key), so no new public route or token exists.
 
+## How the NAS joins its own network (H3)
+
+The setup window's last step, **This NAS**, and a choice in *Use from anywhere* ("This NAS's own
+server"), for administrators, while the server runs (`services/headscale_join.py`,
+`/api/network/headscale/join` and `/back`):
+
+- **Its own identity.** The NAS joins as a **tagged** device (`tag:nas`), never as a person's
+  account: a single-use key that lasts five minutes, made on this machine, pre-approved. Tagged
+  devices do not expire.
+- **The key never shows.** It is written as a file (0600) into Tailscale's own state folder and
+  handed over as `--auth-key=file:<path>`; the file is removed at once and the key expired after
+  use. It is in no command line, environment, setting, log, error or answer (tests check each).
+- **Reaching itself.** Tailscale's container gets `ExtraHosts <name>:127.0.0.1`, so the NAS signs in
+  and relays over its own loopback with the real certificate, whatever the router does. Only a
+  container Kiboto made is made again for this (the same image, folders, device and powers; an old
+  `TS_AUTHKEY` left out; on Kiboto OS after an admin's password), and it then signs in at start only
+  when signed out (`TS_AUTH_ONCE`), so a restart keeps the profile it was switched to. A container
+  someone else made is left alone (NAT loopback must work then); a Tailscale of the host's own
+  (Unraid's plugin) is never touched: the step shows the one command instead. Where Tailscale is not
+  here yet, Kiboto puts its container here first, already with the loopback name.
+- **An existing login is never changed.** Joining is `tailscale login`, which always starts a new
+  profile; the old one is kept. **Go back to Tailscale** (one tap, in the step and on the card) is
+  `tailscale switch` to it, with its login server and its two kept switches; joining again only
+  switches back. Turning the server off takes a NAS that is on it back the same way. Before
+  switching, the step lists what stops while the NAS is on its own server, each marked when in use
+  now (read live): Funnel share links, the family portal, apps from anywhere, Tailscale share
+  invites, the `ts.net` HTTPS addresses, and devices still on the Tailscale account.
+- **Asked from home only.** Switching moves the NAS to another private network, so a request that
+  came over a private network is refused (it would cut itself off). Both switches are in the
+  security log.
+- **Words elsewhere.** Family access and Funnel's steps say that share invites and Funnel are
+  Tailscale's services while the NAS is on its own server, and where to go back. Pairing boxes
+  (fleet) accepts the own network's names (`<box>.<nas>.internal`) while the server is on.
+
+No new container image, package or root operation: the Tailscale image is the one Kiboto already
+uses; recreating it goes through the existing Docker guard and admin-password flow.
+
 ## Rejected
 
 - A bundled binary or `.deb` (Companion gets nothing; +50 MB for everyone, or a new door op for a
@@ -112,12 +149,16 @@ key), so no new public route or token exists.
 - **H2** (21 Dec 2026): the setup window (card on *Away from home*, administrators only), the
   box-side checks above, the UPnP read, NAT loopback, the phone test and its page, words in five
   languages (a locale part of their own, `hsetup`).
+- **H3** (21 Dec 2026): the NAS joins as a tagged device with a key handed over as a file, the
+  loopback name on Tailscale's container, Tailscale profiles with one-tap going back, what stops
+  listed before switching, "This NAS's own server" in Use from anywhere, the Funnel and share-invite
+  words, fleet names (see *How the NAS joins its own network*). Words in a locale part of their own,
+  `hsjoin`.
 
 ## Still to build
 
 | Batch | What |
 | --- | --- |
-| H3 | The NAS joins its own tailnet (tagged key, loopback name), Tailscale profiles and switching back, "This Kiboto" in Use from anywhere |
 | H4 | People and devices: user sync, the policy with its own tests, Add a device, My devices, remove and expire |
 | H5 | Backups and upgrades (stop, copy, start; sealed copy in the settings backup; pinned upgrade with rollback) |
 | H6 | Subnet router and exit node (admin-only), MagicDNS names on the card |
@@ -125,5 +166,5 @@ key), so no new public route or token exists.
 | H8 | The move to 0.30 (its API on the socket, pending sign-ins, certificate reload by SIGHUP) |
 
 H1 to H4 ship together as "Remote access server (Beta)", off by default; H5 lands before it leaves
-Beta. A trial on a real router (forwarding, NAT loopback, the phone test over mobile data) is
-OS qualification row Q103.
+Beta. A trial on a real router (forwarding, NAT loopback, the phone test over mobile data, the NAS
+joining and switching back) is OS qualification row Q103.
