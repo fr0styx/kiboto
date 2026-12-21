@@ -1765,6 +1765,13 @@
           "note": "Preview, off by default (ADR 0028). Built so far: the household switch (for administrators, through the API; its page comes next), each box's own key with a fingerprint to compare on a call, kept out of settings backups, sealed messages between linked boxes with numbers kept on disk so a captured message is refused even after a restart, a new key every day, and a listener on port 8095 that answers only the tailnet and only its own requests. Kiboto boxes already paired with a code move onto the sealed messages by themselves when both have the switch on, and work as before otherwise. Planned: pairing friends' boxes by a one-time invite and check numbers read on a call (a friend on another Headscale joins as one tagged node), an encrypted append-only backup on a friend's box within a limit the friend sets, a printed friend backup code to restore from a friend when a box is lost, live shared folders, and calendars and albums others can read and change. Tried in tests; not yet between two real boxes."
         },
         {
+          "name": "Several Kiboto boxes from one place: see and look after the household's other boxes",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Planned, off by default (ADR 0030); nothing is built yet. A switch of its own, Manage several boxes. Each box decides which of the household's other boxes may see its health and which may manage it, given only by its SuperAdmin with their password; Pause stops managing at once. Friends' boxes can never be given either. A Boxes window shows each box's drives, storage, apps, machines, updates and alerts, with common actions done as the person's own linked account on that box (the lower of their rights on both boxes) and Open box to sign in there without typing a password. Passwords, keys, people and anything that erases storage are only ever done on the box itself."
+        },
+        {
           "id": "user_scripts",
           "name": "User scripts (on-demand and scheduled)",
           "beside": "yes",

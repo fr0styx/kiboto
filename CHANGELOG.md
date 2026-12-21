@@ -118,6 +118,8 @@ Sign in to apps with Kiboto (preview, off by default): an administrator can turn
 
 Sign in to apps with Kiboto: administrators can add an app by hand, make it a new secret or disconnect it; My account lists the apps you signed in to, with "Sign out of this app", and lets you confirm your e-mail address with a code so apps may be told it.
 
+Feature list: seeing and looking after several of the household's Kiboto boxes from one place is listed as planned, off by default; its plan is ADR 0030.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
