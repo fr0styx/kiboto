@@ -34,7 +34,7 @@ MAX_OWN_BYTES = 50 * 1024 * 1024  # and their size together: they go into settin
 _ID_OK = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 KINDS = ("default", "none", "preset", "shared", "mine")
 
-# Built-in vector wallpapers bundled in frontend/public/wallpapers/ (served at /wallpapers/<id>.svg)
+# Built-in wallpapers. The stored choice is always the stable preset ID.
 BUILTIN_PRESET_IDS = frozenset(
     {
         "live-nordic-aurora",
@@ -68,7 +68,13 @@ BUILTIN_PRESET_IDS = frozenset(
 def preset_url(preset_id: str | None) -> str | None:
     """Public static URL for a built-in wallpaper preset id, or None if unknown."""
     if isinstance(preset_id, str) and preset_id in BUILTIN_PRESET_IDS:
-        return f"/wallpapers/{preset_id}.svg"
+        photo = preset_id.startswith(("live-", "scenic-")) or preset_id in (
+            "black-eclipse",
+            "black-starfield",
+            "neon-tokyo-dusk",
+        )
+        suffix = "webp" if photo else "svg"
+        return f"/wallpapers/{preset_id}.{suffix}"
     return None
 
 

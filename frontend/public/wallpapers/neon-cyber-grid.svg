@@ -1,35 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#070516"/>
-      <stop offset="52%" stop-color="#190c33"/>
-      <stop offset="100%" stop-color="#3c114e"/>
-    </linearGradient>
-    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffe26a"/>
-      <stop offset="48%" stop-color="#ff5e93"/>
-      <stop offset="100%" stop-color="#a239ea"/>
-    </linearGradient>
-    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1c0936"/>
-      <stop offset="100%" stop-color="#060412"/>
-    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop offset="0%" stop-color="#050519"/><stop offset="20%" stop-color="#140930"/><stop offset="40%" stop-color="#512283"/><stop offset="60%" stop-color="#ed5880"/><stop offset="80%" stop-color="#140936"/><stop offset="100%" stop-color="#050319"/></linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".49" r=".34"><stop offset="0%" stop-color="#fd417a" stop-opacity="0.9"/><stop offset="50%" stop-color="#fd417a" stop-opacity="0.34"/><stop offset="100%" stop-color="#fd417a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop offset="0%" stop-color="#ffe69c"/><stop offset="50%" stop-color="#fd526d"/><stop offset="100%" stop-color="#ee2c9a"/></linearGradient>
+    <linearGradient id="grid" x2="0" y2="1"><stop offset="0%" stop-color="#522584"/><stop offset="33%" stop-color="#b431da"/><stop offset="67%" stop-color="#6354ef"/><stop offset="100%" stop-color="#191d51"/></linearGradient>
   </defs>
-  <rect width="1920" height="630" fill="url(#sky)"/>
-  <circle cx="960" cy="520" r="190" fill="url(#sun)"/>
-  <g fill="#190c33">
-    <rect x="760" y="540" width="400" height="10"/><rect x="760" y="565" width="400" height="13"/>
-    <rect x="760" y="592" width="400" height="17"/><rect x="760" y="618" width="400" height="22"/>
-  </g>
-  <rect y="625" width="1920" height="455" fill="url(#floor)"/>
-  <line x1="0" y1="625" x2="1920" y2="625" stroke="#33f0e0" stroke-width="3" stroke-opacity="0.85"/>
-  <g stroke="#33f0e0" stroke-opacity="0.34" stroke-width="1.5">
-    <line x1="0" y1="655" x2="1920" y2="655"/><line x1="0" y1="695" x2="1920" y2="695"/>
-    <line x1="0" y1="748" x2="1920" y2="748"/><line x1="0" y1="818" x2="1920" y2="818"/>
-    <line x1="0" y1="910" x2="1920" y2="910"/><line x1="0" y1="1025" x2="1920" y2="1025"/>
-    <line x1="960" y1="625" x2="960" y2="1080"/><line x1="960" y1="625" x2="620" y2="1080"/>
-    <line x1="960" y1="625" x2="1300" y2="1080"/><line x1="960" y1="625" x2="260" y2="1080"/>
-    <line x1="960" y1="625" x2="1660" y2="1080"/><line x1="960" y1="625" x2="-160" y2="1080"/>
-    <line x1="960" y1="625" x2="2080" y2="1080"/>
-  </g>
+  <rect width="100%" height="100%" fill="url(#sky)"/>
+  <rect width="100%" height="100%" fill="url(#halo)" opacity="0.7"/>
+  <circle cx="1920" cy="1040" r="390" fill="url(#sun)"/>
+  <rect x="1520" y="915" width="800" height="6" fill="#471544"/>
+  <rect x="1520" y="976" width="800" height="10" fill="#471544"/>
+  <rect x="1520" y="1037" width="800" height="14" fill="#471544"/>
+  <rect x="1520" y="1098" width="800" height="18" fill="#471544"/>
+  <rect x="1520" y="1159" width="800" height="22" fill="#471544"/>
+  <rect x="1520" y="1220" width="800" height="26" fill="#471544"/>
+  <path d="M0 763 320 860 580 781 1020 1006 1390 955 1880 1180 2400 960 2800 890 3170 932 3550 705 3840 840V2160H0Z" fill="#230f46" />
+  <path d="M0 700 320 1010 610 961 1370 1180 2650 1180 3260 938 3550 980 3840 832V2160H0Z" fill="#090820" />
+  <rect y="1180" width="3840" height="980" fill="#0b0923"/>
+  <path d="M1440 1180L-5056 2220M1470 1180L-4620 2220M1500 1180L-4184 2220M1530 1180L-3748 2220M1560 1180L-3312 2220M1590 1180L-2876 2220M1620 1180L-2440 2220M1650 1180L-2004 2220M1680 1180L-1568 2220M1710 1180L-1132 2220M1740 1180L-696 2220M1770 1180L-260 2220M1800 1180L176 2220M1830 1180L612 2220M1860 1180L1048 2220M1890 1180L1484 2220M1920 1180L1920 2220M1950 1180L2356 2220M1980 1180L2792 2220M2010 1180L3228 2220M2040 1180L3664 2220M2070 1180L4100 2220M2100 1180L4536 2220M2130 1180L4972 2220M2160 1180L5408 2220M2190 1180L5844 2220M2220 1180L6280 2220M2250 1180L6716 2220M2280 1180L7152 2220M2310 1180L7588 2220M2340 1180L8024 2220M2370 1180L8460 2220M2400 1180L8896 2220M0 1180H3840M0 1192H3840M0 1207H3840M0 1225H3840M0 1247H3840M0 1275H3840M0 1310H3840M0 1353H3840M0 1406H3840M0 1472H3840M0 1553H3840M0 1653H3840M0 1778H3840M0 1932H3840M0 2123H3840" fill="none" stroke="url(#grid)" stroke-width="4"/>
+  <rect width="100%" height="100%" fill="url(#halo)" opacity="0.36"/>
 </svg>

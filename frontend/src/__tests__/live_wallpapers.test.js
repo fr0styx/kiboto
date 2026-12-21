@@ -53,6 +53,7 @@ function makeMockCtx() {
     createLinearGradient: vi.fn(() => grad),
     createRadialGradient: vi.fn(() => grad),
     fillRect: vi.fn(),
+    clearRect: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
@@ -166,18 +167,20 @@ describe('live animated wallpapers', () => {
     vi.unstubAllGlobals();
   });
 
-  it('registers all 8 live presets with static 1920x1080 poster SVGs and syncable motion key', () => {
+  it('registers all 8 live presets with 4K photo files, small thumbnails and syncable motion key', () => {
     const livePresets = BUILTIN_WALLPAPERS.filter((wp) => wp.category === 'live');
     expect(livePresets.map((wp) => wp.id)).toEqual(EXPECTED_LIVE_IDS);
     for (const wp of livePresets) {
       expect(wp.animated).toBe(true);
       expect(presetWallpaperById(wp.id)).toEqual(wp);
-      expect(presetWallpaperUrl(wp.id)).toBe(`/wallpapers/${wp.id}.svg`);
-      expect(W.liveWallpaperId(`/wallpapers/${wp.id}.svg`)).toBe(wp.id);
-      const svgPath = resolve(process.cwd(), 'frontend/public/wallpapers', wp.file);
-      expect(existsSync(svgPath)).toBe(true);
-      const svg = readFileSync(svgPath, 'utf8');
-      expect(svg).toContain('viewBox="0 0 1920 1080"');
+      const url = '/wallpapers/' + wp.id + '.webp';
+      expect(presetWallpaperUrl(wp.id)).toBe(url);
+      expect(W.resolveWallpaper('preset:' + wp.id, {}).url).toBe(url);
+      expect(W.liveWallpaperId(url)).toBe(wp.id);
+      expect(W.liveWallpaperId('/wallpapers/' + wp.id + '.svg')).toBe(wp.id);
+      for (const dir of ['', 'thumbs']) {
+        expect(existsSync(resolve(process.cwd(), 'frontend/public/wallpapers', dir, wp.file))).toBe(true);
+      }
     }
     expect(W.liveWallpaperId('/wallpapers/scenic-alpine-lake.svg')).toBe('');
     expect(W.liveWallpaperId(null)).toBe('');
@@ -206,6 +209,7 @@ describe('live animated wallpapers', () => {
       const badge = card.querySelector('.wallpaper-card-live-badge');
       expect(badge).not.toBeNull();
       expect(badge.textContent).toBe('Live');
+      expect(card.querySelector('img').getAttribute('src')).toBe('/wallpapers/thumbs/' + id + '.webp');
     }
     expect(
       document.querySelector('.wallpaper-card[data-choice="preset:scenic-alpine-lake"] .wallpaper-card-live-badge')
@@ -277,6 +281,27 @@ describe('live animated wallpapers', () => {
       expect(el.querySelector('.kb-live-canvas')).not.toBeNull();
       expect(mockCtx.fillRect).toHaveBeenCalled();
     }
+  });
+
+  it('uses Still by default under Solid, then respects explicit speeds in the preview and on the desktop', async () => {
+    const desktop = document.getElementById('desktop-wallpaper');
+    P.setEcoMode(true);
+    W.setWallpaper('/wallpapers/live-carina-drift.webp');
+    await vi.waitFor(() => expect(desktop.querySelector('.kb-live-wp.is-paused')).not.toBeNull());
+    P.syncWallpaperMotionUI();
+    expect(document.querySelector('[data-wp-motion=still]').getAttribute('aria-checked')).toBe('true');
+    for (const speed of ['lively', 'gentle']) {
+      P.setWallpaperMotion(speed);
+      await vi.waitFor(() => expect(document.querySelectorAll('.kb-live-wp.is-running.is-' + speed)).toHaveLength(2));
+      expect(document.body.dataset.performanceMode).toBe('eco');
+    }
+    reducedMotion = true;
+    LIVE.syncLiveWallpaperState();
+    expect(document.querySelectorAll('.kb-live-wp.is-paused')).toHaveLength(2);
+    reducedMotion = false;
+    P.setWallpaperMotion('still');
+    LIVE.syncLiveWallpaperState();
+    expect(document.querySelectorAll('.kb-live-wp.is-paused')).toHaveLength(2);
   });
 
   it('enforces all 5 pause gates: hidden, reduced-motion, eco, still, and maximized/overlay occlusion', () => {

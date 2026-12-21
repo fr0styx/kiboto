@@ -7,17 +7,8 @@
 import '../styles/themes/wallpaper-live-palettes.css';
 import '../styles/wallpaper-live-lazy.css';
 import { prefersReducedMotion, onReducedMotionChange } from '../motion.js';
-/** Motion speed for live wallpapers: 'still', 'gentle' (default), or 'lively'. */
-export const MOTION_KEY = 'kiboto_wallpaper_motion'; // gitleaks:allow (a storage key name)
-
-/** @returns {'still' | 'gentle' | 'lively'} */
-export function readWallpaperMotion() {
-  try {
-    const v = localStorage.getItem(MOTION_KEY);
-    if (v === 'still' || v === 'gentle' || v === 'lively') return v;
-  } catch {}
-  return 'gentle';
-}
+import { readWallpaperMotion } from './wallpaper-motion.js';
+export { MOTION_KEY, readWallpaperMotion } from './wallpaper-motion.js';
 
 const FRAME_INTERVAL_MS = 1000 / 24;
 const DESKTOP_CANVAS_W = 640;
@@ -150,150 +141,140 @@ function hash01(i) {
   return x - Math.floor(x);
 }
 
-const BIO_MOTES = Array.from({ length: 16 }, (_, i) => ({
+// Draw only moving light. The sharp photo stays in the compositor at desktop resolution.
+const FOAM = Array.from({ length: 170 }, (_, i) => ({
   x: hash01(i * 3 + 1),
-  y: 0.14 + hash01(i * 3 + 2) * 0.72,
-  r: 0.018 + hash01(i * 3 + 3) * 0.036,
-  speed: 0.012 + hash01(i * 5 + 4) * 0.018,
-  phase: hash01(i * 7 + 2) * Math.PI * 2,
-}));
-
-const CARINA_STARS = Array.from({ length: 40 }, (_, i) => ({
-  x: hash01(i * 4 + 1),
-  y: hash01(i * 4 + 2) * 0.82,
-  r: 0.6 + hash01(i * 4 + 3) * 1.35,
-  drift: 0.002 + hash01(i * 4 + 4) * 0.004,
-  phase: hash01(i * 6 + 5) * Math.PI * 2,
-}));
-
-const RAIN_DROPS = Array.from({ length: 7 }, (_, i) => ({
-  x: 0.14 + hash01(i * 5 + 1) * 0.72,
-  y: 0.24 + hash01(i * 5 + 2) * 0.62,
-  period: 5.5 + hash01(i * 5 + 3) * 3.8,
-  offset: hash01(i * 5 + 4) * 8.0,
-  maxRx: 0.12 + hash01(i * 5 + 5) * 0.1,
+  phase: hash01(i * 3 + 2),
+  size: 0.32 + 0.76 * hash01(i * 3 + 3),
 }));
 
 function drawBioTide(ctx, w, h, t, pal) {
-  const bg = ctx.createLinearGradient(0, 0, w * 0.2, h);
-  bg.addColorStop(0, rgbStr(pal.bgTop));
-  bg.addColorStop(1, rgbStr(pal.bgBot));
-  ctx.fillStyle = bg;
+  const wash = ctx.createLinearGradient(0, 0, 0, h);
+  wash.addColorStop(0, rgbStr(pal.bgTop, 0.29));
+  wash.addColorStop(1, rgbStr(pal.bgBot, 0.62));
+  ctx.fillStyle = wash;
   ctx.fillRect(0, 0, w, h);
-
-  const ribbons = [
-    { y0: h * 0.56, amp: h * 0.095, freq: 1.5, speed: 0.24, col: pal.waveA, a: 0.34 },
-    { y0: h * 0.66, amp: h * 0.08, freq: 2.1, speed: -0.19, col: pal.waveB, a: 0.28 },
-    { y0: h * 0.78, amp: h * 0.065, freq: 1.2, speed: 0.15, col: pal.waveC, a: 0.26 },
-  ];
-
-  for (const r of ribbons) {
+  // The breaker sweeps from the rocks at the right into the shallows on the left.
+  for (let band = 0; band < 3; band++) {
+    const v = (t * 0.125 + band / 3) % 1;
+    const fade = Math.sin(v * Math.PI);
+    const base = 0.58 + 0.32 * v;
+    const glow = ctx.createRadialGradient(
+      w * (0.54 - 0.28 * v),
+      h * base,
+      0,
+      w * (0.54 - 0.28 * v),
+      h * base,
+      w * 0.44
+    );
+    glow.addColorStop(0, rgbStr(pal.waveB, 0.32 * fade));
+    glow.addColorStop(1, rgbStr(pal.waveA, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, h * 0.42, w, h * 0.58);
+    ctx.fillStyle = rgbStr(pal.mote, 0.8 * fade);
     ctx.beginPath();
-    ctx.moveTo(0, h);
-    const steps = 28;
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      const x = u * w;
-      const y =
-        r.y0 +
-        Math.sin(u * Math.PI * 2 * r.freq + t * r.speed) * r.amp +
-        Math.cos(u * Math.PI * 3.2 - t * r.speed * 0.7) * (r.amp * 0.42);
-      ctx.lineTo(x, y);
+    for (const p of FOAM) {
+      const x = (p.x + 0.07 * (1 - v)) * 0.89;
+      const y = base - 0.075 * Math.sin(x * 6.1) + 0.027 * Math.cos(17 * x + v * 4) + 0.05 * (p.phase - 0.5);
+      const radius = ((p.size * w) / 740) * (0.68 + 0.32 * Math.cos(t * 4 + p.phase * 33));
+      ctx.moveTo(x * w + radius, y * h);
+      ctx.arc(x * w, y * h, radius, 0, Math.PI * 2);
     }
-    ctx.lineTo(w, h);
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(0, r.y0 - r.amp, 0, h);
-    grad.addColorStop(0, rgbStr(r.col, r.a));
-    grad.addColorStop(1, rgbStr(r.col, 0.04));
-    ctx.fillStyle = grad;
-    ctx.fill();
-  }
-
-  for (const m of BIO_MOTES) {
-    const mx = ((m.x + t * m.speed) % 1.12) * w - w * 0.06;
-    const my = m.y * h + Math.sin(t * 0.45 + m.phase) * h * 0.035;
-    const mr = m.r * w;
-    const alpha = 0.24 + 0.18 * Math.sin(t * 0.7 + m.phase);
-    const g = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
-    g.addColorStop(0, rgbStr(pal.mote, alpha));
-    g.addColorStop(1, rgbStr(pal.mote, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(mx, my, mr, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
+// Positions of the bright stars in the 16:9 Webb crop. Their diffraction spikes stay anchored.
+const CARINA_STARS = [
+  [0.362, 0.093],
+  [0.406, 0.182],
+  [0.892, 0.159],
+  [0.82, 0.32],
+  [0.346, 0.451],
+  [0.435, 0.38],
+  [0.632, 0.76],
+  [0.926, 0.951],
+];
 function drawCarinaDrift(ctx, w, h, t, pal) {
-  const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, rgbStr(pal.bgTop));
-  bg.addColorStop(1, rgbStr(pal.bgBot));
-  ctx.fillStyle = bg;
+  const gas = ctx.createRadialGradient(
+    w * (0.42 + 0.23 * Math.sin(t * 0.22)),
+    h * (0.3 + 0.09 * Math.sin(t * 0.27)),
+    0,
+    w * 0.48,
+    h * 0.38,
+    w * 0.58
+  );
+  gas.addColorStop(0, rgbStr(pal.nebC, 0.19));
+  gas.addColorStop(0.58, rgbStr(pal.nebB, 0.055));
+  gas.addColorStop(1, rgbStr(pal.nebA, 0));
+  ctx.fillStyle = gas;
   ctx.fillRect(0, 0, w, h);
-
-  const clouds = [
-    { x: 0.3 + Math.sin(t * 0.08) * 0.05, y: 0.38 + Math.cos(t * 0.06) * 0.04, r: 0.46, col: pal.nebA, a: 0.34 },
-    { x: 0.72 + Math.cos(t * 0.07) * 0.05, y: 0.34 + Math.sin(t * 0.09) * 0.04, r: 0.44, col: pal.nebB, a: 0.32 },
-    { x: 0.52 + Math.sin(t * 0.05) * 0.04, y: 0.62, r: 0.4, col: pal.nebC, a: 0.22 },
-  ];
-  for (const c of clouds) {
-    const g = ctx.createRadialGradient(c.x * w, c.y * h, 0, c.x * w, c.y * h, c.r * w);
-    g.addColorStop(0, rgbStr(c.col, c.a));
-    g.addColorStop(1, rgbStr(c.col, 0));
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  for (const s of CARINA_STARS) {
-    const sx = ((s.x + t * s.drift) % 1) * w;
-    const sy = s.y * h;
-    const alpha = 0.42 + 0.45 * (0.5 + 0.5 * Math.sin(t * 0.9 + s.phase));
-    ctx.fillStyle = rgbStr(pal.star, alpha);
+  CARINA_STARS.forEach(([x, y], i) => {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (1.3 + i * 0.031) + i * 3.7);
+    const cx = w * x,
+      cy = h * y;
+    const r = w * (0.016 + 0.025 * pulse);
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    halo.addColorStop(0, rgbStr(pal.star, 0.78 * pulse));
+    halo.addColorStop(0.18, rgbStr(pal.rim, 0.36 * pulse));
+    halo.addColorStop(1, rgbStr(pal.rim, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  });
+  // A thin foreground dust field has a separate drift speed at each depth.
+  for (let i = 1; i <= 85; i++) {
+    const depth = hash01(i * 11);
+    const x = (hash01(i) + t * (0.003 + 0.006 * depth)) % 1;
+    const y = (hash01(i * 17) + t * 0.0015) % 1;
+    const intensity = (0.28 + 0.24 * Math.sin(t * 0.85 + i)) * Math.min(1, x * 15, (1 - x) * 15);
+    ctx.fillStyle = rgbStr(pal.star, intensity);
     ctx.beginPath();
-    ctx.arc(sx, sy, s.r * (w / DESKTOP_CANVAS_W), 0, Math.PI * 2);
+    ctx.arc(x * w, y * h, ((0.32 + depth * 0.6) * w) / DESKTOP_CANVAS_W, 0, Math.PI * 2);
     ctx.fill();
   }
-
-  const rim = ctx.createRadialGradient(w * 0.5, h * 1.32, w * 0.36, w * 0.5, h * 1.32, w * 0.68);
-  rim.addColorStop(0, rgbStr(pal.bgTop, 0.92));
-  rim.addColorStop(0.62, rgbStr(pal.rim, 0.4));
-  rim.addColorStop(0.84, rgbStr(pal.rim, 0.08));
-  rim.addColorStop(1, rgbStr(pal.rim, 0));
-  ctx.fillStyle = rim;
-  ctx.fillRect(0, 0, w, h);
 }
+
+const RAIN_DROPS = Array.from({ length: 190 }, (_, i) => ({
+  x: hash01(i * 7 + 3),
+  y: hash01(i * 7 + 1),
+  depth: hash01(i * 7 + 6),
+}));
 
 function drawMidnightRain(ctx, w, h, t, pal) {
-  const bg = ctx.createLinearGradient(0, 0, w * 0.15, h);
-  bg.addColorStop(0, rgbStr(pal.bgTop));
-  bg.addColorStop(1, rgbStr(pal.bgBot));
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
-  const sheen = ctx.createRadialGradient(w * 0.52, h * 0.22, 0, w * 0.52, h * 0.22, w * 0.52);
-  sheen.addColorStop(0, rgbStr(pal.sheen, 0.24));
-  sheen.addColorStop(1, rgbStr(pal.sheen, 0));
+  const sheen = ctx.createLinearGradient(0, 0, 0, h);
+  sheen.addColorStop(0, rgbStr(pal.bgTop, 0.32));
+  sheen.addColorStop(1, rgbStr(pal.sheen, 0.06));
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, w, h);
-
-  for (const d of RAIN_DROPS) {
-    const cycle = (t + d.offset) % d.period;
-    const p = cycle / d.period;
-    const cx = d.x * w;
-    const cy = d.y * h;
-    for (let ring = 0; ring < 2; ring++) {
-      const rp = p - ring * 0.18;
-      if (rp <= 0 || rp >= 1) continue;
-      const eased = 1 - Math.pow(1 - rp, 2.2);
-      const rx = Math.max(2, eased * d.maxRx * w);
-      const ry = rx * 0.32;
-      const alpha = (1 - rp) * (ring === 0 ? 0.38 : 0.22);
-      ctx.strokeStyle = rgbStr(pal.ring, alpha);
-      ctx.lineWidth = Math.max(0.8, (1.5 - rp * 0.8) * (w / DESKTOP_CANVAS_W));
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+  // Different fall speeds and shutter streaks give the shower depth.
+  for (const drop of RAIN_DROPS) {
+    const d = drop.depth;
+    const y = ((drop.y + t * (0.52 + 0.6 * d)) % 1) * 1.08 - 0.04;
+    const x = drop.x * 1.12 - 0.12 * y;
+    const length = (0.014 + d * 0.044) * h;
+    ctx.strokeStyle = rgbStr(pal.ring, 0.11 + 0.29 * d);
+    ctx.lineWidth = ((0.4 + 0.54 * d) * w) / DESKTOP_CANVAS_W;
+    ctx.beginPath();
+    ctx.moveTo(x * w, y * h);
+    ctx.lineTo(x * w - length * 0.21, y * h + length);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 16; i++) {
+    const phase = (t * 0.67 + i * 0.318) % 1;
+    const rx = (0.003 + phase * 0.025) * w;
+    ctx.strokeStyle = rgbStr(pal.ring, (1 - phase) * 0.43);
+    ctx.lineWidth = (0.7 * w) / DESKTOP_CANVAS_W;
+    ctx.beginPath();
+    ctx.ellipse(
+      (0.03 + hash01(i * 7 + 12) * 0.73) * w,
+      (0.735 + hash01(i + 15) * 0.252) * h,
+      rx,
+      rx * 0.23,
+      -0.045,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
   }
 }
 
@@ -400,7 +381,6 @@ export function shouldPauseLiveWallpaper(opts = {}) {
   if (document.hidden) return true;
   if (prefersReducedMotion()) return true;
   if (document.body?.classList.contains('phone-shell') || document.body?.classList.contains('lcd-direct')) return true;
-  if (document.body?.getAttribute('data-performance-mode') === 'eco') return true;
   if (readWallpaperMotion() === 'still') return true;
   if (opts.preview) return !isPreviewVisible(opts.host);
   return isDesktopOccluded();
@@ -447,17 +427,20 @@ function renderCanvasFrame(inst) {
     inst.themeMode = mode;
     inst.palette = readScenePalette(inst.root, inst.sceneId);
   }
+  inst.ctx.clearRect(0, 0, inst.canvas.width, inst.canvas.height);
   drawer(inst.ctx, inst.canvas.width, inst.canvas.height, inst.simTime, inst.palette);
 }
 
 function startLoop(inst) {
   if (inst.rafId || !inst.ctx) return;
   const step = (ts) => {
-    if (!_instances.has(inst.host)) {
+    if (_instances.get(inst.host) !== inst) {
       inst.rafId = 0;
       return;
     }
-    if (shouldPauseLiveWallpaper({ preview: inst.preview, host: inst.host })) {
+    // Visibility, preferences and window mutations already drive applyInstanceState.
+    // Avoid querying the whole desktop and forcing preview layout on every frame.
+    if (inst.root.classList.contains('is-paused') || !inst.root.isConnected || document.hidden) {
       inst.rafId = 0;
       inst.lastTs = 0;
       return;
@@ -469,7 +452,7 @@ function startLoop(inst) {
       const elapsed = ts - inst.lastTs;
       if (elapsed >= FRAME_INTERVAL_MS) {
         const dt = Math.min(0.1, elapsed / 1000);
-        const speed = readWallpaperMotion() === 'lively' ? 1.75 : 1;
+        const speed = inst.root.classList.contains('is-lively') ? 1.75 : 1;
         inst.simTime += dt * speed;
         inst.lastTs = ts;
         renderCanvasFrame(inst);
@@ -637,7 +620,7 @@ export function mountLiveWallpaper(host, sceneId, opts = {}) {
     canvas.height = preview ? PREVIEW_CANVAS_H : DESKTOP_CANVAS_H;
     root.appendChild(canvas);
     try {
-      ctx = canvas.getContext('2d', { alpha: false });
+      ctx = canvas.getContext('2d', { alpha: true });
     } catch {
       ctx = null;
     }

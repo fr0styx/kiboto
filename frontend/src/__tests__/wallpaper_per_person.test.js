@@ -221,22 +221,31 @@ describe('per-person wallpaper', () => {
     expect(get).toHaveBeenCalledWith('/api/wallpapers');
   });
 
+  it('keeps the gallery, personal and household choices on the same file for every preset', () => {
+    for (const wp of BUILTIN_WALLPAPERS) {
+      const choice = 'preset:' + wp.id;
+      const url = presetWallpaperUrl(wp.id);
+      expect(W.resolveWallpaper(choice, VIEW).url).toBe(url);
+      expect(W.resolveWallpaper('', { household: choice }).url).toBe(url);
+    }
+  });
+
   it('resolves, picks, filters and sets built-in preset wallpapers', async () => {
     expect(BUILTIN_WALLPAPERS).toHaveLength(24);
     expect(presetWallpaperById('scenic-alpine-lake')?.category).toBe('scenic');
     expect(presetWallpaperById('nope')).toBeNull();
-    expect(presetWallpaperUrl('scenic-alpine-lake')).toBe('/wallpapers/scenic-alpine-lake.svg');
+    expect(presetWallpaperUrl('scenic-alpine-lake')).toBe('/wallpapers/scenic-alpine-lake.webp');
     expect(presetWallpaperUrl('nope')).toBe('');
 
     expect(W.resolveWallpaper('preset:scenic-alpine-lake', VIEW)).toEqual({
-      url: '/wallpapers/scenic-alpine-lake.svg',
+      url: '/wallpapers/scenic-alpine-lake.webp',
       name: 'scenic-alpine-lake',
       own: false,
       preset: true,
     });
     expect(W.resolveWallpaper('preset:unknown-id', VIEW).name).toBe('home.png');
     expect(W.resolveWallpaper('', { files: [], household: 'preset:black-starfield' })).toEqual({
-      url: '/wallpapers/black-starfield.svg',
+      url: '/wallpapers/black-starfield.webp',
       name: 'black-starfield',
       own: false,
       preset: true,
@@ -252,8 +261,8 @@ describe('per-person wallpaper', () => {
 
     P.chooseWallpaper('preset:scenic-alpine-lake');
     expect(localStorage.getItem(W.CHOICE_KEY)).toBe('preset:scenic-alpine-lake');
-    expect(layer()).toContain('/wallpapers/scenic-alpine-lake.svg');
-    expect(localStorage.getItem('kiboto_active_wallpaper_url')).toBe('/wallpapers/scenic-alpine-lake.svg');
+    expect(layer()).toContain('/wallpapers/scenic-alpine-lake.webp');
+    expect(localStorage.getItem('kiboto_active_wallpaper_url')).toBe('/wallpapers/scenic-alpine-lake.webp');
     expect(localStorage.getItem('kiboto_active_wallpaper')).toBeNull();
     expect(lastToast()[0]).toContain('Alpine lake');
 

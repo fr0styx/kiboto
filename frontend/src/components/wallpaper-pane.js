@@ -7,6 +7,7 @@
  * follows their account; "Household default" goes back to the admin's choice for everyone. Pictures a
  * person adds are their own; an admin may add pictures to everyone's set and choose the household default.
  */
+import { MOTION_KEY, readWallpaperMotion, VALID_MOTIONS } from './wallpaper-motion.js';
 import { api } from '../api.js';
 import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -50,7 +51,10 @@ KibotoEventBus.on('wallpaper:set', (e) => {
   syncWallpaperMotionUI(e?.url);
 });
 KibotoEventBus.on('desktop-prefs:applied', (d) => {
-  if ((d?.keys || []).includes(MOTION_KEY)) syncWallpaperMotionUI();
+  if ((d?.keys || []).includes(MOTION_KEY)) {
+    syncWallpaperMotionUI();
+    if (document.querySelector('.kb-live-wp')) import('./wallpaper-live.js').then((m) => m.syncLiveWallpaperState());
+  }
 });
 
 let _wallpapersInitialized = false;
@@ -260,6 +264,7 @@ function galleryCards(files, v, current) {
   const at = (n) => (n ? `?v=${n}` : '');
   const ver = (f) => at(v.versions?.[f] ?? v.version);
   const mineVer = (f) => at(v.mine_versions?.[f] ?? v.mine_version);
+  const thumbUrl = (url) => (url.endsWith('.webp') ? url.replace('/wallpapers/', '/wallpapers/thumbs/') : url);
   const householdThumb = !household
     ? ''
     : String(household).startsWith('preset:')
@@ -273,7 +278,8 @@ function galleryCards(files, v, current) {
         ? t('wpown.household_hint', 'Everyone who has not picked their own picture sees the household default.')
         : t('wpown.use_household', 'Use the household default'),
       label: homeBadge,
-      thumb: householdThumb,
+      thumb: thumbUrl(householdThumb),
+      full: householdThumb,
       current,
     }),
     makeCard({
@@ -296,7 +302,7 @@ function galleryCards(files, v, current) {
         file: wp.file,
         title: t('wp.set_title', 'Use {name} as the wallpaper', { name: label }),
         label,
-        thumb: url,
+        thumb: thumbUrl(url),
         full: url,
         badge: manage && household === choice ? homeBadge : '',
         liveBadge: wp.animated ? t('mw.wp_live', 'Live') : '',
@@ -731,6 +737,7 @@ export function syncWindowStyleUI() {
   });
   const note = document.getElementById('effects-custom-note');
   if (note) note.hidden = cur !== '';
+  syncWallpaperMotionUI();
 }
 
 /** Eco mode on or off: windows drawn solid, without the blur. */
@@ -894,16 +901,7 @@ export function initGlassControls() {
   }
 }
 
-export const MOTION_KEY = 'kiboto_wallpaper_motion'; // gitleaks:allow (a storage key name)
-const VALID_MOTIONS = new Set(['still', 'gentle', 'lively']);
-
-function readWallpaperMotion() {
-  try {
-    const v = localStorage.getItem(MOTION_KEY);
-    if (VALID_MOTIONS.has(v)) return v;
-  } catch {}
-  return 'gentle';
-}
+export { MOTION_KEY } from './wallpaper-motion.js';
 
 function _activeWallpaperUrl(explicitUrl) {
   if (typeof explicitUrl === 'string') return explicitUrl;
@@ -916,7 +914,7 @@ function _activeWallpaperUrl(explicitUrl) {
     if (saved) return saved;
   } catch {}
   const choice = readChoice();
-  return choice.startsWith('preset:') ? `/wallpapers/${choice.slice(7)}.svg` : '';
+  return choice.startsWith('preset:') ? presetWallpaperUrl(choice.slice(7)) : '';
 }
 
 /** Shows the Motion segmented control only while a live wallpaper is active, and syncs its radio state. */

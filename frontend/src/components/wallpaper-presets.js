@@ -1,6 +1,6 @@
 /**
- * Built-in default wallpapers bundled as lightweight vector artwork in /wallpapers/.
- * Kept out of the JS bundle as static SVGs (0 B added to first-load budget) and categorised
+ * Built-in default wallpapers bundled as photographs and vector artwork in /wallpapers/.
+ * Kept out of the JS bundle as static files (0 B added to first-load budget) and categorised
  * to match the Look gallery filter pills (gradient, scenic, cyber, oled, live).
  */
 
@@ -10,13 +10,13 @@
 
 /** @type {readonly BuiltinWallpaper[]} */
 export const BUILTIN_WALLPAPERS = Object.freeze([
-  // Live animated scenes (static SVG poster at rest, lazy GPU/Canvas2D engine when active)
+  // Live animated scenes (4K photo at rest, lazy GPU/Canvas2D engine when active)
   {
     id: 'live-nordic-aurora',
     category: 'live',
     animated: true,
     engine: 'css',
-    file: 'live-nordic-aurora.svg',
+    file: 'live-nordic-aurora.webp',
     nameKey: 'wp.preset_live_nordic_aurora',
     fallbackName: 'Nordic aurora',
   },
@@ -25,7 +25,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'css',
-    file: 'live-tahoe-silk.svg',
+    file: 'live-tahoe-silk.webp',
     nameKey: 'wp.preset_live_tahoe_silk',
     fallbackName: 'Tahoe liquid silk',
   },
@@ -34,7 +34,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'canvas',
-    file: 'live-bio-tide.svg',
+    file: 'live-bio-tide.webp',
     nameKey: 'wp.preset_live_bio_tide',
     fallbackName: 'Bioluminescent tide',
   },
@@ -43,7 +43,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'canvas',
-    file: 'live-carina-drift.svg',
+    file: 'live-carina-drift.webp',
     nameKey: 'wp.preset_live_carina_drift',
     fallbackName: 'Carina drift',
   },
@@ -52,7 +52,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'css',
-    file: 'live-prism-refraction.svg',
+    file: 'live-prism-refraction.webp',
     nameKey: 'wp.preset_live_prism_refraction',
     fallbackName: 'Prism refraction',
   },
@@ -61,7 +61,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'css',
-    file: 'live-ember-horizon.svg',
+    file: 'live-ember-horizon.webp',
     nameKey: 'wp.preset_live_ember_horizon',
     fallbackName: 'Ember horizon',
   },
@@ -70,7 +70,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'css',
-    file: 'live-alabaster-mist.svg',
+    file: 'live-alabaster-mist.webp',
     nameKey: 'wp.preset_live_alabaster_mist',
     fallbackName: 'Alabaster morning mist',
   },
@@ -79,7 +79,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     category: 'live',
     animated: true,
     engine: 'canvas',
-    file: 'live-midnight-rain.svg',
+    file: 'live-midnight-rain.webp',
     nameKey: 'wp.preset_live_midnight_rain',
     fallbackName: 'Midnight rain',
   },
@@ -116,28 +116,28 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
   {
     id: 'scenic-alpine-lake',
     category: 'scenic',
-    file: 'scenic-alpine-lake.svg',
+    file: 'scenic-alpine-lake.webp',
     nameKey: 'wp.preset_scenic_alpine_lake',
     fallbackName: 'Alpine lake',
   },
   {
     id: 'scenic-northern-aurora',
     category: 'scenic',
-    file: 'scenic-northern-aurora.svg',
+    file: 'scenic-northern-aurora.webp',
     nameKey: 'wp.preset_scenic_northern_aurora',
     fallbackName: 'Northern aurora',
   },
   {
     id: 'scenic-desert-dunes',
     category: 'scenic',
-    file: 'scenic-desert-dunes.svg',
+    file: 'scenic-desert-dunes.webp',
     nameKey: 'wp.preset_scenic_desert_dunes',
     fallbackName: 'Desert dunes',
   },
   {
     id: 'scenic-pine-fjord',
     category: 'scenic',
-    file: 'scenic-pine-fjord.svg',
+    file: 'scenic-pine-fjord.webp',
     nameKey: 'wp.preset_scenic_pine_fjord',
     fallbackName: 'Pine fjord',
   },
@@ -159,7 +159,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
   {
     id: 'neon-tokyo-dusk',
     category: 'cyber',
-    file: 'neon-tokyo-dusk.svg',
+    file: 'neon-tokyo-dusk.webp',
     nameKey: 'wp.preset_neon_tokyo_dusk',
     fallbackName: 'Tokyo dusk',
   },
@@ -174,7 +174,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
   {
     id: 'black-starfield',
     category: 'oled',
-    file: 'black-starfield.svg',
+    file: 'black-starfield.webp',
     nameKey: 'wp.preset_black_starfield',
     fallbackName: 'Starfield',
   },
@@ -188,7 +188,7 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
   {
     id: 'black-eclipse',
     category: 'oled',
-    file: 'black-eclipse.svg',
+    file: 'black-eclipse.webp',
     nameKey: 'wp.preset_black_eclipse',
     fallbackName: 'Eclipse',
   },
