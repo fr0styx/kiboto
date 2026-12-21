@@ -194,7 +194,7 @@ def test_password_and_recovery_key(zfs):
 def test_the_share_list_says_locked_like_the_other_engine(zfs):
     made(zfs)
     state = {"engine": "zfs", "unlocked": True, "reason": "", "people": ["sam"], "nfs": True, "snapshots": True}
-    assert folder_zfs_shares.states() == {"Vault": {**state, "recovery": True}}
+    assert folder_zfs_shares.states() == {"Vault": {**state, "recovery": True, "open_at_start": False}}
     folder_zfs_shares.lock("Vault")
     assert folder_zfs_shares.states()["Vault"]["unlocked"] is False
 

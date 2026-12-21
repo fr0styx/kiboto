@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1612 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1621 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1442,9 +1442,18 @@ request and response schemas.
 | `GET` | `/api/v1/storage/encrypted-shares` | any of `shares:read`, `storage:read`, `system:view` | The encrypted shared folders this person is on the list of (every one, for an administrator who manages shares): open or locked, and whet… |
 | `GET` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Whether this shared folder's changes are recorded, and over which protocols they can be here |
 | `PUT` | `/api/v1/storage/shares/{name}/activity` | `shares:manage` | Turns recording on or off for this shared folder, with the reads tick and the people left out |
+| `DELETE` | `/api/v1/storage/shares/{name}/encrypt-copy` | `shares:manage` | Puts away a check or a finished switch-over; a copy not switched to is never put away so |
+| `GET` | `/api/v1/storage/shares/{name}/encrypt-copy` | `shares:manage` | Where encrypting this shared folder by copying stands; {"state": ""} when it was never started |
+| `POST` | `/api/v1/storage/shares/{name}/encrypt-copy/cancel` | `shares:manage` | Stops what is running; the copy goes on later from where it stopped |
+| `POST` | `/api/v1/storage/shares/{name}/encrypt-copy/check` | `shares:manage` | Refuses what can't be encrypted, then counts the files and checks the pool has room for a copy (a job) |
+| `POST` | `/api/v1/storage/shares/{name}/encrypt-copy/continue` | `shares:manage` ⏱ | Goes on with a stopped or failed copy, unlocking the copy first when it is locked |
+| `POST` | `/api/v1/storage/shares/{name}/encrypt-copy/keep` | `shares:manage` | Keeps a copy that was not switched to as a shared folder of its own; nothing is deleted |
+| `POST` | `/api/v1/storage/shares/{name}/encrypt-copy/start` | `shares:manage` ⏱ | Makes the encrypted folder with this password and starts copying into it |
+| `POST` | `/api/v1/storage/shares/{name}/encrypt-copy/switch` | `shares:manage` | Switches the shared folder over to its checked encrypted copy (a job) |
 | `POST` | `/api/v1/storage/shares/{name}/encryption-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new password, given the old one or the recovery key |
 | `PUT` | `/api/v1/storage/shares/{name}/encryption-people` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new list of who may open the folder, with its password or recovery key |
 | `POST` | `/api/v1/storage/shares/{name}/lock` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Locks it: SMB (and NFS, on ZFS) stop serving it, then it is closed (refused while a file in it is open) |
+| `POST` | `/api/v1/storage/shares/{name}/open-at-start` | `shares:manage` ⏱ | Open at start on or off (administrators only): on, the folder's key is sealed to this machine's security chip (TPM) and it unlocks by its… |
 | `DELETE` | `/api/v1/storage/shares/{name}/own-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | One's own password for the folder taken away; its password and recovery key still open it |
 | `PUT` | `/api/v1/storage/shares/{name}/own-password` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A password of one's own for the folder, given its password or recovery key once (to change it, one's own password as it is now does too) |
 | `POST` | `/api/v1/storage/shares/{name}/recovery-key` | any of `files:write`, `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | A new recovery key, given the password or the current recovery key: shown this once, and the old one no longer opens the folder (copies o… |

@@ -13732,6 +13732,33 @@
     "title": "EnabledIn",
     "type": "object"
    },
+   "EncryptCopyGoOnIn": {
+    "properties": {
+     "secret": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "title": "EncryptCopyGoOnIn",
+    "type": "object"
+   },
+   "EncryptCopyStartIn": {
+    "properties": {
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "EncryptCopyStartIn",
+    "type": "object"
+   },
    "EncryptedShareOwnPasswordIn": {
     "properties": {
      "new_password": {
@@ -55584,6 +55611,25 @@
      }
     },
     "title": "OnlineLookupResponse",
+    "type": "object"
+   },
+   "OpenAtStartIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "secret": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "OpenAtStartIn",
     "type": "object"
    },
    "OpenFolderResponse": {
@@ -146119,6 +146165,438 @@
     ]
    }
   },
+  "/api/v1/storage/shares/{name}/encrypt-copy": {
+   "delete": {
+    "description": "Puts away a check or a finished switch-over; a copy not switched to is never put away so.",
+    "operationId": "delete_encrypt_copy_api_v1_storage_shares__name__encrypt_copy_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Encrypt Copy Api V1 Storage Shares  Name  Encrypt Copy Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Encrypt Copy",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   },
+   "get": {
+    "description": "Where encrypting this shared folder by copying stands; {\"state\": \"\"} when it was never started.",
+    "operationId": "get_encrypt_copy_api_v1_storage_shares__name__encrypt_copy_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Encrypt Copy Api V1 Storage Shares  Name  Encrypt Copy Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Encrypt Copy",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/encrypt-copy/cancel": {
+   "post": {
+    "description": "Stops what is running; the copy goes on later from where it stopped.",
+    "operationId": "post_encrypt_copy_cancel_api_v1_storage_shares__name__encrypt_copy_cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Encrypt Copy Cancel Api V1 Storage Shares  Name  Encrypt Copy Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Encrypt Copy Cancel",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/encrypt-copy/check": {
+   "post": {
+    "description": "Refuses what can't be encrypted, then counts the files and checks the pool has room for a copy\n(a job).",
+    "operationId": "post_encrypt_copy_check_api_v1_storage_shares__name__encrypt_copy_check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Encrypt Copy Check Api V1 Storage Shares  Name  Encrypt Copy Check Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Encrypt Copy Check",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/encrypt-copy/continue": {
+   "post": {
+    "description": "Goes on with a stopped or failed copy, unlocking the copy first when it is locked.",
+    "operationId": "post_encrypt_copy_continue_api_v1_storage_shares__name__encrypt_copy_continue_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptCopyGoOnIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Encrypt Copy Continue Api V1 Storage Shares  Name  Encrypt Copy Continue Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Encrypt Copy Continue",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/encrypt-copy/keep": {
+   "post": {
+    "description": "Keeps a copy that was not switched to as a shared folder of its own; nothing is deleted.",
+    "operationId": "post_encrypt_copy_keep_api_v1_storage_shares__name__encrypt_copy_keep_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Encrypt Copy Keep Api V1 Storage Shares  Name  Encrypt Copy Keep Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Encrypt Copy Keep",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/encrypt-copy/start": {
+   "post": {
+    "description": "Makes the encrypted folder with this password and starts copying into it. The answer carries\nits recovery key, shown this once.",
+    "operationId": "post_encrypt_copy_start_api_v1_storage_shares__name__encrypt_copy_start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EncryptCopyStartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Encrypt Copy Start Api V1 Storage Shares  Name  Encrypt Copy Start Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Encrypt Copy Start",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/encrypt-copy/switch": {
+   "post": {
+    "description": "Switches the shared folder over to its checked encrypted copy (a job). The old folder is kept.",
+    "operationId": "post_encrypt_copy_switch_api_v1_storage_shares__name__encrypt_copy_switch_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Encrypt Copy Switch Api V1 Storage Shares  Name  Encrypt Copy Switch Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Encrypt Copy Switch",
+    "tags": [
+     "Storage"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
   "/api/v1/storage/shares/{name}/encryption-password": {
    "post": {
     "description": "A new password, given the old one or the recovery key.",
@@ -146422,6 +146900,73 @@
      "shares:user_write",
      "storage:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/open-at-start": {
+   "post": {
+    "description": "Open at start on or off (administrators only): on, the folder's key is sealed to this\nmachine's security chip (TPM) and it unlocks by itself when the machine starts, which needs its\npassword or recovery key; off, it stays locked after a restart again.",
+    "operationId": "post_open_at_start_api_v1_storage_shares__name__open_at_start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpenAtStartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Open At Start Api V1 Storage Shares  Name  Open At Start Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Open At Start",
+    "tags": [
+     "Storage"
+    ],
+    "x-rate-limit": {
+     "requests": 5,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "shares:manage"
     ]
    }
   },

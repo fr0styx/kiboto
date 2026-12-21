@@ -88,6 +88,12 @@ Encrypted shared folders on pools that are not ZFS: each person on the list can 
 
 Files: an encrypted shared folder shows a strip saying whether it is locked or open, with Unlock and Lock for its people.
 
+Shared folders: an administrator can now encrypt a folder that already has files. Kiboto copies them into a new encrypted folder, checks the copy, and then shares it under the same name; the old folder is kept until you delete it.
+
+Encrypting a shared folder by copying can be stopped and goes on later from where it was, and a copy that is not switched to can be kept as a shared folder of its own.
+
+Encrypted shared folders: Open at start, off unless chosen, lets a folder unlock by itself when the server starts, sealed to the server's TPM 2.0 chip.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -316,6 +316,27 @@ def _own_encrypted_zfs_shares(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _own_sealed_folder_keys(monkeypatch, tmp_path):
+    """Folder keys sealed to the TPM (fconv-1) are each test's own, never the machine's; a shared
+    folder's conversion record and its in-memory hold too."""
+    from backend.services import folder_convert_state, folder_seal
+
+    monkeypatch.setattr(folder_seal, "KEY_DIR", str(tmp_path / "sealed-folder-keys"))
+    monkeypatch.setattr(folder_convert_state, "RECORD_FILE", str(tmp_path / "folder_conversions.json"))
+    monkeypatch.setattr(folder_convert_state, "_held", set())
+
+
+@pytest.fixture(autouse=True)
+def _no_folder_encrypt_threads(monkeypatch):
+    """Encrypting a shared folder by copying (fconv-1) runs its steps in a thread that copies real
+    folders: tests start none, unless they put folder_convert._spawn_thread back themselves."""
+    from backend.services import folder_convert
+
+    monkeypatch.setattr(folder_convert, "_spawn", lambda _run, _work: None)
+    monkeypatch.setattr(folder_convert, "_runs", {})
+
+
+@pytest.fixture(autouse=True)
 def _no_app_names_kept(monkeypatch, tmp_path):
     """The apps' own names (mkt-q): their file, the table, the home ranges and the gates are each
     test's own, so a name turned on in one test never sends another test's requests to a gate."""

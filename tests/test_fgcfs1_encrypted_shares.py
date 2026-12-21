@@ -204,6 +204,7 @@ def test_make_registers_first_then_opens_with_the_key_on_stdin(pool):
         "people": ["sam"],
         "nfs": False,
         "snapshots": False,
+        "open_at_start": False,
     }
     assert es.states() == {"Secret": es.state("Secret")} and es.state("Other") is None
     init = next(a for t, a in pool.calls if t == "gocryptfs" and "-init" in a)

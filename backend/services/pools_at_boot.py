@@ -136,10 +136,16 @@ def main() -> int:
         print(f"VM and script users: not set up ({e})")
     for name, why in done.items():  # after the unlock: a locked pool it opened is there
         print(f"{name}: {_said(why, opened.get(name))}")
+    from backend.services import folder_open_at_start
+
+    folders = folder_open_at_start.open_all()  # encrypted shared folders set to open at start (fconv)
+    for fid, why in folders.items():
+        print(f"Encrypted folder {fid}: {why or 'opened'}")
     # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it
     # could); an automatic unlock that failed is, so the unit does not show success
     away = any(why and why != pool_registry.LUKS_LOCKED for why in done.values())
-    return 1 if away or place_missing or any(_unlock_failed(v) for v in opened.values()) else 0
+    failed = away or place_missing or any(_unlock_failed(v) for v in opened.values())
+    return 1 if failed or any(folders.values()) else 0
 
 
 if __name__ == "__main__":

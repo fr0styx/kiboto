@@ -176,6 +176,11 @@
    "linux": "check",
    "os": "check"
   },
+  "encrypted_share_conversion": {
+   "beside": "no",
+   "linux": "check",
+   "os": "check"
+  },
   "encrypted_share_people": {
    "beside": "no",
    "linux": "check",

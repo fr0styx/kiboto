@@ -62,6 +62,19 @@ export function encryptedShareRow(s) {
           </button>`
           : ''
       }
+      ${
+        enc.manage && enc.seal_offered
+          ? html`<button
+              type="button"
+              class="btn-share-enc btn-pill-toggle is-small"
+              data-enc="start"
+              data-enc-on="${enc.open_at_start ? '1' : ''}"
+              aria-pressed="${enc.open_at_start ? 'true' : 'false'}"
+            >
+              ${t('encshare.start_btn', 'Open at start')}
+            </button>`
+          : ''
+      }
     </div>
   </div>`;
 }
@@ -227,6 +240,10 @@ export function onEncryptedButton(btn, done) {
   if (what === 'password') return openPasswordDialog(name, done);
   if (what === 'recovery') return openRecoveryDialog(name, done);
   if (what === 'people') return import('./encshare-extras.js').then((m) => m.openPeopleEditor(name, done));
+  if (what === 'start')
+    return import('./share-encrypt.js')
+      .then((m) => m.openStartDialog(name, btn.dataset.encOn === '1', done))
+      .catch((err) => showToast(err?.message || String(err), 'error'));
   return lockShare(name, done);
 }
 

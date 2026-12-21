@@ -262,6 +262,21 @@ def forget_people(box: str, people: list[str]) -> str:
     return box if len(kept) == len(data["slots"]) else _dump(kept)
 
 
+def drop_slot(box: str, slot_id: str) -> str:
+    """The box without one way of opening, asked with no secret: only a slot that adds a way in
+    (a TPM's, a person's) can go so, never the folder's password or its recovery key. The box as it
+    was when it has no such slot."""
+    if slot_id in ("password", "recovery"):
+        raise ValueError("the folder's password and its recovery key always stay")
+    slots = _parse(box)["slots"]
+    kept = [s for s in slots if s["id"] != slot_id]
+    return box if len(kept) == len(slots) else _dump(kept)
+
+
+def has_slot(box: str, slot_id: str) -> bool:
+    return any(s["id"] == slot_id for s in _parse(box)["slots"])
+
+
 def read_box(path: str) -> str:
     """A box kept in a file (gocryptfs whole-share folders keep it beside their files)."""
     with open(path, encoding="utf-8") as f:

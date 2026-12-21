@@ -158,6 +158,30 @@ async def post_recovery_key(
     return await _run("storage.encrypted_share_recovery", request, principal, name, "new_recovery", req.secret)
 
 
+class OpenAtStartIn(BaseModel):
+    on: bool
+    secret: str = Field(default="", max_length=256)  # the password or the recovery key, to turn it on
+
+
+@router.post(
+    "/{name}/open-at-start",
+    dependencies=[Depends(require_scope("shares:manage")), Depends(rate_limit("encshare.password", 5, 60))],
+)
+async def post_open_at_start(
+    name: str,
+    req: OpenAtStartIn,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Open at start on or off (administrators only): on, the folder's key is sealed to this
+    machine's security chip (TPM) and it unlocks by itself when the machine starts, which needs its
+    password or recovery key; off, it stays locked after a restart again."""
+    if req.on and not req.secret:
+        raise ApiError(400, "Type the folder's password or recovery key to turn this on.", "encshare_invalid")
+    event = "storage.encrypted_share_open_at_start"
+    return await _run(event, request, principal, name, "set_open_at_start", req.secret if req.on else "", req.on)
+
+
 # --- for the new-shared-folder route (api/storage.py) ---------------------------------------------------
 def ready(adapter: Any, req: Any, username: str) -> dict[str, Any]:
     """Before the shared folder is made: everything checked, and the folder registered as encrypted.
