@@ -274,6 +274,8 @@ Shared folders: when an encrypted shared folder can't be made, the reason is sho
 
 Friends' Kiboto: a friend's box is paired, asked and answered only while Friends' Kiboto is on. With only Manage several boxes on, it was still answered. Withdrawing an invite, blocking a box and giving a friend less still work while it is off.
 
+Light machines in the Companion app start on their private network instead of failing with a read-only /proc/sys error.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
