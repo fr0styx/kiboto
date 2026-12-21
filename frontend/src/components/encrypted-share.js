@@ -52,6 +52,9 @@ export function encryptedShareRow(s) {
       <button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="password">
         ${t('ef.pw_change', 'Change password')}
       </button>
+      <button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="people">
+        ${t('encshare.who', 'Who may open it')}
+      </button>
       ${
         enc.recovery
           ? html`<button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="recovery">
@@ -223,6 +226,7 @@ export function onEncryptedButton(btn, done) {
   if (what === 'unlock') return openUnlockDialog(name, done);
   if (what === 'password') return openPasswordDialog(name, done);
   if (what === 'recovery') return openRecoveryDialog(name, done);
+  if (what === 'people') return import('./encshare-extras.js').then((m) => m.openPeopleEditor(name, done));
   return lockShare(name, done);
 }
 

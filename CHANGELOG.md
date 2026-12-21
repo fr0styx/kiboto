@@ -82,6 +82,12 @@ Virtual machines: a router machine starts with the NAS at once and before every 
 
 VMs: while a long text is typed into a machine, its window shows how far it got, and Stop typing ends it after the key being pressed.
 
+Encrypted shared folders: an administrator can change who may open one after it is made, but only by typing the folder's password or recovery key; someone taken off loses it at once, over SMB too.
+
+Encrypted shared folders on pools that are not ZFS: each person on the list can add their own password for the folder, then change or remove it themselves.
+
+Files: an encrypted shared folder shows a strip saying whether it is locked or open, with Unlock and Lock for its people.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -113,6 +119,8 @@ VMs: a linked copy of a machine that changed since its last linked copy now has 
 VMs: a linked copy of a machine in its own dataset or subvolume whose disk sits on a shared base now starts, and that base stays while the copy uses it.
 
 Machines: a router made from the OPNsense disc starts, an adapter whose VLAN was refused says so, light machines can be created, and the Docker recipe works on Alpine.
+
+Encrypted shared folders on pools that are not ZFS: a deleted account now leaves the folder's list, so a new account with the same name can't open it.
 
 #### Changed
 
