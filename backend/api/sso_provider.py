@@ -38,6 +38,7 @@ from backend import (
 from backend.auth import (
     AuthenticatedPrincipal,
     client_ip,
+    get_current_principal,
     get_current_session,
     is_ip_in_trusted_proxies,
     require_scope,
@@ -592,3 +593,172 @@ def sso_provider_rotate(p: AuthenticatedPrincipal = Depends(require_scope("syste
     kid = sso_keys.rotate_now()
     op.log("sso.keys.rotated", "success", _actor(p), kid=kid)
     return provider_state()
+
+
+# --- sso-2: apps added by hand (administrators) -------------------------------------------------
+
+
+class ClientIn(BaseModel):
+    name: str = Field(max_length=80)
+    app: str = Field(max_length=128)
+    redirect_uris: list[str] = Field(default_factory=list, max_length=12)
+    post_logout_uris: list[str] = Field(default_factory=list, max_length=12)
+    public: bool = False
+    placeholder_email: bool = False
+    refresh: bool = False
+
+
+def _client_out(client: dict[str, Any]) -> dict[str, Any]:
+    issuer = str(client.get("issuer") or "")
+    return {**sso_clients.shown(client), "discovery": f"{issuer}/.well-known/openid-configuration" if issuer else ""}
+
+
+@router.get("/clients")
+def sso_provider_clients(_p: AuthenticatedPrincipal = Depends(require_scope("system:config"))) -> dict[str, Any]:  # noqa: B008
+    """The apps that sign in with Kiboto: names, addresses and issuer; never a secret."""
+    return {"clients": [_client_out(c) for c in sso_clients.all_clients()]}
+
+
+@router.post("/clients")
+def sso_provider_client_add(
+    req: ClientIn,
+    p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """Add an app by hand: its secret is in this answer only (Kiboto keeps its hash)."""
+    if not op.enabled():
+        return error_response(409, "Turn on sign-in to apps first.", error="sso_off")
+    issuer = op.issuer_now()
+    if not issuer:
+        return error_response(409, "There is no HTTPS address for apps to reach yet.", error="no_issuer")
+    try:
+        client, secret = sso_clients.add(
+            req.name,
+            req.app,
+            req.redirect_uris,
+            issuer,
+            post_logout_uris=req.post_logout_uris,
+            public=req.public,
+            placeholder_email=req.placeholder_email,
+            refresh=req.refresh,
+            by=p.username,
+        )
+    except sso_clients.ClientError as e:
+        return error_response(400, str(e), error="bad_client")
+    op.log("sso.client.added", "success", _actor(p), client_id=client["client_id"], app=client["app"])
+    return {"client": _client_out(client), "secret": secret}
+
+
+def _client_or_404(client_id: str) -> dict[str, Any] | None:
+    return sso_clients.get(client_id)
+
+
+@router.post("/clients/{client_id}/secret")
+def sso_provider_client_rekey(
+    client_id: str,
+    p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """New secret: the old one stops at once; the new one is in this answer only."""
+    client = _client_or_404(client_id)
+    if client is None:
+        return error_response(404, "No such app.", error="not_found")
+    if client.get("public"):
+        return error_response(400, "This app has no secret (it uses PKCE).", error="public_client")
+    secret = sso_clients.new_secret(client_id)
+    op.log("sso.client.rekeyed", "success", _actor(p), client_id=client_id, app=client.get("app"))
+    return {"client": _client_out(client), "secret": secret}
+
+
+@router.delete("/clients/{client_id}")
+def sso_provider_client_remove(
+    client_id: str,
+    p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """Disconnect: the app is forgotten and every sign-in it was given ends."""
+    client = _client_or_404(client_id)
+    if client is None:
+        return error_response(404, "No such app.", error="not_found")
+    sso_clients.remove(client_id)
+    sso_store.revoke_client(client_id)
+    op.log("sso.client.removed", "success", _actor(p), client_id=client_id, app=client.get("app"))
+    return {"ok": True}
+
+
+# --- sso-2: My account › Apps, and confirming one's e-mail address ------------------------------
+
+EMAIL_CODE_SECS, EMAIL_CODE_TRIES = 15 * 60, 5
+EMAIL_SENDS, EMAIL_SEND_WINDOW = 3, 15 * 60.0
+
+
+def _me(p: AuthenticatedPrincipal) -> dict[str, Any] | None:
+    return users_db.get_user_by_id(p.user_id)
+
+
+@router.get("/me")
+def sso_provider_me(p: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:  # noqa: B008
+    """My account: the apps the reader signed in to with Kiboto and whether apps are told their e-mail."""
+    if not op.enabled():
+        return {"enabled": False, "apps": [], "email": {}}
+    user = _me(p) or {}
+    names = {c["client_id"]: c for c in sso_clients.all_clients()}
+    apps = [
+        {**a, "name": names[a["client_id"]].get("name", "")}
+        for a in sso_store.apps_of(p.user_id)
+        if a["client_id"] in names
+    ]
+    return {"enabled": True, "apps": apps, "email": op.email_state(user)}
+
+
+@router.delete("/me/apps/{client_id}")
+def sso_provider_me_signout(
+    client_id: str,
+    p: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> Any:
+    """Sign out of this app: it can no longer renew the reader's sign-in (its own session may stay open)."""
+    client = sso_clients.get(client_id)
+    if client is None:
+        return error_response(404, "No such app.", error="not_found")
+    n = sso_store.revoke_person(p.user_id, client_id)
+    op.log("sso.app.signed_out", "success", _actor(p), client_id=client_id, app=client.get("app"), ended=n)
+    return {"ok": True}
+
+
+@router.post("/me/email/send")
+def sso_provider_email_send(p: AuthenticatedPrincipal = Depends(get_current_principal)) -> Any:  # noqa: B008
+    """Sends a code to the account's e-mail address, so apps may be told it."""
+    if not op.enabled():
+        return error_response(409, "Turn on sign-in to apps first.", error="sso_off")
+    user = _me(p) or {}
+    state = op.email_state(user)
+    if not state.get("address"):
+        return error_response(400, "Add an e-mail address first.", error="no_email")
+    if state.get("told"):
+        return {"ok": True, "sent": False, "already": True}
+    if not state.get("can_send"):
+        return error_response(409, "E-mail is not set up on this Kiboto.", error="no_mail")
+    if rate_limit.hit(f"sso-email:{p.user_id}", EMAIL_SENDS, EMAIL_SEND_WINDOW):
+        return error_response(429, "Too many codes. Wait a few minutes.", error="slow_down")
+    if not op.send_email_code(user, EMAIL_CODE_SECS):
+        return error_response(502, "The e-mail could not be sent.", error="mail_failed")
+    op.log("sso.email.code_sent", "success", _actor(p))
+    return {"ok": True, "sent": True}
+
+
+class EmailCode(BaseModel):
+    code: str = Field(min_length=1, max_length=12)
+
+
+@router.post("/me/email/confirm")
+def sso_provider_email_confirm(
+    req: EmailCode,
+    p: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> Any:
+    """The code from the e-mail: the address is confirmed and apps may be told it."""
+    user = _me(p) or {}
+    address = str(user.get("email") or "").strip().lower()
+    got = sso_store.try_email_code(p.user_id, address, req.code.strip(), EMAIL_CODE_TRIES) if address else "expired"
+    if got != "ok":
+        op.log("sso.email.confirm", "failure", _actor(p), why=got)
+        status = 429 if got == "tries" else 400
+        return error_response(status, "That code did not work.", error=f"code_{got}")
+    op.log("sso.email.confirm", "success", _actor(p))
+    return {"ok": True, "email": op.email_state(_me(p) or {})}

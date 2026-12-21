@@ -5954,6 +5954,57 @@
     "title": "ClearEventsResponse",
     "type": "object"
    },
+   "ClientIn": {
+    "properties": {
+     "app": {
+      "maxLength": 128,
+      "title": "App",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 80,
+      "title": "Name",
+      "type": "string"
+     },
+     "placeholder_email": {
+      "default": false,
+      "title": "Placeholder Email",
+      "type": "boolean"
+     },
+     "post_logout_uris": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Post Logout Uris",
+      "type": "array"
+     },
+     "public": {
+      "default": false,
+      "title": "Public",
+      "type": "boolean"
+     },
+     "redirect_uris": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Redirect Uris",
+      "type": "array"
+     },
+     "refresh": {
+      "default": false,
+      "title": "Refresh",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "app"
+    ],
+    "title": "ClientIn",
+    "type": "object"
+   },
    "ClipboardResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/agent/clipboard",
@@ -13733,6 +13784,21 @@
      }
     },
     "title": "EjectMediaRequest",
+    "type": "object"
+   },
+   "EmailCode": {
+    "properties": {
+     "code": {
+      "maxLength": 12,
+      "minLength": 1,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "EmailCode",
     "type": "object"
    },
    "EnableIn": {
@@ -142608,6 +142674,177 @@
     ]
    }
   },
+  "/api/v1/sso-provider/clients": {
+   "get": {
+    "description": "The apps that sign in with Kiboto: names, addresses and issuer; never a secret.",
+    "operationId": "sso_provider_clients_api_v1_sso_provider_clients_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sso Provider Clients Api V1 Sso Provider Clients Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sso Provider Clients",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Add an app by hand: its secret is in this answer only (Kiboto keeps its hash).",
+    "operationId": "sso_provider_client_add_api_v1_sso_provider_clients_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClientIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Client Add Api V1 Sso Provider Clients Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Client Add",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/clients/{client_id}": {
+   "delete": {
+    "description": "Disconnect: the app is forgotten and every sign-in it was given ends.",
+    "operationId": "sso_provider_client_remove_api_v1_sso_provider_clients__client_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "client_id",
+      "required": true,
+      "schema": {
+       "title": "Client Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Client Remove Api V1 Sso Provider Clients  Client Id  Delete"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Client Remove",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/clients/{client_id}/secret": {
+   "post": {
+    "description": "New secret: the old one stops at once; the new one is in this answer only.",
+    "operationId": "sso_provider_client_rekey_api_v1_sso_provider_clients__client_id__secret_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "client_id",
+      "required": true,
+      "schema": {
+       "title": "Client Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Client Rekey Api V1 Sso Provider Clients  Client Id  Secret Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Client Rekey",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/sso-provider/keys/rotate": {
    "post": {
     "description": "Rotate now: a new signing key at once; the old ones are dropped (apps fetch the keys again).",
@@ -142637,6 +142874,156 @@
     "x-required-scopes": [
      "system:config"
     ]
+   }
+  },
+  "/api/v1/sso-provider/me": {
+   "get": {
+    "description": "My account: the apps the reader signed in to with Kiboto and whether apps are told their e-mail.",
+    "operationId": "sso_provider_me_api_v1_sso_provider_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sso Provider Me Api V1 Sso Provider Me Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sso Provider Me",
+    "tags": [
+     "Sign in to apps"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/me/apps/{client_id}": {
+   "delete": {
+    "description": "Sign out of this app: it can no longer renew the reader's sign-in (its own session may stay open).",
+    "operationId": "sso_provider_me_signout_api_v1_sso_provider_me_apps__client_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "client_id",
+      "required": true,
+      "schema": {
+       "title": "Client Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Me Signout Api V1 Sso Provider Me Apps  Client Id  Delete"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Me Signout",
+    "tags": [
+     "Sign in to apps"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/me/email/confirm": {
+   "post": {
+    "description": "The code from the e-mail: the address is confirmed and apps may be told it.",
+    "operationId": "sso_provider_email_confirm_api_v1_sso_provider_me_email_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmailCode"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Email Confirm Api V1 Sso Provider Me Email Confirm Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Email Confirm",
+    "tags": [
+     "Sign in to apps"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/me/email/send": {
+   "post": {
+    "description": "Sends a code to the account's e-mail address, so apps may be told it.",
+    "operationId": "sso_provider_email_send_api_v1_sso_provider_me_email_send_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Email Send Api V1 Sso Provider Me Email Send Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Sso Provider Email Send",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-rate-limit": {
+     "description": "Three codes in 15 minutes per person."
+    }
    }
   },
   "/api/v1/start-order": {

@@ -66,7 +66,7 @@ function keysBlock(st) {
   return html`<div class="ssop-keys">
     <div class="kb-title kb-title--sub">${t('ssop.signers', 'Signing keys')}</div>
     <p class="kb-muted">${t('ssop.keys_help', 'A new key is published a week before it is used, every 90 days.')}</p>
-    <ul class="ssop-list">
+    <ul class="kb-list ssop-list">
       ${rows}
     </ul>
     <button type="button" class="btn-pill-toggle is-small" data-ssop="rotate">${t('ssop.rotate', 'Rotate now')}</button>
@@ -145,6 +145,8 @@ function wire(mount, st) {
 function draw(mount, st) {
   mount.innerHTML = cardHtml(st);
   wire(mount, st);
+  const apps = mount.querySelector('[data-ssop-apps]'); // the apps (sso-2)
+  if (apps) import('./sso-apps.js').then((m) => m.renderClients(apps)).catch(() => {});
 }
 
 /** The card's mount: before the company sign-in card in the same pane. */

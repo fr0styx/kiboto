@@ -34,6 +34,7 @@ import base64
 import hashlib
 import os
 import re
+import secrets
 import sqlite3
 import time
 import urllib.parse
@@ -43,6 +44,7 @@ from backend import config, helper_access
 from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import sso_clients, sso_keys, sso_store
+from backend.services.sso_words import LANGS, say
 
 PATH = "/sso"
 ID_TOKEN_SECS = 300
@@ -275,6 +277,58 @@ def email_claims(user: dict[str, Any], client: dict[str, Any]) -> dict[str, Any]
     if client.get("placeholder_email"):
         return {"email": f"{user['id']}@users.{_nas()}.home.arpa", "email_verified": False}
     return {}
+
+
+def email_state(user: dict[str, Any], now: float | None = None) -> dict[str, Any]:
+    """My account (sso-2): the account's address and whether apps are told it, a code on its way, and
+    whether this Kiboto can send mail at all."""
+    now = time.time() if now is None else now
+    address = str(user.get("email") or "").strip().lower()
+    if not user.get("id") or not address:
+        return {"address": "", "told": False, "how": "", "pending": False, "can_send": False}
+    rec = sso_store.email_record(str(user["id"]))
+    told = rec.get("email") == address and rec.get("how") in ("admin", "confirmed")
+    pending = rec.get("pending_email") == address and float(rec.get("code_expires") or 0) > now
+    return {
+        "address": address,
+        "told": told,
+        "how": str(rec.get("how") or "") if told else "",
+        "pending": bool(pending and not told),
+        "can_send": _mail_ready(),
+    }
+
+
+def _mail_ready() -> bool:
+    from backend.services import calendar_imip, notifications
+
+    try:
+        cfg = notifications.load_notification_config()
+    except (OSError, ValueError):
+        return False
+    return bool(cfg.get("smtp_host")) and bool(calendar_imip.sender(cfg))
+
+
+def send_email_code(user: dict[str, Any], secs: float) -> bool:
+    """Sends a six-digit code to the account's address with Kiboto's mail settings, in the person's
+    language. The code is kept only as a hash; it is never logged."""
+    from backend.services import notifications
+
+    address = str(user.get("email") or "").strip().lower()
+    if not address or not user.get("id"):
+        return False
+    code = f"{secrets.randbelow(10**6):06d}"
+    sso_store.put_email_code(str(user["id"]), address, code, secs)
+    try:
+        lang = notifications.person_language(str(user.get("username") or ""))
+    except (OSError, ValueError, sqlite3.Error):
+        lang = "en"
+    lang = lang if lang in LANGS else "en"
+    try:
+        cfg = notifications.mail_only(notifications.load_notification_config(), address)
+        return bool(notifications.send_mail(cfg, say("mail_title", lang), say("mail_body", lang, code=code)))
+    except (OSError, ValueError) as e:
+        logger.warning("[SSO] the confirmation e-mail was not sent: %s", type(e).__name__)
+        return False
 
 
 def claims_for(user: dict[str, Any], client: dict[str, Any], scope: str) -> dict[str, Any]:
