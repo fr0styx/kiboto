@@ -164745,7 +164745,7 @@
   },
   "/api/v1/vms/{vm_id}/spice/ticket": {
    "post": {
-    "description": "A ticket for one \"Screen with sound\" session in the browser (ADR 0031): its channels open\nwithin 60 seconds, from this address only, and the machine's newest viewer takes it over. With\nthe machine's SPICE password for this one session (in this answer only, never in an address).",
+    "description": "A ticket for one \"Screen with sound\" session in the browser (ADR 0031): its channels open\nwithin 60 seconds, from this address only, and the machine's newest viewer takes it over. With\nthe machine's SPICE password for this one session (in this answer only, never in an address), and\n`agent`: how the SPICE guest agent goes into the machine, for the window's hint when none answers.",
     "operationId": "spice_ticket_api_v1_vms__vm_id__spice_ticket_post",
     "parameters": [
      {

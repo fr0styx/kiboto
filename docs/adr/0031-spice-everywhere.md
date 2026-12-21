@@ -3,7 +3,8 @@
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). Amends ADR 0017, whose "spice-html5
   is not chosen" no longer holds. Batch B1 built (21 Dec 2026): SPICE on a unix socket, the
   session gate, Remote Viewer through the web port with TLS, the new `.vv` file (see *B1 as
-  built*). The other batches are listed at the end. Not yet tried on real hardware (OS
+  built*). B2 (the browser view) and B3 (the SPICE guest agent's hints) are built too. The other
+  batches are listed at the end. Not yet tried on real hardware (OS
   qualification Q047).
 - **Date:** 2026-12-21
 - **Decides:** how a machine's SPICE is reached on every edition, how it is kept safe, and what a
@@ -122,13 +123,28 @@ authority refused, never a general proxy, the failure limit, the file's contents
   screen scrolls) and following the window through the guest agent, words for each way it can end.
   Its words are the `vmspice` locale part.
 
+## B3 as built (21 Dec 2026)
+
+- `vm_guest_tools.spice_agent(vm)` says how the SPICE guest agent goes in: for Linux the one line
+  for the machine's family (`spice-vdagent` on apt, dnf, zypper, apk and pacman; Debian and Ubuntu
+  start it with each desktop session, the others enable `spice-vdagentd`), every family's line when
+  the family is not known, and for Windows the guest tools disc's `virtio-win-guest-tools.exe`
+  (which also brings the QXL display driver). BSD and other systems get none.
+- `GET /api/vms/{id}/desktop` carries it as `spice_agent`, and the browser ticket's answer as
+  `agent`. Neither names anything secret.
+- Screen with sound shows it under its toolbar when no agent has answered 10 seconds after the
+  screen opened, with a Copy for each line; the Desktop app dialog shows it while SPICE is on. The
+  dialog also says Remote Viewer is for Windows and Linux and that a Mac uses the browser view.
+- The words are a locale part of their own (`vmspx`, `components/vm/spice-extras.js`), shared by
+  both windows.
+
 ## Batches
 
 | # | What | State |
 | --- | --- | --- |
 | B1 | SPICE on a unix socket, the gate, CONNECT + TLS on the web port, the new `.vv` file | built |
 | B2 | Browser "Screen with sound": spice-html5 0.3.0 vendored, WebSocket path, window, absolute pointer, LZ | built |
-| B3 | Guest tools hints (`spice-vdagent`, Windows disc) | later |
+| B3 | Guest tools hints (`spice-vdagent`, Windows disc) | built |
 | B4 | USB redirect slots, more screens | later |
 | B5 | Copy and paste in the browser (Kiboto's own add-on) | later |
 

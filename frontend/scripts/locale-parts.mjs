@@ -60,6 +60,8 @@ export const PARTS = {
   // the router and firewall of New machine (vmnet-2): its own words, like the adapters'
   vmrouter: ['src/components/vm/create-router.js'],
   vmspice: ['src/components/vm/spice-view.js'],
+  // SPICE's guest agent lines, USB devices and screens (spice-3, spice-4): shared by Screen with sound and Desktop app
+  vmspx: ['src/components/vm/spice-extras.js'],
   // an encrypted shared folder's people and own passwords, and Files' lock strip (fextras-1): words of their own
   encx: ['src/components/encshare-extras.js'],
   // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card

@@ -100,7 +100,15 @@ def _machine_view(vm_id: str, vm: dict[str, Any]) -> dict[str, Any]:
         "bridged": bridged,
         "chosen": str(vm.get("bridge") or "nat"),
         "fell_back": not bridged and bool(vm.get("network_fell_back")),
+        "spice_agent": _spice_agent(vm),
     }
+
+
+def _spice_agent(vm: dict[str, Any]) -> dict[str, Any]:
+    """How the SPICE agent goes into the machine (ADR 0031 B3): copy and paste, a fitting screen."""
+    from backend.services import vm_guest_tools
+
+    return vm_guest_tools.spice_agent(vm)
 
 
 def _display(vm_id: str) -> int:
@@ -349,7 +357,8 @@ def spice_ticket(
 ) -> dict[str, Any]:
     """A ticket for one "Screen with sound" session in the browser (ADR 0031): its channels open
     within 60 seconds, from this address only, and the machine's newest viewer takes it over. With
-    the machine's SPICE password for this one session (in this answer only, never in an address)."""
+    the machine's SPICE password for this one session (in this answer only, never in an address), and
+    `agent`: how the SPICE guest agent goes into the machine, for the window's hint when none answers."""
     from backend.auth import client_ip
     from backend.services import vm_qemu
 
@@ -375,6 +384,7 @@ def spice_ticket(
         "ws_path": f"/api/vms/{vm_id}/spice/ws?ticket={ticket}",
         "password": password,
         "expires_in": spice_gate.TICKET_SECS,
+        "agent": _spice_agent(vm),
     }
 
 

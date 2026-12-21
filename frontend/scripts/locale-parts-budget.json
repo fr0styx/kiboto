@@ -187,5 +187,9 @@
   "de-vmspice": 800,
   "zh-vmspice": 700,
   "fr-vmspice": 800,
-  "es-vmspice": 750
+  "es-vmspice": 750,
+  "de-vmspx": 900,
+  "zh-vmspx": 800,
+  "fr-vmspx": 900,
+  "es-vmspx": 850
 }

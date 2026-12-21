@@ -10,6 +10,9 @@ Windows: the virtio-win disc from the catalog goes into the machine's second CD 
 disc's place, vm_qemu._driver_disc_args): at once when the running machine has that drive or an empty
 installer drive, and from its next start in any case. The person then runs TOOLS_EXE from the disc.
 
+The SPICE agent (spice-vdagent; ADR 0031 B3): the line for the machine's family, or the same Windows
+disc, for copy and paste in Remote Viewer and a screen that follows the viewer's window.
+
 Shut down: when the guest tools answer, the system inside is asked to power off (guest-shutdown,
 mode powerdown) before the power button is pressed; the caller presses the button when they don't.
 """
@@ -79,6 +82,37 @@ def family_of(vm: dict[str, Any]) -> str:
         if any(re.search(rf"(?<![a-z]){re.escape(n.replace('_', ' '))}(?![a-z])", text) for n in names):
             return family
     return ""
+
+
+# The SPICE guest agent (ADR 0031 B3): copy and paste in Remote Viewer, and a screen that follows the
+# viewer's window. The package is spice-vdagent in every family. Debian and Ubuntu start it with each
+# desktop session (signing in again is enough); the others enable its system service. Windows: the
+# same virtio-win disc as the guest tools (TOOLS_EXE installs the SPICE agent and the QXL driver).
+_SPICE = "spice-vdagent"
+SPICE_FAMILIES: dict[str, str] = {
+    "apt": f"sudo apt install -y {_SPICE}",
+    "dnf": f"sudo dnf install -y {_SPICE} && sudo systemctl enable --now spice-vdagentd",
+    "zypper": f"sudo zypper install -y {_SPICE} && sudo systemctl enable --now spice-vdagentd",
+    "apk": f"apk add {_SPICE} && rc-update add spice-vdagentd && rc-service spice-vdagentd start",
+    "pacman": f"sudo pacman -S --needed --noconfirm {_SPICE} && sudo systemctl enable --now spice-vdagentd",
+}
+
+
+def spice_agent(vm: dict[str, Any]) -> dict[str, Any]:
+    """How the SPICE agent goes into this machine: for Linux the one line for its family (every
+    family's line when it is not known), for Windows the file to run from the guest tools disc, for
+    any other system nothing to paste ("system" says which)."""
+    system = str(vm.get("os_family") or "linux")
+    out: dict[str, Any] = {"system": system, "command": "", "commands": [], "exe": ""}
+    if system == "windows":
+        out["exe"] = TOOLS_EXE
+    elif system == "linux":
+        family = family_of(vm)
+        if family:
+            out["command"] = SPICE_FAMILIES[family]
+        else:
+            out["commands"] = list(SPICE_FAMILIES.values())
+    return out
 
 
 def disc_file(isos: list[dict[str, Any]]) -> str:
