@@ -720,6 +720,89 @@
   gap: var(--kb-space-2);
 }
 
+.tsess-sub {
+  margin: var(--kb-space-2) 0 0;
+  font-size: var(--kb-fs-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--kb-text-muted);
+}
+
+.tsess-others > summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: list-item;
+}
+
+.tsess-list.is-ended .tsess-name {
+  font-weight: 500;
+  color: var(--kb-text-muted);
+}
+
+.tsess-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-2);
+  width: 100%;
+}
+
+.tsess-rename .tm-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.tsess-empty {
+  width: 100%;
+  margin: var(--kb-space-2) 0;
+  text-align: start;
+}
+
+.tsess-screens {
+  color: var(--kb-text-strong);
+}
+
+.tsess-grip {
+  display: none;
+}
+
+/* Phones: the Sessions list is a sheet from the bottom (swipe down, the backdrop or Escape closes it) */
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(var(--kb-scrim-rgb), 0.45);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet {
+  position: relative;
+  max-height: 75dvh;
+  overflow-y: auto;
+  border-radius: 18px 18px 0 0;
+  padding-bottom: calc(var(--kb-space-4) + env(safe-area-inset-bottom, 0px));
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-grip {
+  display: block;
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--kb-line-8);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-acts .tm-btn {
+  min-height: 44px;
+}
+
 /* ---- Main workspace: Terminal viewport + collapsible Quick Checks drawer ---- */
 
 .tm-workspace {

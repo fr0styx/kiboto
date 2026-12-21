@@ -157,6 +157,8 @@ const TOUCH_KEYS = [
  *   autoTries?: number,
  *   gotSession?: boolean,
  *   viewers?: number,
+ *   fitFont?: number,
+ *   baseCols?: number,
  * }} TermTab
  */
 
@@ -313,9 +315,14 @@ let _renamingTabId = '';
 
 // Sessions that keep running after their tab closes (term-sessions.js)
 let _sessionsOpen = false;
-/** @type {{ sessions: any[], loading: boolean, error: string }} */
-let _sessionsState = { sessions: [], loading: false, error: '' };
+/** @type {{ sessions: any[], ended: any[], others: any[], loading: boolean, error: string }} */
+let _sessionsState = { sessions: [], ended: [], others: [], loading: false, error: '' };
 let _lastSessionsKey = '';
+let _sessionsRenaming = '';
+let _othersOpen = false;
+/** @type {(() => void) | null} */
+let _sheetUndo = null;
+const SID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 function activeTab() {
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
@@ -559,8 +566,12 @@ export function closeTerminalApp() {
   _lastCopiedSelection = '';
   _userChoice = '';
   _sessionsOpen = false;
-  _sessionsState = { sessions: [], loading: false, error: '' };
+  _sessionsState = { sessions: [], ended: [], others: [], loading: false, error: '' };
   _lastSessionsKey = '';
+  _sessionsRenaming = '';
+  _othersOpen = false;
+  _sheetUndo?.();
+  _sheetUndo = null;
   clearCopySelectTimer();
   for (const [timerId, url] of _revokeTimers.entries()) {
     clearTimeout(timerId);
@@ -724,12 +735,20 @@ async function refreshSessions() {
   renderSessions();
   try {
     const res = await sess.fetchSessions();
-    _sessionsState = { sessions: Array.isArray(res?.sessions) ? res.sessions : [], loading: false, error: '' };
+    const list = (v) => (Array.isArray(v) ? v : []);
+    _sessionsState = {
+      sessions: list(res?.sessions),
+      ended: list(res?.ended),
+      others: list(res?.others),
+      loading: false,
+      error: '',
+    };
   } catch (err) {
     _sessionsState = { ..._sessionsState, loading: false, error: (err && err.message) || '' };
   }
   renderSessions();
   renderToolbar();
+  syncStageVisibility();
 }
 
 /** After the settings changed: the list again while keeping is on (sessions may have ended), else empty. */
@@ -739,8 +758,60 @@ async function afterKeepChange() {
     return;
   }
   _sessionsOpen = false;
-  _sessionsState = { sessions: [], loading: false, error: '' };
+  _sessionsState = { sessions: [], ended: [], others: [], loading: false, error: '' };
   renderSessions();
+  renderToolbar();
+  syncStageVisibility();
+}
+
+/** Sessions that would end with keeping or the host shell turned off: own and other administrators'. */
+function runningCount(kind = '') {
+  const all = [..._sessionsState.sessions, ..._sessionsState.others];
+  return kind ? all.filter((row) => row.kind === kind).length : all.length;
+}
+
+function closeSessionsList() {
+  _sessionsOpen = false;
+  _sessionsRenaming = '';
+  renderSessions();
+  renderToolbar();
+}
+
+/** Saves a session's new name from the list's form (or a kept tab's rename): its tabs take it too. */
+async function renameKeptSession(sid, name) {
+  const clean = String(name || '').trim();
+  if (!sid || !clean) return;
+  const row = await sess.renameSession(sid, clean);
+  if (!row) return;
+  for (const tab of _tabs) if (tab.sid === sid) tab.label = String(row.name || clean).slice(0, MAX_TAB_LABEL_LEN);
+  _sessionsRenaming = '';
+  renderTabs();
+  renderStatusBar();
+  await refreshSessions();
+}
+
+/** Another screen with more columns typed last: this one makes its text smaller to show the session's width. */
+function followSize(tab, cols) {
+  const term = tab.view?.term;
+  if (!term?.options || !cols) return;
+  const own = tab.fitFont ? tab.baseCols || tab.cols : tab.cols;
+  const next = sess.fitFontSize(_prefs.fontSize, own, cols);
+  if (next === (tab.fitFont || _prefs.fontSize)) return;
+  if (!tab.fitFont) tab.baseCols = tab.cols;
+  tab.fitFont = next === _prefs.fontSize ? 0 : next;
+  term.options.fontSize = next;
+  tab.view.refit?.();
+  if (tab.id === _activeId) renderStatusBar();
+}
+
+/** Typing here makes this screen the one whose size counts again: its usual text size comes back. */
+function unfitFont(tab) {
+  if (!tab.fitFont) return;
+  tab.fitFont = 0;
+  if (tab.view?.term?.options) {
+    tab.view.term.options.fontSize = _prefs.fontSize;
+    tab.view.refit?.();
+  }
 }
 
 function backgroundCount() {
@@ -750,10 +821,24 @@ function backgroundCount() {
 function renderSessions() {
   const slot = document.getElementById('tm-sessions-slot');
   if (!slot) return;
-  const key = _sessionsOpen ? JSON.stringify(_sessionsState) : '';
+  const sheet = document.body.classList.contains('mobile-mode') || document.body.classList.contains('phone-shell');
+  const state = { ..._sessionsState, renaming: _sessionsRenaming, othersOpen: _othersOpen, sheet };
+  const key = _sessionsOpen ? JSON.stringify(state) : '';
   if (key === _lastSessionsKey) return;
   _lastSessionsKey = key;
-  slot.innerHTML = _sessionsOpen ? sess.sessionsPanelHtml(_sessionsState) : '';
+  _sheetUndo?.();
+  _sheetUndo = null;
+  slot.innerHTML = _sessionsOpen ? sess.sessionsPanelHtml(state) : '';
+  if (!_sessionsOpen) return;
+  slot.querySelector('[data-tsess-others]')?.addEventListener('toggle', (e) => {
+    _othersOpen = Boolean(/** @type {HTMLDetailsElement} */ (e.currentTarget).open);
+  });
+  if (sheet) _sheetUndo = sess.wireSessionsSheet(slot, closeSessionsList);
+  const input = /** @type {HTMLInputElement | null} */ (slot.querySelector('#tsess-rename-input'));
+  if (input) {
+    input.focus();
+    input.select();
+  }
 }
 
 /** Opens a kept session from the list: its tab when this window has one, else a new tab that attaches to it. */
@@ -878,6 +963,7 @@ function sendTabInput(tab, text) {
 }
 
 function handleTerminalData(tab, data) {
+  unfitFont(tab);
   if (_stickyCtrl && typeof data === 'string' && data.length === 1) {
     const ctrl = toCtrlChar(data);
     _stickyCtrl = false;
@@ -1043,6 +1129,9 @@ function handleSessionFrame(tab, frame) {
     tab.autoTries = 0;
   } else if (frame.type === 'viewers') {
     tab.viewers = Number(frame.n) || 0;
+    if (tab.id === _activeId) renderStatusBar();
+  } else if (frame.type === 'size') {
+    followSize(tab, Number(frame.cols) || 0);
   } else {
     if (frame.type === 'ended') tab.ended = String(frame.reason || 'exited');
     if (frame.type === 'idle') tab.idleClosed = true;
@@ -1055,6 +1144,7 @@ function handleSessionFrame(tab, frame) {
  *  with its resume token (a network blip, a phone waking). True when it is reconnecting. A resume that was refused
  *  (too late, or Kiboto restarted) asks for the password once. */
 function keptReconnect(tab, ev, usedResume) {
+  if (ev?.reason === 'No such session') tab.ended = tab.ended || 'gone';
   if (tab.ended || tab.idleClosed) return false;
   if (usedResume && !tab.gotSession) {
     if (!_tabs.includes(tab)) return false;
@@ -1510,7 +1600,8 @@ function syncStageVisibility() {
   if (!_tabs.length) {
     const hostOn = Boolean(_targets?.host_shell_enabled);
     const hasContainers = Array.isArray(_targets?.containers) && _targets.containers.length > 0;
-    const emptyKey = `empty:${hostOn ? 1 : 0}:${hasContainers ? 1 : 0}`;
+    const background = _targets?.keep_sessions ? _sessionsState.sessions : [];
+    const emptyKey = `empty:${hostOn ? 1 : 0}:${hasContainers ? 1 : 0}:${background.map((r) => `${r.id}/${r.name}/${r.viewers}`).join(',')}`;
     if (!empty || _lastEmptyKey !== emptyKey) {
       empty?.remove();
       _lastEmptyKey = emptyKey;
@@ -1524,6 +1615,7 @@ function syncStageVisibility() {
             </span>
             <h3 class="tm-empty-title">${t('term.empty_title', 'No active terminal tabs')}</h3>
             <p class="tm-empty-sub">${t('term.gate_ready_body', 'Pick a running app from the sidebar, or unlock a shell on this machine. Host sessions ask for your administrator password and are recorded in History.')}</p>
+            ${sess.emptySessionsHtml(background)}
             <div class="tm-empty-actions">
               <button type="button" class="tm-btn is-primary" data-tm-act="open-host">${t('term.unlock_host', 'Unlock host shell')}</button>
               <button type="button" class="tm-btn is-ghost tm-phone-pick" data-tm-act="show-targets">${t('term.choose_container', 'Choose a container…')}</button>
@@ -1535,6 +1627,7 @@ function syncStageVisibility() {
             </span>
             <h3 class="tm-empty-title">${t('term.gate_off_title', 'Host shell is turned off')}</h3>
             <p class="tm-empty-sub">${t('term.gate_off_body', 'Host shell access starts off in Companion mode. Turn it on with your administrator password, or pick a running app from the sidebar.')}</p>
+            ${sess.emptySessionsHtml(background)}
             <div class="tm-empty-actions">
               <button type="button" class="tm-btn is-primary" data-tm-act="toggle-host-setting">${t('term.enable_host', 'Enable host shell')}</button>
               <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings">${t('term.settings', 'Settings')}</button>
@@ -1626,6 +1719,7 @@ function commitTabRename(save) {
     const tab = _tabs.find((x) => x.id === tabId);
     if (tab && nextLabel) {
       tab.label = nextLabel;
+      if (tab.keep && tab.sid && !tab.ended) renameKeptSession(tab.sid, nextLabel);
     }
   }
   renderTabs();
@@ -1682,6 +1776,7 @@ function renderToolbar() {
       </div>
       <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-quick" data-mobile-overflow="1" aria-pressed="${_quickOpen ? 'true' : 'false'}">${t('term.quick_checks', 'Quick checks')}</button>
       ${_targets?.keep_sessions ? raw(sess.sessionsButtonHtml(backgroundCount(), _sessionsOpen)) : raw('')}
+      ${tab?.keep && tab.sid && !tab.ended ? raw(sess.endTabButtonHtml()) : raw('')}
       <button type="button" class="tm-btn is-ghost" data-tm-act="toggle-settings" data-mobile-overflow="1" aria-pressed="${_settingsOpen ? 'true' : 'false'}">${t('term.settings', 'Settings')}</button>
     </div>
     ${primaryAct}
@@ -1716,10 +1811,12 @@ function renderStatusBar() {
       ? tab.label || t('term.host_shell', 'Host shell')
       : `${tab.label} · ${tab.shell || '/bin/sh'}${tab.user ? ` · ${tab.user}` : ''}`;
   const dims = tab && tab.cols > 0 && tab.rows > 0 ? `${tab.cols} × ${tab.rows}` : '';
+  const screens = tab?.keep && tab.status === 'open' ? sess.screensText(tab.viewers) : '';
   el.innerHTML = html`
     <div class="tm-status-left">
       <span class="tm-status-target">${targetLabel}</span>
       ${dims ? html`<span class="tm-status-sep" aria-hidden="true">·</span><span class="tm-status-dims">${dims}</span>` : raw('')}
+      ${screens ? html`<span class="tm-status-sep" aria-hidden="true">·</span><span class="tsess-screens" role="status">${screens}</span>` : raw('')}
     </div>
     <div class="tm-status-right">
       <span class="tm-status-idle">${t('term.idle_status', 'Idle timeout: {min}m', { min: idleMin })}</span>
@@ -2121,6 +2218,7 @@ function updateFontSize(delta) {
   _prefs.fontSize = Math.max(MIN_FONT, Math.min(MAX_FONT, _prefs.fontSize + delta));
   savePrefs(_prefs);
   for (const tab of _tabs) {
+    tab.fitFont = 0;
     if (tab.view?.term?.options) {
       tab.view.term.options.fontSize = _prefs.fontSize;
       tab.view.refit?.();
@@ -2377,9 +2475,12 @@ function wireEvents(win) {
     } else if (act === 'font-up') {
       updateFontSize(1);
     } else if (act === 'toggle-host-setting') {
-      await saveTerminalSettings({ host_shell_enabled: !_targets?.host_shell_enabled });
+      const hostRunning = runningCount('host');
+      if (_targets?.host_shell_enabled && _targets?.keep_sessions && hostRunning)
+        sess.confirmHostOff(hostRunning, () => saveTerminalSettings({ host_shell_enabled: false }));
+      else await saveTerminalSettings({ host_shell_enabled: !_targets?.host_shell_enabled });
     } else if (act === 'toggle-keep') {
-      const running = _sessionsState.sessions.length;
+      const running = runningCount();
       if (_targets?.keep_sessions && running)
         sess.confirmKeepingOff(running, () => saveTerminalSettings({ keep_sessions: false }));
       else await saveTerminalSettings({ keep_sessions: !_targets?.keep_sessions });
@@ -2392,6 +2493,18 @@ function wireEvents(win) {
       await openKeptSession(actEl.getAttribute('data-sid') || '');
     } else if (act === 'sess-end') {
       await endKeptSession(actEl.getAttribute('data-sid') || '');
+    } else if (act === 'sess-end-other') {
+      const sid = actEl.getAttribute('data-sid') || '';
+      sess.confirmEndOther(actEl.getAttribute('data-owner') || '', () => endKeptSession(sid));
+    } else if (act === 'sess-end-tab') {
+      const sid = activeTab()?.sid || '';
+      if (sid) await endKeptSession(sid);
+    } else if (act === 'sess-rename') {
+      _sessionsRenaming = actEl.getAttribute('data-sid') || '';
+      renderSessions();
+    } else if (act === 'sess-rename-cancel') {
+      _sessionsRenaming = '';
+      renderSessions();
     } else if (act === 'toggle-paste-guard') {
       _prefs.confirmMultiLinePaste = !_prefs.confirmMultiLinePaste;
       savePrefs(_prefs);
@@ -2480,6 +2593,23 @@ function wireEvents(win) {
     }
   });
 
+  win.addEventListener('submit', (e) => {
+    const form = e.target instanceof HTMLFormElement && e.target.matches('.tsess-rename') ? e.target : null;
+    if (!form) return;
+    e.preventDefault();
+    const input = /** @type {HTMLInputElement | null} */ (form.querySelector('#tsess-rename-input'));
+    renameKeptSession(form.getAttribute('data-sid') || '', input?.value || '');
+  });
+  win.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !_sessionsOpen) return;
+    const inList = e.target instanceof Element && e.target.closest('#tm-sessions-slot');
+    if (!inList) return;
+    e.stopPropagation();
+    if (_sessionsRenaming) {
+      _sessionsRenaming = '';
+      renderSessions();
+    } else closeSessionsList();
+  });
   win.addEventListener('keydown', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (target?.id === 'tm-tab-rename-input') {
@@ -2547,6 +2677,7 @@ setStateHooks(DOCK_ID, {
       label: String(tb.label || '').slice(0, 80),
       shell: tb.kind === 'container' ? String(tb.shell || '') : '',
       user: tb.kind === 'container' ? String(tb.user || '') : '',
+      ...(tb.keep && tb.sid && !tb.ended ? { sid: String(tb.sid) } : {}),
     }));
     const activeIdx = Math.max(
       0,
@@ -2561,17 +2692,25 @@ setStateHooks(DOCK_ID, {
     for (const desc of snap.tabs.slice(0, 8)) {
       if (!desc || typeof desc !== 'object') continue;
       const isHost = desc.kind !== 'container';
-      if (!isHost && !desc.cid) continue;
+      const sid = typeof desc.sid === 'string' && SID_RE.test(desc.sid) ? desc.sid : '';
+      if (!isHost && !desc.cid && !sid) continue;
       const tab = await openSessionTab(
-        isHost
-          ? { kind: 'host' }
-          : {
-              kind: 'container',
-              containerId: String(desc.cid),
-              name: String(desc.name || desc.label || desc.cid),
-              shell: String(desc.shell || ''),
-              user: String(desc.user || ''),
-            },
+        sid
+          ? {
+              kind: isHost ? 'host' : 'container',
+              sid,
+              name: String(desc.label || desc.name || ''),
+              containerId: String(desc.cid || ''),
+            }
+          : isHost
+            ? { kind: 'host' }
+            : {
+                kind: 'container',
+                containerId: String(desc.cid),
+                name: String(desc.name || desc.label || desc.cid),
+                shell: String(desc.shell || ''),
+                user: String(desc.user || ''),
+              },
         { connect: false }
       );
       if (tab) {

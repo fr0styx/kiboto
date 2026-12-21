@@ -9,6 +9,7 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
+const apiPatch = vi.fn();
 const showToast = vi.fn();
 const showActionToast = vi.fn();
 const showDangerConfirm = vi.fn();
@@ -25,7 +26,7 @@ class MockApiError extends Error {
 
 vi.mock('../api.js', () => ({
   ApiError: MockApiError,
-  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, patch: apiPatch },
 }));
 vi.mock('../toast.js', () => ({ showToast, showActionToast, showDangerConfirm }));
 vi.mock('../components/dock.js', () => ({
@@ -432,5 +433,222 @@ describe('Terminal window with kept sessions', () => {
     const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
     click(win.querySelector('[data-tm-act="toggle-sessions"]'));
     await vi.waitFor(() => expect(win.querySelector('#tm-sessions-slot')?.textContent).toContain('list refused'));
+  });
+});
+
+describe('Sessions list: rename, ended, other administrators, phones (term-2)', () => {
+  let mod;
+  const ENDED = [
+    { id: 'e1', name: 'backup', kind: 'host', app: '', reason: 'background_limit', ended_at: 1766300000, by: '' },
+    { id: 'e2', name: 'logs', kind: 'container', app: 'photos', reason: 'ended_by_admin', ended_at: 0, by: 'Den' },
+  ];
+  const OTHERS = [{ id: 'o1', owner: 'Den', kind: 'host', started_at: 1766300000, viewers: 1 }];
+
+  beforeEach(async () => {
+    document.body.innerHTML = '';
+    document.body.className = '';
+    views.length = 0;
+    sockets.length = 0;
+    for (const fn of [apiGet, apiPost, apiPut, apiDelete, showToast, showActionToast, showDangerConfirm])
+      fn.mockReset();
+    apiPatch.mockReset();
+    askElevationPassword.mockReset();
+    localStorage.clear();
+    globalThis.WebSocket = /** @type {any} */ (FakeWebSocket);
+    apiGet.mockImplementation(async (url) =>
+      url === '/api/terminal/sessions'
+        ? {
+            sessions: [ROW, { ...ROW, id: 'appsession01', name: 'photos', kind: 'container', app: 'photos' }],
+            ended: ENDED,
+            others: OTHERS,
+          }
+        : { ...TARGETS }
+    );
+    apiPost.mockImplementation(async (url) => (url === '/api/auth/ticket' ? { ticket: 'tkt' } : { permit: 'p-1' }));
+    mod = await import('../components/terminal-app/terminal-app.js');
+  });
+
+  afterEach(() => {
+    mod?.closeTerminalApp();
+    document.body.className = '';
+  });
+
+  it('shows ended sessions with why, others folded with End only, and renames a session', async () => {
+    await mod.openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
+    // the empty screen offers the sessions in the background first
+    await vi.waitFor(() => expect(win.querySelectorAll('.tsess-empty .tsess-row').length).toBe(2));
+    expect(win.querySelector('.tsess-empty [data-tm-act="sess-open"]')?.getAttribute('aria-label')).toBe('Open Host 1');
+
+    click(win.querySelector('[data-tm-act="toggle-sessions"]'));
+    await vi.waitFor(() => expect(win.querySelector('#tm-sessions-slot .tsess-list.is-ended')).toBeTruthy());
+    const slot = /** @type {HTMLElement} */ (win.querySelector('#tm-sessions-slot'));
+    const endedMetas = [...slot.querySelectorAll('.is-ended .tsess-meta')].map((el) => el.textContent || '');
+    expect(endedMetas[0]).toContain('This NAS · Ended after its time in the background.');
+    expect(endedMetas[1]).toBe('photos · Ended by Den.');
+    const details = /** @type {HTMLDetailsElement} */ (slot.querySelector('[data-tsess-others]'));
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.textContent).toBe('Other administrators: 1');
+    expect(details.querySelector('[data-tm-act="sess-open"]')).toBeNull();
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    const a11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(a11y.violations).toEqual([]);
+
+    // ending another administrator's session asks first
+    click(slot.querySelector('[data-tm-act="sess-end-other"]'));
+    expect(showDangerConfirm.mock.calls[0][1]).toBe('It belongs to Den. Whatever runs in it stops now.');
+    apiDelete.mockResolvedValueOnce({ ended: true, id: 'o1' });
+    await showDangerConfirm.mock.calls[0][2]();
+    expect(apiDelete).toHaveBeenCalledWith('/api/terminal/sessions/o1');
+    await vi.waitFor(() => expect(win.querySelector('[data-tsess-others]')?.hasAttribute('open')).toBe(true));
+
+    // rename: the form, Escape cancels, Save sends the name
+    click(win.querySelector('[data-tm-act="sess-rename"]'));
+    let input = /** @type {HTMLInputElement} */ (win.querySelector('#tsess-rename-input'));
+    expect(document.activeElement).toBe(input);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win.querySelector('#tsess-rename-input')).toBeNull();
+    expect(win.querySelector('.tsess-row')).toBeTruthy(); // Escape closed the form, not the list
+    click(win.querySelector('[data-tm-act="sess-rename"]'));
+    click(win.querySelector('[data-tm-act="sess-rename-cancel"]'));
+    expect(win.querySelector('#tsess-rename-input')).toBeNull();
+    click(win.querySelector('[data-tm-act="sess-rename"]'));
+    input = /** @type {HTMLInputElement} */ (win.querySelector('#tsess-rename-input'));
+    input.value = '  nightly  ';
+    apiPatch.mockResolvedValueOnce({ ...ROW, name: 'nightly' });
+    input.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/api/terminal/sessions/abcdefghijkl', { name: 'nightly' })
+    );
+    await vi.waitFor(() => expect(win.querySelector('#tsess-rename-input')).toBeNull());
+    // a refused name says why and keeps the form
+    click(win.querySelector('[data-tm-act="sess-rename"]'));
+    apiPatch.mockRejectedValueOnce(new Error('Use another name.'));
+    /** @type {HTMLFormElement} */ (win.querySelector('.tsess-rename')).dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    );
+    await vi.waitFor(() => expect(showToast).toHaveBeenLastCalledWith('Use another name.', 'error'));
+    expect(win.querySelector('#tsess-rename-input')).toBeTruthy();
+    // Escape again closes the list
+    win
+      .querySelector('#tsess-rename-input')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    win.querySelector('.tsess-row')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win.querySelector('#tm-sessions-slot')?.innerHTML).toBe('');
+  });
+
+  it('on a phone the list is a sheet that the backdrop closes', async () => {
+    document.body.classList.add('mobile-mode');
+    await mod.openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
+    click(win.querySelector('[data-tm-act="toggle-sessions"]'));
+    await vi.waitFor(() => expect(win.querySelector('.tsess-sheet .tsess-row')).toBeTruthy());
+    expect(win.querySelector('.tsess-sheet-wrap .tsess-grip')).toBeTruthy();
+    expect(document.activeElement).toBe(win.querySelector('.tsess-sheet'));
+    click(win.querySelector('.tsess-backdrop'));
+    expect(win.querySelector('.tsess-sheet')).toBeNull();
+  });
+
+  it('a kept tab: other screens, size follow, End session, rename from its tab, and a reload by session id', async () => {
+    await mod.openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
+    click(win.querySelector('.tsess-empty [data-tm-act="sess-open"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(1));
+    const ws = sockets[0];
+    ws.emitOpen();
+    ws.note({ type: 'session', id: 'abcdefghijkl', name: 'Host 1', kind: 'host' });
+    ws.note({ type: 'viewers', n: 2 });
+    expect(win.querySelector('.tsess-screens')?.textContent).toBe('Also open on other screens: 1');
+    const view = views[0];
+    ws.note({ type: 'size', cols: 200, rows: 50 });
+    expect(view.term.options.fontSize).toBe(8);
+    ws.note({ type: 'size', cols: 120, rows: 50 });
+    expect(view.term.options.fontSize).toBe(10);
+    ws.note({ type: 'size', cols: 80, rows: 24 });
+    expect(view.term.options.fontSize).toBe(13);
+    ws.note({ type: 'size', cols: 120, rows: 50 });
+    view.opts.onData('l');
+    expect(view.term.options.fontSize).toBe(13);
+    ws.note({ type: 'size', cols: 120, rows: 50 });
+    click(win.querySelector('[data-tm-act="font-up"]'));
+    expect(view.term.options.fontSize).toBe(14);
+
+    // the session id goes into the window's saved state, and a reload attaches to it (asking for a permit)
+    const reg = await import('../components/dock/app-state-registry.js');
+    const snap = reg.collectAppState(mod.DOCK_ID);
+    expect(snap?.tabs[0].sid).toBe('abcdefghijkl');
+    expect(JSON.stringify(snap)).not.toContain('tok');
+
+    // renaming its tab renames the session
+    apiPatch.mockResolvedValueOnce({ ...ROW, name: 'deploy' });
+    win.querySelector('[data-tm-tab]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const tabInput = /** @type {HTMLInputElement} */ (win.querySelector('#tm-tab-rename-input'));
+    tabInput.value = 'deploy';
+    tabInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/api/terminal/sessions/abcdefghijkl', { name: 'deploy' })
+    );
+    await vi.waitFor(() => expect(win.querySelector('.tm-tab-name')?.textContent).toBe('deploy'));
+
+    // End session from the toolbar
+    apiDelete.mockResolvedValueOnce({ ended: true, id: 'abcdefghijkl' });
+    click(win.querySelector('[data-tm-act="sess-end-tab"]'));
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/terminal/sessions/abcdefghijkl'));
+  });
+
+  it('a reload reopens the same sessions by id, refusing ids that are not one', async () => {
+    const reg = await import('../components/dock/app-state-registry.js');
+    await mod.openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
+    reg.applyAppState(mod.DOCK_ID, {
+      v: 1,
+      tabs: [
+        { kind: 'host', sid: 'abcdefghijkl', label: 'Host 1', name: 'Host 1', cid: '' },
+        { kind: 'container', sid: '../bad', cid: '', name: 'x' },
+      ],
+      activeIdx: 0,
+    });
+    await vi.waitFor(() => expect(win.querySelectorAll('[data-tm-tab]').length).toBe(1));
+    expect(sockets.length).toBe(0);
+    click(win.querySelector('[data-tm-act="reconnect"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(1));
+    expect(sockets[0].url).toContain('/api/terminal/sessions/abcdefghijkl/ws?permit=p-1');
+  });
+
+  it('turning the host shell off with host sessions running asks first; a gone session starts anew', async () => {
+    await mod.openTerminalApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
+    await vi.waitFor(() => expect(win.querySelector('.tsess-empty')).toBeTruthy());
+    click(win.querySelector('[data-tm-act="toggle-settings"]'));
+    click(win.querySelector('[data-tm-act="toggle-host-setting"]'));
+    expect(showDangerConfirm.mock.calls[0][0]).toBe('Turn the host shell off?');
+    expect(showDangerConfirm.mock.calls[0][1]).toBe('Host sessions that keep running end now: 2');
+    apiPut.mockResolvedValueOnce({ ...TARGETS, host_shell_enabled: false });
+    await showDangerConfirm.mock.calls[0][2]();
+    expect(apiPut).toHaveBeenLastCalledWith('/api/terminal/settings', { host_shell_enabled: false });
+
+    // a session that ended elsewhere: the attach is refused, Reconnect then starts a new one
+    click(win.querySelector('.tsess-empty [data-tm-act="sess-open"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(1));
+    sockets[0].emitOpen();
+    sockets[0].close(1008, 'No such session');
+    click(win.querySelector('[data-tm-act="reconnect"]'));
+    await vi.waitFor(() => expect(sockets.length).toBe(2));
+    expect(sockets[1].url).toContain('/api/terminal/host/ws?');
+  });
+
+  it('pure helpers: fit, screens, clock', async () => {
+    const sess = await import('../components/terminal-app/term-sessions.js');
+    expect(sess.fitFontSize(13, 100, 100)).toBe(13);
+    expect(sess.fitFontSize(13, 100, 130)).toBe(10);
+    expect(sess.fitFontSize(13, 100, 1000)).toBe(8);
+    expect(sess.fitFontSize(0, 0, 10)).toBe(13);
+    expect(sess.screensText(1)).toBe('');
+    expect(sess.screensText(3)).toBe('Also open on other screens: 2');
+    expect(sess.clockText(0)).toBe('');
+    expect(sess.clockText(1766300000)).toMatch(/\d/);
+    expect(sess.wireSessionsSheet(null, () => {})()).toBeUndefined();
+    expect(String(sess.emptySessionsHtml([]))).toBe('');
   });
 });

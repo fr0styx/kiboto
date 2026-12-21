@@ -5,8 +5,10 @@
  * their own (tsess) with the Terminal window and nothing is added to the first load or the Terminal's own part.
  */
 import { api } from '../../api.js';
+import { formatTime } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { attachSheetSwipe } from '../../mobile-sheet.js';
 import { showActionToast, showDangerConfirm, showToast } from '../../toast.js';
 
 await loadTexts('tsess');
@@ -128,6 +130,36 @@ export function sessionsButtonHtml(background, open) {
   </button>`;
 }
 
+/** Where a session runs: this NAS, or the app's name. */
+function whereText(row) {
+  return row.kind === 'host' ? t('tsess.where_host', 'This NAS') : row.app || row.name || '';
+}
+
+/** A time of day (hours and minutes) for a Unix time in seconds; '' when there is none. */
+export function clockText(seconds) {
+  const n = Number(seconds) || 0;
+  if (n <= 0) return '';
+  return formatTime(n * 1000, undefined, '');
+}
+
+/** "Also open on other screens: 1" for a tab whose session other screens show too ('' when only this one). */
+export function screensText(viewers) {
+  const others = Math.max(0, (Number(viewers) || 0) - 1);
+  return others ? t('tsess.other_screens', 'Also open on other screens: {n}', { n: others }) : '';
+}
+
+/**
+ * The text size that shows a session's columns on this screen: smaller while another screen of a wider size typed
+ * last (8 px at least; past that the terminal scrolls sideways), the usual size otherwise.
+ */
+export function fitFontSize(base, ownCols, sessionCols, min = 8) {
+  const size = Number(base) || 13;
+  const own = Number(ownCols) || 0;
+  const want = Number(sessionCols) || 0;
+  if (!own || !want || want <= own) return size;
+  return Math.max(min, Math.min(size, Math.floor((size * own) / want)));
+}
+
 function statusText(row) {
   if (row.viewers > 0) return t('tsess.open_screens', 'Open on screens: {n}', { n: row.viewers });
   if (row.busy) return t('tsess.busy', 'Busy: {name}', { name: row.busy });
@@ -136,43 +168,163 @@ function statusText(row) {
   return t('tsess.background', 'In the background');
 }
 
+function renameFormHtml(row) {
+  return html`<form class="tsess-rename" data-sid="${row.id}">
+    <label class="sr-only" for="tsess-rename-input">${t('tsess.rename_label', 'Session name')}</label>
+    <input type="text" id="tsess-rename-input" class="tm-input" maxlength="40" value="${row.name}" autocomplete="off" />
+    <button type="submit" class="tm-btn is-primary">${t('tsess.save', 'Save')}</button>
+    <button type="button" class="tm-btn is-ghost" data-tm-act="sess-rename-cancel">${t('tsess.cancel', 'Cancel')}</button>
+  </form>`;
+}
+
+function runningRowHtml(row, renaming) {
+  return html`<li class="tsess-row">
+    ${
+      renaming === row.id
+        ? renameFormHtml(row)
+        : html`<span class="tsess-main">
+            <span class="tsess-name">${row.name}</span>
+            <span class="tsess-meta">${whereText(row)} · ${statusText(row)}</span>
+          </span>
+          <span class="tsess-acts">
+            <button type="button" class="tm-btn" data-tm-act="sess-open" data-sid="${row.id}">${t('tsess.open', 'Open')}</button>
+            <button type="button" class="tm-btn is-ghost" data-tm-act="sess-rename" data-sid="${row.id}" aria-label="${t('tsess.rename_aria', 'Rename {name}', { name: row.name })}">${t('tsess.rename', 'Rename')}</button>
+            <button type="button" class="tm-btn is-ghost" data-tm-act="sess-end" data-sid="${row.id}" aria-label="${t('tsess.end_aria', 'End {name}', { name: row.name })}">${t('tsess.end', 'End')}</button>
+          </span>`
+    }
+  </li>`;
+}
+
+function endedReason(row) {
+  if (row.reason === 'ended_by_admin' && row.by) return t('tsess.ended_by', 'Ended by {name}.', { name: row.by });
+  return reasonText(row.reason);
+}
+
+function endedHtml(rows) {
+  if (!rows.length) return raw('');
+  return html`<h3 class="tsess-sub">${t('tsess.ended_title', 'Ended in the last day')}</h3>
+    <ul class="tsess-list is-ended">${rows.map(
+      (row) => html`<li class="tsess-row">
+        <span class="tsess-main">
+          <span class="tsess-name">${row.name}</span>
+          <span class="tsess-meta">${whereText(row)} · ${endedReason(row)}${row.ended_at ? html` · ${clockText(row.ended_at)}` : ''}</span>
+        </span>
+      </li>`
+    )}</ul>`;
+}
+
+function othersHtml(rows, open) {
+  if (!rows.length) return raw('');
+  return html`<details class="tsess-others" data-tsess-others ${open ? raw('open') : raw('')}>
+    <summary class="tsess-sub">${t('tsess.others_title', 'Other administrators: {n}', { n: rows.length })}</summary>
+    <p class="tm-panel-sub">${t('tsess.others_note', 'You can end their sessions, never open them.')}</p>
+    <ul class="tsess-list">${rows.map(
+      (row) => html`<li class="tsess-row">
+        <span class="tsess-main">
+          <span class="tsess-name">${row.owner}</span>
+          <span class="tsess-meta">${row.kind === 'host' ? t('tsess.where_host', 'This NAS') : t('tsess.where_app', 'An app')} · ${t('tsess.started_at', 'Started {time}', { time: clockText(row.started_at) })}${row.viewers ? html` · ${t('tsess.open_screens', 'Open on screens: {n}', { n: row.viewers })}` : ''}</span>
+        </span>
+        <span class="tsess-acts">
+          <button type="button" class="tm-btn is-ghost" data-tm-act="sess-end-other" data-sid="${row.id}" data-owner="${row.owner}" aria-label="${t('tsess.end_other_aria', 'End the session of {owner}', { owner: row.owner })}">${t('tsess.end', 'End')}</button>
+        </span>
+      </li>`
+    )}</ul>
+  </details>`;
+}
+
 /**
- * The Sessions list: each running session with Open and End.
- * @param {{ sessions?: any[], loading?: boolean, error?: string }} state
+ * The Sessions list: each running session with Open, Rename and End, what ended in the last day and why, and other
+ * administrators' sessions folded away with End only. On a phone it is a sheet from the bottom.
+ * @param {{ sessions?: any[], ended?: any[], others?: any[], loading?: boolean, error?: string, renaming?: string, othersOpen?: boolean, sheet?: boolean }} state
  */
 export function sessionsPanelHtml(state) {
   const rows = Array.isArray(state?.sessions) ? state.sessions : [];
+  const ended = Array.isArray(state?.ended) ? state.ended : [];
+  const others = Array.isArray(state?.others) ? state.others : [];
   let body;
   if (state?.error) body = html`<p class="tm-panel-sub" role="alert">${state.error}</p>`;
   else if (state?.loading && !rows.length)
     body = html`<p class="tm-panel-sub">${t('tsess.loading', 'Loading sessions…')}</p>`;
   else if (!rows.length) body = html`<p class="tm-panel-sub">${t('tsess.none', 'No sessions are running.')}</p>`;
-  else
-    body = html`<ul class="tsess-list">${raw(
-      rows
-        .map(
-          (row) => html`<li class="tsess-row">
-            <span class="tsess-main">
-              <span class="tsess-name">${row.name}</span>
-              <span class="tsess-meta">${row.kind === 'host' ? t('tsess.where_host', 'This NAS') : row.app || row.name} · ${statusText(row)}</span>
-            </span>
-            <span class="tsess-acts">
-              <button type="button" class="tm-btn" data-tm-act="sess-open" data-sid="${row.id}">${t('tsess.open', 'Open')}</button>
-              <button type="button" class="tm-btn is-ghost" data-tm-act="sess-end" data-sid="${row.id}">${t('tsess.end', 'End')}</button>
-            </span>
-          </li>`
-        )
-        .join('')
-    )}</ul>`;
-  return html`<div class="tm-settings-wrap">
-    <section class="tm-settings-card" aria-labelledby="tsess-title">
+  else body = html`<ul class="tsess-list">${rows.map((row) => runningRowHtml(row, state?.renaming || ''))}</ul>`;
+  const sheet = Boolean(state?.sheet);
+  return html`<div class="tm-settings-wrap${sheet ? ' tsess-sheet-wrap' : ''}">
+    ${sheet ? html`<div class="tsess-backdrop" data-tm-act="toggle-sessions" aria-hidden="true"></div>` : ''}
+    <section class="tm-settings-card${sheet ? ' tsess-sheet' : ''}" aria-labelledby="tsess-title" tabindex="-1">
+      ${sheet ? html`<span class="tsess-grip" aria-hidden="true"></span>` : ''}
       <div class="tm-settings-head">
         <strong class="tm-panel-title" id="tsess-title">${t('tsess.panel_title', 'Running sessions')}</strong>
         <button type="button" class="tm-icon-btn" data-tm-act="toggle-sessions" title="${t('tsess.close', 'Close sessions')}" aria-label="${t('tsess.close', 'Close sessions')}">×</button>
       </div>
       ${body}
+      ${endedHtml(ended)}
+      ${othersHtml(others, Boolean(state?.othersOpen))}
     </section>
   </div>`;
+}
+
+/** On a phone: the list's sheet closes with a downward swipe. Returns what undoes it. */
+export function wireSessionsSheet(slot, onClose) {
+  const card = slot?.querySelector?.('.tsess-sheet');
+  if (!(card instanceof HTMLElement)) return () => {};
+  card.focus({ preventScroll: true });
+  return attachSheetSwipe(card, onClose, { backdrop: slot.querySelector('.tsess-backdrop') });
+}
+
+/** The sessions running in the background, for the Terminal's empty screen: Open each, before a new shell. */
+export function emptySessionsHtml(rows) {
+  if (!rows.length) return raw('');
+  return html`<div class="tsess-empty">
+    <h4 class="tsess-sub">${t('tsess.empty_title', 'Still running in the background')}</h4>
+    <ul class="tsess-list">${rows.map(
+      (row) => html`<li class="tsess-row">
+        <span class="tsess-main">
+          <span class="tsess-name">${row.name}</span>
+          <span class="tsess-meta">${whereText(row)} · ${statusText(row)}</span>
+        </span>
+        <span class="tsess-acts">
+          <button type="button" class="tm-btn is-primary" data-tm-act="sess-open" data-sid="${row.id}" aria-label="${t('tsess.open_aria', 'Open {name}', { name: row.name })}">${t('tsess.open', 'Open')}</button>
+        </span>
+      </li>`
+    )}</ul>
+  </div>`;
+}
+
+/** Renames a session; the new row, or null after saying why not. */
+export async function renameSession(sid, name) {
+  try {
+    return await api.patch(`/api/terminal/sessions/${encodeURIComponent(sid)}`, { name });
+  } catch (err) {
+    showToast((err && err.message) || t('tsess.rename_failed', 'Could not rename the session.'), 'error');
+    return null;
+  }
+}
+
+/** Before ending another administrator's session. */
+export function confirmEndOther(owner, onConfirm) {
+  showDangerConfirm(
+    t('tsess.end_other_title', 'End this session?'),
+    t('tsess.end_other_body', 'It belongs to {owner}. Whatever runs in it stops now.', { owner }),
+    onConfirm,
+    undefined,
+    { okText: t('tsess.end', 'End') }
+  );
+}
+
+/** Before the host shell is turned off while host sessions run: they end, so ask first. */
+export function confirmHostOff(count, onConfirm) {
+  showDangerConfirm(
+    t('tsess.host_off_title', 'Turn the host shell off?'),
+    t('tsess.host_off_body', 'Host sessions that keep running end now: {n}', { n: count }),
+    onConfirm,
+    undefined,
+    { okText: t('tsess.off_confirm', 'End them') }
+  );
+}
+
+/** The "End session" button for a tab that shows a kept session. */
+export function endTabButtonHtml() {
+  return html`<button type="button" class="tm-btn is-ghost" data-tm-act="sess-end-tab" data-mobile-overflow="1" title="${t('tsess.end_tab_tip', 'End this session: the shell stops')}">${t('tsess.end_session', 'End session')}</button>`;
 }
 
 /** The administrator's sessions ({sessions, ended, others}), or throws with a message to show. */
