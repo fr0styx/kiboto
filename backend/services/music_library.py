@@ -8,22 +8,36 @@ notes the picture of its folder (cover.jpg, folder.jpg, ...). A folder whose dri
 a later scan (sleep_wait.path_asleep, asked without waking it) and keeps what it had. The scan runs
 while the household switch is on: when it is turned on, then every SCAN_EVERY_S from the scheduler.
 
+Library model (v2, music-2): the tags tinytag gives beyond the common ones (MusicBrainz ids, sort
+names, compilation, release type, ReplayGain, several artists or genres...) come from its `other`
+fields (TAG_NAMES). Albums are grouped once at the end of a scan (_derive): by MusicBrainz album id,
+else by (album name, album artist, album folder), where the album folder of a song in a "CD1" or
+"Disc 2" folder is the one above it, and a folder of one album name with several artists and no album
+artist is a compilation ("Various Artists"). Ids stay: a song moved or renamed keeps its id (and with
+it stars, plays and playlist places), music folders keep their numbers, and an album id that went
+(a compilation once split per artist, a moved album) is given to the album holding most of its songs,
+or its stars move there once (meta "album_moves").
+
 Who sees what is not decided here: every song is kept once, and the server filters them by the
 person's folder rights on each answer (music_phones.readable).
 
-File: data/music_library.db (songs, stars, plays, playlists, playlist_songs, meta).
+File: data/music_library.db (songs, stars, plays, playlists, playlist_songs, folders, albums, meta).
+A v1 file gains columns and tables only; nothing is dropped, so v1 code still reads it.
 """
 
 from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
+import re
 import sqlite3
 import struct
 import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Iterator
 from typing import Any
 
@@ -37,6 +51,12 @@ MAX_DEPTH = 12
 MAX_PLAYLISTS = 500
 MAX_PLAYLIST_SONGS = 5000
 BATCH = 500
+SCHEMA_VERSION = 2
+TAGS_VERSION = 2  # a song read with an older reader is read again by the next scan
+MAX_MOVES_KEPT = 200
+UNKNOWN_ALBUM = "[Unknown Album]"
+UNKNOWN_ARTIST = "[Unknown Artist]"
+VARIOUS = "Various Artists"
 AUDIO = {
     ".mp3": "audio/mpeg",
     ".flac": "audio/flac",
@@ -53,7 +73,9 @@ AUDIO = {
 COVERS = ("cover.jpg", "folder.jpg", "front.jpg", "album.jpg", "cover.png", "folder.png", "front.png")
 SONG_COLUMNS = (
     "id, path, root, title, artist, album, album_artist, track, disc, year, genre, duration, bitrate, "
-    "suffix, size, art, cover, added"
+    "suffix, size, art, cover, added, album_artist_tag, artists, album_artists, genres, composer, sort_title, "
+    "sort_artist, sort_album, sort_album_artist, mb_album, compilation, explicit, disc_subtitle, more, pic_hash, "
+    "folder_id, album_id"
 )
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS songs (id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, root TEXT NOT NULL,
@@ -70,13 +92,67 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS playlist_songs (playlist TEXT NOT NULL, pos INTEGER NOT NULL, song TEXT NOT NULL,
        PRIMARY KEY (playlist, pos))""",
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    # v2: each music folder's number, kept for good (a player keeps musicFolderId)
+    "CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, name TEXT NOT NULL)",
+    # v2: the albums the last scan grouped (its key, the id it keeps, what it shows)
+    """CREATE TABLE IF NOT EXISTS albums (id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+       artist TEXT NOT NULL, artists TEXT NOT NULL, compilation INTEGER NOT NULL, folder_id INTEGER NOT NULL)""",
+)
+# v2 columns of songs (added to a v1 file; JSON lists as text; `more` holds the rest as a JSON object)
+V2_COLUMNS = (
+    ("tags_v", "INTEGER NOT NULL DEFAULT 0"),
+    ("album_artist_tag", "TEXT NOT NULL DEFAULT ''"),
+    ("artists", "TEXT NOT NULL DEFAULT ''"),
+    ("album_artists", "TEXT NOT NULL DEFAULT ''"),
+    ("genres", "TEXT NOT NULL DEFAULT ''"),
+    ("composer", "TEXT NOT NULL DEFAULT ''"),
+    ("sort_title", "TEXT NOT NULL DEFAULT ''"),
+    ("sort_artist", "TEXT NOT NULL DEFAULT ''"),
+    ("sort_album", "TEXT NOT NULL DEFAULT ''"),
+    ("sort_album_artist", "TEXT NOT NULL DEFAULT ''"),
+    ("mb_album", "TEXT NOT NULL DEFAULT ''"),
+    ("compilation", "INTEGER NOT NULL DEFAULT 0"),
+    ("explicit", "TEXT NOT NULL DEFAULT ''"),
+    ("disc_subtitle", "TEXT NOT NULL DEFAULT ''"),
+    ("more", "TEXT NOT NULL DEFAULT ''"),
+    ("pic_hash", "TEXT NOT NULL DEFAULT ''"),
+    ("folder_id", "INTEGER NOT NULL DEFAULT 0"),
+    ("album_key", "TEXT NOT NULL DEFAULT ''"),
+    ("album_id", "TEXT NOT NULL DEFAULT ''"),
+    ("moved_from", "TEXT NOT NULL DEFAULT ''"),
 )
 _SCAN = threading.Lock()
 _STATE: dict[str, Any] = {"scanning": False, "generation": 0}
+_MIGRATED: set[str] = set()
+_MIGRATE = threading.Lock()
 
 
 def _path() -> str:
     return DB_FILE or os.path.join(config.DATA_DIR, "music_library.db")
+
+
+def _migrate(conn: sqlite3.Connection, path: str) -> None:
+    """A v1 file gains the v2 columns, and its music folders their numbers (v1 counted them by sorted
+    path, so a player sees the same musicFolderId). Once per file and process; adds, never drops."""
+    with _MIGRATE:
+        if path in _MIGRATED:
+            return
+        have = {r[1] for r in conn.execute("PRAGMA table_info(songs)")}
+        for name, kind in V2_COLUMNS:
+            if name not in have:
+                with contextlib.suppress(sqlite3.OperationalError):  # another process added it meanwhile
+                    conn.execute(f"ALTER TABLE songs ADD COLUMN {name} {kind}")
+        conn.execute("CREATE INDEX IF NOT EXISTS songs_album ON songs (album_id)")
+        if not conn.execute("SELECT 1 FROM folders LIMIT 1").fetchone():
+            roots = sorted(r[0] for r in conn.execute("SELECT DISTINCT root FROM songs"))
+            conn.executemany(
+                "INSERT INTO folders (id, root, name) VALUES (?, ?, ?)",
+                [(n, root, os.path.basename(root)) for n, root in enumerate(roots, 1)],
+            )
+            conn.execute("UPDATE songs SET folder_id = (SELECT id FROM folders WHERE folders.root = songs.root)")
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+        conn.commit()
+        _MIGRATED.add(path)
 
 
 @contextlib.contextmanager
@@ -84,11 +160,13 @@ def db(write: bool = False) -> Iterator[sqlite3.Connection]:
     """A connection with the tables made; a write one commits at the end (or rolls back on an error)."""
     from backend.sqlite_conn import connect
 
-    conn = connect("music", _path())
+    path = _path()
+    conn = connect("music", path)
     done = False
     try:
         for statement in SCHEMA:
             conn.execute(statement)
+        _migrate(conn, path)
         yield conn
         done = True
     finally:
@@ -129,7 +207,66 @@ def within(path: str, roots: list[str]) -> str:
     return ""
 
 
-# --- the scan -------------------------------------------------------------------------------------
+def folder_ids() -> dict[str, int]:
+    """{root: its musicFolderId}: numbers kept for good, a new folder gets the next one."""
+    with db() as conn:
+        return {r["root"]: int(r["id"]) for r in conn.execute("SELECT id, root FROM folders")}
+
+
+def _number_folders(conn: sqlite3.Connection, roots: list[tuple[str, str]]) -> dict[str, int]:
+    have = {r["root"]: int(r["id"]) for r in conn.execute("SELECT id, root FROM folders")}
+    for name, root in sorted(roots, key=lambda x: x[1]):
+        if root not in have:
+            have[root] = max(have.values(), default=0) + 1
+            conn.execute("INSERT INTO folders (id, root, name) VALUES (?, ?, ?)", (have[root], root, name))
+    return have
+
+
+# --- reading tags ---------------------------------------------------------------------------------
+
+# what tinytag 2 puts in `other` (names lowercased): ID3 TXXX descriptions and unknown frame ids, Vorbis
+# comment names, MP4 atoms and freeform names, ASF names without "WM/"; first one found wins
+TAG_NAMES: dict[str, tuple[str, ...]] = {
+    "mb_track": ("musicbrainz_trackid", "musicbrainz track id", "musicbrainz/track id"),
+    "mb_album": ("musicbrainz_albumid", "musicbrainz album id", "musicbrainz/album id"),
+    "mb_artist": ("musicbrainz_artistid", "musicbrainz artist id", "musicbrainz/artist id"),
+    "mb_album_artist": ("musicbrainz_albumartistid", "musicbrainz album artist id", "musicbrainz/album artist id"),
+    "mb_release_group": (
+        "musicbrainz_releasegroupid",
+        "musicbrainz release group id",
+        "musicbrainz/release group id",
+    ),
+    "sort_title": ("titlesort", "tsot", "sonm", "titlesortorder", "title-sort", "sort_name"),
+    "sort_artist": ("artistsort", "tsop", "soar", "artistsortorder", "artist-sort", "sort_artist"),
+    "sort_album": ("albumsort", "tsoa", "soal", "albumsortorder", "album-sort", "sort_album"),
+    "sort_album_artist": (
+        "albumartistsort",
+        "tso2",
+        "soaa",
+        "albumartistsortorder",
+        "album_artist-sort",
+        "sort_album_artist",
+    ),
+    "compilation": ("compilation", "tcmp", "cpil", "iscompilation"),
+    "release_types": ("releasetype", "musicbrainz album type", "musicbrainz/album type"),
+    "original_date": ("originaldate", "tdor", "originalyear", "originalreleaseyear", "originalreleasetime"),
+    "bpm": ("bpm", "tbpm", "tmpo", "beatsperminute"),
+    "isrc": ("isrc", "tsrc"),
+    "disc_subtitle": ("set_subtitle", "discsubtitle", "tsst"),
+    "mood": ("mood", "tmoo"),
+    "explicit": ("itunesadvisory", "rtng", "explicit"),
+    "track_gain": ("replaygain_track_gain",),
+    "track_peak": ("replaygain_track_peak",),
+    "album_gain": ("replaygain_album_gain",),
+    "album_peak": ("replaygain_album_peak",),
+    "r128_track": ("r128_track_gain",),
+    "r128_album": ("r128_album_gain",),
+}
+# several artists or genres in one value, when the tag has no separate values ("AC/DC" stays whole)
+ARTIST_SPLIT = re.compile(r"\s*;\s*|\s+/\s+|\s+(?:feat\.|ft\.|featuring)\s+", re.IGNORECASE)
+GENRE_SPLIT = re.compile(r"\s*[;/,]\s*")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+_GAIN = re.compile(r"[-+]?\d+(?:\.\d+)?")
 
 
 def _number(value: Any) -> int | None:
@@ -137,6 +274,117 @@ def _number(value: Any) -> int | None:
         return int(str(value).split("/")[0].strip()[:4]) if value not in (None, "") else None
     except ValueError:
         return None
+
+
+def _other(tag: Any, kind: str) -> list[str]:
+    """Every value tinytag gave for one of the names of a field (TAG_NAMES), first name first."""
+    other = getattr(tag, "other", None) or {}
+    for name in TAG_NAMES[kind]:
+        values = [str(v).strip() for v in other.get(name) or () if str(v).strip()]
+        if values:
+            return values
+    return []
+
+
+def _many(main: str, extra: list[str], split: re.Pattern[str]) -> list[str]:
+    """The separate values of an artist or genre tag. tinytag gives the first value as the field and
+    the rest in `other`; when those rest are the parts of the first (Picard's ARTIST "A feat. B" with
+    ARTISTS "A", "B"), the parts are the values. With one value, it is split (ARTIST_SPLIT)."""
+    if extra:
+        values = extra if all(e.casefold() in main.casefold() for e in extra) else [main, *extra]
+    else:
+        values = [p for p in split.split(main) if p] if main else []
+    seen: dict[str, str] = {}
+    for v in values:
+        seen.setdefault(v.strip().casefold(), v.strip())
+    return [v for v in seen.values() if v]
+
+
+def _gain(value: list[str]) -> float | None:
+    found = _GAIN.search(value[0]) if value else None
+    return round(float(found.group(0)), 2) if found else None
+
+
+def _replay_gain(tag: Any) -> dict[str, float]:
+    """OpenSubsonic's replayGain from ReplayGain tags, or R128 ones (Q7.8 dB against -23 LUFS: +5 dB to
+    ReplayGain's reference, as players expect)."""
+    out = {}
+    for kind, key in (("track_gain", "trackGain"), ("album_gain", "albumGain")):
+        found = _gain(_other(tag, kind))
+        r128 = _gain(_other(tag, "r128_track" if kind == "track_gain" else "r128_album"))
+        if found is None and r128 is not None:
+            found = round(r128 / 256 + 5, 2)
+        if found is not None:
+            out[key] = found
+    for kind, key in (("track_peak", "trackPeak"), ("album_peak", "albumPeak")):
+        found = _gain(_other(tag, kind))
+        if found is not None:
+            out[key] = found
+    return out
+
+
+def _explicit(values: list[str]) -> str:
+    """iTunes advisory (1 or 4 explicit, 2 clean), or an "explicit" tag: "explicit", "clean" or ""."""
+    v = (values[0] if values else "").strip().casefold()
+    if v in ("1", "4", "yes", "true", "explicit"):
+        return "explicit"
+    return "clean" if v in ("2", "clean") else ""
+
+
+def _mb_track(tag: Any) -> str:
+    found = _other(tag, "mb_track")
+    if found:
+        return found[0]
+    for value in (getattr(tag, "other", None) or {}).get("ufid") or ():  # ID3 UFID: owner URL, NUL, id
+        if "musicbrainz" in str(value):
+            hit = _UUID.search(str(value))
+            if hit:
+                return hit.group(0).lower()
+    return ""
+
+
+def _more(tag: Any) -> dict[str, Any]:
+    """What a song shows and nothing sorts or groups by, kept as one JSON object (only what is set)."""
+    out: dict[str, Any] = {}
+    for kind in ("mb_artist", "mb_album_artist", "mb_release_group"):
+        found = _other(tag, kind)
+        if found:
+            out[kind] = found[0]
+    mb_track = _mb_track(tag)
+    if mb_track:
+        out["mb_track"] = mb_track
+    types = [t.strip().casefold() for v in _other(tag, "release_types") for t in GENRE_SPLIT.split(v) if t.strip()]
+    if types:
+        out["release_types"] = list(dict.fromkeys(types))
+    found = _other(tag, "original_date")
+    if found:
+        out["original_date"] = found[0][:10]
+    bpm = _number((_other(tag, "bpm") or [""])[0].split(".")[0])
+    if bpm:
+        out["bpm"] = bpm
+    for kind, name in (("isrc", "isrc"), ("mood", "moods")):
+        found = _other(tag, kind)
+        if found:
+            out[name] = found
+    comment = str(getattr(tag, "comment", "") or "").strip()
+    if comment:
+        out["comment"] = comment[:1000]
+    for name, key in (("samplerate", "samplerate"), ("bitdepth", "bitdepth"), ("channels", "channels")):
+        value = getattr(tag, name, None)
+        if value:
+            out[key] = int(value)
+    for name in ("track_total", "disc_total"):
+        value = _number(getattr(tag, name, None))
+        if value:
+            out[name] = value
+    gain = _replay_gain(tag)
+    if gain:
+        out["replay_gain"] = gain
+    return out
+
+
+def _json_list(values: list[str]) -> str:
+    return json.dumps(values, ensure_ascii=False) if values else ""
 
 
 def read_tags(path: str) -> dict[str, Any]:
@@ -149,20 +397,47 @@ def read_tags(path: str) -> dict[str, Any]:
     except (TinyTagException, OSError, ValueError, LookupError, EOFError, struct.error):
         logger.debug("[Music] no tags read from a song", exc_info=True)  # listed by its name, the scan goes on
         tag = None
+    other = getattr(tag, "other", None) or {}
     artist = str(getattr(tag, "artist", "") or "").strip()
+    album_artist = str(getattr(tag, "albumartist", "") or "").strip()
+    genre = str(getattr(tag, "genre", "") or "").strip()
+    picture = tag.images.any if tag is not None else None
+    data = getattr(picture, "data", b"") or b""
+    first = _other(tag, "compilation")
     return {
         "title": str(getattr(tag, "title", "") or "").strip() or name,
         "artist": artist,
         "album": str(getattr(tag, "album", "") or "").strip(),
-        "album_artist": str(getattr(tag, "albumartist", "") or "").strip() or artist,
+        "album_artist": album_artist or artist,
         "track": _number(getattr(tag, "track", None)),
         "disc": _number(getattr(tag, "disc", None)),
         "year": _number(getattr(tag, "year", None)),
-        "genre": str(getattr(tag, "genre", "") or "").strip(),
+        "genre": genre,
         "duration": float(getattr(tag, "duration", 0) or 0),
         "bitrate": int(getattr(tag, "bitrate", 0) or 0),
-        "art": 1 if tag is not None and tag.images.any is not None else 0,
+        "art": 1 if picture is not None else 0,
+        "album_artist_tag": album_artist,
+        "artists": _json_list(_many(artist, [str(v) for v in other.get("artist") or ()], ARTIST_SPLIT)),
+        "album_artists": _json_list(
+            _many(album_artist, [str(v) for v in other.get("albumartist") or ()], ARTIST_SPLIT)
+        ),
+        "genres": _json_list(_many(genre, [str(v) for v in other.get("genre") or ()], GENRE_SPLIT)),
+        "composer": str(getattr(tag, "composer", "") or "").strip(),
+        "sort_title": (_other(tag, "sort_title") or [""])[0],
+        "sort_artist": (_other(tag, "sort_artist") or [""])[0],
+        "sort_album": (_other(tag, "sort_album") or [""])[0],
+        "sort_album_artist": (_other(tag, "sort_album_artist") or [""])[0],
+        "mb_album": (_other(tag, "mb_album") or [""])[0].lower(),
+        "compilation": 1 if first and first[0].strip().casefold() in ("1", "true", "yes") else 0,
+        "explicit": _explicit(_other(tag, "explicit")),
+        "disc_subtitle": (_other(tag, "disc_subtitle") or [""])[0],
+        "more": json.dumps(_more(tag), ensure_ascii=False, separators=(",", ":")) if tag is not None else "",
+        "pic_hash": hashlib.blake2b(data, digest_size=8).hexdigest() if data else "",
+        "tags_v": TAGS_VERSION,
     }
+
+
+# --- the scan -------------------------------------------------------------------------------------
 
 
 def _walk(root: str) -> Iterator[tuple[str, os.stat_result, str]]:
@@ -170,9 +445,9 @@ def _walk(root: str) -> Iterator[tuple[str, os.stat_result, str]]:
     encrypted folder is never read: its songs' names would be kept outside it."""
     from backend.encrypted_places import inside_encrypted
 
-    stack = [(root, 0)]
+    stack = [(root, 0, "")]
     while stack:
-        folder, depth = stack.pop()
+        folder, depth, above = stack.pop()
         if inside_encrypted(folder, resolve=False):
             continue
         try:
@@ -181,22 +456,56 @@ def _walk(root: str) -> Iterator[tuple[str, os.stat_result, str]]:
         except OSError:
             continue
         cover = next((e.name for e in entries if e.name.casefold() in COVERS and e.is_file(follow_symlinks=False)), "")
+        if not cover and above and disc_of_folder(os.path.basename(folder)):
+            cover = "../" + above  # a CD2 folder without a picture shows its album's
         for e in entries:
             if e.name.startswith("."):
                 continue
             if e.is_dir(follow_symlinks=False):
                 if depth < MAX_DEPTH:
-                    stack.append((e.path, depth + 1))
+                    stack.append((e.path, depth + 1, "" if cover.startswith("../") else cover))
             elif os.path.splitext(e.name)[1].casefold() in AUDIO and e.is_file(follow_symlinks=False):
                 with contextlib.suppress(OSError):  # gone while the scan ran
                     yield e.path, e.stat(follow_symlinks=False), cover
 
 
-def _scan_root(conn: sqlite3.Connection, root: str, now: float, room: int) -> int:
-    """Adds and updates the songs under one root and takes out the ones that went; how many it has."""
+_INSERT = f"""INSERT INTO songs (id, path, root, mtime_ns, size, title, artist, album, album_artist, track, disc,
+   year, genre, duration, bitrate, suffix, art, cover, added, folder_id, {", ".join(n for n, _ in V2_COLUMNS[:16])})
+   VALUES (:id, :path, :root, :mtime_ns, :size, :title, :artist, :album, :album_artist, :track, :disc,
+   :year, :genre, :duration, :bitrate, :suffix, :art, :cover, :added, :folder_id,
+   {", ".join(":" + n for n, _ in V2_COLUMNS[:16])})
+   ON CONFLICT(path) DO UPDATE SET mtime_ns = excluded.mtime_ns, size = excluded.size, cover = excluded.cover,
+   folder_id = excluded.folder_id, title = excluded.title, artist = excluded.artist, album = excluded.album,
+   album_artist = excluded.album_artist, track = excluded.track, disc = excluded.disc, year = excluded.year,
+   genre = excluded.genre, duration = excluded.duration, bitrate = excluded.bitrate, art = excluded.art,
+   {", ".join(f"{n} = excluded.{n}" for n, _ in V2_COLUMNS[:16])}"""
+# a song that went and one that came with the same (size, title, artist, album) and a duration within
+# a second is the same song moved or renamed
+_MOVE_KEY = ("size", "title", "artist", "album")
+
+
+class _Seen:
+    """What one scan found: new paths (for move matching), paths that went, and whether anything changed."""
+
+    def __init__(self) -> None:
+        self.fresh: list[dict[str, Any]] = []
+        self.gone: list[dict[str, Any]] = []
+        self.changed = False
+
+
+def _free_id(conn: sqlite3.Connection, path: str) -> str:
+    """make_id of the path, unless a moved song keeps that id already (then one more word)."""
+    song_id = make_id("tr", path)
+    while conn.execute("SELECT 1 FROM songs WHERE id = ?", (song_id,)).fetchone():
+        song_id = make_id("tr", path, uuid.uuid4().hex)
+    return song_id
+
+
+def _scan_root(conn: sqlite3.Connection, root: str, now: float, room: int, folder_id: int, seen_all: _Seen) -> int:
+    """Adds and updates the songs under one root and notes the ones that went; how many it has."""
     known = {
-        r["path"]: (r["mtime_ns"], r["size"], r["cover"])
-        for r in conn.execute("SELECT path, mtime_ns, size, cover FROM songs WHERE root = ?", (root,))
+        r["path"]: (r["mtime_ns"], r["size"], r["cover"], r["tags_v"])
+        for r in conn.execute("SELECT path, mtime_ns, size, cover, tags_v FROM songs WHERE root = ?", (root,))
     }
     seen: set[str] = set()
     pending = 0
@@ -205,39 +514,249 @@ def _scan_root(conn: sqlite3.Connection, root: str, now: float, room: int) -> in
             logger.warning("[Music] more than %d songs: the rest wait", MAX_SONGS)
             break
         seen.add(path)
-        if known.get(path) == (st.st_mtime_ns, st.st_size, cover):
+        if known.get(path) == (st.st_mtime_ns, st.st_size, cover, TAGS_VERSION):
             continue
         tags = read_tags(path)
-        conn.execute(
-            """INSERT INTO songs (id, path, root, mtime_ns, size, title, artist, album, album_artist, track, disc,
-               year, genre, duration, bitrate, suffix, art, cover, added)
-               VALUES (:id, :path, :root, :mtime_ns, :size, :title, :artist, :album, :album_artist, :track, :disc,
-               :year, :genre, :duration, :bitrate, :suffix, :art, :cover, :added)
-               ON CONFLICT(path) DO UPDATE SET mtime_ns = excluded.mtime_ns, size = excluded.size,
-               title = excluded.title, artist = excluded.artist, album = excluded.album,
-               album_artist = excluded.album_artist, track = excluded.track, disc = excluded.disc,
-               year = excluded.year, genre = excluded.genre, duration = excluded.duration,
-               bitrate = excluded.bitrate, art = excluded.art, cover = excluded.cover""",
-            {
-                **tags,
-                "id": make_id("tr", path),
-                "path": path,
-                "root": root,
-                "mtime_ns": st.st_mtime_ns,
-                "size": st.st_size,
-                "suffix": os.path.splitext(path)[1].lstrip(".").casefold(),
-                "cover": cover,
-                "added": now,
-            },
-        )
+        if tags["disc"] is None:  # no disc tag: a "CD2" folder's number
+            tags["disc"] = disc_of_folder(os.path.basename(os.path.dirname(path)))
+        row = {
+            **tags,
+            "id": _free_id(conn, path) if path not in known else "",
+            "path": path,
+            "root": root,
+            "mtime_ns": st.st_mtime_ns,
+            "size": st.st_size,
+            "suffix": os.path.splitext(path)[1].lstrip(".").casefold(),
+            "cover": cover,
+            "added": now,
+            "folder_id": folder_id,
+        }
+        conn.execute(_INSERT, row)
+        if path not in known:
+            seen_all.fresh.append({k: row[k] for k in ("id", "path", "duration", *_MOVE_KEY)})
+        seen_all.changed = True
         pending += 1
         if pending >= BATCH:
             conn.commit()
             pending = 0
-    gone = [(p,) for p in known if p not in seen]
-    conn.executemany("DELETE FROM songs WHERE path = ?", gone)
+    went = [p for p in known if p not in seen]
+    for i in range(0, len(went), BATCH):
+        part = went[i : i + BATCH]
+        marks = ",".join("?" * len(part))
+        rows = conn.execute(
+            f"SELECT id, path, added, album_id, duration, {', '.join(_MOVE_KEY)} FROM songs WHERE path IN ({marks})",
+            part,
+        )
+        seen_all.gone.extend(dict(r) for r in rows)
     conn.commit()
     return len(seen)
+
+
+def _move_key(row: dict[str, Any]) -> tuple:
+    return (int(row["size"]), *(str(row[k]).casefold() for k in _MOVE_KEY[1:]))
+
+
+def _keep_moved(conn: sqlite3.Connection, seen: _Seen) -> int:
+    """A song that went and came back elsewhere (moved, renamed, tidied by Kiboto) keeps its id, and with
+    it stars, plays and playlist places; then the songs that went are taken out. seen.fresh keeps only
+    the songs that are really new. How many moved."""
+    came: dict[tuple, list[dict[str, Any]]] = {}
+    for row in seen.fresh:
+        came.setdefault(_move_key(row), []).append(row)
+    moved = 0
+    for old in seen.gone:
+        match = next(
+            (r for r in came.get(_move_key(old), []) if abs(float(r["duration"]) - float(old["duration"])) <= 1.0),
+            None,
+        )
+        conn.execute("DELETE FROM songs WHERE id = ?", (old["id"],))
+        if match is None:
+            continue
+        came[_move_key(old)].remove(match)
+        conn.execute(
+            "UPDATE songs SET id = ?, added = ?, album_id = ?, moved_from = ? WHERE id = ?",
+            (old["id"], old["added"], old["album_id"], old["path"], match["id"]),
+        )
+        seen.fresh.remove(match)
+        moved += 1
+    if seen.gone:
+        seen.changed = True
+    conn.commit()
+    return moved
+
+
+# --- albums ---------------------------------------------------------------------------------------
+
+DISC_FOLDER = re.compile(
+    r"^(?:cd|disc|disk|disque|disco|dvd|disquette)\s*[-_.#]?\s*(\d{1,3})(?:\s*[-:_.(\[].*)?$", re.IGNORECASE
+)
+SIDE_FOLDER = re.compile(r"^(?:side|seite|face|cara|lado)\s*[-_.]?\s*([a-h]|\d{1,2})$", re.IGNORECASE)
+
+
+def disc_of_folder(name: str) -> int | None:
+    """The disc a folder's name stands for ("CD1", "Disc 2", "Disk 03 - Live", "Side B"), else None."""
+    hit = DISC_FOLDER.match(name.strip())
+    if hit:
+        return int(hit.group(1))
+    hit = SIDE_FOLDER.match(name.strip())
+    if hit:
+        word = hit.group(1)
+        return int(word) if word.isdigit() else ord(word.casefold()) - ord("a") + 1
+    return None
+
+
+def album_folder(path: str) -> str:
+    """The folder that stands for a song's album: its own, or the one above a disc folder."""
+    folder = os.path.dirname(path)
+    return os.path.dirname(folder) if disc_of_folder(os.path.basename(folder)) else folder
+
+
+def _list(text: str) -> list[str]:
+    try:
+        value = json.loads(text) if text else []
+    except ValueError:
+        return []
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
+def v1_album_id(row: Any) -> str:
+    """The album id v1 gave a song: (album artist, else artist; album), names casefolded."""
+    artist = row["album_artist"] or row["artist"] or UNKNOWN_ARTIST
+    return make_id("al", artist, row["album"] or UNKNOWN_ALBUM)
+
+
+def _album_artist(row: Any, various: set[tuple[str, str]]) -> tuple[str, list[str]]:
+    """(the album artist shown, the album's artists) for one song."""
+    tag = row["album_artist_tag"] if row["tags_v"] else row["album_artist"]
+    if tag:
+        return tag, _list(row["album_artists"]) or [tag]
+    if row["album"] and (row["compilation"] or (album_folder(row["path"]), row["album"].casefold()) in various):
+        return VARIOUS, [VARIOUS]
+    artist = row["artist"] or UNKNOWN_ARTIST
+    return artist, [artist]
+
+
+def group_albums(rows: list[Any]) -> dict[str, dict[str, Any]]:
+    """{album key: {name, artist, artists, compilation, folder_id, songs: [rows]}}. The key is the
+    MusicBrainz album id, else (album name, album artist, album folder): two "Greatest Hits" in two
+    folders stay two, the discs of one album in CD1/CD2 folders are one, and a folder holding one album
+    name by several artists with no album artist (or tagged a compilation) is "Various Artists"."""
+    artists_in: dict[tuple[str, str], set[str]] = {}
+    for r in rows:
+        tag = r["album_artist_tag"] if r["tags_v"] else r["album_artist"]
+        if r["album"] and not tag:
+            artists_in.setdefault((album_folder(r["path"]), r["album"].casefold()), set()).add(r["artist"].casefold())
+    various = {k for k, names in artists_in.items() if len(names) > 1}
+    albums: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        shown, names = _album_artist(r, various)
+        name = r["album"] or UNKNOWN_ALBUM
+        mbid = r["mb_album"] if r["tags_v"] else ""
+        key = "mb:" + mbid if mbid else "\0".join((name.casefold(), shown.casefold(), album_folder(r["path"])))
+        al = albums.setdefault(
+            key,
+            {
+                "name": name,
+                "artist": shown,
+                "artists": names,
+                "compilation": 1 if shown == VARIOUS or r["compilation"] else 0,
+                "folder_id": int(r["folder_id"] or 0),
+                "songs": [],
+            },
+        )
+        al["songs"].append(r)
+    return albums
+
+
+def _album_ids(albums: dict[str, dict[str, Any]], stored: dict[str, str], before: dict[str, str]) -> dict[str, str]:
+    """{key: album id}. A key the last scan had keeps its id. A new one takes the id most of its songs
+    had before (a moved album; v1's ids on the first v2 scan), when no album has it yet, else gets
+    make_id of (artist, name) as v1 did, or with its key when that is taken."""
+    ids: dict[str, str] = {}
+    used: set[str] = set()
+    for key in albums:
+        if key in stored:
+            ids[key] = stored[key]
+            used.add(stored[key])
+    for key in sorted((k for k in albums if k not in ids), key=lambda k: (-len(albums[k]["songs"]), k)):
+        al = albums[key]
+        had = Counter(before[r["id"]] for r in al["songs"] if before.get(r["id"]))
+        pick = next((i for i, _n in sorted(had.items(), key=lambda x: (-x[1], x[0])) if i not in used), "")
+        if not pick:
+            pick = make_id("al", al["artist"], al["name"])
+            if pick in used:
+                pick = make_id("al", al["artist"], al["name"], key)
+        ids[key] = pick
+        used.add(pick)
+    return ids
+
+
+def _move_album_stars(conn: sqlite3.Connection, moves: dict[str, str], now: float) -> None:
+    """Stars on an album id that went move to the album holding most of its songs (once), noted in meta."""
+    for old, new in moves.items():
+        conn.execute(
+            "INSERT OR IGNORE INTO stars (user, item, at) SELECT user, ?, at FROM stars WHERE item = ?", (new, old)
+        )
+        conn.execute("DELETE FROM stars WHERE item = ?", (old,))
+    row = conn.execute("SELECT value FROM meta WHERE key = 'album_moves'").fetchone()
+    try:
+        kept = json.loads(row["value"]) if row else []
+    except ValueError:
+        kept = []
+    kept += [{"from": a, "to": b, "at": now} for a, b in sorted(moves.items())]
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('album_moves', ?)", (json.dumps(kept[-MAX_MOVES_KEPT:]),)
+    )
+
+
+def _derive(conn: sqlite3.Connection, now: float, new: set[str]) -> int:
+    """Groups the songs into albums (group_albums), gives each its id (_album_ids), moves the stars of
+    album ids that went, and writes the albums. `new`: ids of songs that had no album before (a v1 song
+    had the one v1 gave it). How many albums."""
+    rows = conn.execute(
+        """SELECT id, path, title, artist, album, album_artist, album_artist_tag, album_artists, compilation,
+           mb_album, folder_id, tags_v, album_id, album_key, disc, track FROM songs ORDER BY disc, track, path"""
+    ).fetchall()
+    albums = group_albums(rows)
+    stored = {r["key"]: r["id"] for r in conn.execute("SELECT key, id FROM albums")}
+    before = {r["id"]: r["album_id"] or ("" if r["id"] in new else v1_album_id(r)) for r in rows}
+    ids = _album_ids(albums, stored, before)
+    now_ids = set(ids.values())
+    holders: dict[str, Counter] = {}
+    for key, al in albums.items():
+        for r in al["songs"]:
+            old = before[r["id"]]
+            if old and old not in now_ids:
+                holders.setdefault(old, Counter())[ids[key]] += 1
+    moves = {old: max(c.items(), key=lambda x: (x[1], x[0]))[0] for old, c in holders.items()}
+    if moves:
+        _move_album_stars(conn, moves, now)
+    changed = [
+        (ids[key], key, r["id"])
+        for key, al in albums.items()
+        for r in al["songs"]
+        if r["album_id"] != ids[key] or r["album_key"] != key
+    ]
+    conn.executemany("UPDATE songs SET album_id = ?, album_key = ? WHERE id = ?", changed)
+    conn.execute("DELETE FROM albums")
+    conn.executemany(
+        "INSERT INTO albums (id, key, name, artist, artists, compilation, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                ids[k],
+                k,
+                a["name"],
+                a["artist"],
+                json.dumps(a["artists"], ensure_ascii=False),
+                a["compilation"],
+                a["folder_id"],
+            )
+            for k, a in albums.items()
+        ],
+    )
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('derived_v', ?)", (str(SCHEMA_VERSION),))
+    conn.commit()
+    return len(albums)
 
 
 def scan(now: float | None = None) -> dict[str, Any]:
@@ -252,18 +771,25 @@ def scan(now: float | None = None) -> dict[str, Any]:
     done, asleep = [], []
     try:
         roots = music_roots()
+        seen = _Seen()
         with db(write=True) as conn:
             paths = [p for _, p in roots]
             for (root,) in conn.execute("SELECT DISTINCT root FROM songs").fetchall():
                 if root not in paths:  # a Music folder that is no longer shared, or renamed
                     conn.execute("DELETE FROM songs WHERE root = ?", (root,))
+                    seen.changed = True
+            numbers = _number_folders(conn, roots)
             count = 0
             for name, root in roots:
                 if sleep_wait.path_asleep(root):
                     asleep.append(name)
                     continue
-                count += _scan_root(conn, root, now, max(0, MAX_SONGS - count))
+                count += _scan_root(conn, root, now, max(0, MAX_SONGS - count), numbers[root], seen)
                 done.append(name)
+            _keep_moved(conn, seen)
+            derived = conn.execute("SELECT value FROM meta WHERE key = 'derived_v'").fetchone()
+            if seen.changed or not derived or derived["value"] != str(SCHEMA_VERSION):
+                _derive(conn, now, {r["id"] for r in seen.fresh})
             conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('scanned_at', ?)", (str(now),))
             conn.commit()
         _STATE["generation"] += 1
@@ -282,13 +808,15 @@ def generation() -> int:
 def summary() -> dict[str, Any]:
     """Counts and the last scan, for the settings card."""
     with db() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS songs, COUNT(DISTINCT album_artist || char(0) || album) AS albums FROM songs"
-        ).fetchone()
+        songs = conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
+        albums = (
+            conn.execute("SELECT COUNT(*) FROM albums").fetchone()[0]
+            or conn.execute("SELECT COUNT(DISTINCT album_artist || char(0) || album) FROM songs").fetchone()[0]
+        )
         scanned = conn.execute("SELECT value FROM meta WHERE key = 'scanned_at'").fetchone()
     return {
-        "songs": int(row["songs"]),
-        "albums": int(row["albums"]),
+        "songs": int(songs),
+        "albums": int(albums),
         "scanned_at": float(scanned["value"]) if scanned else None,
         "scanning": bool(_STATE["scanning"]),
     }
@@ -297,6 +825,13 @@ def summary() -> dict[str, Any]:
 def all_songs() -> list[dict[str, Any]]:
     with db() as conn:
         return [dict(r) for r in conn.execute(f"SELECT {SONG_COLUMNS} FROM songs")]
+
+
+def albums_table() -> dict[str, dict[str, Any]]:
+    """{album id: name, artist, artists, compilation, folder_id} as the last scan grouped them."""
+    with db() as conn:
+        rows = conn.execute("SELECT id, name, artist, artists, compilation, folder_id FROM albums")
+        return {r["id"]: {**dict(r), "artists": _list(r["artists"])} for r in rows}
 
 
 # --- what each person keeps -----------------------------------------------------------------------

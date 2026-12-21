@@ -189,9 +189,9 @@ def _artists(c: Ctx) -> dict:
 
 
 def _albums_of(c: Ctx, ar: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        c.lib.albums[a] for a in sorted(ar["albums"], key=lambda a: (c.lib.albums[a]["year"], c.lib.albums[a]["name"]))
-    ]
+    """The artist's own albums by year; for one who only sings on others' (a compilation), those."""
+    own = ar["albums"] or ar["appears"]
+    return [c.lib.albums[a] for a in sorted(own, key=lambda a: (c.lib.albums[a]["year"], c.lib.albums[a]["name"]))]
 
 
 def _artist(c: Ctx) -> dict:
