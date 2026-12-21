@@ -6,6 +6,13 @@ This document serves as your operational blueprint, covering the architecture, d
 
 > **Changing anything people see?** Read [`docs/DESIGN.md`](docs/DESIGN.md) first: the design language (tone, colour tokens, windows and glass, phones, wording in five languages) and pictures of the approved board for every redesigned screen in [`docs/design/boards/`](docs/design/boards/). A screen with a board should end up looking like it; only the data may differ.
 
+
+> **Work from the progress board.** [progress.kiboto.net](https://progress.kiboto.net) is Kiboto's one board: every decision, audit and piece of work is an item there, filed under a category (`ui`, `features`, `apps`, `fixes`, `security`, `speed`, `os`), with its steps and status. Its data is public at [progress.kiboto.net/data.json](https://progress.kiboto.net/data.json). This holds for every agent: Claude, Codex, Antigravity, Gemini or any other.
+> 1. **Before you start**, find the item your work belongs to (its `id`, e.g. `feat-headscale`) and the step it moves.
+> 2. **In every pull request**, add a line `Board: <item id> — <step>` (or `Board: none — <category>, <one-line title>` when no item fits yet, so a maintainer can add one).
+> 3. **Audits and reviews** report findings as board rows: a round (date, kind, title, one-line summary) and items (category, area, plain public title, steps). A finding is not tracked until it is on the board.
+> 4. Only maintainers change the board itself; your pull request tells them what to move.
+
 ---
 
 ## 1. Core Philosophy & Architectural Invariants
