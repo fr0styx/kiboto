@@ -1204,9 +1204,21 @@ def client():
     yield TestClient(app_module.app)
     auth_api._failures.clear()
     config.STORED_PASSWORD_HASH = saved_hash
-    # also after the test: one that changed the admin's password must not leave it changed for a later test
-    # on this worker that signs in as admin/admin without this fixture (tests/test_v13_features.py)
-    _reset_admin_password()
+    _CLIENT_USED.append(True)  # the admin's password is put back before the next test starts
+
+
+# A test that changed the admin's password through the client fixture must not leave it changed for a later
+# test on this worker that signs in as admin/admin without the fixture (tests/test_v13_features.py). Put back
+# when the next test starts, not in the client fixture's teardown: the test's own patches may still be in place
+# then (test_b10_safe_boot hands out a users.db with no tables), and they are all undone by the next test.
+_CLIENT_USED: list[bool] = []
+
+
+@pytest.fixture(autouse=True)
+def _admin_password_put_back():
+    if _CLIENT_USED:
+        _CLIENT_USED.clear()
+        _reset_admin_password()
 
 
 @pytest.fixture

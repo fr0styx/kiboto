@@ -104,6 +104,8 @@ Tests: the IP block list's read cache is cleared fully between tests, so a block
 
 Tests: a test that changes the admin's password puts it back when it ends, the language-split checks read each unchanged source file once instead of parsing the whole frontend again, and the SFTP front-door test no longer waits out its time on macOS.
 
+Tests: the admin's password is put back before the next test starts, so a test that hands out its own accounts database no longer fails at its end.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
