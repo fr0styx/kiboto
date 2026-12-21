@@ -12,6 +12,7 @@ This document serves as your operational blueprint, covering the architecture, d
 > 2. **In every pull request**, add a line `Board: <item id> — <step>` (or `Board: none — <category>, <one-line title>` when no item fits yet, so a maintainer can add one).
 > 3. **Audits and reviews** report findings as board rows: a round (date, kind, title, one-line summary) and items (category, area, plain public title, steps). A finding is not tracked until it is on the board.
 > 4. Only maintainers change the board itself; your pull request tells them what to move.
+> 5. **Every new or changed screen is kept on the design canvas.** Kiboto's design canvas is the record of every screen. A pull request that adds or changes a screen, window, dialog, card or phone layout follows the approved design language (docs/DESIGN.md) and attaches screenshots of each changed screen: desktop, plus phone when it has a phone layout. Maintainers draw those screens on the canvas before the change counts as done.
 
 ---
 
