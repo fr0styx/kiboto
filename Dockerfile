@@ -2,8 +2,8 @@
 # Stage 1: Build modern offline-first frontend assets
 # =========================================================================
 # Base images are pinned by digest (OPS-19); Dependabot proposes updates.
-# Node.js 26.15.0 (26.12.1 was the October 2026 security release, Brotli decoder CVE-2026-111497). Keep in step with .nvmrc.
-FROM --platform=$BUILDPLATFORM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend-builder
+# Node.js 26.15.1 (26.12.1 was the October 2026 security release, Brotli decoder CVE-2026-111497). Keep in step with .nvmrc.
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS frontend-builder
 
 WORKDIR /build
 
@@ -249,7 +249,7 @@ ARG DEV_BUILD=0
 # On amd64 the av wheel's package is then replaced, in the same layer (no lower layer keeps the wheel's
 # FFmpeg), by the one built with VA-API (pyav-build stage); it must say it has VA-API and Quick Sync.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    --mount=type=bind,from=node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818,source=/usr/local/bin/node,target=/tmp/patched-node \
+    --mount=type=bind,from=node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e,source=/usr/local/bin/node,target=/tmp/patched-node \
     --mount=type=bind,from=pyav-build,source=/out,target=/tmp/pyav \
     pip install --no-compile --require-hashes -r requirements.lock \
     && if [ -d /tmp/pyav/site/av ]; then \
