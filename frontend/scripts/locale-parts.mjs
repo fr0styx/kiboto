@@ -69,6 +69,8 @@ export const PARTS = {
   netboot: ['src/components/netboot/netboot-app.js'],
   // sign-in to apps with Kiboto (sso-1): the administrators' card in Settings
   ssop: ['src/components/sso-provider-card.js'],
+  // its apps and My account's list of them (sso-2)
+  ssoa: ['src/components/sso-apps.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

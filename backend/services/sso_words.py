@@ -212,6 +212,21 @@ WORDS: dict[str, dict[str, str]] = {
         "fr": "Cette page a besoin de JavaScript.",
         "zh": "此页面需要 JavaScript。",
     },
+    # sso-2: the e-mail with the code that confirms an address for apps
+    "mail_title": {
+        "en": "Your Kiboto confirmation code",
+        "de": "Ihr Kiboto-Bestätigungscode",
+        "es": "Tu código de confirmación de Kiboto",
+        "fr": "Votre code de confirmation Kiboto",
+        "zh": "你的 Kiboto 确认码",
+    },
+    "mail_body": {
+        "en": "Your code is {code}. Type it in My account to let the apps you sign in to with Kiboto know this address. It works for 15 minutes. If you did not ask for it, you can ignore this e-mail.",
+        "de": "Ihr Code lautet {code}. Geben Sie ihn unter „Mein Konto“ ein, damit die Apps, bei denen Sie sich mit Kiboto anmelden, diese Adresse erfahren. Er gilt 15 Minuten. Wenn Sie ihn nicht angefordert haben, können Sie diese E-Mail ignorieren.",
+        "es": "Tu código es {code}. Escríbelo en Mi cuenta para que las apps en las que inicias sesión con Kiboto conozcan esta dirección. Sirve durante 15 minutos. Si no lo pediste, puedes ignorar este correo.",
+        "fr": "Votre code est {code}. Saisissez-le dans Mon compte pour que les applications auxquelles vous vous connectez avec Kiboto connaissent cette adresse. Il est valable 15 minutes. Si vous ne l’avez pas demandé, ignorez cet e-mail.",
+        "zh": "你的确认码是 {code}。在“我的账户”中输入它，让你用 Kiboto 登录的应用知道这个地址。15 分钟内有效。如果不是你请求的，可以忽略这封邮件。",
+    },
 }
 
 

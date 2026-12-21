@@ -1090,6 +1090,11 @@ def mail_only(cfg: dict[str, Any], to: str) -> dict[str, Any]:
     }
 
 
+def send_mail(cfg: dict[str, Any], title: str, message: str) -> bool:
+    """One e-mail with the mail settings in `cfg` (from mail_only): a code or a note for one person."""
+    return bool(_dispatch_apprise(cfg, title, message, "info"))
+
+
 def notify_person(
     username: str, title: str, message: str, level: str = "warning", text: dict[str, Any] | None = None
 ) -> bool:

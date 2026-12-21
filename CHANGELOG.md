@@ -116,6 +116,8 @@ Install on a PC: Kiboto never hands out addresses (the router keeps doing that).
 
 Sign in to apps with Kiboto (preview, off by default): an administrator can turn on Kiboto's own OpenID Connect sign-in, so apps that support it let people in with their Kiboto account after a "Continue as" page; who may sign in follows each app's sharing and sign-in hours, and only Kiboto administrators become administrators in apps.
 
+Sign in to apps with Kiboto: administrators can add an app by hand, make it a new secret or disconnect it; My account lists the apps you signed in to, with "Sign out of this app", and lets you confirm your e-mail address with a code so apps may be told it.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

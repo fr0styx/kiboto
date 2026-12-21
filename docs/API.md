@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1644 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1652 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1330,7 +1330,15 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/sso-provider` | `system:config` | Whether Kiboto's sign-in for apps is on, the issuers it can use and its signing keys |
 | `PUT` | `/api/v1/sso-provider` | `system:config` | Turns the provider on or off, the household switch "Skip it for adults", and the issuer new apps get |
+| `GET` | `/api/v1/sso-provider/clients` | `system:config` | The apps that sign in with Kiboto: names, addresses and issuer; never a secret |
+| `POST` | `/api/v1/sso-provider/clients` | `system:config` | Add an app by hand: its secret is in this answer only (Kiboto keeps its hash) |
+| `DELETE` | `/api/v1/sso-provider/clients/{client_id}` | `system:config` | Disconnect: the app is forgotten and every sign-in it was given ends |
+| `POST` | `/api/v1/sso-provider/clients/{client_id}/secret` | `system:config` | New secret: the old one stops at once; the new one is in this answer only |
 | `POST` | `/api/v1/sso-provider/keys/rotate` | `system:config` | Rotate now: a new signing key at once; the old ones are dropped (apps fetch the keys again) |
+| `GET` | `/api/v1/sso-provider/me` | signed in | My account: the apps the reader signed in to with Kiboto and whether apps are told their e-mail |
+| `DELETE` | `/api/v1/sso-provider/me/apps/{client_id}` | signed in | Sign out of this app: it can no longer renew the reader's sign-in (its own session may stay open) |
+| `POST` | `/api/v1/sso-provider/me/email/confirm` | signed in | The code from the e-mail: the address is confirmed and apps may be told it |
+| `POST` | `/api/v1/sso-provider/me/email/send` | signed in ⏱ | Sends a code to the account's e-mail address, so apps may be told it |
 
 ### Single sign-on
 
