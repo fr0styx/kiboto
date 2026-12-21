@@ -578,16 +578,20 @@ def test_the_routes_while_off_and_without_the_right(client, auth_headers, two):
 
 
 def test_a_viewer_without_the_apps_right_sees_no_apps_or_machines(client, two, said):
+    import secrets
+
     from tests.test_docker_unmask import _token_for
 
     two.link()
     two.give(watch=True)
     two.be(A)
-    headers = _token_for(client, "den", "auditor")
+    # Tests on the same worker share the accounts database.
+    suffix = secrets.token_hex(4)
+    headers = _token_for(client, f"boxesviewer{suffix}", "auditor")
     out = client.get("/api/boxes", headers=headers).json()
     assert "apps" not in out["this"]["overview"] and "machines" not in out["this"]["overview"]
     assert out["this"]["overview"]["pools"]
     box = client.get(f"/api/boxes/{B}", headers=headers).json()
     assert "apps" not in box["overview"] and "machines" not in box["overview"] and box["overview"]["drives"]
-    kid = _token_for(client, "kim", "kid")
+    kid = _token_for(client, f"boxeschild{suffix}", "kid")
     assert client.get("/api/boxes", headers=kid).status_code == 403
