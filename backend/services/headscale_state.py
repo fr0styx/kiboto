@@ -1,0 +1,55 @@
+"""Where Kiboto keeps its own Headscale server (the remote access server) and whether it
+is on. The firewall reads it too (the `headscale` ports are opened only while the server is on), so
+this module imports nothing of the server's own code.
+
+DATA_DIR/headscale (system disk, so it comes back with the settings before any pool):
+    state.json   what Kiboto recorded (on or off, the name, the certificate's dates)
+    etc/         config.yaml, policy.hujson (and derp.yaml on 0.30), mounted read-only
+    tls/         the server's own certificate and key (never the web page's), mounted read-only
+    lib/         Headscale's database and its noise and relay keys
+    run/         its unix socket"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from backend.config import DATA_DIR
+from backend.fsutil import atomic_write_json, locked_json, read_json
+
+HOME = os.path.join(DATA_DIR, "headscale")
+STATE_FILE = os.path.join(HOME, "state.json")
+
+
+def _defaults() -> dict[str, Any]:
+    return {
+        "enabled": False,  # off until an administrator turns it on
+        "hostname": "",  # the Dynamic DNS name it serves (server_url https://<name>)
+        "staging": False,  # Let's Encrypt's test service (a trial; phones do not trust it)
+        "cert_not_after": 0.0,
+        "cert_issued_at": 0.0,
+        "cert_last_try": 0.0,
+        "cert_error": "",
+        "last_error": "",
+    }
+
+
+def state() -> dict[str, Any]:
+    data = read_json(STATE_FILE, {})
+    return {**_defaults(), **(data if isinstance(data, dict) else {})}
+
+
+def update(**changes: Any) -> dict[str, Any]:
+    """Changes these fields (only known ones) and keeps the rest; returns the new state."""
+    with locked_json(STATE_FILE):
+        data = read_json(STATE_FILE, {})
+        st = {**_defaults(), **(data if isinstance(data, dict) else {})}
+        st.update({k: v for k, v in changes.items() if k in st})
+        os.makedirs(HOME, mode=0o750, exist_ok=True)
+        atomic_write_json(STATE_FILE, {k: st[k] for k in _defaults()})
+    return st
+
+
+def is_on() -> bool:
+    """The administrator turned the server on (the firewall opens its ports only then)."""
+    return state()["enabled"] is True

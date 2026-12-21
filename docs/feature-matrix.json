@@ -1702,6 +1702,14 @@
           "note": "Away from home shows how you get in (the address with Copy and a QR code), what can be reached from outside as rows, the devices on the tailnet, Tailscale's options and Dynamic DNS as one folded row. Dynamic DNS publishes the machine's own IPv6 address only while Kiboto's firewall is on, and IPv4 alone otherwise. Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
         },
         {
+          "id": "own_remote_server",
+          "name": "This NAS's own remote access server (Headscale), off by default",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "An administrator can turn on a sign-in server and relay of the household's own on this NAS: the official Headscale image at the version this Kiboto release pinned by digest, made into a container only when turned on (on Kiboto OS after an admin's password), with every capability dropped but binding port 443, a read-only root and its own folders only. It answers at the Dynamic DNS name on port 443 with a Let's Encrypt certificate of its own (DNS check, renewed when 30 days are left), runs its own relay with STUN on UDP 3478 for its own devices only, and lists Tailscale's public relays beside it. Kiboto talks to it only on this machine, never with an API key. The firewall's Headscale ports (TCP 443, UDP 3478) count only while it is on, and turning it off closes them first. The setup steps (router ports and their test, the NAS and people's devices) come next. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "builtin_https",
           "name": "Built-in HTTPS on the web port, with this NAS's own certificate authority",
           "beside": "check",

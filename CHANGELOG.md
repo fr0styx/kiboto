@@ -82,6 +82,10 @@ Virtual machines: a router machine starts with the NAS at once and before every 
 
 VMs: while a long text is typed into a machine, its window shows how far it got, and Stop typing ends it after the key being pressed.
 
+Remote access: an administrator can turn on this NAS's own remote access server (Headscale), off by default. It answers at the Dynamic DNS name on port 443 with a Let's Encrypt certificate of its own, runs its own relay with STUN on UDP 3478 for its own devices only, and lists Tailscale's public relays beside it. Its container is made only when it is turned on, from an image pinned in this release, with every capability dropped but binding port 443 and a read-only root; on Kiboto OS an admin's password allows it. The setup steps for the router and for devices come next.
+
+Firewall: a Headscale entry (TCP 443 and UDP 3478) that counts only while the remote access server is on; turning the server off closes it first.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -137,6 +141,8 @@ VMs: the linked copy hint no longer promises the copy is ready at once, since a 
 VMs: copying files out of a running machine is much faster.
 
 Cinema: "Scale on the graphics chip" is hidden for now: on real hardware it could not turn on and was slower than the processor; a faster path that keeps films on the chip is being tried.
+
+Away from home: what reaches the NAS from outside names the remote access server while it runs.
 
 #### Changes
 

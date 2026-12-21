@@ -42016,6 +42016,47 @@
     "title": "HandledOut",
     "type": "object"
    },
+   "HeadscaleOnRequest": {
+    "properties": {
+     "accept_terms": {
+      "default": false,
+      "title": "Accept Terms",
+      "type": "boolean"
+     },
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
+     },
+     "staging": {
+      "default": false,
+      "description": "Let's Encrypt's test service (phones won't trust it)",
+      "title": "Staging",
+      "type": "boolean"
+     }
+    },
+    "title": "HeadscaleOnRequest",
+    "type": "object"
+   },
    "HealthResponse": {
     "additionalProperties": true,
     "description": "GET /health",
@@ -127259,6 +127300,106 @@
     "summary": "Post Invite",
     "tags": [
      "Network"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/headscale": {
+   "get": {
+    "description": "Kiboto's own remote access server (Headscale), off by default; its name,\ncertificate and errors only for someone who may change settings.",
+    "operationId": "get_headscale_api_v1_network_headscale_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Headscale",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/off": {
+   "post": {
+    "description": "Closes the firewall to the server, then stops it; its devices and keys are kept for next time.",
+    "operationId": "post_headscale_off_api_v1_network_headscale_off_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post Headscale Off",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/on": {
+   "post": {
+    "description": "Turns the server on: a certificate for the Dynamic DNS name, then its container. Asks first;\non Kiboto OS an admin's password allows the container. The firewall stays closed to the outside.",
+    "operationId": "post_headscale_on_api_v1_network_headscale_on_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleOnRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Headscale On",
+    "tags": [
+     "Network & Switching"
     ],
     "x-required-scopes": [
      "system:config"

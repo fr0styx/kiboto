@@ -449,6 +449,10 @@ const ACTIONS = {
     'Put it online and move Immich',
     'Put the family portal on the internet, and move Immich to {target}? The portal needs the port Immich’s secure address uses now, and a port on the internet must carry nothing else. Phones and browsers that open Immich at the old address need the new one.',
   ],
+  'network.headscale_on': [
+    'Start your own Headscale server',
+    'Start this NAS’s own remote access server in {target}? It is a container on this NAS’s own network that answers on ports 443 and 3478, with a Let’s Encrypt certificate for your Dynamic DNS name. Nothing is opened to the internet until you forward those ports and allow them in the firewall.',
+  ],
   'network.netbird_install': [
     'Start NetBird',
     'Start NetBird in {target}, a container on this NAS’s own network that may change its network settings? NetBird needs that to connect your devices. Nothing is opened on your router.',

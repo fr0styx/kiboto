@@ -258,6 +258,7 @@ def test_settings_kept_by_the_version_before_open_nothing_new_to_the_outside(tmp
         "sftp": False,
         "tailscale": True,
         "apps": True,  # that version never closed them
+        "headscale": False,
     }
     atomic_write_json(firewall.STATE_FILE, ["not", "settings"])
     assert firewall.state()["enabled"] is False

@@ -1,0 +1,4 @@
+# Written by Kiboto: devices prefer this NAS's own relay.
+homeparams:
+  regionscore:
+    999: 0.5
