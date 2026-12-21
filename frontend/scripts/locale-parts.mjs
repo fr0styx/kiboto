@@ -80,6 +80,8 @@ export const PARTS = {
   ssop: ['src/components/sso-provider-card.js'],
   // its apps and My account's list of them (sso-2)
   ssoa: ['src/components/sso-apps.js'],
+  // the install sheet's "Sign in with Kiboto" and an installed app's switch (sso-3)
+  ssoc: ['src/components/sso-app-switch.js'],
   // Manage several boxes on Away from home (ADR 0030, multi-1): the switch and what other boxes may do here
   boxes: ['src/components/boxes-manage.js'],
   // pairing friends' boxes on Away from home (Friends' Kiboto, ADR 0028 F2): its own words

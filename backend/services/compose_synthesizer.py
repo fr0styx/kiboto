@@ -44,11 +44,17 @@ _URL_USERINFO_RE = re.compile(r"(://[^:/@\s]*:)[^@\s]+@")
 _SECRET_FLAG_RE = re.compile(r"(--?[\w.-]*(?:pass|secret|token|key|auth|pwd)[\w.-]*(?:=|\s+))(\S+)", re.IGNORECASE)
 
 
+# a secret inside a JSON value ({"secret":"..."}: Paperless-ngx's sign-in providers, sso-3)
+_JSON_SECRET_RE = re.compile(r'("[\w-]*(?:secret|password|token)[\w-]*"\s*:\s*")([^"\\]+)(")', re.IGNORECASE)
+
+
 def mask_inline_secrets(text: str) -> str:
-    """Masks passwords inside URLs (scheme://user:pass@host) and values of secret-looking flags."""
+    """Masks passwords inside URLs (scheme://user:pass@host), values of secret-looking flags and
+    secret-looking values inside JSON."""
     if not text:
         return text
     text = _URL_USERINFO_RE.sub(r"\1••••••••@", text)
+    text = _JSON_SECRET_RE.sub(r"\1••••••••\3", text)
     return _SECRET_FLAG_RE.sub(r"\1••••••••", text)
 
 

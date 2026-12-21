@@ -22,6 +22,7 @@ import binascii
 import hashlib
 import html
 import json
+import re
 import time
 import urllib.parse
 from typing import Any
@@ -274,13 +275,29 @@ def _continue_page(lang: str, client: dict[str, Any], user: dict[str, Any], para
     return _page(lang, say("title", lang, app=app), body, script=True)
 
 
+def _checked(request: Request) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The checked request; for an App Center app whose sign-in came back to an address not on its
+    list, its addresses are worked out again once (sso-3) and the exact match is tried again."""
+    try:
+        return op.check_request(dict(request.query_params), _host(request))
+    except op.Refused as r:
+        client = sso_clients.get(str(request.query_params.get("client_id") or "")[: op.MAX_SMALL])
+        if r.reason != "bad_redirect" or client is None or client.get("source") != "catalog":
+            raise
+        from backend.services import sso_apps
+
+        if not sso_apps.refresh(client):
+            raise
+        return op.check_request(dict(request.query_params), _host(request))
+
+
 @public_router.get("/authorize")
 def sso_authorize(request: Request) -> Response:
     if not _issuer(request) or not _from_home(request):
         return _not_found()
     lang = _lang(request)
     try:
-        client, params = op.check_request(dict(request.query_params), _host(request))
+        client, params = _checked(request)
     except op.Refused as r:
         if r.status == 404:
             return _not_found()
@@ -661,6 +678,9 @@ def sso_provider_client_rekey(
         return error_response(404, "No such app.", error="not_found")
     if client.get("public"):
         return error_response(400, "This app has no secret (it uses PKCE).", error="public_client")
+    if client.get("source") == "catalog":
+        why = "Kiboto keeps this app's secret in the app itself: turn its sign-in off and on again on its Who can open sheet."  # fmt: skip
+        return error_response(409, why, error="catalog_client")
     secret = sso_clients.new_secret(client_id)
     op.log("sso.client.rekeyed", "success", _actor(p), client_id=client_id, app=client.get("app"))
     return {"client": _client_out(client), "secret": secret}
@@ -675,10 +695,88 @@ def sso_provider_client_remove(
     client = _client_or_404(client_id)
     if client is None:
         return error_response(404, "No such app.", error="not_found")
+    if client.get("source") == "catalog":  # the app's own settings are put back too (sso-3)
+        from backend.services import sso_apps
+
+        found = sso_apps.record_of_client(client_id)
+        if found is not None:
+            try:
+                sso_apps.turn_off(found[0], p.username)
+            except sso_apps.AppSsoError as e:
+                return error_response(e.status, str(e), error=e.code)
     sso_clients.remove(client_id)
     sso_store.revoke_client(client_id)
     op.log("sso.client.removed", "success", _actor(p), client_id=client_id, app=client.get("app"))
     return {"ok": True}
+
+
+# --- sso-3: App Center apps (the install sheet's box, an installed app's switch) -----------------
+
+
+@router.get("/catalog/{app_id}")
+def sso_provider_catalog_app(
+    app_id: str,
+    _p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> dict[str, Any]:
+    """Whether the install sheet offers "Sign in with Kiboto" for this catalog app (ticked when it does)."""
+    from backend.services import sso_apps
+
+    return {"app_id": app_id, "offered": sso_apps.offered(app_id[:128])}
+
+
+class AppSsoSwitchIn(BaseModel):
+    host: str = Field(default="", max_length=255)  # where the browser reaches this Kiboto
+
+
+def _installed(name: str) -> str:
+    return name if re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", name or "") else ""
+
+
+@router.get("/installed/{name}")
+def sso_provider_installed(
+    name: str,
+    _p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """Whether an installed app can sign in with Kiboto, and whether it does."""
+    from backend.services import sso_apps
+
+    if not _installed(name):
+        return error_response(400, "That is not an app's name.", error="bad_name")
+    return sso_apps.state(name)
+
+
+@router.post("/installed/{name}/on")
+def sso_provider_installed_on(
+    name: str,
+    req: AppSsoSwitchIn,
+    p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """Sign in with Kiboto on an installed app: it restarts with the settings, then is connected
+    (pressed again while something did not finish: that part is tried again)."""
+    from backend.services import sso_apps
+
+    if not _installed(name):
+        return error_response(400, "That is not an app's name.", error="bad_name")
+    try:
+        return sso_apps.turn_on(name, req.host, p.username)
+    except sso_apps.AppSsoError as e:
+        return error_response(e.status, str(e), error=e.code)
+
+
+@router.post("/installed/{name}/off")
+def sso_provider_installed_off(
+    name: str,
+    p: AuthenticatedPrincipal = Depends(require_scope("system:config")),  # noqa: B008
+) -> Any:
+    """Turns it off: the app's settings are put back as they were (it restarts) and its sign-ins end."""
+    from backend.services import sso_apps
+
+    if not _installed(name):
+        return error_response(400, "That is not an app's name.", error="bad_name")
+    try:
+        return sso_apps.turn_off(name, p.username)
+    except sso_apps.AppSsoError as e:
+        return error_response(e.status, str(e), error=e.code)
 
 
 # --- sso-2: My account › Apps, and confirming one's e-mail address ------------------------------

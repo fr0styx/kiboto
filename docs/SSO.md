@@ -96,3 +96,46 @@ client and pass its ID and secret): `app.immich:///oauth-callback`,
 If Immich already has an admin that Kiboto didn't create, turn OAuth on by hand under
 **Administration → Settings → Authentication → OAuth** with the same issuer, client and
 scope `openid email profile`.
+
+## Sign in with Kiboto for App Center apps (sso-3 as built)
+
+Kiboto's own provider (Settings → Security → Keys for apps and scripts → Sign in to apps with
+Kiboto) can set up some App Center apps by itself. Nothing changes for apps installed before:
+they are only changed when an administrator turns it on for them.
+
+- **Which apps.** A built-in catalog entry carries an `sso` block (`backend/services/catalog_sso.py`,
+  checked by `app_sso.problems`): Grafana, Open WebUI, Mealie, Paperless-ngx, Nextcloud
+  (linuxserver), Gitea and Forgejo. Each block says how the app is set up (`env`, or commands run
+  inside the app's own container after it starts, `after_start`), its redirect addresses as
+  `{base}/...` templates, the settings that keep linking by e-mail or name off, and the day its
+  settings were checked against the app's own source (`verified`).
+- **The install.** While the provider is on and has an issuer, an administrator's install sheet shows
+  **Sign in with Kiboto**, ticked. Kept ticked, Kiboto makes a confidential client for the app (its
+  secret goes into `appdata/<app>/.kiboto-secrets.json` and reaches the app through its
+  environment or a command's own environment, never a command line), fills the `{{sso:*}}`
+  placeholders and installs. The app's own administrator sign-in stays. An install that fails gives
+  its client back. Older pages and API callers that leave `sso` out install as before.
+- **An installed app.** Its **Who can open it** sheet has a Sign in with Kiboto section for
+  administrators: **Turn on** restarts it with the settings added (the values it had are kept), **Turn
+  off** restarts it with its settings exactly as they were and removes the client, so the app's
+  sessions and tokens from Kiboto end. A step that could not finish yet (Nextcloud before its own web
+  setup) shows **Set up again**.
+- **Addresses.** Redirect addresses are worked out from the addresses Kiboto knows for the app: the
+  one in the browser at install, the NAS's address, its `.local` names, the app's own name and its
+  Tailscale address. When a sign-in comes back to one not on the list, Kiboto works them out again
+  once (at most every 30 seconds per app) and never adds an address it did not work out itself.
+- **The way back to Kiboto.** For a home or `.local` issuer the container gets an `extra_hosts`
+  entry pointing the issuer's name at the host. For the `.local` issuer it also gets Kiboto's
+  certificate authority, read only at `/kiboto-sso` (`ca.pem`, and `ca-bundle.pem` with the usual
+  public ones for apps that replace their trust list), named by the app's own setting.
+- **Who is who.** Only Kiboto administrators get the app's administrator role (group
+  `kiboto-admins`). Gitea and Forgejo put kids in a restricted group. Grafana makes everyone else a
+  Viewer.
+- **Per app.** Gitea and Forgejo installed this way skip their setup page (SQLite) and get a
+  `kiboto-admin` account with a generated password, shown with the app's credentials; after Turn off,
+  Gitea keeps the sign-in settings it copied into `app.ini`, unused. Nextcloud's Kiboto
+  administrators join a `kiboto-admins` group, not Nextcloud's own admin group. Paperless-ngx keeps
+  its own administrators.
+- **Secrets.** Client secrets are kept only as fingerprints by the provider. New secret is refused for
+  an app Kiboto set up (turn it off and on instead). Secrets inside JSON settings are hidden in
+  container views.

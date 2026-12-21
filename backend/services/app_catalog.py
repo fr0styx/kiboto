@@ -1862,6 +1862,28 @@ def with_asked_env(app: dict[str, Any], given: dict[str, str] | None) -> tuple[d
     return {**app, "env": env}, missing
 
 
+def with_sso(
+    sso: Any, app: dict[str, Any], app_dir: str, name: str, port: int, secrets_map: dict[str, str]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The app with the variables Kiboto's sign-in adds (and the sign-in shown after the install),
+    and the ExtraHosts and binds its container gets; unchanged without `sso` (sso-3)."""
+    more = sso(app, app_dir, name, port, secrets_map) if sso else {}
+    if not more:
+        return app, {}
+    out = {**app, "env": {**(app.get("env") or {}), **(more.get("env") or {})}}
+    if more.get("credentials"):
+        out["credentials"] = more["credentials"]
+    return out, more
+
+
+def sso_host_config(create_body: dict[str, Any], more: dict[str, Any]) -> None:
+    host = create_body["HostConfig"]
+    if more.get("binds"):
+        host["Binds"] = list(host.get("Binds") or []) + list(more["binds"])
+    if more.get("hosts"):
+        host["ExtraHosts"] = list(more["hosts"])
+
+
 def _app_to_deploy(
     app_id: str, browser_host: str, host_port: int | None, env: dict[str, str] | None
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
@@ -1895,6 +1917,7 @@ def _deploy_steps(
     env: dict[str, str] | None = None,
     reauth: Any = None,
     extra_binds: list[str] | None = None,
+    sso: Any = None,
 ) -> Iterator[dict[str, Any]]:
     """
     Deploys a curated application stack from the catalog, streaming real-time progress
@@ -1902,6 +1925,7 @@ def _deploy_steps(
     `env`: values for the names the template asks for (ask_env), nothing else. `reauth`: an admin's
     password for an app that asks for full control of the machine on Kiboto OS (elevation_password).
     `extra_binds`: the offered shared folders left ticked, checked by the caller (apps_new_place).
+    `sso`: sso_apps.plan_install's hook when the app is installed to sign in with Kiboto (sso-3).
     """
     app, refusal = _app_to_deploy(app_id, browser_host, host_port, env)
     if refusal or app is None:
@@ -2189,6 +2213,7 @@ def _deploy_steps(
         "done": False,
     }
 
+    app, sso_more = with_sso(sso, app, app_dir, service_name, port, secrets_map)
     env_list = [f"{k}={_fill_secrets(str(v), secrets_map)}" for k, v in app.get("env", {}).items()]
     _save_stack_secrets(app_dir, secrets_map)
 
@@ -2218,6 +2243,7 @@ def _deploy_steps(
         create_body["Labels"].update(product.follow_tag_labels())
     if network_name:
         create_body["HostConfig"]["NetworkMode"] = network_name
+    sso_host_config(create_body, sso_more)
     _apply_runtime_options(create_body, app)
     reasons, refusal = _host_access_check(app, create_body)
     if refusal:

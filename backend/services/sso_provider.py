@@ -437,7 +437,7 @@ def check_request(q: dict[str, Any], host_header: str) -> tuple[dict[str, Any], 
     if challenge or method:
         if method != "S256" or not CHALLENGE_RE.match(challenge):
             raise to_app("invalid_request", reason="pkce")
-    elif client.get("public"):
+    elif client.get("public") or client.get("pkce"):  # an App Center app the catalog says sends it (sso-3)
         raise to_app("invalid_request", reason="pkce_required")
     params["challenge"] = challenge
     prompts = set(_one(q, "prompt", 64).split())
