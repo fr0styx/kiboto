@@ -116,6 +116,7 @@ def wanted(lxc: bool, same: list[str]) -> list[str]:
             f"-i {LXC_BRIDGE} -o br-+ {mark} -j RETURN",
             f"-i {LXC_BRIDGE} {mark} -j ACCEPT",  # light machines out to the internet
             f"-o {LXC_BRIDGE} -m conntrack --ctstate RELATED,ESTABLISHED {mark} -j ACCEPT",  # and the answers
+            f"-o {LXC_BRIDGE} {mark} -j DROP",  # nothing else starts a connection to a light machine
         ]
     out += [f"-i {b} -o {b} {mark} -j ACCEPT" for b in same if _LINK.fullmatch(b)]
     return out

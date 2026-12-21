@@ -204,6 +204,10 @@ Sign in to apps: when an app's sign-in request is wrong, the error goes back onl
 
 The router check for Kiboto's own Headscale server never accepts TLS older than 1.2, whatever the system allows.
 
+Light machines: nothing on the home network, outside or in an app container can start a connection to a light machine any more, with Kiboto's firewall on or off. Light machines still reach out as before.
+
+Install on a PC no longer offers light machines' own network as a home port.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
