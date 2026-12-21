@@ -159,10 +159,11 @@ def _err(fn, *a):
 
 # --- the operations on the managed box -----------------------------------------------------------------
 def test_the_registered_operations_are_the_approved_read_only_ones():
-    """M2 adds exactly three manage.* operations, none of which needs `manage`: a new one needs the
-    approved table (ADR 0030) and this test changed deliberately."""
+    """M2 adds exactly three manage.* operations, none of which needs `manage` (M3's are listed in
+    tests/test_multi3_boxes.py): a new one needs the approved table (ADR 0030) and a test changed."""
     found = {op: need for op, (_, need) in peer_link.OPS.items() if op.startswith("manage.")}
-    assert found == {"manage.caps": "known", "manage.overview": "watch", "manage.alerts": "watch"}
+    m2 = {"manage.caps": "known", "manage.overview": "watch", "manage.alerts": "watch"}
+    assert {op: found[op] for op in m2} == m2
 
 
 def test_caps_says_what_this_box_was_given_and_can_do(two):
@@ -171,7 +172,8 @@ def test_caps_says_what_this_box_was_given_and_can_do(two):
     two.be(A)
     caps = peer_link.call(B, "manage.caps")
     assert caps["manage_v"] == 1 and caps["name"] == "cellar"
-    assert caps["ops"] == ["manage.alerts", "manage.caps", "manage.overview"]
+    assert caps["ops"] == sorted(op for op in peer_link.OPS if op.startswith("manage."))
+    assert {"manage.alerts", "manage.caps", "manage.overview", "manage.app.start"} <= set(caps["ops"])
     assert caps["given"] == {"watch": True, "manage": False, "paused": False}
     assert set(caps["features"]) == {"vms", "lxc", "os_updates", "power", "wol"}
     assert caps["kiboto_version"] and caps["edition"] in ("os", "companion", "other")
@@ -252,7 +254,7 @@ def test_the_overview_is_read_from_caches_and_carries_no_secret(two):
         {"name": "immich", "state": "running", "update": True},
         {"name": "paperless", "state": "exited", "update": False},
     ]
-    assert over["machines"] == [{"name": "Windows", "kind": "vm", "os": "windows", "state": "running"}]
+    assert over["machines"] == [{"id": "v1", "name": "Windows", "kind": "vm", "os": "windows", "state": "running"}]
     assert over["kiboto_update"] == {"waiting": True, "latest": "2.2.0"}
     assert over["backups"] == [{"name": "Cloud", "last_backup": 1.0, "last_result": "ok"}]
     assert over["ha_role"] == "first" and over["addresses"] == ["https://cellar.tail1234.ts.net"]

@@ -1702,3 +1702,16 @@ def _fresh_sso_app_refresh(monkeypatch):
     from backend.services import sso_apps
 
     monkeypatch.setattr(sso_apps, "_LAST_REFRESH", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_boxes_actions(monkeypatch):
+    """Several boxes M3 (ADR 0030): each test starts with no link request, action id, job, action count or
+    refusal of another test's."""
+    from collections import OrderedDict
+
+    from backend.services import boxes_act
+
+    for name in ("_requests", "_jobs", "_acts", "_refusals"):
+        monkeypatch.setattr(boxes_act, name, {})
+    monkeypatch.setattr(boxes_act, "_seen", OrderedDict())

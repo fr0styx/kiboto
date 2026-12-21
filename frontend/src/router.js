@@ -112,6 +112,8 @@ for (const [name, id] of Object.entries({
 // Calendar, its own app (D2), at a day when a link names one (a reminder's notification)
 ROUTES.monitor = (tab = '') => lazy('monitor', tab);
 ROUTES.calendar = (day = '') => lazy('calendar', day);
+// Boxes, or another box's person asking to act here: #/boxes/link.<request> (ADR 0030, multi-3)
+ROUTES.boxes = (arg = '') => lazy('boxes', arg);
 
 /** Opens a section of the Settings window by its id. */
 function section(id) {
@@ -127,6 +129,7 @@ const ARG_RE = {
   'apps/app': /./,
   sync: /^(overview|cloud|devices|conflicts)$/,
   'vms/why': /./,
+  boxes: /^link\.[\w-]{20,64}$/, // another box's person asks to act here (ADR 0030, multi-3)
 };
 
 // a page of Settings (setui-a): #/settings/storage/drives, or a group alone, #/settings/storage

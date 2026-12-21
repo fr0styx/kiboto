@@ -421,6 +421,26 @@ const ACTIONS = {
     'Let {target} see this box’s health or manage it from there? People linked from that box then act here with their own accounts on this box, never with passwords, people, encryption keys or storage that can be erased.',
     false,
   ],
+  'boxes.app_stop': [
+    'Stop the app',
+    'Stop the app {target} on that box? People using it there lose it until it starts again.',
+    true,
+  ],
+  'boxes.app_update': [
+    'Update the app',
+    'Update the app {target} on that box? Its folders are kept first and it goes back when the new version does not hold up.',
+    false,
+  ],
+  'boxes.vm_shutdown': [
+    'Shut down',
+    'Shut down the machine {target} on that box? The system inside is asked to shut down.',
+    true,
+  ],
+  'boxes.vm_force': [
+    'Do it now',
+    'Restart or turn off the machine {target} on that box at once? Unsaved work inside it is lost.',
+    true,
+  ],
   'fleet.offer_space': [
     'Give backup space',
     'Let {target} back up to this box? Its backups are append-only and encrypted with its own key; they use space here.',

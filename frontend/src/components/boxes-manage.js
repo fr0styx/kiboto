@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { postWithOwnPassword } from './admin-password.js';
+import { dropAccount, managedHtml } from './boxes/boxes-act.js';
 import '../styles/boxes-lazy.css';
 
 await loadTexts('boxes');
@@ -75,6 +76,7 @@ function row(box, st) {
     <div class="nsv-xs-muted">${origin}${box.fingerprint ? html` · <span class="boxm-fp">${box.fingerprint}</span>` : ''}</div>
     <div class="boxm-checks">${watch}${manage}${pause}</div>
     ${box.paused ? html`<div class="nsv-xs-muted-2">${t('boxm.paused', 'Paused: managing from there is refused; it still sees the health.')}</div>` : ''}
+    ${managedHtml(box)}
   </li>`;
 }
 
@@ -155,6 +157,17 @@ export async function renderBoxesManageCard(mount = document.getElementById('box
     } catch (e) {
       fail(e);
     }
+  });
+  mount.querySelectorAll('button[data-bxa-drop]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const d = /** @type {HTMLElement} */ (button).dataset;
+      try {
+        await dropAccount(d.box || '', d.bxaDrop || '');
+        await again();
+      } catch (e) {
+        fail(e);
+      }
+    });
   });
   mount.querySelectorAll('input[data-boxm]').forEach((input) => {
     input.addEventListener('change', async () => {

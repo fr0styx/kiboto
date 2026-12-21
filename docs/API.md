@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1694 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1701 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -210,10 +210,17 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/boxes` | `system:view` | The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked box of the household's own as last seen (… |
+| `POST` | `/api/v1/boxes/link-accept` | `system:view` | Lets that person on that box act here as the signed-in person (with this box's own rights, checked at every action) |
+| `POST` | `/api/v1/boxes/link-info` | `system:view` | Who asks to act as the signed-in person here: that box's name and fingerprint, the person's name there and this account's |
 | `GET` | `/api/v1/boxes/managers` | `system:config` | Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the household with what it may do here (watch, man… |
 | `POST` | `/api/v1/boxes/managers/{box_id}` | `system:config` | What that household box may do here |
+| `DELETE` | `/api/v1/boxes/managers/{box_id}/accounts/{uid}` | `system:view` | Unlinks a person of that box from their account here: an administrator (system:config) any, a person their own |
 | `POST` | `/api/v1/boxes/switch` | `system:config` | Turns Manage several boxes on (with the administrator's own password: 409 until it comes) or off (at once: every watch and manage call is… |
 | `GET` | `/api/v1/boxes/{box_id}` | `system:view` | One box, asked again when its answer is older than 30 seconds (read-only: nothing changes there) |
+| `POST` | `/api/v1/boxes/{box_id}/actions` | `system:view` | Asks that box to do one action (start, stop, restart or update an app; check for app updates; start, shut down, restart or turn off a mac… |
+| `GET` | `/api/v1/boxes/{box_id}/jobs/{job_id}` | `system:view` | How an action asked of that box went: {state (running, done, failed), error, text, result} |
+| `DELETE` | `/api/v1/boxes/{box_id}/link` | `system:view` | Unlinks the person's own account on that box (forgotten here even when that box does not answer) |
+| `POST` | `/api/v1/boxes/{box_id}/link` | `system:view` | Starts linking the person's own account to their account on that box: {url} of that box's own page with a single-use request in the fragm… |
 
 ### Calendar & Notes
 

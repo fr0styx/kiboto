@@ -101,6 +101,8 @@ export const PARTS = {
   boxv: ['src/components/boxes/boxes-app.js'],
   // how the music library keeps up with the Music folders (music-5): the administrators' lines
   muswatch: ['src/components/music-watch.js'],
+  // acting on another box (ADR 0030, multi-3): the Boxes window and Away from home both import it
+  boxa: ['src/components/boxes/boxes-act.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

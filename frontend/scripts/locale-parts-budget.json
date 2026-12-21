@@ -228,5 +228,9 @@
   "de-boxv": 1500,
   "zh-boxv": 1350,
   "fr-boxv": 1450,
-  "es-boxv": 1400
+  "es-boxv": 1400,
+  "de-boxa": 1000,
+  "zh-boxa": 900,
+  "fr-boxa": 1000,
+  "es-boxa": 900
 }

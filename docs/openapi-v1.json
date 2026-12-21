@@ -223,6 +223,32 @@
     "title": "AccessSharedFileResponse",
     "type": "object"
    },
+   "ActionIn": {
+    "properties": {
+     "op": {
+      "maxLength": 40,
+      "title": "Op",
+      "type": "string"
+     },
+     "req": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Req",
+      "type": "string"
+     },
+     "target": {
+      "default": "",
+      "maxLength": 140,
+      "title": "Target",
+      "type": "string"
+     }
+    },
+    "required": [
+     "op"
+    ],
+    "title": "ActionIn",
+    "type": "object"
+   },
    "ActivityExportResponse": {
     "additionalProperties": true,
     "description": "GET /activity/export",
@@ -46021,6 +46047,27 @@
      "sig"
     ],
     "title": "LinkOfferIn",
+    "type": "object"
+   },
+   "LinkRequestIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "request": {
+      "maxLength": 64,
+      "minLength": 20,
+      "title": "Request",
+      "type": "string"
+     }
+    },
+    "required": [
+     "request"
+    ],
+    "title": "LinkRequestIn",
     "type": "object"
    },
    "LinkRules": {
@@ -98375,6 +98422,98 @@
     ]
    }
   },
+  "/api/v1/boxes/link-accept": {
+   "post": {
+    "description": "Lets that person on that box act here as the signed-in person (with this box's own rights, checked\nat every action). Needs this person's own password here (409 until it comes). Kids, guests and\nhelpers are refused.",
+    "operationId": "post_link_accept_api_v1_boxes_link_accept_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkRequestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Link Accept Api V1 Boxes Link Accept Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Link Accept",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/link-info": {
+   "post": {
+    "description": "Who asks to act as the signed-in person here: that box's name and fingerprint, the person's name\nthere and this account's. 404 for a request used or older than 10 minutes. Changes nothing.",
+    "operationId": "post_link_info_api_v1_boxes_link_info_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkRequestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Link Info Api V1 Boxes Link Info Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Link Info",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/boxes/managers": {
    "get": {
     "description": "Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the\nhousehold with what it may do here (watch, manage, paused). `can_give`: whether this person may\ngive (a SuperAdmin signed in as a person). Friends' boxes are never listed.",
@@ -98468,6 +98607,65 @@
     ]
    }
   },
+  "/api/v1/boxes/managers/{box_id}/accounts/{uid}": {
+   "delete": {
+    "description": "Unlinks a person of that box from their account here: an administrator (system:config) any, a\nperson their own. That box is told.",
+    "operationId": "delete_account_api_v1_boxes_managers__box_id__accounts__uid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "uid",
+      "required": true,
+      "schema": {
+       "title": "Uid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Account Api V1 Boxes Managers  Box Id  Accounts  Uid  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Account",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/boxes/switch": {
    "post": {
     "description": "Turns Manage several boxes on (with the administrator's own password: 409 until it comes) or\noff (at once: every watch and manage call is refused from then on).",
@@ -98556,6 +98754,223 @@
      }
     },
     "summary": "Get Box",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}/actions": {
+   "post": {
+    "description": "Asks that box to do one action (start, stop, restart or update an app; check for app updates;\nstart, shut down, restart or turn off a machine; mark a drive finding as seen) as the person's own\nlinked account there: {job, state, req}. 403 without the action's scope here (the other box checks\nits own again), 428 before an action that asks a confirmation, 503 boxes_not_sure when the box did\nnot answer (send the same `req` again: it is never done twice).",
+    "operationId": "post_action_api_v1_boxes__box_id__actions_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ActionIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Action Api V1 Boxes  Box Id  Actions Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Action",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}/jobs/{job_id}": {
+   "get": {
+    "description": "How an action asked of that box went: {state (running, done, failed), error, text, result}.",
+    "operationId": "get_job_api_v1_boxes__box_id__jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Job Api V1 Boxes  Box Id  Jobs  Job Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Job",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}/link": {
+   "delete": {
+    "description": "Unlinks the person's own account on that box (forgotten here even when that box does not answer).",
+    "operationId": "delete_link_api_v1_boxes__box_id__link_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Link Api V1 Boxes  Box Id  Link Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Link",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Starts linking the person's own account to their account on that box: {url} of that box's own\npage with a single-use request in the fragment (open it, sign in there and confirm with the password\nthere), or {linked_as} when they are linked already.",
+    "operationId": "post_link_api_v1_boxes__box_id__link_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Link Api V1 Boxes  Box Id  Link Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Link",
     "tags": [
      "Boxes"
     ],

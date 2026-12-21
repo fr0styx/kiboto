@@ -20,6 +20,7 @@ from typing import Any
 from backend.config import logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.services import (
+    boxes_act,  # M3: registers what a managing box may ask; its linked accounts
     boxes_watch,  # noqa: F401  (M2: registers what a watching box may ask)
     peer_link,
 )
@@ -43,6 +44,8 @@ def _box(peer: str, rec: dict[str, Any]) -> dict[str, Any]:
         "manage": "manage" in grants,
         "paused": held["paused"],
         "linked_at": rec.get("linked_at"),
+        "accounts": boxes_act.accounts(peer),  # people linked from there (M3)
+        "done": boxes_act.done_from(peer),  # the last actions done here from there (M3)
     }
 
 

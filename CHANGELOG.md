@@ -184,6 +184,12 @@ Machines: a light machine that could not be made or did not start opens its deta
 
 Install on a PC: PCs whose wired network card needs firmware (many Realtek and Broadcom cards) can now install over the network; turning it on also downloads Debian's network card firmware (about 9 MB), checked with Debian's archive key.
 
+Several boxes (preview, off by default): a person links their own account to their account on another box of the household once, confirming with their password on that box; kids, guests and helpers cannot be linked. Unlinking works from either box, and removing a person unlinks them on both.
+
+Several boxes: the Boxes window starts, stops, restarts and updates apps on a linked box, starts, shuts down, restarts and turns off its machines, checks it for app updates and marks a drive's findings as seen, each done by that box with the linked account's own rights checked at every action (the lower of both boxes' rights) and never twice for one click. Stopping and updating apps and shutting down or turning off machines ask a confirmation first.
+
+Several boxes: both boxes write every action to their security record; the managed box tells its administrators when a machine was turned off from another box or one box was refused three times in 10 minutes, and Away from home lists the people linked from each box and the last 20 actions they did.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

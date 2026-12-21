@@ -295,6 +295,7 @@ def _card(peer: str, rec: dict[str, Any], entry: dict[str, Any]) -> dict[str, An
         "version": str(caps.get("kiboto_version") or ""),
         "edition": str(caps.get("edition") or ""),
         "features": _sub(caps, "features"),
+        "ops": [o for o in caps.get("ops") or [] if isinstance(o, str)],  # what that box can do (M3)
         "overview": entry.get("overview"),
         "alerts": entry.get("alerts"),
     }

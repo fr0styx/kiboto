@@ -2484,6 +2484,9 @@ def delete_user_endpoint(
             from backend.services import avatars
 
             avatars.remove(str(user_id))  # and their picture
+            from backend.services import boxes_act
+
+            boxes_act.forget_person(str(user_id))  # and their accounts linked with other boxes (ADR 0030)
             from backend.services.share_link_owners import delete_links_of
 
             try:

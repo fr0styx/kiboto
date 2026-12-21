@@ -653,6 +653,15 @@ OPS: dict[str, tuple[Handler, str]] = {
 }
 
 
+# Told when a linked box's request was refused before it ran (not allowed to it, or unknown here), with
+# (box id, op, reason): Several boxes logs refused actions (boxes_act, ADR 0030 M3).
+NOT_ALLOWED: list[Callable[[str, str, str], None]] = []
+_REFUSED_WORDS = {
+    "unknown_op": "This box does not know that request.",
+    "not_allowed": "This box does not allow that to the other box.",
+}
+
+
 def household(rec: dict[str, Any]) -> bool:
     """A link of the household's own boxes (paired with a code, the household pairing, or HA)."""
     return rec.get("origin") in HOUSEHOLD_ORIGINS
@@ -763,10 +772,11 @@ def handle_call(envelope: dict[str, Any]) -> dict[str, Any]:
     _last[sender] = {"at": time.time(), "ok": True, "error": ""}
     # a refusal names its reason beside the sentence (ADR 0030 M2): the asking box tells an older box
     # ("unknown_op") from one that was not allowed to it ("not_allowed") without reading the words
-    if op is None:
-        out: Any = {"error": "This box does not know that request.", "reason": "unknown_op"}
-    elif not allowed(rec, op[1]):
-        out = {"error": "This box does not allow that to the other box.", "reason": "not_allowed"}
+    if op is None or not allowed(rec, op[1]):
+        reason = "unknown_op" if op is None else "not_allowed"
+        out: Any = {"error": _REFUSED_WORDS[reason], "reason": reason}
+        for tell in NOT_ALLOWED:
+            tell(sender, str(said.get("op") or "")[:80], reason)
     else:
         try:
             out = op[0](sender, args, rec)

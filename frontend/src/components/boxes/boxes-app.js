@@ -5,8 +5,12 @@
  * Health, Apps, Machines, Updates and Alerts. "All alerts" and "All updates" list every box's at once.
  *
  * What a box shows is the server's (backend/services/boxes_console.py): the last answer it kept,
- * greyed with its time when the box is away. Nothing here changes anything on another box. A dialog
- * over the page on a desktop, a full sheet on a phone. Opened from Start (#/boxes). Loaded on demand.
+ * greyed with its time when the box is away. A dialog over the page on a desktop, a full sheet on a
+ * phone. Opened from Start (#/boxes). Loaded on demand.
+ *
+ * Acting on a box (multi-3) is boxes-act.js: once the person linked their account there and that box
+ * allows managing, its page offers app, machine, update and drive-finding actions; that box checks each
+ * with its own rights. #/boxes/link.<request> is that box's side: who asks to act here.
  */
 import '../../styles/drive-tools-lazy.css';
 import '../../styles/boxes-app-lazy.css';
@@ -15,6 +19,7 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes, formatDate, formatTime, formatUptime } from '../../format.js';
 import { wireTablists } from '../tab-a11y.js';
+import { alertOps, checkOp, itemOps, meHtml, runAction, showAccept, startLink, unlink } from './boxes-act.js';
 
 await loadTexts('boxv');
 
@@ -239,28 +244,29 @@ export function healthHtml(card) {
     ${(ov.unread || []).length ? html`<p class="kb-sub">${t('boxv.unread', 'Some parts could not be read: {parts}', { parts: ov.unread.join(', ') })}</p>` : ''}`;
 }
 
-function appsHtml(ov) {
-  const apps = ov.apps || [];
+function appsHtml(card) {
+  const apps = card.overview?.apps || [];
   if (!apps.length) return html`<p class="kb-sub">${t('boxv.no_apps', 'No apps.')}</p>`;
   return html`<ul class="bxv-rows">${apps.map(
     (a) => html`<li class="bxv-row"><span class="bxv-what" translate="no">${a.name}</span>
-      <span class="kb-sub">${stateWord(a.state)}</span>${a.update ? tag('info', t('boxv.update_waiting', 'Update waiting')) : ''}</li>`
+      <span class="kb-sub">${stateWord(a.state)}</span>${a.update ? tag('info', t('boxv.update_waiting', 'Update waiting')) : ''}${itemOps(card, 'app', a)}</li>`
   )}</ul>`;
 }
 
-function machinesHtml(ov) {
-  const vms = ov.machines || [];
+function machinesHtml(card) {
+  const vms = card.overview?.machines || [];
   if (!vms.length) return html`<p class="kb-sub">${t('boxv.no_machines', 'No machines.')}</p>`;
   return html`<ul class="bxv-rows">${vms.map(
     (m) =>
-      html`<li class="bxv-row"><span class="bxv-what" translate="no">${m.name}</span><span class="kb-sub">${stateWord(m.state)}</span></li>`
+      html`<li class="bxv-row"><span class="bxv-what" translate="no">${m.name}</span><span class="kb-sub">${stateWord(m.state)}</span>${itemOps(card, 'vm', m)}</li>`
   )}</ul>`;
 }
 
-function updatesHtml(ov) {
+function updatesHtml(card) {
+  const ov = card.overview || {};
   const k = ov.kiboto_update || {};
   return html`<p>${k.waiting ? t('boxv.kiboto_update', 'Kiboto {version} is ready to install.', { version: k.latest || '' }) : t('boxv.kiboto_current', 'Kiboto is up to date.')}</p>
-    ${allUpdatesHtml({ this: null, boxes: [{ name: '', overview: { apps: ov.apps || [] } }] })}`;
+    ${allUpdatesHtml({ this: null, boxes: [{ name: '', overview: { apps: ov.apps || [] } }] })}${checkOp(card)}`;
 }
 
 function alertsHtml(card) {
@@ -269,7 +275,7 @@ function alertsHtml(card) {
   return html`<ul class="bxv-rows">${items.map(
     (i) => html`<li class="bxv-row">
       ${tag(i.level === 'critical' ? 'crit' : 'warn', i.level === 'critical' ? t('boxv.st_urgent', 'Urgent') : t('boxv.st_look', 'Needs a look'))}
-      <span class="bxv-what">${alertText(i)}</span></li>`
+      <span class="bxv-what">${alertText(i)}</span>${alertOps(card, i)}</li>`
   )}</ul>
     <p class="kb-sub">${t('boxv.on_box', 'Deal with it on {name} itself.', { name: card.name || card.overview?.name || '' })}</p>`;
 }
@@ -304,14 +310,15 @@ export function pageHtml(card, tab = 'health') {
       card?.state === 'not_watched'
         ? html`<p>${t('boxv.hint_not_watched', 'On {name}, open Settings › Away from home › Manage several boxes and tick Show its health there for this box.', { name: card.name || '' })}</p>`
         : html`<p class="kb-sub">${light(card).word}</p>`;
-  } else if (on === 'apps') body = appsHtml(ov);
-  else if (on === 'machines') body = machinesHtml(ov);
-  else if (on === 'updates') body = updatesHtml(ov);
+  } else if (on === 'apps') body = appsHtml(card);
+  else if (on === 'machines') body = machinesHtml(card);
+  else if (on === 'updates') body = updatesHtml(card);
   else if (on === 'alerts') body = alertsHtml(card);
   else body = healthHtml(card);
   return html`<button type="button" class="btn-pill-toggle is-ghost" data-bxv-back>${t('boxv.back', 'All boxes')}</button>
     <h3 class="bxv-page-name" translate="no">${card?.name || ov?.name || ''}</h3>
     <p class="bxv-page-meta">${lightHtml(card)} <span class="kb-sub">${seen}</span></p>
+    ${meHtml(card)}
     ${
       ov
         ? html`<div class="bxv-tabs" role="tablist" aria-label="${card?.name || ''}">${tabs.map(
@@ -329,9 +336,11 @@ const VIEW_WORDS = {
   updates: () => t('boxv.v_updates', 'All updates'),
 };
 
-/** The whole window. `ui`: {view, box, tab, error}. */
-export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', error: '' }) {
-  let main = html`<p class="kb-sub">${t('boxv.loading', 'Loading…')}</p>`;
+/** The whole window. `ui`: {view, box, tab, error, note, link}. */
+export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false }) {
+  let main = ui.link
+    ? html`<div class="bxa-accept"></div>`
+    : html`<p class="kb-sub">${t('boxv.loading', 'Loading…')}</p>`;
   const card = ui.box ? [data?.this, ...(data?.boxes || [])].find((c) => c && c.id === ui.box) : null;
   if (data && !data.enabled)
     main = html`<p>${t('boxv.off', 'Manage several boxes is off on this box. Turn it on in Settings › Away from home, then, on each other box, let this one see its health.')}</p>
@@ -344,8 +353,9 @@ export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', err
     )}</div>
       <div role="tabpanel">${ui.view === 'alerts' ? allAlertsHtml(data) : ui.view === 'updates' ? allUpdatesHtml(data) : listHtml(data)}</div>`;
   return html`<h2 id="bxv-title" class="drive-guide-title">${t('boxes.title', 'Boxes')}</h2>
-    <p class="drive-guide-who">${t('boxv.lead', 'The household’s other Kiboto boxes, as each one lets this box see them. Nothing is changed on them from here.')}</p>
+    <p class="drive-guide-who">${t('boxv.lead_m3', 'The household’s other Kiboto boxes, as far as each one lets this box see and manage them.')}</p>
     ${main}
+    <p class="kb-sub" role="status">${ui.note || ''}</p>
     <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>
     <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
 }
@@ -353,9 +363,18 @@ export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', err
 let _dlg = null;
 let _data = null;
 let _timer = 0;
-const _ui = { view: 'boxes', box: '', tab: 'health', error: '' };
+const _ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false };
 
-const FOCUS_KEYS = ['data-bxv-back', 'data-bxv-tab', 'data-bxv-view', 'data-bxv-open', 'data-bxv-close'];
+const FOCUS_KEYS = [
+  'data-bxv-back',
+  'data-bxv-tab',
+  'data-bxv-view',
+  'data-bxv-open',
+  'data-bxv-close',
+  'data-bxa-op',
+  'data-bxa-link',
+  'data-bxa-unlink',
+];
 
 /** The control that has the focus, as a selector that finds it again after the window is drawn anew. */
 function focusKey() {
@@ -397,10 +416,48 @@ function focusFirst(selector) {
   /** @type {HTMLElement | null | undefined} */ (_dlg?.querySelector(selector))?.focus();
 }
 
+/** Asks the open box to do one action, says how it goes, then reads the box again. */
+async function act(op, target) {
+  const box = _ui.box;
+  const dlg = _dlg;
+  const say = (text) => {
+    _ui.note = text;
+    _ui.error = '';
+    draw();
+  };
+  try {
+    await runAction(box, op, target, say, () => _dlg === dlg && _ui.box === box);
+  } catch (e) {
+    if (/** @type {any} */ (e)?.error === 'cancelled') return; // the confirmation was cancelled
+    _ui.note = '';
+    _ui.error = /** @type {any} */ (e)?.message || String(e);
+    return void draw(); // read again at the next refresh: the refusal stays in sight
+  }
+  if (_dlg === dlg) await load();
+}
+
+/** Links or unlinks the person's account on the open box. */
+async function link(on) {
+  try {
+    if (on) {
+      const out = await startLink(_ui.box);
+      _ui.note = out?.url
+        ? t('boxv.link_opened', 'Sign in on that box’s page that opened and confirm there.')
+        : t('boxv.link_done', 'Linked already.');
+    } else await unlink(_ui.box);
+    _ui.error = '';
+  } catch (e) {
+    _ui.error = /** @type {any} */ (e)?.message || String(e);
+  }
+  await load();
+}
+
 function onClick(e) {
   const button = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
   if (!button) return;
   const d = button.dataset;
+  if (d.bxaOp) return void act(d.bxaOp, d.bxaTarget || '');
+  if (d.bxaLink !== undefined || d.bxaUnlink !== undefined) return void link(d.bxaLink !== undefined);
   if (d.bxvClose !== undefined) return void close();
   if (d.bxvSettings !== undefined) {
     close();
@@ -419,12 +476,12 @@ function onClick(e) {
   }
   if (d.bxvBack !== undefined) {
     const was = _ui.box;
-    Object.assign(_ui, { box: '', tab: 'health' });
+    Object.assign(_ui, { box: '', tab: 'health', note: '' });
     draw();
     return void focusFirst(`[data-bxv-open="${was}"]`);
   }
   if (d.bxvOpen) {
-    Object.assign(_ui, { box: d.bxvOpen, tab: 'health' });
+    Object.assign(_ui, { box: d.bxvOpen, tab: 'health', note: '' });
     draw();
     focusFirst('[data-bxv-back]');
     void load();
@@ -438,10 +495,11 @@ function close() {
   _dlg = null;
 }
 
-/** Opens the window (a dialog over the page; a full sheet on a phone). Returns the dialog. */
-export async function openBoxes() {
+/** Opens the window (a dialog over the page; a full sheet on a phone). Returns the dialog. With
+ * `link` (#/boxes/link.<request>): another box's person asks to act here; the window shows that. */
+export async function openBoxes({ link: request = '' } = {}) {
   close();
-  Object.assign(_ui, { view: 'boxes', box: '', tab: 'health', error: '' });
+  Object.assign(_ui, { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: Boolean(request) });
   const dlg = document.createElement('dialog');
   dlg.id = 'boxes-dialog';
   dlg.className = 'drive-guide dt-dialog bxv-dialog';
@@ -457,6 +515,12 @@ export async function openBoxes() {
   draw();
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
+  if (request) {
+    history.replaceState(null, '', '#/boxes'); // the single-use request leaves the address bar
+    const mount = /** @type {HTMLElement | null} */ (dlg.querySelector('.bxa-accept'));
+    if (mount) await showAccept(mount, request);
+    return dlg; // no list under it: the window is this question
+  }
   await load();
   return dlg;
 }

@@ -28,3 +28,9 @@
 :root body.phone-shell .bxv-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
 :root body.phone-shell .bxv-cards { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .bxv-tabs .btn-pill-toggle { min-height: 44px; }
+/* multi-3: acting on a box (components/boxes/boxes-act.js) */
+.bxa-ops { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.bxa-me { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.bxa-accept { margin: 8px 0; }
+:root body.phone-shell .bxa-ops { width: 100%; margin-left: 0; }
+:root body.phone-shell .bxa-op, :root body.phone-shell .bxa-me .btn-pill-toggle { min-height: 44px; }

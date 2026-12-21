@@ -14,10 +14,17 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person, require_scope
+from backend.auth import (
+    AuthenticatedPrincipal,
+    client_ip,
+    get_current_principal,
+    is_person_session,
+    refuse_unless_person,
+    require_scope,
+)
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
-from backend.services import boxes, boxes_console, peer_link
+from backend.services import boxes, boxes_act, boxes_ask, boxes_console, peer_link
 
 router = APIRouter(tags=["Boxes"])
 
@@ -138,7 +145,7 @@ async def get_boxes(principal: AuthenticatedPrincipal = Depends(get_current_prin
     out = await asyncio.to_thread(boxes_console.listing)
     if out.get("this"):
         out["this"] = _for_viewer(out["this"], principal)
-    out["boxes"] = [_for_viewer(c, principal) for c in out.get("boxes") or []]
+    out["boxes"] = [_with_me(_for_viewer(c, principal), principal) for c in out.get("boxes") or []]
     return out
 
 
@@ -149,4 +156,185 @@ async def get_box(box_id: str, principal: AuthenticatedPrincipal = Depends(get_c
     found = await asyncio.to_thread(boxes_console.detail, box_id) if _BOX_ID.match(box_id) else None
     if found is None:
         raise ApiError(404, "No linked box with that id.", "boxes_not_linked")
-    return _for_viewer(found, principal)
+    return _with_me(_for_viewer(found, principal), principal)
+
+
+# --- M3: actions, jobs and linked accounts ----------------------------------------------------------------
+def _ask_refused(e: boxes_ask.AskError) -> ApiError:
+    extra = {"wait": e.wait} if e.wait else None
+    return ApiError(e.status, str(e), e.key, extra=extra)
+
+
+def _actor(principal: AuthenticatedPrincipal) -> dict[str, str]:
+    return {"uid": principal.user_id or "", "username": principal.username or ""}
+
+
+def _can_link(principal: AuthenticatedPrincipal) -> bool:
+    """A person signed in here who may link their account to one on another box (not a kid, guest or
+    helper, never an API token)."""
+    return is_person_session(principal) and principal.role_id not in boxes_act.NOT_LINKABLE
+
+
+def _with_me(card: dict[str, Any], principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """What this person has with that box: the account they are linked to there, and whether they may link."""
+    me = {"linked_as": boxes_act.linked_as(card["id"], principal.user_id or ""), "can_link": _can_link(principal)}
+    return {**card, "me": me}
+
+
+class ActionIn(BaseModel):
+    op: str = Field(..., max_length=40)
+    target: str = Field("", max_length=140)
+    req: str = Field("", max_length=32)  # the same id again after a timeout: never done twice there
+
+
+def _confirm_target(box: str, target: str) -> str:
+    return f"{box} › {target}" if target else box
+
+
+@router.post("/boxes/{box_id}/actions", dependencies=[Depends(require_scope("system:view"))])
+async def post_action(
+    box_id: str, body: ActionIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Asks that box to do one action (start, stop, restart or update an app; check for app updates;
+    start, shut down, restart or turn off a machine; mark a drive finding as seen) as the person's own
+    linked account there: {job, state, req}. 403 without the action's scope here (the other box checks
+    its own again), 428 before an action that asks a confirmation, 503 boxes_not_sure when the box did
+    not answer (send the same `req` again: it is never done twice)."""
+    refuse_unless_person(principal)
+    found = boxes_act.ACTIONS.get(body.op)
+    if found is None or not _BOX_ID.match(box_id):
+        raise ApiError(400, "That is not something one box can do on another.", "boxes_unknown_op")
+    if not principal.has_any_scope(*found[0]):
+        raise ApiError(403, "You may not do this on this box, so not on another one either.", "boxes_no_right_here")
+    rec = peer_link.link(box_id) or {}
+    if found[1]:
+        confirm_or_raise(request, principal, found[1], _confirm_target(str(rec.get("name") or box_id), body.target))
+    try:
+        return await asyncio.to_thread(
+            boxes_ask.act, box_id, body.op, body.target, _actor(principal), body.req, client_ip(request)
+        )
+    except boxes_ask.AskError as e:
+        raise _ask_refused(e) from None
+
+
+@router.get("/boxes/{box_id}/jobs/{job_id}", dependencies=[Depends(require_scope("system:view"))])
+async def get_job(box_id: str, job_id: str) -> dict[str, Any]:
+    """How an action asked of that box went: {state (running, done, failed), error, text, result}."""
+    if not _BOX_ID.match(box_id):
+        raise ApiError(404, "No linked box with that id.", "boxes_not_linked")
+    try:
+        return await asyncio.to_thread(boxes_ask.job, box_id, job_id)
+    except boxes_ask.AskError as e:
+        raise _ask_refused(e) from None
+
+
+def _link_person(principal: AuthenticatedPrincipal, box_id: str) -> None:
+    if not _can_link(principal):
+        raise ApiError(403, "Kids, guests and helpers can't link an account to another box.", "boxes_not_linkable")
+    if not _BOX_ID.match(box_id):
+        raise ApiError(404, "No linked box with that id.", "boxes_not_linked")
+
+
+@router.post("/boxes/{box_id}/link", dependencies=[Depends(require_scope("system:view"))])
+async def post_link(
+    box_id: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Starts linking the person's own account to their account on that box: {url} of that box's own
+    page with a single-use request in the fragment (open it, sign in there and confirm with the password
+    there), or {linked_as} when they are linked already."""
+    _link_person(principal, box_id)
+    try:
+        return await asyncio.to_thread(boxes_ask.link, box_id, _actor(principal), client_ip(request))
+    except boxes_ask.AskError as e:
+        raise _ask_refused(e) from None
+
+
+@router.delete("/boxes/{box_id}/link", dependencies=[Depends(require_scope("system:view"))])
+async def delete_link(
+    box_id: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Unlinks the person's own account on that box (forgotten here even when that box does not answer)."""
+    _link_person(principal, box_id)
+    try:
+        return await asyncio.to_thread(boxes_ask.unlink, box_id, _actor(principal), client_ip(request))
+    except boxes_ask.AskError as e:
+        raise _ask_refused(e) from None
+
+
+class LinkRequestIn(BaseModel):
+    request: str = Field(..., min_length=20, max_length=64)
+    current_password: str = Field("", max_length=256)
+
+
+@router.post("/boxes/link-info", dependencies=[Depends(require_scope("system:view"))])
+async def post_link_info(
+    body: LinkRequestIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Who asks to act as the signed-in person here: that box's name and fingerprint, the person's name
+    there and this account's. 404 for a request used or older than 10 minutes. Changes nothing."""
+    refuse_unless_person(principal)
+    found = await asyncio.to_thread(boxes_act.request_info, body.request)
+    if found is None:
+        raise ApiError(404, "That link request is used or too old: start again there.", "boxes_no_request")
+    return {**found, "as": principal.username, "can_link": _can_link(principal)}
+
+
+@router.post("/boxes/link-accept", dependencies=[Depends(require_scope("system:view"))])
+async def post_link_accept(
+    body: LinkRequestIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Lets that person on that box act here as the signed-in person (with this box's own rights, checked
+    at every action). Needs this person's own password here (409 until it comes). Kids, guests and
+    helpers are refused."""
+    if not _can_link(principal):
+        raise ApiError(403, "Kids, guests and helpers can't link an account to another box.", "boxes_not_linkable")
+    await asyncio.to_thread(_check_password, principal, body.current_password, False)
+    try:
+        return await asyncio.to_thread(boxes_act.accept, body.request, principal.user_id, client_ip(request))
+    except peer_link.LinkError as e:
+        status = {"no_request": 404, "not_linkable": 403, "not_linked": 404}.get(e.key, 409)
+        raise ApiError(status, str(e), f"boxes_{e.key}") from None
+
+
+@router.delete("/boxes/managers/{box_id}/accounts/{uid}", dependencies=[Depends(require_scope("system:view"))])
+async def delete_account(
+    box_id: str, uid: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Unlinks a person of that box from their account here: an administrator (system:config) any, a
+    person their own. That box is told."""
+    found = boxes_act.mapping(box_id, uid) if _BOX_ID.match(box_id) else None
+    if found is None:
+        raise ApiError(404, "No such linked account.", "boxes_no_account")
+    if not (principal.has_scope("system:config") or found.get("local") == principal.user_id):
+        raise ApiError(403, "Only an administrator or that person can unlink it.", "boxes_not_yours")
+    gone = await asyncio.to_thread(boxes_act.drop_mapping, box_id, uid, principal.username)
+    return {"ok": gone}
+
+
+def _vm_power(action: str) -> boxes_act.Doer:
+    """A machine's power action asked from another box, run through the machine routes' own code (in a
+    loop of its own: the action runs in the background, off the web process's loop)."""
+
+    def do(target: str, person: dict[str, Any]) -> dict[str, Any]:
+        from starlette.exceptions import HTTPException as StarletteHTTPException
+
+        from backend.api.vms import VmActionRequest, execute_vm_action
+
+        principal = AuthenticatedPrincipal(user_id=person["user_id"], username=person["username"])
+        try:
+            out = asyncio.run(execute_vm_action(target, VmActionRequest(action=action), principal))
+        except StarletteHTTPException as e:
+            raise boxes_act.Refused("failed", str(e.detail)[:200]) from None
+        return {"state": str((out or {}).get("state") or "")[:20]}
+
+    return do
+
+
+boxes_act.DOERS.update(
+    {
+        "manage.vm.start": _vm_power("start"),
+        "manage.vm.shutdown": _vm_power("stop"),  # the power button or the guest tools: never ends it
+        "manage.vm.restart": _vm_power("restart"),  # the reset button
+        "manage.vm.force_off": _vm_power("force_off"),
+    }
+)

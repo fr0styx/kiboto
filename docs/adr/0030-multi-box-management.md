@@ -306,6 +306,66 @@ network once the friends' pairing ceremony exists.
   Machines, Updates and Alerts tabs; All alerts and All updates. Read-only: no action is offered.
   While the switch is off it says so and leads to Away from home.
 
+## M3 as built
+
+- `services/boxes_act.py` (the managed box) registers the actions, each needing `manage`:
+  `manage.app.start|stop|restart|update`, `manage.apps.check`, `manage.vm.start|shutdown|restart|force_off`
+  and `manage.alert.ack`; and `manage.job` (`known`: only the asking box's own jobs, and only while it
+  may watch or manage), `manage.link_request` (`manage`), `manage.linked` and `manage.unlink` (`known`:
+  notes that only show or remove a link). Every handler refuses a link that is not the household's
+  (`not_household`) and answers nothing while the switch is off. `tests/test_multi3_boxes.py` walks the
+  whole `manage.*` table: a new operation changes that test deliberately. Passwords, people, roles,
+  keys, pools, snapshots, shares, files and terminals are not in it.
+- Whose rights (decision 2): the managed box keeps `data/federation/box_accounts.json` (the asking
+  box's person id → an account here; `federation/` is left out of settings backups). At every action
+  it reads that account now: missing or removed (`not_linked_account`: the asking box forgets its note),
+  not active (`account_off`), a kid, guest or helper, or without the action's scope here
+  (`no_right`: `containers:manage` for apps and the update check, `vms:manage` or `system:config` for
+  machines, `storage:write` for a drive finding). The console checks the same scope for the person
+  there first (403 `boxes_no_right_here`), so the lower of both rights holds. API tokens never act on
+  another box (`refuse_unless_person`).
+- Linking: `POST /api/boxes/{id}/link` asks the managed box for a single-use request (32 random bytes,
+  10 minutes, in memory only) and answers that box's own page with it in the fragment,
+  `#/boxes/link.<request>` (never sent to a server by a browser; the page then drops it from the address
+  bar). There the person signs in, sees the asking box's name and fingerprint and the person's name,
+  and links with their own password there (`POST /api/boxes/link-accept`, 409 until it comes).
+  Kids, guests and helpers are refused on both boxes. The managed box tells the asking box who the
+  person acts as (`manage.linked`). Unlinking: from the Boxes window (the person), from Away from
+  home on the managed box (an administrator any, a person their own), and when a person is removed on
+  either box (the other is told in the background). Every step is in the security log on its box.
+- Actions answer at once with a job (`{job, state: running}`; the sealed link's timeout is 10 s) and run
+  in the background on the managed box with its own code: apps through `docker_stats.container_action`
+  and `update_runs.update_now` (the same safe update as Apps, with its way back; an app that asks a
+  password or a database upgrade is refused with `on_the_box`), the update check through
+  `docker_updates.check_all_container_updates`, machines through the machine routes'
+  `execute_vm_action` (shut down = the power button or guest tools; restart = the reset button), and
+  a drive's findings through `drive_acks.acknowledge` from the cached reading, so no drive is woken
+  (an urgent finding is never acknowledged from another box). A job is kept 15 minutes; the console
+  asks `GET /api/boxes/{id}/jobs/{job}`. What went wrong stays in the managed box's log; the job says
+  only `on_the_box`, `busy`, `rolled_back` or `failed`.
+- `req` ids: each action carries 32 hex characters; the managed box keeps the answer for an id it saw
+  in the last 15 minutes (256 at most) and sends it again instead of doing the action twice. A console
+  that got no answer (`boxes_not_sure`, 503) sends the same id once more. Each box may ask 20 actions
+  a minute (`boxes_busy`).
+- Confirmations on the console: `boxes.app_stop`, `boxes.app_update`, `boxes.vm_shutdown` and
+  `boxes.vm_force` (restart and turn off now), each naming "box › item".
+- Audit: the console logs `boxes.action` (box, fingerprint, op, target, result) with the person; the
+  managed box logs `boxes.remote_action` (op, target, result, from_box, from_fingerprint, from_person)
+  with the linked account as the actor, `boxes.remote_refused` with the reason (not linked, paused, not
+  allowed, no right, unknown op; a refusal by the sealed link itself is reported through
+  `peer_link.NOT_ALLOWED`), and the linking steps. The last 20 actions from each box show on its row on
+  Away from home with the people linked from it.
+- Notifications on the managed box (security, to its administrators): a machine turned off from
+  another box (`ev.boxes_force_off`) and three refused requests from one box within 10 minutes
+  (`ev.boxes_refused`). Kiboto's own update, restart and shut down from another box come with those
+  actions (M4).
+- The Boxes window (`components/boxes/boxes-act.js`, its own words in the locale part `boxa`): once the
+  person is linked and that box allows managing (not paused), a box's page offers Start, Stop, Restart
+  and Update on apps, Start, Shut down, Restart and Turn off now on machines, Check for updates, and
+  I know about this one on a drive's alert, each only when that box says it knows the action; the
+  result shows under the page. Without a link it offers Link my account. The overview's machines now
+  carry their id.
+
 ## Consequences
 
 - The owner of each box decides what other boxes may do there; nothing is given by pairing.

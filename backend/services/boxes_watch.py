@@ -9,7 +9,7 @@ Three sealed operations, registered in peer_link.OPS:
     several boxes is off here are refused.
   - `manage.overview` (watch): name, version, uptime, edition, processor and memory now, temperatures,
     pools, drive verdicts (bay, model, verdict, temperature; no serial numbers), apps (name, state,
-    update waiting), machines (name, kind, state), whether a Kiboto update waits, the last off-site
+    update waiting), machines (id, name, kind, state), whether a Kiboto update waits, the last off-site
     backup results, the high-availability part and this box's own browser address.
   - `manage.alerts` (watch): what needs a look (status_summary), each item cut down to the fields
     the console shows; drive items say how many findings were acknowledged here.
@@ -192,6 +192,7 @@ def _machines() -> list[dict[str, Any]]:
     saved = read_json(vm_store.VMS_CONFIG_FILE, default=None) or []
     return [
         {
+            "id": _text(vm.get("id"), 64),  # what a managing box names it by (M3)
             "name": _text(vm.get("name"), 80),
             "kind": "vm",
             "os": _text(vm.get("os_family"), 20),

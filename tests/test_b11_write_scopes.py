@@ -141,6 +141,16 @@ READ_LIKE = {
     "/api/v1/docs/recent": "removes an entry from their own Docs recent list; changes no share file",
     "/api/v1/fs/editor/check": "stateless syntax validation and formatting in memory; changes no file",
 }
+# several boxes (ADR 0030, M3): a person acting on another box as their own linked account there
+READ_LIKE.update(
+    {
+        "/api/v1/boxes/{box_id}/actions": "asks another box as the person's linked account there; the action's own scope is checked in the route and again on that box",
+        "/api/v1/boxes/{box_id}/link": "links or unlinks the person's own account on another box (kids, guests and helpers refused)",
+        "/api/v1/boxes/link-info": "only reads who asks to link with the signed-in person; changes nothing",
+        "/api/v1/boxes/link-accept": "links the signed-in person's own account with their own password (kids, guests and helpers refused)",
+        "/api/v1/boxes/managers/{box_id}/accounts/{uid}": "unlinks the person's own linked account; others need system:config (checked in the route)",
+    }
+)
 for _p in (
     "favorites",
     "search",
