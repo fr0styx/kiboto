@@ -3048,6 +3048,13 @@
       ],
       "title": "Mfa Code"
      },
+     "ref": {
+      "default": "",
+      "description": "The catalog system, for what=catalog.",
+      "pattern": "^[a-z0-9-]{0,40}$",
+      "title": "Ref",
+      "type": "string"
+     },
      "typed_name": {
       "default": "",
       "description": "The PC's name, typed, for a job that erases a disk.",
@@ -128257,6 +128264,85 @@
      }
     },
     "summary": "Post Stop",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/systems": {
+   "get": {
+    "description": "The catalog systems a PC can install over the network: whether each disc is in the ISO folder\nand passed its distribution's signature check, the memory the PC needs, whether it starts with\nSecure Boot on; and the catalog's other systems (a USB stick only).",
+    "operationId": "get_systems_api_v1_netboot_systems_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Systems Api V1 Netboot Systems Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Systems",
+    "tags": [
+     "Install on a PC"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/netboot/systems/{cid}/check": {
+   "post": {
+    "description": "Checks a system's disc along its distribution's signed chain, in the background (one at a\ntime): the signature by the distribution's own key, then the disc's SHA-256.",
+    "operationId": "post_check_api_v1_netboot_systems__cid__check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Check",
     "tags": [
      "Install on a PC"
     ],

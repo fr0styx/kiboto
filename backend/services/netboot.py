@@ -43,7 +43,7 @@ LOOK_SECS = 5 * 60  # "Look for PCs"
 KEEP_ENDED = 50  # finished jobs kept, for 30 days
 KEEP_SECS = 30 * 86400
 MAX_MACHINES = 32
-KINDS = {"kiboto_os": "Install Kiboto OS"}  # what a PC can get in N1
+KINDS = {"kiboto_os": "Install Kiboto OS", "catalog": "Install a system"}  # N1, and N2's catalog systems
 ERASING: frozenset[str] = frozenset()  # kinds that erase a disk without asking at the PC (later batches)
 FIRMWARE = ("uefi", "bios", "unknown")
 LIVE = ("armed", "started")  # jobs that still do something
@@ -420,8 +420,36 @@ def remove_machine(mid: str) -> None:
 # ---- jobs ---------------------------------------------------------------------------------------
 
 
+def _catalog_ready(ref: str) -> tuple[bool, str]:
+    """(Secure Boot, the disc's path) of a catalog system a PC may be readied for now: Debian's
+    checked netboot files, or the system's disc in the ISO folder that passed its distribution's
+    signature check and has not changed since."""
+    from backend.services import netboot_debian
+    from backend.services import netboot_systems as systems
+
+    rec = systems.recipe(ref)
+    if rec is None:
+        raise NetbootError("Choose what to install.", "netboot_kind")
+    if rec["source"] == "debian":
+        if not all(netboot_debian.path_of(n) for n in rec["initrds"] + (rec["kernel"],)):
+            raise NetbootError("Debian's checked starter files are missing.", "netboot_files")
+        return rec["secure_boot"], ""
+    path = systems.disc_of(ref)
+    if not path:
+        raise NetbootError("Download this system in Disc images first.", "netboot_no_disc")
+    if not systems.still_checked(ref, path):
+        raise NetbootError("Check this system's disc first.", "netboot_unchecked")
+    return rec["secure_boot"], path
+
+
 def arm(
-    mid: str, kind: str, by: str, typed_name: str = "", now: float | None = None, made: Any = None
+    mid: str,
+    kind: str,
+    by: str,
+    typed_name: str = "",
+    now: float | None = None,
+    made: Any = None,
+    ref: str = "",
 ) -> dict[str, Any]:
     """Readies one PC for one start (the route has checked the password and the confirmation)."""
     made = made or extra_initrd
@@ -429,10 +457,14 @@ def arm(
     if kind not in KINDS:
         raise NetbootError("Choose what to install.", "netboot_kind")
     _need_on(state())
-    try:
-        made()  # Kiboto's files for the installer, ready before any PC is answered
-    except (OSError, ValueError) as e:
-        raise NetbootError(str(e)[:300], "netboot_not_ready") from None
+    sb, disc = True, ""
+    if kind == "catalog":
+        sb, disc = _catalog_ready(ref)
+    else:
+        try:
+            made()  # Kiboto's files for the installer, ready before any PC is answered
+        except (OSError, ValueError) as e:
+            raise NetbootError(str(e)[:300], "netboot_not_ready") from None
     with locked_json(_path()):
         st = state()
         _need_on(st)
@@ -447,8 +479,11 @@ def arm(
         job = {
             "id": f"j_{secrets.token_hex(6)}",
             "machine": m["id"],
-            "what": {"kind": kind},
-            "sb": True,  # Kiboto OS: Debian's signed starter on UEFI (Secure Boot on or off), iPXE on BIOS
+            "what": {"kind": kind, "ref": ref} if kind == "catalog" else {"kind": kind},
+            # Kiboto OS and Debian: Debian's signed starter on UEFI (Secure Boot on or off); the
+            # other systems: iPXE (Secure Boot off); BIOS PCs: iPXE
+            "sb": sb,
+            "disc": disc,
             "token_sha256": "",
             "bound_ip": "",
             "armed_by": str(by)[:64],
@@ -558,7 +593,7 @@ def menu_for(mac: str, ip: str, loader: str, mac_of: Any = None, now: float | No
             (j for j in st["jobs"] if machine and j.get("machine") == machine["id"] and j.get("state") == "armed"),
             None,
         )
-        if machine is None or job is None:
+        if machine is None or job is None or not _loader_fits(job, loader):
             return ""
         port = _port(st)
         token = secrets.token_urlsafe(32)
@@ -566,13 +601,8 @@ def menu_for(mac: str, ip: str, loader: str, mac_of: Any = None, now: float | No
         _save(st)
         _reconcile(st)  # answered no more
     http = rules.http_address(http_address(port), rules.network(port["network"]))
-    path = f"{rules.ROUTE}/t/{token}/f"
-    title = KINDS[job["what"]["kind"]]
     logger.info("[Netboot] %s started from the network (%s)", m_addr, loader)
-    if loader in ("grub", "grub-colon"):
-        menu = rules.grub_menu(http, path, title, rules.KIBOTO_OS_ARGS, ":" if loader == "grub-colon" else ",")
-    else:
-        menu = rules.ipxe_menu(f"http://{http[0]}:{http[1]}{path}", title, rules.KIBOTO_OS_ARGS)
+    menu = _menu(job, http, token, m_addr, loader)
     _given[m_addr] = {"ip": ip, "loader": loader, "digest": _sha(token), "menu": menu, "until": now + REFETCH_SECS}
     return menu
 
@@ -591,6 +621,44 @@ def _given_again(st: dict[str, Any], m_addr: str, ip: str, loader: str, now: flo
     return seen["menu"] if (seen["ip"], seen["loader"]) == (ip, loader) else ""
 
 
+def _loader_fits(job: dict[str, Any], loader: str | None) -> bool:
+    """GRUB (Debian's signed starter) starts only Debian-signed kernels: a system from a disc is
+    started by iPXE only."""
+    from backend.services import netboot_systems as systems
+
+    if loader not in ("ipxe", "grub", "grub-colon"):
+        return False
+    what = job.get("what") or {}
+    if what.get("kind") != "catalog":
+        return True
+    rec = systems.recipe(what.get("ref", ""))
+    return rec is not None and (loader == "ipxe" or rec["source"] == "debian")
+
+
+def _menu(job: dict[str, Any], http: tuple[str, int], token: str, mac: str, loader: str) -> str:
+    from backend.services import netboot_systems as systems
+
+    what = job["what"]
+    grub = loader in ("grub", "grub-colon")
+    sep = ":" if loader == "grub-colon" else ","
+    if what["kind"] != "catalog":
+        path = f"{rules.ROUTE}/t/{token}/f"
+        if grub:
+            return rules.grub_menu(http, path, KINDS[what["kind"]], rules.KIBOTO_OS_ARGS, sep)
+        return rules.ipxe_menu(f"http://{http[0]}:{http[1]}{path}", KINDS[what["kind"]], rules.KIBOTO_OS_ARGS)
+    from backend.services import vm_catalog
+
+    item = vm_catalog.entry(what["ref"]) or {}
+    title = f"Install {item.get('name') or what['ref']}"
+    plan = systems.boot_plan(what["ref"], f"http://{http[0]}:{http[1]}{rules.ROUTE}", token, mac)
+    files = (plan["kernel"], plan["initrds"])
+    if grub:
+        return rules.grub_menu(http, f"{rules.ROUTE}/t/{token}", title, plan["args"], sep, files, plan["tail"])
+    return rules.ipxe_menu(
+        f"http://{http[0]}:{http[1]}{rules.ROUTE}/t/{token}", title, plan["args"], files, plan["tail"]
+    )
+
+
 def file_for(token: str, name: str, ip: str, now: float | None = None) -> str:
     """The path of a started job's file for its PC (the address that started it), or ""."""
     from backend.services import netboot_debian
@@ -602,19 +670,94 @@ def file_for(token: str, name: str, ip: str, now: float | None = None) -> str:
         return ""
     if name not in ("linux", "initrd.gz", "kiboto.cpio.gz"):
         return ""
+    job = _started(digest, ip, now)
+    if job is None or name not in _files_of(job):
+        return ""
+    _fetched(job["id"], name)
+    if name == "kiboto.cpio.gz":
+        return extra_initrd()
+    return netboot_debian.path_of(name)
+
+
+def _started(digest: str, ip: str, now: float) -> dict[str, Any] | None:
+    """The started job with this token's hash, asked for from the address that started it."""
     with locked_json(_path()):
         st = state()
         if _tidy(st, now):
             _save(st)
         job = next((j for j in st["jobs"] if j.get("state") == "started" and j.get("token_sha256") == digest), None)
-        if job is None or job.get("bound_ip") != ip:
-            return ""
-        if name not in job["fetched"]:
-            job["fetched"].append(name)
+    return job if job is not None and job.get("bound_ip") == ip else None
+
+
+def _files_of(job: dict[str, Any]) -> tuple[str, ...]:
+    """The f/ files a job serves: Kiboto OS's three, Debian's two, none for a system from a disc."""
+    from backend.services import netboot_systems as systems
+
+    what = job.get("what") or {}
+    if what.get("kind") != "catalog":
+        return ("linux", "initrd.gz", "kiboto.cpio.gz")
+    rec = systems.recipe(what.get("ref", ""))
+    return tuple(rec["marks"]) if rec and rec["source"] == "debian" else ()
+
+
+def _fetched(jid: str, mark: str) -> None:
+    """Notes a file the PC fetched (the page shows how far its start got)."""
+    with locked_json(_path()):
+        st = state()
+        job = next((j for j in st["jobs"] if j.get("id") == jid), None)
+        if job is not None and mark not in job["fetched"]:
+            job["fetched"].append(mark)
             _save(st)
-    if name == "kiboto.cpio.gz":
-        return extra_initrd()
-    return netboot_debian.path_of(name)
+
+
+def disc_job(token: str, ip: str, now: float | None = None) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """(job, recipe) of a started job whose system comes from a disc, for its PC: the token's job,
+    from the address that started it, its disc still the very file that passed the check."""
+    from backend.services import netboot_systems as systems
+
+    now = time.time() if now is None else now
+    try:
+        digest = _sha(rules.token(token))
+    except rules.Refused:
+        return None
+    job = _started(digest, ip, now)
+    what = (job or {}).get("what") or {}
+    rec = systems.recipe(what.get("ref", "")) if what.get("kind") == "catalog" else None
+    if job is None or rec is None or rec["source"] != "iso":
+        return None
+    if not systems.still_checked(what["ref"], str(job.get("disc") or "")):
+        logger.warning("[Netboot] A readied system's disc changed after its check: not served")
+        return None
+    return job, rec
+
+
+def disc_file(
+    token: str, inner: str, ip: str, now: float | None = None
+) -> tuple[str, dict[str, Any], list[list[int]]] | None:
+    """A file inside a started job's disc: (the disc, its row, its extents), or None."""
+    from backend.services import disc_image
+
+    found = disc_job(token, ip, now)
+    if found is None:
+        return None
+    job, rec = found
+    try:
+        where = disc_image.inner_path(inner).lstrip("/")
+        row, extents = disc_image.readable_file(job["disc"], where, who="netboot")
+    except disc_image.ImageError:
+        return None
+    if where in rec["marks"]:
+        _fetched(job["id"], where)
+    return job["disc"], row, extents
+
+
+def whole_disc(token: str, ip: str, now: float | None = None) -> str:
+    """The whole disc of a started job whose installer loads it (Ubuntu), or ""."""
+    found = disc_job(token, ip, now)
+    if found is None or "disc" not in found[1]["marks"]:
+        return ""
+    _fetched(found[0]["id"], "disc")
+    return found[0]["disc"]
 
 
 def extra_initrd() -> str:
@@ -680,6 +823,28 @@ def write_grub_stub(port: dict[str, Any], data_dir: str = "") -> None:
     _own(os.path.dirname(path))
 
 
+# ---- catalog systems (N2) -----------------------------------------------------------------------
+
+
+def systems() -> dict[str, Any]:
+    """The catalog systems a PC can install over the network, as the page shows them."""
+    from backend.services import netboot_debian
+    from backend.services import netboot_systems as systems_
+
+    _need_edition()
+    st = state()
+    debian = st["prepare"].get("state") == "ready" and bool(netboot_debian.path_of("linux"))
+    return {"systems": systems_.offers(debian), "others": systems_.others()}
+
+
+def check_system(cid: str) -> dict[str, Any]:
+    """Starts checking a system's disc (Install on a PC must be on)."""
+    from backend.services import netboot_systems as systems_
+
+    _need_on(state())
+    return systems_.start_check(cid)
+
+
 # ---- what the page shows ------------------------------------------------------------------------
 
 
@@ -687,7 +852,15 @@ def _job_view(job: dict[str, Any]) -> dict[str, Any]:
     keep = ("id", "machine", "what", "armed_by", "armed_at", "expires_at", "started_at", "ended_at", "state")
     out = {k: job.get(k) for k in keep if k in job}
     out["fetched"] = list(job.get("fetched") or [])
+    out["total"] = len(_files_of(job)) or _marks(job)
     return out
+
+
+def _marks(job: dict[str, Any]) -> int:
+    from backend.services import netboot_systems as systems
+
+    rec = systems.recipe(((job.get("what") or {}).get("ref")) or "")
+    return len(rec["marks"]) if rec else 0
 
 
 def status(with_service: bool = False) -> dict[str, Any]:

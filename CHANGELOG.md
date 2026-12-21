@@ -150,6 +150,10 @@ SPICE guest tools hints: Screen with sound and the Desktop app dialog show the l
 
 SPICE in Remote Viewer: a machine can get 2 or 4 slots for USB devices from the viewer's computer (only the ones picked) and up to 4 screens, off until someone who manages it turns them on, from its next start.
 
+Install on a PC: Install another system puts a catalog system on a PC at home over the network: Debian 13, Ubuntu Server 24.04 and 26.04, Ubuntu Desktop 26.04, Fedora Server and Workstation 45, Alpine or Arch. Debian uses Debian's own checked network installer (Secure Boot may stay on); the others start from their disc in the ISO folder, with Secure Boot off on the PC. The window says how much memory each needs.
+
+Install on a PC: a system's disc is given to a PC only after Check the disc passed: the distribution's own signature with its pinned key, and the checksum Kiboto's catalog pins. A disc changed after its check is not served until it is checked again. The other catalog systems install from a USB stick.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

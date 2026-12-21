@@ -13,3 +13,6 @@
 .nbt-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); min-width: 0; }
 .nbt-field input, .nbt-field select { min-height: 36px; }
 :root body.phone-shell .nbt-field input, :root body.phone-shell .nbt-field select { min-height: 44px; }
+/* pxe-2: the systems a PC can install, opened under that PC (netboot-systems.js) */
+.nbt-choose { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; border-top: 1px solid var(--kb-line-10); }
+.nbt-choose .nbt-list { align-self: stretch; }

@@ -110,6 +110,8 @@ OWN_RATE_LIMITS = {
     "GET /netboot/pc/boot.ipxe": "300 requests in 10 seconds per address; 20 requests for an unknown PC or token in an hour keep the address out for the hour.",
     "GET /netboot/pc/m/{mac}/{name}": "300 requests in 10 seconds per address; 20 requests for an unknown PC or token in an hour keep the address out for the hour.",
     "GET /netboot/pc/t/{token}/f/{name}": "300 requests in 10 seconds per address; 20 requests for an unknown PC or token in an hour keep the address out for the hour.",
+    "GET /netboot/pc/t/{token}/iso/{inner:path}": "2000 requests in 10 seconds per address (an installer asks for each package); 20 requests for an unknown token in an hour keep the address out for the hour.",
+    "GET /netboot/pc/t/{token}/disc.iso": "300 requests in 10 seconds per address; 20 requests for an unknown token in an hour keep the address out for the hour.",
     "POST /invite/{token}/accept": "20 attempts an hour per address.",
     "GET /fs/shared/{token}": "120 requests a minute per address; 5 wrong passwords in 10 minutes block the address.",
     "POST /fs/shared/{token}": "120 requests a minute per address; 5 wrong passwords in 10 minutes block the address.",

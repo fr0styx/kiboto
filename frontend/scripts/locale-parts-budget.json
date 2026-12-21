@@ -191,5 +191,9 @@
   "de-vmspx": 900,
   "zh-vmspx": 800,
   "fr-vmspx": 900,
-  "es-vmspx": 850
+  "es-vmspx": 850,
+  "de-nbsys": 750,
+  "zh-nbsys": 620,
+  "fr-nbsys": 730,
+  "es-nbsys": 670
 }
