@@ -461,14 +461,17 @@ def _away_test() -> Callable[[str], bool]:
 
 
 def _locked_test() -> Callable[[str], bool]:
-    """Whether a share's folder is an encrypted ZFS folder that is locked (folder_zfs_state)."""
-    from backend.services import folder_zfs_state
+    """Whether a share's folder is an encrypted ZFS folder that is locked (folder_zfs_state), or a
+    folder being switched over to its encrypted copy (folder_convert_state)."""
+    from backend.services import folder_convert_state, folder_zfs_state
 
+    held = folder_convert_state.held_test()
     try:
-        return folder_zfs_state.locked_test()
+        shut = folder_zfs_state.locked_test()
     except (OSError, RuntimeError, ValueError) as e:
         logger.warning("[SambaEngine] Could not tell which encrypted folders are locked: %s", e)
-        return lambda _path: False
+        shut = lambda _path: False  # noqa: E731
+    return lambda path: held(path) or shut(path)
 
 
 def _serves_files() -> bool:

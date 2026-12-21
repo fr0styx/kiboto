@@ -269,6 +269,10 @@ def get_storage_shares(principal: AuthenticatedPrincipal = Depends(get_current_p
     if principal.has_scope("shares:manage"):
         opens = {} if observer else _opens_private_folders()
         rows = [{**r, "opens_private": opens.get(r["name"], [])} for r in rows]
+        if not observer:
+            from backend.services import folder_convert
+
+            rows = folder_convert.on_rows(rows)  # encrypting a folder by copying, open at start (fconv-1)
     return {"platform": adapter.get_platform_type().value, "is_observer_mode": observer, "shares": rows}
 
 

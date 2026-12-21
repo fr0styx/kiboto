@@ -16,9 +16,9 @@ is locked and goes wherever the dataset goes.
 - A new recovery key replaces the recovery slot; the folder key stays.
 
 Root's work, in the host door (ADR 0006): fenc.create, fenc.unlock, fenc.lock, fenc.password,
-fenc.new_recovery and fenc.seal (open at start, not built yet). The door takes a pool's name and
-a folder's name only; it finds the pool among the kernel's mounts inside the storage folder, never
-in a list the web process writes. The key travels on stdin only, never on a command line or in the
+fenc.new_recovery and fenc.seal (open at start, sealed to the TPM: folder_seal). The door takes a
+pool's name and a folder's name only; it finds the pool among the kernel's mounts inside the storage
+folder, never in a list the web process writes. The key travels on stdin only, never on a command line or in the
 environment, and no secret is logged."""
 
 from __future__ import annotations
@@ -255,10 +255,34 @@ def new_recovery_here(pool_id: str, name: str, secret: str, do: Run | None = Non
     return {"status": "renewed", "recovery_key": recovery}
 
 
-def seal_here(pool_id: str, name: str, secret: str, on: bool) -> dict[str, Any]:
-    """Open at start (the key sealed to this machine's TPM) is not built yet: always refused."""
-    place(pool_id, name)
-    raise ValueError("Opening an encrypted folder by itself at start is not available yet.")
+def seal_here(pool_id: str, name: str, secret: str, on: bool, do: Run | None = None) -> dict[str, Any]:
+    """Open at start (folder_seal): on, a secret sealed to this machine's TPM and a "tpm" slot in the
+    box that opens the folder's key with it, given the password or the recovery key; off, both gone
+    (no secret needed). Through fenc.seal only."""
+    from backend.services import folder_seal
+
+    do = do or run
+    dataset, _path = place(pool_id, name)
+    p = _ours(dataset, do)
+    folder_id, box = p[ID_PROP], p[BOX_PROP]
+    if not on:
+        folder_seal.forget(folder_id)
+        if folder_keyslots.has_slot(box, folder_seal.SLOT):
+            _set_box(dataset, folder_keyslots.drop_slot(box, folder_seal.SLOT), do)
+        return {"open_at_start": False}
+    sealed = folder_seal.new_secret()
+    try:  # the password or the recovery key, checked before anything is sealed
+        new_box = folder_keyslots.add_slot(box, folder_id, secret, folder_seal.SLOT, sealed)
+    except ValueError:  # WrongSecret, or a box that is not one: the same words
+        raise ValueError(WRONG) from None
+    folder_seal.seal_secret(folder_id, {"engine": "zfs", "pool": pool_id, "name": name}, sealed)
+    try:
+        _set_box(dataset, new_box, do)
+    except RuntimeError:
+        folder_seal.forget(folder_id)
+        raise
+    logger.warning("[Storage] Encrypted folder %s on %s opens by itself at start", name, pool_id)
+    return {"open_at_start": True}
 
 
 # --- asked from the web process -----------------------------------------------------------------
@@ -282,3 +306,15 @@ def change_password(pool_id: str, name: str, secret: str, new_password: str) -> 
 
 def new_recovery(pool_id: str, name: str, secret: str) -> dict[str, Any]:
     return door.via("fenc.new_recovery", new_recovery_here, pool_id=pool_id, name=name, secret=secret)
+
+
+def seal_args_here(pool_id: str, name: str, path: str, folder_id: str, secret: str, on: bool) -> dict[str, Any]:
+    """fenc.seal's arguments for a folder on ZFS: its pool and its name, nothing else."""
+    if path or folder_id:
+        raise ValueError("a folder on ZFS is named by its pool and its name only")
+    return seal_here(pool_id, name, secret, on)
+
+
+def seal(pool_id: str, name: str, secret: str, on: bool) -> dict[str, Any]:
+    args = {"pool_id": pool_id, "name": name, "path": "", "folder_id": "", "secret": secret, "on": bool(on)}
+    return door.via("fenc.seal", seal_args_here, **args)

@@ -146,6 +146,7 @@ def state(name: str) -> dict[str, Any] | None:
         "people": r.get("people"),
         "nfs": False,
         "snapshots": False,
+        "open_at_start": bool(r.get("open_at_start")),
     }
 
 
@@ -417,10 +418,37 @@ def forget(name: str) -> bool:
         return False
     if st.is_open(str(r.get("path") or "")):
         raise ValueError("Lock the encrypted folder before you stop sharing it.")
+    if r.get("open_at_start"):
+        _unseal_quietly(str(r.get("path") or ""), str(r.get("id") or ""))
     del shares[name]
     _save(shares)
     encrypted_places.unregister(str(r["path"]))
     return True
+
+
+def _unseal_quietly(path: str, folder_id: str) -> None:
+    """A deleted shared folder no longer opens at start (its encrypted files stay)."""
+    from backend import door
+
+    args = {"pool_id": "", "name": "", "path": path, "folder_id": folder_id, "secret": "", "on": False}
+    try:
+        door.via("fenc.seal", seal_args_here, **args)
+    except (ValueError, RuntimeError, OSError) as e:
+        logger.warning("[Encrypted shares] %s still has a sealed key: %s", path, e)
+
+
+@json_locked(lambda *a, **k: st.RECORD_FILE)
+def rename(old: str, new: str) -> None:
+    """The shared folder an encrypted folder is, under another name (a switch-over, folder_convert):
+    its record is keyed by the shared folder's name."""
+    shares = st.record()
+    if old not in shares:
+        raise KeyError(old)
+    if new in shares:
+        raise ValueError(f"There is already an encrypted shared folder called {new}.")
+    shares[new] = shares.pop(old)
+    _save(shares)
+    _wrong.pop(old, None)
 
 
 def refuse_while_open(name: str) -> None:
@@ -606,3 +634,88 @@ def protect(path: str) -> bool:
     if shutil.which("chattr"):
         _tool("chattr", "+i", path)
     return True
+
+
+# --- open at start (folder_seal): the folder key sealed to this machine's TPM ----------------------
+SEAL_WRONG = "That password or recovery key is wrong."
+
+
+def seal_in_door(path: str, folder_id: str, secret: str, on: bool) -> dict[str, Any]:
+    """fenc.seal for a folder of this engine, as root: on, given its password or recovery key, a
+    secret sealed to the TPM and the folder's key box with a "tpm" slot for it, which comes back for
+    the web process to keep (the box is its file); off, the sealed secret gone. The folder is found
+    by its shape on disk (pair_checked), the box read beside its files."""
+    from backend.services import folder_keyslots as fk
+    from backend.services import folder_seal
+
+    _cipher, plain = pair_checked(st.cipher_dir(path), path)
+    if not _ID.match(folder_id or ""):
+        raise ValueError("that is not an encrypted shared folder's id")
+    if not on:
+        folder_seal.forget(folder_id)
+        return {"open_at_start": False}
+    try:
+        box = fk.read_box(st.box_path(plain))
+    except OSError:
+        raise ValueError("This folder's key box is missing.") from None
+    sealed = folder_seal.new_secret()
+    try:  # its password or recovery key, checked before anything is sealed
+        new_box = fk.add_slot(box, folder_id, secret, folder_seal.SLOT, sealed)
+    except ValueError:
+        raise ValueError(SEAL_WRONG) from None
+    folder_seal.seal_secret(folder_id, {"engine": "gocryptfs", "path": plain}, sealed)
+    return {"open_at_start": True, "box": new_box}
+
+
+def seal_args_here(pool_id: str, name: str, path: str, folder_id: str, secret: str, on: bool) -> dict[str, Any]:
+    """fenc.seal's arguments, where this process does the work itself (a Companion run as root)."""
+    if pool_id or name:
+        raise ValueError("a folder of this kind is named by its place")
+    return seal_in_door(path, folder_id, secret, on)
+
+
+def open_sealed_here(path: str, folder_id: str, secret: str) -> None:
+    """At start, as root: the folder opened with the secret sealed to the TPM. Its key box is read
+    beside its files; it opens nothing unless it has the "tpm" slot that secret opens."""
+    from backend.services import folder_keyslots as fk
+
+    cipher, plain = pair_checked(st.cipher_dir(path), path)
+    key = fk.unwrap(fk.read_box(st.box_path(plain)), folder_id, secret)
+    mount_here(cipher, plain, fk.as_gocryptfs(key))
+
+
+def set_open_at_start(name: str, secret: str, on: bool) -> dict[str, Any]:
+    """Open at start on (with the password or the recovery key) or off, for one folder."""
+    from backend import door
+    from backend.services import folder_keyslots as fk
+    from backend.services import folder_seal
+
+    r = st.record().get(name)
+    if not r or r.get("making"):
+        raise KeyError(name)
+    if not folder_seal.offered():
+        raise EncryptedShareError(folder_seal.NOT_HERE, "not_here")
+    path, folder_id = str(r["path"]), str(r["id"])
+    args = {"pool_id": "", "name": "", "path": path, "folder_id": folder_id, "secret": secret if on else ""}
+    if on:
+        _guarded(name)
+    try:
+        done = door.via("fenc.seal", seal_args_here, **args, on=bool(on))
+    except ValueError as e:
+        if on and str(e) == SEAL_WRONG:
+            _wrong.setdefault(name, []).append(time.time())
+            raise EncryptedShareError(SEAL_WRONG, "wrong_secret") from None
+        raise EncryptedShareError(str(e), "not_sealed") from None
+    except (RuntimeError, OSError) as e:
+        raise EncryptedShareError(str(e), "not_sealed") from None
+    if on:
+        _wrong.pop(name, None)
+        box = str((done or {}).get("box") or "")
+        if not box:
+            raise EncryptedShareError(folder_seal.NOT_SEALED, "not_sealed")
+    else:
+        box = fk.drop_slot(_box(name, path), folder_seal.SLOT)
+    fk.write_box(st.box_path(path), box)
+    _update(name, box=box, open_at_start=True if on else None)
+    logger.info("[Encrypted shares] %s opens by itself at start: %s", name, "on" if on else "off")
+    return {"name": name, "open_at_start": bool(on)}

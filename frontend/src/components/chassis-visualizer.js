@@ -1806,6 +1806,12 @@ export async function fetchAndRenderNetworkShares(container) {
       }
     );
     import('./share-who.js').then((m) => m.fillWhoLines(grid, PLATFORM_NAMES)).catch(() => {}); // who can open it (SET-22)
+    if (shares.some((s) => s.conversion))
+      import('./share-encrypt.js') // encrypting a folder that has files, by copying (fconv-1)
+        .then((m) =>
+          m.addEncryptButtons(grid, shares, () => fetchAndRenderNetworkShares(container), openFolderKeyDialog)
+        )
+        .catch(() => {});
     import('./share-connect.js')
       .then((m) => m.addConnectButtons(grid, canManageShares ? '' : platformName(platform)))
       .catch(() => {}); // how to connect (SET-22)

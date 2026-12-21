@@ -123,6 +123,7 @@ def states() -> dict[str, dict[str, Any]]:
             "nfs": True,
             "snapshots": True,
             "recovery": True,
+            "open_at_start": bool(v.get("open_at_start")),
         }
         for p, v in found.items()
     }
@@ -290,6 +291,43 @@ def new_recovery(share: str, secret: str) -> dict[str, Any]:
     return {**done, "name": share}
 
 
+def set_open_at_start(share: str, secret: str, on: bool) -> dict[str, Any]:
+    """Open at start on (with the password or the recovery key) or off (folder_seal)."""
+    from backend.services import folder_seal
+
+    norm = _named(share)
+    info = _info(norm)
+    if not folder_seal.offered():
+        raise EncryptedShareError(folder_seal.NOT_HERE, "not_here")
+    if on:
+        _with_secret(norm, lambda: folder_zfs.seal(info["pool"], info["name"], secret, True))
+    else:
+        try:
+            folder_zfs.seal(info["pool"], info["name"], "", False)
+        except (ValueError, RuntimeError, OSError, LookupError) as e:
+            raise _door_said(e) from None
+    with locked_json(record_path()):
+        found = folders()
+        if norm in found:
+            found[norm] = {k: v for k, v in found[norm].items() if k != "open_at_start"}
+            if on:
+                found[norm]["open_at_start"] = True
+            save(found)
+    return {"name": share, "open_at_start": bool(on)}
+
+
+def rename_share(old: str, new: str) -> None:
+    """The shared folder an encrypted folder is, under another name (a switch-over, folder_convert)."""
+    if path_of(new):
+        raise ValueError(f"There is already an encrypted shared folder called {new}.")
+    norm = _named(old)
+    with locked_json(record_path()):
+        found = folders()
+        found[norm] = {**found[norm], "share": new}
+        save(found)
+    _wrong.pop(norm, None)
+
+
 def refuse_while_open(share: str) -> None:
     path = path_of(share)
     if path and not locked_test()(path):
@@ -302,6 +340,12 @@ def forget(share: str) -> bool:
     path = path_of(share)
     if not path:
         return False
+    info = folders().get(path) or {}
+    if info.get("open_at_start"):  # a deleted shared folder no longer opens at start
+        try:
+            folder_zfs.seal(str(info.get("pool") or ""), str(info.get("name") or ""), "", False)
+        except (ValueError, RuntimeError, OSError, LookupError) as e:
+            logger.warning("[Storage] %s still has a sealed key: %s", share, e)
     _forget(path)
     return True
 

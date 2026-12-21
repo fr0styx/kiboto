@@ -513,6 +513,18 @@ def _fenc(name: str) -> Callable[..., Any]:
     return run
 
 
+def _fenc_seal(**kw: Any) -> Any:
+    """Open at start for an encrypted shared folder of either engine (folder_seal): the secret it seals
+    is made and kept here, never returned."""
+    if kw.get("path"):
+        from backend.services import encrypted_shares
+
+        return encrypted_shares.seal_args_here(**kw)
+    from backend.services import folder_zfs
+
+    return folder_zfs.seal_args_here(**kw)
+
+
 def _pools_bring_back() -> dict[str, str]:
     from backend.services import pools_at_boot
 
@@ -2101,7 +2113,13 @@ OPERATIONS: dict[str, Operation] = {
         _fenc("new_recovery_here"), {"pool_id": TEXT, "name": TEXT, "secret": TEXT}, max_len=256
     ),
     # open at start, sealed to the TPM: refused until it is built (batch 4 of the feature)
-    "fenc.seal": Operation(_fenc("seal_here"), {"pool_id": TEXT, "name": TEXT, "secret": TEXT, "on": ON}, max_len=256),
+    # open at start, both engines (folder_seal): a ZFS folder by pool_id + name, a gocryptfs one by path + folder_id
+    "fenc.seal": Operation(
+        _fenc_seal,
+        {"pool_id": TEXT, "name": TEXT, "path": TEXT, "folder_id": TEXT, "secret": TEXT, "on": ON},
+        max_len=4096,
+        at_once=2,
+    ),
     "files.home": Operation(_home, {"username": TEXT, "quota_bytes": NUMBER, "only_limit": ON}, max_len=64),
     "files.retire_home": Operation(
         _retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT, "aside": ON}, max_len=64

@@ -43,12 +43,13 @@ def test_the_door_has_the_six_operations_with_exact_arguments():
         "fenc.lock": {"pool_id", "name"},
         "fenc.password": {"pool_id", "name", "secret", "new_password"},
         "fenc.new_recovery": {"pool_id", "name", "secret"},
-        "fenc.seal": {"pool_id", "name", "secret", "on"},
+        "fenc.seal": {"pool_id", "name", "path", "folder_id", "secret", "on"},  # both engines (fconv-1)
     }
     with pytest.raises(ValueError, match="takes"):  # an extra argument (a key on the side) is refused
         host_door._checked({"op": "fenc.lock", "args": {"pool_id": "tank", "name": "a", "key": "x"}})
     with pytest.raises(ValueError, match="must be"):
-        host_door._checked({"op": "fenc.seal", "args": {"pool_id": "tank", "name": "a", "secret": "", "on": 1}})
+        args = {"pool_id": "tank", "name": "a", "path": "", "folder_id": "", "secret": "", "on": 1}
+        host_door._checked({"op": "fenc.seal", "args": args})
 
 
 def test_the_door_runs_the_engine_and_writes_no_secret_to_its_audit(zfs, tmp_path, monkeypatch):
@@ -102,11 +103,6 @@ def test_a_short_password_is_refused_before_anything_runs(zfs):
     with pytest.raises(ValueError, match="folder_id"):
         folder_zfs.create_here("tank", "Vault", "bad id!", PASSWORD)
     assert not zfs.calls
-
-
-def test_open_at_start_is_refused_until_it_is_built(zfs):
-    with pytest.raises(ValueError, match="not available yet"):
-        folder_zfs.seal_here("tank", "Vault", PASSWORD, True)
 
 
 # --- making one ---------------------------------------------------------------------------------

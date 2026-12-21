@@ -855,6 +855,7 @@ export default {
   "jobs.t.convert": "Make {share} snapshot-ready",
   "jobs.t.docker_cleanup": "Cleaning up Docker",
   "jobs.t.face_model": "Downloading the face model for People in photos",
+  "jobs.t.folder_encrypt": "Encrypt the shared folder {name}",
   "jobs.t.iso": "Downloading {name}",
   "jobs.t.kept_copy": "Delete the kept copy {path}",
   "jobs.t.media_diff": "Looking for changed files in {pool}",

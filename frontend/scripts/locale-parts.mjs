@@ -61,6 +61,8 @@ export const PARTS = {
   vmrouter: ['src/components/vm/create-router.js'],
   // an encrypted shared folder's people and own passwords, and Files' lock strip (fextras-1): words of their own
   encx: ['src/components/encshare-extras.js'],
+  // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card
+  encconv: ['src/components/share-encrypt.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

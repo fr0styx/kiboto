@@ -41,6 +41,7 @@ from backend.api.drive_check import router as drive_check_router
 from backend.api.drives import router as drives_router
 from backend.api.duplicate_files import router as duplicate_files_router
 from backend.api.editor import router as editor_router  # noqa: E402
+from backend.api.encrypted_convert import router as encrypted_convert_router
 from backend.api.encrypted_folders import router as encrypted_folders_router
 from backend.api.encrypted_share_people import router as encrypted_share_people_router
 from backend.api.encrypted_shares import router as encrypted_shares_router
@@ -202,6 +203,7 @@ api_router.include_router(family_filter_router)
 api_router.include_router(encrypted_folders_router)
 api_router.include_router(encrypted_shares_router)
 api_router.include_router(encrypted_share_people_router)  # who opens one, own passwords
+api_router.include_router(encrypted_convert_router)  # a shared folder encrypted by copying (fconv-1)
 api_router.include_router(media_router)
 api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
 api_router.include_router(jellyfin_tv_router)  # Videos › TV and My account › TV on Jellyfin (mkt-i)
@@ -287,6 +289,7 @@ __all__ = [
     "encrypted_folders_router",
     "encrypted_shares_router",
     "encrypted_share_people_router",
+    "encrypted_convert_router",
     "media_router",
     "media_progress_router",
     "videos_router",
