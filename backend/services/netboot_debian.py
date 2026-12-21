@@ -88,9 +88,10 @@ def path_of(name: str, data_dir: str = "") -> str:
     """A file of the checked set, or "" when there is none (a set kept before the firmware was
     added has no firmware.cpio until the feature is turned on again)."""
     cur = current(data_dir)
-    if (name not in FILES and name != FIRMWARE) or not cur:
+    known = {f: f for f in (*FILES, FIRMWARE)}.get(name)  # the set's own name, never the asked text
+    if not known or not cur:
         return ""
-    path = os.path.join(folder(data_dir), cur["id"], name)
+    path = os.path.join(folder(data_dir), cur["id"], known)
     return path if os.path.isfile(path) and not os.path.islink(path) else ""
 
 
