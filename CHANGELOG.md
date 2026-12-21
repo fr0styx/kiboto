@@ -180,6 +180,12 @@ Kiboto OS: an encrypted shared folder on a btrfs or ext4 pool can be made again 
 
 A wrong password or recovery key for an encrypted folder is refused the same way as for an encrypted shared folder.
 
+Kiboto OS: machines on the same bridge reach each other again, and a machine on the home bridge reaches the home network, on a NAS with Docker installed (Docker's forwarding policy dropped these frames). Kiboto keeps a few marked lines in Docker's DOCKER-USER chain for the bridges machines are on, for IPv4 and IPv6, and puts them back within a minute after Docker or a restart drops them.
+
+Kiboto OS: light machines on the private network (lxcbr0) reach the internet again on a NAS with Docker installed; nothing outside can start a connection to them.
+
+Machines: a network named like one of the links Kiboto makes for machines (a VLAN link or bridge, a machine's tap) is refused as a machine's or light machine's network.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

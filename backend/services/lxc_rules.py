@@ -98,7 +98,9 @@ def _flag(value: Any, what: str) -> bool:
 def check_network(value: Any) -> str:
     if value == NAT:
         return NAT
-    if not isinstance(value, str) or not BRIDGE.fullmatch(value) or value == NAT_BRIDGE:
+    from backend.services import vm_net  # light: the same shapes of Kiboto's own links as machines
+
+    if not isinstance(value, str) or not BRIDGE.fullmatch(value) or value == NAT_BRIDGE or vm_net.own_link(value):
         raise Refused("Pick the private network or a network bridge.")
     return value
 

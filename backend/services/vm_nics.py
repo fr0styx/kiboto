@@ -63,7 +63,7 @@ def _checked(entry: Any, n: int) -> dict[str, Any]:
     if not isinstance(entry, dict):
         raise NicRefused(f"Network adapter {n} is not readable.")
     bridge = str(entry.get("bridge") or vm_net.NAT)
-    if bridge != vm_net.NAT and (not BRIDGE_RE.fullmatch(bridge) or vm_net.VLAN_BRIDGE.fullmatch(bridge)):
+    if bridge != vm_net.NAT and (not BRIDGE_RE.fullmatch(bridge) or vm_net.own_link(bridge)):
         raise NicRefused(f"Network adapter {n}: {bridge} is not a network a machine can join.")
     vlan = entry.get("vlan")
     if vlan in (None, "", 0):
