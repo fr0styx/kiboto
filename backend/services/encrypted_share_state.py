@@ -116,6 +116,24 @@ def mount_type(path: str) -> str:
     return found
 
 
+def mounted_at_or_below(path: str) -> bool:
+    """Anything mounted at `path` or below it now. A mount table that cannot be read counts as
+    mounted: whoever asks is about to remove something."""
+    top = os.path.normpath(path)
+    try:
+        with open(MOUNTINFO, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                fields = line.partition(" - ")[0].split()
+                if len(fields) >= 5:
+                    point = _unescape(fields[4])
+                    if point == top or point.startswith(top.rstrip("/") + "/"):
+                        return True
+    except OSError:
+        logger.debug("[Encrypted shares] the mounts could not be read", exc_info=True)
+        return True
+    return False
+
+
 def is_open(path: str) -> bool:
     """The folder's readable files are mounted at its path and answer. A gocryptfs that ended (a
     restart of the host door) leaves its mount listed, and every look at it fails: not open."""

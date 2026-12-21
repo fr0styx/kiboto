@@ -259,6 +259,19 @@ where root acts (December 2026):
   choice (themselves, an administrator with the folder's password changing its list, an account
   deleted). Secrets come over the socket only, never on a command line, in the audit or in an
   answer.
+- **What a failed making of an encrypted shared folder left.** `crypt.tidy` (crypttidy-1) takes the
+  path of the shared folder whose making failed, checked as a new shared folder's is (a full path,
+  no `..`, inside the storage folders, not Kiboto's own data folder, through no link, a name that
+  does not start with a dot); the door builds `<parent>/.kiboto-crypt/<name>` from it and removes
+  that folder only, never `.kiboto-crypt` or anything else. It refuses unless the folder is empty
+  or holds only `data/gocryptfs.conf` and `data/gocryptfs.diriv` (small plain files, gocryptfs's
+  first files), nothing is mounted at the shared folder's place, at the hidden folder or below it
+  (a mount table it cannot read counts as mounted), and neither the record of encrypted shared
+  folders nor the encrypted places name a folder there. Everything is checked through folders held
+  open with `O_NOFOLLOW` before the first file goes, then removed one entry at a time (never a
+  tree). The web process asks it right after a making that failed was taken off its record;
+  before, that empty folder stayed on Kiboto OS (only root may remove it) and the next making of
+  that name took it again.
 - **Kept terminal sessions.** `terminal.keep_start` and `terminal.keep_stop` (term-3, December 2026)
   take no arguments. `keep_start` starts one transient service, `kiboto-term`, running the system's
   own tmux (root's file, nobody else may change it) with a fixed command: `tmux -D -S

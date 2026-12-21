@@ -515,6 +515,12 @@ def _crypt_unmount(path: str) -> bool:
     return encrypted_folders.unmount_in_door(path)
 
 
+def _crypt_tidy(path: str) -> bool:
+    from backend.services import encrypted_shares
+
+    return encrypted_shares.tidy_in_door(path)
+
+
 def _fenc(name: str) -> Callable[..., Any]:
     """An encrypted shared folder's root work on a ZFS pool (folder_zfs): it checks the pool and the
     folder's name against the kernel's mounts itself; secrets come only as arguments, never logged."""
@@ -2155,6 +2161,9 @@ OPERATIONS: dict[str, Operation] = {
     "crypt.passwd": Operation(
         _crypt_passwd, {"cipher": TEXT, "secret": TEXT, "new_password": TEXT, "with_key": ON}, max_len=4096, at_once=2
     ),
+    # an encrypted shared folder whose making failed: only its empty hidden folder for the files,
+    # <parent>/.kiboto-crypt/<name>, found from the shared folder's path (owner, 21 Dec)
+    "crypt.tidy": Operation(_crypt_tidy, {"path": TEXT}, max_len=4096),
     # a shared folder encrypted as a whole on a ZFS pool (owner decision 1, 20 Dec): its own dataset,
     # named by its pool and its folder's name only; the folder key goes to zfs on stdin
     "fenc.create": Operation(

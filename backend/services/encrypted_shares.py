@@ -181,18 +181,28 @@ def prepare(name: str, path: str, people: list[str] | None) -> str:
     return folder_id
 
 
-@json_locked(lambda *a, **k: st.RECORD_FILE)
 def abandon(name: str) -> None:
-    """A folder whose making failed is taken off again, only while it never held a readable file."""
+    """A folder whose making failed is taken off again, only while it never held a readable file;
+    then the empty hidden folder for its files goes too, which only root may remove on Kiboto OS
+    (tidy_place, through the host door's crypt.tidy)."""
+    path = _abandoned(name)
+    if path:
+        tidy_place(path)
+
+
+@json_locked(lambda *a, **k: st.RECORD_FILE)
+def _abandoned(name: str) -> str:
+    """The record of a folder whose making failed taken off; its path, or "" when nothing was."""
     from backend import encrypted_places
 
     shares = st.record()
     r = shares.get(name)
     if not r or not r.get("making") or st.is_open(str(r.get("path") or "")):
-        return
+        return ""
     del shares[name]
     _save(shares)
     encrypted_places.unregister(str(r["path"]))
+    return str(r["path"])
 
 
 @json_locked(lambda *a, **k: st.RECORD_FILE)
@@ -314,6 +324,141 @@ def _tidy_failed(path: str) -> None:
         except OSError as e:
             logger.debug("[Encrypted shares] %s stays: %s", folder, e)
             return
+
+
+def tidy_place(path: str) -> bool:
+    """After a making that failed and was taken off: the hidden folder for its files, which
+    _tidy_failed empties but only root may remove on Kiboto OS, removed by the host door (crypt.tidy).
+    Without the door there is nothing to do (as root, _tidy_failed removed it). Logged either way;
+    False when it stays."""
+    if not _through_door() or not os.path.lexists(st.cipher_root(path)):
+        return False
+    from backend import door
+
+    name = os.path.basename(os.path.normpath(path))
+    try:
+        removed = bool(door.call("crypt.tidy", path=path))
+    except (door.DoorError, OSError) as e:
+        logger.warning("[Encrypted shares] the hidden folder a failed making of %s left stays: %s", name, e)
+        return False
+    if removed:
+        logger.info("[Encrypted shares] the hidden folder a failed making of %s left was removed", name)
+    return removed
+
+
+_FIRST_FILES_MAX = {st.CONF: 64 * 1024, "gocryptfs.diriv": 64}  # gocryptfs -init's own small files
+_NOFOLLOW_DIR = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _tidy_place_of(path: str) -> tuple[str, str]:
+    """crypt.tidy's argument checked: (the shared folder's place, its hidden folder). The place is
+    checked as a new shared folder's is (a full path inside the storage roots, not Kiboto's own data
+    folder, through no link) and its name as a shared folder's; the hidden folder is built from them
+    and must stay inside <parent>/.kiboto-crypt."""
+    from backend.fsutil import ENCRYPTED_HIDDEN_NAMES
+    from backend.services.samba_engine import validate_share_path
+
+    raw = path or ""
+    plain = os.path.normpath(raw)
+    if not os.path.isabs(raw) or ".." in raw.split(os.sep) or "\x00" in raw:
+        raise ValueError("crypt.tidy takes an encrypted shared folder's full path")
+    name = os.path.basename(plain)
+    if not name or name.startswith(".") or name in ENCRYPTED_HIDDEN_NAMES or st.HIDDEN in plain.split(os.sep):
+        raise ValueError("that is not a shared folder's name")
+    if os.path.realpath(plain) != plain or validate_share_path(plain) != plain:
+        raise ValueError("a shared folder's hidden folder is tidied only inside the storage, through no link")
+    base = os.path.normpath(os.path.join(os.path.dirname(plain), st.HIDDEN))
+    if validate_share_path(base) != base:  # the storage root itself has no hidden folder beside it
+        raise ValueError("a shared folder's hidden folder is tidied only inside the storage, through no link")
+    place = os.path.normpath(os.path.join(base, name))
+    if not place.startswith(base + os.sep) or not st.is_cipher_root(place):
+        raise ValueError("that is not an encrypted shared folder's hidden folder")
+    return plain, place
+
+
+def tidy_in_door(path: str) -> bool:
+    """crypt.tidy: the hidden folder a making that failed left beside a shared folder,
+    <parent>/.kiboto-crypt/<name>, removed (only it, never .kiboto-crypt or anything else) while
+    - it holds nothing, or only gocryptfs's first files of that making (data/gocryptfs.conf and
+      data/gocryptfs.diriv, small plain files),
+    - nothing is mounted at the shared folder's place, at the hidden folder or below it, and
+    - no record names an encrypted shared folder there (the web process's record and the
+      encrypted places only ever make it refuse more).
+    Each entry is checked, then removed one by one through folders held open with O_NOFOLLOW;
+    never a tree, never through a link. False when there is nothing there; ValueError (said
+    plainly) for anything else, RuntimeError when the removal itself failed."""
+    import stat
+
+    from backend import encrypted_places
+    from backend.services.dir_fds import open_dir_nofollow
+
+    plain, place = _tidy_place_of(path)
+    if any(os.path.normpath(str(r.get("path") or "/")) == plain for r in st.record().values()):
+        raise ValueError("an encrypted shared folder is recorded there: its hidden folder stays")
+    if encrypted_places.place_of(plain, resolve=False) == plain:
+        raise ValueError("an encrypted folder is registered there: its hidden folder stays")
+    if st.mounted_at_or_below(plain) or st.mounted_at_or_below(place):
+        raise ValueError("something is mounted there: the hidden folder stays")
+    name = os.path.basename(place)
+    try:
+        top = open_dir_nofollow("/", os.path.dirname(place).lstrip(os.sep))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise ValueError("the hidden folder is reached through a link or a file: it stays") from None
+    try:
+        try:
+            seen = os.lstat(name, dir_fd=top)
+        except FileNotFoundError:
+            return False
+        if not stat.S_ISDIR(seen.st_mode):
+            raise ValueError("the hidden folder is a link or a file, not a folder: it stays")
+        fd = os.open(name, _NOFOLLOW_DIR, dir_fd=top)
+        try:
+            now = os.fstat(fd)
+            if (now.st_dev, now.st_ino) != (seen.st_dev, seen.st_ino):
+                raise ValueError("the hidden folder changed while it was looked at: it stays")
+            _tidy_inside(fd)
+        finally:
+            os.close(fd)
+        try:
+            os.rmdir(name, dir_fd=top)
+        except OSError as e:
+            raise RuntimeError(f"the hidden folder could not be removed: {e.strerror}") from None
+    finally:
+        os.close(top)
+    logger.info("[Encrypted shares] the empty hidden folder of %s was removed", name)
+    return True
+
+
+def _tidy_inside(fd: int) -> None:
+    """What the hidden folder (held open) holds: nothing, or only `data` with gocryptfs's first
+    files in it. Everything is checked before the first one is removed."""
+    import stat
+
+    names = os.listdir(fd)
+    if not names:
+        return
+    if names != [st.DATA] or not stat.S_ISDIR(os.lstat(st.DATA, dir_fd=fd).st_mode):
+        raise ValueError("the hidden folder holds more than a failed making's first files: it stays")
+    data = os.open(st.DATA, _NOFOLLOW_DIR, dir_fd=fd)
+    try:
+        inside = os.listdir(data)
+        for n in inside:
+            info = os.lstat(n, dir_fd=data) if n in _FIRST_FILES_MAX else None
+            if info is None or not stat.S_ISREG(info.st_mode) or info.st_size > _FIRST_FILES_MAX[n]:
+                raise ValueError("the hidden folder holds more than a failed making's first files: it stays")
+        try:
+            for n in inside:
+                os.unlink(n, dir_fd=data)
+        except OSError as e:
+            raise RuntimeError(f"gocryptfs's first files could not be removed: {e.strerror}") from None
+    finally:
+        os.close(data)
+    try:
+        os.rmdir(st.DATA, dir_fd=fd)
+    except OSError as e:
+        raise RuntimeError(f"the hidden folder could not be emptied: {e.strerror}") from None
 
 
 def give_place(root: str) -> bool:

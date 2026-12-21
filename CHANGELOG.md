@@ -298,6 +298,8 @@ Companion: a light machine starts again after it was shut down, and several star
 
 Files: Keyboard shortcuts in Files' Settings opens a tidy panel with the keys in groups, each drawn as a key cap, showing the command and option keys on a Mac; Esc closes it.
 
+Encrypted shared folders: when making one fails, the empty hidden folder it left beside the shared folder is now removed on Kiboto OS too.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
