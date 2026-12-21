@@ -66,6 +66,8 @@ export const PARTS = {
   encx: ['src/components/encshare-extras.js'],
   // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card
   encconv: ['src/components/share-encrypt.js'],
+  // calendars shared with friends' boxes, a card in Calendar's Settings (Friends' Kiboto, ADR 0028 F8)
+  fedcal: ['src/components/calendar-app/cal-friends.js'],
   // this NAS's own remote access server (hs-2): its card and setup window, and the phone test's page
   hsetup: ['src/components/headscale-setup.js', 'src/components/hs-port-test.js'],
   // the NAS joins its own server (hs-3): the setup window's last step and Use from anywhere's choice

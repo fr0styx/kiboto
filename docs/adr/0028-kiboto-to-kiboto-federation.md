@@ -3,8 +3,9 @@
 - **Status:** Accepted (owner's answers of 20 Dec 2026 below). F1 built (20 Dec 2026): the
   switch, box keys, the sealed link with sequence numbers on disk and the daily rekey, the 8095
   listener, and RES-9 pairs moved onto the link (see *F1 as built*). F2 built (21 Dec 2026): the
-  pairing ceremony and the Friends' Kiboto card (see *F2 as built*). The other batches are listed
-  at the end.
+  pairing ceremony and the Friends' Kiboto card (see *F2 as built*). F8 built (21 Dec 2026):
+  calendars shared with friends' boxes, busy only or full details, to look at or to change (see
+  *F8 as built*). The other batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -371,6 +372,51 @@ transport under the same share records (each share records `via`: `kiboto` for n
   `.paired`, `.pair_refused`, `.trust_changed`, `.unpaired`, `.blocked`, `.renewed`,
   `.box_key_new`, `.key_changed`, `.password_refused`. No secret, key or invite text reaches the
   page, the logs or the security log.
+
+## F8 as built
+
+- `services/fed_calendar.py`, routes under `/api/calendar/friends` (`api/fed_calendar.py`), a card
+  in Calendar's Settings. Nothing runs while Friends' Kiboto is off; a box shares nothing until a
+  person shares a calendar, and a friend's calendar is seen by nobody until an administrator picks
+  its people.
+- Who shares what: a person shares their own calendars (adults; kids and guests share nothing,
+  administrators never share someone else's own calendar); an administrator shares Family and the
+  household shared calendars. A share names one friend's box, a name to show there, *busy only*
+  (the default) or *full details*, and *read* (the default) or *read and write*; busy only is always
+  read. At most 40 shares on a box, 20 calendars from one friend's box. Shares are kept in
+  `data/federation/calendars.json`, not in settings backups. Security log:
+  `federation.calendar_shared`, `.calendar_unshared`, `.calendar_changed`.
+- The link: four ops on the sealed link, `cal.list`, `cal.pull`, `cal.write` (all need the trust
+  *Sharing* this box gives the friend's box, F2) and `cal.nudge`. The receiving box asks every
+  15 minutes, and within a minute after the sharing box nudges it (a share made, changed or
+  stopped, or the calendar's events changed: each share keeps the digest last told). `cal.pull`
+  sends the whole calendar (repeating events first, then the newest, at most 3000 events and 3 MB)
+  with a digest, and only "same" when the digest did not change. This replaces the change journal
+  the design named: one answer, no history to keep per friend.
+- Busy only: the sharing box sends an event's id, version, date and times, its repeat rule and
+  dates left out, and the moved dates' times; never its title, place, notes, people, files,
+  reminders, who made it or its UID. The receiving box strips the same fields again from what it is
+  sent. Full details add title, place and notes only; people, files and reminders never leave.
+  Phones and the window show a busy-only event as "Busy".
+- The receiving box keeps each calendar as a calendar of kind `friend` in its own calendar file:
+  shown in the window and the phones' CalDAV list as "<name> (<box>)", in search, never in day
+  notes or tasks. Its administrator sets who sees it (people or everyone at home) and whether they
+  may change it. Each person gets the lower of the sharing box's level and this box's level; kids
+  only look; guests never see it. Everything the friend's box sends is checked (ids, dates, times,
+  rules, text sizes) before it is kept; a bad event is left out.
+- Writes are never made on the copy first. Adding, changing or deleting an event of a friend's
+  calendar (in the window or from a phone) is sent with `cal.write`; the sharing box checks the
+  share (full details, read and write), the trust, and the fields (only title, place, notes, dates,
+  times and repeating; no people, files or reminders), refuses a change made from an older version
+  of the event ("changed"), and makes it through its own calendar store as "Den on cellar". Events
+  deleted from the friend's box go to its Recently deleted for 30 days. A friend's box may make at
+  most 2000 events on a box. Then the copy is read again. When the sharing box is away, the change
+  is refused ("<box> can't be reached just now"), and the copy says since when it is away.
+- Trust taken away, a share stopped, unpairing or blocking: the sharing box refuses the ops, and the
+  receiving box drops its copies at the next look (unpairing at once on both boxes, `ON_UNPAIR`).
+- Not built in F8: answering invitations from the friend's box (its people are not invitees on the
+  sharing box), tasks and day notes in a friend's calendar, moving an event between a box's own
+  calendar and a friend's one.
 
 ## Consequences
 

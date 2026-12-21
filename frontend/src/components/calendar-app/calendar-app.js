@@ -243,6 +243,17 @@ function phoneHtml() {
   </div>`;
 }
 
+/** The card for calendars shared with friends' boxes (ADR 0028 F8): its own module and words, loaded
+ *  when Settings opens; shown only while Friends' Kiboto is on. */
+function drawFriends(app) {
+  const mount = /** @type {HTMLElement | null} */ (app.querySelector('[data-calx-fedcal]'));
+  if (!mount) return;
+  import('./cal-friends.js')
+    .then((m) => m.renderFriends(mount, state, load))
+    .then(() => mount.isConnected && S.applyFind(app))
+    .catch(() => {});
+}
+
 /** Draws the page the window is on, keeping the hour grid where it was scrolled. */
 export function render() {
   const app = $('[data-calx-app]');
@@ -258,6 +269,7 @@ export function render() {
     app.innerHTML = String(S.settingsHtml(state));
     S.applyFind(app);
     P.fillPhoneQr(app);
+    drawFriends(app);
   } else {
     app.innerHTML = String(onPhone() ? phoneHtml() : desktopHtml());
     placeBlocks(app);

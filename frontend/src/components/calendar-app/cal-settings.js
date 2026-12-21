@@ -222,7 +222,7 @@ export function settingsHtml(state) {
     </div>
     <div class="calx-sbody" data-calx-sbody>
       <h3 class="calx-sec" id="calx-sec-me">${t('calx.for_me', 'For me')} <span class="calx-hint">${t('calx.for_me_line', 'Your own calendars and how they look. Nobody else sees your own calendars, administrators included.')}</span></h3>
-      <div class="calx-cards">${myCalendarsCard(state)}${lookCard(state)}${phonesCard()}</div>
+      <div class="calx-cards">${myCalendarsCard(state)}${lookCard(state)}${phonesCard()}<div class="calx-cardmount" data-calx-card="friends boxes share busy" data-calx-fedcal hidden></div></div>
       ${
         admin
           ? html`<h3 class="calx-sec" id="calx-sec-house">${t('actv.household', 'Household')} <span class="calx-hint">${t('calx.house_line', 'Shared calendars and who may use Calendar. Only administrators can change these; others don’t see this part.')}</span></h3>
@@ -238,7 +238,8 @@ export function applyFind(root) {
   root.querySelectorAll('[data-calx-card]').forEach((c) => {
     const el = /** @type {HTMLElement} */ (c);
     const text = `${el.dataset.calxCard} ${el.textContent || ''}`.toLowerCase();
-    el.hidden = words.length > 0 && !words.every((w) => text.includes(w));
+    const empty = el.hasAttribute('data-calx-fedcal') && !el.childElementCount; // friends' card not drawn
+    el.hidden = empty || (words.length > 0 && !words.every((w) => text.includes(w)));
   });
 }
 

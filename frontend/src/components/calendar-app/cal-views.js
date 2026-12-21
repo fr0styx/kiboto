@@ -48,7 +48,9 @@ export function entriesOf(state) {
   for (const e of state.data?.events || []) {
     if (hidden.has(e.calendar) && !e.invited) continue;
     const cal = cals.get(e.calendar);
-    out.push({ ...e, kind: 'event', colour: cal?.colour || 'teal', calLabel: calName(cal) });
+    // a friend's box that shares only when it is busy sends no title (Friends' Kiboto F8)
+    const title = e.busy ? t('calx.busy', 'Busy') : e.title;
+    out.push({ ...e, title, kind: 'event', colour: cal?.colour || 'teal', calLabel: calName(cal) });
   }
   for (const f of state.feeds || []) {
     if (hidden.has(`feed:${f.feed_id}`)) continue;
@@ -262,11 +264,19 @@ export function miniHtml(state, today) {
 }
 
 /** Who sees a calendar, in a few words. */
+/** A friend's calendar (Friends' Kiboto F8): whose box it comes from, and what one may do with it. */
+export function friendSub(cal) {
+  const how =
+    cal.detail === 'busy' ? t('calx.only_busy', 'busy only') : cal.can_change ? '' : t('calx.read_only', 'read only');
+  return [t('calx.from_box', 'From {box}', { box: cal.box || '' }), how].filter(Boolean).join(' · ');
+}
+
 export function calSub(cal, state) {
   const me = state.data?.me || {};
   if (cal.kind === 'feed') return t('calx.sub_feed', 'Subscribed · read only');
   if (cal.kind === 'holidays') return t('calx.sub_holidays', 'From your time zone');
   if (cal.kind === 'personal') return t('calx.only_you', 'Only you');
+  if (cal.kind === 'friend') return friendSub(cal);
   if (cal.family)
     return me.kind === 'kid'
       ? t('calx.look_only', 'Everyone at home · look only')
@@ -303,7 +313,7 @@ export function navHtml(state, today) {
   const shared = cals
     .filter((c) => c.kind === 'shared')
     .sort((a, b) => Number(Boolean(b.family)) - Number(Boolean(a.family)));
-  const other = cals.filter((c) => c.kind === 'holidays' || c.kind === 'feed');
+  const other = cals.filter((c) => c.kind === 'holidays' || c.kind === 'feed' || c.kind === 'friend');
   const deleted = state.data?.deleted || 0;
   const phones = state.phoneCount || 0; // the person's phone passwords, while phones sync
   return html`${miniHtml(state, today)}
@@ -361,7 +371,11 @@ export function asideHtml(state, today) {
   const noteForm =
     state.noteFor === day
       ? html`<form class="calx-noteform" data-calx-noteform><textarea name="text" rows="3" maxlength="2048" required aria-label="${t('calx.note_text', 'The note')}" data-i18n-aria-label="calx.note_text"></textarea>
-        <div class="calx-formrow"><select name="calendar" aria-label="${t('calx.which_cal', 'Which calendar')}" data-i18n-aria-label="calx.which_cal">${changeable(state).map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}</select>
+        <div class="calx-formrow"><select name="calendar" aria-label="${t('calx.which_cal', 'Which calendar')}" data-i18n-aria-label="calx.which_cal">${changeable(
+          state
+        )
+          .filter((c) => c.kind !== 'friend')
+          .map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}</select>
         <button type="button" class="calx-btn" data-calx="note-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${t('calx.add', 'Add')}</button></div></form>`
       : html`<button type="button" class="calx-dashed" data-calx="note-add">${t('calx.add_note', 'Add a note to this day')}</button>`;
   return html`<section class="calx-tasks" aria-labelledby="calx-tasks-h">

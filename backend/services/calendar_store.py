@@ -5,7 +5,8 @@ reading it never wakes a drive), next to the outside calendars (feeds) it held b
 
     calendars   each person's own ("My calendar" plus any they make) and the household's shared ones:
                 the Family calendar (everyone at home; kids look only, guests never) and the ones an
-                administrator makes, each with its own people
+                administrator makes, each with its own people; and the copies of calendars friends'
+                boxes share with this one (kind "friend", services/fed_calendar.py)
     events      a day (and a time, or all day), an end, where, notes, a repeat (an RRULE worked out
                 by ical_rrule, owner decision 10), dates taken out of it, single dates changed on
                 their own, reminders (minutes before, all day counting from 09:00; or "N days before at
@@ -80,6 +81,8 @@ PREF_DEFAULTS: dict[str, Any] = {
 }
 # what one changed date of a repeating event may carry on its own ("This one")
 OWN_FIELDS = ("title", "date", "time", "end_date", "end_time", "location", "notes")
+# a calendar a friend's box shares with this one (Friends' Kiboto F8, services/fed_calendar.py)
+FRIEND = "friend"
 
 
 class CalendarError(ValueError):
@@ -299,6 +302,8 @@ def is_member(cal: dict[str, Any], who: Who) -> bool:
         return cal.get("owner") == who.uid
     if who.kind == "guest":
         return False  # guests have no calendar (decision 4)
+    if cal.get("kind") == FRIEND:  # its people are the ones this box's administrator picked (fed_calendar)
+        return bool(cal.get("everyone")) or who.uid in (cal.get("members") or [])
     return bool(cal.get("family")) or who.uid in (cal.get("members") or [])
 
 
@@ -310,6 +315,8 @@ def can_change(cal: dict[str, Any], who: Who) -> bool:
     """Members change a shared calendar; kids only look at shared ones (decision 3)."""
     if not can_read(cal, who):
         return False
+    if cal.get("kind") == FRIEND and cal.get("level") != "write":
+        return False  # a friend's calendar: the lower of both boxes' levels (fed_calendar.level_of)
     return cal.get("kind") == "personal" or who.kind != "kid"
 
 
@@ -334,6 +341,8 @@ def changeable_or_refuse(store: dict[str, Any], cal_id: str, who: Who) -> dict[s
         raise CalendarError(404, "Calendar not found", "calendar_not_found")
     if not can_change(cal, who):
         raise CalendarError(403, "You can look at this calendar but not change it.", "calendar_look_only")
+    if cal.get("kind") == FRIEND:  # its events are made on the friend's box (fed_calendar), never here
+        raise CalendarError(422, "Only events go into a calendar from a friend's box.", "fedcal_events_only")
     return cal
 
 

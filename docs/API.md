@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1674 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1680 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -227,7 +227,7 @@ request and response schemas.
 | `POST` | `/api/v1/calendar/deleted/{item_id}/restore` | any of `system:config`, `shares:user_write` | Puts a deleted event, task or note back |
 | `GET` | `/api/v1/calendar/events` | signed in | The desktop widget's list: every date of the caller's events, tasks with a due day and day notes (their own calendars and the shared ones… |
 | `POST` | `/api/v1/calendar/events` | any of `system:config`, `shares:user_write` | Adds an event to one of the person's calendars (My calendar when none is named) |
-| `DELETE` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted) |
+| `DELETE` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted; an event of a friend's calendar, on the fri… |
 | `GET` | `/api/v1/calendar/events/{event_id}` | signed in | One event for the editor: its fields, its repeat as the editor shows it, reminders, people, and its files: with their folders and whether… |
 | `PATCH` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Changes an event |
 | `POST` | `/api/v1/calendar/events/{event_id}/answer` | any of `system:config`, `shares:user_write` | An invited person's answer: going, maybe or can't come |
@@ -236,6 +236,12 @@ request and response schemas.
 | `POST` | `/api/v1/calendar/feeds` | any of `system:config`, `shares:user_write` | Adds a new calendar provider feed (e.g |
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
 | `GET` | `/api/v1/calendar/files/{file_id}` | any of `shares:read`, `storage:read`, `system:view` | Opens a file attached to an event the person sees: their own rights to it are checked now, on the server (403 calendar_file_no_access: th… |
+| `GET` | `/api/v1/calendar/friends` | signed in | Whether Friends' Kiboto is on, the friends' boxes, the calendars the person may share and how they are shared; for administrators also th… |
+| `PATCH` | `/api/v1/calendar/friends/incoming/{cal_id}` | `system:config` | Who here sees a friend's calendar (some people or everyone at home; kids look only, guests never), whether they may change it (the lower… |
+| `POST` | `/api/v1/calendar/friends/shares` | any of `system:config`, `shares:user_write` | Shares a calendar with a friend's box: full details or busy only (busy only is read only), to read or to read and change |
+| `DELETE` | `/api/v1/calendar/friends/shares/{share_id}` | any of `system:config`, `shares:user_write` | Stops sharing a calendar; the friend's box drops its copy |
+| `PATCH` | `/api/v1/calendar/friends/shares/{share_id}` | any of `system:config`, `shares:user_write` | Changes how a calendar is shared; the friend's box takes it at its next look |
+| `POST` | `/api/v1/calendar/friends/sync` | `system:config` | Reads the friends' calendars again now (otherwise every 15 minutes, and soon after they change) |
 | `GET` | `/api/v1/calendar/household` | `system:config` | The shared calendars with their people, for administrators (no events), and the people |
 | `POST` | `/api/v1/calendar/office-copy` | `system:config` | Copies the office suite's family calendar into Kiboto's Family calendar once (administrators; ADR 0026 step 5) |
 | `GET` | `/api/v1/calendar/overview` | signed in | What the window draws for the days start..end (at most 62): the person's calendars (their own, the shared ones they are in), every date o… |

@@ -154,6 +154,10 @@ Install on a PC: Install another system puts a catalog system on a PC at home ov
 
 Install on a PC: a system's disc is given to a PC only after Check the disc passed: the distribution's own signature with its pinned key, and the checksum Kiboto's catalog pins. A disc changed after its check is not served until it is checked again. The other catalog systems install from a USB stick.
 
+Friends' Kiboto (preview, off by default): share a calendar with a friend's box from Calendar's Settings, busy only (just the times) or full details, to look at or to change too.
+
+Calendar: a calendar from a friend's box shows to the people an administrator picks, in the window and on phones; each gets the lower of both boxes' rights, kids only look, and changes are made on the sharing box with who made them.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

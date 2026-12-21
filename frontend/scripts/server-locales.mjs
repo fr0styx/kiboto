@@ -15,6 +15,7 @@ export const SERVER_PREFIXES = [
   'outside.',
   'calx.my_calendar',
   'calx.family',
+  'calx.busy', // a friend's calendar shared busy only, on a phone (ADR 0028 F8)
   'err.calendar_full', // a phone's refusal past the cap says the Calendar window's reason (secfix1)
   'err.calendar_mail_cap', // a phone's save past the invitation e-mail cap says why (A11-SEC-6)
   // contacts on phones (CardDAV, mkt-c): the address books' names and why a save was refused
