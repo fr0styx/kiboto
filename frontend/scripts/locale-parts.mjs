@@ -72,6 +72,8 @@ export const PARTS = {
   hsjoin: ['src/components/headscale-join.js'],
   // Install on a PC (pxe-1, ADR 0032): a window of its own opened from Start
   netboot: ['src/components/netboot/netboot-app.js'],
+  // its catalog systems (pxe-2): opened under a PC in that window, with words of their own
+  nbsys: ['src/components/netboot/netboot-systems.js'],
   // sign-in to apps with Kiboto (sso-1): the administrators' card in Settings
   ssop: ['src/components/sso-provider-card.js'],
   // its apps and My account's list of them (sso-2)

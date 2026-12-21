@@ -1633,3 +1633,16 @@ def _no_netboot_menu_given_before(monkeypatch):
     from backend.services import netboot
 
     monkeypatch.setattr(netboot, "_given", {})
+
+
+@pytest.fixture(autouse=True)
+def _no_real_netboot_disc_check(monkeypatch):
+    """Install on a PC (pxe-2): a test that presses Check the disc never starts the real check thread
+    (it would read a whole disc and reach the distributions' servers); tests pass their own spawn."""
+    from backend.services import netboot_systems
+
+    def _refuse(work):
+        raise RuntimeError("netboot_systems would start a real disc check: pass spawn=")
+
+    monkeypatch.setattr(netboot_systems, "_spawn", _refuse)
+    monkeypatch.setattr(netboot_systems, "_checking", {})

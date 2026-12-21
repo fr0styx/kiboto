@@ -1,0 +1,49 @@
+name: Install on a PC recipes
+
+# Install on a PC (ADR 0032, N2) starts catalog systems over the network with a recipe per system
+# (backend/services/netboot_systems.py). Each week, and by hand, every recipe is started for real:
+# scripts/netboot_recipe_check.py downloads the system's pinned disc, checks it with the
+# distribution's own signature as Kiboto does, serves it as Kiboto serves a PC and starts the
+# recipe's kernel in QEMU until the installer has fetched the rest of itself. It fails when a
+# distribution changed what its installer asks for, so the recipe is fixed before a PC meets it.
+on:
+  schedule:
+    - cron: "41 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recipe:
+    name: Start ${{ matrix.system }}
+    if: github.repository == 'fr0styx/kiboto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        system: [ubuntu-2404, ubuntu-2604, ubuntu-2604-desktop, fedora-45, fedora-45-workstation, alpine-324, arch]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install QEMU, gpgv and Kiboto's dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gpgv
+          sudo chmod 666 /dev/kvm || true
+          python -m pip install --require-hashes -r requirements.lock
+
+      - name: Start the recipe
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: python scripts/netboot_recipe_check.py "$SYSTEM" --work "$RUNNER_TEMP/netboot" --minutes 40

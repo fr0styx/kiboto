@@ -1,8 +1,8 @@
 # ADR 0032: Install on a PC over the network (PXE network boot)
 
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). N1 built (21 Dec 2026): Kiboto OS
-  installs Kiboto OS on a PC at home over the network (see *N1 as built*). The other batches are
-  listed at the end.
+  installs Kiboto OS on a PC at home over the network (see *N1 as built*). N2 built (21 Dec 2026):
+  catalog systems over the network (see *N2 as built*). The other batches are listed at the end.
 - **Date:** 2026-12-21
 - **Decides:** how a PC on the home network starts from the network and gets a system from
   Kiboto, and how no family PC can ever be reinstalled by accident
@@ -117,8 +117,70 @@ Fixed after the first run on a test machine (pxefix-1):
   OVMF has no UEFI network stack, so the UEFI chain cannot be tried in QEMU, and shim started from
   iPXE stops with "Invalid Parameter": the UEFI start still needs a real PC (Q110).
 
+## N2 as built
+
+`backend/services/netboot_systems.py` (the recipes, the signature checks, what the page offers), the
+catalog jobs in `netboot.py`, two routes for the PCs (`/api/netboot/pc/t/<token>/iso/<path>` and
+`/disc.iso`), two for the page (`GET /api/netboot/systems`, `POST /api/netboot/systems/<id>/check`),
+*Install another system* under each PC in the window (`netboot-systems.js`, words of its own),
+`scripts/netboot_recipe_check.py` with its weekly workflow, the feature matrix row, the privacy row
+and Q110.
+
+| System (catalog id) | Kernel and initrd | How the installer finds the rest | Secure Boot | Memory shown |
+| --- | --- | --- | --- | --- |
+| Debian 13 (`debian-13`) | Debian's netboot files N1 keeps (Debian's archive key) | Debian's mirror, as Debian's own netboot does | on or off (Debian's shim and GRUB) | 1 GB |
+| Ubuntu Server 24.04, 26.04, Ubuntu Desktop 26.04 | `casper/vmlinuz`, `casper/initrd` from the disc | `url=` the whole disc (casper loads it into memory), `cloud-config-url=/dev/null` as Ubuntu's netboot guide says | off | 7, 5, 10 GB |
+| Fedora Server 45 (`fedora-45`) | `images/pxeboot/` from the disc | `inst.repo=` the disc as a folder (`.treeinfo`, `install.img`, the packages) | off | 3 GB |
+| Fedora Workstation 45 | `boot/x86_64/loader/` from the disc | `root=live:` the disc's `LiveOS/squashfs.img` (dracut's livenet, in the disc's initrd) | off | 6 GB |
+| Alpine 3.24 (`alpine-324`) | `boot/vmlinuz-lts`, `boot/initramfs-lts` | `alpine_repo=` the disc's `apks`, `modloop=` its `boot/modloop-lts` (checked by the initrd's own key) | off | 1 GB |
+| Arch (`arch`) | `arch/boot/x86_64/` from the disc | `archiso_http_srv=` the disc as a folder, `cms_verify=y` as Arch's own PXE menu, `BOOTIF=` the PC's card | off | 3 GB |
+
+Each path was read from the very disc the catalog pins (its directory, through byte ranges of the
+vendor's file), not from older releases' documentation.
+
+**No unchecked disc is served.** Before a PC can be readied for a system from a disc, an
+administrator presses *Check the disc*; Kiboto checks it along the distribution's own signed chain,
+as N1 checks Debian's files:
+
+- Ubuntu: `SHA256SUMS` with its detached signature by Ubuntu's CD image key
+  (`8439 38DF 228D 22F7 B374 2BC0 D94A A3F0 EFE2 1092`);
+- Fedora: the release's `CHECKSUM` file, clear-signed by Fedora 45's key
+  (`4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E`); only the signed part is read;
+- Alpine: the disc's own signature (`.asc`) by Alpine's release key
+  (`0482 D840 22F5 2DF1 C4E7 CD43 293A CD09 07D9 495A`);
+- Arch: the disc's own signature (`.sig`) by Arch's release key
+  (`3E80 CA1A 8B89 F69C BA57 D98A 76A5 EF90 5444 9A5C`).
+
+Each fingerprint was read from the signature itself and matched against the distribution's own
+download or security page. gpgv checks with a keyring holding that one key (fetched once from
+keyserver.ubuntu.com and kept only when its fingerprint is the pinned one) and the signature must be
+that key's (VALIDSIG). The disc's SHA-256 must then be the one the signed list names and always the
+one Kiboto's catalog pins. The check is kept with the file's device, inode, size and both change
+times; every request a PC makes checks them again, so a disc written or replaced after its check is
+not served until it is checked again. One check runs at a time (each reads the whole disc).
+
+Choices made while building:
+
+- The recipes live in their own module beside the catalog rather than as a field of each catalog
+  entry; a test keeps them in step (each recipe's checksum list is the one its pin was read from).
+- A system from a disc always starts with iPXE: Debian's signed GRUB would only start Debian-signed
+  kernels, so a GRUB request for such a job gets no menu and does not use up its one start. With
+  Secure Boot on, the PC's firmware refuses iPXE and starts its own disk: harmless. The window says
+  to turn Secure Boot off for these on any PC not known to be BIOS.
+- The disc's folder route has its own rate limit (2,000 requests in 10 seconds per address), since
+  Fedora's and Alpine's installers ask for each package; everything else keeps N1's limits and the
+  hour's block for unknown tokens.
+- Not offered (no recipe yet: a USB stick): the catalog's other installers, among them Kubuntu,
+  Xubuntu, Fedora KDE and Silverblue, Mint, Pop!_OS, openSUSE, Rocky, NixOS, Kali and the BSDs.
+  Every distribution in this batch publishes a signature Kiboto can check, so none was left out
+  for want of one.
+- Not run before shipping: a QEMU start of each recipe. `scripts/netboot_recipe_check.py` (weekly,
+  and by hand, in `.github/workflows/netboot-recipes.yml`) downloads one pinned disc, checks it the
+  same way, serves it as Kiboto does and starts its kernel in QEMU until the installer has fetched
+  the rest of itself; Q110 tries them on a real PC.
+
 ## Later batches
 
-N2 catalog systems with a tested recipe, N3 the disk writer (ready-made disks and Linux machines'
+N3 the disk writer (ready-made disks and Linux machines'
 disks), N4 unattended installs for PCs marked so, N5 the Companions' helper container. Network card
 firmware (question 7) waits for the owner.

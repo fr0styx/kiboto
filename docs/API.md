@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1672 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1674 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -790,6 +790,8 @@ request and response schemas.
 | `PATCH` | `/api/v1/netboot/machines/{mid}` | `system:config` | Renames a PC |
 | `POST` | `/api/v1/netboot/machines/{mid}/arm` | `system:config` | Readies this PC for one start from the network (30 minutes) |
 | `POST` | `/api/v1/netboot/machines/{mid}/stop` | `system:config` | Stops this PC's job at once |
+| `GET` | `/api/v1/netboot/systems` | `system:config` | The catalog systems a PC can install over the network: whether each disc is in the ISO folder and passed its distribution's signature che… |
+| `POST` | `/api/v1/netboot/systems/{cid}/check` | `system:config` | Checks a system's disc along its distribution's signed chain, in the background (one at a time): the signature by the distribution's own… |
 
 ### Integrations
 

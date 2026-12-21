@@ -6,6 +6,7 @@
  * a PC an administrator readied (with their password and a confirmation), only once, for 30 minutes;
  * every menu starts the PC's own disk by itself after 30 seconds. This window draws what the server
  * says and sends what the administrator chose. Opened from Start (#/vms/netboot). Loaded on demand.
+ * pxe-2: "Install another system" lists the catalog systems a PC can install (netboot-systems.js).
  */
 import '../../styles/drive-tools-lazy.css';
 import '../../styles/netboot-lazy.css';
@@ -14,6 +15,7 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showConfirmToast, showToast } from '../../toast.js';
 import { askElevationPassword } from '../elevation-password.js';
+import { catalogJobText, checking, chooserHtml, systemsButtonHtml, systemsErrorText } from './netboot-systems.js';
 
 await loadTexts('netboot');
 
@@ -36,7 +38,8 @@ export function errorText(err) {
     netboot_failed: () =>
       t('nbt.e_failed', 'The network starter did not start. Another program may answer PCs on this network.'),
   };
-  return code in words ? words[code]() : /** @type {any} */ (err)?.message || String(err);
+  if (code in words) return words[code]();
+  return systemsErrorText(code) || /** @type {any} */ (err)?.message || String(err);
 }
 
 /** How long until a time (seconds since 1970), as m:ss. */
@@ -59,6 +62,7 @@ export function jobText(job, now = Date.now() / 1000) {
     return t('nbt.j_armed', 'Ready. Start the PC from the network within {left}.', {
       left: leftText(job.expires_at, now),
     });
+  if (job.state === 'started' && job.what?.kind === 'catalog') return catalogJobText(job);
   if (job.state === 'started') {
     const n = (job.fetched || []).length;
     return n
@@ -77,7 +81,7 @@ export function endedText(job) {
 
 const live = (data, id) => (data?.jobs || []).find((j) => j.machine === id && ['armed', 'started'].includes(j.state));
 
-function machineHtml(m, data) {
+function machineHtml(m, data, state = {}) {
   const job = live(data, m.id);
   const last = (data?.jobs || []).filter((j) => j.machine === m.id && !['armed', 'started'].includes(j.state)).pop();
   return html`<li class="nbt-pc" data-nbt-row="${m.id}">
@@ -92,9 +96,11 @@ function machineHtml(m, data) {
         job
           ? html`<button type="button" class="btn-pill-toggle" data-nbt-stop="${m.id}">${t('nbt.stop', 'Stop')}</button>`
           : html`<button type="button" class="btn-pill-toggle is-primary" data-nbt-arm="${m.id}">${t('nbt.arm', 'Install Kiboto OS')}</button>
+            ${systemsButtonHtml(m)}
             <button type="button" class="btn-pill-toggle" data-nbt-remove="${m.id}">${t('nbt.remove', 'Remove')}</button>`
       }
     </div>
+    ${!job && state.choose === m.id ? chooserHtml(m, state.systems) : ''}
   </li>`;
 }
 
@@ -150,7 +156,7 @@ function prepareHtml(p) {
 function readyHtml(data, state) {
   const pcs = data?.machines || [];
   return html`<h3 class="nbt-h">${t('nbt.pcs', 'PCs')}</h3>
-    ${pcs.length ? html`<ul class="nbt-list">${pcs.map((m) => machineHtml(m, data))}</ul>` : html`<p class="nbt-hint">${t('nbt.no_pcs', 'No PCs yet. Add one by its network card address, or look for it.')}</p>`}
+    ${pcs.length ? html`<ul class="nbt-list">${pcs.map((m) => machineHtml(m, data, state))}</ul>` : html`<p class="nbt-hint">${t('nbt.no_pcs', 'No PCs yet. Add one by its network card address, or look for it.')}</p>`}
     <form class="nbt-add" data-nbt-add>
       <label class="nbt-field">${t('nbt.name', 'Name')}<input name="name" maxlength="60" required value="${state.name || ''}" /></label>
       <label class="nbt-field">${t('nbt.mac', 'Network card address')}<input name="mac" required maxlength="17" pattern="[0-9A-Fa-f]{2}([:\\-]?[0-9A-Fa-f]{2}){5}" placeholder="52:54:00:12:34:56" value="${state.mac || ''}" translate="no" /></label>
@@ -160,7 +166,7 @@ function readyHtml(data, state) {
     ${seenHtml(data)}`;
 }
 
-/** The whole window's body. `state`: {error, name, mac}. */
+/** The whole window's body. `state`: {error, name, mac, choose, systems}. */
 export function bodyHtml(data, state = {}) {
   let main = html`<p class="nbt-hint">${t('nbt.loading', 'Loading…')}</p>`;
   if (data && !data.edition_ok)
@@ -181,7 +187,7 @@ export function bodyHtml(data, state = {}) {
 let _dlg = null;
 let _data = null;
 let _timer = 0;
-const _state = { error: '', name: '', mac: '' };
+const _state = { error: '', name: '', mac: '', choose: '', systems: null };
 
 function draw() {
   if (_dlg) _dlg.innerHTML = bodyHtml(_data, _state);
@@ -190,12 +196,14 @@ function draw() {
 function busy(data) {
   if (!data?.enabled) return false;
   if (['packages', 'download'].includes(data.prepare?.state)) return true;
+  if (_state.choose && checking(_state.systems)) return true;
   return Boolean(Number(data.look_until) || (data.jobs || []).some((j) => ['armed', 'started'].includes(j.state)));
 }
 
 async function load() {
   try {
     _data = await api.get(`${URL}?service=${Number(_data?.look_until) ? 1 : 0}`);
+    if (_state.choose) _state.systems = await api.get(`${URL}/systems`);
   } catch (e) {
     _state.error = errorText(e);
   }
@@ -252,6 +260,23 @@ function onClick(e) {
   if (d.nbtLook) return void send(`${URL}/look`, { on: d.nbtLook === '1' });
   if (d.nbtArm) return void send(`${URL}/machines/${d.nbtArm}/arm`, { what: 'kiboto_os' });
   if (d.nbtStop) return void send(`${URL}/machines/${d.nbtStop}/stop`);
+  if (d.nbsOpen) {
+    Object.assign(_state, { choose: d.nbsOpen, systems: null });
+    draw();
+    return void load();
+  }
+  if (d.nbsClose !== undefined) {
+    _state.choose = '';
+    return void draw();
+  }
+  if (d.nbsCheck) return void send(`${URL}/systems/${d.nbsCheck}/check`);
+  if (d.nbsArm)
+    return void send(`${URL}/machines/${d.nbsPc}/arm`, { what: 'catalog', ref: d.nbsArm }).then((done) => {
+      if (done) {
+        _state.choose = '';
+        draw();
+      }
+    });
   if (d.nbtRemove) return void send(`${URL}/machines/${d.nbtRemove}`, {}, 'delete');
   if (d.nbtTake) {
     _state.mac = d.nbtTake;
@@ -289,7 +314,7 @@ function close() {
 /** Opens the window (a dialog over the page; a full sheet on a phone). Returns the dialog. */
 export async function openNetboot() {
   close();
-  Object.assign(_state, { error: '', name: '', mac: '' });
+  Object.assign(_state, { error: '', name: '', mac: '', choose: '', systems: null });
   const dlg = document.createElement('dialog');
   dlg.id = 'netboot-dialog';
   dlg.className = 'drive-guide dt-dialog nbt-dialog';
