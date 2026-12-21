@@ -594,10 +594,10 @@
         {
           "id": "video_gpu_scale",
           "name": "Cinema: resizing films on the graphics chip",
-          "beside": "check",
-          "linux": "check",
-          "os": "check",
-          "note": "Off until an administrator turns on \"Scale on the graphics chip\" in Cinema settings, under \"Use the graphics chip\" (which must be on). Turning it on runs the 5-second test clip made smaller on the chip, from 8-bit and from 10-bit frames, and it stays off with the reason when that fails; Test again checks it too. Then a film converted to a smaller size is resized on the chip (Intel and AMD through VA-API) instead of by the processor; each frame goes up to the chip and comes back at its new size. HDR films, films that keep their size, 10-bit films where their part failed and other picture formats are resized by the processor as before, and an error turns the option off and finishes that film on the processor. Tried in tests, not yet on a real graphics chip."
+          "beside": "no",
+          "linux": "no",
+          "os": "no",
+          "note": "Hidden in this version. The hardware trial on an Intel graphics chip showed the setting could never turn on (the FFmpeg inside Kiboto's video library has no VA-API) and that sending each frame up to the chip and back was slower than the processor. A path that keeps films on the chip from decoding to encoding (Quick Sync) is being tried instead; until it passes, films are resized by the processor and the switch is not shown. A choice saved by an older version is ignored."
         },
         {
           "id": "video_auto_captions",

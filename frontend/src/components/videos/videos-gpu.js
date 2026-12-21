@@ -89,7 +89,7 @@ export function gpuHtml(g) {
       <input type="checkbox" role="switch" class="vset-sw" data-vgpu-on ${on ? 'checked' : ''} ${why ? 'disabled' : ''}></label>
     <p class="vset-state${on ? ' is-ok' : ''}" role="status" aria-live="polite" data-vgpu-said>${on ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>` : ''}<span>${gpuLine(g)}${passed}</span></p>
     ${canRetest(g) ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-vgpu-test>${t('vgpu.again', 'Test again')}</button><small class="vset-n">${t('vgpu.error_off', 'An error turns it off by itself.')}</small></div>` : ''}
-    ${scaleHtml(g)}
+    ${g && g.scale_offered ? scaleHtml(g) : ''}
     <p class="vset-n">${t('vgpu.hdr', 'HDR films are converted for screens without HDR.')}</p>`;
 }
 

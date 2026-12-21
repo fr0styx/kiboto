@@ -32,6 +32,7 @@ class GpuState(BaseModel):
     scale10: bool  # 10-bit films too (their part of the test passed)
     scale_reason: str  # why resizing is off: failed, stopped; "" when on or never tried
     scale_detail: str  # the error behind it, in the driver's words
+    scale_offered: bool = False  # whether this version offers resizing on the GPU at all (hidden since 2.1.6)
     reason: str  # why it is off: no_chip, failed, too_slow, crashed, stopped, forced_off; "" when on or never tried
     detail: str  # the error behind the reason, in the driver's words
     tested_at: float | None
@@ -84,6 +85,10 @@ async def gpu_scale_set(body: GpuIn) -> GpuState:
         raise ApiError(409, "A test of the graphics chip is running already.", "already_running") from e
     except video_gpu.NotOn as e:
         raise ApiError(409, "Turn on the graphics chip first.", "gpu_off") from e
+    except video_gpu.NotOffered as e:
+        raise ApiError(
+            409, "Resizing on the graphics chip is not available in this version.", "scale_not_offered"
+        ) from e
     except TimeoutError:
         state = video_gpu.overview()  # the test goes on in its thread; resizing stays off until it passes
     return GpuState(**state)

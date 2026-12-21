@@ -60,6 +60,10 @@ TEST_LIMIT_S = 60.0  # a test that takes longer than this has not passed, whatev
 LUMA_SLACK = 12  # how far a frame's brightness may drift through a conversion (of 255)
 _HW_FORMATS = {"vaapi", "qsv", "cuda", "vdpau", "drm_prime", "videotoolbox"}
 SCALE_DEVICE = "vaapi"  # the kind of chip Kiboto finds (a render node with a VA-API driver)
+# Hidden until it works (hardware trial 20 Dec): the FFmpeg inside the av wheel has no VA-API, so resizing could
+# never turn on, and copying each frame up to the chip and back was slower than the processor anyway. An
+# all-on-chip (Quick Sync) path replaces it after its own trial; until then nothing resizes on the GPU.
+SCALE_OFFERED = False
 SCALE_TEST_SIZE = (640, 360)
 # each kind of chip's resizing filter; all three take w, h and the format they give back
 SCALE_FILTERS = {"vaapi": "scale_vaapi", "qsv": "scale_qsv", "cuda": "scale_cuda"}
@@ -138,7 +142,7 @@ def encoder() -> str:
 def scaler() -> tuple[str, bool]:
     """(SCALE_DEVICE, whether 10-bit frames too) when conversions resize on the GPU (the setting and
     "Scale on the graphics chip" are on and resizing passed its test clip), else ("", False)."""
-    if not active():
+    if not (SCALE_OFFERED and active()):
         return "", False
     data = _read()
     if not (data.get("scale_on") and data.get("scale_ok")):
@@ -148,13 +152,14 @@ def scaler() -> tuple[str, bool]:
 
 def overview() -> dict[str, Any]:
     """What Video settings shows: {on, decode, encode, scale, scale10, reason, detail, scale_reason,
-    scale_detail, tested_at, testing, chip, forced_off}."""
+    scale_detail, scale_offered, tested_at, testing, chip, forced_off}."""
     data = _state()
     return {
         "on": bool(data.get("on")),
         "decode": bool(data.get("decode")),
         "encode": bool(data.get("encode")),
-        "scale": bool(data.get("on") and data.get("scale_on") and data.get("scale_ok")),
+        "scale": bool(SCALE_OFFERED and data.get("on") and data.get("scale_on") and data.get("scale_ok")),
+        "scale_offered": SCALE_OFFERED,
         "scale10": bool(data.get("scale10_ok")),
         "scale_reason": str(data.get("scale_reason") or ""),
         "scale_detail": str(data.get("scale_detail") or ""),
@@ -191,6 +196,10 @@ def stop_scaling_after_error(err: object) -> None:
         _write(scale_on=False, scale_reason="stopped", scale_detail=one_line(err)[:200])
 
 
+class NotOffered(Exception):
+    """Resizing on the graphics chip is not offered in this version."""
+
+
 class NotOn(RuntimeError):
     """ "Scale on the graphics chip" needs "Use the graphics chip" on."""
 
@@ -204,6 +213,8 @@ def set_scale(want: bool) -> dict[str, Any]:
     try:
         if not want:
             _write(scale_on=False, scale_reason="", scale_detail="")
+        elif not SCALE_OFFERED:
+            raise NotOffered("Resizing on the graphics chip is not offered")
         elif not active():
             raise NotOn("The graphics chip is off")
         else:

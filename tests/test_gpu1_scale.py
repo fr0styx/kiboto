@@ -21,6 +21,12 @@ UP_DOWN = ("hwupload", "hwdownload")
 CHAIN = video_gpu.scale_filters  # the real builder, also where a test stands the chip in
 
 
+@pytest.fixture(autouse=True)
+def _offered(monkeypatch):
+    """These tests are about resizing as it works when offered; it is hidden in this version."""
+    monkeypatch.setattr(video_gpu, "SCALE_OFFERED", True)
+
+
 def _no_chip(device):
     raise av.error.ArgumentError(22, f"no {device} device in tests")
 
@@ -411,3 +417,24 @@ def test_a_graph_that_gives_back_no_picture_fails_the_resizing_part(gpu):
 
     gpu.setattr(video_gpu, "scale_graph", lambda *_a, **_kw: (None, Src(), Sink()))
     assert video_gpu._part(video_gpu._scale_test, video_gpu.make_clip()) == "the graph gave back no picture"
+
+
+def test_hidden_in_this_version_nothing_resizes_on_the_gpu_and_turning_it_on_is_refused(gpu, monkeypatch):
+    # hardware trial 20 Dec: the av wheel has no VA-API, so the switch could never turn on; hidden until an
+    # all-on-chip path replaces it
+    monkeypatch.setattr(video_gpu, "SCALE_OFFERED", False)
+    video_gpu._write(on=True, encode=True, scale_on=True, scale_ok=True, scale10_ok=True)  # an older version's choice
+    assert video_gpu.scaler() == ("", False) and video_pipeline.hw_scaler() == ("", False)
+    shown = video_gpu.overview()
+    assert shown["scale"] is False and shown["scale_offered"] is False
+    with pytest.raises(video_gpu.NotOffered):
+        video_gpu.set_scale(True)
+    assert video_gpu.set_scale(False)["scale"] is False  # turning it off stays allowed
+
+
+def test_the_api_refuses_turning_on_what_this_version_hides(client, auth_headers, gpu, monkeypatch):
+    monkeypatch.setattr(video_gpu, "SCALE_OFFERED", False)
+    r = client.put("/api/videos/gpu/scale", json={"on": True}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "scale_not_offered"
+    r = client.get("/api/videos/gpu", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["scale_offered"] is False

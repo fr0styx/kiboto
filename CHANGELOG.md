@@ -134,6 +134,8 @@ VMs: the linked copy hint no longer promises the copy is ready at once, since a 
 
 VMs: copying files out of a running machine is much faster.
 
+Cinema: "Scale on the graphics chip" is hidden for now: on real hardware it could not turn on and was slower than the processor; a faster path that keeps films on the chip is being tried.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

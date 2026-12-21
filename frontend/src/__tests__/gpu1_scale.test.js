@@ -15,6 +15,7 @@ const state = (over = {}) => ({
   detail: '',
   scale_reason: '',
   scale_detail: '',
+  scale_offered: true, // these tests are about the switch as it works when offered
   tested_at: null,
   testing: false,
   chip: CHIP,
@@ -112,5 +113,13 @@ describe('Scale on the graphics chip', () => {
     expect(el.checked).toBe(false);
     expect(el.disabled).toBe(false);
     bound.destroy();
+  });
+});
+
+describe('while this version does not offer resizing on the graphics chip', () => {
+  it('shows no Scale on the graphics chip switch', () => {
+    document.body.innerHTML = String(gpuHtml(state({ ...ON, scale_offered: false })));
+    expect(box()).toBeNull();
+    expect(document.querySelector('[data-vgpu-on]')).not.toBeNull();
   });
 });

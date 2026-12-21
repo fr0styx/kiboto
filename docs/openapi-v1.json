@@ -41720,6 +41720,11 @@
       "title": "Scale Detail",
       "type": "string"
      },
+     "scale_offered": {
+      "default": false,
+      "title": "Scale Offered",
+      "type": "boolean"
+     },
      "scale_reason": {
       "title": "Scale Reason",
       "type": "string"
