@@ -80,6 +80,18 @@ def _mp3(path, title, artist, album, year, genre, track):
             out.mux(p)
 
 
+def _scan_now(lib):
+    """A scan that really runs: another one still holding the scan lock (a round of an earlier test)
+    makes a scan return "busy" at once, which left the library empty now and then on CI."""
+    import time as _time
+
+    for _ in range(200):
+        if not lib.scan().get("busy"):
+            return
+        _time.sleep(0.05)
+    raise AssertionError("the music scan stayed busy")
+
+
 @pytest.fixture
 def music(tmp_path, monkeypatch):
     """A shared folder "Music" with three songs and a folder picture, and one other shared folder."""
@@ -99,7 +111,7 @@ def music(tmp_path, monkeypatch):
     monkeypatch.setattr(firewall, "home", lambda *_a, **_kw: (("192.0.2.0/24",), ()))
     from backend.api import music_own
 
-    monkeypatch.setattr(music_own, "_scan_soon", music_library.scan)  # at once, not on a thread
+    monkeypatch.setattr(music_own, "_scan_soon", lambda: _scan_now(music_library))  # at once, not on a thread
     rate_limit.reset()
     yield root
     rate_limit.reset()
