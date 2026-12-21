@@ -41901,6 +41901,14 @@
      "chip": {
       "$ref": "#/components/schemas/GpuChip"
      },
+     "codecs": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Codecs",
+      "type": "array"
+     },
      "decode": {
       "title": "Decode",
       "type": "boolean"
@@ -41925,27 +41933,6 @@
       "title": "Reason",
       "type": "string"
      },
-     "scale": {
-      "title": "Scale",
-      "type": "boolean"
-     },
-     "scale10": {
-      "title": "Scale10",
-      "type": "boolean"
-     },
-     "scale_detail": {
-      "title": "Scale Detail",
-      "type": "string"
-     },
-     "scale_offered": {
-      "default": false,
-      "title": "Scale Offered",
-      "type": "boolean"
-     },
-     "scale_reason": {
-      "title": "Scale Reason",
-      "type": "string"
-     },
      "tested_at": {
       "anyOf": [
        {
@@ -41966,10 +41953,6 @@
      "on",
      "decode",
      "encode",
-     "scale",
-     "scale10",
-     "scale_reason",
-     "scale_detail",
      "reason",
      "detail",
      "tested_at",
@@ -157952,7 +157935,7 @@
     ]
    },
    "put": {
-    "description": "Turns the graphics chip off, or on after a 5-second test clip passes on it (decoding, converting\nor both). It stays off when the test fails, with the reason. 409 while a test runs, also for\nturning it off, which the test's end would undo. A test that takes longer than a minute answers\nwith testing true and ends off.",
+    "description": "Turns the graphics chip off, or on after a 5-second test clip passes on it (as H.264 or HEVC:\ndecoded, made smaller and converted there). It stays off when the test fails, with the reason.\n409 while a test runs, also for turning it off, which the test's end would undo. A test that\ntakes longer than a minute answers with testing true and ends off.",
     "operationId": "gpu_set_api_v1_videos_gpu_put",
     "requestBody": {
      "content": {
@@ -157986,50 +157969,6 @@
      }
     },
     "summary": "Gpu Set",
-    "tags": [
-     "Videos"
-    ],
-    "x-required-scopes": [
-     "system:config"
-    ]
-   }
-  },
-  "/api/v1/videos/gpu/scale": {
-   "put": {
-    "description": "Turns \"Scale on the graphics chip\" off, or on after the test clip, made smaller on the GPU,\npasses (it stays off with the reason when it fails; 10-bit films only when their part passed).\n409 while a test runs, and while \"Use the graphics chip\" is off. A test that takes longer than a\nminute answers with testing true.",
-    "operationId": "gpu_scale_set_api_v1_videos_gpu_scale_put",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/GpuIn"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/GpuState"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "403": {
-      "$ref": "#/components/responses/Forbidden"
-     },
-     "422": {
-      "$ref": "#/components/responses/ValidationFailed"
-     }
-    },
-    "summary": "Gpu Scale Set",
     "tags": [
      "Videos"
     ],

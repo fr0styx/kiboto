@@ -250,6 +250,16 @@ Encrypted folders: while one is open, only the people on its list can browse it 
 
 Encrypted folders are never read by Photos, Videos, music, search, look-alike finding or Kib, open or locked.
 
+Cinema: Use the graphics chip (Video settings, off by default) now keeps a film on an Intel graphics chip from decoding to encoding: an H.264 or HEVC film (8 or 10 bit) is decoded, made smaller and converted there, an HDR10 film tone mapped there too, so converting takes a fraction of the processor it took. Other films are decoded on the processor and still converted on the chip.
+
+Cinema: turning Use the graphics chip on (or Test again) runs one 5-second test clip through the chip, decoded, made smaller and converted there with its brightness checked, and turns it on only for the codecs that passed. A setting an older version turned on is tested again before the next conversion uses the chip.
+
+Cinema: a film the graphics chip refuses before anything is written starts again on the processor; an error part-way turns Use the graphics chip off and says why.
+
+Cinema: the hidden Scale on the graphics chip setting; Use the graphics chip resizes films on the chip now. PUT /api/videos/gpu/scale answers 410.
+
+The amd64 image builds FFmpeg 9.1 with VA-API and PyAV 19.0.2 from their source (packaging/pyav), in place of the av wheel's own FFmpeg, which has no VA-API. Its licence (GPL version 3 or later, as libx264 and libx265 make it) and the libraries in it are listed in the image's third-party licences.
+
 #### Fixes
 
 Virtual machines: a machine's ⋯ menu shows all its items instead of being cut off by the card.

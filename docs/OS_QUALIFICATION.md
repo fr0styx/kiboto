@@ -46,6 +46,7 @@ and the OS support scope in sync.
 | Q018 | Search the text inside files from Files | Files | Preview | Remove access to a folder and confirm that search stops returning its text. |
 | Q019 | Cinema: posters, plots and age ratings online, age limits and household subtitles | Media | Preview | Check a child profile with online metadata available and offline. |
 | Q020 | Cinema: phone-sized copies to watch offline | Media | Preview | Interrupt an offline conversion and reopen the finished file on a phone. |
+| Q105 | Cinema: converting films on the graphics chip (Intel Quick Sync) | Media | Preview | On an Intel chip, turn the setting on and confirm the test clip passes; convert an H.264 and a 4K HEVC 10-bit film to a smaller size and an HDR10 film, checking size, brightness and the HDR picture by eye; run two conversions at once; confirm a 4:4:4 film falls back to the processor and Test again still passes. |
 | Q021 | Watch a film together | Media | Preview | Reconnect a viewer during playback and verify position and access. |
 | Q022 | Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay) | Media | Preview | Cast to two supported receivers and verify that stopping revokes the stream. |
 | Q023 | Media server for TVs and consoles at home (DLNA) | Media | Preview | Confirm a home player lists only media exposed to it after a server restart. |

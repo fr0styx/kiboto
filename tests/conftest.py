@@ -950,7 +950,6 @@ _PROCESS_STORES = (
     ("smb_audit", "_version"),
     ("smb_audit", "_folders"),
     ("video_compat", "_encoder_choice"),
-    ("video_pipeline", "_hw_state"),
     ("webdav_activity", "_roots"),
 )
 

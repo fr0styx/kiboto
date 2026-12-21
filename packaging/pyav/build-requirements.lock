@@ -1,0 +1,7 @@
+# What PyAV's source needs to build (its pyproject.toml: setuptools>=78, cython>=3.3,<4), for
+# packaging/pyav/build.sh only: installed with --require-hashes in the build stage, never in the image.
+cython==3.3.2 \
+    --hash=sha256:83489ca3f20dc6a60394b9fb69342a7589dd9c9daf5c69c4160d18cd8458d77f \
+    --hash=sha256:93ebae3f7d1cd0ce5e49cdc8df2e83c54596fe2f1971767738efb78f43e4032b
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

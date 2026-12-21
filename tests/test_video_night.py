@@ -20,7 +20,6 @@ def here(monkeypatch, tmp_path):
 
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setitem(video_compat._encoder_choice, "codec", "libx264")
-    monkeypatch.setitem(video_pipeline._hw_state, "decode", "")
     folder = os.path.join(os.environ["POOL_PATH"], f"night-{uuid.uuid4().hex[:8]}")
     os.makedirs(folder)
     yield folder
