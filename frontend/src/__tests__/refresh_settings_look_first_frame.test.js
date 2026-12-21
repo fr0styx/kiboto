@@ -93,6 +93,14 @@ describe('Settings writes its address only while it shows', () => {
 });
 
 describe("Look's parts come with its section", () => {
+  it('loads the theme grid with Look before its single-column rule, independently of the hardware drawer', () => {
+    const drawer = readFileSync(resolve(__dirname, '../styles/drawer-lazy.css'), 'utf8');
+    const picker = '08-theme-picker.css';
+    expect(drawer).not.toContain(picker);
+    expect(CSS).toContain(picker);
+    expect(CSS.indexOf(picker)).toBeLessThan(CSS.indexOf('.look-themes {'));
+  });
+
   it('once loaded, Look is drawn in the same frame, Kib card included', async () => {
     document.body.innerHTML = '<div id="management-window"><div id="mgmt-sec-wallpaper"></div></div>';
     await loadLookParts();

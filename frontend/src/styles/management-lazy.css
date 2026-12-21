@@ -1,6 +1,8 @@
 /* Mission Control's own stylesheet (ARC-12): it loads with the window's code, not on first
    paint. Only sheets whose rules no later global sheet can override in a different order
    belong here; tests/test_lazy_css.py checks that (lazy CSS lands after every global sheet). */
+/* The theme picker belongs to Look. Load its defaults before the window's own rules. */
+@import './08-theme-picker.css';
 @import './29-storage-pools-remote.css';
 @import './31-network-inspector.css';
 @import './32-network-host-vlan.css';
