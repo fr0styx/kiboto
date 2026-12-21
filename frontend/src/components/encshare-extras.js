@@ -9,6 +9,7 @@
  * "encx"), so it imports only the shell's modules and Files' dialog frame (whose words are the shell's).
  */
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -293,6 +294,7 @@ export async function openPeopleEditor(name, done = () => {}) {
     try {
       await api.put(`${base(name)}/encryption-people`, { people, secret, forget_passwords: ticked('forget') });
       showToast(t('encx.people_saved', 'Saved: who may open {name}.', { name }), 'success');
+      KibotoEventBus.emit('encx:people', { name }); // Files' "Who can open" reads it again
       close();
       done();
     } catch (ex) {

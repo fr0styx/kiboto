@@ -65,13 +65,14 @@ def revision(cfg: dict[str, Any]) -> str:
 
 
 def update_config(body: dict[str, Any], expected: str | None) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """Check and save together. Conditional per-folder edits leave other folders alone."""
+    """Check and save together. Only the shared folders the body names change, with or without
+    If-Match (`expected`): a body without it replaced every folder's access, so one folder's change
+    sent by a script took everyone off the others. With it, the rules must not have changed since."""
     with locked_json(_file()):
         current = load_config()
-        if expected is not None:
-            if expected != revision(current):
-                return None
-            body["shares"] = {**current["shares"], **body["shares"]}
+        if expected is not None and expected != revision(current):
+            return None
+        body["shares"] = {**current["shares"], **(body.get("shares") or {})}
         body["default_level"] = body["default_level"] or current["default_level"]
         if body["role_defaults"] is None:
             body["role_defaults"] = current["role_defaults"]
@@ -252,9 +253,24 @@ def _access_details(user: dict, shares: list[dict], cfg: dict) -> dict[str, dict
     return out
 
 
+def _encrypted_lists(shares: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """{share name: the people on its own list} for shared folders encrypted as a whole: only they
+    open it, whatever its access says (Samba keeps to the same list)."""
+    from backend import encrypted_places
+
+    found = encrypted_places.places()
+    out: dict[str, set[str]] = {}
+    for sh in shares:
+        people = (found.get(os.path.normpath(str(sh.get("path") or ""))) or {}).get("people")
+        if isinstance(people, list):
+            out[sh["name"]] = {str(p).lower() for p in people}
+    return out
+
+
 def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, Any]:
     """Each shared folder with every active person's level (SET-22, Shares 2). "host" names the
-    system that decides the network side when that is not Kiboto."""
+    system that decides the network side when that is not Kiboto. In an encrypted shared folder,
+    someone not on its own list has `off_list` true: they don't open it, whatever their level."""
     from backend import helper_access
     from backend.services.samba_engine import capped_level, files_admin_roles, role_caps
 
@@ -281,6 +297,12 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
                 if "inherited" in decision:
                     decision["inherited"] = capped_level(decision["inherited"], cap)
         levels[str(person.get("username"))] = details
+    lists = _encrypted_lists(shares)
+
+    def off(share: str, username: Any) -> dict[str, bool]:
+        on = lists.get(share)
+        return {"off_list": True} if on is not None and str(username or "").lower() not in on else {}
+
     return {
         "revision": revision(cfg),
         "host": "" if not platform or platform in OWN_NETWORK else platform,
@@ -294,6 +316,7 @@ def who_can_open(users: list[dict[str, Any]], platform: str = "") -> dict[str, A
                         "role": u.get("role_id"),
                         "admin": str(u.get("role_id") or "") in admins,
                         **levels[str(u.get("username"))][sh["name"]],
+                        **off(sh["name"], u.get("username")),
                     }
                     for u in people
                 ],

@@ -41,11 +41,16 @@ def state() -> dict[str, Any]:
 
 
 def update(**changes: Any) -> dict[str, Any]:
-    """Changes these fields (only known ones) and keeps the rest; returns the new state."""
+    """Changes these fields (only known ones) and keeps the rest; returns the new state. Nothing is
+    written when nothing changes and there is no file yet: turning off a server that never ran left
+    an empty folder of its own behind."""
     with locked_json(STATE_FILE):
         data = read_json(STATE_FILE, {})
         st = {**_defaults(), **(data if isinstance(data, dict) else {})}
+        before = dict(st)
         st.update({k: v for k, v in changes.items() if k in st})
+        if st == before and not os.path.exists(STATE_FILE):
+            return st
         os.makedirs(HOME, mode=0o700, exist_ok=True)  # Kiboto's alone (headscale_server._prepare)
         atomic_write_json(STATE_FILE, {k: st[k] for k in _defaults()})
     return st

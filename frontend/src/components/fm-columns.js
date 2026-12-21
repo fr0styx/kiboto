@@ -14,6 +14,7 @@ import { isCompact } from '../device.js';
 import { formatDateTime } from '../format.js';
 import { fileKind, shownFolderName } from './file-kind.js';
 import { formatBytes } from './fm-helpers.js';
+import { emptyWords } from './fm-states.js';
 import { crumbName, imageListing, imageParent, isImagePath } from './fm-disc-image.js';
 import '../styles/fm-extras-lazy.css';
 
@@ -323,7 +324,7 @@ function currentColumn(fm, level) {
   col.setAttribute('aria-multiselectable', 'true');
   const rows = currentRows(fm);
   if (!rows.length) {
-    col.append(note(t('fm.empty_folder', 'This folder is empty.')));
+    col.append(note(emptyWords(fm)));
     return col;
   }
   virtualRows(col, rows, (row, el) => {

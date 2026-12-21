@@ -330,11 +330,12 @@ def test_kiboto_os_uses_lxcs_generated_apparmor_profile(box):
     gets the nesting rules, only then."""
     _made(box)
     pairs = lxc_rules.parse_config((box["lxc"] / "web-1" / "config").read_text())
-    assert pairs[-1] == ("lxc.apparmor.profile", "generated")
+    assert pairs[-2:] == [("lxc.apparmor.profile", "generated"), ("lxc.apparmor.raw", lxc_rules.MOVE_MOUNTS)]
     assert ("lxc.apparmor.allow_nesting", "1") not in pairs
     lxc_host.configure_here("web-1", {"nesting": True})
     pairs = lxc_rules.parse_config((box["lxc"] / "web-1" / "config").read_text())
     assert pairs[-2:] == [("lxc.apparmor.profile", "generated"), ("lxc.apparmor.allow_nesting", "1")]
+    assert "lxc.apparmor.raw" not in dict(pairs)
 
 
 def test_start_runs_it_in_a_unit_of_its_own(box):

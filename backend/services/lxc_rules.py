@@ -60,12 +60,21 @@ KEYS = frozenset(
         "lxc.mount.entry",
         "lxc.apparmor.profile",
         "lxc.apparmor.allow_nesting",
+        "lxc.apparmor.raw",
     }
 )
 # Keys whose value is one of a fixed few, never anything else: LXC's AppArmor profile made for this
 # container ("generated"; its rules for containers with their own account numbers let systemd's
-# sandboxed services set up their mounts), and the nesting rules Docker inside needs.
-FIXED = {"lxc.apparmor.profile": ("generated",), "lxc.apparmor.allow_nesting": ("1",)}
+# sandboxed services set up their mounts), the nesting rules Docker inside needs, and one extra rule
+# for containers without them: systemd moves its own tmpfs mounts into place (/tmp, /run/lock,
+# /dev/mqueue) and the generated profile refuses a move. A move changes only the container's own
+# mount table (its own user namespace: the kernel locks the mounts it got from the NAS in place).
+MOVE_MOUNTS = "mount options=(rw, move) -> /**,"
+FIXED = {
+    "lxc.apparmor.profile": ("generated",),
+    "lxc.apparmor.allow_nesting": ("1",),
+    "lxc.apparmor.raw": (MOVE_MOUNTS,),
+}
 INCLUDES = frozenset(
     {"common.conf", "userns.conf", "nesting.conf"} | {f"{d}.{k}.conf" for d in DISTROS for k in ("common", "userns")}
 )
@@ -312,7 +321,7 @@ def build_config(
 ) -> str:
     """The whole configuration file of a container, from checked choices only. `apparmor`: LXC's
     generated profile (last, so it wins over the one nesting.conf names), with its nesting rules
-    only when Docker may run inside."""
+    only when Docker may run inside, and otherwise the one rule that lets systemd move its mounts."""
     spec = checked_spec(spec)
     if not isinstance(rootfs, str) or not rootfs.startswith("/") or os.path.normpath(rootfs) != rootfs:
         raise Refused("The light machine's disk is not where Kiboto put it.")
@@ -341,6 +350,8 @@ def build_config(
         lines.append(line("lxc.apparmor.profile", "generated"))
         if spec["nesting"]:
             lines.append(line("lxc.apparmor.allow_nesting", "1"))
+        else:
+            lines.append(line("lxc.apparmor.raw", MOVE_MOUNTS))
     return "\n".join(lines) + "\n"
 
 
