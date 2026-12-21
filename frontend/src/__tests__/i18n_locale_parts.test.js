@@ -1,6 +1,7 @@
 // langsplit-a (owner 15 Dec 2026: "Split per window"): each app window loads its own words when it opens;
 // the shell's words load after sign-in (the other languages) or with the page (English).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -38,6 +39,39 @@ describe('which window each key belongs to (locale-parts.mjs)', () => {
     );
     expect(problems).toContain('src/main.js: imports src/components/jobs-app.js without import()');
     expect(problems.some((p) => p.endsWith('t() runs before any words are in'))).toBe(true);
+  });
+
+  it('keeps what it read of each module for the next run, and reads again what other readers kept', async () => {
+    // a whole-tree parse takes seconds on a busy machine: an unchanged module is read once
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-locale-parts-'));
+    const kept = path.join(tmp, 'node_modules/.cache/kiboto-locale-parts.json');
+    /** @type {Record<string, string>} */
+    const tree = { 'index.html': '<script type="module" src="/src/a.js"></script>', 'console-share/index.html': '' };
+    Object.assign(tree, { 'watch/index.html': '', 'src/windows/management-window.html': '' });
+    Object.assign(tree, { 'src/a.js': "import './b.js';\n", 'src/b.js': 'export const b = 1;\n' });
+    for (const [part, roots] of Object.entries(PARTS))
+      for (const r of roots) tree[r] = r.endsWith('.js') ? `await loadTexts('${part}');\n` : '';
+    const fresh = async () => {
+      vi.resetModules();
+      return import('../../scripts/locale-parts.mjs');
+    };
+    try {
+      expect((await fresh()).moduleOwners(tmp, { ...tree }).mods['src/a.js'].stat).toEqual(['src/b.js']);
+      const saved = JSON.parse(fs.readFileSync(kept, 'utf8'));
+      expect(Object.keys(saved.readings)).toHaveLength(Object.keys(tree).filter((f) => f.endsWith('.js')).length);
+      // the next run takes a module's reading from the file: a planted one shows it was used
+      for (const r of Object.values(saved.readings)) r.stat = r.stat.map(() => './planted.js');
+      fs.writeFileSync(kept, JSON.stringify(saved));
+      const next = await fresh();
+      expect(() => next.moduleOwners(tmp, { ...tree })).toThrow('src/a.js: cannot find ./planted.js');
+      // kept by other readers (or unreadable): every module is read again
+      fs.writeFileSync(kept, JSON.stringify({ ...saved, reader: 'older' }));
+      expect((await fresh()).moduleOwners(tmp, { ...tree }).mods['src/a.js'].stat).toEqual(['src/b.js']);
+      fs.writeFileSync(kept, '{');
+      expect((await fresh()).moduleOwners(tmp, { ...tree }).problems).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it(

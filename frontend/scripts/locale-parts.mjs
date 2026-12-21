@@ -163,6 +163,43 @@ function readModule(rel, src) {
   return out;
 }
 
+// A module's reading depends only on its path and text, so each is kept by their hash: in this process, and in
+// node_modules/.cache for the next one. Parsing the whole tree takes ~0.5 s on an idle machine and over 10 s on a
+// busy one (the i18n tests ran out of time); an unchanged module is parsed once. The readers' own code is in the
+// stamp, so a change to them reads everything again.
+const READER = crypto
+  .createHash('sha1')
+  .update(`${acorn.version}\0${readModule}\0${builtKey}\0${fragmentOf}`)
+  .digest('hex');
+const readings = new Map();
+let readingsFrom = '';
+
+function loadReadings(rootDir) {
+  const file = path.join(rootDir, 'node_modules', '.cache', 'kiboto-locale-parts.json');
+  if (readingsFrom === file) return file;
+  readingsFrom = file;
+  try {
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (kept.reader === READER) for (const [id, r] of Object.entries(kept.readings)) readings.set(id, r);
+  } catch {
+    // none kept yet, or unreadable: every module is read
+  }
+  return file;
+}
+
+/** Keeps the readings of one tree (not every tree ever seen); written whole and renamed, so a reader never
+ *  sees half a file. A cache that can't be written only costs time. */
+function saveReadings(file, used) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ reader: READER, readings: used }));
+    fs.renameSync(tmp, file);
+  } catch {
+    // read-only or full: the next run parses again
+  }
+}
+
 /**
  * The module graph and who owns each module.
  * @returns {{ text: Record<string,string>, mods: Record<string, any>, ownerOf: (rel: string) => string,
@@ -171,15 +208,29 @@ function readModule(rel, src) {
 export function moduleOwners(rootDir = process.cwd(), text = readSources(rootDir)) {
   text[SETTINGS_INDEX] = JSON.stringify(extractSettingsIndex(text['src/windows/management-window.html']));
   const mods = {};
+  const file = loadReadings(rootDir);
+  const used = {};
+  let parsed = 0;
   for (const [rel, src] of Object.entries(text)) {
     const m = { stat: [], dyn: [], frags: [], topLevelT: [], awaits: [] };
-    if (rel.endsWith('.js')) Object.assign(m, readModule(rel, src));
-    else if (rel.endsWith('.html'))
+    if (rel.endsWith('.js')) {
+      const id = crypto.createHash('sha1').update(`${rel}\0${src}`).digest('hex');
+      let r = readings.get(id);
+      if (!r) {
+        r = readModule(rel, src);
+        readings.set(id, r);
+        parsed++;
+      }
+      used[id] = r;
+      // stat and dyn are mapped to new lists below; the kept reading is never changed
+      Object.assign(m, r);
+    } else if (rel.endsWith('.html'))
       for (const s of src.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"/g)) m.stat.push(s[1]);
     m.stat = m.stat.map((s) => resolveImport(text, rel, s)).filter(Boolean);
     m.dyn = m.dyn.map((s) => resolveImport(text, rel, s)).filter(Boolean);
     mods[rel] = m;
   }
+  if (parsed) saveReadings(file, used);
   mods['src/components/settings-search/settings-index.js']?.stat.push(SETTINGS_INDEX);
   const rootOf = {};
   for (const [part, roots] of Object.entries(PARTS)) for (const r of roots) rootOf[r] = part;
