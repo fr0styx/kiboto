@@ -78,6 +78,8 @@ export const PARTS = {
   friends: ['src/components/friends-kiboto.js'],
   // Terminal sessions that keep running after their tab closes (term-1): the Sessions list and its settings
   tsess: ['src/components/terminal-app/term-sessions.js'],
+  // the music server's converted songs (music-4): a person's format and the administrators' cap
+  musconv: ['src/components/music-conv.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

@@ -162,7 +162,6 @@ def _ts(s, n):
 @pytest.fixture()
 def real(data, monkeypatch):
     monkeypatch.setitem(video_compat._encoder_choice, "codec", "libx264")
-    monkeypatch.setitem(video_pipeline._hw_state, "decode", "")
     folder = os.path.join(os.environ["POOL_PATH"], f"har-{uuid.uuid4().hex[:8]}")
     os.makedirs(folder)
     yield folder

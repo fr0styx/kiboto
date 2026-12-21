@@ -7,6 +7,8 @@
     POST   /music/own/scan              looks through the Music folders now (administrators)
     POST   /music/own/passwords         a new music phone password, shown this once
     DELETE /music/own/passwords/{id}    removes one of them
+    PUT    /music/own/format            the person's own format for converted songs (music-4)
+    PUT    /music/own/conversions       how much of the converted songs is kept (administrators)
 
 Players themselves sign in at /rest/ (backend/api/subsonic.py) with a music phone password, never the
 account password. Navidrome (navidrome_phone.py) is a separate, optional catalog app.
@@ -47,6 +49,13 @@ class MusicOwnOut(BaseModel):
     albums: int = 0
     scanned_at: float | None = None
     scanning: bool = False
+    format: str = Field("", description="The person's own format for converted songs; empty: MP3")
+    formats: list[str] = Field([], description="The formats a person may choose")
+    conv_bytes: int = Field(0, description="What kept conversions use now (administrators)")
+    conv_cap_mb: int = Field(0, description="How much of them is kept, in MB (administrators)")
+    conv_caps_mb: list[int] = Field([], description="The caps an administrator may choose (administrators)")
+    conv_slots: int = Field(0, description="Conversions at once (administrators)")
+    missing_formats: list[str] = Field([], description="Formats this NAS can't convert to (administrators)")
 
 
 class MusicOwnSwitchIn(BaseModel):
@@ -65,6 +74,14 @@ class MusicOwnPhoneMadeOut(BaseModel):
 
 class MusicOwnDoneOut(BaseModel):
     status: str = "ok"
+
+
+class MusicOwnFormatIn(BaseModel):
+    format: str = Field("", max_length=8, description="mp3, opus, aac or m4a; empty for MP3")
+
+
+class MusicOwnConversionsIn(BaseModel):
+    cap_mb: int = Field(..., description="256, 512, 1024 or 2048")
 
 
 def _log(event: str, principal: AuthenticatedPrincipal, details: dict[str, Any]) -> None:
@@ -90,10 +107,17 @@ def _state(principal: AuthenticatedPrincipal) -> dict[str, Any]:
         "user": principal.username,
         "path": REST_PATH,
         "passwords": music_phones.listing(principal.user_id) if principal.user_id else [],
+        "format": music_phones.preferred_format(principal.user_id),
+        "formats": [f for f in music_phones.FORMATS if music_stream.usable(f)],
     }
     if out["admin"]:
         out["folders"] = [name for name, _ in music_library.music_roots()]
         out.update(music_library.summary())
+        out["conv_bytes"] = music_stream.conv_bytes()
+        out["conv_cap_mb"] = music_stream.conv_cap() // (1024 * 1024)
+        out["conv_caps_mb"] = list(music_phones.CAP_CHOICES_MB)
+        out["conv_slots"] = music_stream.MAX_CONVERSIONS
+        out["missing_formats"] = music_stream.missing_formats()
     return out
 
 
@@ -165,3 +189,36 @@ async def music_own_password_remove(token_id: str, principal: AuthenticatedPrinc
         raise ApiError(404, "No such phone password.", "not_found")
     _log("api_token.removed", principal, {"name": name, "scopes": [music_phones.SCOPE]})
     return {"status": "ok"}
+
+
+@router.put("/format", response_model=MusicOwnOut, dependencies=READ)
+async def music_own_format(body: MusicOwnFormatIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's own format for converted songs, used when a player asks for a lower bit rate but
+    names no format: MP3 (empty, every player plays it), Opus (smaller; Android and computer players),
+    AAC or M4A (iPhone players)."""
+    refuse_unless_person(principal)
+    if not music_phones.may_use(principal.role_id):
+        raise ApiError(403, "Guests and helpers don't use the music server.", "music_not_for_you")
+    fmt = body.format.strip().lower()
+    if fmt and not music_stream.usable(fmt):
+        raise ApiError(422, "This NAS can't convert songs to that format.", "bad_request")
+    try:
+        await asyncio.to_thread(music_phones.set_preferred_format, principal.user_id, fmt)
+    except ValueError as e:
+        raise ApiError(422, str(e), "bad_request") from e
+    return await asyncio.to_thread(_state, principal)
+
+
+@router.put("/conversions", response_model=MusicOwnOut, dependencies=ADMIN)
+async def music_own_conversions(
+    body: MusicOwnConversionsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """How much of the converted songs Kiboto keeps on the system disk (2 GB unless an administrator
+    chooses less); the least recently played go first."""
+    refuse_unless_person(principal)
+    try:
+        await asyncio.to_thread(music_phones.set_conv_cap_mb, body.cap_mb)
+    except ValueError as e:
+        raise ApiError(422, str(e), "bad_request") from e
+    await asyncio.to_thread(music_stream.trim_conversions)
+    return await asyncio.to_thread(_state, principal)

@@ -64,9 +64,18 @@ class Refused(Exception):
     """A sign-in that stops. `to_app` False: an error page, never a redirect (a bad client or
     redirect address); True: the app gets `error` at its redirect address."""
 
-    def __init__(self, error: str, to_app: bool = False, status: int = 400, reason: str = "") -> None:
+    def __init__(
+        self,
+        error: str,
+        to_app: bool = False,
+        status: int = 400,
+        reason: str = "",
+        back: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    ) -> None:
         super().__init__(error)
         self.error, self.to_app, self.status, self.reason = error, to_app, status, reason or error
+        # check_request's: (the client, its checked redirect address and state) the error goes back to
+        self.back = back
 
 
 # --- settings -----------------------------------------------------------------------------------
@@ -392,7 +401,8 @@ def _one(q: dict[str, Any], name: str, cap: int = MAX_PARAM) -> str:
 def check_request(q: dict[str, Any], host_header: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """The client and the cleaned parameters of an authorize request. Refused(to_app=False) for an
     unknown client or a redirect address that is not one of its own (no redirect then); otherwise
-    Refused(to_app=True) with the OAuth error the app gets."""
+    Refused(to_app=True) with the OAuth error the app gets, and in `back` the client and the redirect
+    address and state checked here: the only ones an error is ever sent to."""
     client = sso_clients.get(_one(q, "client_id", MAX_SMALL))
     if client is None:
         raise Refused("unknown_client", reason="unknown_client")
@@ -402,36 +412,41 @@ def check_request(q: dict[str, Any], host_header: str) -> tuple[dict[str, Any], 
     if _netloc(str(client.get("issuer") or "")) != host_of(host_header):
         raise Refused("wrong_issuer", reason="wrong_issuer", status=404)
     params = {"client_id": client["client_id"], "redirect_uri": redirect, "state": _one(q, "state", 1024)}
+    back = (client, {"redirect_uri": redirect, "state": params["state"]})
+
+    def to_app(error: str, reason: str = "") -> Refused:
+        return Refused(error, to_app=True, reason=reason, back=back)
+
     for name in ("request", "request_uri"):
         if q.get(name):
-            raise Refused(f"{name}_not_supported", to_app=True)
+            raise to_app(f"{name}_not_supported")
     if _one(q, "response_type", 64) != "code":
-        raise Refused("unsupported_response_type", to_app=True)
+        raise to_app("unsupported_response_type")
     if _one(q, "response_mode", 64) not in ("", "query"):
-        raise Refused("invalid_request", to_app=True, reason="response_mode")
+        raise to_app("invalid_request", reason="response_mode")
     scope = [s for s in _one(q, "scope", MAX_SMALL).split() if s]
     if "openid" not in scope:
-        raise Refused("invalid_scope", to_app=True)
+        raise to_app("invalid_scope")
     params["scope"] = " ".join(s for s in SCOPES if s in scope)
     if not params["state"]:
-        raise Refused("invalid_request", to_app=True, reason="state")
+        raise to_app("invalid_request", reason="state")
     params["nonce"] = _one(q, "nonce", MAX_SMALL)
     if not params["nonce"]:
-        raise Refused("invalid_request", to_app=True, reason="nonce")
+        raise to_app("invalid_request", reason="nonce")
     challenge, method = _one(q, "code_challenge", 256), _one(q, "code_challenge_method", 16)
     if challenge or method:
         if method != "S256" or not CHALLENGE_RE.match(challenge):
-            raise Refused("invalid_request", to_app=True, reason="pkce")
+            raise to_app("invalid_request", reason="pkce")
     elif client.get("public"):
-        raise Refused("invalid_request", to_app=True, reason="pkce_required")
+        raise to_app("invalid_request", reason="pkce_required")
     params["challenge"] = challenge
     prompts = set(_one(q, "prompt", 64).split())
     if not prompts <= set(PROMPTS) or ("none" in prompts and len(prompts) > 1):
-        raise Refused("invalid_request", to_app=True, reason="prompt")
+        raise to_app("invalid_request", reason="prompt")
     params["prompt"] = " ".join(sorted(prompts))
     max_age = _one(q, "max_age", 12)
     if max_age and not max_age.isdigit():
-        raise Refused("invalid_request", to_app=True, reason="max_age")
+        raise to_app("invalid_request", reason="max_age")
     params["max_age"] = int(max_age) if max_age else None
     return client, params
 

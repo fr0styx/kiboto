@@ -344,7 +344,7 @@ jobs:
         run: |
           set -o pipefail
           VENV="$HOME/.cache/kb-deb13-venv"
-          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfE -o addopts= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
+          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfE -o addopts= -o faulthandler_timeout=300 --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
             body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/2)::$body"
             exit 1

@@ -8,7 +8,8 @@
 - PUT and DELETE /storage/shares/{name}/own-password: a person on the list adds, changes or removes a
   password of their own for the folder; adding one needs the folder's password or recovery key once.
 
-Wrong secrets are limited as the unlock route's are (per person, and per folder in the service).
+Wrong secrets are limited as the unlock route's are, each route on its own count (per person, and
+per folder in the service); right ones never count.
 Every change and every refusal is written to the security log, with no secret. The work is
 services/encrypted_share_people.py's; opening and locking stay the routes of api/encrypted_shares.py.
 """
@@ -24,12 +25,14 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.rate_limit import rate_limit
+from backend.rate_limit import count_failure, failed_tries
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
 WRITE = Depends(require_scope("files:write", "shares:manage", "shares:user_write", "storage:write", "storage:admin"))
-GUESSES = Depends(rate_limit("encshare.unlock", 5, 60))  # one count with the unlock route's tries
+# wrong secrets only, each route its own count (the unlock route's tries are its own too)
+PEOPLE_GUESSES = Depends(failed_tries("encshare.people", 5, 60))
+OWN_GUESSES = Depends(failed_tries("encshare.own", 5, 60))
 STATUS = {"wrong_secret": 403, "rate_limited": 429}
 
 
@@ -94,6 +97,8 @@ async def _run(
     try:
         done = await asyncio.to_thread(_errors, fn, *args)
     except Refused as e:
+        if getattr(e, "error", "") == "encshare_wrong_secret":
+            count_failure(request)
         why = {"share": name, "why": str(getattr(e, "error", "") or e.status_code)}
         await asyncio.to_thread(_log, event, request, principal, why, False)
         raise
@@ -111,7 +116,7 @@ async def get_encrypted_shares(principal: AuthenticatedPrincipal = Depends(get_c
     return {"folders": found}
 
 
-@router.put("/shares/{name}/encryption-people", dependencies=[WRITE, GUESSES])
+@router.put("/shares/{name}/encryption-people", dependencies=[WRITE, PEOPLE_GUESSES])
 async def put_people(
     name: str,
     req: EncryptedSharePeopleIn,
@@ -134,7 +139,7 @@ async def put_people(
     return await _run(event, request, principal, name, said, change, name, req.people, req.secret, req.forget_passwords)
 
 
-@router.put("/shares/{name}/own-password", dependencies=[WRITE, GUESSES])
+@router.put("/shares/{name}/own-password", dependencies=[WRITE, OWN_GUESSES])
 async def put_own_password(
     name: str,
     req: EncryptedShareOwnPasswordIn,

@@ -11,7 +11,7 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
-import { bindMyOwn, myOwnHtml, ownAct, ownCardHtml } from './music-own.js';
+import { bindMyOwn, fillConv, myOwnHtml, ownAct, ownCardHtml } from './music-own.js';
 import '../styles/tv-lazy.css'; // the same look as Jellyfin on the TV; tokens only
 
 const AC_NAME = 'username';
@@ -122,6 +122,10 @@ export function bindMusic(host) {
     const el = box()?.querySelector('[data-mph-said]');
     if (el) el.textContent = text;
   };
+  const kept = (next) => {
+    own = next; // a converted-songs choice saved (music-4)
+  };
+  fillConv(box(), own, http, kept);
 
   async function redraw(call, focus = '') {
     try {
@@ -131,6 +135,7 @@ export function bindMusic(host) {
       if (b && host.body.contains(b)) {
         b.innerHTML = String(musicCardHtml(m));
         if (focus) /** @type {HTMLElement | null} */ (b.querySelector(focus))?.focus();
+        fillConv(b, own, http, kept);
       }
       return m;
     } catch (err) {
@@ -263,6 +268,9 @@ export async function installMyMusic(root = document, http = api) {
   let own = null; // Kiboto's own music server (mkt-s): the person's music phone passwords
   const draw = (me) => {
     mount.innerHTML = String(html`${myOwnHtml(own)}${me.can_turn_on ? myMusicHtml(me) : ''}`);
+    fillConv(mount, own, http, (next) => {
+      own = next; // the person's format for converted songs saved (music-4)
+    });
   };
   const say = (text) => {
     const el = mount.querySelector('[data-mph-said]');

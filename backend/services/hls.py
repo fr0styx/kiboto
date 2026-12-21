@@ -496,7 +496,7 @@ class _Producer:
         import av
 
         s = self.s
-        with open_source(s.path, decode_video=True) as src:
+        with open_source(s.path) as src:
             vin = media_info.main_video(src)
             if vin is None:
                 raise ValueError("no video stream")
@@ -651,7 +651,7 @@ class _AudioProducer(_Producer):
         import av
 
         r = self.s
-        with open_source(r.path, decode_video=False) as src:
+        with open_source(r.path) as src:
             ain = pick_audio(src, getattr(r, "index", None))
             if ain is None:
                 raise LookupError("no such audio track")

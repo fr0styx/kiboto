@@ -244,7 +244,8 @@ export function tpmWarning(vm) {
 }
 
 /** What a start went ahead with but says (the server's warnings: Windows 11 without the TPM it asks
- *  for), each in words, in the server's text_key when it sent one. [] when there is none. */
+ *  for, adapters left on the private network: 'vmx.start_nics_fell_back', whose words come with this
+ *  window), each in words, in the server's text_key when it sent one. [] when there is none. */
 export function startWarnings(res) {
   const list = Array.isArray(res?.warnings) ? res.warnings : [];
   return list

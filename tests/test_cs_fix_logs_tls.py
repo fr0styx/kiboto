@@ -8,7 +8,7 @@ import threading
 
 import pytest
 
-from backend.services import app_access, cast_chromecast, media_sidecars, video_pipeline
+from backend.services import app_access, cast_chromecast, media_sidecars
 
 
 class _Ctx:
@@ -104,13 +104,18 @@ def test_an_unreadable_nfo_with_a_line_break_stays_on_one_log_line(tmp_path, cap
 
 
 def test_a_video_name_with_a_line_break_stays_on_one_log_line(tmp_path, monkeypatch, caplog):
-    av = pytest.importorskip("av")
-    monkeypatch.setattr(video_pipeline, "hw_decoder", lambda: "vaapi")
-    missing = tmp_path / "clip\nfake.mkv"
-    with (
-        caplog.at_level(logging.INFO, logger=video_pipeline.logger.name),
-        pytest.raises((av.error.FFmpegError, OSError)),
-    ):
-        video_pipeline.open_source(str(missing), True)
-    lines = [r.getMessage() for r in caplog.records if "on the CPU" in r.getMessage()]
-    assert lines and "\n" not in lines[0] and "clip\\nfake.mkv" in lines[0]
+    from backend.services import video_compat
+
+    tries = []
+
+    def once(path, start, sink, opts, fragmented, on_origin, stop, chip_ok=False):
+        tries.append(chip_ok)
+        if chip_ok:
+            raise video_compat.ChipFailed("the chip\nrefused")
+
+    monkeypatch.setattr(video_compat, "_convert_once", once)
+    with caplog.at_level(logging.INFO, logger=video_compat.logger.name):
+        video_compat._convert(str(tmp_path / "clip\nfake.mkv"), 0.0, str(tmp_path / "out.mp4"))
+    lines = [r.getMessage() for r in caplog.records if "on the processor" in r.getMessage()]
+    assert tries == [True, False]
+    assert lines and "\n" not in lines[0] and "clip\\nfake.mkv" in lines[0] and "chip\\nrefused" in lines[0]

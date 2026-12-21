@@ -19,6 +19,11 @@ signs in with the user name and a music phone password (u= with p= or t= and s=;
 services/music_phones.py), never the account password; wrong tries count per address
 (FAILS in FAIL_WINDOW) and never lock the account. Each person hears the songs of the Music folders
 their folder rights open, and keeps their own stars, play counts and playlists.
+
+stream sends the file, or the song converted (services/music_stream.py). Since music-4 a conversion
+is kept, a busy server makes a player wait a little for a slot, timeOffset (OpenSubsonic
+transcodeOffset) and estimateContentLength are honoured, the person's own format is used when the
+player names none, and each person has at most four streams at once.
 """
 
 from __future__ import annotations
@@ -698,19 +703,65 @@ def _file(c: Ctx, song: sv.Song, attachment: bool) -> Response:
     return FileResponse(path, media_type=kind, filename=name, content_disposition_type="attachment")
 
 
+class _Streamed(Response):
+    """A stream's answer, worked out when it is sent: a conversion waits there for a free slot (the
+    event loop is not held, nor a worker thread), then the kept file, the conversion as it is written or
+    the original file is sent. The person's hold on one of their streams is given back at the end."""
+
+    def __init__(self, c: Ctx, song: sv.Song, ticket: music_stream.Ticket | None, give_back: Callable[[], None]):
+        super().__init__(status_code=200)
+        self._c, self._song, self._ticket, self._give_back = c, song, ticket, give_back
+
+    async def _inner(self) -> Response:
+        c, ticket = self._c, self._ticket
+        got = await ticket.ready(whole="range" in c.headers) if ticket else None
+        if got is None or ticket is None:
+            return _file(c, self._song, attachment=False)
+        if got.path:  # kept: ranges, and its exact length
+            return FileResponse(got.path, media_type=got.media, headers={"Cache-Control": "private, max-age=86400"})
+        headers = {"Cache-Control": "no-store"}
+        length = 0
+        if (c.one("estimateContentLength") or "").lower() == "true":
+            length = music_stream.estimate(self._song.duration - ticket.offset, ticket.kbps, ticket.fmt)
+        if length:
+            headers["Content-Length"] = str(length)
+        return StreamingResponse(got.chunks(length), media_type=got.media, headers=headers)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        try:
+            try:
+                inner = await self._inner()
+            except Failed as e:
+                inner = answer({}, (self._c.one("f") or "xml").lower(), e)
+            await inner(scope, receive, send)
+        finally:
+            self._give_back()
+
+
+def _offset(c: Ctx) -> float:
+    """timeOffset (OpenSubsonic transcodeOffset): seconds into the song a conversion starts at."""
+    value = c.one("timeOffset") or ""
+    try:
+        return max(0.0, min(float(value), 24 * 3600.0)) if value else 0.0
+    except ValueError as e:
+        raise Failed(GENERIC, "timeOffset is not a number") from e
+
+
 def _stream(c: Ctx) -> Response:
+    """The song's sound: its file, or converted when the player asks (format, maxBitRate; the person's
+    own format when the player names none), from timeOffset on, with estimateContentLength."""
     song = _found(sv.one_song(c.need("id"), c.readable), "Song")
     wanted = music_stream.plan(
         {"suffix": song.suffix, "bitrate": song.bitrate},
         c.number("maxBitRate", 0, 0, 10_000) or 0,
         c.one("format", "") or "",
+        music_phones.preferred_format(c.user),
     )
-    if wanted:
-        started = music_stream.start_conversion(song.path, *wanted)
-        if started:
-            chunks, kind = started
-            return StreamingResponse(chunks, media_type=kind, headers={"Cache-Control": "no-store"})
-    return _file(c, song, attachment=False)
+    ticket = music_stream.start_conversion(song.path, *wanted, offset=_offset(c)) if wanted else None
+    give_back = music_stream.hold_stream(c.user)
+    if give_back is None:
+        raise Failed(GENERIC, f"Too many players at once: at most {music_stream.MAX_STREAMS} songs play at a time.")
+    return _Streamed(c, song, ticket, give_back)
 
 
 def _download(c: Ctx) -> Response:
@@ -766,7 +817,11 @@ METHODS: dict[str, Callable[[Ctx], Any]] = {
     **REFUSED,
 }
 # what getOpenSubsonicExtensions says this server does beyond Subsonic 1.16.1
-EXTENSIONS = [{"name": "formPost", "versions": [1]}, {"name": "indexBasedQueue", "versions": [1]}]
+EXTENSIONS = [
+    {"name": "formPost", "versions": [1]},
+    {"name": "indexBasedQueue", "versions": [1]},
+    {"name": "transcodeOffset", "versions": [1]},  # music-4: stream's timeOffset
+]
 # methods that need no sign-in, as the protocol has it
 OPEN = ("getOpenSubsonicExtensions",)
 
@@ -826,8 +881,8 @@ async def subsonic(method: str, request: Request) -> Response:
     try:
         args = await _arguments(request)
         fmt = (args.get("f") or [fmt])[0].lower()
-        if run is None:
-            raise Failed(GENERIC, "Not implemented here", 404)
+        if run is None:  # players expect the protocol's own failure (HTTP 200), not a 404 they read as no server
+            raise Failed(GENERIC, "not implemented")
         person = {} if name in OPEN else await asyncio.to_thread(_sign_in, request, args)
         got = await asyncio.to_thread(run, Ctx(args, person, request.headers))
     except Failed as e:

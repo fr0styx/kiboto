@@ -62,7 +62,10 @@ def tls_probe(
     """Opens https://<name>/health at `host`: {reached, trusted, status, why}. why: "" (answered 200),
     "no_answer" (nothing listens or nothing gets through), "untrusted" (a certificate phones would
     refuse: a test certificate or another program's), "status" (it answered, not as Headscale does)."""
-    ctx = context or ssl.create_default_context()
+    ctx = context
+    if ctx is None:
+        ctx = ssl.create_default_context()
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # never TLS 1.0 or 1.1, whatever the system's OpenSSL allows
     try:
         raw = connect((host, port), timeout=timeout)
     except OSError:

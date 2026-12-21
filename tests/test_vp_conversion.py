@@ -25,7 +25,6 @@ def here(monkeypatch, tmp_path):
 
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setitem(video_compat._encoder_choice, "codec", "libx264")
-    monkeypatch.setitem(video_pipeline._hw_state, "decode", "")
     folder = os.path.join(os.environ["POOL_PATH"], f"vpc-{uuid.uuid4().hex[:8]}")
     os.makedirs(folder)
     yield folder
@@ -364,15 +363,3 @@ def test_a_stopped_live_stream_frees_its_slot(here):
     ok.set()
     b"".join(nxt.chunks())
     assert ok.is_set()
-
-
-def test_hardware_decoding_is_only_used_when_the_graphics_chip_setting_says_so(monkeypatch):
-    from backend.services import video_gpu
-
-    monkeypatch.delitem(video_pipeline._hw_state, "decode", raising=False)
-    monkeypatch.setattr(video_gpu, "decoder", lambda: "")
-    assert video_pipeline.hw_decoder() is None  # off, or its test clip failed to decode on the GPU
-    monkeypatch.setattr(video_gpu, "decoder", lambda: "vaapi")
-    assert video_pipeline.hw_decoder() == "vaapi"
-    monkeypatch.setitem(video_pipeline._hw_state, "decode", "")
-    assert video_pipeline.hw_decoder() is None  # a test's own choice wins

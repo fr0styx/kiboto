@@ -671,7 +671,7 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 | `UPDATE_CHANNEL` | `stable` | Update channel until one is chosen in Settings (the choice there is kept on the server and wins): `stable` (`:latest`), `beta` (`:beta`) or `edge` (every commit on main); see docs/RELEASING.md |
 | `KIBOTO_OBSERVER_ADAPTER` | `auto` | Force storage adapter mode (`auto`, `generic`, `fygoos`, `zettos`, `ugos`, `truenas`, `proxmox`, `unraid`) |
 | `KIBOTO_LCD_CAPTURE` | `screencast` | With the Chromium LCD renderer: `screencast` (a frame only when the screen changes) or `poll` (a screenshot every frame) |
-| `KIBOTO_VIDEO_HWENC` | `auto` | With `/dev/dri` passed to the container (`--device /dev/dri`), an administrator can turn on Cinema → Settings → Use the graphics chip, which converts on the GPU (VA-API decoding, Intel Quick Sync) once a 5-second test clip passes (a machine that had `/dev/dri` before runs that test once at its first start after the update); `off` keeps conversions on the CPU whatever that setting says |
+| `KIBOTO_VIDEO_HWENC` | `auto` | With `/dev/dri` passed to the container (`--device /dev/dri`), an administrator can turn on Cinema → Settings → Use the graphics chip, which keeps a film on the GPU from decoding to encoding (Intel Quick Sync, amd64 image) once a 5-second test clip passes there (a machine that had `/dev/dri` before the setting came runs that test once at its first start after the update; a setting turned on by an older version is tested again at its next conversion); `off` keeps conversions on the CPU whatever that setting says |
 | `KIBOTO_THUMB_CACHE_MB` | `1024` | Disk space for photo and video thumbnails (`data/cache/thumbs`); the least recently used are removed first |
 
 ---

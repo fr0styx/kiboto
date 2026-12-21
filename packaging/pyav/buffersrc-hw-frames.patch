@@ -1,0 +1,43 @@
+diff -u a/av/filter/graph.py b/av/filter/graph.py
+--- a/av/filter/graph.py
++++ b/av/filter/graph.py
+@@ -122,6 +122,17 @@
+             if not ptr.hw_device_ctx:
+                 raise MemoryError("Could not reference graph hardware device")
+ 
++        hw_template = kwargs.pop("_hw_frames", None)
++        if hw_template is not None:
++            vf: VideoFrame = hw_template
++            par: cython.pointer[lib.AVBufferSrcParameters] = lib.av_buffersrc_parameters_alloc()
++            if par == cython.NULL:
++                raise MemoryError("av_buffersrc_parameters_alloc() failed")
++            par.hw_frames_ctx = vf.ptr.hw_frames_ctx
++            res: cython.int = lib.av_buffersrc_parameters_set(ptr, par)
++            lib.av_free(par)
++            err_check(res)
++
+         # Manually construct this context (so we can return it).
+         ctx: FilterContext = wrap_filter_context(self, cy_filter, ptr)
+         ctx.init(args, **kwargs)
+@@ -197,6 +208,7 @@
+             pix_fmt=str(int(VideoFormat(format))),
+             time_base=str(time_base),
+             pixel_aspect="1/1",
++            _hw_frames=template if isinstance(template, VideoFrame) and cython.cast(VideoFrame, template).ptr.hw_frames_ctx != cython.NULL else None,
+         )
+ 
+     def add_abuffer(
+diff -u a/include/avfilter.pxd b/include/avfilter.pxd
+--- a/include/avfilter.pxd
++++ b/include/avfilter.pxd
+@@ -91,3 +91,10 @@
+ 
+ cdef extern from "libavfilter/buffersrc.h" nogil:
+     int av_buffersrc_write_frame(AVFilterContext *ctx, const AVFrame *frame)
++    ctypedef struct AVBufferSrcParameters:
++        int format
++        int width
++        int height
++        AVBufferRef *hw_frames_ctx
++    AVBufferSrcParameters *av_buffersrc_parameters_alloc()
++    int av_buffersrc_parameters_set(AVFilterContext *ctx, AVBufferSrcParameters *param)
