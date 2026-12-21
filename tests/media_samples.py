@@ -23,16 +23,17 @@ def make_mkv(path, seconds=4.0, fps=10, cover: bytes | None = None, subs=None, c
     subs = subs if subs is not None else [(0.5, 1.5, "Hello <i>there</i>"), (2.0, 3.0, "Second line")]
     with av.open(str(path), "w", format="matroska") as out:
         v = out.add_stream("libx264", rate=fps)
-        v.width, v.height, v.pix_fmt = 160, 120, "yuv420p10le" if hdr else "yuv420p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 160, 120, "yuv420p10le" if hdr else "yuv420p"
         if hdr:
-            v.codec_context.color_trc = 16  # PQ
-            v.codec_context.color_primaries = 9
-            v.codec_context.colorspace = 9
+            codec.color_trc = 16  # PQ
+            codec.color_primaries = 9
+            codec.colorspace = 9
         a1 = out.add_stream("aac", rate=48000)
-        a1.layout = "stereo"
+        a1.cctx.layout = "stereo"
         a1.metadata["language"], a1.metadata["title"] = "eng", "Stereo"
         a2 = out.add_stream("ac3", rate=48000)
-        a2.layout = "5.1"
+        a2.cctx.layout = "5.1"
         a2.metadata["language"] = "ger"
         a2.disposition = av.stream.Disposition.default
         s = out.add_mux_stream("subrip")
@@ -85,7 +86,7 @@ def make_mp3(path, seconds=1.0, cover: bytes | None = None, title="Song", artist
     with av.open(str(path), "w", format="mp3") as out:
         out.metadata.update({"title": title, "artist": artist, "album": album})
         a = out.add_stream("libmp3lame" if "libmp3lame" in av.codecs_available else "mp2", rate=44100)
-        a.layout = "stereo"
+        a.cctx.layout = "stereo"
         n = 0
         while n < seconds * 44100:
             fr = av.AudioFrame(format=a.codec_context.format.name, layout="stereo", samples=1152)

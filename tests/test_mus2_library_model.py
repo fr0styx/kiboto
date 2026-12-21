@@ -63,9 +63,9 @@ def write_song(path, fmt: str = "mp3", seconds: float = 0.3, **tags: str) -> Non
     ):
         out.metadata.update(tags)
         st = out.add_stream(encoder, rate=rate)
-        st.layout = layout
+        st.cctx.layout = layout
         if fmt == "wma":
-            st.bit_rate = 128_000
+            st.cctx.bit_rate = 128_000
         rs = av.AudioResampler(format=sample_format, layout=layout, rate=rate)
         for frame in src.decode(src.streams.audio[0]):
             frame.pts = None

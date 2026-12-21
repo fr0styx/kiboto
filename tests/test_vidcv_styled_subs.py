@@ -81,7 +81,8 @@ def make_film(path, fonts=(("Sample Sans.ttf", "application/x-truetype-font", FO
 def _write_film(path, fonts, seconds, track, lines):
     with av.open(str(path), "w", format="matroska") as out:
         v = out.add_stream("libx264", rate=10)
-        v.width, v.height, v.pix_fmt = 160, 120, "yuv420p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 160, 120, "yuv420p"
         pgs = out.add_mux_stream("hdmv_pgs_subtitle")
         pgs.metadata["language"] = "eng"
         ass = out.add_stream_from_template(track)  # the header (styles) travels as the track's extradata
@@ -256,7 +257,8 @@ def make_dvd_film(path, seconds=3.0):
     """An MKV with a DVD (VobSub) track: a white block from 0.5 s, off again after about a second."""
     with av.open(str(path), "w", format="matroska") as out:
         v = out.add_stream("libx264", rate=10)
-        v.width, v.height, v.pix_fmt = 160, 120, "yuv420p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = 160, 120, "yuv420p"
         dvd = out.add_mux_stream("dvd_subtitle")
         for i in range(int(seconds * 10)):
             f = av.VideoFrame.from_image(Image.new("RGB", (160, 120), (20, 80, 160)))

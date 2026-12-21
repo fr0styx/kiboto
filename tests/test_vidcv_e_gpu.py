@@ -52,7 +52,8 @@ def _clip(level: int, size=(320, 180)) -> bytes:
     buf = io.BytesIO()
     with av.open(buf, "w", format="mp4") as out:
         v = out.add_stream("libx264", rate=video_gpu.TEST_FPS)
-        v.width, v.height, v.pix_fmt = size[0], size[1], "yuv420p"
+        codec = v.cctx
+        codec.width, codec.height, codec.pix_fmt = size[0], size[1], "yuv420p"
         for i in range(video_gpu.TEST_FRAMES):
             f = av.VideoFrame(size[0], size[1], "yuv420p")
             f.planes[0].update(bytes([level]) * f.planes[0].buffer_size)
