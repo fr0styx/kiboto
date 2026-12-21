@@ -87,6 +87,20 @@ def image_info(path: str, runner: Callable[..., str] | None = None) -> dict[str,
     return info if isinstance(info, dict) else {}
 
 
+def written_on_top(path: str, runner: Callable[..., str] | None = None) -> bool:
+    """A qcow2 disk on a backing file holds something of its own: qemu-img map names a range at
+    depth 0 (data, zeros written over the base, or room past the base's end after a resize). True
+    when qemu-img can't tell: the caller then reads the whole disk rather than trust the base alone."""
+    try:
+        text = (runner or run)([qemu_img(), "map", "-U", "-f", "qcow2", "--output=json", path], timeout=600)
+        ranges = json.loads(text or "")
+    except (ToolError, ValueError):
+        return True
+    if not isinstance(ranges, list):
+        return True
+    return any(not isinstance(r, dict) or r.get("depth", 0) == 0 for r in ranges)
+
+
 class NotStandalone(ValueError):
     """An image file that names another file to read: a backing file, an external data file, or a
     VMDK extent or parent outside its own folder."""
