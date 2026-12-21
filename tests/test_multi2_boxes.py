@@ -201,6 +201,9 @@ def test_without_watch_the_overview_is_refused_and_caps_says_so(two):
 
 
 def test_a_friends_box_gets_nothing_even_with_a_hand_edited_grant(two):
+    for who in (A, B):  # a friend's link needs Friends' Kiboto on at both ends (fix5-1)
+        two.be(who)
+        peer_link.set_switch(True)
     two.link(origin="federation", grants=("sharing",))
     two.write_link(B, A, grants=["sharing", "watch", "manage"])
     two.be(A)

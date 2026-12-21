@@ -54,6 +54,10 @@ dashboard; start and stop containers, VMs and the array).
 - While both this switch and Friends' Kiboto are off, nothing is linked, answered or made:
   `peer_link.enabled()` becomes "either switch on". The 8095 listener and its firewall rule still
   follow Friends' Kiboto only (`peer_link.friends_enabled()`); household calls use the web port.
+  Each link follows its own switch (`peer_link.link_on`): a household box's link works while
+  either is on, a friend's box (any other link) only while Friends' Kiboto is on. Every friend
+  operation (pairing, trust, renewing, unpairing, and whatever a friend's box asks for) needs
+  Friends' Kiboto; this switch alone never links, asks or answers a friend's box.
 - Turning it on makes the box key if there is none.
 - Companion (Unraid, plain Debian) can be a console and can be managed. It tells the console
   what it can do (`manage.caps`): no OS updates and no restart or shut down of the host there.

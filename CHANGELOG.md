@@ -268,6 +268,12 @@ Light machines: making one failed with "Missing required tool: xz": the image an
 
 Machines: the disc catalog's search forgives a small typing slip in a longer word, so "omachy" finds Omarchy and "ubunut" finds Ubuntu; numbers and short words still have to match exactly.
 
+Light machines: two made at the same time on a ZFS pool that had none yet both get their disk. One of them was refused with "a folder of its own".
+
+Shared folders: when an encrypted shared folder can't be made, the reason is shown (for example that gocryptfs is missing), not "Something went wrong on the server".
+
+Friends' Kiboto: a friend's box is paired, asked and answered only while Friends' Kiboto is on. With only Manage several boxes on, it was still answered. Withdrawing an invite, blocking a box and giving a friend less still work while it is off.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

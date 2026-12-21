@@ -238,13 +238,32 @@ def _zfs_mountpoint(dataset: str) -> str:
     return _must(["zfs", "get", "-H", "-o", "value", "mountpoint", dataset], 30, "zfs get").stdout.strip()
 
 
+_TOP_LOCK = threading.Lock()  # two makes at once on a pool with no <pool>/lxc yet: one makes it, one waits
+TOP_WAIT = 10.0  # seconds a <pool>/lxc another program made a moment ago has to show up mounted
+
+
+def _zfs_top(pool: str, source: str) -> str:
+    """<pool>/lxc, the dataset each light machine's own is made in: made once, whoever asks first
+    (exists-or-create under a lock; zfs's "already exists" is success, its mount then awaited), and
+    refused when it is a folder of its own. Returns its dataset."""
+    top, top_ds = os.path.join(pool, "lxc"), f"{source}/lxc"
+    with _TOP_LOCK:
+        if not os.path.lexists(top):
+            done = _run(["zfs", "create", top_ds], 60)
+            said = ((done.stderr or "") + (done.stdout or "")).strip()
+            if done.returncode != 0 and "already exists" not in said:
+                raise RuntimeError(f"zfs create failed: {said[-300:]}")
+            deadline = time.monotonic() + (TOP_WAIT if done.returncode else 0)  # zfs mounts its own at once
+            while _mount_of(top) != ("zfs", top_ds) and time.monotonic() < deadline:
+                time.sleep(0.2)
+        if _mount_of(top) != ("zfs", top_ds) or _zfs_mountpoint(top_ds) != top:
+            raise Refused(f"{top} is a folder of its own, not Kiboto's place for light machines.")
+    return top_ds
+
+
 def _zfs_disk(name: str, pool: str, source: str) -> dict[str, str]:
-    top, rootfs = os.path.join(pool, "lxc"), os.path.join(pool, "lxc", name)
-    top_ds = f"{source}/lxc"
-    if not os.path.lexists(top):
-        _must(["zfs", "create", top_ds], 60, "zfs create")
-    if _mount_of(top) != ("zfs", top_ds) or _zfs_mountpoint(top_ds) != top:
-        raise Refused(f"{top} is a folder of its own, not Kiboto's place for light machines.")
+    rootfs = os.path.join(pool, "lxc", name)
+    top_ds = _zfs_top(pool, source)
     ds = f"{top_ds}/{name}"
     _must(["zfs", "create", ds], 60, "zfs create")
     if _zfs_mountpoint(ds) != rootfs:

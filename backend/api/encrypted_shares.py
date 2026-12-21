@@ -284,5 +284,22 @@ def finish(adapter: Any, enc: dict[str, Any]) -> dict[str, Any]:
             from backend.config import logger
 
             logger.warning("[Encrypted shares] %s stays listed after a failed making: %s", enc["name"], gone)
-        raise ApiError(500, f"The encrypted shared folder was not made: {e}", "encshare_failed") from None
+        raise _not_made(e) from None
     return {"recovery_key": made["recovery_key"], "encryption": es.state(enc["name"]), **made}
+
+
+def _not_made(e: Exception) -> ApiError:
+    """A making that stopped, with its plain reason and key for the screen (never a 500, whose
+    sentence the reader is not shown). A disk's refusal says what the disk said, not its paths."""
+    from backend.services.encrypted_shares import EncryptedShareError
+
+    status, key, why = 409, "failed", str(e)
+    if isinstance(e, EncryptedShareError):
+        key = e.key
+    elif isinstance(e, ValueError):
+        status, key = 400, "invalid"
+    elif isinstance(e, KeyError):
+        why = "it was no longer waiting to be made. Try again."
+    elif isinstance(e, OSError):
+        why = e.strerror or "the disk refused."
+    return ApiError(status, f"The encrypted shared folder was not made: {why}", f"encshare_{key}")
