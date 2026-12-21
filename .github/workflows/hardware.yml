@@ -55,9 +55,22 @@ jobs:
         # the 1M-chunk database is about 5 GB: on the runner's results folder, not in Docker's image
         run: /opt/kb-eval/bin/python scripts/vector_bench.py --chunks 100000 1000000 --tmp /results/tmp-vector
 
+  chip:
+    # "Use the graphics chip": Quick Sync opens and the test clip goes through it (gpuchip-1). SKIP
+    # until the runner's Python has the amd64 image's PyAV and /dev/dri (docs/HARDWARE_RUNNER.md).
+    needs: vector-bench
+    if: always() && github.repository == 'fr0styx/kiboto' && github.ref == 'refs/heads/main'
+    runs-on: [kiboto-hardware]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Graphics chip (Quick Sync and the test clip)
+        run: /opt/kb-eval/bin/python scripts/hardware_chip_check.py
+
   ai-eval:
     # Search and answers on the model servers this install uses, read-only (AI-16)
-    needs: [spindown, vector-bench]
+    needs: [spindown, vector-bench, chip]
     if: always() && github.repository == 'fr0styx/kiboto' && github.ref == 'refs/heads/main'
     runs-on: [kiboto-hardware]
     # the eval, then the judge's grades (up to 30 minutes for each of the two sets)

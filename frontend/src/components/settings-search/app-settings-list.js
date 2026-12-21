@@ -276,16 +276,6 @@ export const APP_SETS = [
     'b0',
     'gpu, transcode, converting',
   ],
-  [
-    'videos',
-    'house',
-    'vgpu.scale',
-    'Scale on the graphics chip',
-    'input[data-vgpu-scale]',
-    'g1:scale',
-    'b0',
-    'gpu, resize, scaling',
-  ],
   // Photos (photos-app/settings.js)
   [
     'photos',

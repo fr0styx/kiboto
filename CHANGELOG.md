@@ -136,6 +136,14 @@ Terminal: sessions can keep running after their tab closes. Off until an adminis
 
 Terminal: the Sessions list renames a kept session, shows what ended in the last day and why, and folds other administrators' sessions away with End only (it asks first); on a phone it is a sheet from the bottom. The empty Terminal offers sessions still running in the background, a kept tab has End session, a page reload reopens the same sessions, and a screen shows when other screens show the session too, making its text smaller to fit a wider screen that typed last. Turning the host shell off while host sessions run asks first.
 
+Terminal on Kiboto OS: a kept host shell now runs on through a restart or an update of Kiboto and opens again with what it printed. It lives in a small tmux service of its own, as Kiboto's own user with the same protections; tmux comes with the install and with updates. App shells, and every shell on Companion, still end with a restart and say so.
+
+Music server: converted songs are kept on the system disk (2 GB unless an administrator chooses less), so a repeat play, seeking and a player's offline download get them at once.
+
+Music server: M4A for iPhone players, starting a conversion part-way into a song, and a length up front for players that ask for one.
+
+Music server: each person picks their own format for converted songs in My account › Music, and may play at most four songs at once.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -198,6 +206,32 @@ Kiboto OS: light machines on the private network (lxcbr0) reach the internet aga
 
 Machines: a network named like one of the links Kiboto makes for machines (a VLAN link or bridge, a machine's tap) is refused as a machine's or light machine's network.
 
+Sign in to apps: when an app's sign-in request is wrong, the error goes back only to the app address that was already matched for it.
+
+The router check for Kiboto's own Headscale server never accepts TLS older than 1.2, whatever the system allows.
+
+Light machines: nothing on the home network, outside or in an app container can start a connection to a light machine any more, with Kiboto's firewall on or off. Light machines still reach out as before.
+
+Install on a PC no longer offers light machines' own network as a home port.
+
+Light machines without Docker inside: systemd's own /tmp, /run/lock and message-queue mounts start again (AppArmor allows the move they need).
+
+Files: a locked encrypted shared folder says it is locked, with no Upload or New folder, instead of showing an empty folder.
+
+Files: "Who can open" no longer lists someone taken off an encrypted folder's list, and follows a change of that list at once.
+
+Encrypted folders: unlocking, changing who may open one and changing passwords each have their own limit, which counts only wrong passwords.
+
+Changing share access through the API without If-Match changes only the shared folders named, not every folder's access.
+
+Music server: a call it does not know gets the Subsonic "not implemented" answer that players expect, not an HTTP 404.
+
+Machines: starting one whose extra network adapter went on the private network (its bridge or VLAN was missing) now says so.
+
+Turning off the Headscale server on a box where it never ran no longer leaves an empty folder behind.
+
+Terminal: the Sessions list shows plain words for any reason a session ended, even one it does not know yet.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -242,6 +276,8 @@ Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's b
 
 A machine's desktop app (SPICE) now works in the Companion's standard setup too: Remote Viewer reaches the machine through Kiboto's own web port, encrypted with Kiboto's own certificate, and machines no longer open a SPICE port of their own (from their next start).
 
+Music server: a conversion takes seconds instead of the whole song, half the cores convert at once, and a player that finds them all busy waits a few seconds instead of getting the large original.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
@@ -249,6 +285,16 @@ Sync with your computer is for adults only on the server too (kids and guests ar
 Encrypted folders: while one is open, only the people on its list can browse it in Files and on the WebDAV page, administrators too.
 
 Encrypted folders are never read by Photos, Videos, music, search, look-alike finding or Kib, open or locked.
+
+Cinema: Use the graphics chip (Video settings, off by default) now keeps a film on an Intel graphics chip from decoding to encoding: an H.264 or HEVC film (8 or 10 bit) is decoded, made smaller and converted there, an HDR10 film tone mapped there too, so converting takes a fraction of the processor it took. Other films are decoded on the processor and still converted on the chip.
+
+Cinema: turning Use the graphics chip on (or Test again) runs one 5-second test clip through the chip, decoded, made smaller and converted there with its brightness checked, and turns it on only for the codecs that passed. A setting an older version turned on is tested again before the next conversion uses the chip.
+
+Cinema: a film the graphics chip refuses before anything is written starts again on the processor; an error part-way turns Use the graphics chip off and says why.
+
+Cinema: the hidden Scale on the graphics chip setting; Use the graphics chip resizes films on the chip now. PUT /api/videos/gpu/scale answers 410.
+
+The amd64 image builds FFmpeg 9.1 with VA-API and PyAV 19.0.2 from their source (packaging/pyav), in place of the av wheel's own FFmpeg, which has no VA-API. Its licence (GPL version 3 or later, as libx264 and libx265 make it) and the libraries in it are listed in the image's third-party licences.
 
 #### Fixes
 

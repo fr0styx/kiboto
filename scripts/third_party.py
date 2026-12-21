@@ -1,11 +1,12 @@
 """Lists the third-party packages bundled in Kiboto's image, with their licences.
 
-    python scripts/third_party.py [package-lock.json [packaging/media/pin.env]] > third-party-licences.txt
+    python scripts/third_party.py [package-lock.json [packaging/media/pin.env [packaging/pyav/pin.env]]] > third-party-licences.txt
 
 Run at image build time (Dockerfile), so the list is always that image's: the Python packages
 installed in it (from their metadata), the frontend packages compiled into its pages (from
 package-lock.json, those that are not development tools), the programs fetched or built for it
-(the versions packaging/media/pin.env pins), and the operating system's Debian packages with their
+(the versions packaging/media/pin.env pins, and on amd64 FFmpeg and PyAV built from their source as
+packaging/pyav/pin.env pins them), and the operating system's Debian packages with their
 versions (dpkg), with where Debian publishes their source and the project's written offer for the
 GPL source, as the install USB image's NOTICE.txt makes it."""
 
@@ -158,12 +159,29 @@ PROGRAMS = [
         "Apache-2.0 and MIT, with libjpeg-turbo built in (IJG, BSD-3-Clause, Zlib)",
         "built from https://github.com/google/libultrahdr/releases/tag/v{v}",
     ),
+    (
+        "FFmpeg (amd64, in the av package's av.libs)",
+        "FFMPEG_VERSION",
+        "GPL-3.0-or-later: FFmpeg's own code is LGPL-2.1-or-later, built with --enable-version3 and with"
+        " libx264 and libx265 (GPL-2.0-or-later), as the av wheel's FFmpeg is",
+        "built with VA-API from https://ffmpeg.org/releases/ffmpeg-{v}.tar.xz (packaging/pyav/build.sh)",
+    ),
+    (
+        "PyAV (amd64)",
+        "PYAV_VERSION",
+        "BSD-3-Clause",
+        "built from its source, https://pypi.org/project/av/{v}/, with packaging/pyav/buffersrc-hw-frames.patch",
+    ),
 ]
 PROGRAMS_NOTICE = [
     "libultrahdr: This product includes Gain Map technology under license by Adobe.",
     "libjpeg-turbo: This software is based in part on the work of the Independent JPEG Group.",
     "ultrahdr_app and the amd64 fpcalc have the GNU C Library (LGPL-2.1-or-later) built in; the",
     "written offer above covers its source too.",
+    "FFmpeg (amd64): the av package's av.libs also holds the Debian 13 builds of the libraries it is",
+    "built with (libx264, libx265, dav1d, libvpx, SVT-AV1, Opus, LAME, libwebp, GnuTLS, ALSA, libxcb",
+    "and what they need), as the av wheel does; their licences are in packaging/bin/licences/pyav-ffmpeg",
+    "and their source is found by the versions of their Debian packages. The written offer covers them.",
 ]
 
 
@@ -261,7 +279,8 @@ def render(
 
 def main(argv: list[str]) -> int:
     frontend = frontend_packages(argv[1]) if len(argv) > 1 else []
-    built = programs(read_pin(argv[2])) if len(argv) > 2 else []
+    pin = {k: v for path in argv[2:4] for k, v in read_pin(path).items()}
+    built = programs(pin) if pin else []
     sys.stdout.write(render(python_packages(), frontend, debian_packages(), built))
     return 0
 

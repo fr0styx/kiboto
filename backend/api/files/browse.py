@@ -477,6 +477,15 @@ def can_write(path: str, principal: AuthenticatedPrincipal | None) -> bool:
     return True
 
 
+def locked_encrypted(path: str) -> bool:
+    """Whether `path` is in an encrypted shared folder that is locked now (on ZFS or not): its place
+    is empty and nobody may write there, so Files says it is locked, not an empty folder to fill.
+    From the records and the kernel's mounts: it touches no drive."""
+    from backend.services import encrypted_share_state, folder_zfs_state
+
+    return bool(encrypted_share_state.locked_place(path)) or folder_zfs_state.locked(path)
+
+
 def cached_listing(path: str, dirs_only: bool, principal: AuthenticatedPrincipal | None, view: tuple) -> dict:
     """The shaped listing, read from the disk once per (person, folder, change time, sort, hidden)
     and kept for its next pages (FM-1); `view` is (sort, order, hidden, fresh)."""
@@ -521,7 +530,8 @@ async def browse(
     FM-1: the folder is read once and its pages served from memory while it is unchanged (a
     short while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders
     first), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says
-    whether the person may change things in it, and a folder's `size` is null (unknown)."""
+    whether the person may change things in it, and a folder's `size` is null (unknown). In a locked
+    encrypted shared folder `locked` is true and `can_write` false: its empty place is not a folder."""
     # asked before the access check: it resolves the folder's links, which reads the sleeping disk
     if no_wake:
         if await asyncio.to_thread(asleep_by_words, path or ALLOWED_BROWSE_ROOTS[0]):
@@ -536,8 +546,10 @@ async def browse(
     await asyncio.to_thread(check_user_path_access, path, principal, allow_list=True)
     view = (sort, order, hidden, fresh == "1")
     result = await asyncio.to_thread(cached_listing, path, dirs_only == "1", principal, view)
-    writable = await asyncio.to_thread(can_write, str(result.get("current") or path), principal)
-    result = {**result, "can_write": writable}
+    here = str(result.get("current") or path)
+    locked = await asyncio.to_thread(locked_encrypted, here)
+    writable = False if locked else await asyncio.to_thread(can_write, here, principal)
+    result = {**result, "can_write": writable, **({"locked": True} if locked else {})}
     if limit is not None and isinstance(result.get("dirs"), list):
         entries = result["dirs"]
         start = max(0, offset)

@@ -950,7 +950,6 @@ _PROCESS_STORES = (
     ("smb_audit", "_version"),
     ("smb_audit", "_folders"),
     ("video_compat", "_encoder_choice"),
-    ("video_pipeline", "_hw_state"),
     ("webdav_activity", "_roots"),
 )
 
@@ -1614,3 +1613,15 @@ def _fresh_spice_gate(monkeypatch):
     monkeypatch.setattr(spice_gate, "_SESSIONS", {})
     monkeypatch.setattr(spice_gate, "_NEWEST", {})
     monkeypatch.setattr(spice_gate, "_CTX", [None, 0.0])
+
+
+@pytest.fixture(autouse=True)
+def _fresh_music_conversions(monkeypatch, tmp_path_factory):
+    """music-4: each test keeps converted songs in its own folder, and sees no conversion or player's
+    stream hold of another test (music_stream._JOBS, _STREAMS), nor its look at the encoders (_USABLE)."""
+    from backend.services import music_stream
+
+    monkeypatch.setattr(music_stream, "CONV_DIR", str(tmp_path_factory.mktemp("music-conv")))
+    monkeypatch.setattr(music_stream, "_JOBS", {})
+    monkeypatch.setattr(music_stream, "_STREAMS", {})
+    monkeypatch.setattr(music_stream, "_USABLE", {})

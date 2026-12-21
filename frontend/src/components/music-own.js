@@ -4,6 +4,7 @@
 //   Music folders hold, the last look through them and "Look for new music".
 // - My account › Music: while it is on, the person's music phone passwords (shown once, listed,
 //   removable) and what to type into the player.
+// Both leave a spot for converted songs (music-4, music-conv.js, loaded with its words by fillConv).
 // GET/PUT /api/music/own and its routes (backend/api/music_own.py). Loaded only with those places.
 import { api } from '../api.js';
 import { formatDateTime, formatNumber } from '../format.js';
@@ -36,13 +37,14 @@ export function ownCardHtml(o) {
     o.on && o.admin
       ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-mown="scan" ${o.scanning ? html`disabled title="${t('mown.scanning', 'Kiboto is looking through the Music folders now.')}" data-i18n-title="mown.scanning"` : ''}>${t('mown.scan', 'Look for new music')}</button></div>`
       : '';
+  const conv = o.on && o.admin ? html`<div data-mconv="admin"></div>` : '';
   return html`<div class="acc-row">
       <div class="acc-row-text"><div class="acc-row-title">${label}</div>
         <div class="acc-row-sub">${t('mown.note', 'Phone players sign in to Kiboto itself, with nothing to install. They play the shared folders called Music, as each person’s folder rights allow.')}</div></div>
       ${sw}
     </div>
     <p class="vset-state" role="status" aria-live="polite" data-mown-state>${state}</p>
-    ${scanned}${scan}
+    ${scanned}${scan}${conv}
     <div class="vset-rule"></div>`;
 }
 
@@ -75,7 +77,22 @@ export function myOwnHtml(o, origin = window.location.origin) {
         <input type="text" class="tz-select-input" name="name" maxlength="64" required></label>
       <div class="jtv-acts"><button type="submit" class="btn-pill-toggle">${t('mown.make', 'Make a music phone password')}</button></div>
     </form>
-    <p class="jtv-said" role="status" aria-live="polite" data-mown-made></p>`;
+    <p class="jtv-said" role="status" aria-live="polite" data-mown-made></p>
+    <div data-mconv="mine"></div>`;
+}
+
+/**
+ * Draws the converted-songs spots inside root (music-4): music-conv.js and its words load only when there
+ * is one. onState(o) hears a new state after a change. Resolves to whether anything was drawn.
+ */
+export function fillConv(root, o, http = api, onState = undefined) {
+  if (!root || !o || !o.on || !root.querySelector('[data-mconv]')) return Promise.resolve(false);
+  return import('./music-conv.js')
+    .then((m) => {
+      m.fill(root, o, http, onState);
+      return true;
+    })
+    .catch(() => false);
 }
 
 /**

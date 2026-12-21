@@ -10,6 +10,7 @@ a download and a cover; stars, play counts and each person's own playlists."""
 
 from __future__ import annotations
 
+import asyncio
 import binascii
 import hashlib
 import io
@@ -279,7 +280,13 @@ def test_only_home_and_tailscale_over_https(client, auth_headers, music):
     assert _call(_phone("198.51.100.7"), "ping", sam["username"], pw).status_code == 403
     assert _call(_phone(scheme="http"), "ping", sam["username"], pw).status_code == 403
     r = _call(_phone(), "noSuchMethod", sam["username"], pw, f="json")
-    assert r.status_code == 404 and r.json()["subsonic-response"]["error"]["code"] == 0
+    said = _json(r)  # HTTP 200 with the protocol's failure, as players expect (not a 404)
+    assert said["status"] == "failed" and said["error"] == {"code": 0, "message": "not implemented"}
+    xml = ET.fromstring(_call(_phone(), "noSuchMethod.view", sam["username"], pw).content)
+    assert xml.get("status") == "failed" and xml.find("s:error", NS).attrib == {
+        "code": "0",
+        "message": "not implemented",
+    }
     ext = _ok(_phone().get("/rest/getOpenSubsonicExtensions", params={"f": "json"}))
     assert ext["openSubsonicExtensions"][0] == {"name": "formPost", "versions": [1]}  # music-1 adds more
     xml = ET.fromstring(_phone().get("/rest/getOpenSubsonicExtensions").content)
@@ -450,10 +457,12 @@ def test_conversion_plan_and_a_busy_server_sends_the_original(music, monkeypatch
     assert music_stream.plan({"suffix": "flac", "bitrate": 0}, 128, "flac") == ("mp3", 128)
     assert music_stream.plan(mp3, 64, "raw") is None
     path = str(music / SONGS[0][0])
+    monkeypatch.setattr(music_stream, "WAIT_S", 0.2)  # music-4: a busy server makes a player wait first
     for _ in range(music_stream.MAX_CONVERSIONS):
         assert music_stream._SLOTS.acquire(blocking=False)
     try:
-        assert music_stream.start_conversion(path, "mp3", 64) is None
+        ticket = music_stream.start_conversion(path, "mp3", 64)
+        assert ticket is not None and asyncio.run(ticket.ready()) is None
     finally:
         for _ in range(music_stream.MAX_CONVERSIONS):
             music_stream._SLOTS.release()

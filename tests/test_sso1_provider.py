@@ -313,6 +313,89 @@ def test_bad_client_or_redirect_never_redirects(shared):
         assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 
+EVIL = "evil.example"
+OPEN_REDIRECTS = (
+    f"https://{EVIL}/login",  # another host
+    f"//{EVIL}/login",  # scheme-relative
+    f"/\\{EVIL}/login",  # a backslash browsers read as a slash
+    f"\\\\{EVIL}/login",
+    f"https:\\\\{EVIL}/login",
+    f"https://mealie.local:9000@{EVIL}/login",  # a user part
+    f"https://{EVIL}@mealie.local:9000/login",
+    f"https://mealie.local:9000%2F@{EVIL}/login",  # encoded
+    urllib.parse.quote(CB, safe=""),
+    f"https%3A%2F%2F{EVIL}%2Flogin",
+    f"{CB}#@{EVIL}",  # a fragment
+    f"{CB}\r\nLocation: https://{EVIL}/",  # a header split
+    f" {CB}",
+    "javascript:alert(1)",
+    f"https://{EVIL}/login?{CB}",
+)
+
+
+@pytest.mark.parametrize("uri", OPEN_REDIRECTS)
+@pytest.mark.parametrize("over", [{}, {"response_type": "token"}, {"prompt": "none"}, {"scope": "profile"}])
+def test_open_redirect_attempts_get_a_page_never_a_redirect(shared, uri, over):
+    """Only a redirect address registered for this client, matched exactly, is ever sent to, error
+    answers included: anything else gets Kiboto's own page and no Location."""
+    tc = _tc()
+    client, _ = _app()
+    r = _authorize(tc, client, redirect_uri=uri, **over)
+    assert r.status_code == 400 and "location" not in r.headers, (uri, over)
+    assert EVIL not in r.text and "href" not in r.text
+
+
+def test_another_apps_address_and_a_repeated_parameter_get_a_page(shared):
+    tc = _tc()
+    client, _ = _app()
+    other_cb = "https://other.local:9000/cb"
+    _app("Other", "other", uris=(other_cb,))
+    for over in ({}, {"response_type": "token"}):
+        r = _authorize(tc, client, redirect_uri=other_cb, **over)
+        assert r.status_code == 400 and "location" not in r.headers
+    # a repeated redirect_uri: the one checked is the one an error goes to, never the other
+    base = [(k, v) for k, v in _q(client, response_type="token").items() if k != "redirect_uri"]
+    r = tc.get("/sso/authorize", params=[*base, ("redirect_uri", CB), ("redirect_uri", f"https://{EVIL}/")], follow_redirects=False)  # fmt: skip
+    assert r.status_code == 400 and "location" not in r.headers
+    r = tc.get("/sso/authorize", params=[*base, ("redirect_uri", f"https://{EVIL}/"), ("redirect_uri", CB)], follow_redirects=False)  # fmt: skip
+    assert r.status_code == 303 and r.headers["location"].startswith(CB + "?")
+    assert _query(r.headers["location"])["error"] == "unsupported_response_type"
+
+
+def test_the_error_answer_carries_only_what_check_request_matched(shared):
+    client, _ = _app()
+    with pytest.raises(op.Refused) as got:
+        op.check_request({**_q(client, response_type="token"), "state": "st-9"}, "nas.local:8082")
+    assert got.value.to_app and got.value.back == (client, {"redirect_uri": CB, "state": "st-9"})
+    with pytest.raises(op.Refused) as got:
+        op.check_request(_q(client, redirect_uri=f"https://{EVIL}/"), "nas.local:8082")
+    assert not got.value.to_app and got.value.back is None
+
+
+@pytest.mark.parametrize("ticket", [f"//{EVIL}", f"https://{EVIL}/", f"/\\{EVIL}", "%2F%2Fevil.example", "x" * 500])
+def test_a_made_up_ticket_never_redirects(shared, ticket):
+    tc = _tc()
+    _app()
+    r = tc.get("/sso/authorize/resume", params={"ticket": ticket}, follow_redirects=False)
+    assert r.status_code == 400 and "location" not in r.headers and EVIL not in r.text
+
+
+def test_signing_in_first_stays_on_this_box(shared):
+    tc = _tc()
+    client, _ = _app()
+    r = _authorize(tc, client, state=f"//{EVIL}", nonce=f"https://{EVIL}/")
+    loc = r.headers["location"]
+    assert r.status_code == 303 and re.fullmatch(r"/\?sso_return=[A-Za-z0-9_-]{20,128}", loc), loc
+
+
+@pytest.mark.parametrize("back", [f"https://{EVIL}/", f"//{EVIL}/", "https://mealie.local:8082/x", f"https://mealie.local:8082/@{EVIL}"])  # fmt: skip
+def test_logout_never_links_to_an_address_not_registered(shared, back):
+    tc = _tc()
+    client, _ = _app()
+    r = tc.get("/sso/logout", params={"client_id": client["client_id"], "post_logout_redirect_uri": back})
+    assert r.status_code == 400 and "href=" not in r.text and EVIL not in r.text
+
+
 def test_oversized_parameters_get_a_page():
     tc = _tc()
     client, _ = _app()

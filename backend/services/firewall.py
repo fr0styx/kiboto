@@ -47,6 +47,8 @@ from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, read_json
 from backend.services import headscale_state
 
+LXC_BRIDGE = "lxcbr0"  # machine_forwarding.LXC_BRIDGE: light machines' own private network
+
 STATE_FILE = os.path.join(DATA_DIR, "firewall.json")
 # Left by Kiboto's install image (packaging/image/late.sh): a machine installed from it starts with
 # the firewall on, home open and nothing open to the outside by default.
@@ -71,7 +73,7 @@ SERVICE_IDS = ("web", "ssh", "smb", "nfs", "iscsi", "webdav", "sftp", "tailscale
 CHECK_EVERY_SECS = 900
 # ports that are not the machine's own way onto the home network: loopback, containers' bridges and
 # their ends, virtual machines' bridges and taps, VPNs
-NOT_LAN = ("lo", "docker", "br-", "veth", "virbr", "vnet", "kbt", "tap", "tun", "tailscale", "zt", "wg", "wt")
+NOT_LAN = ("lo", "docker", "br-", "veth", "virbr", "lxcbr", "vnet", "kbt", "tap", "tun", "tailscale", "zt", "wg", "wt")
 WIDEST_HOME = 16  # a wider network than a /16 is not a home's: it is never taken as one
 PUBLIC_NOTE = "# public, not taken as home: "  # a HOME_FILE line for a public network seen at the first start
 MAX_HOME = 8  # networks the owner may name as home
@@ -723,12 +725,13 @@ def _forward(outside: dict[str, Any], v4: tuple[str, ...], v6: tuple[str, ...]) 
     address was rewritten (dnat): those connections end here when they come from outside (unless
     "apps" is ticked), and from anywhere for an app only Kiboto's sign-in lets in."""
     closed = _sign_in_only_drop()
-    if outside.get("apps") is True and not closed:
-        return []
     lines = [
         "  chain forward {",
         "    type filter hook forward priority -1; policy accept;",
         "    ct state established,related accept",
+        # light machines sit on LXC's own private network: they reach out, nothing starts a connection
+        # to them (IPv6 too, and from app containers; machine_forwarding covers IPv4 with the firewall off)
+        f'    iifname != "{LXC_BRIDGE}" oifname "{LXC_BRIDGE}" ct state new drop  # light machines: no way in',
         *closed,
     ]
     if outside.get("apps") is not True:

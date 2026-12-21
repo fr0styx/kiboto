@@ -3,13 +3,12 @@ The pieces a video conversion is made of, shared by the live MP4 stream, the kep
 (video_compat.py) and HLS (hls.py). All in-process with PyAV; the image has no ffmpeg program.
 
 - Options: which audio track, stereo or 5.1, which picture subtitle to burn in, the quality.
-- Source: the file opened with hardware decoding (VAAPI through PyAV) when Videos' "Use the
-  graphics chip" is on and decoding passed its test clip (video_gpu.py), else on the CPU.
-- Picture: decoded frames scaled for the encoder with one reused scaler, or resized on the GPU when
-  "Scale on the graphics chip" is on and passed its test clip (video_gpu.scale_filters; the
-  processor's scaler for a film that keeps its size, a pixel format the chip doesn't take, or after
-  an error); an HDR film (PQ or HLG) is tone mapped to SDR on the way (BT.2020 to BT.709, Hable
-  curve) through a 3D LUT on the processor, since the bundled ffmpeg has no zscale or libplacebo.
+- Source: the file opened for decoding on the processor. A film Videos' "Use the graphics chip"
+  carries the whole way is decoded, resized and converted on the chip instead (video_chip.py,
+  chosen in video_compat.py); everything here is the processor's path.
+- Picture: decoded frames scaled for the encoder with one reused scaler; an HDR film (PQ or HLG) is
+  tone mapped to SDR on the way (BT.2020 to BT.709, Hable curve) through a 3D LUT on the processor,
+  since the bundled ffmpeg has no zscale or libplacebo.
 - Burner: Blu-ray/DVD picture subtitles drawn into the frames.
 - Audio: AAC at 48 kHz, stereo, or 5.1 when asked for and the track has six channels.
 - Night mode (asked for per person): loud scenes made quieter and voices clearer, in one cheap
@@ -43,7 +42,6 @@ HDR_PEAK_NITS = 1000.0  # what most HDR10 films are mastered to; the curve maps 
 SDR_WHITE_NITS = 100.0
 LUT_SIZE = 33
 _lut_lock = threading.Lock()
-_hw_state: dict[str, str] = {}  # tests only: {"decode": ""} keeps decoding on the CPU, {"scale": ""} resizing
 
 
 @dataclass(frozen=True)
@@ -95,40 +93,10 @@ def options(
 # --- opening the source -------------------------------------------------------------------------
 
 
-def hw_decoder() -> str | None:
-    """ "vaapi" when Videos' "Use the graphics chip" is on and decoding passed its test clip
-    (video_gpu.py), else None (CPU decoding). _hw_state["decode"] is a test's own choice."""
-    if "decode" in _hw_state:
-        return _hw_state["decode"] or None
-    from backend.services import video_gpu
-
-    return video_gpu.decoder() or None
-
-
-def hw_scaler() -> tuple[str, bool]:
-    """("vaapi", whether 10-bit frames too) when films made smaller are resized on the GPU
-    (video_gpu.scaler), else ("", False). _hw_state["scale"] (and "scale10") is a test's own choice."""
-    if "scale" in _hw_state:
-        return _hw_state["scale"], bool(_hw_state.get("scale10"))
-    from backend.services import video_gpu
-
-    return video_gpu.scaler()
-
-
-def open_source(path: str, decode_video: bool):
-    """The file opened for reading; with hardware decoding when the video will be decoded and it can."""
+def open_source(path: str):
+    """The file opened for reading."""
     import av
-    from av.error import FFmpegError
 
-    device = hw_decoder() if decode_video else None
-    if device:
-        try:
-            from av.codec.hwaccel import HWAccel
-
-            return av.open(path, "r", hwaccel=HWAccel(device_type=device, allow_software_fallback=True))
-        except (FFmpegError, TypeError, ValueError, OSError, RuntimeError) as e:
-            # this file's codec isn't one the GPU decodes (or it can't now): this file on the CPU
-            logger.info("Decoding %s on the CPU: %s", one_line(os.path.basename(path)), one_line(e))
     return av.open(path)
 
 
@@ -248,10 +216,6 @@ class Picture:
         self._scaler = VideoReformatter()
         self._graph: Any = None
         self._graph_for: tuple | None = None
-        # an HDR film is tone mapped (and resized) on the processor, as before
-        self.gpu, self.gpu10 = ("", False) if hdr else hw_scaler()
-        self._gpu: Any = None
-        self._gpu_for: tuple | None = None
 
     def _hdr_graph(self, frame):
         import av.filter
@@ -277,38 +241,12 @@ class Picture:
         self._graph, self._graph_for = (g, chain[0], chain[-1]), shape
         return self._graph
 
-    def _on_gpu(self, frame):
-        """The frame resized on the GPU, or None when the processor resizes it (video_gpu.scale_filters)."""
-        from backend.services import video_gpu
-
-        shape = (frame.width, frame.height, frame.format.name)
-        if self._gpu_for != shape:
-            self._gpu, self._gpu_for = None, shape
-            self._gpu = video_gpu.scale_graph(self.gpu, frame, (self.w, self.h), self.pix, self.gpu10)
-        if self._gpu is None:
-            return None
-        _g, src, sink = self._gpu
-        frame.pts = None
-        src.push(frame)
-        return sink.pull()
-
     def convert(self, frame):
         if self.hdr:
             _g, src, sink = self._hdr_graph(frame)
             frame.pts = None
             src.push(frame)
             return sink.pull()
-        if self.gpu:
-            from backend.services import video_gpu
-
-            try:
-                ready = self._on_gpu(frame)
-            except video_gpu.gpu_errors() as e:  # the rest of this film, and the next ones, on the processor
-                logger.info("Resizing on the processor: %s", one_line(e))
-                video_gpu.stop_scaling_after_error(e)
-                self.gpu, ready = "", None
-            if ready is not None:
-                return ready
         return self._scaler.reformat(frame, self.w, self.h, self.pix, interpolation="BILINEAR")
 
 
@@ -480,8 +418,8 @@ class AudioEncoder:
         src_ch = getattr(getattr(ain.codec_context, "layout", None), "nb_channels", 2) or 2
         self.layout = "5.1" if channels == 6 and src_ch >= 6 else "stereo"
         self.aout = out.add_stream("aac", rate=48000)
-        self.aout.layout = self.layout
-        self.aout.bit_rate = 384_000 if self.layout == "5.1" else 160_000
+        self.aout.codec_context.layout = self.layout
+        self.aout.codec_context.bit_rate = 384_000 if self.layout == "5.1" else 160_000
         self.resampler = av.AudioResampler(format="fltp", layout=self.layout, rate=48000)
         self.next_pts: int | None = None
         self.night = night

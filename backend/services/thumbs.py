@@ -299,7 +299,7 @@ def _video_frame(path: str):
             return None
         # One frame is needed. Frame threading decodes ahead and keeps a full
         # resolution buffer per decoder thread, on top of the two preview slots.
-        stream.thread_count = 1
+        stream.codec_context.thread_count = 1
         duration = container.duration / 1_000_000 if container.duration else 0
         target = duration * FRAME_AT if duration else 0
         base = (container.start_time or 0) / 1_000_000
