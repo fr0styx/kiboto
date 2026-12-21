@@ -286,6 +286,8 @@ Light machines start in the Companion app: their cgroups, proc and sysfs and net
 
 Companion: a light machine starts again after it was shut down, and several start side by side (each gets a control group of its own).
 
+"Can't reach Kiboto": Retry shows it is checking and waits longer for a busy NAS, offers a reload when it still finds nothing, and after an update the page offers the reload as soon as Kiboto answers again.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

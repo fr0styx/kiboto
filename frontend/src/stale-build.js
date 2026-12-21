@@ -25,6 +25,11 @@ export function offerReload(win = window) {
   const now = Date.now();
   if (now - _shownAt < QUIET_MS) return false; // one offer per minute, however many clicks fail
   _shownAt = now;
+  // right after "Can't reach Kiboto" the "Reconnected" toast would sit on this offer's title, and the offer says more
+  const back = t('net.reconnected', 'Reconnected to Kiboto.');
+  for (const item of win.document?.querySelectorAll?.('.top-toast-item') || []) {
+    if (item.textContent?.includes(back)) item.remove();
+  }
   showConfirmToast(
     t('update.reload_title', 'Kiboto was updated'),
     t(
@@ -55,7 +60,8 @@ export function installStaleBuildGuard(win = window) {
 /**
  * Notices an update before a click fails: the server reports the commit it runs
  * (/api/health "build"); when it differs from the one this page loaded with, a reload is
- * offered once for that version. Checked every few minutes and when the tab is shown again.
+ * offered once for that version. Checked every few minutes, when the tab is shown again and
+ * as soon as the server answers again after the connection banner.
  */
 export async function checkServerBuild(fetchFn = (input, init) => window.fetch(input, init), win = window) {
   let build;
@@ -85,6 +91,9 @@ export function watchServerBuild(win = window, doc = document) {
   doc.addEventListener('visibilitychange', () => {
     if (!doc.hidden) checkServerBuild(undefined, win);
   });
+  // back after "Can't reach Kiboto": most often an update restarted it, so look at once rather
+  // than up to 5 minutes later, while windows not opened yet already ask for files that are gone
+  win.addEventListener('kiboto:online', () => checkServerBuild(undefined, win));
   return timer;
 }
 

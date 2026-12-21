@@ -153,6 +153,8 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
   font-size: 13px;
   font-weight: 600;
   box-shadow: 0 6px 20px var(--kb-shade-35);
+  max-width: calc(100vw - 24px); /* Retry and Reload page side by side still fit a phone */
+  text-align: center;
 }
 .kb-offline-banner[hidden] {
   display: none;
