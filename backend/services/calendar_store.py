@@ -74,8 +74,9 @@ PREF_DEFAULTS: dict[str, Any] = {
     "holidays": "auto",
     "week_numbers": True,
     "remind_default": 30,
-    # until phones sync (CalDAV, calcv-b) Kiboto is the only way a reminder reaches anyone
-    "notify_kiboto": True,
+    # Kiboto's own reminders (the bell and the person's alert ways) only for people who turn them on;
+    # a person who set this keeps their choice (only keys a person changed are stored)
+    "notify_kiboto": False,
     "hidden": [],
     "view": "week",
 }

@@ -1438,6 +1438,12 @@ def paths_of(item_id: str, limit: int = 2000) -> list[str]:
         return [r["path"] for r in rows]
 
 
+def explicit_paths() -> frozenset[str]:
+    """The paths of the songs tagged explicit (for a kid whose music leaves them out)."""
+    with db() as conn:
+        return frozenset(r["path"] for r in conn.execute("SELECT path FROM songs WHERE explicit = 'explicit'"))
+
+
 def artist_albums(artist_id: str) -> list[str]:
     """The album ids an artist is on (album artist first), for an artist's picture."""
     with db() as conn:

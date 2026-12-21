@@ -608,7 +608,6 @@ body.phone-shell .vmx-backdrop.is-sheet { padding-bottom: var(--phone-page-botto
 .vmsh-tile,
 .vmsh-row {
   touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
   .vmsh-tile,

@@ -1,0 +1,70 @@
+/* Music's own settings (music-settings.js): a dialog over Settings drawn as the Settings boards draw a
+   page: a header, then sections (a small heading over a card of rows: the label and its lines on the left,
+   the control on the right), and a footer that stays in view. The window takes Appearance's glass. The
+   parts were drawn in Cinema settings before, whose sheet does not load here. Tokens only. */
+dialog.drive-guide.mus-dialog:modal { max-width: min(680px, calc(100vw - 32px)); max-height: min(86vh, 820px); padding: 0; overflow: hidden; }
+dialog.drive-guide.mus-dialog { background: rgba(var(--win-tint), var(--win-glass)); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+.mus-dialog[open] { display: flex; flex-direction: column; }
+.mus-head { flex: none; padding: 18px 24px 12px; }
+.mus-back { display: none; }
+body.phone-shell .mus-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }
+.mus-body:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
+.mus-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 2px 24px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.mus-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--kb-line-8); }
+.mus-card { display: flex; flex-direction: column; gap: 14px; }
+.mus-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mus-dialog .mus-sec-h { margin: 0; padding: 0 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); }
+.mus-group { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.mus-group > * + * { border-top: 1px solid var(--kb-line-8); }
+.mus-group > :empty, .mus-group > [hidden] { display: none; }
+.mus-row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 14px; box-sizing: border-box; min-width: 0; }
+.mus-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mus-row-l { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+.mus-row-n { font-size: var(--kb-fs-xs); line-height: 1.35; color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.mus-row-n:empty { display: none; }
+.mus-row-n.is-ok::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-ok); vertical-align: 1px; }
+.mus-row-btn { width: 100%; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.mus-row-btn:hover { background: var(--kb-glaze-3); }
+.mus-row-btn[aria-expanded="true"] .mus-chev { transform: rotate(90deg); }
+.mus-chev { flex: none; color: var(--kb-text-muted); font-weight: 700; }
+.mus-val { flex: none; font-size: var(--kb-fs-xs); color: var(--kb-text); }
+.mus-pad { padding: 12px 14px; }
+.mus-connect-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+.mus-steps { flex: 1 1 18em; min-width: 0; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text); }
+.mus-steps > li { display: flex; gap: 8px; overflow-wrap: anywhere; }
+.mus-stepn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--kb-glaze-10); font-weight: 700; color: var(--kb-text-strong); }
+.mus-qrbox { flex: none; }
+.mus-qr { display: block; width: 132px; height: 132px; border-radius: 10px; overflow: hidden; }
+.mus-qr svg { display: block; width: 100%; height: 100%; }
+.mus-dialog .vset-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--kb-line-14); background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.mus-dialog .vset-btn.is-primary { border-color: transparent; background: var(--brand); color: var(--accent-contrast-fg, var(--bg)); }
+.mus-dialog .vset-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.mus-dialog .vset-select { flex: none; min-height: 32px; max-width: 12em; padding: 0 8px; border-radius: 8px; border: 1px solid var(--kb-line-14); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; }
+.mus-dialog :is(.vset-btn, .mus-row-btn, .vset-select, .vonl-input):focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.mus-dialog .vset-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.mus-dialog .vset-said { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text); }
+.mus-dialog .vset-said:empty { display: none; }
+.mus-dialog .jtv-form { display: flex; flex-direction: column; gap: 10px; }
+.mus-dialog .vonl-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.mus-dialog .vonl-input { min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  dialog.drive-guide.mus-dialog { background: rgb(var(--win-tint)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+[data-performance-mode="eco"] dialog.drive-guide.mus-dialog { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* a phone: the page fills the screen, as the boards' phone pages do; the label sits above a wide control */
+@media (max-width: 600px) {
+  dialog.drive-guide.mus-dialog:modal { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  .mus-head { padding: 16px 16px 10px; }
+  .mus-body { padding: 2px 16px 16px; }
+  .mus-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .mus-row { flex-wrap: wrap; }
+  .mus-row-text { flex: 1 1 12em; }
+  .mus-row > .vset-select { max-width: 100%; }
+  /* the phone boards' type: bigger labels and lines than in a desktop window */
+  .mus-dialog .sth-line { font-size: var(--kb-fs); }
+  .mus-row-l { font-size: 1rem; }
+  .mus-dialog .vset-btn { font-size: var(--kb-fs); }
+}
+@media (pointer: coarse) {
+  .mus-dialog :is(.vset-btn, .vset-select, .vonl-input, .mus-row-btn) { min-height: 44px; }
+}

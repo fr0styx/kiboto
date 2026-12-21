@@ -98,7 +98,7 @@ export default {
   "err.mfa_setup_required": "Activez la connexion en deux étapes avant de continuer : votre rôle l'exige.",
   "err.mountpoints_outside": "Certains systèmes de fichiers de ce pool seraient montés hors de son dossier. Acceptez d'abord de les déplacer.",
   "err.music_not_for_you": "Les invités et les aides n’utilisent pas le serveur de musique.",
-  "err.music_server_off": "Le serveur de musique de Kiboto est éteint. Un administrateur l’active dans Réglages de Cinéma › Musique sur votre téléphone.",
+  "err.music_server_off": "Le serveur de musique de Kiboto est éteint. Un administrateur l’active dans Réglages › Apps › Musique.",
   "err.netbird_failed": "NetBird n’a pas pu être configuré.",
   "err.network": "Le serveur est injoignable.",
   "err.next_bad_gateway": "Vérifiez la connexion à Internet ou à l’autre appareil, puis réessayez.",

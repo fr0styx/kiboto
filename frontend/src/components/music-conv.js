@@ -2,7 +2,7 @@
 // ([data-mconv]), once its words (their own part, musconv) have loaded:
 // - My account › Music ("mine"): the person's own format for converted songs, used when a player asks
 //   for a lower bit rate but names no format. MP3 plays everywhere; Opus is smaller.
-// - Video settings › Music ("admin", administrators): what kept conversions use on the system disk, how
+// - Settings › Apps › Music ("admin", administrators): what kept conversions use on the system disk, how
 //   much is kept (an administrator may only lower it), how many run at once, and formats this NAS's
 //   ffmpeg libraries can't make.
 // PUT /api/music/own/format and /api/music/own/conversions (backend/api/music_own.py).
@@ -33,22 +33,24 @@ export function mineHtml(o) {
     <p class="jtv-said" role="status" aria-live="polite" data-mconv-said></p>`;
 }
 
-/** The administrators' lines. */
+/** The administrators' row: how much is kept, the choice at its end, the rest as its lines. */
 export function adminHtml(o) {
   const caps = o.conv_caps_mb || [];
   const size = (mb) => formatBytes(mb * 1024 * 1024, { decimals: 0 });
   const missing = (o.missing_formats || []).map((f) => f.toUpperCase()).join(', ');
-  return html`<p class="kb-sub">${t('mconv.kept', 'Converted songs kept: {used} of {cap}', {
-    used: formatBytes(o.conv_bytes || 0),
-    cap: size(o.conv_cap_mb || 0),
-  })}</p>
-    <label class="vset-pick"><span>${t('mconv.cap', 'Keep converted songs up to')}</span>
-      <select class="vapp-select vset-select" data-mconv-cap>
-        ${caps.map((mb) => html`<option value="${mb}" ${mb === o.conv_cap_mb ? 'selected' : ''}>${size(mb)}</option>`)}
-      </select></label>
-    <p class="kb-sub">${t('mconv.slots', 'Songs converted at once: {n}. A player that finds them all busy waits a few seconds.', { n: o.conv_slots || 0 })}</p>
-    ${missing ? html`<p class="kb-sub">${t('mconv.missing', 'This NAS can’t convert to: {formats}', { formats: missing })}</p>` : ''}
-    <p class="jtv-said" role="status" aria-live="polite" data-mconv-said></p>`;
+  return html`<div class="mus-row"><span class="mus-row-text">
+      <label class="mus-row-l" for="mconv-cap">${t('mconv.cap', 'Keep converted songs up to')}</label>
+      <span class="mus-row-n">${t('mconv.kept', 'Converted songs kept: {used} of {cap}', {
+        used: formatBytes(o.conv_bytes || 0),
+        cap: size(o.conv_cap_mb || 0),
+      })}</span>
+      <span class="mus-row-n">${t('mconv.slots', 'Songs converted at once: {n}. A player that finds them all busy waits a few seconds.', { n: o.conv_slots || 0 })}</span>
+      ${missing ? html`<span class="mus-row-n">${t('mconv.missing', 'This NAS can’t convert to: {formats}', { formats: missing })}</span>` : ''}
+      <span class="mus-row-n jtv-said" role="status" aria-live="polite" data-mconv-said></span>
+    </span>
+    <select id="mconv-cap" class="vapp-select vset-select" data-mconv-cap>
+      ${caps.map((mb) => html`<option value="${mb}" ${mb === o.conv_cap_mb ? 'selected' : ''}>${size(mb)}</option>`)}
+    </select></div>`;
 }
 
 function draw(spot, o) {

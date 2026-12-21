@@ -52,7 +52,7 @@ def test_everyone_gets_my_calendar_and_the_family_calendar(client):
     kinds = sorted((c["kind"], bool(c.get("main")), bool(c.get("family"))) for c in data["calendars"])
     assert kinds == [("personal", True, False), ("shared", False, True)]
     assert all(c["can_change"] for c in data["calendars"])
-    assert data["prefs"]["week_start"] == "mon" and data["prefs"]["notify_kiboto"] is True
+    assert data["prefs"]["week_start"] == "mon" and data["prefs"]["notify_kiboto"] is False
     assert data["me"]["kind"] == "adult"
 
 
@@ -309,6 +309,24 @@ def test_settings_are_checked_and_kept(client):
     assert client.get("/api/calendar/prefs", headers=h).json()["prefs"]["hidden"] == ["a"]
     for bad in ({"week_start": "tue"}, {"day_start": "8am"}, {"remind_default": 7}, {"view": "year"}):
         assert client.patch("/api/calendar/prefs", json=bad, headers=h).status_code == 422
+
+
+def test_kiboto_reminders_are_off_until_a_person_turns_them_on():
+    """Nobody is notified by Kiboto until they opt in; a choice someone made is kept either way."""
+    store = {"prefs": {"on": {"notify_kiboto": True}, "off": {"notify_kiboto": False}, "other": {"view": "month"}}}
+    assert cs.prefs_of(store, "new")["notify_kiboto"] is False  # never touched: the new default
+    assert cs.prefs_of(store, "other")["notify_kiboto"] is False  # changed something else only
+    assert cs.prefs_of(store, "on")["notify_kiboto"] is True  # turned it on: kept
+    assert cs.prefs_of(store, "off")["notify_kiboto"] is False
+
+
+def test_a_person_who_turned_kiboto_reminders_on_keeps_them(client):
+    _, h = _person(client)
+    assert client.get("/api/calendar/prefs", headers=h).json()["prefs"]["notify_kiboto"] is False
+    client.patch("/api/calendar/prefs", json={"notify_kiboto": True}, headers=h)
+    assert client.get("/api/calendar/prefs", headers=h).json()["prefs"]["notify_kiboto"] is True
+    client.patch("/api/calendar/prefs", json={"view": "month"}, headers=h)  # another setting leaves it be
+    assert client.get("/api/calendar/prefs", headers=h).json()["prefs"]["notify_kiboto"] is True
 
 
 def test_own_calendars_come_and_go(client):

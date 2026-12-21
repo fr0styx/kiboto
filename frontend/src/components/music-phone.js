@@ -1,6 +1,6 @@
 // Music on your phone (mkt-l): the catalog's Navidrome app on the household's Music folder, for phone
 // players that speak Subsonic or OpenSubsonic. Two places draw it:
-// - Video settings › Household › Music on your phone (adults): administrators install Navidrome (its
+// - Settings › Apps › Music (music-settings.js; adults): administrators install Navidrome (its
 //   install gives it the Music folder, read only), connect it to Kiboto with a Navidrome administrator's
 //   one-time sign-in (made first while Navidrome has none; Kiboto keeps an account of its own, never the
 //   password), see which adults use it and disconnect.
@@ -11,7 +11,7 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
-import { bindMyOwn, fillConv, myOwnHtml, ownAct, ownCardHtml } from './music-own.js';
+import { bindMyOwn, fillConv, myOwnHtml, ownAct, ownCardHtml, rowHtml } from './music-own.js';
 import '../styles/tv-lazy.css'; // the same look as Jellyfin on the TV; tokens only
 
 const AC_NAME = 'username';
@@ -53,7 +53,7 @@ function toggleHelp(root, btn) {
   btn.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
 }
 
-// --- Video settings › Household › Music on your phone ---------------------------------------------
+// --- Settings › Apps › Music (music-settings.js) --------------------------------------------------
 
 /** What Navidrome is now, in one line. */
 export function stateText(m) {
@@ -71,7 +71,7 @@ export function stateText(m) {
 }
 
 function connectHtml() {
-  return html`<form class="jtv-form" data-mph-connect novalidate>
+  return html`<form class="jtv-form mus-pad" data-mph-connect novalidate>
     <label class="vonl-field"><span>${t('mph.nd_admin', 'Navidrome administrator')}</span>
       <input type="text" class="vonl-input" name="name" autocomplete="${AC_NAME}" spellcheck="false" maxlength="128" required></label>
     <label class="vonl-field"><span>${t('mph.nd_pw', 'Their Navidrome password')}</span>
@@ -83,36 +83,51 @@ function connectHtml() {
 function peopleHtml(m) {
   const people = m.people || [];
   if (!m.admin || !m.connected || !people.length) return '';
-  return html`<div class="vset-rule"></div>
-    <ul class="jtv-people" role="list">${people.map(
-      (
-        p
-      ) => html`<li class="jtv-person"><div class="vset-line"><span class="vset-l"><b>${p.display_name || p.username}</b></span>
-        <span class="vset-val">${p.on ? t('mph.on', 'Uses it') : t('mph.off', 'Doesn’t use it')}</span></div></li>`
-    )}</ul>`;
+  return people.map(
+    (p) =>
+      html`<div class="mus-row jtv-person"><span class="mus-row-text"><span class="mus-row-l">${p.display_name || p.username}</span></span>
+        <span class="mus-val">${p.on ? t('mph.on', 'Uses it') : t('mph.off', 'Doesn’t use it')}</span></div>`
+  );
 }
 
-/** The card's body. m = GET /api/music/phone. */
-export function musicCardHtml(m) {
+/** Navidrome's section: what it is now as a row, with what an administrator does next at its end. */
+function navidromeHtml(m) {
   const ok = m.connected && m.running && !m.problem;
-  const state = html`<p class="vset-state${ok ? ' is-ok' : ''}" role="status" aria-live="polite">${ok ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>` : ''}<span>${m.problem || stateText(m)}</span></p>`;
-  let main = html``;
+  let end = html``;
   if (m.admin && !m.installed)
-    main = html`<div class="vset-acts"><button type="button" class="vset-btn is-primary" data-mph="install">${t('mph.install', 'Install Navidrome')}</button></div>`;
+    end = html`<button type="button" class="vset-btn is-primary" data-mph="install">${t('mph.install', 'Install Navidrome')}</button>`;
   else if (m.admin && !m.running)
-    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="apps">${t('pcb.open_apps', 'Open Apps')}</button></div>`;
-  else if (m.admin && !m.connected) main = connectHtml();
-  else if (m.admin)
-    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="disconnect">${t('immich.disconnect', 'Disconnect')}</button></div>`;
-  return html`${ownCardHtml(m.own)}${state}${main}
-    <p class="vset-said" role="status" aria-live="polite" data-mph-said></p>
-    ${peopleHtml(m)}
-    ${m.installed ? html`<div class="vset-rule"></div>${helpToggle('mph-vset-help', 'vset-link')}<div class="vset-more" id="mph-vset-help" hidden>${helpHtml(m.address)}</div>` : ''}`;
+    end = html`<button type="button" class="vset-btn" data-mph="apps">${t('pcb.open_apps', 'Open Apps')}</button>`;
+  else if (m.admin && m.connected)
+    end = html`<button type="button" class="vset-btn" data-mph="disconnect">${t('immich.disconnect', 'Disconnect')}</button>`;
+  const state = html`<span class="mus-row-n${ok ? ' is-ok' : ''}" role="status" aria-live="polite" data-mph-state>${m.problem || stateText(m)}</span>`;
+  const help = m.installed
+    ? html`<button type="button" class="mus-row mus-row-btn" data-mph-help="mph-vset-help" aria-controls="mph-vset-help" aria-expanded="false"><span class="mus-row-text"><span class="mus-row-l">${t('mph.help', 'Players and the address')}</span></span><span class="mus-chev" aria-hidden="true">›</span></button>
+      <div class="mus-pad" id="mph-vset-help" hidden>${helpHtml(m.address)}</div>`
+    : '';
+  return html`<section class="mus-sec" aria-labelledby="mus-nd-h">
+    <h3 class="mus-sec-h" id="mus-nd-h" translate="no">${t('mph.navidrome', 'Navidrome')}</h3>
+    <div class="mus-group">
+      ${rowHtml(t('mph.row', 'Navidrome for phone players'), state, end)}
+      ${m.admin && m.installed && m.running && !m.connected ? connectHtml() : ''}
+      ${peopleHtml(m)}${help}
+    </div>
+  </section>`;
+}
+
+/** Music's settings (Settings › Apps › Music): Kiboto's own music server, then Navidrome. m = GET
+ *  /api/music/phone, or {navidrome: false} for someone who may not see Navidrome's part; m.own = GET
+ *  /api/music/own. */
+export function musicCardHtml(m) {
+  const said = html`<p class="vset-said" role="status" aria-live="polite" data-mph-said></p>`;
+  if (m.navidrome === false) return html`${ownCardHtml(m.own)}${said}`;
+  return html`${ownCardHtml(m.own)}${navidromeHtml(m)}${said}`;
 }
 
 /**
  * The card's behaviour inside host.body: install, connect, disconnect and the help, and Kiboto's own music
- * server's switch and scan. host: {body, http?, own?}; returns {destroy()}.
+ * server's switch and scan. host: {body, http?, own?, navidrome?, onOwn?}: navidrome false leaves Navidrome
+ * out; onOwn(o) hears Kiboto's own music server's new state. Returns {destroy()}.
  */
 export function bindMusic(host) {
   const http = host.http || api;
@@ -169,7 +184,8 @@ export function bindMusic(host) {
     el.setAttribute('disabled', '');
     const done = await redraw(async () => {
       own = await ownAct(el, http);
-      return http.get('/api/music/phone');
+      host.onOwn?.(own);
+      return host.navidrome === false ? { navidrome: false } : http.get('/api/music/phone');
     }, focus);
     if (!done) el.removeAttribute('disabled');
   }
@@ -215,7 +231,8 @@ export function bindMusic(host) {
 /** Why it can't be turned on yet ('' when it can, or is on). */
 export function waitText(me) {
   if (!me.installed) return t('mph.wait_install', 'Navidrome is not installed on this NAS.');
-  if (!me.connected) return t('mph.wait_connect', 'An administrator connects Navidrome in Cinema settings first.');
+  if (!me.connected)
+    return t('mph.wait_connect', 'An administrator connects Navidrome in Settings › Apps › Music first.');
   return '';
 }
 

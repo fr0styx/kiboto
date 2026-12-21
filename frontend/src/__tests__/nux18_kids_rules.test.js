@@ -2,7 +2,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), put: vi.fn() } }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 import { api } from '../api.js';
+import { showToast } from '../toast.js';
 import { hoursText, aiSwitchesHtml, kidsRulesHtml, renderKidsRules } from '../components/kids-rules.js';
 
 const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -106,5 +108,50 @@ describe('renderKidsRules', () => {
     await renderKidsRules(mount, USERS, {});
     expect(mount.querySelectorAll('tr[data-kid]').length).toBe(2);
     await renderKidsRules(null, USERS, {}); // no mount: nothing to do
+  });
+});
+
+describe('Hide explicit songs, per kid (own music server)', () => {
+  beforeEach(() => {
+    api.get.mockReset();
+    api.put.mockReset();
+    showToast.mockReset();
+  });
+
+  it('is a column only for someone who may change people, with a switch for kids only, off by default', () => {
+    const box = document.createElement('div');
+    box.innerHTML = String(kidsRulesHtml(USERS, ACCESS, FILTER, null));
+    expect(box.querySelector('[data-kids-explicit]')).toBeNull();
+    expect(box.textContent).not.toContain('Hide explicit songs');
+    box.innerHTML = String(kidsRulesHtml(USERS, ACCESS, FILTER, { hide_explicit: [] }));
+    const sw = [...box.querySelectorAll('[data-kids-explicit]')];
+    expect(sw.map((x) => `${x.dataset.kidsExplicit}:${x.checked}`)).toEqual(['2:false']);
+    expect(sw[0].getAttribute('aria-label')).toBe('Ana: hide explicit songs');
+    expect(box.querySelector('tr[data-kid="3"]').textContent).toContain('—'); // a guest hears no music here
+    box.innerHTML = String(kidsRulesHtml(USERS, ACCESS, FILTER, { hide_explicit: [2] }));
+    expect(box.querySelector('[data-kids-explicit="2"]').checked).toBe(true);
+  });
+
+  it('saves the switch, and puts it back when it could not be saved', async () => {
+    api.get.mockImplementation((url) =>
+      Promise.resolve(
+        url === '/api/music/own/kids' ? { hide_explicit: [] } : url === '/api/ai/access' ? ACCESS : FILTER
+      )
+    );
+    api.put.mockResolvedValueOnce({ user_id: '2', hide_explicit: true });
+    const mount = document.createElement('div');
+    await renderKidsRules(mount, USERS, {});
+    const sw = mount.querySelector('[data-kids-explicit="2"]');
+    sw.checked = true;
+    sw.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/music/own/kids/2', { hide_explicit: true }));
+    await vi.waitFor(() => expect(sw.disabled).toBe(false));
+    expect(sw.checked).toBe(true);
+    api.put.mockRejectedValueOnce(new Error('No right'));
+    sw.checked = false;
+    sw.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Could not do that: No right', 'error'));
+    expect(sw.checked).toBe(true);
+    expect(sw.disabled).toBe(false);
   });
 });

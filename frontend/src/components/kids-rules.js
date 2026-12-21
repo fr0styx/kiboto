@@ -1,12 +1,14 @@
 /**
  * Kids' rules in one place (NUX-18): for each kid and guest account, when they may sign in and
- * whether their devices are filtered, plus whether kids may ask Kib or use AI search. Each
+ * whether their devices are filtered, plus whether kids may ask Kib or use AI search, and for each kid
+ * whether Kiboto's own music server leaves out songs tagged explicit (off until turned on). Each
  * rule is still stored where it was (the person, the family filter, AI access); this card shows
  * them together and changes them from here.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html } from '../html.js';
+import { showToast } from '../toast.js';
 import { dayNames } from './signin-hours.js';
 import { formatRole } from './role-names.js';
 
@@ -47,19 +49,32 @@ function filterText(people, username) {
     : t('ff.not_filtered', 'Not filtered');
 }
 
-/** The card's contents: the accounts, then the AI switches. `filter` is null without AdGuard access. */
-export function kidsRulesHtml(users, access, filter) {
+/** A kid's "Hide explicit songs" switch (Kiboto's own music server); a guest hears no music there. */
+function musicCell(u, hidden) {
+  if (u.role_id !== 'kid') return '—';
+  const name = u.display_name || u.username;
+  const on = hidden.includes(String(u.id));
+  return html`<label class="kb-toggle"><input type="checkbox" role="switch" data-kids-explicit="${u.id}" aria-label="${t('kids.hide_explicit_for', '{name}: hide explicit songs', { name })}" ${on ? 'checked' : ''}><span>${t('kids.hide_explicit', 'Hide explicit songs')}</span></label>`;
+}
+
+/**
+ * The card's contents: the accounts, then the AI switches. `filter` is null without AdGuard access,
+ * `music` (GET /api/music/own/kids) null without the right to change people.
+ */
+export function kidsRulesHtml(users, access, filter, music = null) {
   const kids = (users || []).filter((u) => KID_ROLES.includes(u.role_id));
+  const hidden = Array.isArray(music?.hide_explicit) ? music.hide_explicit.map(String) : null;
   const rows = kids.length
     ? html`<table class="kb-datatable kids-table"><thead><tr>
         <th>${t('users.col_person', 'Person')}</th><th>${t('kids.col_hours', 'May sign in')}</th>
-        <th>${t('kids.col_devices', 'Their devices')}</th><th></th></tr></thead>
+        <th>${t('kids.col_devices', 'Their devices')}</th>${hidden ? html`<th>${t('catalog.sf_music', 'Music')}</th>` : ''}<th></th></tr></thead>
       <tbody>${kids.map(
         (
           u
         ) => html`<tr data-kid="${u.id}"><td>${u.display_name || u.username} <span class="kb-muted">${roleName(u.role_id)}</span></td>
           <td>${hoursText(u.signin_hours)}</td>
           <td>${filter ? filterText(filter.people, u.username) : '—'}</td>
+          ${hidden ? html`<td>${musicCell(u, hidden)}</td>` : ''}
           <td class="kids-actions"><button type="button" class="btn-pill-toggle is-small" data-kids-edit="${u.id}">${t('kids.change_hours', 'Change hours')}</button>
             ${filter ? html`<button type="button" class="btn-pill-toggle is-small" data-kids-filter>${t('kids.change_devices', 'Filter devices')}</button>` : ''}</td></tr>`
       )}</tbody></table>`
@@ -76,11 +91,16 @@ export function kidsRulesHtml(users, access, filter) {
  */
 export async function renderKidsRules(mount, users, { onEdit } = {}) {
   if (!mount) return;
-  const [access, filter] = await Promise.all([
+  const [access, filter, music] = await Promise.all([
     api.get('/api/ai/access').catch(() => null),
     api.get('/api/family-filter').catch(() => null),
+    api.get('/api/music/own/kids').catch(() => null),
   ]);
-  mount.innerHTML = String(kidsRulesHtml(users, access, filter));
+  mount.innerHTML = String(kidsRulesHtml(users, access, filter, music));
+  mount.onchange = (e) => {
+    const box = /** @type {HTMLInputElement} */ (e.target);
+    if (box.dataset?.kidsExplicit) saveExplicit(box);
+  };
   mount.onclick = (e) => {
     const b = /** @type {HTMLElement} */ (e.target).closest('button');
     if (!b) return;
@@ -88,4 +108,19 @@ export async function renderKidsRules(mount, users, { onEdit } = {}) {
     else if ('kidsFilter' in b.dataset)
       /** @type {any} */ (window).openContainersManager?.({ view: 'family', part: 'filter' }); // the filter lives in Apps (SET-19)
   };
+}
+
+/** Saves a kid's Hide explicit songs; the switch goes back when it could not be saved. */
+export async function saveExplicit(box) {
+  box.disabled = true;
+  try {
+    await api.put(`/api/music/own/kids/${encodeURIComponent(box.dataset.kidsExplicit || '')}`, {
+      hide_explicit: box.checked,
+    });
+  } catch (err) {
+    box.checked = !box.checked;
+    showToast(t('voff.err_other', 'Could not do that: {error}', { error: err?.message || '' }), 'error');
+  } finally {
+    box.disabled = false;
+  }
 }

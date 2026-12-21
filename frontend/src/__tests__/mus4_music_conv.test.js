@@ -1,5 +1,5 @@
 // music-4: converted songs of Kiboto's own music server. My account › Music: the person's own format
-// for converted songs; Video settings › Music (administrators): what kept conversions use, the cap
+// for converted songs; Settings › Apps › Music (administrators): what kept conversions use, the cap
 // (only lower than 2 GB), the slots and formats this NAS can't make. Drawn by music-conv.js (its own
 // words) into the spots music-own.js leaves.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -136,7 +136,7 @@ describe('where the parts are drawn', () => {
     await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/api/music/own/format', { format: 'm4a' }));
   });
 
-  it('Video settings › Music draws the administrators’ part, and again after a redraw', async () => {
+  it('Settings › Apps › Music draws the administrators’ part, and again after a redraw', async () => {
     const NAVI = { installed: false, running: false, connected: false, admin: true, people: [] };
     const body = document.createElement('div');
     body.innerHTML = `<div data-vset-body="music">${mp.musicCardHtml({ ...NAVI, own: ADMIN })}</div>`;

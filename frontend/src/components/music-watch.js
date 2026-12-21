@@ -1,5 +1,5 @@
 // Kiboto's own music server, music-5: how the library keeps up with the Music folders. Drawn for
-// administrators into the spot music-own.js leaves in Cinema settings › Music ([data-mwatch]), once its
+// administrators into the spot music-own.js leaves in Settings › Apps › Music ([data-mwatch]), once its
 // words (their own part, muswatch) have loaded:
 // - whether changes are seen as they happen (the folders watched), or the hourly look does the work and
 //   why (no folder watches here or none left, too many folders, a network drive, a sleeping drive);
@@ -28,7 +28,7 @@ export function whyText(w) {
   return '';
 }
 
-/** The administrators' lines. o = GET /api/music/own. */
+/** The administrators' row (no control: it says how the library keeps up). o = GET /api/music/own. */
 export function watchHtml(o) {
   const w = o.watch || {};
   const state =
@@ -49,11 +49,14 @@ export function watchHtml(o) {
     when.push(t('mwatch.changed', 'Last change brought in: {when}', { when: formatDateTime(w.changed_at * 1000) }));
   if (o.walked_at)
     when.push(t('mwatch.walked', 'Last look for changes: {when}', { when: formatDateTime(o.walked_at * 1000) }));
-  return html`<p class="kb-sub" data-mwatch-state>${state}</p>
-    ${unwatched ? html`<p class="kb-sub">${unwatched}</p>` : ''}
-    ${why ? html`<p class="kb-sub" data-mwatch-why>${why}</p>` : ''}
-    <p class="kb-sub">${t('mwatch.night', 'Each night every song is checked again, to catch songs whose tags were changed.')}</p>
-    ${when.map((line) => html`<p class="kb-sub">${line}</p>`)}`;
+  return html`<div class="mus-row"><span class="mus-row-text">
+    <span class="mus-row-l">${t('mwatch.title', 'Keeping up with the folders')}</span>
+    <span class="mus-row-n" data-mwatch-state>${state}</span>
+    ${unwatched ? html`<span class="mus-row-n">${unwatched}</span>` : ''}
+    ${why ? html`<span class="mus-row-n" data-mwatch-why>${why}</span>` : ''}
+    <span class="mus-row-n">${t('mwatch.night', 'Each night every song is checked again, to catch songs whose tags were changed.')}</span>
+    ${when.map((line) => html`<span class="mus-row-n">${line}</span>`)}
+  </span></div>`;
 }
 
 /**

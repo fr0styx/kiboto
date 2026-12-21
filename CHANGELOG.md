@@ -194,6 +194,8 @@ Jobs: the main administrator's own scripts show like other scheduled work: each 
 
 Your own remote access server (Beta): each settings backup now carries a sealed copy of the server's devices, keys and certificate (taken while it pauses for a moment), and restoring the backup puts it back. When Kiboto brings a newer Headscale, Update in the server's setup checks it first, keeps the old one, and goes back by itself if the new one does not start, saying why. Off by default; nothing changes until an administrator turns the server on.
 
+Kids' rules: a Hide explicit songs switch for each kid, off until an adult turns it on; explicit songs then leave that kid's music library, search and phone players on Kiboto's own music server.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -314,6 +316,8 @@ Files: Show folder tree now puts the folders under each place of the sidebar, op
 
 A settings backup could fail on Kiboto OS once your own remote access server had run, and carried its live database and keys: it now takes only the server's sealed copy.
 
+Touch screens: tapping buttons and links shows the usual tap highlight again; only the video player keeps it off.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -363,6 +367,10 @@ Music server: a conversion takes seconds instead of the whole song, half the cor
 Files: the sidebar is in sections (Shared folders, Views, Drives, Cloud and, for administrators, System), each folded by its heading and remembered per person. Drives show one bar and the free space once; App data, System files, Disc images and Machine disks sit under System, folded at first; a cloud account is added with the + beside Cloud.
 
 Scheduled scripts: the page is now called Scheduled tasks (Settings › System), and Spotlight and Find a setting also find it as scripts, user scripts, cron, task scheduler or automation. There is no longer a switch for all scripts: nothing runs until a script is saved, and saving a new script or changing its text, schedule or folder limit asks for the main administrator's password again (an API token cannot skip it). Each script has its own pause switch, which needs no password. Scripts saved while the old switch was off stay paused after the update until the password is given for each one; scripts that ran before keep running. A script opens in a sheet with how it stands, Run now, Edit, Delete and its last runs. PUT /api/scripts/enabled is gone (410).
+
+Music: the music server's settings moved from Cinema settings to Settings › Apps › Music, with a new Connect a phone card that shows the address, your user name and a QR code to scan (over https:// only).
+
+Calendar: Kiboto's own event reminders are now off until each person turns them on; anyone who already chose keeps their choice.
 
 #### Changes
 

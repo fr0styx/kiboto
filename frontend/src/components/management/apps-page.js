@@ -7,7 +7,8 @@
  * Assistant) follow for administrators, as one card whose form opens in a dialog.
  */
 import { api } from '../../api.js';
-import { html } from '../../html.js';
+import { html, raw } from '../../html.js';
+import { iconHtml } from '../../icons.js';
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { canOpen, currentUser } from '../../route-access.js';
@@ -68,6 +69,24 @@ export const APP_ROWS = [
       return typeof lib?.total === 'number'
         ? [t('vapp.count', '{n, plural, one {# video} other {# videos}}', { n: lib.total })]
         : null;
+    },
+  },
+  {
+    // Music's own settings: Kiboto's own music server, Navidrome and Connect a phone, in a dialog until a
+    // small Music app comes (music-settings.js)
+    id: 'music',
+    name: () => t('catalog.sf_music', 'Music'),
+    who: 'adults',
+    icon: 'music',
+    route: 'videos', // the music server's own read rule (backend/api/music_own.py READ)
+    open: () => import('../music-settings.js').then((m) => m.openMusicSettings()),
+    status: async () => {
+      const o = await api.get('/api/music/own').catch(() => null);
+      if (!o) return null;
+      if (!o.on) return [t('setb.st_music_off', 'Music server off'), 'idle'];
+      return o.admin
+        ? [t('setb.st_music', '{n, plural, one {# song} other {# songs}}', { n: o.songs || 0 })]
+        : [t('setb.st_music_on', 'Music server on')];
     },
   },
   {
@@ -186,7 +205,7 @@ const arrow = html`<svg class="apps-card-arrow" viewBox="0 0 24 24" aria-hidden=
 function cardHtml(row) {
   const label = t('setb.open_settings', 'Open settings');
   return html`<li class="apps-card" data-app-row="${row.id}">
-    <span class="apps-card-ic" aria-hidden="true"><svg class="ic"><use href="${row.icon}"/></svg></span>
+    <span class="apps-card-ic" aria-hidden="true">${row.icon.startsWith('#') ? html`<svg class="ic"><use href="${row.icon}"/></svg>` : raw(iconHtml(row.icon, 'ic'))}</span>
     <span class="apps-card-text">
       <span class="apps-card-head"><strong class="apps-card-name">${row.name()}</strong><span class="apps-card-who">${WHO[row.who]()}</span></span>
       <span class="apps-card-line" data-app-status role="status" hidden></span>

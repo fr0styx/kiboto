@@ -47,9 +47,10 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
   const perfCss = fs.readFileSync('frontend/src/styles/03-performance-a11y.css', 'utf8');
   const notifCss = fs.readFileSync('frontend/src/styles/notif-lazy.css', 'utf8');
 
-  it('adds touch-action: manipulation, tap-highlight suppression, touch-callout suppression & compositor :active feedback', () => {
+  it('adds touch-action: manipulation, touch-callout suppression & compositor :active feedback', () => {
     expect(touchCss).toContain('touch-action: manipulation;');
-    expect(touchCss).toContain('-webkit-tap-highlight-color: transparent;');
+    // the tap flash stays on everywhere but the video player (tap_flash_player_only.test.js)
+    expect(touchCss).not.toContain('-webkit-tap-highlight-color');
     expect(touchCss).toContain('-webkit-touch-callout: none;');
     expect(touchCss).toMatch(/\.phone-tabs,\s*\.phone-tile\s*\{/);
     expect(touchCss).toMatch(/@media \(pointer: coarse\) \{[\s\S]*\.fm-row,[\s\S]*\.fm-grid-card,[\s\S]*\.pa-tile/);

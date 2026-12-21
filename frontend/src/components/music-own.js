@@ -1,7 +1,7 @@
 // Kiboto's own music server (mkt-s): phone players that speak Subsonic sign in to Kiboto itself at /rest/.
 // Two places draw it, both inside Music on your phone (music-phone.js):
-// - Video settings › Music: the household switch (administrators; off by default), how many songs the
-//   Music folders hold, the last look through them and "Look for new music".
+// - Settings › Apps › Music (music-settings.js): the household switch (administrators; off by default),
+//   how many songs the Music folders hold, the last look through them and "Look for new music".
 // - My account › Music: while it is on, the person's music phone passwords (shown once, listed,
 //   removable) and what to type into the player.
 // Both leave a spot for converted songs (music-4, music-conv.js, loaded with its words by fillConv), and
@@ -12,42 +12,68 @@ import { formatDateTime, formatNumber } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 
-// --- Video settings › Music -----------------------------------------------------------------------
+// --- Settings › Apps › Music: sections of rows, as the Settings boards draw them -----------------
 
-/** The settings card's part. o = GET /api/music/own (null when it could not be read). */
+/** One row of the settings' board: the label and its lines on the left, `end` (a control) on the right. */
+export function rowHtml(label, lines, end = '') {
+  return html`<div class="mus-row"><span class="mus-row-text"><span class="mus-row-l">${label}</span>${lines}</span>${end}</div>`;
+}
+
+/** A line under a row's label; `status`: the line that says what changed (a live region). */
+export const lineHtml = (text, status = false) =>
+  status
+    ? html`<span class="mus-row-n" role="status" aria-live="polite" data-mown-state>${text}</span>`
+    : html`<span class="mus-row-n">${text}</span>`;
+
+/** The settings' section for this server. o = GET /api/music/own (null when it could not be read). */
 export function ownCardHtml(o) {
   if (!o) return '';
   const label = t('mown.title', 'Kiboto’s own music server');
+  const off = t('mown.off', 'Off: Kiboto gives phone players no answer.');
   const sw = o.admin
     ? html`<input type="checkbox" role="switch" class="jtv-sw" data-mown-switch aria-label="${label}" ${o.on ? 'checked' : ''}>`
     : '';
-  let state = t('mown.off', 'Off: Kiboto gives phone players no answer.');
-  if (o.on && o.admin && !(o.folders || []).length)
-    state = t('mown.no_folder', 'No shared folder is called Music yet.');
-  else if (o.on && o.admin)
-    state = t('mown.counts', 'Songs: {songs} · albums: {albums}', {
-      songs: formatNumber(o.songs || 0),
-      albums: formatNumber(o.albums || 0),
-    });
-  else if (o.on) state = t('mown.on', 'On. Make a music phone password in My account › Music.');
-  const scanned =
-    o.on && o.admin && o.scanned_at
-      ? html`<p class="kb-sub">${t('mown.scanned', 'Last looked through: {when}', { when: formatDateTime(o.scanned_at * 1000) })}</p>`
+  const note = o.admin
+    ? t(
+        'mown.note',
+        'Phone players sign in to Kiboto itself, with nothing to install. They play the shared folders called Music, as each person’s folder rights allow.'
+      )
+    : o.on
+      ? t('mown.on', 'On. Make a music phone password in My account › Music.')
+      : off;
+  const rows = [
+    rowHtml(
+      t('mown.serve', 'Open to phone players'),
+      html`${lineHtml(note)}${o.admin && !o.on ? lineHtml(off, true) : ''}`,
+      sw
+    ),
+  ];
+  if (o.on && o.admin) {
+    const state = (o.folders || []).length
+      ? t('mown.counts', 'Songs: {songs} · albums: {albums}', {
+          songs: formatNumber(o.songs || 0),
+          albums: formatNumber(o.albums || 0),
+        })
+      : t('mown.no_folder', 'No shared folder is called Music yet.');
+    const scanned = o.scanned_at
+      ? lineHtml(t('mown.scanned', 'Last looked through: {when}', { when: formatDateTime(o.scanned_at * 1000) }))
       : '';
-  const scan =
-    o.on && o.admin
-      ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-mown="scan" ${o.scanning ? html`disabled title="${t('mown.scanning', 'Kiboto is looking through the Music folders now.')}" data-i18n-title="mown.scanning"` : ''}>${t('mown.scan', 'Look for new music')}</button></div>`
+    const busy = o.scanning
+      ? html`disabled title="${t('mown.scanning', 'Kiboto is looking through the Music folders now.')}" data-i18n-title="mown.scanning"`
       : '';
-  const watch = o.on && o.admin ? html`<div data-mwatch></div>` : '';
-  const conv = o.on && o.admin ? html`<div data-mconv="admin"></div>` : '';
-  return html`<div class="acc-row">
-      <div class="acc-row-text"><div class="acc-row-title">${label}</div>
-        <div class="acc-row-sub">${t('mown.note', 'Phone players sign in to Kiboto itself, with nothing to install. They play the shared folders called Music, as each person’s folder rights allow.')}</div></div>
-      ${sw}
-    </div>
-    <p class="vset-state" role="status" aria-live="polite" data-mown-state>${state}</p>
-    ${scanned}${watch}${scan}${conv}
-    <div class="vset-rule"></div>`;
+    rows.push(
+      rowHtml(
+        t('mown.library', 'Music library'),
+        html`${lineHtml(state, true)}${scanned}`,
+        html`<button type="button" class="vset-btn" data-mown="scan" ${busy}>${t('mown.scan', 'Look for new music')}</button>`
+      ),
+      html`<div class="mus-spot" data-mwatch></div><div class="mus-spot" data-mconv="admin"></div>`
+    );
+  }
+  return html`<section class="mus-sec" aria-labelledby="mus-own-h">
+    <h3 class="mus-sec-h" id="mus-own-h">${label}</h3>
+    <div class="mus-group">${rows}</div>
+  </section>`;
 }
 
 /**

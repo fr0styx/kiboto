@@ -14,8 +14,8 @@
  *   by comparing episodes, on unless an administrator turned it off) and Sharing at home (Watch
  *   together, DLNA and casting, which live in Settings → Network, and the room for offline copies),
  *   and TV for adults: Jellyfin on Kiboto's library for the TV apps (videos-tv.js, mkt-i), and Music on
- *   your phone: Navidrome on the Music folder for Subsonic players (music-phone.js, mkt-l), and Kiboto's
- *   own music server above it (music-own.js, mkt-s).
+ *   your phone: a line to Music's own settings (Settings › Apps › Music, music-settings.js), where
+ *   Kiboto's own music server and Navidrome are set.
  *   "What Videos sends and keeps" opens the privacy points with TMDb's and TVmaze's credits.
  *
  * A setting that lives in another app is a line with a link to that place, never a copy.
@@ -34,7 +34,6 @@ import { bindOfflineSettings, copiesHtml, roomHtml } from './videos-offline.js';
 import { bindGpu, gpuHtml } from './videos-gpu.js';
 import { card, line, newBadge, plainLine, toggleButton } from './videos-set-parts.js';
 import { bindTv, tvHtml } from './videos-tv.js';
-import { bindMusic, musicCardHtml } from '../music-phone.js';
 
 export const QUALITIES = ['auto', 'original', '1080', '720', 'phone'];
 
@@ -63,7 +62,7 @@ const quiet = (get, url) =>
 export async function loadSettings(get) {
   const lib = (await get('/api/videos/library')) || {};
   const caps = { online: Boolean(lib.can_set_online), limits: Boolean(lib.can_set_limits) };
-  const [extra, offline, gpu, dlna, cast, own, tv, music, ownMusic] = await Promise.all([
+  const [extra, offline, gpu, dlna, cast, own, tv] = await Promise.all([
     caps.online || caps.limits ? loadOnline(get, caps) : { online: null, ratings: null },
     lib.offline_on || caps.online ? quiet(get, '/api/videos/offline') : null,
     caps.online ? quiet(get, '/api/videos/gpu') : null,
@@ -71,8 +70,6 @@ export async function loadSettings(get) {
     caps.online ? quiet(get, '/api/cast/settings') : null,
     lib.adult ? quiet(get, '/api/media/online') : null,
     lib.adult ? quiet(get, '/api/videos/tv') : null, // Jellyfin on the TV (mkt-i): adults
-    lib.adult ? quiet(get, '/api/music/phone') : null, // Navidrome for phone players (mkt-l): adults
-    lib.adult ? quiet(get, '/api/music/own') : null, // Kiboto's own music server (mkt-s)
   ]);
   const on = (x) => (x && typeof x.enabled === 'boolean' ? x.enabled : null);
   return {
@@ -84,7 +81,7 @@ export async function loadSettings(get) {
     net: { dlna: on(dlna), cast: on(cast) },
     ownKeys: Boolean(own && ((own.tmdb && own.tmdb.key_set) || (own.opensubtitles && own.opensubtitles.key_set))),
     tv: tv || null,
-    music: music ? { ...music, own: ownMusic || null } : null,
+    music: Boolean(lib.adult), // a line to Settings › Apps › Music (adults)
   };
 }
 
@@ -99,6 +96,16 @@ export function openPlace(name, w = /** @type {any} */ (window)) {
 /** A switch; attr: its data attribute, written here (never text from the API). */
 const sw = (attr, on) =>
   html`<input type="checkbox" role="switch" class="vset-sw" ${raw(attr)} ${on ? 'checked' : ''}>`;
+
+/** Music on your phone: set in Music's own settings (Settings › Apps › Music), a dialog over this page. */
+export function musicLine() {
+  const where = [t('mgmt.title', 'Settings'), t('setx.apps', 'Apps'), t('catalog.sf_music', 'Music')].join(' › ');
+  return plainLine(
+    t('mown.title', 'Kiboto’s own music server'),
+    '',
+    html`<button type="button" class="vset-link" data-vset-place="music">${where}<span aria-hidden="true">›</span></button>`
+  );
+}
 
 /** "On · Network ›" for DLNA and casting: their state and a link to where they are set. */
 function placeLink(name, on) {
@@ -336,8 +343,7 @@ export function sectionsFor(d) {
       id: 'music',
       col: 2,
       title: t('mph.title', 'Music on your phone'),
-      body: musicCardHtml(d.music),
-      badge: newBadge(),
+      body: musicLine(),
     });
   return { house, you };
 }
@@ -510,7 +516,6 @@ export function bindSettings(host) {
   const offline = bindOfflineSettings({ body: host.body, reload: host.reload, say: showToast });
   const gpu = bindGpu({ body: host.body });
   const tv = bindTv({ body: host.body });
-  const music = bindMusic({ body: host.body, own: host.data?.music?.own });
 
   function onClick(e) {
     const el = /** @type {HTMLElement} */ (e.target).closest?.(
@@ -526,7 +531,9 @@ export function bindSettings(host) {
         );
       });
       jumpToSection(host.body, d.vsetPart);
-    } else if (d.vsetPlace) openPlace(d.vsetPlace);
+    } else if (d.vsetPlace === 'music')
+      import('../music-settings.js').then((m) => m.openMusicSettings()).catch(() => {});
+    else if (d.vsetPlace) openPlace(d.vsetPlace);
     else if ('vsetBack' in d) host.back?.();
     else if (d.vsetToggle) toggle(host.body, el);
   }
@@ -559,7 +566,6 @@ export function bindSettings(host) {
       offline.destroy();
       gpu.destroy();
       tv.destroy();
-      music.destroy();
       host.body.removeEventListener('click', onClick);
       host.body.removeEventListener('change', onChange);
       host.body.removeEventListener('input', onInput);

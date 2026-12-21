@@ -1,4 +1,4 @@
-"""Video settings › Music on your phone and My account › Music (mkt-l): the catalog's Navidrome app on
+"""Settings › Apps › Music and My account › Music (mkt-l): the catalog's Navidrome app on
 the household's Music folder, for phone players that speak Subsonic. Administrators connect Kiboto to
 Navidrome once; adults turn it on for themselves and set their own Navidrome password. See
 backend/services/navidrome_phone.py."""

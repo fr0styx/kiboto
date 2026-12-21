@@ -41,7 +41,6 @@
   color: var(--kb-text-strong, var(--fg));
   font: inherit;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 :is(body.phone-shell, body.mobile-mode) .mobile-app-bar > .mp-overflow-trigger[hidden] {

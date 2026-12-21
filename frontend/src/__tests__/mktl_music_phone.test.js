@@ -47,7 +47,7 @@ afterEach(() => {
   deploy.mockClear();
 });
 
-describe('Video settings › Music on your phone', () => {
+describe('Music on your phone (Settings › Apps › Music)', () => {
   it('says what Navidrome is now, for an administrator and for another adult', () => {
     expect(mp.stateText({ installed: false })).toContain('Music folder, read only');
     expect(mp.stateText({ installed: true, running: false })).toContain('stopped');
@@ -62,9 +62,9 @@ describe('Video settings › Music on your phone', () => {
     const { body } = mountCard(M, {});
     const rows = [...body.querySelectorAll('.jtv-person')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
     expect(rows).toEqual(['Alex <3 Uses it', 'den Doesn’t use it']);
-    expect(body.querySelector('.vset-state.is-ok')).not.toBeNull();
+    expect(body.querySelector('[data-mph-state].is-ok')).not.toBeNull();
     const other = mountCard({ ...M, admin: false, problem: 'Navidrome answered 502.' }, {}).body;
-    expect(other.querySelector('.vset-state')?.textContent).toBe('Navidrome answered 502.');
+    expect(other.querySelector('[data-mph-state]')?.textContent).toBe('Navidrome answered 502.');
     expect(other.querySelector('.jtv-person, [data-mph="disconnect"]')).toBeNull();
     expect(String(mp.musicCardHtml({ ...M, people: undefined }))).not.toContain('jtv-person');
     const plain = document.createElement('div');
@@ -159,21 +159,24 @@ describe('Video settings › Music on your phone', () => {
     expect(box.textContent).toContain('Symfonium');
     btn.click();
     expect(box.hidden).toBe(true);
-    /** @type {HTMLElement} */ (body.querySelector('.vset-state')).click();
+    /** @type {HTMLElement} */ (body.querySelector('[data-mph-state]')).click();
     btn.dataset.mphHelp = 'nothing-here';
     btn.click();
     expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('is a card of Video settings for adults only, loaded with the rest', async () => {
+  it('Cinema settings has a line to Music’s own settings for adults, and reads nothing of it', async () => {
     const lib = { adult: true, folders: [], reading: {} };
     const get = vi.fn(async (url) => (url === '/api/videos/library' ? lib : url === '/api/music/phone' ? M : null));
     const d = await settings.loadSettings(get);
-    expect(d.music).toEqual({ ...M, own: null });
-    expect(settings.sectionsFor(d).house.map((s) => s.id)).toContain('music');
+    expect(d.music).toBe(true);
+    expect(get).not.toHaveBeenCalledWith('/api/music/phone');
+    const card = settings.sectionsFor(d).house.find((s) => s.id === 'music');
+    expect(String(card?.body)).toContain('data-vset-place="music"');
+    expect(String(card?.body)).toContain('Settings › Apps › Music');
     const kid = vi.fn(async (url) => (url === '/api/videos/library' ? { ...lib, adult: false } : M));
     const k = await settings.loadSettings(kid);
-    expect(k.music).toBeNull();
+    expect(k.music).toBe(false);
     expect(kid).not.toHaveBeenCalledWith('/api/music/phone');
     expect(settings.sectionsFor(k).house.map((s) => s.id)).not.toContain('music');
   });

@@ -24,7 +24,6 @@
   .btn-pill-toggle,
   summary {
     touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
   }
   :where(label:not(.switch, .switch-toggle, .calx-cpick):has(> input[type="checkbox"]:not([role="switch"]), > input[type="radio"])) {
     min-height: var(--kb-hit);
@@ -368,7 +367,6 @@ body.phone-page-open .phone-alerts-close { display: none; }
 .phone-alerts-btn,
 .phone-section-all {
   touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
 }
 .phone-tabs,
 .phone-tile {

@@ -423,6 +423,66 @@ def test_folder_rights_decide_what_a_person_hears(client, auth_headers, music):
     assert _ok(_call(phone, "getMusicFolders", sam["username"], pw, f="json"))["musicFolders"]["musicFolder"] == []
 
 
+def test_a_kids_hide_explicit_leaves_explicit_songs_out_everywhere(client, auth_headers, music):
+    _on(client, auth_headers)
+    kid, kid_h = _person(client, role="kid")
+    pw = _password(client, kid_h)
+    phone = _phone()
+
+    def call(method, **args):
+        return _call(phone, method, kid["username"], pw, f="json", **args)
+
+    with music_library.db(write=True) as conn:  # as the scan reads an iTunes advisory or an explicit tag
+        conn.execute("UPDATE songs SET explicit = 'explicit' WHERE title IN ('Low tide', 'Last stop')")
+    sv.forget()
+    songs = {s["title"]: s for s in _ok(call("search3", query=""))["searchResult3"]["song"]}
+    assert sorted(songs) == ["High tide", "Last stop", "Low tide"]  # off for every kid until turned on
+    low, bus = songs["Low tide"], songs["Last stop"]
+    assert client.get("/api/music/own/kids", headers=auth_headers).json() == {"hide_explicit": []}
+    assert client.get("/api/music/own/kids", headers=kid_h).status_code == 403  # not the kid's own to change
+
+    r = client.put(f"/api/music/own/kids/{kid['id']}", json={"hide_explicit": True}, headers=auth_headers)
+    assert r.status_code == 200 and r.json() == {"user_id": str(kid["id"]), "hide_explicit": True}
+    assert client.get("/api/music/own/kids", headers=auth_headers).json() == {"hide_explicit": [str(kid["id"])]}
+    found = _ok(call("search3", query=""))["searchResult3"]
+    assert [x["title"] for x in found["song"]] == ["High tide"]
+    assert [a["name"] for a in found["album"]] == ["Tides"] and [a["name"] for a in found["artist"]] == ["Ana Moss"]
+    assert _ok(call("search3", query="stop"))["searchResult3"] == {"artist": [], "album": [], "song": []}
+    tides = _ok(call("getAlbum", id=low["albumId"]))["album"]
+    assert [x["title"] for x in tides["song"]] == ["High tide"] and tides["songCount"] == 1
+    assert tides["explicitStatus"] == ""  # the album as the kid hears it
+    assert _json(call("getAlbum", id=bus["albumId"]))["error"]["code"] == 70
+    names = [a["name"] for a in _ok(call("getAlbumList2", type="alphabeticalByName"))["albumList2"]["album"]]
+    assert names == ["Tides"]
+    for method in ("getSong", "stream", "download"):
+        assert _json(call(method, id=low["id"]))["error"]["code"] == 70, method
+    assert _ok(call("star", id=low["id"])) and _ok(call("getStarred2"))["starred2"]["song"] == []
+    assert (
+        _ok(call("scrobble", id=low["id"]))
+        and "playCount" not in _ok(call("getSong", id=songs["High tide"]["id"]))["song"]
+    )
+    made = _ok(call("createPlaylist", name="Mix", songId=[low["id"], songs["High tide"]["id"]]))["playlist"]
+    assert made["songCount"] == 1
+
+    # an adult hears everything still; the switch is only for kids
+    sam, sam_h = _person(client)
+    sam_pw = _password(client, sam_h)
+    everything = _ok(_call(_phone(), "search3", sam["username"], sam_pw, f="json", query=""))["searchResult3"]
+    assert len(everything["song"]) == 3
+    r = client.put(f"/api/music/own/kids/{sam['id']}", json={"hide_explicit": True}, headers=auth_headers)
+    assert r.status_code == 409
+    assert (
+        client.put("/api/music/own/kids/nobody", json={"hide_explicit": True}, headers=auth_headers).status_code == 404
+    )
+    assert music_phones.hides_explicit({"user_id": str(kid["id"]), "role_id": "kid"}) is True
+    assert music_phones.hides_explicit({"user_id": str(kid["id"]), "role_id": "share_user"}) is False  # grown up
+
+    r = client.put(f"/api/music/own/kids/{kid['id']}", json={"hide_explicit": False}, headers=auth_headers)
+    assert r.status_code == 200 and music_phones.hiding_explicit() == []
+    assert len(_ok(call("search3", query=""))["searchResult3"]["song"]) == 3
+    assert _ok(call("getSong", id=low["id"]))
+
+
 # --- files ----------------------------------------------------------------------------------------
 
 

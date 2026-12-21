@@ -1,4 +1,4 @@
-// mkt-s: Kiboto's own music server. Video settings › Music: the household switch (administrators, off by
+// mkt-s: Kiboto's own music server. Settings › Apps › Music: the household switch (administrators, off by
 // default), the counts and last look, "Look for new music"; My account › Music: while it is on, each
 // person's music phone passwords (shown once, listed, removable) and what to type into the player.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -29,7 +29,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('Video settings › Music: Kiboto’s own music server', () => {
+describe('Settings › Apps › Music: Kiboto’s own music server', () => {
   it('says what it is now, for an administrator and for another adult', () => {
     const admin = String(own.ownCardHtml(ADMIN));
     expect(admin).toContain('data-mown-switch');
@@ -50,14 +50,17 @@ describe('Video settings › Music: Kiboto’s own music server', () => {
     );
   });
 
-  it('is loaded with the Music card and drawn above Navidrome', async () => {
+  it('is drawn above Navidrome, and no longer read by Cinema settings (Settings › Apps › Music)', async () => {
     const lib = { adult: true, folders: [], reading: {} };
     const replies = { '/api/videos/library': lib, '/api/music/phone': NAVI, '/api/music/own': ADMIN };
     const get = vi.fn(async (url) => replies[url] || null);
-    const d = await settings.loadSettings(get);
-    expect(d.music.own).toEqual(ADMIN);
-    const body = String(mp.musicCardHtml(d.music));
+    await settings.loadSettings(get);
+    expect(get).not.toHaveBeenCalledWith('/api/music/own');
+    const body = String(mp.musicCardHtml({ ...NAVI, own: ADMIN }));
     expect(body.indexOf('data-mown-switch')).toBeLessThan(body.indexOf('Install Navidrome'));
+    const ownOnly = String(mp.musicCardHtml({ navidrome: false, own: ADMIN }));
+    expect(ownOnly).toContain('data-mown-switch');
+    expect(ownOnly).not.toContain('Navidrome');
   });
 
   it('an administrator turns it off, and looks for new music', async () => {

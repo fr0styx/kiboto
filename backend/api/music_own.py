@@ -230,3 +230,51 @@ async def music_own_conversions(
         raise ApiError(422, str(e), "bad_request") from e
     await asyncio.to_thread(music_stream.trim_conversions)
     return await asyncio.to_thread(_state, principal)
+
+
+# --- Hide explicit, per kid (Settings › People › Kids' rules) -------------------------------------
+
+PEOPLE = [Depends(require_scope("users:write"))]
+
+
+class MusicKidsOut(BaseModel):
+    hide_explicit: list[str] = Field(description="The kids' account ids whose music leaves out explicit songs")
+
+
+class MusicKidIn(BaseModel):
+    hide_explicit: bool
+
+
+class MusicKidOut(BaseModel):
+    user_id: str
+    hide_explicit: bool
+
+
+@router.get("/kids", response_model=MusicKidsOut, dependencies=PEOPLE)
+async def music_own_kids(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Which kids hear no song tagged explicit (off for each kid until an adult turns it on)."""
+    refuse_unless_person(principal)
+    return {"hide_explicit": await asyncio.to_thread(music_phones.hiding_explicit)}
+
+
+@router.put("/kids/{user_id}", response_model=MusicKidOut, dependencies=PEOPLE)
+async def music_own_kid(
+    user_id: str, body: MusicKidIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Turns a kid's Hide explicit on or off: on, their library, search, lists and players' answers
+    leave out every song tagged explicit, and such a song can't be played or downloaded."""
+    from backend.users_db import get_user_by_id
+
+    refuse_unless_person(principal)
+    user = await asyncio.to_thread(get_user_by_id, user_id)
+    if not user:
+        raise ApiError(404, "No such person.", "not_found")
+    if str(user.get("role_id") or "") != music_phones.KID:
+        raise ApiError(409, "Only a kid's music can leave out explicit songs.", "music_not_a_kid")
+    await asyncio.to_thread(music_phones.set_hide_explicit, str(user["id"]), body.hide_explicit)
+    _log(
+        "music.explicit.hidden" if body.hide_explicit else "music.explicit.shown",
+        principal,
+        {"person": str(user.get("username") or "")},
+    )
+    return {"user_id": str(user["id"]), "hide_explicit": body.hide_explicit}

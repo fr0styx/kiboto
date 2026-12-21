@@ -190,7 +190,7 @@ const overview = (over = {}) => ({
     holidays: 'auto',
     week_numbers: true,
     remind_default: 30,
-    notify_kiboto: true,
+    notify_kiboto: false,
     hidden: [],
     view: 'week',
   },
@@ -596,7 +596,7 @@ describe('the event editor', () => {
       time: '09:00',
       end_time: '10:00',
       reminders: [30],
-      notify_me: true,
+      notify_me: false,
     });
     expect(q('[data-calx="delete"]')).toBeNull();
     click('[data-calx="save"]');
@@ -625,7 +625,7 @@ describe('the event editor', () => {
     expect(text('[data-calx-drawer]')).toContain('Everyone at home sees it; kids only look.');
     change('[data-calx-field="invite"]', 'u-alex');
     expect(text('[data-calx="save"]')).toBe('Save and tell people');
-    click('[data-calx-switch="notify"]');
+    click('[data-calx-switch="notify"]'); // the person ticks Kiboto's own reminder for this one
     change('[data-calx-drawer] [data-calx-field="location"]', ' Music school ');
     click('[data-calx="save"]');
     await vi.waitFor(() =>
@@ -641,7 +641,7 @@ describe('the event editor', () => {
         notes: '',
         repeat: { freq: 'weekly', every: 1, days: ['MO'], until: '2027-02-01', count: 0 },
         reminders: [30],
-        notify_me: false,
+        notify_me: true,
         invitees: ['u-alex'],
         outside: [],
         files: [],
@@ -775,6 +775,9 @@ describe('the event editor', () => {
       title: ' Late ',
     };
     expect(form.reminders).toEqual([]);
+    expect(form.notify_me).toBe(false); // Kiboto's own reminders only for a person who turned them on
+    const optedIn = E.newForm({ data: { prefs: { notify_kiboto: true }, calendars: [] } }, '2026-12-31');
+    expect(optedIn.notify_me).toBe(true);
     form.end_time = '01:00';
     expect(E.bodyOf(form)).toMatchObject({ title: 'Late', end_date: '2027-01-01', repeat: { freq: '' } });
   });

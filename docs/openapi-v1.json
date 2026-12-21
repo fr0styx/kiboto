@@ -53479,6 +53479,54 @@
     "title": "MusicConnectIn",
     "type": "object"
    },
+   "MusicKidIn": {
+    "properties": {
+     "hide_explicit": {
+      "title": "Hide Explicit",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "hide_explicit"
+    ],
+    "title": "MusicKidIn",
+    "type": "object"
+   },
+   "MusicKidOut": {
+    "properties": {
+     "hide_explicit": {
+      "title": "Hide Explicit",
+      "type": "boolean"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user_id",
+     "hide_explicit"
+    ],
+    "title": "MusicKidOut",
+    "type": "object"
+   },
+   "MusicKidsOut": {
+    "properties": {
+     "hide_explicit": {
+      "description": "The kids' account ids whose music leaves out explicit songs",
+      "items": {
+       "type": "string"
+      },
+      "title": "Hide Explicit",
+      "type": "array"
+     }
+    },
+    "required": [
+     "hide_explicit"
+    ],
+    "title": "MusicKidsOut",
+    "type": "object"
+   },
    "MusicMineOut": {
     "properties": {
      "address": {
@@ -128746,6 +128794,95 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/kids": {
+   "get": {
+    "description": "Which kids hear no song tagged explicit (off for each kid until an adult turns it on).",
+    "operationId": "music_own_kids_api_v1_music_own_kids_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicKidsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Own Kids",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "users:write"
+    ]
+   }
+  },
+  "/api/v1/music/own/kids/{user_id}": {
+   "put": {
+    "description": "Turns a kid's Hide explicit on or off: on, their library, search, lists and players' answers\nleave out every song tagged explicit, and such a song can't be played or downloaded.",
+    "operationId": "music_own_kid_api_v1_music_own_kids__user_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicKidIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicKidOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Kid",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "users:write"
     ]
    }
   },

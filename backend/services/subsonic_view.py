@@ -269,6 +269,12 @@ def artist_order(ar: Artist) -> str:
     return ar.sort.casefold() if ar.sort else sort_name(ar.name)
 
 
+def explicit_of(songs: Iterable[Song]) -> str:
+    """An album's mark from its songs: "explicit" if any is, "clean" if all are, else ""."""
+    marks = {s.explicit or "" for s in songs}
+    return "explicit" if "explicit" in marks else ("clean" if marks == {"clean"} else "")
+
+
 def _song(row: tuple, pool: dict) -> Song:
     """A Song from a BUILD_COLUMNS row; repeated words (artist, album, genre, folder...) kept once
     (pool) for the whole library."""
@@ -467,8 +473,7 @@ class Library:
         al.folder = self.folders.get(first.root) or 0
         titles = {s.disc: s.disc_subtitle for s in songs if s.disc and s.disc_subtitle}
         al.disc_titles = [{"disc": d, "title": t} for d, t in sorted(titles.items())]
-        marks = {s.explicit or "" for s in songs}
-        al.explicit = "explicit" if "explicit" in marks else ("clean" if marks == {"clean"} else "")
+        al.explicit = explicit_of(songs)
         if not al.cover_song:  # not grouped by a v2 scan: v1's choice, the first song with a picture
             al.cover_song = next((s.id for s in songs if s.art or s.cover), "")
         al.cover = al.id if al.cover_song else ""
@@ -584,16 +589,23 @@ def song_by_song(rules: tuple[list[tuple[str, str]], list[str], list[str]]) -> C
 
 class View:
     """One person's part of the Library: which songs they may hear (a mask over lib.songs), how many of
-    each album, and which music folders."""
+    each album, and which music folders. hide_explicit (a kid's Hide explicit switch) leaves out every
+    song tagged explicit, and so an album or artist with nothing else."""
 
-    def __init__(self, lib: Library, readable: Callable[[str], bool], one_by_one: Callable[[str], bool]):
+    def __init__(
+        self,
+        lib: Library,
+        readable: Callable[[str], bool],
+        one_by_one: Callable[[str], bool],
+        hide_explicit: bool = False,
+    ):
         self.lib = lib
         dir_ok = bytearray(len(lib.dirs))
         exact = bytearray(len(lib.dirs))
         first = [""] * len(lib.dirs)
         for s in lib.songs:
-            if not first[s.dir]:
-                first[s.dir] = s.path
+            if not first[s.dir] and not (hide_explicit and s.explicit == "explicit"):
+                first[s.dir] = s.path  # the folder's rights are asked with a song the person may hear
         for d, folder in enumerate(lib.dirs):
             exact[d] = not one_by_one(folder)
             dir_ok[d] = 1 if exact[d] and first[d] and readable(first[d]) else 0
@@ -601,7 +613,7 @@ class View:
         counts = [0] * len(lib.albums)
         for s in lib.songs:
             ok = dir_ok[s.dir] if exact[s.dir] else (1 if readable(s.path) else 0)
-            if ok:
+            if ok and not (hide_explicit and s.explicit == "explicit"):
                 mask[s.idx] = 1
                 counts[s.aidx] += 1
         self.mask, self.counts = mask, counts
@@ -655,15 +667,18 @@ def library_for(person: dict[str, Any], readable: Callable[[str], bool]) -> View
     """The person's View of the shared Library, kept per (person, scan, rights) for KEEP_PEOPLE people."""
     lib = shared()
     assert lib is not None
+    from backend.services import music_phones
+
     key = str(person.get("user_id") or "")
     rules = _rule_paths(person)
-    stamp = rights_stamp(rules, person)
+    hide = music_phones.hides_explicit(person)
+    stamp = (*rights_stamp(rules, person), hide)
     with _LOCK:
         held = _CACHE.get(key)
         if held and held[0] == stamp and held[1] == lib.gen:
             _CACHE.move_to_end(key)
             return held[2]
-    view = View(lib, readable, song_by_song(rules))
+    view = View(lib, readable, song_by_song(rules), hide)
     with _LOCK:
         _CACHE[key] = (stamp, lib.gen, view)
         _CACHE.move_to_end(key)
@@ -839,7 +854,7 @@ def album(view: View, al: Album, mine: Mine) -> dict[str, Any]:
         "originalReleaseDate": _date(more.get("original_date") or ""),
         "genres": [{"name": g} for g in al.genres],
         "discTitles": al.disc_titles,
-        "explicitStatus": al.explicit,
+        "explicitStatus": al.explicit if whole else explicit_of(songs),
     }
     return {k: v for k, v in out.items() if v is not None}
 

@@ -1,6 +1,6 @@
 """Kiboto's own music server (mkt-s): the household switch and the phone passwords players sign in with.
 
-The switch "Kiboto's own music server" (Video settings › Music, administrators) is off until an
+The switch "Kiboto's own music server" (Settings › Apps › Music, administrators) is off until an
 administrator turns it on. While it is off /rest/ answers 404.
 
 A music phone password is a phone password as Calendar's (services/calendar_devices.py) with its own
@@ -16,7 +16,9 @@ the hash the phone-password table keeps; a copy whose password was removed is ne
 
 Who may use it: an active person of the household with a phone password, never a guest or a helper;
 a kid only within their sign-in hours (signin_hours.network_open, as for the network shares). What a
-person hears is what their folder rights let them open in the Music folders (readable).
+person hears is what their folder rights let them open in the Music folders (readable). A kid whose
+"Hide explicit" switch is on (Settings › People › Kids' rules, off by default) hears no song tagged
+explicit.
 """
 
 from __future__ import annotations
@@ -111,6 +113,37 @@ def set_conv_cap_mb(mb: int) -> int:
     return mb
 
 
+# --- Hide explicit, per kid -------------------------------------------------------------------------
+
+KID = "kid"
+
+
+def hiding_explicit() -> list[str]:
+    """The kids' account ids whose music leaves out songs tagged explicit (none until set)."""
+    ids = settings().get("hide_explicit")
+    return sorted(str(i) for i in ids) if isinstance(ids, list) else []
+
+
+def set_hide_explicit(user_id: str, on: bool) -> bool:
+    def change(data: dict[str, Any]) -> None:
+        ids = {str(i) for i in data.get("hide_explicit") or [] if str(i)}
+        if on:
+            ids.add(str(user_id))
+        else:
+            ids.discard(str(user_id))
+        data["hide_explicit"] = sorted(ids)
+
+    _update(change)
+    return bool(on)
+
+
+def hides_explicit(person: dict[str, Any]) -> bool:
+    """Whether this person's music leaves out explicit songs: a kid whose switch an adult turned on.
+    A person who is no longer a kid hears everything again."""
+    uid = str(person.get("user_id") or "")
+    return str(person.get("role_id") or "") == KID and bool(uid) and uid in hiding_explicit()
+
+
 # --- phone passwords --------------------------------------------------------------------------------
 
 
@@ -202,10 +235,18 @@ def principal(person: dict[str, Any]) -> Any:
 
 
 def readable(person: dict[str, Any]) -> Callable[[str], bool]:
-    """Whether the person may open a path: their folder rights, from the path's words (no disk is read)."""
+    """Whether the person may open a path: their folder rights, from the path's words (no disk is read).
+    For a kid with Hide explicit on, a song tagged explicit is never one they may open (stream,
+    download, cover, star, scrobble, bookmarks, playlists)."""
     from backend.services import calendar_files
 
-    return calendar_files.readable_by(principal(person))
+    rights = calendar_files.readable_by(principal(person))
+    if not hides_explicit(person):
+        return rights
+    from backend.services import music_library
+
+    explicit = music_library.explicit_paths()
+    return lambda path: path not in explicit and rights(path)
 
 
 def forget_copies_of_gone() -> int:
