@@ -550,7 +550,15 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Off until the person turns on Show folder tree in Files' Settings (For me, Look); kept with their account. A tree of folders under Storage starts from My files, the shared folders and the other drives: a chevron opens a level, which is read then with the same listing and rights as the folder itself, so it shows only folders the person may open. The folder on screen is marked and the way to it opens by itself, without waking a sleeping drive; a place on a sleeping drive is read only when the person opens it, after the usual question. Arrow keys, Home, End and Enter work as in a desktop tree. A drag onto a folder moves or copies there as onto a place. Not on a phone. Tried in tests."
+          "note": "Off until the person turns on Show folder tree in Files' Settings (For me, Look); kept with their account. Each place of the sidebar that holds folders (My files, every shared folder, each drive and system folder) gets a chevron in front: it opens a level, read then with the same listing and rights as the folder itself, so it shows only folders the person may open. The folder on screen is marked in its place's tree, the way to it opens by itself without waking a sleeping drive, and the sidebar scrolls to it; the folders the person opened are kept with their account and open again the next time, never waking a drive. Arrow keys, Home, End and Enter work as in a desktop tree. A drag onto a folder moves or copies there as onto a place. Not on a phone. Tried in tests."
+        },
+        {
+          "id": "fm_sidebar_sections",
+          "name": "Files: the sidebar in sections",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Files' sidebar starts with Home, My files, Recent and Shared by me, then sections: Pinned, Shared folders, Views (Free up space, Photo library, Cinema), Drives (one row per drive with a thin bar and its free space, coloured only when it gets full), Cloud (a + beside the heading adds an account) and, for administrators only, System (App data, System files, Disc images and Machine disks, each once with its folder name beside it), folded until opened. Each heading folds its section; what a person folds is kept with their account. A free space is said once, on its drive. The same sections in the phone drawer. Tried in tests."
         },
         {
           "id": "fm_live_folders",

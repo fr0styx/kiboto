@@ -95,11 +95,3 @@ export function asleepMark(place) {
   const said = t('fmhome.asleep_hint', 'Its drive is asleep: opening it wakes the drive');
   return `<span class="fm-place-asleep" title="${escapeHtml(said)}">${escapeHtml(t('fmhome.asleep', 'Asleep'))}</span>`;
 }
-
-/** The free space and asleep mark under a place's name in the sidebar, or ''. */
-export function placeMeta(place) {
-  const free = freeText(place);
-  const mark = asleepMark(place);
-  if (!free && !mark) return '';
-  return `<span class="fm-place-meta">${free ? `<span class="fm-place-free">${escapeHtml(free)}</span>` : ''}${mark}</span>`;
-}

@@ -1,7 +1,7 @@
 """ftree-1 in a real browser: Files' folder tree.
 
-Off at first; turned on with its switch in Files' Settings, the sidebar shows a tree (role=tree) under
-Storage. Opening a folder marks its row and opens the way to it; the arrow keys walk the tree and Enter
+Off at first; turned on with its switch in Files' Settings, each place of the sidebar heads a tree
+(role=tree, fmside-1). Opening a folder marks its row and opens the way to it; the arrow keys walk the tree and Enter
 opens a folder in the window. The switch is turned off again at the end: the test account is shared by
 the other browser tests. axe checks the open tree. Needs the live test server, like test_e2e_a11y.py.
 """
@@ -33,7 +33,7 @@ TREE_OFF = """async () => {
   const page = localStorage.getItem('kiboto_page_key') || '';
   const headers = { 'Content-Type': 'application/json', ...(page ? { 'X-Kiboto-Page': page } : {}) };
   const me = await fetch('/api/auth/me', { credentials: 'include', headers }).then((r) => r.json());
-  const files = { ...((me.preferences || {}).files || {}), folder_tree: false };
+  const files = { ...((me.preferences || {}).files || {}), folder_tree: false, side_folded: ['system'], tree_open: [] };
   await fetch('/api/auth/me/preferences', { method: 'PUT', credentials: 'include', headers, body: JSON.stringify({ files }) });
 }"""
 
@@ -94,7 +94,7 @@ def test_the_folder_tree_by_keyboard():
             assert page.get_attribute(here, "aria-expanded") == "true"
             if os.path.exists(AXE):  # the tree as a screen reader meets it: no serious issue
                 page.add_script_tag(path=AXE)
-                found = _axe(page, WIN + " .fm-tree-folders")
+                found = _axe(page, WIN + ' [role="tree"]:has(' + here[len(WIN) + 1 :] + ")")  # the place's own tree
                 assert not found, f"accessibility issues in the folder tree: {found}"
                 page.focus(here)
             page.keyboard.press("ArrowDown")

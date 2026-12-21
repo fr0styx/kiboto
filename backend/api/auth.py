@@ -1313,6 +1313,30 @@ class FilesView(BaseModel):
     drag_other: Literal["copy", "move", "ask"] = "copy"
     # ftree-1: a tree of folders under the places in Files' sidebar (never on a phone); off until turned on
     folder_tree: bool = False
+    # fmside-1: the sidebar's sections the person folded (System starts folded) and the folders of the tree
+    # they opened, opened again on their next visit (paths only; each is listed with the usual checks)
+    side_folded: list[Literal["pinned", "shared", "views", "drives", "cloud", "system"]] = Field(
+        default_factory=lambda: ["system"], max_length=6
+    )
+    tree_open: list[str] = Field(default_factory=list, max_length=60)
+
+    @field_validator("side_folded")
+    @classmethod
+    def _each_section_once(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))
+
+    @field_validator("tree_open")
+    @classmethod
+    def _folder_paths(cls, v: list[str]) -> list[str]:
+        out = []
+        for p in v:
+            clean = str(p or "")
+            if not clean.startswith("/") or len(clean) > 1024 or ".." in clean.split("/") or "\x00" in clean:
+                raise ValueError("Each open folder is a full path.")
+            clean = clean.rstrip("/") or "/"
+            if clean not in out:
+                out.append(clean)
+        return out
 
 
 class ActivityPrefs(BaseModel):

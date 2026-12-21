@@ -300,6 +300,8 @@ Files: Keyboard shortcuts in Files' Settings opens a tidy panel with the keys in
 
 Encrypted shared folders: when making one fails, the empty hidden folder it left beside the shared folder is now removed on Kiboto OS too.
 
+Files: Show folder tree now puts the folders under each place of the sidebar, opens the way to the folder on screen and scrolls the sidebar to it; before, the tree sat at the bottom of the sidebar, out of sight. The folders a person opens are remembered and never wake a sleeping drive.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -345,6 +347,8 @@ Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's b
 A machine's desktop app (SPICE) now works in the Companion's standard setup too: Remote Viewer reaches the machine through Kiboto's own web port, encrypted with Kiboto's own certificate, and machines no longer open a SPICE port of their own (from their next start).
 
 Music server: a conversion takes seconds instead of the whole song, half the cores convert at once, and a player that finds them all busy waits a few seconds instead of getting the large original.
+
+Files: the sidebar is in sections (Shared folders, Views, Drives, Cloud and, for administrators, System), each folded by its heading and remembered per person. Drives show one bar and the free space once; App data, System files, Disc images and Machine disks sit under System, folded at first; a cloud account is added with the + beside Cloud.
 
 #### Changes
 

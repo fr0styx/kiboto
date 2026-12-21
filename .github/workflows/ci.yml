@@ -625,6 +625,7 @@ jobs:
               tests/test_e2e_window_controls.py
               tests/test_e2e_folder_tree.py
               tests/test_e2e_files_keys.py
+              tests/test_e2e_fmside_sidebar.py
             idle: false
           - shard: "4 of 6"
             tests: >-

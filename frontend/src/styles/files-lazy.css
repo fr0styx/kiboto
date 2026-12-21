@@ -156,7 +156,7 @@ body.mobile-mode .fm-split-side, body.phone-shell .fm-split-side { display: none
 .fm-share-link .fm-share-qr { flex-basis: 100%; }
 .fm-share-modes { margin-bottom: 10px; }
 
-/* ftree-1: the folder tree under Storage (fm-folder-tree.js): a chevron opens a level, each level a step in */
+/* ftree-1: the folder tree under each place (fm-folder-tree.js): a chevron opens a level, each level a step in */
 .fm-ftree-row { gap: var(--kb-space-1); padding-block: var(--kb-space-1); padding-inline: 88px var(--kb-space-2); }
 .fm-ftree-row[aria-level="1"] { padding-inline-start: 4px; }
 .fm-ftree-row[aria-level="2"] { padding-inline-start: 16px; }
@@ -175,6 +175,37 @@ body.mobile-mode .fm-split-side, body.phone-shell .fm-split-side { display: none
 .fm-ftree-row.is-busy > .fm-ftree-chev { opacity: 0.5; }
 .fm-ftree-row[data-more] .fm-tree-label { color: var(--muted); }
 .fm-ftree-row .fm-tree-icon { display: inline-flex; }
-/* phones: no folder tree (the drawer keeps the places only) */
-body.mobile-mode .fm-tree-folders, body.phone-shell .fm-tree-folders { display: none; }
-@media (prefers-reduced-motion: reduce) { .fm-ftree-chev { transition: none; } }
+/* fmside-1: the sidebar in sections; a heading folds its section, Cloud's "+" sits beside its heading */
+/* the sidebar scrolls on its own when its places do not fit (they were cut off at the window's bottom) */
+.fm-tree-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.fm-side-head { display: flex; align-items: center; gap: var(--kb-space-1); padding-inline-end: var(--kb-space-1); }
+.fm-side-toggle {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--kb-space-1);
+  margin: 0; padding: 0; border: 0; border-radius: var(--kb-radius-sm); background: none; color: inherit;
+  font: inherit; text-align: start; cursor: pointer;
+}
+.fm-side-toggle:hover .fm-tree-group-title { color: var(--fg); }
+.fm-side-toggle:focus-visible { outline: 2px solid var(--role-focus, rgb(var(--c-primary-rgb))); outline-offset: -2px; }
+.fm-side-chev { display: inline-flex; padding-top: var(--kb-space-1); color: var(--muted); transition: transform 0.15s ease; }
+.fm-side-toggle[aria-expanded="false"] .fm-side-chev { transform: rotate(-90deg); }
+/* a folded section with the folder on screen in it: a small dot after its name */
+.fm-side-toggle.has-here .fm-tree-group-title::after {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-start: 6px; border-radius: 50%;
+  background: var(--kb-text-accent); vertical-align: middle;
+}
+.fm-side-add {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px;
+  margin-top: var(--kb-space-1); padding: 0; border: 0; border-radius: var(--kb-radius-sm); background: none;
+  color: var(--muted); cursor: pointer;
+}
+.fm-side-add:hover, .fm-side-add:focus-visible { background: var(--kb-glaze-6); color: var(--fg); }
+/* Drives: the name over a thin bar of what is used; warn colours only when the drive is getting full */
+.fm-side-name { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-width: 0; }
+.fm-side-bar.fm-store-bar { height: 3px; }
+.fm-side-bar.is-warn .fm-store-fill { background: var(--kb-text-warn); }
+.fm-side-bar.is-crit .fm-store-fill { background: var(--kb-text-crit); }
+.fm-place-free.is-warn { color: var(--kb-text-warn); }
+.fm-place-free.is-crit { color: var(--kb-text-crit); font-weight: 600; }
+/* System: the folder's own name beside the name that says what it is */
+.fm-side-hint { margin-inline-start: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: var(--kb-fs-xs); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .fm-ftree-chev, .fm-side-chev { transition: none; } }
