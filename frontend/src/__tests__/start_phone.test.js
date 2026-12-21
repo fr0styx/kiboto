@@ -330,8 +330,29 @@ describe('entries per person', () => {
     expect(win).toHaveBeenCalledWith(expect.stringContaining(':8096'), '_blank', 'noopener,noreferrer');
     more('docker:paperless').click();
     expect(lastMenu().items[0].label).toBe('Start and open');
+    expect(row('vm:vm1').querySelector('.kb-start-chip').textContent).toBe('VM');
     row('vm:vm1').click();
     await vi.waitFor(() => expect(vmManager.openVmConsole).toHaveBeenCalledWith('vm1', 'Den PC', 'gui'));
+  });
+
+  it('keeps the LXC type next to a pinned name and finds containers by type on a phone', async () => {
+    localStorage.setItem(PINS_STORE, JSON.stringify(['lxc:builder']));
+    replies['/api/containers'] = { here: true, on: true, containers: [{ name: 'builder', state: 'running' }] };
+    await show();
+    const entries = $$('.phone-all-home .phone-all-open[data-key="lxc:builder"]');
+    expect(entries.length).toBe(2);
+    for (const entry of entries) {
+      expect(entry.querySelector('.kb-start-name + .kb-start-chip').textContent).toBe('LXC');
+      expect(entry.getAttribute('aria-label')).toBe('builder, Linux container (LXC), Running');
+    }
+    type('lxc');
+    await vi.waitFor(() =>
+      expect(
+        $$('.phone-all-open')
+          .find((b) => b.dataset.key === 'lxc:builder' && !b.closest('.phone-all-home'))
+          ?.querySelector('.kb-start-chip')?.textContent
+      ).toBe('LXC')
+    );
   });
 
   it('a household app has the Docker app chip after its name in Pinned, A–Z and search; Kiboto’s own apps none', async () => {

@@ -8,6 +8,7 @@ in frontend/src/__tests__/start_phone.test.js. Needs the live test server, like 
 """
 
 import os
+import re
 
 import pytest
 
@@ -44,6 +45,20 @@ def test_all_apps_on_a_phone():
         browser = _browser(p)
         context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         page = context.new_page()
+        # Two different sources can use the same name. Keep both badges visible even at phone width.
+        name = "home-lab-long-machine-name-for-testing"
+        page.route(
+            re.compile(r"/api/vms\?launcher=1$"),
+            lambda route: route.fulfill(
+                json=[{"id": "vm-lab", "name": name, "os_family": "linux", "state": "stopped", "console": True}]
+            ),
+        )
+        page.route(
+            "**/api/containers",
+            lambda route: route.fulfill(
+                json={"here": True, "on": True, "containers": [{"name": name, "state": "running", "distro": "debian"}]}
+            ),
+        )
         _sign_in(page)
         _close_wizard(page)
 
@@ -66,6 +81,18 @@ def test_all_apps_on_a_phone():
         page.wait_for_selector(".phone-all:not(.phone-all-compact)", state="attached", timeout=4000)
         page.wait_for_selector(".phone-all-home .phone-all-h3", state="attached", timeout=4000)
         assert page.query_selector(".phone-all-view"), "an administrator's list has no groups switch"
+
+        for key, badge in (("vm:vm-lab", "VM"), (f"lxc:{name}", "LXC")):
+            row = page.locator(f'.phone-all-home .phone-all-open[data-key="{key}"]').first
+            chip = row.locator(".kb-start-name + .kb-start-chip")
+            chip.wait_for(state="visible", timeout=10000)
+            assert chip.inner_text() == badge
+            assert badge in (row.get_attribute("aria-label") or "")
+            assert chip.evaluate("""chip => {
+              const r = chip.getBoundingClientRect();
+              const more = chip.closest('button').nextElementSibling.getBoundingClientRect();
+              return r.width > 0 && r.right <= more.left && more.right <= innerWidth && chip.scrollWidth <= chip.clientWidth;
+            }""")
 
         # a long press opens the row's menu (the shared bottom sheet); Cancel closes it
         page.evaluate(LONG_PRESS, '.phone-all-open[data-key="photos"]')

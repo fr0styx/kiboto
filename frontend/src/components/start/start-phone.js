@@ -41,13 +41,13 @@ import {
   englishName,
   absentItems,
 } from './start-model.js';
-import { householdSource, nameHtml, resetSources, vmSource } from './start-sources.js';
+import { householdSource, lxcSource, nameHtml, resetSources, vmSource } from './start-sources.js';
 import '../../styles/start-lazy.css';
 import '../../styles/start-phone-lazy.css';
 
 const LONG_PRESS_MS = 500;
 /** @type {{items: (a: any) => any[], refresh: (a: any) => Promise<boolean>}[]} */
-const SOURCES = [householdSource, vmSource];
+const SOURCES = [householdSource, vmSource, lxcSource];
 
 /* ---------- letters: an index per language, without ICU's AlphabeticIndex ---------- */
 
@@ -256,7 +256,7 @@ function groupName(g) {
   const names = {
     files: () => t('stm.grp_files', 'Files & media'),
     installed: () => t('stm.grp_installed', 'Installed apps'),
-    vms: () => t('stm.grp_vms', 'Virtual machines'),
+    vms: () => t('stm.grp_vms', 'Machines'),
     tools: () => t('stm.grp_tools', 'Tools'),
     storage: () => t('stm.grp_storage', 'Storage & backup'),
     system: () => t('stm.grp_system', 'System'),

@@ -25,7 +25,7 @@ import { openVmCreateWizard } from './vm/create-wizard.js';
 import { openQemuErrorModal, openVmEditModal } from './vm/edit-modal.js';
 import { openDiscsPage } from './vm/iso-manager.js';
 import { askPower, needsWatching, powerToast } from './vm/power.js';
-import { closeMachinePage, openMachinePage, refreshPage, resumePreview } from './vm/page.js';
+import { closeMachinePage, hideOtherPages, openMachinePage, refreshPage, resumePreview } from './vm/page.js';
 import { stopPreview } from './vm/page-overview.js';
 import { heldMemory, setGiveBack } from './vm/give-back.js';
 import { mayManageVms } from './vm/rights.js';
@@ -94,7 +94,7 @@ export function initVmManager() {
   window._vmManagerInitialized = true;
 
   const vmIcon = document.getElementById('vm-desktop-icon');
-  const openVm = (e) => {
+  const openVm = (e, lightName = '') => {
     if (e && e.type === 'touchend') e.preventDefault();
     if (window.DockManager) {
       if (!window.DockManager.windows['vm']?.el) {
@@ -107,7 +107,11 @@ export function initVmManager() {
     }
     KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
     applyPendingAppState('vm');
-    loadVmDashboard();
+    if (lightName) {
+      hideOtherPages();
+      closeMachinePage();
+    }
+    loadVmDashboard(lightName);
     resumePreview();
   };
 
@@ -318,7 +322,7 @@ function bindLoadState(box) {
 
 /** Reads the host's numbers, the list and the networks, and redraws. Starts the live refresh. The
  *  first read shows placeholder tiles; a failed one says so in the window, with Try again (11). */
-export async function loadVmDashboard() {
+export async function loadVmDashboard(lightName = '') {
   if (!vmState.loaded) showLoadState('loading');
   gateHeader();
   try {
@@ -332,7 +336,7 @@ export async function loadVmDashboard() {
     renderVmGrid(vmState.list);
     loadNetworks();
     loadBackupFacts();
-    loadLight();
+    loadLight(lightName);
     if (vmState.window && vmState.window.style.display !== 'none') startLive(vmState.window, refreshLight);
   } catch (err) {
     if (vmState.loaded) {
@@ -356,9 +360,9 @@ function newMachine() {
 /** An administrator, once the account is known (never asked before: the route would refuse). */
 const lightAdmin = () => userMay('system:config');
 
-/** Light machines (LXC, Kiboto OS only): read for administrators (the route needs system:config).
+/** Light machines (LXC): read for administrators (the route needs system:config).
  *  Their code loads only when there is one to show or the choice to offer. */
-async function loadLight() {
+async function loadLight(lightName) {
   const box = document.getElementById('vm-ct-grid');
   const answer = lightAdmin()
     ? await Promise.resolve()
@@ -367,8 +371,22 @@ async function loadLight() {
     : null;
   const ok = !!answer && typeof answer === 'object';
   vmState.lxc = ok ? { here: !!answer.here, on: !!answer.on } : null;
-  if (ok && answer.here && (answer.on || answer.containers?.length))
-    return (await import('./vm/lxc-cards.js')).drawContainers(answer);
+  if (ok && answer.here && (answer.on || answer.containers?.length)) {
+    (await import('./vm/lxc-cards.js')).drawContainers(answer);
+    if (lightName && box) {
+      // A Start shortcut reveals the requested card. It never presses its power button.
+      const card = [...box.querySelectorAll('[data-ct]')].find((el) => el.getAttribute('data-ct') === lightName);
+      if (card instanceof HTMLElement) {
+        const search = /** @type {HTMLInputElement | null} */ (document.getElementById('vm-search'));
+        if (search) search.value = '';
+        applySearch();
+        card.tabIndex = -1;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView?.({ block: 'nearest' });
+      }
+    }
+    return;
+  }
   if (box) {
     box.hidden = true;
     box.replaceChildren();

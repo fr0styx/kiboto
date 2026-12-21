@@ -2,7 +2,7 @@
 // state as a shape and a word, "New" until first opened; opening goes to the app's page in a new
 // tab, a stopped app starts first for someone who looks after it, or Start says whom to ask; apps
 // hidden by the person or by an administrator; apps shared with the person fill Pinned's first row;
-// machines only with a console; a list arriving while the pointer is over Start waits.
+// VM consoles and LXC entries with their own permissions; a list arriving while the pointer is over Start waits.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axe from 'axe-core';
 
@@ -129,6 +129,7 @@ describe('reading the lists', () => {
     expect(tile('docker:jellyfin')).not.toBeNull();
     expect(api.get.mock.calls.map((c) => c[0]).sort()).toEqual([
       '/api/apps/mine',
+      '/api/containers',
       '/api/start/defaults', // the household's pins for the role (stage 6b)
       '/api/vms?launcher=1',
     ]);
@@ -313,10 +314,29 @@ describe('the Docker app chip (APPBADGE-1)', () => {
     expect(chip(tile('fm'))).toBeNull();
   });
 
-  it('a machine carries none', async () => {
-    replies['/api/vms?launcher=1'] = [{ id: 'vm1', name: 'Windows', state: 'running', console: true }];
+  it('distinguishes same-name machines and Docker apps in pinned, grouped and search results', async () => {
+    localStorage.setItem(model.PINS_STORE, JSON.stringify(['vm:vm1', 'lxc:lab']));
+    replies['/api/vms?launcher=1'] = [{ id: 'vm1', name: 'lab', os_family: 'linux', state: 'stopped', console: true }];
+    replies['/api/containers'] = {
+      here: true,
+      on: true,
+      containers: [{ name: 'lab', distro: 'debian', state: 'running' }],
+    };
+    replies['/api/apps/mine'] = { apps: [app('lab')] };
     await openStart();
-    expect(chip(tile('vm:vm1'))).toBeNull();
+    for (const nav of ['pinned', 'all']) {
+      expect(chip(tile('vm:vm1', nav)).textContent).toBe('VM');
+      expect(chip(tile('lxc:lab', nav)).textContent).toBe('LXC');
+    }
+    expect(chip(tile('docker:lab', 'all')).textContent).toBe('Docker app');
+    expect(tile('lxc:lab', 'all').getAttribute('aria-label')).toBe('lab, Linux container (LXC), Running');
+    $('.kb-start-view').click();
+    expect(chip(tile('lxc:lab', 'all')).textContent).toBe('LXC');
+    type('lab');
+    const labels = $$('.kb-start-opt')
+      .filter((o) => o.querySelector('.kb-start-name')?.textContent === 'lab')
+      .map((o) => chip(o).textContent);
+    expect(labels.sort()).toEqual(['Docker app', 'LXC', 'VM']);
   });
 
   it('search results: the app’s option has it and is named with it, once; Files’s has none', async () => {
@@ -517,13 +537,71 @@ describe('virtual machines', () => {
     await openStart();
     expect(tile('vm:vm2')).toBeNull();
     const vm = tile('vm:vm1');
-    expect(vm.getAttribute('aria-label')).toBe('Windows, Running');
+    expect(vm.getAttribute('aria-label')).toBe('Windows, Virtual machine (VM), Running');
     expect(pick(menu(vm), 'Open console')).toBeTruthy();
     document.body.click();
     vm.click();
     await vi.waitFor(() => expect(vmManager.openVmConsole).toHaveBeenCalledWith('vm1', 'Windows', 'gui'));
     expect(vmManager.initVmManager).toHaveBeenCalled();
   });
+
+  it('opens the LXC card without sending a power action or asking for a VM console', async () => {
+    replies['/api/containers'] = { here: true, on: true, containers: [{ name: 'build', state: 'stopped' }] };
+    const open = vi.fn();
+    vi.stubGlobal('openVmManager', open);
+    try {
+      await openStart();
+      const row = tile('lxc:build');
+      expect(row.querySelector('.kb-start-state').textContent).toContain('Not running');
+      expect(menu(row).map((b) => b.textContent.trim())).toEqual(['Open', 'Pin to Start']);
+      document.body.click();
+      row.click();
+      await vi.waitFor(() => expect(open).toHaveBeenCalledWith(undefined, 'build'));
+      expect(vmManager.openVmConsole).not.toHaveBeenCalled();
+      expect(api.post).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows accurate container states and omits a malformed entry', async () => {
+    replies['/api/containers'] = {
+      here: true,
+      on: true,
+      containers: [
+        null,
+        {},
+        { name: 'db', state: 'creating' },
+        { name: 'tools', state: 'failed' },
+        { name: 'lab', state: 'unknown' },
+      ],
+    };
+    await openStart();
+    expect(tile('lxc:db').textContent).toContain('Being made');
+    expect(tile('lxc:tools').textContent).toContain('Could not be made');
+    expect(tile('lxc:lab').textContent).toContain('State not known');
+    expect(tile('lxc:undefined')).toBeNull();
+  });
+
+  it('never requests light machines with VM-only rights', async () => {
+    user = { ...MEMBER, scopes: ['vms:read', 'vms:write'] };
+    replies['/api/vms?launcher=1'] = [{ id: 'vm1', name: 'test', state: 'running', console: true }];
+    await openStart();
+    expect(tile('vm:vm1')).not.toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith('/api/containers');
+  });
+
+  it.each([{ here: false, on: true }, { here: true, on: false }, new Error('offline')])(
+    'keeps VM entries when LXC is unavailable: %o',
+    async (availability) => {
+      replies['/api/containers'] =
+        availability instanceof Error ? availability : { ...availability, containers: [{ name: 'private' }] };
+      replies['/api/vms?launcher=1'] = [{ id: 'vm1', name: 'test', console: true }];
+      await openStart();
+      expect(tile('lxc:private')).toBeNull();
+      expect(tile('vm:vm1')).not.toBeNull();
+    }
+  );
 
   it('asks nothing for someone who may not see machines', async () => {
     user = MEMBER;

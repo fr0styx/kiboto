@@ -176,7 +176,7 @@ describe('Move to group', () => {
     expect(groups).toEqual([
       'Files & media',
       'Installed apps (current)',
-      'Virtual machines',
+      'Machines',
       'Tools',
       'Storage & backup',
       'System',

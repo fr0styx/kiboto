@@ -1,9 +1,10 @@
 /**
  * The Start menu's entries beyond Kiboto's own (stage 3): the household's apps the person may open
- * (GET /api/apps/mine) and the virtual machines whose screen they may open (GET /api/vms?launcher=1).
+ * (GET /api/apps/mine), virtual machines with console access (GET /api/vms?launcher=1)
+ * and an administrator's light machines (GET /api/containers).
  *
- * Both lists are read when Start opens (again after 30 seconds), one request at a time, and the
- * last good list is kept: a failed read leaves the entries as they were. The panel draws a list
+ * The lists are read when Start opens (again after 30 seconds), one request at a time per list.
+ * A failed read keeps apps and VMs but hides administrator-only LXC entries. The panel draws a list
  * that arrives late only when the pointer is not over it (start-panel.js), so nothing moves under
  * a click.
  *
@@ -56,8 +57,7 @@ export function appState(state) {
   return { shape: 'stop', text: t('myapps.stopped', 'Not running') };
 }
 
-function stateHtml(state) {
-  const s = appState(state);
+function stateHtml(s) {
   return html`<span class="kb-start-state" data-shape="${s.shape}"
     ><span class="kb-start-shape" aria-hidden="true"></span>${s.text}</span
   >`;
@@ -67,7 +67,7 @@ function stateHtml(state) {
 export const dockerWord = () => t('stm.docker_app', 'Docker app');
 
 /**
- * An entry's name, with its chip after it when it has one (a household app: "Docker app"). Name and
+ * An entry's name with its type badge when it has one (Docker app, VM or LXC). Name and
  * chip share a line where they can: a long name is cut, never the chip. Rows name the entry in their
  * own aria-label (label()), which says the chip's word too, once.
  * @param {{name: string, chip?: () => string}} item
@@ -84,15 +84,16 @@ export function nameHtml(item) {
 
 const _apps = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 const _vms = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
+const _lxc = { list: /** @type {any[] | null} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 const _defs = { list: /** @type {any} */ (null), at: 0, busy: /** @type {Promise<boolean> | null} */ (null) };
 let _fresh = new Set();
 /** Counts the changes of person: an answer read for the person before is dropped, never shown. */
 let _gen = 0;
 
-/** Forgets both lists (a change of person; tests). An answer still on its way is dropped. */
+/** Forgets the lists (a change of person; tests). An answer still on its way is dropped. */
 export function resetSources() {
   _gen++;
-  for (const s of [_apps, _vms, _defs]) {
+  for (const s of [_apps, _vms, _lxc, _defs]) {
     s.list = null;
     s.at = 0;
     s.busy = null;
@@ -297,7 +298,7 @@ function groupLabel(g) {
   const names = {
     files: () => t('stm.grp_files', 'Files & media'),
     installed: () => t('stm.grp_installed', 'Installed apps'),
-    vms: () => t('stm.grp_vms', 'Virtual machines'),
+    vms: () => t('stm.grp_vms', 'Machines'),
     tools: () => t('stm.grp_tools', 'Tools'),
     storage: () => t('stm.grp_storage', 'Storage & backup'),
     system: () => t('stm.grp_system', 'System'),
@@ -353,7 +354,7 @@ function appItem(app, ctx, hidden) {
     iconHtml: () => logoHtml(app),
     chip: dockerWord, // every household app is a Docker app; Kiboto's own entries carry none
     extraHtml: () =>
-      html`<span class="kb-start-sub">${stateHtml(app.state)}${isNew ? html`<span class="kb-start-new">${t('stm.new', 'New')}</span>` : ''}${mark ? html`<span class="kb-start-mark">${mark}</span>` : ''}</span>`,
+      html`<span class="kb-start-sub">${stateHtml(st)}${isNew ? html`<span class="kb-start-new">${t('stm.new', 'New')}</span>` : ''}${mark ? html`<span class="kb-start-mark">${mark}</span>` : ''}</span>`,
     label: () =>
       [app.name, dockerWord(), st.text, isNew ? t('stm.new', 'New') : '', mark, t('stm.new_tab', 'opens in a new tab')]
         .filter(Boolean)
@@ -408,15 +409,17 @@ export const vmSource = {
   items() {
     return (_vms.list || []).map((vm) => {
       const st = appState(vm.state);
+      const type = t('stm.vm_type', 'Virtual machine (VM)');
       return {
         key: `vm:${vm.id}`,
         kind: 'vm',
         name: String(vm.name || vm.id),
-        keys: [vm.os_family, 'vm'].filter(Boolean),
+        keys: [vm.os_family, 'vm', type].filter(Boolean),
+        chip: () => 'VM',
         icon: '#i-vm',
         group: 'vms',
-        extraHtml: () => html`<span class="kb-start-sub">${stateHtml(vm.state)}</span>`,
-        label: () => `${vm.name || vm.id}, ${st.text}`,
+        extraHtml: () => html`<span class="kb-start-sub">${stateHtml(st)}</span>`,
+        label: () => `${vm.name || vm.id}, ${type}, ${st.text}`,
         open: () => openVm(vm),
         menu: (/** @type {any} */ ui) => [
           { label: t('stm.console', 'Open console'), onClick: ui.activate },
@@ -429,5 +432,56 @@ export const vmSource = {
   refresh({ ctx }) {
     if (!VM_READ.some((s) => may(ctx, s))) return Promise.resolve(false);
     return reread(_vms, readVms);
+  },
+};
+
+/* ---------- light machines (LXC) ---------- */
+
+// Keep only launcher fields. A missing, disabled or unreadable LXC list must not hide VM consoles.
+async function readLightMachines() {
+  const res = await api.get('/api/containers').catch(() => null);
+  if (!res?.here || !res.on || !Array.isArray(res.containers)) return [];
+  return res.containers
+    .filter((ct) => typeof ct?.name === 'string' && ct.name)
+    .map(({ name, state, distro }) => ({ name, state, distro }));
+}
+
+function lightState(state) {
+  if (state === 'creating') return { shape: 'start', text: t('stm.lxc_creating', 'Being made') };
+  if (state === 'failed') return { shape: 'bad', text: t('stm.lxc_failed', 'Could not be made') };
+  if (!['running', 'stopped', 'starting'].includes(state))
+    return { shape: 'stop', text: t('stm.lxc_unknown', 'State not known') };
+  return appState(state);
+}
+
+async function openLight(name) {
+  const m = await import('../vm-manager.js');
+  m.initVmManager();
+  window.openVmManager?.(undefined, name);
+}
+
+export const lxcSource = {
+  items({ ctx }) {
+    if (!may(ctx, ADMIN)) return [];
+    const type = t('stm.lxc_type', 'Linux container (LXC)');
+    return (_lxc.list || []).map(({ name, state, distro }) => {
+      const st = lightState(state);
+      return {
+        key: `lxc:${name}`,
+        kind: 'lxc',
+        name,
+        keys: [distro, 'lxc', type].filter(Boolean),
+        icon: '#i-vm',
+        group: 'vms',
+        chip: () => 'LXC',
+        extraHtml: () => html`<span class="kb-start-sub">${stateHtml(st)}</span>`,
+        label: () => `${name}, ${type}, ${st.text}`,
+        open: () => openLight(name),
+        menu: (/** @type {any} */ ui) => [{ label: t('dock.open_app', 'Open'), onClick: ui.activate }, ui.pinItem()],
+      };
+    });
+  },
+  refresh({ ctx }) {
+    return may(ctx, ADMIN) ? reread(_lxc, readLightMachines) : Promise.resolve(false);
   },
 };
