@@ -1979,7 +1979,7 @@ request and response schemas.
 | `PUT` | `/api/v1/console-share/settings` | `system:config` | Allows console share links (confirmed first: 428 until then) or stops them all |
 | `GET` | `/api/v1/containers` | `system:config` | The light machines, and whether they can run here (here, why) and are turned on (on) |
 | `POST` | `/api/v1/containers` | `system:config` | Starts making a light machine from the signed image list; the list says "creating" until done |
-| `GET` | `/api/v1/containers/choices` | `system:config` | What a new light machine may get: the signed list's images, pools, networks, limits and the shared folders this administrator may give |
+| `GET` | `/api/v1/containers/choices` | `system:config` | What a new light machine may get: the signed list's images, pools (each with its free space from the last reading, or null; a sleeping po… |
 | `DELETE` | `/api/v1/containers/{name}` | `system:config` | Deletes a stopped light machine; with keep_disk its disk stays on the pool |
 | `PATCH` | `/api/v1/containers/{name}` | `system:config` | New processors, memory, network, shared folders, Docker inside or start with the NAS, used from the next start |
 | `POST` | `/api/v1/containers/{name}/restart` | `system:config` | Restart Container |

@@ -103780,7 +103780,7 @@
   },
   "/api/v1/containers": {
    "get": {
-    "description": "The light machines, and whether they can run here (here, why) and are turned on (on).",
+    "description": "The light machines, and whether they can run here (here, why) and are turned on (on). One\nbeing made says how far it is (stage: \"download\" while the image is fetched and its signature\nchecked, then \"unpack\"); one whose making failed says why (error, root's own words).",
     "operationId": "list_containers_api_v1_containers_get",
     "responses": {
      "200": {
@@ -103857,7 +103857,7 @@
   },
   "/api/v1/containers/choices": {
    "get": {
-    "description": "What a new light machine may get: the signed list's images, pools, networks, limits and the\nshared folders this administrator may give.",
+    "description": "What a new light machine may get: the signed list's images, pools (each with its free space\nfrom the last reading, or null; a sleeping pool is not woken), networks, limits and the shared\nfolders this administrator may give.",
     "operationId": "container_choices_api_v1_containers_choices_get",
     "responses": {
      "200": {

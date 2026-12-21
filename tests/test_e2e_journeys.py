@@ -749,6 +749,74 @@ def test_a_machine_menu_shows_every_item_in_a_small_window():
         browser.close()
 
 
+_LXC_ROOT_WORDS = (
+    "lxc-create failed: ERROR: Missing required tool: xz\n"
+    "lxc-create: lx-bad: lxccontainer.c: create_run_template: 1628 Failed to create container from template"
+)
+
+
+def test_a_light_machine_that_could_not_be_made_says_why():
+    """lxcui-1: a light machine whose making failed showed root's words cut off on its tile. Its red
+    line now opens the details, by mouse and by keyboard: the reason in plain words first, root's full
+    words to select and copy, and Try again and Delete. Escape gives the focus back to the line."""
+    from playwright.sync_api import sync_playwright
+
+    bad = {
+        "name": "lx-bad",
+        "distro": "debian",
+        "release": "trixie",
+        "state": "failed",
+        "error": _LXC_ROOT_WORDS,
+        "cpus": 1,
+        "memory_mb": 512,
+        "network": "nat",
+        "pool": "",
+        "shares": [],
+        "nesting": False,
+        "autostart": False,
+        "ips": [],
+    }
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+        page.route(  # the light machines are played by the test (the test server has none)
+            re.compile(r".*/api/containers(\?.*)?$"),
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"here": True, "on": True, "why": "", "edition": "os", "containers": [bad]}),
+            ),
+        )
+        _sign_in(page)
+        _close_wizard(page)
+        page.evaluate("() => window.openVmManager && window.openVmManager()")
+        line = page.locator('[data-ct="lx-bad"] .vmlx-why')
+        line.wait_for(state="visible", timeout=15000)
+        assert "missing a tool" in line.inner_text()
+        line.click()
+        sheet = page.locator("#modal-vm-lxc-why")
+        sheet.wait_for(state="visible", timeout=6000)
+        text = sheet.inner_text()
+        assert "The NAS is missing a tool that light machines need: xz." in text
+        assert "Failed to create container from template" in sheet.locator("pre.vmlx-why-pre").inner_text()
+        for act in ("copy", "retry", "delete", "close"):
+            assert sheet.locator(f'[data-why="{act}"]').is_visible(), act
+        assert page.evaluate("() => document.activeElement.dataset.why") == "retry"
+        page.keyboard.press("Escape")
+        sheet.wait_for(state="detached", timeout=4000)
+
+        # by keyboard: the line is a button, Enter opens the same details, Escape goes back to it
+        line.focus()
+        assert page.evaluate("() => document.activeElement.matches('[data-ct=lx-bad] .vmlx-why')")
+        page.keyboard.press("Enter")
+        sheet.wait_for(state="visible", timeout=6000)
+        _tab_to_sel(page, "#modal-vm-lxc-why pre.vmlx-why-pre")  # root's words can be reached to select
+        page.keyboard.press("Escape")
+        sheet.wait_for(state="detached", timeout=4000)
+        assert page.evaluate("() => document.activeElement.matches('[data-ct=lx-bad] .vmlx-why')")
+        browser.close()
+
+
 def test_add_a_backup_job_opens_on_a_choice_that_works():
     """SET-06: the form's default was a choice the server always refused, and the passphrase field
     of a settings backup showed for a folder job (a style rule beat `hidden`)."""
