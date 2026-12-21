@@ -1742,6 +1742,13 @@
           "note": "Guided preflight and setup for sharing chosen apps with family over HTTPS without requiring a VPN client on every device."
         },
         {
+          "name": "Friends' Kiboto: two households' boxes keep each other's backups and share folders, calendars and albums",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Preview, off by default (ADR 0028). Planned in batches: pairing by a one-time invite and check numbers read on a call, each box's own key, sealed messages between the boxes over Kiboto's own tailnet (a friend on another Headscale joins as one tagged node), an encrypted append-only backup on a friend's box within a limit the friend sets, a printed friend backup code to restore from a friend when a box is lost, live shared folders, and calendars and albums others can read and change. Nothing of it can be turned on yet."
+        },
+        {
           "id": "user_scripts",
           "name": "User scripts (on-demand and scheduled)",
           "beside": "yes",

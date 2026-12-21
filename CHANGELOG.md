@@ -98,6 +98,8 @@ Remote access: an administrator can turn on this NAS's own remote access server 
 
 Firewall: a Headscale entry (TCP 443 and UDP 3478) that counts only while the remote access server is on; turning the server off closes it first.
 
+Feature list: Friends' Kiboto, where two households' boxes keep each other's backups and share folders, calendars and albums, is listed as a preview; its plan is ADR 0028.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

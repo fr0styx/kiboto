@@ -1,0 +1,307 @@
+# ADR 0028: Kiboto-to-Kiboto federation ("Friends' Kiboto")
+
+- **Status:** Accepted (owner's answers of 20 Dec 2026 below). Nothing built yet; the batches
+  are listed at the end.
+- **Date:** 2026-12-20
+- **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
+  encrypted off-site backups, and share folders, calendars and albums; and what is built first
+
+## Problem
+
+A household wants its backups off site without a cloud account, and wants to share a holiday
+folder, a calendar or an album with friends or relatives who run Kiboto too. Today two boxes can
+pair only on the same tailnet (`services/fleet.py`, RES-9: a 16-sign code and bearer tokens, a
+read-only summary, "buddy backup" space on the catalog's append-only restic REST server), and two
+boxes of one household can stand in for each other (`services/ha_link.py`, high availability: a
+code-authenticated X25519 key and AES-GCM sealed messages, one peer only). Two different owners
+run two different Headscale servers, and Headscale has one tailnet per server and cannot share a
+node into another one.
+
+Earlier decisions that bind this one (15 Dec 2026): Kiboto-to-Kiboto only at first, in the order
+pairing, then the friend's box as an encrypted off-site backup, then shared folders, then
+calendars and albums; Open Cloud Mesh maybe later. Boxes reach each other **only through
+Headscale** (Kiboto's own tailnet), never through a public HTTPS path. Everything is off by
+default.
+
+## Decisions (owner, 20 Dec 2026)
+
+| # | Question | Chosen |
+| --- | --- | --- |
+| 1 | How a friend's box reaches mine across two Headscale servers | **A tagged tunnel node**: the friend's box joins my Headscale as one tagged node from a small separate userspace Tailscale ("federation tunnel", one port). Only one of the two owners needs Kiboto's Headscale. |
+| 2 | How pairing starts | **A text or QR invite** (about 150 signs), sent privately, single use, valid 24 hours, then **check numbers** (4 groups of 3 digits) read aloud on a call; both owners confirm. |
+| 3 | What a person keeps to restore when their box is gone | **One printed friend backup code** per box (8 groups of 4 signs), from which the backup password and the restore proof come. The per-backup recovery kit stays downloadable as well. |
+| 4 | Removing old versions from a friend's box (append-only grows) | **A monthly 2-hour tidy window**, opened only after the friend's box took a snapshot of that backup (kept 30 days, so a ransomware prune can be undone); refused without snapshots unless the friend allows it. |
+| 5 | Shared folders: live or copied | **Live access first**, with an optional *keep it in step here* (the existing two-way sync; conflicts keep both, named after the box). |
+| 6 | Who on the other box gets a shared folder | **The box**: its admin picks its people and groups; each person gets the lower of both levels. |
+| 7 | Calendars and albums in the first build | **Read and write from the start** (not view only). |
+| 8 | A friend's backup on my box after unpairing | **Kept 30 days** (the friend is told and can fetch it or take it on a disk), then deleted. *Block*, for a stolen box, locks it at once in every case. |
+
+Answer 7 departs from the design's recommendation (view only first). What it changes is
+described under *Calendars and albums*; the extra risk and how it is held is under *Security*.
+
+## Design
+
+### One master switch
+
+Everything sits behind one household switch, **Friends' Kiboto** (Settings → Remote access),
+**off** by default and on upgrade. While it is off: no federation listener runs, the firewall opens
+nothing for it, no box key is made, and pairs made with RES-9 behave exactly as before. Every
+capability per friend is off until turned on for that friend.
+
+### Box identity
+
+- Each box gets a **box key** (Ed25519), made when the switch is first turned on, sealed with
+  `secret_box` in `data/federation/`, resealed by `key_rotation` like fleet and HA.
+- Its **fingerprint** is the first 100 bits of SHA-256 of the public key, in base32, shown as
+  `kb-XXXX-XXXX-XXXX-XXXX-XXXX` so two owners can compare it on a call at any time.
+- The box key and the link state are **never in settings backups or settings copies**. A box
+  restored on new hardware is a new box to its friends and pairs again through the restore flow;
+  that is what lets a friend block a stolen box without blocking its owner's replacement.
+- `box_id` stays the 16-hex id fleet already uses, so existing pairs keep their names; the box
+  key is what is trusted.
+
+### One link for fleet, HA and federation: `services/peer_link.py`
+
+`ha_link`'s sealed messages, generalised to many peers:
+
+- Pairing gives, per peer: their box public key (pinned), a long-term **link key** (X25519 and
+  HKDF, as HA) and a **sequence counter** per direction, kept on disk.
+- A call is an envelope `{v, from, to, seq, e, n, c}`, AES-256-GCM, with the additional data
+  `kiboto-fed-v1|from|to|seq|e|reply_to`; the sealed text carries the time. It is accepted only
+  when the key opens it, `to` is this box, the time is within ±120 s and `seq` was not seen from
+  that peer (a window of 64 for messages that arrive out of order). The counter is on disk, so a
+  captured message is refused after a restart too. This closes the gap in HA's link, whose
+  "seen once" set is in memory; HA can adopt the same counter later.
+- **Daily rekey**: once a day the box with the lower id sends a fresh X25519 key signed with its
+  box key, and the other answers in kind; the day's traffic key is HKDF of the link key and that
+  exchange. Old day keys are dropped, so a copied data folder reads at most the current day's
+  traffic, not the history.
+- What a peer may ask for is a fixed table of operations, each with the trust it needs, checked
+  before it runs. Bodies are capped (1 MB; 4 MB for folder pieces later); messages that cannot be
+  read are counted per address and refused for a while past 30 a minute, as HA does.
+- Existing RES-9 pairs move onto the link by themselves once **both** boxes have the switch on:
+  on the next contact one box offers a link over the existing bearer-token route, bound to both
+  boxes' pairing tokens; from then on their summary, backup space and unpairing travel sealed.
+  If either side turns the switch off, or does not know the link (a restored box), the pair falls
+  back to the bearer tokens, exactly as before. The token routes stay for one release after
+  federation ships.
+
+### Two ways to reach a box
+
+1. **Same tailnet** (both boxes sign in to the same Headscale or Tailscale account: two boxes of
+   one family, or a relative made a user there): direct, as fleet does today.
+2. **Across two owners' Headscale servers** (decision 1). The *host* is a box whose owner runs
+   Kiboto's Headscale. The *guest* box joins the host's Headscale as **one tagged node** from a
+   separate small tailscaled, the **federation tunnel**: a container from the `tailscale/tailscale`
+   image Kiboto already uses, one per host tailnet, `TS_USERSPACE=true` (no `/dev/net/tun`, no root
+   operation, no routes added to the box), its own state volume, `--accept-dns=false`,
+   `--accept-routes=false`, no exit node, no subnet routes, shields up except the one served
+   port. **In:** `tailscale serve --tcp 8095` to the federation listener and nothing else.
+   **Out:** the container's HTTP and SOCKS5 proxy on the Docker network, used by the link, restic
+   and rclone for that peer only. At most 8 friends, so at most 8 tunnels (30-50 MB of memory each).
+   The guest's own tailnet, phones and remote access are untouched.
+
+   On the host's Headscale, per pairing, through the Headscale feature's admin interface (no new
+   root operation): `tag:kb-fed-<8 hex>` in `tagOwners`; a single-use pre-auth key for that tag
+   that expires with the invite; grants only from that tag to the host node on the federation,
+   backup and folder ports, and from the host node to that tag on 8095. Never an ACL `*`. The
+   household's own rules must use `autogroup:member` (never `"*"`, which would include tagged
+   guest nodes) and the policy is never empty (empty means allow all). Unpairing deletes the node,
+   revokes the key and removes the tag and its grants.
+
+### The federation listener
+
+A second, small ASGI app on **port 8095** that routes only `/fed/v1/*`. The sign-in pages, the API
+and the desktop are not on it; any other path answers 404. It answers only addresses of the
+tailnet ranges (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) that came in through the mesh VPN's own
+port. The firewall opens 8095 to the tailnet ranges only, and only while the switch is on; from the
+home network and the outside it is dropped. The tunnel's Docker network is added in the batch that
+builds the tunnel.
+
+### The pairing ceremony (decision 2)
+
+1. **The host makes an invite** (Settings → Friends' Kiboto → *Invite a friend's box*), a
+   superadmin with their password. It is shown as text and as a QR code: `kbinv1:` and base32 of
+   the Headscale address, the host node's address, the host's box fingerprint, the pre-auth key,
+   a 128-bit invite secret and the expiry. Same-tailnet invites have no Headscale part. The page
+   says: send it privately, it works once, for 24 hours.
+2. **The guest pastes it** (or scans the QR on the phone page with the browser's own
+   `BarcodeDetector` where it has one; no new library), starts its tunnel and reaches 8095.
+3. **Handshake**, HA's scheme: each side sends its box public key and a fresh X25519 key with an
+   HMAC proof keyed from the invite secret; the link key is HKDF of the exchange with both ids. The
+   guest checks the host's fingerprint from the invite.
+4. **Check numbers**: both screens show 4 groups of 3 digits from the transcript hash. The owners
+   read them to each other on a call and both press *They match*. Digits read the same in every
+   language Kiboto speaks.
+5. Both owners choose what they allow, all off but *See that it is online*. The host's Headscale
+   node is approved, the pre-auth key revoked and the invite secret forgotten.
+6. The security log on both sides records `federation.invited`, `.paired` and `.trust_changed`,
+   with the other box's name and fingerprint.
+
+A leaked invite cannot be used silently: it works once and expires, and whoever uses it first
+fails the check numbers on the real call (or the real friend finds it used).
+
+### Trust, per direction, set by the box that gives
+
+| What the other box may do here | Default |
+| --- | --- |
+| **Known**: see that this box is online and its version (and, if they back up here, their own usage). No storage sizes, backup names, people or addresses: the fleet summary is reduced for friends. | on once paired |
+| **Keep backups**: store encrypted backups in its own account, within the quota set here. | off |
+| **Sharing**: see the folders, calendars and albums shared with that box, each one shared on its own. | off |
+| **Household**: the full fleet summary (storage, backup results), as RES-9 pairs see today. | off (on for pairs moved over from RES-9) |
+
+Giving more needs the admin's password and a confirmation; giving less is immediate.
+
+### Unpairing, blocking, keys
+
+- **Unpair** on either side: the other box is told when it can be reached; the host removes the
+  Headscale node, key, tag and grants; the guest removes its tunnel; shares and calendar and album
+  subscriptions go; mounts are let go. A backup kept for the other box is **kept 30 days**
+  (decision 8): its owner is told and can fetch it or take it on a disk; then it is deleted.
+- **Block** (a stolen or misbehaving box): its box key can never pair again and its backup account
+  is locked at once.
+- **New box key**: the new public key goes to every peer signed by the old one; a box that was
+  away gets it at its next contact (the old key is accepted for that message only, for 30 days).
+- **Renew the link**: a full new handshake on demand; the daily rekey runs by itself.
+
+### Off-site backup to a friend
+
+Reuses `fleet_buddy`, `offsite_backup` and the catalog's restic REST server (append-only, private
+repositories). The friend's box never holds a key: restic encrypts and authenticates on the
+owner's box. Added:
+
+- **Quota set by the friend**: a folder per guest under `<pool>/kiboto-friends/` with the existing
+  folder-limit host operations (never the system disk); where a pool has no folder limits, that
+  guest gets its own REST server with `--max-size`. Both sides see used and limit and are warned at
+  80 % and 95 %, once per crossing.
+- **Bandwidth and a time window**: upload and download limits and a nightly window on the guest
+  (restic stops at the window's end and goes on the next night); the friend's own *Accept between*
+  and *At most N Mbit/s* are sent over the link and the lower applies. *Pause* locks the account.
+- **Tidy window** (decision 4): once a month, or at 90 % full, the host snapshots the account's
+  folder (kept 30 days), then opens a second REST server without `--append-only` for that account
+  only, for at most 2 hours, reachable only by that peer. The guest prunes with its own retention.
+  A malicious prune is undone from the snapshot (*Put back Sam's backup as it was on ...*).
+- **Watching the friend**: alerts when no backup succeeded for 3 days, the friend's box was away 7
+  days, the weekly check (2 % of the data) failed, the newest snapshot the guest remembers is
+  missing (a rollback), or the quota is near.
+- **Seeding by disk**: the first large backup can be made to a USB disk at home, carried over and
+  taken in by the friend; afterwards only changes travel.
+
+### The friend backup code and restore (decision 3)
+
+- One **friend backup code** per box: 160 random bits as 8 groups of 4 Crockford base32 signs and
+  a check group, shown once, with *Print* and *I wrote it down* (nagged until done). Kept sealed on
+  the box; never sent anywhere.
+- From it, with HKDF and distinct labels: each friend repository's **restic password** (added as a
+  second restic key beside the repository's random key), a **restore proof key** the host keeps
+  sealed, and the **account name**, so a new box can find its account knowing only the code and
+  the friend. The printed sheet also names the friend's box and fingerprint, and says to call the
+  friend for a restore invite.
+- **Restore when the box is gone**: the new box takes a restore invite from the friend (*Sam lost
+  her box: make a restore invite*) and the code; the same ceremony; then proves the code with an
+  HMAC over the transcript. The friend confirms, the old box key is blocked, and the account now
+  belongs to the new box, which runs the existing whole-box restore from it. Without a network
+  path the friend can hand the backup over on a disk (still encrypted).
+- **Rotating the code**: a new code, `restic key add` new and `key remove` old, a new restore proof
+  for the host; the old sheet becomes useless.
+
+### Shared folders (decisions 5 and 6)
+
+- **Live**: the sharing box runs one `rclone serve webdav` per share and peer, rooted at that
+  folder, on a loopback port behind the listener, with a random password and TLS whose
+  certificate is signed by the sharing box's box key; the other box pins it, so even a
+  compromised Headscale cannot sit in between. The other box adds it as an ADR 0021 server
+  folder (mounted when opened, let go when idle, listings guarded against hangs), under
+  *Friends' folders → Den's box → Holiday 2026*. Deletes from the other box go to the sharing
+  box's Recycle Bin, never straight out.
+- **Keep it in step here** (optional, per share, on the receiving box): the existing two-way sync
+  (dry run first, conflicts keep both, max delete, ransomware pause, bandwidth limit); conflict
+  copies are named after the box, e.g. `report (Den's box, 2026-12-20).odt`. A read-only share
+  is a one-way pull.
+- **Rights**: the sharing box grants read or write to the **box**; the receiving box's admin picks
+  people and groups; each gets the lower of both levels; kids get at most read and guests nothing
+  unless the receiving admin raises them. The acting person's name travels with each write and is
+  recorded on the sharing box ("sam on Den's box"); it is recorded, not trusted for access.
+- **Never shareable**: homes, encrypted folders, system and app data, VM and backup folders,
+  anything in a recycle bin; links are not followed.
+- **Away**: a live folder of a box that is away says so and lists nothing; a synced copy stays
+  usable and catches up.
+
+### Calendars and albums (decision 7: read and write)
+
+- **Calendars**: the Family calendar or a household shared calendar is shared with a box as
+  *full details* or *busy only*, at *read* or *read and write* (busy only is always read). A
+  person's own calendar can only be shared by that person (admins never read them). The receiving
+  box shows it to the people its admin picks, in the Calendar window and on phones over CalDAV.
+  Changes travel over the link from the calendar store's change journal (every 15 minutes and on
+  a nudge). With *read and write*, the receiving box's people add, change and delete events and
+  answer invitations; the sharing box applies each change through its own CalDAV write path, as
+  "sam on Den's box", with the event's version checked so a stale edit is refused rather than
+  overwriting a newer one. Events deleted from the other box are kept 30 days and can be put back
+  on the sharing box.
+- **Albums**: an album's maker shares it with a box at *view* or *view and add*. The receiving
+  box's people see the photos its maker may share, as screen-size copies without metadata
+  (location stripped), with thumbnails cached on the receiving box so browsing wakes neither the
+  sharing box's drives nor the link; *Download original* is a choice per share, off by default.
+  With *view and add*, the receiving box's people add photos into `<album folder>/From Den's box/`
+  on the sharing box, within a size limit the sharing box sets, and may remove only what their box
+  added (removals go to the sharing box's Recycle Bin).
+
+## Security
+
+| Threat | What stops it |
+| --- | --- |
+| A friend's box reads my backup | restic encrypts on my box; the key never leaves it; the friend holds ciphertext, sizes and timing. |
+| ... deletes or withholds it | Append-only; tidy only in a snapshot-protected window. Withholding is detected by checks and drills and alerted; a second off-site place is recommended. |
+| ... rolls it back | The guest remembers its newest snapshot per repository and alerts when it is missing; restic's authenticated encryption catches altered data. |
+| ... probes my box | Its tunnel node reaches only 8095 and the backup and folder ports, by Headscale grants; the listener has only `/fed/v1/*`; every operation checks the trust and the item's own grant; bodies capped and rate-limited; paths checked (no homes, encrypted, system folders, no links). |
+| ... reaches my tailnet | Its tunnel is userspace, with no routes, serving one port; the host's policy has no `*`; the guest's own tailnet is not involved. |
+| ... changes my calendar or album (decision 7) | Write is a level per share, read by default; the lower of both boxes' levels applies; busy-only shares are read-only; every change is recorded with the person and box; stale edits are refused; deletes are kept 30 days (events) or go to the Recycle Bin (photos); album adds land in their own folder within a size limit. |
+| A malicious or compromised Headscale | Every federation message is sealed with keys pinned at pairing, independent of WireGuard; shared folders are TLS with a pinned certificate; backups are encrypted. A Headscale compromise gives denial of service and metadata, not data. |
+| A stolen box | Append-only: it cannot wipe the friend's copy. Its owner asks friends to *Block* it, or restores from a friend, which blocks the old key. Friends see "this box key changed" warnings. |
+| Replay | Per-peer sequence numbers kept on disk and ±120 s (across restarts); single-use expiring invites and pre-auth keys; the restore proof is bound to the pairing transcript; WireGuard's own replay protection underneath. |
+| A leaked invite | Single use, 24 hours, check numbers read on a call, both owners confirm. |
+| A copied data folder | Link keys sealed with the install key; the daily rekey limits what a copy reads; the box key is not in backups. |
+| Clock skew between homes | ±120 s, as HA; the card says the two boxes do not agree on the time. |
+| Downgrade | The version is in every envelope and handshake; v1 only. |
+
+A friend learns: the box's name, fingerprint, version, whether it is online, and their own usage
+on this box. Not: storage sizes, backup names, people, addresses or app lists (the full fleet
+summary only at *Household*).
+
+## Delivery
+
+No new package (`cryptography`, restic, rclone, the `restic/rest-server` and `tailscale/tailscale`
+images are already used) and no new host-door operation are expected; if the friends' folder is
+refused by the existing folder-limit operations, F4 asks for one small operation. Headscale
+actions go through the Headscale feature's admin interface. Each batch is off by default.
+
+| Batch | What | Needs |
+| --- | --- | --- |
+| F0 | This ADR and a feature-matrix row | answers |
+| F1 | `peer_link` (box key, sealed envelopes for many peers, sequence numbers on disk, daily rekey), the 8095 listener, RES-9 pairs moved onto the link, the reduced friend summary, the master switch | — |
+| F2 | Pairing ceremony (invites as text and QR, check numbers, trust, unpair, block, new box key) and the Friends' Kiboto page | F1 |
+| F3 | Across Headscale: host-side tags, keys and grants; the guest's tunnel container; a health card | F2, Kiboto's Headscale |
+| F4 | Friend backup: quota folders, accounts, pause, cooperative limits and window, tidy window with snapshot, watching, seeding by disk, 30 days after unpairing | F2 (F3 for two owners) |
+| F5 | Friend backup code and restore from a friend | F4 |
+| F6 | Shared folders, live (pinned TLS WebDAV, ADR 0021 mount, rights, activity names) | F2 |
+| F7 | Keep a friend's folder in step (two-way sync, box-named conflicts) | F6 |
+| F8 | Calendars, read and write (full or busy only, on phones too, changes applied as the other box's person, deletes kept 30 days) | F2 |
+| F9 | Albums, view and add (screen-size copies, cached thumbnails, no metadata; adds into their own folder within a limit) | F2 |
+| F10 | Two-VM trial and the guides (`docs/FEDERATION.md`, the backup guide's friend section) | all |
+
+F1, F2, F4 and F5 work for the same-tailnet case before F3, so the 15 Dec order holds and the
+two-owner path lands with Kiboto's Headscale. Open Cloud Mesh, if ever, would be a second
+transport under the same share records (each share records `via`: `kiboto` for now).
+
+## Consequences
+
+- Two boxes trust each other only through keys pinned at pairing, not through the network they
+  share; Headscale can be replaced or compromised without exposing data.
+- The friend's box is a backup place that cannot delete or read what it keeps, at the cost of a
+  monthly tidy window and a snapshot on the friend's side.
+- Read and write calendars and albums from the start make F8 and F9 larger than a view-only first
+  build, and make the change journal, version checks and the 30-day keeping of deleted events part
+  of their first batch rather than a later one.
+- RES-9 pairs keep working unchanged while the switch is off; with it on at both ends they move to
+  sealed messages without the owners doing anything.
