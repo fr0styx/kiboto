@@ -91,14 +91,31 @@ Choices made while building, beyond the design:
   tested; iPXE's `snponly.efi` stays for later batches on UEFI PCs with Secure Boot off.
 - A main build (not a release) has no signed install script to hand out, so readying a PC there
   says so.
-- GRUB's way of naming a port differs between builds (`(http,host,port)` in 2.12, a colon in older
-  patches): the TFTP menu tries both, each asking for a menu of its own name, and the menu that
-  comes uses the way that worked.
+- GRUB names the box's web port as `(http,host:port)`: Debian's GRUB 2.12 opens no connection for
+  the `(http,host,port)` form, so the TFTP menu asks with the colon form only (`grub-colon.cfg`).
 - A QEMU check in a throwaway container confirmed the BIOS chain: dnsmasq in proxy mode answers a
   listed PC and ignores others ("proxy-ignored"), iPXE fetches the first script and its own menu by
   its address, and the PC is answered no more after that, with no loop. The UEFI chain (Debian's
   shim and GRUB, with and without Secure Boot) could not be checked there: the test image's OVMF
   did not start from the network. It is checked in trial Q110 on a test machine or a real PC.
+
+Fixed after the first run on a test machine (pxefix-1):
+
+- dnsmasq stopped right after it started: proxy-DHCP leases nothing, but dnsmasq still opened its
+  lease file under `/var/lib/misc`, which the unit's protections make read-only. It now runs with
+  `leasefile-ro`, and `netboot.apply` checks the unit is still active two seconds after starting
+  it; if not, readying the PC fails with that message instead of showing it as readied.
+- GRUB's http reads the length only from a header line that starts exactly `Content-Length: `.
+  With the name in small letters it waited for the connection to close and read the menu again
+  with a byte range 31 seconds later, which the one-start rule answered with 404. The PCs' menus
+  and files are sent with `Content-Length` (uvicorn's h11 keeps a header name as given), and the
+  same menu is given again to the same address and loader for two minutes while its job is the
+  started one (it starts nothing new).
+- The light machines' bridge (`lxcbr0`) was offered as a home port: `lxcbr` joined the firewall's
+  list of ports that are not the home network.
+- That run's facts: a BIOS PC reached the menu and started its own disk after the wait. Debian's
+  OVMF has no UEFI network stack, so the UEFI chain cannot be tried in QEMU, and shim started from
+  iPXE stops with "Invalid Parameter": the UEFI start still needs a real PC (Q110).
 
 ## Later batches
 

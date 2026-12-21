@@ -25,11 +25,15 @@ import os
 import re
 import socket
 import struct
+import time
 from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, logger
 from backend.services import netboot_rules as rules
+
+SETTLE_SECS = 2.0  # dnsmasq stops within this when it cannot open a file or a port it needs
+_settle: Callable[[float], None] = time.sleep
 
 PACKAGES = ("dnsmasq-base", "ipxe")
 DNSMASQ = "/usr/sbin/dnsmasq"
@@ -209,9 +213,23 @@ def apply_here(
             logger.warning("[Netboot] The network starter did not start: %s", said[:300])
             stop_here(do, run_dir)
             raise RuntimeError("The network starter did not start (port 67 may be in use by another program).")
+        _still_up(do, run_dir)
         _firewall()
     logger.info("[Netboot] Network starter on %s for %d PC(s)%s", name, len(items), ", looking" if look else "")
     return {"running": True, "armed": [m for m, _ in items], "look": bool(look)}
+
+
+def _still_up(do: Run, run_dir: str) -> None:
+    """systemd-run returns once dnsmasq was started; dnsmasq stops on its own a moment later when a
+    file or port it needs is refused. Still running after SETTLE_SECS, or a failure, not "armed"."""
+    _settle(SETTLE_SECS)
+    _c, said = do(["systemctl", "show", "--property=ActiveState", "--value", rules.UNIT], timeout=20)
+    if (said or "").strip() == "active":
+        return
+    _c, log = do(["journalctl", "--unit", rules.UNIT, "--lines=5", "--no-pager", "--output=cat"], timeout=20)
+    logger.warning("[Netboot] The network starter stopped right after it started: %s", (log or "")[-600:])
+    stop_here(do, run_dir)
+    raise RuntimeError("The network starter stopped right after it started: the system log says why.")
 
 
 def _firewall() -> None:

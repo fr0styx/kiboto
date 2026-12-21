@@ -238,6 +238,12 @@ Turning off the Headscale server on a box where it never ran no longer leaves an
 
 Terminal: the Sessions list shows plain words for any reason a session ended, even one it does not know yet.
 
+Install on a PC: the network starter no longer stops right after it starts (it tried to write a lease file it does not need). If it ever stops at once, readying a PC now says so instead of showing the PC as ready.
+
+Install on a PC: UEFI PCs started with Debian's GRUB now show the menu: GRUB reads the length of the menu and files again, and is asked with the port form it understands.
+
+Install on a PC: the light machines' bridge (lxcbr0) is no longer offered as the home network port.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

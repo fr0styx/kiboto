@@ -1625,3 +1625,11 @@ def _fresh_music_conversions(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(music_stream, "_JOBS", {})
     monkeypatch.setattr(music_stream, "_STREAMS", {})
     monkeypatch.setattr(music_stream, "_USABLE", {})
+
+
+@pytest.fixture(autouse=True)
+def _no_netboot_menu_given_before(monkeypatch):
+    """Install on a PC (pxefix-1): no test sees a menu another test's PC was given (netboot._given)."""
+    from backend.services import netboot
+
+    monkeypatch.setattr(netboot, "_given", {})

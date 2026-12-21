@@ -46,6 +46,8 @@ class Run:
 def host(tmp_path, monkeypatch):
     run = Run()
     run.answer(["systemctl", "is-active"], rc=3)
+    run.answer(["systemctl", "show", "--property=ActiveState"], out="active\n")
+    monkeypatch.setattr(netboot_host, "_settle", lambda secs: None)
     dnsmasq = tmp_path / "dnsmasq"
     dnsmasq.write_text("")
     monkeypatch.setattr(netboot_host, "DNSMASQ", str(dnsmasq))
@@ -101,6 +103,33 @@ def test_a_failed_start_says_so_and_leaves_nothing(host):
     with pytest.raises(RuntimeError, match="did not start"):
         _apply(host)
     assert not (host["dir"] / rules.MARK).exists()
+
+
+def test_a_unit_that_stops_right_after_starting_is_a_failure_not_armed(host):
+    """pxefix-1: dnsmasq stopped a moment after systemd-run returned (its lease file on a read-only
+    file system); the PC was shown as readied while nothing answered."""
+    host["run"].answer(["systemctl", "show", "--property=ActiveState"], out="failed\n")
+    host["run"].answer(["journalctl"], out="dnsmasq: cannot open or create lease file: Read-only file system")
+    with pytest.raises(RuntimeError, match="stopped right after it started"):
+        _apply(host)
+    assert host["run"].named("systemctl", "stop", "kiboto-netboot") and not (host["dir"] / rules.MARK).exists()
+    assert host["fw"] == [1]  # the firewall loaded again, without the starter's ports
+
+
+def test_the_service_keeps_no_lease_file(host):
+    """pxefix-1: proxy-DHCP leases nothing; a lease file under /var/lib/misc is refused by the unit."""
+    _apply(host)
+    lines = (host["dir"] / rules.CONF).read_text().splitlines()
+    assert "leasefile-ro" in lines and not any(line.startswith("dhcp-leasefile") for line in lines)
+
+
+def test_lxc_bridges_are_not_home_ports():
+    """pxefix-1: the light machines' bridge (lxcbr0) was offered as a home port."""
+    addresses = {"lxcbr0": ("10.0.3.1", 24), "enp3s0": ("192.0.2.10", 24)}
+    got = netboot_host.home_ports(["lxcbr0", "enp3s0"], addresses.get)
+    assert [p["interface"] for p in got] == ["enp3s0"]
+    with pytest.raises(ValueError):
+        rules.interface("lxcbr0", firewall.NOT_LAN)
 
 
 @pytest.mark.parametrize(
