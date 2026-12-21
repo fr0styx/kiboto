@@ -19,9 +19,11 @@ message it answers. The sealed text carries the time (±120 s). What a linked bo
 table OPS, each operation with the trust it needs; other modules add theirs (fleet).
 
 Everything here is behind the switches (Friends' Kiboto, and Manage several boxes of ADR 0030): while
-both are off nothing is sealed, answered or made. The box key and the links live in `data/federation/`,
-which settings backups leave out (backup_engine): a box restored on new hardware is a new box to its
-friends.
+both are off nothing is sealed, answered or made. Each link follows its own: a friend's box (any link
+not of the household's own) is linked, asked and answered only while Friends' Kiboto is on, never on
+Manage several boxes alone (link_on); a household box's link while either is on. The box key and the
+links live in `data/federation/`, which settings backups leave out (backup_engine): a box restored on
+new hardware is a new box to its friends.
 
 Several boxes (ADR 0030, batch M1): the grants `watch` and `manage` are given only by the managed box
 (set_box_grants), only to a link of the household's own (origin fleet, household or ha), and hold only
@@ -453,6 +455,9 @@ def offer(peer: str) -> tuple[X25519PrivateKey, dict[str, Any]]:
     the offer travels authenticates the asker (fleet: its pairing token)."""
     if not enabled():
         raise _off()
+    linked_now = _links().get(peer)
+    if linked_now is not None:  # a link renewed (fed_pairing.renew) follows its own switch
+        need_on(linked_now)
     mine, private = my_id(), X25519PrivateKey.generate()
     x_pub, box = _x_public(private), box_public()
     sig = _sign(f"kiboto-fed-v1-link|{mine}|{peer}|{x_pub}|{box}")
@@ -469,6 +474,7 @@ def answer(asker: str, said: dict[str, Any], binding: bytes, proof_key: bytes, *
     `binding` (both boxes know it from the pairing) goes into the link key."""
     if not enabled():
         raise _off()
+    need_on(record)  # a friend's box only while Friends' Kiboto is on
     mine = my_id()
     their_box, their_x = str(said.get("box_pub") or ""), str(said.get("x_pub") or "")
     if said.get("v") != VERSION or said.get("box_id") != asker or asker == mine:
@@ -494,6 +500,7 @@ def finish(
     **record: Any,
 ) -> None:
     """The asking box checks the answer (its proof and signature) and keeps the link."""
+    need_on(record)
     mine = my_id()
     if not isinstance(said, dict) or said.get("v") != VERSION or said.get("box_id") != peer:
         raise LinkError("bad_link", "The other box did not answer the offer.")
@@ -509,6 +516,7 @@ def finish(
 def _keep_link(
     peer: str, box_pub: str, link_key: bytes, name: str, url: str, path: str, grants: list[str], origin: str
 ) -> None:
+    need_on({"origin": origin})  # a friend's box is linked only while Friends' Kiboto is on
     if is_blocked(box_pub):
         raise LinkError("blocked", "That box was blocked on this box.")
     mine, now = my_id(), time.time()
@@ -650,6 +658,19 @@ def household(rec: dict[str, Any]) -> bool:
     return rec.get("origin") in HOUSEHOLD_ORIGINS
 
 
+def link_on(rec: dict[str, Any]) -> bool:
+    """Whether that link is used now: a friend's box (any link not of the household's own) only while
+    Friends' Kiboto is on, whatever Manage several boxes says; a household box's while either switch is
+    on (what Manage several boxes gives it, watch and manage, holds only while that one is: box_grants)."""
+    return enabled() if household(rec) else friends_enabled()
+
+
+def need_on(rec: dict[str, Any]) -> None:
+    """LinkError "off" when that link's switch is off (link_on)."""
+    if not link_on(rec):
+        raise _off()
+
+
 def box_grants(rec: dict[str, Any]) -> dict[str, bool]:
     """What the managed box gave that box, as it holds now: watch, manage, paused. A friend's link, or
     a grant the file holds while the switch is off, holds nothing."""
@@ -723,6 +744,7 @@ def handle_call(envelope: dict[str, Any]) -> dict[str, Any]:
     if key is None:
         raise LinkError("epoch", "That message used a day key this box does not have.")
     asked = _open(key, envelope)
+    need_on(rec)  # once the sender is proven: a friend's box is not answered on Manage several boxes alone
 
     def accept(data: dict[str, dict[str, Any]]) -> dict[str, Any]:
         found = data.get(sender)
@@ -821,6 +843,7 @@ def call(peer: str, op: str, args: dict[str, Any] | None = None, send: Sender | 
     rec = _links().get(peer)
     if rec is None:
         raise LinkError("not_linked", "That box is not linked.")
+    need_on(rec)
     mine, epoch = my_id(), int(rec.get("tx_e") or 0)
     key = _key(rec, epoch)
     if key is None:
@@ -876,7 +899,7 @@ def rekey(peer: str, send: Sender | None = None) -> int:
 def rekey_due(now: float | None = None, send: Sender | None = None) -> int:
     """The scheduler's look: each link whose day key is a day old (or still the first one, made from
     the link key alone) gets a new one, started by the box with the lower id. How many."""
-    links = _links() if enabled() else {}
+    links = {p: r for p, r in _links().items() if link_on(r)} if enabled() else {}
     if not links:
         return 0
     now, mine, done = time.time() if now is None else now, my_id(), 0
@@ -948,7 +971,8 @@ def tell_new_key_due(send: Sender | None = None) -> int:
     """The hourly look: boxes not yet told of a new box key are told. How many were."""
     if not enabled():
         return 0
-    return sum(1 for peer, rec in _links().items() if rec.get("key_told") is False and tell_new_key(peer, send))
+    due = [peer for peer, rec in _links().items() if rec.get("key_told") is False and link_on(rec)]
+    return sum(1 for peer in due if tell_new_key(peer, send))
 
 
 def hourly(now: float | None = None) -> int:

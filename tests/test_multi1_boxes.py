@@ -53,6 +53,14 @@ class Two:
             boxes.set_enabled(True, "sam")
         self.be(here)
 
+    def friends_on(self, *who):
+        """Friends' Kiboto on: a friend's box is linked only while it is (fix5-1)."""
+        here = self.me
+        for b in who:
+            self.be(b)
+            peer_link.set_switch(True)
+        self.be(here)
+
     def send(self, url, envelope):
         target = A if url.startswith(URL[A]) else B
         caller = self.me
@@ -178,6 +186,7 @@ def test_pairing_never_brings_watch_or_manage(two):
 
 # --- friends never ------------------------------------------------------------------------------------
 def test_a_friends_box_can_never_be_given_watch_or_manage(two, ops):
+    two.friends_on(A, B)
     two.link(origin="federation", grants=("sharing",))
     two.be(B)
     with pytest.raises(peer_link.LinkError) as e:
@@ -405,6 +414,7 @@ def test_giving_needs_the_password_and_a_confirmation_taking_back_does_not(clien
 
 
 def test_the_routes_refuse_friends_unknown_boxes_and_giving_while_off(client, auth_headers, two):
+    two.friends_on(A, B)
     two.link(origin="federation", grants=())
     two.be(B)
     r = client.post(f"/api/boxes/managers/{A}", json={"watch": True, "manage": False}, headers=auth_headers)
