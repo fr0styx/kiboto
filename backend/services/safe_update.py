@@ -78,12 +78,17 @@ def wait_healthy(
     sleep: Callable[[float], Any] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     progress: Callable[[int, int], None] | None = None,
+    *,
+    new_container: bool = False,
 ) -> tuple[bool, str]:
     """(True, "") once the container holds up; (False, why) as soon as it does not."""
     start = clock()
-    base: int | None = None
+    base: int | None = 0 if new_container else None
     while True:
-        info = inspect(cid)
+        try:
+            info = inspect(cid)
+        except _FAILS:
+            return False, "its status could not be checked"
         if not info:
             return False, "it is gone"
         if base is None:
@@ -101,6 +106,55 @@ def wait_healthy(
             return False, "its own health check did not pass in time"
         if progress and not has_check:
             progress(int(waited), int(HEALTH_SETTLE_SECS))
+        sleep(POLL_SECS)
+
+
+def wait_for_parts(
+    targets: dict[str, str],
+    report: Callable[[dict[str, dict[str, Any]]], None],
+    sleep: Callable[[float], Any] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[str, str] | None:
+    """Observe all replacements together after the ordered restarts. Never accept a
+    pre-existing restart on a new ID. Recheck settled parts every five polls and
+    always in the final round, even if another part took much longer to start."""
+    start = clock()
+    settled: dict[str, float] = {}
+    while True:
+        elapsed = clock() - start
+        states: dict[str, dict[str, Any]] = {}
+        due = {
+            name: cid
+            for name, cid in targets.items()
+            if name not in settled or elapsed - settled[name] >= 5 * POLL_SECS
+        }
+        # Only finish after every part has passed in this same round.
+        for group in (list(due), [name for name in targets if name not in due]):
+            for name in group:
+                try:
+                    info = inspect(targets[name])
+                except _FAILS:
+                    return name, "its status could not be checked"
+                if not info:
+                    return name, "it is gone"
+                why = _verdict(info, 0)
+                if why:
+                    return name, why
+                has_check = bool((info.get("State") or {}).get("Health"))
+                if why is None or (not has_check and elapsed >= HEALTH_SETTLE_SECS):
+                    settled[name] = elapsed
+                    continue
+                settled.pop(name, None)
+                if has_check and elapsed >= HEALTH_TIMEOUT_SECS:
+                    return name, "its own health check did not pass in time"
+                states[name] = {"state": "checking"}
+                if not has_check:
+                    states[name].update(elapsed=int(elapsed), duration=int(HEALTH_SETTLE_SECS))
+            if states:
+                break
+        if not states:
+            return None
+        report({**{name: {"state": "checked"} for name in settled}, **states})
         sleep(POLL_SECS)
 
 
@@ -180,11 +234,12 @@ def update_container_safely(
 
     steps = AppSteps(bar)
     info = inspect(name)
-    if info:  # without an answer the update itself says the container is not there
-        check_database_jump(info, database_ok)
+    if not info.get("Id") or not info.get("Name"):
+        raise ValueError(f"Could not inspect container '{name}'. Check for updates again.")
+    check_database_jump(info, database_ok)
     steps.copying()
-    guard = guard_data(name, [info], progress=steps.meter) if info else {"kind": "none"}
-    key = str((info or {}).get("Name") or name).lstrip("/")  # what recreate_container notes it as
+    guard = guard_data(name, [info], progress=steps.meter)
+    key = str(info["Name"]).lstrip("/")  # what recreate_container notes it as
     steps.updating(0, 1, key)  # the button can send the old id, while progress rows use names
     before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
     confirmed = (True,) if database_ok else ()
@@ -197,11 +252,11 @@ def update_container_safely(
         STEP.reset(said)
         if got is None:  # it failed: when it got as far as running the new version, the data goes back
             app_update_journal.end(key)
-            failed_after(name, before, guard)
+            failed_after(name, before, guard, steps.restoring)
     res: dict[str, Any] = got or {}
     if res.get("was_running"):
         steps.checking()
-        ok, why = wait_healthy(str(res.get("new_id") or name), progress=steps.checking)
+        ok, why = wait_healthy(str(res.get("new_id") or name), progress=steps.checking, new_container=True)
         if not ok:
             steps.restoring()
             raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))
@@ -210,12 +265,16 @@ def update_container_safely(
     return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}
 
 
-def failed_after(name: str, before: tuple[str, str], guard: dict[str, Any]) -> bool:
+def failed_after(
+    name: str, before: tuple[str, str], guard: dict[str, Any], restoring: Callable[[], None] | None = None
+) -> bool:
     """An update raised: when it had already run the new version (Docker's own roll-back started
     the old one again), the folders go back too and the household is told. True when they did."""
     if not touched(name, before):
         drop_guard(guard)
         return False
+    if restoring:
+        restoring()
     back = restore_data(guard, [name])
     settle(name, guard, back)  # the copy made before goes once the folders are back, else it stays
     tell_rolled_back(name, "it did not start", "")

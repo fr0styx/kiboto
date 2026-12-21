@@ -197,15 +197,19 @@ def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
     layers: dict[str, int] = {}
     total = 0
     last = -1.0
-    seen = False
+    complete = False
     while chunk := res.readline():
         if not chunk.strip():
             continue
         event = json.loads(chunk)
         if not isinstance(event, dict) or "error" in event or "errorDetail" in event:
             raise RuntimeError("Docker reported an error while downloading the image.")
-        seen = True
-        if progress is None or event.get("status") != "Downloading":
+        # A layer finishing, or even every layer being cached, does not mean
+        # the daemon has installed the image. Read through any trailing error.
+        status = event.get("status")
+        if isinstance(status, str):
+            complete = status.startswith(("Status: Downloaded newer image for ", "Status: Image is up to date for "))
+        if progress is None or status != "Downloading":
             continue
         layer = event.get("id")
         current = (event.get("progressDetail") or {}).get("current")
@@ -217,8 +221,8 @@ def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
         if now - last >= 0.5:
             progress(total)
             last = now
-    if not seen:
-        raise RuntimeError("Docker closed the download without a result.")
+    if not complete:
+        raise RuntimeError("Docker closed the download without confirming the image was ready.")
 
 
 def pull_container_image(image: str, timeout: float = 180.0, *, progress: Callable[[int], None] | None = None) -> bool:
@@ -487,7 +491,7 @@ def _verify_live(
                 raise RuntimeError(
                     f"Container '{target_name}' failed liveness check: OOMKilled={live_state.get('OOMKilled')}, Dead={live_state.get('Dead')}"
                 )
-            restart_count = live_state.get("RestartCount", 0)
+            restart_count = inspect_live.get("RestartCount", 0)
             if restart_count > 0:
                 raise RuntimeError(
                     f"Container '{target_name}' crashed and restarted {restart_count} times during grace period"

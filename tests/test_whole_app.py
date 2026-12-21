@@ -71,6 +71,10 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr(ds, "get_stack_details", lambda name: state["details"])
     monkeypatch.setattr(ds, "is_kiboto_itself", lambda cid, name="": False)
     monkeypatch.setattr(app_backup, "_docker_request", docker)
+    monkeypatch.setattr("backend.services.safe_update.inspect", lambda n: docker("GET", f"/containers/{n}/json")[1])
+    monkeypatch.setattr("backend.services.app_data_guard._project_parts", lambda project: list(parts.values()))
+    monkeypatch.setattr("backend.services.docker_updates.pull_container_image", lambda *a, **kw: True)
+    monkeypatch.setattr("backend.services.docker_updates._pulled_id", lambda img: "downloaded-" + img)
     monkeypatch.setattr(app_backup, "get_app_backup_base_dir", lambda: str(tmp_path / "backups"))
     monkeypatch.setattr(app_backup, "APP_BACKUPS_REGISTRY_FILE", str(tmp_path / "reg.json"))
     monkeypatch.setattr(app_backup, "_mark_paused", lambda kind, ident: True)
@@ -199,7 +203,7 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
     updated = []
     monkeypatch.setattr(
         "backend.services.docker_updates.update_single_container",
-        lambda n, keep_backup=False: (
+        lambda n, keep_backup=False, **kw: (
             updated.append(n) or {"target_name": n, "old_id": f"old-{n}", "new_id": f"new-{n}"}
         ),
     )
@@ -229,7 +233,7 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
     finished.clear()
     calls.clear()
 
-    def second_fails(name, keep_backup=False):
+    def second_fails(name, keep_backup=False, **kw):
         if name == "shop-web-1":
             raise RuntimeError("pull failed")
         updated.append(name)
@@ -262,7 +266,7 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
     assert finished.wait(5) and "Could not put back: shop-db-1." in seen["error"]
     assert seen["error_id"] == "jobs.e.app_update_stuck" and seen["error_params"]["stuck"] == "shop-db-1"
 
-    def first_fails(name, keep_backup=False):
+    def first_fails(name, keep_backup=False, **kw):
         raise RuntimeError("pull failed")
 
     finished.clear()
@@ -328,7 +332,7 @@ def test_no_copy_no_update(app, monkeypatch):
     monkeypatch.setattr(app_backup, "create_stack_backup", no_room)
     updated = []
     monkeypatch.setattr(
-        "backend.services.docker_updates.update_single_container", lambda n, keep_backup=False: updated.append(n)
+        "backend.services.docker_updates.update_single_container", lambda n, keep_backup=False, **kw: updated.append(n)
     )
     finished = threading.Event()
     seen = {}

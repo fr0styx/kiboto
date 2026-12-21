@@ -74,18 +74,21 @@ export function updateStage(job, name = '', grouped = false) {
         text: t('uf.apply', 'Applying the update…'),
         note: t('uf.brief', 'The app may be unavailable briefly.'),
       };
-    case 'jobs.d.app_checking':
+    case 'jobs.d.app_checking': {
+      // A slow health probe and a timed restart watch may run side by side.
+      const watch = !grouped && p.update_parts?.[name]?.duration ? p.update_parts[name] : p;
       return {
         phase: 4,
         text: t('uf.verify', 'Checking that the app stays running…'),
         note:
-          p.duration > 0
+          watch.duration > 0
             ? t('uf.watch', 'Watching for restarts · {elapsed} of {duration} s', {
-                elapsed: p.elapsed,
-                duration: p.duration,
+                elapsed: watch.elapsed,
+                duration: watch.duration,
               })
             : t('uf.health', 'Waiting for the app’s health check.'),
       };
+    }
     case 'jobs.d.app_going_back':
     case 'jobs.d.app_restoring':
       return { phase: 0, text: t('jobs.d.app_restoring', 'Restoring the previous version') };

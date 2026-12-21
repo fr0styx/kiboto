@@ -152,6 +152,12 @@ it('uses the right download bytes for each row and waits for the stack verdict',
   expect(run.items.get('api').text).toContain('Waiting for the rest');
   expect(run.items.get('api').status).toBe('running');
   expect(run.items.get('db').note).toContain('17 of 60');
+  await sample('jobs.d.app_checking', { state: 'checking', duration: 60, elapsed: 24 }, { state: 'checking' });
+  expect(run.items.get('api').note).toContain('24 of 60');
+  expect(run.items.get('db').note).toContain('health check');
+  await sample('jobs.d.app_going_back', undefined, undefined, { update_parts: undefined });
+  expect(run.items.get('api').text).toContain('Restoring');
+  expect(run.items.get('db').text).toContain('Restoring');
   expect(run.items.get('solo').status).toBe('waiting');
 });
 

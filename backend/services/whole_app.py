@@ -128,10 +128,14 @@ def _tell_not_updated(
     error = f"{name} could not be updated: {reason}."
     key, params = "app_update_failed", {"app": stack, "name": name, "reason": reason}
     data = data or {}
-    if done:
+    if done or data.get("touched"):
         job_manager.update(
-            job_id, detail="Going back to the old versions", detail_id="jobs.d.app_going_back", detail_params={}
+            job_id,
+            detail="Going back to the old versions",
+            detail_id="jobs.d.app_going_back",
+            detail_params={"update_app": stack},
         )
+    if done:
         stuck = put_back(done)
         if stuck:
             error += f" Could not put back: {', '.join(stuck)}."
@@ -154,6 +158,11 @@ def _tell_not_updated(
     return error, key, params
 
 
+def _before_apply_failed(job_id: str, stack: str, reason: str, guard: dict[str, Any]) -> dict[str, Any]:
+    error, key, params = _tell_not_updated(job_id, stack, stack, reason.rstrip("."), [], {"guard": guard})
+    return {"outcome": "failed", "error": error, "error_id": f"jobs.e.{key}", "error_params": params}
+
+
 def run_app_update(
     job_id: str, stack: str, parts: list[str], database_ok: bool = False, bar: Slice | None = None
 ) -> dict[str, Any]:
@@ -172,16 +181,14 @@ def run_app_update(
         inspects = _inspects(parts)
         guard = safe_update.guard_data(stack, inspects, stack=stack, progress=steps.meter)
     except _FAILS as e:
-        return _failed(job_id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [], {})
+        # There is no journal for this update until the first part is applied.
+        return _before_apply_failed(job_id, stack, f"a copy of it could not be made first ({e})", {})
     done: list[dict[str, Any]] = []
     steps.begin(parts)
     try:
         prepared = pull_app_images(parts, inspects, database_ok, steps.download)
     except _FAILS as e:
-        # No part was touched or journalled. Settle the backup without ending a
-        # potentially unrelated container journal under the project's name.
-        error, key, params = _tell_not_updated(job_id, stack, stack, str(e).rstrip("."), [], {"guard": guard})
-        return {"outcome": "failed", "error": error, "error_id": f"jobs.e.{key}", "error_params": params}
+        return _before_apply_failed(job_id, stack, str(e), guard)
     confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
     said = STEP.set(steps.step)  # each part's own steps on the job's bar
     try:
@@ -190,19 +197,21 @@ def run_app_update(
         STEP.reset(said)
     if failed:
         return failed
-    for name, res in zip(parts, done, strict=True):
-        if res.get("was_running"):
+    running = {
+        name: str(res.get("new_id") or res.get("target_name"))
+        for name, res in zip(parts, done, strict=True)
+        if res.get("was_running")
+    }
+    if running:
+        for name in running:
             steps.verifying(name)
-            steps.checking()
-            ok, why = safe_update.wait_healthy(
-                str(res.get("new_id") or res.get("target_name")), progress=steps.checking
-            )
-            if not ok:
-                steps.restoring()
-                log = safe_update.log_tail(str(res.get("new_id") or ""))
-                name = str(res.get("target_name") or stack)
-                return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
-            steps.checked(name)
+        steps.checking()
+        failed_part = safe_update.wait_for_parts(running, steps.checks)
+        if failed_part:
+            name, why = failed_part
+            steps.restoring()
+            log = safe_update.log_tail(running[name])
+            return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
     app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard)
     add_event(
         "success",
@@ -221,7 +230,7 @@ def _update_parts(
     guard: dict[str, Any],
     done: list[dict[str, Any]],
     confirmed: dict[str, bool],
-    prepared: dict[str, tuple[str, str]],
+    prepared: dict[str, tuple[str, str, str]],
 ) -> dict[str, Any] | None:
     """Each part's new version, one after the other (into `done`); what _failed says when one fails."""
     from backend.services import app_update_journal, safe_update
@@ -269,7 +278,15 @@ def _failed(
 def _inspects(parts: list[str]) -> list[dict[str, Any]]:
     from backend.services.safe_update import inspect
 
-    return [i for i in (inspect(n) for n in parts) if i]
+    # A partial list could omit a folder from the backup and used to fall
+    # back to pulling and restarting one component at a time.
+    found = []
+    for name in parts:
+        info = inspect(name)
+        if not info.get("Id") or str(info.get("Name") or "").lstrip("/") != name:
+            raise RuntimeError(f"Could not inspect {name}. Check for updates again.")
+        found.append(info)
+    return found
 
 
 def start_app_update(stack: str, owner: str | None = None, database_ok: bool = False) -> dict[str, Any]:

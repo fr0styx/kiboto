@@ -257,6 +257,9 @@ def test_a_whole_app_update_waits_for_a_database_jump(monkeypatch):
 def test_the_update_buttons_ask_and_pass_the_confirmation_on(client, auth_headers, monkeypatch):
     seen = []
 
+    monkeypatch.setattr("backend.services.safe_update.inspect", lambda n: {"Id": "old", "Name": "/shop-db"})
+    monkeypatch.setattr("backend.services.safe_update.guard_data", lambda *a, **k: {"kind": "none"})
+
     def update(cid, keep_backup=False, reauth=None, database_ok=False):
         seen.append(database_ok)
         if not database_ok:

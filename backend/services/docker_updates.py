@@ -556,7 +556,7 @@ def update_single_container(
     reauth: Any = None,
     database_ok: bool = False,
     *,
-    prepared: tuple[str, str] | None = None,
+    prepared: tuple[str, str, str] | None = None,
 ) -> dict[str, Any]:
     """
     Pulls the latest image for a container and recreates it with automated rollback. An app that
@@ -649,28 +649,36 @@ def _checked_image(cid: str, inspect_data: dict[str, Any], orig_name: str, datab
     return img, was_pinned
 
 
+def _pulled_id(image: str) -> str:
+    """A mutable tag is not enough to identify an image while it waits to be applied."""
+    status, data = _docker_request("GET", f"/images/{image}/json", timeout=6.0)
+    if status != 200 or not isinstance(data, dict) or not data.get("Id"):
+        raise RuntimeError(f"Could not verify the downloaded image for {image}.")
+    return str(data["Id"])
+
+
 def pull_app_images(
     parts: list[str],
     inspects: list[dict[str, Any]],
     database_ok: bool,
     report: Callable[[list[str], str, str, int], None],
-) -> dict[str, tuple[str, str]]:
+) -> dict[str, tuple[str, str, str]]:
     """After the backup, prepare up to two distinct images at once. Only the caller
     applies them, in start order, once every pull has succeeded."""
     if len(parts) < 2:
         return {}
-    by_name = {str(i.get("Name") or "").lstrip("/"): i for i in inspects}
+    # Capture IDs before download workers start, even if the caller refreshes its records.
+    by_name = {str(i.get("Name") or "").lstrip("/"): dict(i) for i in inspects}
     if not all(by_name.get(n, {}).get("Id") for n in parts):
-        return {}  # no reliable identity for reuse: keep the ordinary per-container path
+        raise RuntimeError("Could not inspect every part of the app. Check for updates again.")
     targets: dict[str, list[str]] = {}
-    prepared: dict[str, tuple[str, str]] = {}
+    prepared: dict[str, tuple[str, str, str]] = {}
     for name in parts:
         if is_kept_copy(name):
             raise KeptCopy(kept_copy_said(name))
         info = by_name[name]
         img, _ = _checked_image(name, info, name, database_ok)
         targets.setdefault(img, []).append(name)
-        prepared[name] = (info["Id"], img)
 
     lock = threading.Lock()
 
@@ -681,7 +689,10 @@ def pull_app_images(
 
         tell(0)
         pull_container_image(image, timeout=240.0, progress=tell)
+        image_id = _pulled_id(image)
         with lock:
+            for name in targets[image]:
+                prepared[name] = (by_name[name]["Id"], image, image_id)
             report(targets[image], image, "ready", 0)
 
     with ThreadPoolExecutor(max_workers=2, thread_name_prefix="app-pull") as pool:
@@ -702,12 +713,12 @@ def _update_claimed(
     keep_backup: bool,
     reauth: Any,
     database_ok: bool,
-    prepared: tuple[str, str] | None,
+    prepared: tuple[str, str, str] | None,
 ) -> dict[str, Any]:
     """update_single_container, once this container is claimed for the update."""
     img, was_pinned = _checked_image(cid, inspect_data, orig_name, database_ok)
     if prepared is not None:
-        if prepared != (inspect_data.get("Id"), img) or cid != orig_name:
+        if prepared[:2] != (inspect_data.get("Id"), img) or cid != orig_name or prepared[2] != _pulled_id(img):
             raise RuntimeError(f"{cid} changed during the download. Check for updates again.")
     else:
         _step("getting", img)

@@ -244,8 +244,14 @@ class AppSteps:
     def verifying(self, name: str) -> None:
         self._parts[name] = {"state": "checking"}
 
-    def checked(self, name: str) -> None:
-        self._parts[name] = {"state": "checked"}
+    def checks(self, states: dict[str, dict[str, Any]]) -> None:
+        """A timed watch belongs only to a part without a Docker health check."""
+        self._parts.update(states)
+        pending = [p for p in states.values() if p["state"] == "checking"]
+        if pending and all("duration" in p for p in pending):
+            self.checking(pending[0]["elapsed"], pending[0]["duration"])
+        else:
+            self.checking()
 
     def _rest(self) -> Slice | None:
         if not self.where or not self.meter:
@@ -297,6 +303,6 @@ class AppSteps:
         rest = self._rest()
         if rest:
             watch = {"elapsed": elapsed, "duration": duration} if duration else {}
-            if self._name and len(self._parts) == 1:
+            if self._name and len(self._parts) == 1 and self._parts[self._name]["state"] != "checking":
                 self.verifying(self._name)
             rest.say(UPDATE_SHARE, "Checking that it runs", "jobs.d.app_checking", {**watch, **self._snapshot()})

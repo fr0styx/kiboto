@@ -258,7 +258,7 @@ DONE = {"target_name": "kuma", "old_id": "old", "new_id": "new", "backup_name": 
 
 def test_a_good_update_keeps_its_way_back_and_its_copy(one, monkeypatch):
     monkeypatch.setattr(docker_updates, "update_single_container", lambda name, keep, reauth, *c: dict(DONE))
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, **kw: (True, ""))
     res = safe_update.update_container_safely("kuma")
     assert res["outcome"] == "updated" and res["data_kept"] == "backup"
     assert app_way_back.way_back()["kuma"] == {
@@ -272,7 +272,7 @@ def test_a_good_update_keeps_its_way_back_and_its_copy(one, monkeypatch):
 
 def test_an_update_that_does_not_hold_up_goes_back_with_its_folders_and_tells(one, monkeypatch):
     monkeypatch.setattr(docker_updates, "update_single_container", lambda name, keep, reauth, *c: dict(DONE))
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (False, "its own health check fails"))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, **kw: (False, "its own health check fails"))
     with pytest.raises(safe_update.RolledBack) as e:
         safe_update.update_container_safely("kuma")
     assert e.value.outcome["outcome"] == "rolled_back" and e.value.outcome["log_tail"] == "panic: bad config"
@@ -341,16 +341,28 @@ def test_a_whole_app_that_does_not_hold_up_goes_back_with_its_folders(monkeypatc
     monkeypatch.setattr(
         safe_update, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "backup", "backup_id": "abk_s"}
     )
-    monkeypatch.setattr(safe_update, "inspect", lambda n: {})
+    monkeypatch.setattr(
+        safe_update,
+        "inspect",
+        lambda n: {
+            "Id": n,
+            "Name": "/" + n,
+            "Config": {"Image": "demo:1"},
+            "RestartCount": int(n == "n-shop-web"),
+            "State": {"Running": True, "ExitCode": 1, "Health": {"Status": "healthy"}},
+        },
+    )
+    monkeypatch.setattr(docker_updates, "pull_container_image", lambda *a, **kw: True)
+    monkeypatch.setattr(docker_updates, "_pulled_id", lambda img: "downloaded")
     monkeypatch.setattr(
         docker_updates,
         "update_single_container",
-        lambda n, keep_backup=False: {"target_name": n, "old_id": f"o-{n}", "new_id": f"n-{n}", "was_running": True},
-    )
-    monkeypatch.setattr(
-        safe_update,
-        "wait_healthy",
-        lambda cid, progress=None: (cid != "n-shop-web", "it keeps restarting (exit code 1)"),
+        lambda n, keep_backup=False, **kw: {
+            "target_name": n,
+            "old_id": f"o-{n}",
+            "new_id": f"n-{n}",
+            "was_running": True,
+        },
     )
     monkeypatch.setattr(safe_update, "log_tail", lambda cid: "error: port taken")
     back, data, told = [], [], []
