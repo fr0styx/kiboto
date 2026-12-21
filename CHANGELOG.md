@@ -80,6 +80,8 @@ Virtual machines: New machine › Router and firewall makes an OPNsense machine 
 
 Virtual machines: a router machine starts with the NAS at once and before every other machine, and the page says plainly that the home's internet goes down while the NAS restarts or is off.
 
+VMs: while a long text is typed into a machine, its window shows how far it got, and Stop typing ends it after the key being pressed.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -123,6 +125,8 @@ Virtual Machines: the guest tools line for Arch Linux and the systems built on i
 Virtual machines: the Memory bar counts what machines that give memory back really hold, and says how much they gave back.
 
 Shared folders: every unlock, lock, password change and new recovery key of an encrypted shared folder goes into the security log, with its outcome.
+
+VMs: "Type this text" types about twice as fast (2,000 characters in about 45 seconds) and no longer drops keys in long text with many capital letters.
 
 #### Changes
 

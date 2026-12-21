@@ -288,6 +288,15 @@ def _fresh_health_check():
 
 
 @pytest.fixture(autouse=True)
+def _no_typing_under_way(monkeypatch):
+    """Typing into a machine under way (vm_keys): each test starts with none, so one left by a test
+    never refuses another's typing."""
+    from backend.services import vm_keys
+
+    monkeypatch.setattr(vm_keys, "_UNDER_WAY", {})
+
+
+@pytest.fixture(autouse=True)
 def _own_encrypted_places(monkeypatch, tmp_path):
     """The register of shared folders encrypted as a whole is each test's own: one registered in one
     test never hides another test's files from its indexers."""

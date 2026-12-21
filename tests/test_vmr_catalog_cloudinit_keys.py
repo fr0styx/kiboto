@@ -254,19 +254,17 @@ def test_type_route(client, auth_headers, monkeypatch):
     vm_qemu._save_vms([rec("vm-type", "t", state="running")])
     monkeypatch.setattr(vm_qemu, "is_qemu_process_alive", lambda vm_id: True)
     sent = []
-    monkeypatch.setattr(vm_keys, "time", types.SimpleNamespace(sleep=lambda s: None))
+    monkeypatch.setattr(vm_keys, "time", types.SimpleNamespace(sleep=lambda s: None, monotonic=lambda: 0.0))
     monkeypatch.setattr(
         vm_qemu.qmp_engine,
         "execute",
-        lambda vm_id, cmd, args, timeout=2.5: (cmd == "send-key" and sent.append(args)) or {"return": {}},
+        lambda vm_id, cmd, args, timeout=2.5: (cmd == "input-send-event" and sent.append(args)) or {"return": {}},
     )
     res = client.post("/api/vms/vm-type/type", json={"text": "Hi", "layout": "de"}, headers=auth_headers)
-    assert res.json()["keys_sent"] == 2 and sent[0] == {
-        "keys": [{"type": "qcode", "data": "shift"}, {"type": "qcode", "data": "h"}],
-        "hold-time": vm_keys.HOLD_MS,
-    }
+    assert res.json()["keys_sent"] == 2 and sent[0] == vm_keys.press_events(("shift", "h"))
+    assert [e["data"]["down"] for e in sent[0]["events"]] == [True, True, False, False]
     bad = client.post("/api/vms/vm-type/type", json={"text": "日", "layout": "de"}, headers=auth_headers)
-    assert bad.status_code == 400 and bad.json()["text"]["msg_key"] == "srv.vmx_type_unsupported" and len(sent) == 2
+    assert bad.status_code == 400 and bad.json()["text"]["msg_key"] == "srv.vmx_type_unsupported" and len(sent) == 3
 
 
 # ---- clipboard ----

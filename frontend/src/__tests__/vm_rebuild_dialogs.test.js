@@ -611,6 +611,38 @@ describe('the console extras (VM rebuild)', () => {
     await flush();
     expect(api.post).toHaveBeenCalledWith('/api/vms/v1/type', { text: 'passwd @home', layout: 'fr' });
   });
+
+  it('shows how far a long text got and stops it with Cancel', async () => {
+    vi.useFakeTimers();
+    try {
+      /** @type {(v: any) => void} */
+      let done = () => {};
+      api.post.mockImplementation((url) =>
+        url.endsWith('/stop') ? Promise.resolve({ stopped: true }) : new Promise((r) => (done = r))
+      );
+      api.get.mockResolvedValue({ typing: true, sent: 40, total: 900 });
+      const m = openTypeDialog('v1');
+      m.querySelector('#vmx-type-text').value = 'x'.repeat(900);
+      m.querySelector('[data-x="go"]').click();
+      await vi.advanceTimersByTimeAsync(1100);
+      const shown = m.querySelector('.vmx-type-progress');
+      expect(shown.hidden).toBe(false);
+      expect(shown.textContent).toContain('40 of 900');
+      expect(m.querySelector('[data-x="go"]').disabled).toBe(true);
+      m.querySelector('[data-x="cancel"]').click();
+      expect(api.post).toHaveBeenCalledWith('/api/vms/v1/type/stop');
+      expect(m.isConnected).toBe(true); // it closes when the typing answers
+      done({ keys_sent: 41, total: 900, stopped: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.isConnected).toBe(false);
+      expect(showToast).toHaveBeenCalledWith(expect.stringContaining('41 of 900'), 'info');
+      api.get.mockClear();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(api.get).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('the live refresh (VM rebuild)', () => {

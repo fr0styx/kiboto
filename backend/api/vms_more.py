@@ -166,14 +166,15 @@ class VmTypeRequest(BaseModel):
 @router.post("/{vm_id}/type", dependencies=CONSOLE)
 async def type_text(vm_id: VmId, req: VmTypeRequest):
     """Types the text on the machine's keyboard as key presses, for the keyboard layout the guest
-    uses (en-us, de, fr, es). Characters that layout cannot type are refused, nothing sent."""
+    uses (en-us, de, fr, es). Characters that layout cannot type are refused, nothing sent. Answers
+    when all is typed, or stopped (POST .../type/stop); GET .../type shows how far it has got."""
     from backend.services import vm_keys
 
     target, _ = await asyncio.to_thread(_vm, vm_id)
     if not await asyncio.to_thread(vm_qemu.is_qemu_process_alive, vm_id):
         raise HTTPException(status_code=409, detail="The machine is not running.")
     try:
-        vm_keys.presses(req.text, req.layout, str(target.get("os_family") or "linux"))
+        total = len(vm_keys.presses(req.text, req.layout, str(target.get("os_family") or "linux")))
     except vm_keys.NotTypable as e:
         from backend.services import vm_view
 
@@ -193,9 +194,27 @@ async def type_text(vm_id: VmId, req: VmTypeRequest):
             str(target.get("os_family") or "linux"),
             vm_qemu.qmp_engine.execute,
         )
+    except vm_keys.AlreadyTyping as e:
+        raise HTTPException(status_code=409, detail="Text is already being typed into this machine.") from e
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=f"The machine did not take the keys: {e}") from e
-    return {"status": "ok", "keys_sent": sent}
+    return {"status": "ok", "keys_sent": sent, "total": total, "stopped": sent < total}
+
+
+@router.get("/{vm_id}/type", dependencies=CONSOLE)
+def typing_progress(vm_id: VmId):
+    """How far the text being typed into the machine has got: presses sent of how many."""
+    from backend.services import vm_keys
+
+    return vm_keys.progress(vm_id)
+
+
+@router.post("/{vm_id}/type/stop", dependencies=CONSOLE)
+def stop_typing(vm_id: VmId):
+    """Stops the text being typed into the machine after the key press under way."""
+    from backend.services import vm_keys
+
+    return {"status": "ok", "stopped": vm_keys.stop(vm_id)}
 
 
 class VmClipboardRequest(BaseModel):
