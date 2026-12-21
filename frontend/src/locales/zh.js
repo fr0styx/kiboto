@@ -10745,7 +10745,7 @@ export default {
   "vmx.clone_full": "完整副本",
   "vmx.clone_full_hint": "拥有自己的磁盘，大小与原虚拟机相同。需要一些时间。",
   "vmx.clone_linked": "链接副本",
-  "vmx.clone_linked_hint": "立即可用且很小：只保存自己的更改。原虚拟机的磁盘必须保留。",
+  "vmx.clone_linked_hint": "很小：只保存自己的更改。原虚拟机的磁盘必须保留。",
   "vmx.clone_go": "制作副本",
   "vmx.clone_working": "正在复制磁盘…",
   "vmx.clone_done": "{name} 已就绪。",

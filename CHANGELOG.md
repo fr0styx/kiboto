@@ -128,6 +128,8 @@ Shared folders: every unlock, lock, password change and new recovery key of an e
 
 VMs: "Type this text" types about twice as fast (2,000 characters in about 45 seconds) and no longer drops keys in long text with many capital letters.
 
+VMs: the linked copy hint no longer promises the copy is ready at once, since a machine changed since its last linked copy first gets a fresh shared disk.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

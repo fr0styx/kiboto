@@ -42,7 +42,7 @@ export function openCloneDialog(vm) {
           <span class="vmx-hint">${t('vmx.clone_full_hint', 'Its own disks, as big as the original’s. Takes a while.')}</span></span></label>
         <label class="vmx-radio"><input type="radio" name="vmx-clone-kind" value="linked" />
           <span><strong>${t('vmx.clone_linked', 'A linked copy')}</strong>
-          <span class="vmx-hint">${t('vmx.clone_linked_hint', 'Ready at once and small: it keeps only its own changes. The original’s disk must stay.')}</span></span></label>
+          <span class="vmx-hint">${t('vmx.clone_linked_hint', 'Small: it keeps only its own changes. The original’s disk must stay.')}</span></span></label>
       </fieldset>
       ${progressHtml()}`,
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>

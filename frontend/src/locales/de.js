@@ -10745,7 +10745,7 @@ export default {
   "vmx.clone_full": "Eine vollständige Kopie",
   "vmx.clone_full_hint": "Eigene Festplatten, so groß wie die des Originals. Dauert eine Weile.",
   "vmx.clone_linked": "Eine verknüpfte Kopie",
-  "vmx.clone_linked_hint": "Sofort fertig und klein: Sie speichert nur ihre eigenen Änderungen. Die Festplatte des Originals muss bleiben.",
+  "vmx.clone_linked_hint": "Klein: Sie speichert nur ihre eigenen Änderungen. Die Festplatte des Originals muss bleiben.",
   "vmx.clone_go": "Kopie erstellen",
   "vmx.clone_working": "Festplatten werden kopiert…",
   "vmx.clone_done": "{name} ist bereit.",

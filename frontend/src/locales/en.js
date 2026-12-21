@@ -10745,7 +10745,7 @@ export default {
   "vmx.clone_full": "A full copy",
   "vmx.clone_full_hint": "Its own disks, as big as the original’s. Takes a while.",
   "vmx.clone_linked": "A linked copy",
-  "vmx.clone_linked_hint": "Ready at once and small: it keeps only its own changes. The original’s disk must stay.",
+  "vmx.clone_linked_hint": "Small: it keeps only its own changes. The original’s disk must stay.",
   "vmx.clone_go": "Make the copy",
   "vmx.clone_working": "Copying the disks…",
   "vmx.clone_done": "{name} is ready.",
