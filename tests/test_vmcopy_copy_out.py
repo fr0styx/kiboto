@@ -376,6 +376,7 @@ def test_size_and_count_limits(guest, tmp_path, monkeypatch):
 
 
 def test_room_on_the_pool_and_the_persons_space(guest, tmp_path, monkeypatch):
+    monkeypatch.setattr(vm_copy_out, "CHUNK", 48 * 1024)  # many reads without a 70 MB test file
     guest.agent = Guest(files={"/a.bin": b"x" * (70 * vm_copy_out.CHUNK)})
     free = {"n": 10 * 1024**3}
     monkeypatch.setattr(vm_copy_out.shutil, "disk_usage", lambda p: SimpleNamespace(free=free["n"]))

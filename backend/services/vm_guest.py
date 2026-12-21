@@ -97,16 +97,19 @@ def _qga_command(
 
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(timeout)
-    buf = b""
+    buf = bytearray()
 
     def read_json() -> dict[str, Any]:
-        nonlocal buf
-        while b"\n" not in buf:
-            chunk = sock.recv(4096)
+        # answers can be a megabyte or more (a file read): read in big pieces into one growing buffer
+        searched = 0
+        while (end := buf.find(b"\n", searched)) < 0:
+            searched = len(buf)
+            chunk = sock.recv(65536)
             if not chunk:
                 raise ConnectionError("guest agent closed the connection")
-            buf += chunk
-        line, buf = buf.split(b"\n", 1)
+            buf.extend(chunk)
+        line = bytes(buf[:end])
+        del buf[: end + 1]
         return json.loads(line.decode("utf-8", errors="replace") or "{}")
 
     try:

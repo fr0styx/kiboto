@@ -324,6 +324,8 @@ def test_the_door_starts_virtiofsd_as_the_machines_user(storage, door_side, vid)
     assert "--uid=kiboto-vm" in started and "--gid=users" in started
     assert "NoNewPrivileges=yes" in started and "CapabilityBoundingSet=" in started and "UMask=0002" in started
     assert "InaccessiblePaths=-/run/kiboto-door" in started
+    # virtiofsd reads /proc/sys/fs/nr_open at start: ProcSubset=pid made it exit (hardware trial 20 Dec)
+    assert "ProtectProc=invisible" in started and "ProcSubset=pid" not in started
     prog = started[started.index("--") + 1 :]
     assert prog[0] == "/usr/libexec/virtiofsd"
     assert f"--socket-path={sock}" in prog and f"--shared-dir={folder}" in prog and "--readonly" in prog
@@ -519,3 +521,39 @@ def test_never_a_socket_in_the_shared_tmp_folder(monkeypatch):
 def test_an_unknown_machines_account_is_said():
     with pytest.raises(ValueError):
         vm_virtiofs._ids("no-such-account-vfs1", "no-such-group-vfs1")
+
+
+def _listening(sock):
+    left = socket.socket(socket.AF_UNIX)
+    left.bind(sock)
+    return left
+
+
+def test_a_virtiofsd_that_dies_after_making_its_socket_is_not_up(monkeypatch, vid):
+    monkeypatch.setattr(vm_virtiofs, "SETTLE_SECS", 0.0)
+    sock = vm_virtiofs.socket_path(vid, 0)  # short enough for a unix socket everywhere
+    os.makedirs(os.path.dirname(sock), exist_ok=True)
+    with _listening(sock):
+        dead = types.SimpleNamespace(poll=lambda: 1)
+        assert vm_virtiofs._came_up(sock, dead, 0) is False
+        alive = types.SimpleNamespace(poll=lambda: None)
+        assert vm_virtiofs._came_up(sock, alive, 0) is True
+        assert vm_virtiofs._came_up(sock, None, 0) is True  # no process id to look at: the socket is all there is
+        assert vm_virtiofs._came_up(sock, None, 2**22 + 12345) is False  # a unit whose process is gone
+
+
+def test_a_dead_virtiofsd_leaves_no_socket_for_qemu_and_the_folder_goes_over_9p(tmp_path, monkeypatch, vid):
+    sock = vm_virtiofs.socket_path(vid, 0)
+    os.makedirs(os.path.dirname(sock), exist_ok=True)
+    left = _listening(sock)
+    monkeypatch.setattr(vm_virtiofs, "host_supports", lambda qemu_bin="": True)
+    monkeypatch.setattr(vm_unit, "in_units", lambda: True)
+    monkeypatch.setattr(vm_virtiofs, "_came_up", lambda *a, **k: False)
+    from backend import door
+
+    monkeypatch.setattr(door, "call", lambda *a, **k: 4242)
+    try:
+        assert vm_virtiofs.start(vid, 0, str(tmp_path), False) == ""
+        assert not os.path.exists(sock)
+    finally:
+        left.close()

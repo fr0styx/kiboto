@@ -171,3 +171,14 @@ def test_list_vms_overlays_live_ip_for_running_vms(monkeypatch):
     assert out[1]["ip_address"] == "" and out[1]["ip"] is None
     for v in stored:
         vms._forget_vm_ip(v["id"])
+
+
+def test_a_megabyte_answer_after_a_stale_line_comes_back_whole(agent_dir):
+    # a file read answers with ~1.4 MB of base64 in one line (vm_copy_out.CHUNK): read whole, the next line kept
+    big = "A" * (1400 * 1024)
+    agent = FakeAgent(os.path.join(agent_dir, "vm1.sock"), {"data": big}, stale_line=b'{"return": "old"}')
+    try:
+        answer = vm_guest._qga_command("vm1", "guest-network-get-interfaces", timeout=5.0)
+        assert answer == {"return": {"data": big}}
+    finally:
+        agent.close()

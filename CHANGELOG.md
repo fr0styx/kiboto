@@ -112,6 +112,8 @@ VMs: a linked copy of a machine that changed since its last linked copy now has 
 
 VMs: a linked copy of a machine in its own dataset or subvolume whose disk sits on a shared base now starts, and that base stays while the copy uses it.
 
+VMs: machines with folders shared over virtiofs start on Kiboto OS again; if virtiofs cannot start, the folder is shared over 9p instead of the machine failing to start.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -129,6 +131,8 @@ Shared folders: every unlock, lock, password change and new recovery key of an e
 VMs: "Type this text" types about twice as fast (2,000 characters in about 45 seconds) and no longer drops keys in long text with many capital letters.
 
 VMs: the linked copy hint no longer promises the copy is ready at once, since a machine changed since its last linked copy first gets a fresh shared disk.
+
+VMs: copying files out of a running machine is much faster.
 
 #### Changes
 

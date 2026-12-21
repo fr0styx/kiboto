@@ -39,6 +39,12 @@ MAX_SHARES = 16
 TAG_MAX = 36  # the guest's virtiofs driver takes tags of up to 36 bytes
 UP_SECS = 5.0
 UP_POLL = 0.05
+# virtiofsd makes its socket before it has set its limits; one that then exits leaves the socket behind, so a
+# socket alone is not "up": it must still be running a moment later (hardware trial 20 Dec)
+SETTLE_SECS = 0.3
+# the machines' hardening, less ProcSubset=pid: virtiofsd reads /proc/sys/fs/nr_open at start and exits without it
+# (ProtectProc=invisible still hides other users' processes)
+HARDENING = tuple(p for p in vm_unit.HARDENING if p != "ProcSubset=pid")
 NOT_INSTALLED = "virtiofsd is not installed."
 # Companion's own virtiofsd children: (machine, folder number) -> process, ended when started again
 _CHILDREN: dict[tuple[str, int], subprocess.Popen] = {}
@@ -219,7 +225,7 @@ def start_here(
     ]
     if user != "root":
         named = [prog, folder, sock]
-        for prop in (*vm_unit.HARDENING, f"UMask={vm_unit.QEMU_GROUP_UMASK[1]}", *vm_unit.data_props(named, sock)):
+        for prop in (*HARDENING, f"UMask={vm_unit.QEMU_GROUP_UMASK[1]}", *vm_unit.data_props(named, sock)):
             cmd += ["-p", prop]
     sandbox = "namespace" if user == "root" else "none"
     done = run([*cmd, "--", *argv(prog, sock, folder, bool(read_only), sandbox, ids)], timeout=30)
@@ -252,9 +258,12 @@ def _alive(proc: subprocess.Popen | None, pid: int) -> bool:
 def _came_up(sock: str, proc: subprocess.Popen | None, pid: int, secs: float = UP_SECS) -> bool:
     deadline = time.monotonic() + secs
     while True:
+        listening = False
         with contextlib.suppress(OSError):
-            if stat.S_ISSOCK(os.stat(sock).st_mode):
-                return True
+            listening = stat.S_ISSOCK(os.stat(sock).st_mode)
+        if listening:
+            time.sleep(SETTLE_SECS)
+            return _alive(proc, pid) or (proc is None and not pid)  # no pid to look at: the socket is all there is
         if not _alive(proc, pid) or time.monotonic() >= deadline:
             return False
         time.sleep(UP_POLL)
@@ -321,6 +330,7 @@ def start(vm_id: str, index: int, folder: str, read_only: bool, qemu_bin: str = 
     logger.warning("[VM-%s] virtiofsd for folder %s did not come up; 9p instead.", vm_id, index + 1)
     if proc is not None:
         _end_child((vm_id, index))
+    _drop_stale_socket(sock)  # QEMU must not be handed a socket nobody listens on
     return ""
 
 

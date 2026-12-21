@@ -42,7 +42,9 @@ from backend.fsutil import move_dir_to_free_name, move_to_free_name
 from backend.services import vm_guest
 from backend.services.job_words import Words, detail_fields
 
-CHUNK = 48 * 1024  # bytes asked for per guest-file-read
+# bytes asked for per guest-file-read (the agent allows 48 MiB): each read is a connection and a sync, so 48 KiB
+# reads made 0.4 MB/s on real hardware (20 Dec trial); 1 MiB is ~1.4 MB of base64 per answer
+CHUNK = 1024 * 1024
 MAX_BYTES = 4 * 1024**3  # one copy: at most this much
 MAX_FILES = 5000
 MAX_DEPTH = 32
