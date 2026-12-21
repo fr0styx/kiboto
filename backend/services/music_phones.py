@@ -67,6 +67,50 @@ def set_on(on: bool, actor: str = "") -> bool:
     return bool(on)
 
 
+# --- conversions (music-4) ------------------------------------------------------------------------
+
+FORMATS = ("mp3", "opus", "aac", "m4a")  # what a person may choose for converted songs
+CAP_CHOICES_MB = (256, 512, 1024, 2048)  # what an administrator may keep of conversions
+
+
+def preferred_format(user_id: str) -> str:
+    """The person's own format for converted songs, or "" (MP3, which every player plays)."""
+    chosen = settings().get("formats")
+    value = chosen.get(str(user_id)) if isinstance(chosen, dict) and user_id else None
+    return value if value in FORMATS else ""
+
+
+def set_preferred_format(user_id: str, fmt: str) -> str:
+    """Keeps the person's choice ("" or "mp3" for the default); ValueError for another format."""
+    if fmt and fmt not in FORMATS:
+        raise ValueError("Choose MP3, Opus, AAC or M4A.")
+
+    def change(data: dict[str, Any]) -> None:
+        chosen = data.get("formats")
+        chosen = chosen if isinstance(chosen, dict) else {}
+        if fmt and fmt != "mp3":
+            chosen[str(user_id)] = fmt
+        else:
+            chosen.pop(str(user_id), None)
+        data["formats"] = chosen
+
+    _update(change)
+    return fmt if fmt != "mp3" else ""
+
+
+def conv_cap_mb() -> int:
+    """The administrator's cap for kept conversions in MB, or 0 (the default, 2 GB)."""
+    value = settings().get("conv_cap_mb")
+    return value if isinstance(value, int) and value in CAP_CHOICES_MB else 0
+
+
+def set_conv_cap_mb(mb: int) -> int:
+    if mb not in CAP_CHOICES_MB:
+        raise ValueError("Choose 256 MB, 512 MB, 1 GB or 2 GB.")
+    _update(lambda d: d.update(conv_cap_mb=int(mb)))
+    return mb
+
+
 # --- phone passwords --------------------------------------------------------------------------------
 
 
@@ -196,7 +240,7 @@ def due(now: float) -> bool:
 
 def tick(now: float | None = None) -> None:
     """The scheduler's round: the library scanned (sleeping drives wait) and copies of removed phone
-    passwords dropped."""
+    passwords dropped. (The scheduler also trims the kept conversions: music_stream.trim_conversions.)"""
     from backend.services import music_library
 
     music_library.scan(now)
