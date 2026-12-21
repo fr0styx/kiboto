@@ -602,18 +602,30 @@ def test_proc_readers_tolerate_a_missing_or_odd_proc(monkeypatch: pytest.MonkeyP
 
 
 def _cat_spawn() -> tuple[int, subprocess.Popen[bytes]]:
-    master, slave = pty.openpty()
-    proc = subprocess.Popen(
-        ["/bin/cat"],
-        stdin=slave,
-        stdout=slave,
-        stderr=slave,
-        start_new_session=True,
-        preexec_fn=host_terminal._attach_ctty,  # the pty is its terminal, as the host shell's is
-    )
-    os.close(slave)
-    os.set_blocking(master, False)
-    return master, proc
+    return host_terminal.spawn_program_pty(["/bin/cat"])
+
+
+def test_pty_launch_has_a_controlling_terminal_without_a_fork_callback(monkeypatch: pytest.MonkeyPatch):
+    # Never run Python between fork and exec in a threaded web process.
+    popen = subprocess.Popen
+
+    def checked(*args, **kwargs):
+        assert kwargs.get("preexec_fn") is None
+        return popen(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", checked)
+    fd, proc = _cat_spawn()
+    try:
+        assert os.getsid(proc.pid) == proc.pid == os.tcgetpgrp(fd)
+        assert not os.get_blocking(fd)
+    finally:
+        host_terminal.terminate_proc(proc)
+        os.close(fd)
+
+
+def test_a_missing_pty_program_is_reported_to_the_caller(tmp_path: Path):
+    with pytest.raises(FileNotFoundError):
+        host_terminal.spawn_program_pty([str(tmp_path / "missing")])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="pseudo-terminals")
