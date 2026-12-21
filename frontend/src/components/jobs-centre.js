@@ -250,6 +250,11 @@ export function renderJobs(data, root = document) {
       ? history.map((j) => jobRowHtml(j, false)).join('')
       : `<li class="jobs-empty">${escapeHtml(t('jobs.none_recent', 'No finished tasks yet.'))}</li>`;
   }
+  // Reuse the existing task refresh for the dock. Only the signal leaves this panel.
+  KibotoEventBus.emit(
+    'jobs:storage-check',
+    merged.now.some((j) => j.kind === 'storage_check' && j.status === 'running')
+  );
   setJobsBadge(running);
   // UX-28: say when the number of running jobs changes, not each progress update
   announceChange(
