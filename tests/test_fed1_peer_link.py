@@ -502,6 +502,8 @@ def test_the_firewall_opens_8095_to_the_tailnet_only_and_only_while_on(two):
     rules = firewall.ruleset(st, onlink=())
     lines = [line.strip() for line in rules.splitlines() if "8095" in line]
     assert lines == [
+        # friends' tunnels (F3) on their own bridges reach the listener and nothing else
+        'iifname "kbfed*" tcp dport { 8095 } accept  # federation: friends\' tunnels reach the listener',
         'iifname "tailscale*" ip saddr 100.64.0.0/10 tcp dport { 8095 } accept  # federation: the tailnet only',
         'iifname "tailscale*" ip6 saddr fd7a:115c:a1e0::/48 tcp dport { 8095 } accept  # federation: the tailnet only',
         "tcp dport { 8095 } drop  # federation: not from the home network or the outside",

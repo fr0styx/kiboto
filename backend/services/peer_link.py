@@ -795,8 +795,9 @@ THEIR_REASONS = ("off", "not_linked", "epoch", "bad_message", "clock", "replay",
 THEIR_REASONS += ("no_invite", "bad_invite", "blocked", "already", "too_many", "self", "bad_pair")
 
 
-def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
-    """One request to the other box: no redirects followed, a bounded answer."""
+def _post(url: str, body: dict[str, Any], proxy: str = "") -> dict[str, Any]:
+    """One request to the other box: no redirects followed, a bounded answer. `proxy`: the friend's
+    tunnel (F3), which is then the only way out for this request."""
 
     class _Stay(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a: Any, **k: Any) -> None:
@@ -805,8 +806,11 @@ def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
     req = urllib.request.Request(
         url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"}
     )
+    handlers: list[Any] = [_Stay]
+    if proxy:
+        handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     try:
-        with urllib.request.build_opener(_Stay).open(req, timeout=TIMEOUT) as r:  # noqa: S310 (a linked box's kept address)
+        with urllib.request.build_opener(*handlers).open(req, timeout=TIMEOUT) as r:  # noqa: S310 (a linked box's kept address)
             said = json.loads(r.read(MAX_REPLY + 1)[:MAX_REPLY])
     except urllib.error.HTTPError as e:
         raise LinkError(_their_reason(e), f"The other box refused ({e.code}).") from e
@@ -835,6 +839,25 @@ def post(url: str, body: dict[str, Any]) -> dict[str, Any]:
     return _post(url, body)
 
 
+def post_via(proxy: str) -> Sender:
+    """Requests that go out only through this proxy (a friend's tunnel, F3)."""
+
+    def send(url: str, body: dict[str, Any]) -> dict[str, Any]:
+        return _post(url, body, proxy)
+
+    return send
+
+
+# a link's transport -> the way its calls go out ((peer, link record) -> a Sender, or None for the
+# default): F3's tunnel registers "headscale" (fed_tunnel)
+SENDERS: dict[str, Callable[[str, dict[str, Any]], Sender | None]] = {}
+
+
+def _sender(peer: str, rec: dict[str, Any]) -> Sender:
+    way = SENDERS.get(str(rec.get("transport") or ""))
+    return (way(peer, rec) if way else None) or _post
+
+
 def call(peer: str, op: str, args: dict[str, Any] | None = None, send: Sender | None = None) -> Any:
     """Asks a linked box for something, sealed both ways. LinkError when it cannot be asked, does
     not answer, or answers with an error ("refused", with its sentence)."""
@@ -850,7 +873,7 @@ def call(peer: str, op: str, args: dict[str, Any] | None = None, send: Sender | 
         raise LinkError("epoch", "The day key for that box is missing.")
     envelope = seal(key, mine, peer, _next_seq(peer), epoch, {"op": op, "args": args or {}})
     try:
-        said = (send or _post)(str(rec.get("url") or "") + str(rec.get("path") or CALL_PATH), envelope)
+        said = (send or _sender(peer, rec))(str(rec.get("url") or "") + str(rec.get("path") or CALL_PATH), envelope)
         if _shape(said)[:4] != (peer, mine, 0, epoch):
             raise LinkError("bad_message", "The other box's answer is not for this message.")
         out = _open(key, said, reply_to=envelope["n"])

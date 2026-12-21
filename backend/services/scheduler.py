@@ -791,7 +791,15 @@ def _maybe_rekey_friends(now: float) -> None:
     from backend.services import peer_link
 
     if peer_link.enabled():
-        on_its_own("friends' day keys", peer_link.hourly, now)
+        on_its_own("friends' day keys", _friends_hourly, now)
+
+
+def _friends_hourly(now: float) -> None:
+    """The day keys, then friends' tunnels and Headscale tags nothing holds any more (F3)."""
+    from backend.services import federation, peer_link
+
+    peer_link.hourly(now)
+    federation.tidy()
 
 
 KEPT_COPIES_EVERY_SECS = 86400

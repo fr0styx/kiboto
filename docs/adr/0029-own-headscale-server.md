@@ -162,7 +162,7 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
 | H4 | People and devices: user sync, the policy with its own tests, Add a device, My devices, remove and expire |
 | H5 | Backups and upgrades (stop, copy, start; sealed copy in the settings backup; pinned upgrade with rollback) |
 | H6 | Subnet router and exit node (admin-only), MagicDNS names on the card |
-| H7 | Federation hooks (`tag:fed-*`, its grants, the federation port) with ADR 0028 |
+| H7 | Federation hooks: built with ADR 0028 F3 (21 Dec 2026) as `tag:kb-fed-<8 hex>`, its two grants on the federation port and single-use keys for it, written by `services/fed_headscale.py` after `headscale policy check` |
 | H8 | The move to 0.30 (its API on the socket, pending sign-ins, certificate reload by SIGHUP) |
 
 H1 to H4 ship together as "Remote access server (Beta)", off by default; H5 lands before it leaves

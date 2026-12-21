@@ -89771,6 +89771,24 @@
     "title": "KeyIn",
     "type": "object"
    },
+   "backend__api__federation__InviteIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "how": {
+      "default": "",
+      "pattern": "^(|tailnet|headscale)$",
+      "title": "How",
+      "type": "string"
+     }
+    },
+    "title": "InviteIn",
+    "type": "object"
+   },
    "backend__api__federation__PasswordIn": {
     "properties": {
      "current_password": {
@@ -114171,15 +114189,66 @@
     ]
    }
   },
+  "/api/v1/federation/friends/{peer}/tunnel/restart": {
+   "post": {
+    "description": "Starts the tunnel to that friend's network again.",
+    "operationId": "post_tunnel_restart_api_v1_federation_friends__peer__tunnel_restart_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Tunnel Restart Api V1 Federation Friends  Peer  Tunnel Restart Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Tunnel Restart",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/federation/invites": {
    "post": {
-    "description": "A new invite for a friend's box (a superadmin's password): its text, to send privately or show\nas a QR code; it works once, for 24 hours. Shown this once: the page never gets it again.",
+    "description": "A new invite for a friend's box (a superadmin's password): its text, to send privately or show\nas a QR code; it works once, for 24 hours. Shown this once: the page never gets it again. `how`:\ntailnet (the same tailnet), headscale (a friend on another network joins this NAS's own server as\none tagged node), or empty for headscale where this box can host.",
     "operationId": "post_invite_api_v1_federation_invites_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/backend__api__federation__PasswordIn"
+        "$ref": "#/components/schemas/backend__api__federation__InviteIn"
        }
       }
      },
@@ -114312,6 +114381,39 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/tunnels": {
+   "get": {
+    "description": "Friends on another network: whether this box can host them on its own Headscale (and why not),\neach friend's node on it, and each tunnel to a friend's network (running, signed in, friend online).",
+    "operationId": "get_tunnels_api_v1_federation_tunnels_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Tunnels Api V1 Federation Tunnels Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Tunnels",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
     ]
    }
   },

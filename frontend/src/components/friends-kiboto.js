@@ -4,13 +4,15 @@
  * or scanned with the browser's own BarcodeDetector where it has one), the check numbers both
  * owners read to each other on a call, and each friend's box: what it may do here, renew the link,
  * unpair, block. Making an invite, giving more trust and a new box key ask for the superadmin's
- * password. Its words are a part of their own (locale-parts.mjs "friends").
+ * password. Its words are a part of their own (locale-parts.mjs "friends"). Friends on another network
+ * (F3: the invite's way, their nodes and tunnels) are friends-tunnel.js, with words of their own.
  */
 import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showDangerConfirm, showPromptToast, showToast } from '../toast.js';
+import { inviteWay, renderTunnels } from './friends-tunnel.js';
 
 await loadTexts('friends');
 
@@ -115,6 +117,7 @@ export function cardHtml(st) {
         ? friends.map(friendHtml)
         : html`<div class="nsv-xs-muted">${t('friends.none', "No friend's box is paired with this one yet.")}</div>`
     }
+    <div id="friends-tunnel" hidden></div>
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle is-primary" id="friends-invite">${t('friends.invite', "Invite a friend's box")}</button>
       <button type="button" class="btn-pill-toggle" id="friends-newkey">${t('friends.new_key', 'Make a new box key')}</button>
@@ -248,7 +251,8 @@ export async function renderFriendsCard(mount = document.getElementById('friends
     const pw = await askPassword(t('friends.invite', "Invite a friend's box"));
     if (pw === null) return;
     try {
-      const made = await api.post(`${BASE}/invites`, { current_password: pw });
+      const how = inviteWay(mount);
+      const made = await api.post(`${BASE}/invites`, how ? { current_password: pw, how } : { current_password: pw });
       await again();
       await showMade(mount, made);
     } catch (e) {
@@ -307,6 +311,7 @@ export async function renderFriendsCard(mount = document.getElementById('friends
       () => run(() => api.post(`${BASE}/friends/${b.dataset.friendsBlock}/block`, {}))
     )
   );
+  if (st.enabled) await renderTunnels(mount, fail);
   mount.querySelectorAll('[data-friends-grant]').forEach((box) =>
     box.addEventListener('change', async () => {
       const id = /** @type {HTMLElement} */ (box).dataset.friend || '';

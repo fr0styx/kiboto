@@ -1,4 +1,5 @@
-"""Friends' Kiboto (ADR 0028): the household switch, and pairing friends' boxes (F2). Off by default.
+"""Friends' Kiboto (ADR 0028): the household switch, pairing friends' boxes (F2) and friends on another
+network through Headscale (F3: the health of their tunnels and nodes). Off by default.
 
 Reading needs system:view; every change system:config. Making an invite, giving a friend's box
 more trust and making a new box key also need a superadmin's own password (as a settings restore
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, is_person_session, require_scope
 from backend.errors import ApiError
-from backend.services import fed_pairing, federation, peer_link
+from backend.services import fed_pairing, fed_tunnel, federation, peer_link
 
 router = APIRouter(tags=["Federation"])
 VIEW = [Depends(require_scope("system:view"))]
@@ -28,6 +29,13 @@ STATUS = {
     "too_many": 409,
     "already": 409,
     "key_waiting": 409,
+    "no_server": 409,
+    "not_joined": 409,
+    "policy": 409,
+    "server_down": 503,
+    "no_docker": 503,
+    "tunnel": 502,
+    "headscale": 502,
     "not_found": 404,
     "no_invite": 410,
     "expired": 410,
@@ -106,14 +114,34 @@ class PasswordIn(BaseModel):
     current_password: str = Field(default="", max_length=256)
 
 
+class InviteIn(PasswordIn):
+    how: str = Field(default="", pattern=r"^(|tailnet|headscale)$")
+
+
 @router.post("/federation/invites", dependencies=CHANGE)
 async def post_invite(
-    req: PasswordIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    req: InviteIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
     """A new invite for a friend's box (a superadmin's password): its text, to send privately or show
-    as a QR code; it works once, for 24 hours. Shown this once: the page never gets it again."""
+    as a QR code; it works once, for 24 hours. Shown this once: the page never gets it again. `how`:
+    tailnet (the same tailnet), headscale (a friend on another network joins this NAS's own server as
+    one tagged node), or empty for headscale where this box can host."""
     await _superadmin_password(request, req.current_password)
-    return await _run(fed_pairing.make_invite, _actor(principal))
+    return await _run(fed_pairing.make_invite, _actor(principal), req.how)
+
+
+@router.get("/federation/tunnels", dependencies=VIEW)
+async def get_tunnels() -> dict[str, Any]:
+    """Friends on another network: whether this box can host them on its own Headscale (and why not),
+    each friend's node on it, and each tunnel to a friend's network (running, signed in, friend online)."""
+    return await _run(federation.health)
+
+
+@router.post("/federation/friends/{peer}/tunnel/restart", dependencies=CHANGE)
+async def post_tunnel_restart(peer: str = Path(pattern=PEER)) -> dict[str, Any]:
+    """Starts the tunnel to that friend's network again."""
+    await _run(fed_tunnel.restart, peer)
+    return {"ok": True}
 
 
 @router.delete("/federation/invites/{invite_id}", dependencies=CHANGE)

@@ -660,6 +660,20 @@ def _tailnet_only_rules() -> list[str]:
     return lines
 
 
+def fed_tunnel_rules() -> list[str]:
+    """Friends' Kiboto's tunnels (ADR 0028 F3, fed_tunnel): each on its own bridge kbfed<8 hex>, which
+    reaches the federation listener and nothing else here. Only while the switch is on."""
+    from backend.services import peer_link
+
+    if not peer_link.friends_enabled():
+        return []
+    ports = _set((peer_link.PORT,))
+    return [
+        f'    iifname "kbfed*" tcp dport {ports} accept  # federation: friends\' tunnels reach the listener',
+        '    iifname "kbfed*" drop  # federation: friends\' tunnels reach nothing else here',
+    ]
+
+
 def _network_install() -> list[str]:
     """Install on a PC (ADR 0032): its block only while the network starter runs, on the port root
     marked for it; while off the rules are the same text as without the feature."""
@@ -688,6 +702,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         # apps in containers reach Kiboto's own page (AI for apps, a tunnel app), no other service here
         f'    iifname {{ "docker0", "br-*" }} tcp dport {_set(web)} accept  # apps reach Kiboto',
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
+        *fed_tunnel_rules(),
         *_sign_in_only_input(),
         *_tailnet_only_rules(),
         *_network_install(),

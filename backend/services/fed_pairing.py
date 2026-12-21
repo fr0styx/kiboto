@@ -10,9 +10,11 @@
    exchanged). The owners read them to each other on a call; each presses *They match* on their own
    box, which keeps the link (peer_link) and tells the other box. Until both have, the pairing waits.
 
-How a box is reached is the invite's transport: in F2 the same tailnet (the host's tailnet address
-and port 8095). The tunnel into the host's Headscale (F3) adds its own transport to TRANSPORTS and
-its invite bytes after the address; unpairing then also runs the hooks in ON_UNPAIR.
+How a box is reached is the invite's transport: the same tailnet (the host's tailnet address and port
+8095, F2), or across two owners' Headscale servers (F3): the host's Headscale address and a single-use
+key for one tagged node follow the address (pack_headscale), and the guest joins with a small tunnel
+of its own. fed_headscale (the host's side) and fed_tunnel (the guest's) register themselves in
+HOSTS, TRANSPORTS, POSTERS, ON_INVITE_GONE and ON_UNPAIR, so this module imports neither.
 
 Every friend starts at *Known*; what a friend's box may do here (peer_link.GRANTS) is set on this
 box. Unpair tells the other box; Block does not, and its box key can never link here again."""
@@ -53,7 +55,9 @@ WAIT_SECS = 1800  # a pairing whose check numbers were not confirmed is dropped 
 INVITE_TRIES = 5
 MAX_INVITES = 3
 MAX_FRIENDS = 8
-TAILNET = 0  # the invite's transport: the same tailnet (F2); F3 adds the Headscale tunnel
+TAILNET = 0  # the invite's transport: the same tailnet (F2)
+HEADSCALE = 1  # across two owners' Headscale servers: the guest joins the host's as one tagged node (F3)
+WAYS = {TAILNET: "tailnet", HEADSCALE: "headscale"}
 BAD_TRIES = (20, 600.0)  # pairing requests that fail, per address: then refused for a while
 _ID = re.compile(r"^[a-f0-9]{16}$")
 
@@ -62,6 +66,16 @@ Reach = Callable[[dict[str, Any]], str]
 TRANSPORTS: dict[int, Reach] = {}
 # what else goes when a friend is unpaired or blocked (F3: the tunnel and the Headscale node)
 ON_UNPAIR: list[Callable[[str], None]] = []
+# transport number -> what the host puts in such an invite (iid, expiry) -> ip, extra, and what it keeps
+HOSTS: dict[int, Callable[[str, int], dict[str, Any]]] = {}
+# transport number -> how the guest sends the pairing request to the host of such an invite
+POSTERS: dict[int, Callable[[dict[str, Any]], peer_link.Sender]] = {}
+# an invite used up or withdrawn (its kept record): F3 expires its Headscale key
+ON_INVITE_GONE: list[Callable[[dict[str, Any]], None]] = []
+# whether this box hosts friends on another network now (fed_headscale registers it)
+CAN_HOST: list[Callable[[], bool]] = []
+# link fields a pairing's transport adds and renewing the link keeps
+KEPT_FIELDS = ("both", "transport", "fed_tag", "fed_tunnel")
 
 
 def _now() -> float:
@@ -138,6 +152,30 @@ def _same_tailnet(inv: dict[str, Any]) -> str:
 
 
 TRANSPORTS[TAILNET] = _same_tailnet
+_HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
+_JOIN_KEY = re.compile(r"^[A-Za-z0-9_-]{16,200}$")
+
+
+def pack_headscale(host: str, key: str) -> bytes:
+    """What a Headscale invite adds after the address: its server's name and the single-use key."""
+    if not _HOST.match(host) or not _JOIN_KEY.match(key):
+        raise LinkError("bad_invite", "The Headscale server's name or key cannot go into an invite.")
+    return bytes([len(host)]) + host.encode() + bytes([len(key)]) + key.encode()
+
+
+def unpack_headscale(extra: bytes) -> tuple[str, str]:
+    """The server's name and key of a Headscale invite; LinkError "bad_invite" when they don't read."""
+    bad = LinkError("bad_invite", "That invite does not fit: check that all of it was copied.")
+    try:
+        n = extra[0]
+        host = extra[1 : 1 + n].decode("ascii")
+        m = extra[1 + n]
+        key = extra[2 + n : 2 + n + m].decode("ascii")
+    except (IndexError, UnicodeDecodeError):
+        raise bad from None
+    if len(extra) != 2 + n + m or not _HOST.match(host) or not _JOIN_KEY.match(key):
+        raise bad
+    return host, key
 
 
 def my_address() -> str:
@@ -159,6 +197,12 @@ def _state() -> dict[str, Any]:
     invites = {k: v for k, v in (data.get("invites") or {}).items() if float(v.get("expires") or 0) > now}
     waiting_ = {k: v for k, v in (data.get("waiting") or {}).items() if float(v.get("expires") or 0) > now}
     return {"invites": invites, "waiting": waiting_}
+
+
+def pairings() -> dict[str, dict[str, dict[str, Any]]]:
+    """The open invites and the pairings waiting for the check numbers, as kept (secrets sealed):
+    F3 reads which Headscale tags and tunnels they hold."""
+    return _state()
 
 
 def _save(data: dict[str, Any]) -> None:
@@ -186,40 +230,73 @@ def _room() -> None:
         raise LinkError("too_many", f"This box is paired with {MAX_FRIENDS} friends' boxes, the most it keeps.")
 
 
-def make_invite(actor: str = "") -> dict[str, Any]:
-    """A new invite for a friend's box: its text (for a message or a QR code), id and expiry."""
+def make_invite(actor: str = "", how: str = "") -> dict[str, Any]:
+    """A new invite for a friend's box: its text (for a message or a QR code), id, expiry and way
+    ("tailnet", or "headscale" for a friend on another network; "" picks headscale where this box hosts)."""
     _need_on()
     _room()
-    ip = my_address()
-    if not ip:
-        raise LinkError("no_tailnet", "Connect this box to your tailnet first: the friend's box reaches it there.")
     secret = secrets.token_bytes(16)
-    expires = int(_now()) + INVITE_SECS
-    inv = {"t": TAILNET, "expires": expires, "secret": secret, "fp": _key_hash(peer_link.box_public())}
-    text = encode({**inv, "ip": ip, "port": peer_link.PORT})
+    iid, expires = invite_id(secret), int(_now()) + INVITE_SECS
+    way = _way(how)
+    with locked_json(PAIRING_FILE):
+        if len(_state()["invites"]) >= MAX_INVITES:
+            raise LinkError("too_many", f"{MAX_INVITES} invites are open: withdraw one first.")
+    if way == HEADSCALE:
+        made = HOSTS[HEADSCALE](iid, expires)  # LinkError when this box cannot host
+        ip, extra, kept = made["ip"], made["extra"], made.get("kept") or {}
+    else:
+        ip, extra, kept = my_address(), b"", {}
+        if not ip:
+            raise LinkError("no_tailnet", "Connect this box to your tailnet first: the friend's box reaches it there.")
+    inv = {"t": way, "expires": expires, "secret": secret, "fp": _key_hash(peer_link.box_public())}
+    text = encode({**inv, "ip": ip, "port": peer_link.PORT, "extra": extra})
     with locked_json(PAIRING_FILE):
         data = _state()
-        if len(data["invites"]) >= MAX_INVITES:
+        if len(data["invites"]) >= MAX_INVITES:  # another was made meanwhile: counted again here
+            _gone_invite(kept)
             raise LinkError("too_many", f"{MAX_INVITES} invites are open: withdraw one first.")
-        data["invites"][invite_id(secret)] = {
+        data["invites"][iid] = {
             "secret": secret_box.seal(base64.b64encode(secret).decode()),
             "expires": expires,
             "tries": 0,
             "made_at": _now(),
+            **kept,
         }
         _save(data)
-    peer_link.audit("federation.invited", f"invite {invite_id(secret)[:6]}, until {time.ctime(expires)}", actor)
-    return {"invite": text, "id": invite_id(secret), "expires": expires}
+    peer_link.audit("federation.invited", f"invite {iid[:6]} ({WAYS[way]}), until {time.ctime(expires)}", actor)
+    return {"invite": text, "id": iid, "expires": expires, "way": WAYS[way]}
+
+
+def _way(how: str) -> int:
+    """The transport of a new invite: asked for, or Headscale where this box can host friends."""
+    if how == "tailnet":
+        return TAILNET
+    if how == "headscale":
+        if HEADSCALE not in HOSTS:
+            raise LinkError("transport", "This box cannot invite a friend on another network.")
+        return HEADSCALE
+    if how:
+        raise LinkError("bad_way", "Unknown way to invite.")
+    return HEADSCALE if HEADSCALE in HOSTS and CAN_HOST and CAN_HOST[0]() else TAILNET
+
+
+def _gone_invite(rec: dict[str, Any]) -> None:
+    for hook in list(ON_INVITE_GONE):
+        try:
+            hook(rec)
+        except (OSError, RuntimeError, ValueError, LinkError) as e:
+            logger.warning("[Federation] cleaning up after an invite failed: %s", e)
 
 
 def withdraw(iid: str, actor: str = "") -> bool:
     with locked_json(PAIRING_FILE):
         data = _state()
-        gone = data["invites"].pop(iid, None) is not None
+        rec = data["invites"].pop(iid, None)
         _save(data)
-    if gone:
+    if rec is not None:
+        _gone_invite(rec)
         peer_link.audit("federation.invite_withdrawn", f"invite {iid[:6]}", actor)
-    return gone
+    return rec is not None
 
 
 # --- the handshake -----------------------------------------------------------------------------------
@@ -306,8 +383,18 @@ def _shaped(said: Any, need: tuple[str, ...]) -> dict[str, str]:
     return out
 
 
-def _wait(peer: str, role: str, who: dict[str, str], key: bytes, url: str, said: bytes) -> dict[str, Any]:
-    """Keeps a pairing until both owners compared the check numbers (WAIT_SECS)."""
+def _wait(
+    peer: str,
+    role: str,
+    who: dict[str, str],
+    key: bytes,
+    url: str,
+    said: bytes,
+    transport: str = "tailnet",
+    **extra: str,
+) -> dict[str, Any]:
+    """Keeps a pairing until both owners compared the check numbers (WAIT_SECS); `extra`: the link
+    fields its transport adds (fed_tag on the host, fed_tunnel on the guest)."""
     rec = {
         "role": role,
         "name": who["name"],
@@ -316,7 +403,8 @@ def _wait(peer: str, role: str, who: dict[str, str], key: bytes, url: str, said:
         "link_key": secret_box.seal(base64.b64encode(key).decode()),
         "numbers": numbers(said),
         "expires": _now() + WAIT_SECS,
-        "transport": "tailnet",
+        "transport": transport,
+        **extra,
     }
     with locked_json(PAIRING_FILE):
         data = _state()
@@ -360,9 +448,9 @@ def answer_pair(said: Any, address: str) -> dict[str, Any]:
         raise
 
 
-def _spend(iid: str, guest: dict[str, str]) -> bytes:
-    """The invite's secret when the guest's proof and signature are right; LinkError otherwise
-    (a wrong one counts: after INVITE_TRIES the invite is gone). Used up when it works."""
+def _spend(iid: str, guest: dict[str, str]) -> tuple[bytes, dict[str, Any]]:
+    """The invite's secret and kept record when the guest's proof and signature are right; LinkError
+    otherwise (a wrong one counts: after INVITE_TRIES the invite is gone). Used up when it works."""
     gone = LinkError("no_invite", "That invite was used, withdrawn or ran out. Ask for a new one.")
     with locked_json(PAIRING_FILE):
         data = _state()
@@ -374,17 +462,21 @@ def _spend(iid: str, guest: dict[str, str]) -> bytes:
         right = hmac.compare_digest(guest["proof"], _mac(_invite_key(secret), "guest", offer))
         if not right or not peer_link.verify(guest["box_pub"], offer, guest["sig"]):
             inv["tries"] = int(inv.get("tries") or 0) + 1
-            if inv["tries"] >= INVITE_TRIES:
+            spent = inv["tries"] >= INVITE_TRIES
+            if spent:
                 data["invites"].pop(iid)
             _save(data)
+            if spent:
+                _gone_invite(inv)
             raise LinkError("bad_invite", "That invite does not fit: check that all of it was copied.")
         data["invites"].pop(iid)
         _save(data)
-    return secret
+    _gone_invite(inv)
+    return secret, inv
 
 
 def _answer_pair(guest: dict[str, str], address: str) -> dict[str, Any]:
-    secret = _spend(guest["i"], guest)
+    secret, inv = _spend(guest["i"], guest)
     _not_me(guest["box_id"], guest["box_pub"])
     _room()
     private = X25519PrivateKey.generate()
@@ -392,7 +484,9 @@ def _answer_pair(guest: dict[str, str], address: str) -> dict[str, Any]:
     said = transcript(guest["i"], host, guest)
     ikey = _invite_key(secret)
     key = _link_key(_exchange(private, guest["x_pub"]), ikey, host["box_id"], guest["box_id"])
-    _wait(guest["box_id"], "host", guest, key, _url(address, peer_link.PORT), said)
+    extra = {"fed_tag": str(inv["fed_tag"])} if inv.get("fed_tag") else {}
+    way = "headscale" if extra else "tailnet"
+    _wait(guest["box_id"], "host", guest, key, _url(address, peer_link.PORT), said, way, **extra)
     peer_link.audit("federation.invite_used", f"{guest['name']} ({peer_link.fingerprint(guest['box_pub'])})", "")
     return {
         "v": 1,
@@ -417,13 +511,14 @@ def join(text: str, actor: str = "", post: peer_link.Sender | None = None) -> di
         raise LinkError("self", "That is this box's own invite: send it to your friend.")
     _room()
     base, iid, private = reach(inv), invite_id(inv["secret"]), X25519PrivateKey.generate()
+    send = post or (POSTERS[inv["t"]](inv) if inv["t"] in POSTERS else peer_link.post)
     me = {"box_id": peer_link.my_id(), "box_pub": peer_link.box_public(), "x_pub": _x_pub(private)}
     offer = _offer_text(iid, me["box_id"], me["x_pub"], me["box_pub"])
     ikey = _invite_key(inv["secret"])
     asked = {"v": 1, "i": iid, **me, "name": peer_link.my_name(), "sig": peer_link.sign(offer)}
     asked["proof"] = _mac(ikey, "guest", offer)
     try:
-        answered = (post or peer_link.post)(base + PAIR_PATH, asked)
+        answered = send(base + PAIR_PATH, asked)
     except LinkError as e:
         raise LinkError(e.key, THEIRS.get(e.key, "The friend's box refused the invite.")) from None
     host = _shaped(answered, ("box_id", "box_pub", "x_pub", "sig", "proof"))
@@ -435,7 +530,8 @@ def join(text: str, actor: str = "", post: peer_link.Sender | None = None) -> di
         raise LinkError("bad_pair", "The box that answered could not show it made the invite.")
     _not_me(host["box_id"], host["box_pub"])
     key = _link_key(_exchange(private, host["x_pub"]), ikey, host["box_id"], me["box_id"])
-    shown = _wait(host["box_id"], "guest", host, key, base, said)
+    extra = {"fed_tunnel": iid[:8]} if inv["t"] == HEADSCALE else {}
+    shown = _wait(host["box_id"], "guest", host, key, base, said, WAYS.get(inv["t"], "tailnet"), **extra)
     peer_link.audit("federation.invite_taken", f"{host['name']} ({shown['fingerprint']})", actor)
     return shown
 
@@ -466,7 +562,8 @@ def confirm(peer: str, match: bool, actor: str = "", send: peer_link.Sender | No
         grants=[],
         origin="friend",
     )
-    peer_link.update(peer, both=False, transport=rec.get("transport") or "tailnet")
+    fields = {k: rec[k] for k in ("fed_tag", "fed_tunnel") if rec.get(k)}
+    peer_link.update(peer, both=False, transport=rec.get("transport") or "tailnet", **fields)
     peer_link.audit("federation.paired", f"{rec['name']} ({fp})", actor)
     return {"paired": True, "both": tell_paired(peer, send)}
 
@@ -585,7 +682,7 @@ def renew(peer: str, actor: str = "", send: peer_link.Sender | None = None) -> N
     said = peer_link.call(peer, "fed.renew", offered, send=send)
     if not isinstance(said, dict) or said.get("box_pub") != rec.get("box_pub"):
         raise LinkError("bad_link", "The other box answered with another box key.")
-    extra = {k: rec[k] for k in ("both", "transport") if k in rec}
+    extra = {k: rec[k] for k in KEPT_FIELDS if k in rec}
     peer_link.finish(peer, private, offered, said, binding, proof, **_record(rec))
     peer_link.update(peer, **extra)
     peer_link.audit("federation.renewed", f"{rec.get('name')} ({peer_link.fingerprint(rec['box_pub'])})", actor)
@@ -598,7 +695,7 @@ def _op_renew(peer: str, args: dict[str, Any], rec: dict[str, Any]) -> dict[str,
     if args.get("box_pub") != rec.get("box_pub"):
         raise LinkError("bad_link", "That offer is not signed by the pinned box key.")
     binding, proof = _renew_keys(_old_key(rec))
-    extra = {k: rec[k] for k in ("both", "transport") if k in rec}
+    extra = {k: rec[k] for k in KEPT_FIELDS if k in rec}
     said = peer_link.answer(peer, args, binding, proof, **_record(rec))
     peer_link.update(peer, **extra)
     return said

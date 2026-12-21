@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1686 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1688 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -562,9 +562,11 @@ request and response schemas.
 | `POST` | `/api/v1/federation/friends/{peer}/block` | `system:config` | Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can never pair with this box again |
 | `POST` | `/api/v1/federation/friends/{peer}/renew` | `system:config` | A new link key with that friend's box, over the link it has |
 | `PUT` | `/api/v1/federation/friends/{peer}/trust` | `system:config` ⏱ | What a friend's box may do here: backups, sharing, household |
+| `POST` | `/api/v1/federation/friends/{peer}/tunnel/restart` | `system:config` | Starts the tunnel to that friend's network again |
 | `POST` | `/api/v1/federation/invites` | `system:config` ⏱ | A new invite for a friend's box (a superadmin's password): its text, to send privately or show as a QR code; it works once, for 24 hours |
 | `DELETE` | `/api/v1/federation/invites/{invite_id}` | `system:config` | Withdraws an open invite |
 | `POST` | `/api/v1/federation/join` | `system:config` | Takes a friend's invite: asks their box, and answers the check numbers to read on a call |
+| `GET` | `/api/v1/federation/tunnels` | `system:view` | Friends on another network: whether this box can host them on its own Headscale (and why not), each friend's node on it, and each tunnel… |
 | `POST` | `/api/v1/federation/waiting/{peer}` | `system:config` | The owner compared the check numbers on a call: they match (the boxes are paired once both owners said so) or they don't (the pairing is… |
 
 ### File System & Shares

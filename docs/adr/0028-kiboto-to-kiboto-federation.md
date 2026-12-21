@@ -3,9 +3,10 @@
 - **Status:** Accepted (owner's answers of 20 Dec 2026 below). F1 built (20 Dec 2026): the
   switch, box keys, the sealed link with sequence numbers on disk and the daily rekey, the 8095
   listener, and RES-9 pairs moved onto the link (see *F1 as built*). F2 built (21 Dec 2026): the
-  pairing ceremony and the Friends' Kiboto card (see *F2 as built*). F8 built (21 Dec 2026):
-  calendars shared with friends' boxes, busy only or full details, to look at or to change (see
-  *F8 as built*). The other batches are listed at the end.
+  pairing ceremony and the Friends' Kiboto card (see *F2 as built*). F3 built (21 Dec 2026):
+  friends on another network through the host's own Headscale (see *F3 as built*). F8 built (21 Dec
+  2026): calendars shared with friends' boxes, busy only or full details, to look at or to change
+  (see *F8 as built*). The other batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -372,6 +373,62 @@ transport under the same share records (each share records `via`: `kiboto` for n
   `.paired`, `.pair_refused`, `.trust_changed`, `.unpaired`, `.blocked`, `.renewed`,
   `.box_key_new`, `.key_changed`, `.password_refused`. No secret, key or invite text reaches the
   page, the logs or the security log.
+
+## F3 as built
+
+- Only one of the two owners needs Kiboto's Headscale. A box *can host* a friend on another network
+  when its own remote access server (ADR 0029) is on, running, and this NAS has joined it as
+  `tag:nas` (H3); the card says which of the three is missing. Where it can host, a new invite goes
+  that way unless the owner picks *On the same tailnet*.
+- The invite (transport 1) carries, after the host's `tag:nas` address and port, the server's name
+  and a single-use pre-auth key for `tag:kb-fed-<first 8 hex of the invite id>`, made through
+  `headscale preauthkeys create --tags` and expiring with the invite (24 h at most). About 150
+  bytes, so the text is longer than a same-tailnet invite; the QR code holds it. The host keeps only
+  the key's id, never the key; it expires the key as soon as the invite is used, withdrawn or spent.
+- The host's policy (`services/fed_policy.py`, `services/fed_headscale.py`): the friend's tag in
+  `tagOwners` with no owner (only keys made by Kiboto can carry it), and two grants: from the tag to
+  `tag:nas` on `tcp:8095`, and from `tag:nas` to the tag on `tcp:8095`. Later batches add their own
+  ports to the first (F4 backup, F6 folders). Kiboto writes the policy file next to the live one,
+  has `headscale policy check` read it, then swaps it in and makes Headscale read it again (SIGHUP,
+  as 0.29 does in file mode); a policy that would let a tagged node in wider (no grants and no
+  ACLs, or a household rule with `*` or `autogroup:tagged` as its source) is refused before
+  Headscale is asked, and a hand-written file Kiboto cannot read is never overwritten. Removing a
+  friend always works. The hourly look drops tags nothing holds (an open invite, a pairing waiting
+  for the check numbers, a paired friend) and deletes the nodes that carry only such tags; never
+  `tag:nas` or a person's device.
+- The guest's tunnel (`services/fed_tunnel.py`): the official `tailscale/tailscale` image pinned by
+  digest (v1.106.6), pulled and created only when such an invite is taken. One per friend's box
+  (not per host tailnet as first planned: each pairing has its own tag and node), named
+  `kiboto-fed-<8 hex>`, on its own Docker network whose bridge is `kbfed<8 hex>`, its state in its
+  own volume. `TS_USERSPACE` (no `/dev/net/tun`, no route on the box), every capability dropped,
+  read-only root, no new privileges, 96 MiB, 128 processes, `--accept-dns=false`,
+  `--accept-routes=false`; no password is asked since nothing in it is elevated. In: `serve`
+  forwards TCP 8095 to the federation listener (the network's gateway on Kiboto OS and the plain
+  Linux install, Kiboto's own address on that network for the Companion app, which joins it).
+  Out: its HTTP proxy, which listens only on the container's address on its own network, so the
+  friend's tailnet cannot use it (in userspace mode a tailnet connection reaches anything that
+  listens on every address); no SOCKS5 until a batch needs it. Shields up is not used: it would
+  also close the served port, and nothing else in the container listens.
+- The key reaches the tunnel as a file in its own volume, written through Docker's archive upload
+  (never a command line, an environment, a log or an answer); containerboot signs in with it once
+  (`TS_AUTH_ONCE`) and Kiboto deletes the file as soon as the tunnel is up. A tunnel that does not
+  sign in within 30 seconds is removed with its volume.
+- The link: a friend's link records its transport (`headscale`) and, on the host, the friend's tag
+  (`fed_tag`), on the guest its tunnel (`fed_tunnel`); renewing keeps them. The guest's calls to
+  that friend go through its tunnel's proxy (`peer_link.SENDERS`); the host calls the friend's
+  tagged node directly over its own tailnet. The listener also answers the tunnels' own addresses,
+  and the firewall (Kiboto OS) lets `kbfed*` bridges reach 8095 and nothing else, only while the
+  switch is on.
+- Unpair or block removes the tunnel, the tag and grants and the friend's node; the hourly look also
+  removes a tunnel nothing holds (after 15 minutes, so an invite being taken keeps its own).
+  Turning Friends' Kiboto off stops the tunnels; turning it on (and Kiboto's start) brings them
+  back, joining their networks again after Kiboto's container was made anew by an update.
+- The card shows, on a box that hosts, each friend's node (online, last seen); on a guest each
+  tunnel (up, starting, signed out, stopped, gone) with whether the friend's box is online, and
+  *Restart the tunnel*. `GET /api/federation/tunnels`,
+  `POST /api/federation/friends/{peer}/tunnel/restart`; the invite takes `how`. Its words are a
+  locale part of their own (`fedtun`).
+- A trial between two real networks is OS qualification row Q104.
 
 ## F8 as built
 

@@ -170,6 +170,8 @@ Sign in to apps with Kiboto: Immich and Audiobookshelf installed from the App Ce
 
 Sign in to apps with Kiboto: Kiboto's administrators are administrators in Immich and Audiobookshelf; adults are ordinary users, kids are guests in Audiobookshelf, and guests are kept out of Immich. Turning it off puts the app's own sign-in settings back as they were.
 
+Friends' Kiboto (Preview): a friend's box on another network can pair too, when one of the two owners runs Kiboto's own remote access server. The invite carries a single-use key for one tagged device that may reach only the friends' port, and the other box joins with a small tunnel of its own (the official Tailscale image, made only then, with no rights on the box). The card shows each friend's device or tunnel and can restart a tunnel. Off by default.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

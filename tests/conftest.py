@@ -283,7 +283,7 @@ def _no_real_federation_listener(monkeypatch):
     """Friends' Kiboto's listener (services/peer_listener.py) never binds port 8095 or starts its
     server thread in a test: turning the switch on says it started. tests/test_fed1_peer_link.py
     puts the real one back where it means to."""
-    from backend.services import fed_pairing, fleet, peer_link, peer_listener
+    from backend.services import fed_headscale, fed_pairing, fed_tunnel, fleet, peer_link, peer_listener
 
     monkeypatch.setattr(peer_listener, "start", lambda port=8095: True)
     # The process-wide stores start empty in each test: sending numbers set aside (peer_link._next,
@@ -300,6 +300,15 @@ def _no_real_federation_listener(monkeypatch):
     # pairing friends' boxes (F2): the transports and the hooks run on unpairing are copies too
     monkeypatch.setattr(fed_pairing, "TRANSPORTS", dict(fed_pairing.TRANSPORTS))
     monkeypatch.setattr(fed_pairing, "ON_UNPAIR", list(fed_pairing.ON_UNPAIR))
+    # friends on another network (F3, imported above so their own registrations are in the tables):
+    # the hosts, posters, invite hooks and senders are copies; the fresh tags and tunnel addresses empty
+    monkeypatch.setattr(fed_pairing, "HOSTS", dict(fed_pairing.HOSTS))
+    monkeypatch.setattr(fed_pairing, "POSTERS", dict(fed_pairing.POSTERS))
+    monkeypatch.setattr(fed_pairing, "ON_INVITE_GONE", list(fed_pairing.ON_INVITE_GONE))
+    monkeypatch.setattr(fed_pairing, "CAN_HOST", list(fed_pairing.CAN_HOST))
+    monkeypatch.setattr(peer_link, "SENDERS", dict(peer_link.SENDERS))
+    monkeypatch.setattr(fed_headscale, "_fresh", {})
+    monkeypatch.setattr(fed_tunnel, "_addresses", {"at": 0.0, "ips": frozenset()})
     yield
 
 

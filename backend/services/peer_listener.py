@@ -58,6 +58,14 @@ def from_tailnet(host: str) -> bool:
     return came
 
 
+def from_tunnel(host: str) -> bool:
+    """A friend's tunnel on this box (ADR 0028 F3): what its friend's network sends to 8095 arrives from
+    the tunnel's own address on its own Docker network."""
+    from backend.services import fed_tunnel
+
+    return fed_tunnel.is_tunnel_address(str(host).split("%")[0])
+
+
 def _refused(e: peer_link.LinkError) -> JSONResponse:
     status = STATUS.get(e.key, 403)
     headers = {"Retry-After": str(e.wait)} if e.key == "busy" and e.wait else None
@@ -80,9 +88,10 @@ async def _read(request: Request, limit: int = MAX_BODY) -> bytes | None:
 
 
 async def _answer(request: Request, limit: int, handler: Any) -> Response:
-    """From the tailnet only, a JSON object of at most `limit` bytes, answered by `handler(it, address)`."""
+    """From the tailnet (or a friend's tunnel here) only, a JSON object of at most `limit` bytes,
+    answered by `handler(it, address)`."""
     host = request.client.host if request.client else ""
-    if not await asyncio.to_thread(from_tailnet, host):
+    if not await asyncio.to_thread(lambda: from_tailnet(host) or from_tunnel(host)):
         return JSONResponse({"error": "fed_not_tailnet", "detail": "Only the tailnet."}, status_code=403)
     body = await _read(request, limit)
     if body is None:
