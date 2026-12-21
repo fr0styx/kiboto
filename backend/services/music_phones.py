@@ -229,19 +229,22 @@ _LAST = {"at": 0.0}
 
 
 def due(now: float) -> bool:
-    """Every SCAN_EVERY_S while the household switch is on (read from the data folder only)."""
+    """Every SCAN_EVERY_S, and when the nightly full scan comes (music-5), while the household switch is
+    on (read from the data folder only)."""
+    from backend.services import music_watch
     from backend.services.music_library import SCAN_EVERY_S
 
-    if now - _LAST["at"] < SCAN_EVERY_S or not is_on():
+    if (now - _LAST["at"] < SCAN_EVERY_S and not music_watch.night(now)) or not is_on():
         return False
     _LAST["at"] = now
     return True
 
 
 def tick(now: float | None = None) -> None:
-    """The scheduler's round: the library scanned (sleeping drives wait) and copies of removed phone
-    passwords dropped. (The scheduler also trims the kept conversions: music_stream.trim_conversions.)"""
-    from backend.services import music_library
+    """The scheduler's round: the library brought in line (music-5: the full scan at night, else the walk
+    when due; sleeping drives wait), the change watch started, and copies of removed phone passwords
+    dropped. (The scheduler also trims the kept conversions: music_stream.trim_conversions.)"""
+    from backend.services import music_watch
 
-    music_library.scan(now)
+    music_watch.look(now)
     forget_copies_of_gone()

@@ -53631,6 +53631,25 @@
       "description": "The user name a player signs in with",
       "title": "User",
       "type": "string"
+     },
+     "walked_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The last walk through the Music folders (administrators)",
+      "title": "Walked At"
+     },
+     "watch": {
+      "additionalProperties": true,
+      "default": {},
+      "description": "Whether changes are watched, how many folders, or why the walk looks instead (administrators)",
+      "title": "Watch",
+      "type": "object"
      }
     },
     "required": [

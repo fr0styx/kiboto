@@ -96,6 +96,8 @@ export const PARTS = {
   musconv: ['src/components/music-conv.js'],
   // the Boxes window (ADR 0030, multi-2): the household's other boxes at a glance, opened from Start
   boxv: ['src/components/boxes/boxes-app.js'],
+  // how the music library keeps up with the Music folders (music-5): the administrators' lines
+  muswatch: ['src/components/music-watch.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

@@ -83,9 +83,10 @@ def parse_events(data: bytes) -> list[tuple[int, int]]:
 
 
 class Inotify:
-    """The kernel's inotify through libc, without a library. Raises OSError where there is none."""
+    """The kernel's inotify through libc, without a library. Raises OSError where there is none.
+    mask: the events each watch hears (music-5 asks for its own); last_errno: why the last add failed."""
 
-    def __init__(self) -> None:
+    def __init__(self, mask: int = WATCH_MASK) -> None:
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
         libc.inotify_init1.argtypes = [ctypes.c_int]
         libc.inotify_init1.restype = ctypes.c_int
@@ -98,11 +99,14 @@ class Inotify:
             raise OSError(ctypes.get_errno(), "inotify_init1 failed")
         self._libc = libc
         self.fd = fd
+        self.mask = mask
+        self.last_errno = 0
 
     def add(self, path: str) -> int | None:
-        wd = int(self._libc.inotify_add_watch(self.fd, os.fsencode(path), WATCH_MASK))
+        wd = int(self._libc.inotify_add_watch(self.fd, os.fsencode(path), self.mask))
         if wd < 0:
-            logger.debug("live folders: no watch on %s (errno %s)", path, ctypes.get_errno())
+            self.last_errno = ctypes.get_errno()
+            logger.debug("live folders: no watch on %s (errno %s)", path, self.last_errno)
             return None
         return wd
 

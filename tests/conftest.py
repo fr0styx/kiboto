@@ -1596,6 +1596,20 @@ def _fresh_music_server(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_music_watch(monkeypatch):
+    """music-5: no test watches folders with the real inotify or starts the watch thread: the household's
+    watch is one whose inotify is not there (the walk does the work), and no night's full scan was done.
+    tests/test_mus5_watch.py makes its own."""
+    from backend.services import music_watch
+
+    def none_here():
+        raise OSError("no inotify in tests")
+
+    monkeypatch.setattr(music_watch, "WATCH", music_watch.MusicWatch(backend_factory=none_here, threaded=False))
+    monkeypatch.setattr(music_watch, "_NIGHT", {"day": ""})
+
+
+@pytest.fixture(autouse=True)
 def _no_light_machine_slices_held(monkeypatch):
     """No test sees a slice of account numbers another test's light machine make held (lxc_host)."""
     from backend.services import lxc_host

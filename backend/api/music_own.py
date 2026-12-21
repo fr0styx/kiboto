@@ -2,7 +2,8 @@
 
     GET    /music/own                   whether it is on, the user name and address a player is given,
                                         the person's phone passwords; for administrators the library's
-                                        counts, the Music folders and the last scan
+                                        counts, the Music folders, the last scan and walk, and the
+                                        change watch (music-5)
     PUT    /music/own                   the household switch (administrators; off by default)
     POST   /music/own/scan              looks through the Music folders now (administrators)
     POST   /music/own/passwords         a new music phone password, shown this once
@@ -27,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.services import music_library, music_phones, music_stream, subsonic_view
+from backend.services import music_library, music_phones, music_stream, music_watch, subsonic_view
 
 router = APIRouter(prefix="/music/own", tags=["Music"])
 READ = [Depends(require_scope("shares:read", "storage:read", "system:view"))]
@@ -56,6 +57,10 @@ class MusicOwnOut(BaseModel):
     conv_caps_mb: list[int] = Field([], description="The caps an administrator may choose (administrators)")
     conv_slots: int = Field(0, description="Conversions at once (administrators)")
     missing_formats: list[str] = Field([], description="Formats this NAS can't convert to (administrators)")
+    walked_at: float | None = Field(None, description="The last walk through the Music folders (administrators)")
+    watch: dict[str, Any] = Field(
+        {}, description="Whether changes are watched, how many folders, or why the walk looks instead (administrators)"
+    )
 
 
 class MusicOwnSwitchIn(BaseModel):
@@ -118,11 +123,13 @@ def _state(principal: AuthenticatedPrincipal) -> dict[str, Any]:
         out["conv_caps_mb"] = list(music_phones.CAP_CHOICES_MB)
         out["conv_slots"] = music_stream.MAX_CONVERSIONS
         out["missing_formats"] = music_stream.missing_formats()
+        out["watch"] = music_watch.status()
     return out
 
 
 def _scan_soon() -> None:
-    threading.Thread(target=music_library.scan, name="music-scan", daemon=True).start()
+    """A full scan in its own thread, then the change watch (music-5)."""
+    threading.Thread(target=music_watch.scan_and_watch, name="music-scan", daemon=True).start()
 
 
 @router.get("", response_model=MusicOwnOut, dependencies=READ)
@@ -142,8 +149,9 @@ async def music_own_switch(body: MusicOwnSwitchIn, principal: AuthenticatedPrinc
     _log("music.server.on" if body.on else "music.server.off", principal, {})
     if body.on:
         _scan_soon()
-    else:  # what it kept of people's music (covers, the library in memory) goes
+    else:  # what it kept of people's music (covers, the library in memory) goes, and the watch stops
         await asyncio.to_thread(music_stream.drop_caches)
+        await asyncio.to_thread(music_watch.stop)
         subsonic_view.forget()
     return await asyncio.to_thread(_state, principal)
 

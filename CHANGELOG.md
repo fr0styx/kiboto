@@ -174,6 +174,8 @@ Friends' Kiboto (Preview): a friend's box on another network can pair too, when 
 
 Your own remote access server (Beta): people can now add their phones, tablets and laptops. Add a device (My account for adults and administrators; People for a kid's) opens a 15-minute window with the server's address as a QR code, steps for Android, iPhone, Mac, Windows, Linux and Apple TV, and a one-time key, or takes the sign-in link an iPhone or Apple TV shows. Each person's devices reach what their role allows: administrators everything, adults the NAS's web page, apps and files plus their own devices, kids the web page and apps only, guests none. Devices stay signed in, show when they were last seen (marked after 90 days) and are removed in one tap; a person turned off is signed out everywhere at once. Off by default; nothing changes until an administrator turns the server on.
 
+Kiboto's own music server: new, removed and renamed songs show up about a minute after they change in a Music folder, without waking sleeping drives. Every song is checked again each night, and Cinema settings › Music shows whether changes are watched or looked for every hour, and why.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
