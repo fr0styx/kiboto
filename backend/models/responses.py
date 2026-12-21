@@ -2713,6 +2713,7 @@ class GetRemoteAccessResponse(_Doc):
     login_server: str | None = None
     magic_dns: bool | None = None
     name: str
+    own: bool | None = None  # this NAS's own Headscale server (ADR 0029, H3)
     state: str
 
 

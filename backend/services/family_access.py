@@ -122,6 +122,14 @@ def _on_headscale() -> bool:
     return bool(server) and "tailscale.com" not in server
 
 
+def _on_own_server() -> bool:
+    """On this NAS's own Headscale server (ADR 0029, H3): people get devices from it instead."""
+    from backend.hardware.net import tailscale
+    from backend.services import headscale_state
+
+    return headscale_state.is_own(tailscale.login_server())
+
+
 def _key(data: dict[str, Any]) -> str:
     sealed = str(data.get("api_key") or "")
     return secret_box.unseal(sealed) if sealed else ""
@@ -328,6 +336,7 @@ def status() -> dict[str, Any]:
     return {
         "tailscale": bool(node_id(doc)),
         "headscale": _on_headscale(),
+        "own_server": _on_own_server(),
         "has_key": bool(data.get("api_key")),
         "key_days_left": left,
         "key_expiring": left is not None and left <= KEY_WARN_DAYS,

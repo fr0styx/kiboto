@@ -144,6 +144,12 @@ Music server: M4A for iPhone players, starting a conversion part-way into a song
 
 Music server: each person picks their own format for converted songs in My account › Music, and may play at most four songs at once.
 
+Your own remote access server (Beta): the NAS itself can now join the server's private network from the setup window's last step, or from "This NAS's own server" in Use from anywhere. It joins as a device of its own and reaches the server on this machine whatever the router does. A Tailscale sign-in it already has is kept: the window first lists what stops while the NAS is on its own server (Funnel share links, the family portal, apps from anywhere, share invites, ts.net HTTPS addresses), and one tap goes back to Tailscale. Off by default; nothing changes until an administrator switches.
+
+SPICE guest tools hints: Screen with sound and the Desktop app dialog show the line that installs the SPICE agent for the machine's system (or the Windows guest tools disc), with Copy, for copy and paste and a screen that follows the window.
+
+SPICE in Remote Viewer: a machine can get 2 or 4 slots for USB devices from the viewer's computer (only the ones picked) and up to 4 screens, off until someone who manages it turns them on, from its next start.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

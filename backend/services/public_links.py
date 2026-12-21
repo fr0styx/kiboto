@@ -49,6 +49,14 @@ def _state() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _on_own_server() -> bool:
+    """On this NAS's own Headscale server (ADR 0029, H3), which has no Funnel either."""
+    from backend.hardware.net import tailscale
+    from backend.services import headscale_state
+
+    return headscale_state.is_own(tailscale.login_server())
+
+
 def recorded_on() -> bool:
     """Whether Kiboto turned share links on (its record; the live state is read apart)."""
     return bool(_state().get("enabled"))
@@ -118,6 +126,7 @@ def funnel_readiness(doc: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "connected": connected,
         "headscale": headscale,
+        "own_server": headscale and _on_own_server(),
         "https": https,
         "funnel": allowed,
         "ports": ports,

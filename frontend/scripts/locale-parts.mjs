@@ -60,12 +60,16 @@ export const PARTS = {
   // the router and firewall of New machine (vmnet-2): its own words, like the adapters'
   vmrouter: ['src/components/vm/create-router.js'],
   vmspice: ['src/components/vm/spice-view.js'],
+  // SPICE's guest agent lines, USB devices and screens (spice-3, spice-4): shared by Screen with sound and Desktop app
+  vmspx: ['src/components/vm/spice-extras.js'],
   // an encrypted shared folder's people and own passwords, and Files' lock strip (fextras-1): words of their own
   encx: ['src/components/encshare-extras.js'],
   // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card
   encconv: ['src/components/share-encrypt.js'],
   // this NAS's own remote access server (hs-2): its card and setup window, and the phone test's page
   hsetup: ['src/components/headscale-setup.js', 'src/components/hs-port-test.js'],
+  // the NAS joins its own server (hs-3): the setup window's last step and Use from anywhere's choice
+  hsjoin: ['src/components/headscale-join.js'],
   // Install on a PC (pxe-1, ADR 0032): a window of its own opened from Start
   netboot: ['src/components/netboot/netboot-app.js'],
   // sign-in to apps with Kiboto (sso-1): the administrators' card in Settings

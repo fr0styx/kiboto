@@ -46,6 +46,17 @@
 .vm-rdp-screen:focus-visible { box-shadow: inset 0 0 0 2px var(--brand); }
 /* the screen with sound (ADR 0031): a machine bigger than the window scrolls (no scaling, so the pointer lands true) */
 .vm-spice-screen { overflow: auto; align-items: flex-start; justify-content: flex-start; }
+/* how to put the SPICE guest agent in (ADR 0031 B3): a row under the toolbar, its lines with Copy */
+.vm-spice-agent { padding: 4px 12px 8px; font-size: var(--kb-fs-sm); max-height: 40%; overflow-y: auto; }
+.vm-spice-agent[hidden] { display: none; }
+.vm-spice-lines { margin: 4px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.vm-spice-lines li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vm-spice-lines code { user-select: all; overflow-wrap: anywhere; }
+/* the Desktop app dialog's USB devices and screens (ADR 0031 B4) */
+.vm-spice-opts:empty { display: none; }
+.vm-spice-opts { display: flex; flex-direction: column; gap: 6px; }
+.vm-spice-opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vm-spice-opt .vm-spice-select { width: auto; }
 .vm-rdp-pill[data-tone="ok"] { color: var(--kb-text-ok); }
 .vm-rdp-pill[data-tone="warn"] { color: var(--kb-text-warn); }
 .vm-rdp-pill[data-tone="crit"] { color: var(--kb-text-crit); }

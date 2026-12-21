@@ -25,6 +25,9 @@ function step(done, text, url, help) {
 /** The steps still to do (nothing once Funnel can be used), and what waits for them. */
 export function funnelStepsHtml(f, waiting = '') {
   if (!f || f.ready || !f.connected) return '';
+  if (f.own_server) {
+    return `<div class="funnel-steps nsv-xs-muted">${escapeHtml(t('funnel.own_server', 'Funnel is a Tailscale service: while this NAS is on its own server, nothing can be put on the internet this way. Go back to Tailscale under Use from anywhere to use it.'))}</div>`;
+  }
   if (f.headscale) {
     return `<div class="funnel-steps nsv-xs-muted">${escapeHtml(t('funnel.headscale', 'Funnel is a Tailscale service: with your own Headscale server, nothing can be put on the internet this way.'))}</div>`;
   }

@@ -19,8 +19,10 @@ import os
 import pty
 import secrets
 import signal
+import socket
 import struct
 import subprocess
+import sys
 import termios
 import threading
 import time
@@ -215,10 +217,49 @@ def _clean_env() -> dict[str, str]:
     }
 
 
-def _attach_ctty() -> None:
-    """Makes stdin (the PTY slave FD) the child session's controlling terminal."""
-    with contextlib.suppress(OSError):
-        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+# A Python preexec_fn can block on a lock held by a vanished thread after fork.
+# Attach the terminal in a fresh interpreter instead. The program and its arguments
+# stay separate from this fixed code. Exec keeps the session leader and closes the
+# status socket on success, so the parent still learns of launch failures.
+_PTY_LAUNCH = """
+import fcntl, os, sys, termios
+fd = int(sys.argv[1])
+os.set_inheritable(fd, False)
+os.write(fd, b"+")
+try:
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    os.execv(sys.argv[2], sys.argv[2:])
+except OSError as exc:
+    os.write(fd, bytes([exc.errno]))
+    os._exit(127)
+"""
+
+
+def _start_program(argv: list[str], slave_fd: int) -> subprocess.Popen[bytes]:
+    parent, child = socket.socketpair()
+    with parent, child:
+        fd = child.fileno()
+        proc = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-c", _PTY_LAUNCH, str(fd), *argv],
+            stdin=slave_fd,
+            stdout=slave_fd,
+            stderr=slave_fd,
+            start_new_session=True,
+            pass_fds=(fd,),
+            env=_clean_env(),
+        )
+        child.close()
+        try:
+            parent.settimeout(5)
+            if parent.recv(1) != b"+":
+                raise OSError(errno.EIO, "Terminal launcher did not start")
+            error = parent.recv(1)
+            if error:
+                raise OSError(error[0], os.strerror(error[0]), argv[0])
+        except OSError:
+            _terminate_proc(proc)
+            raise
+        return proc
 
 
 def _terminate_proc(proc: subprocess.Popen[bytes]) -> None:
@@ -242,25 +283,16 @@ def _spawn_pty(argv: list[str]) -> tuple[int, subprocess.Popen[bytes]]:
     """A program on a new pseudo-terminal with the clean environment: the shell, or on Kiboto OS the tmux client of
     a kept session (term_tmux)."""
     master_fd, slave_fd = pty.openpty()
-    _resize_pty(master_fd, 100, 30)
+    proc = None
     try:
-        proc = subprocess.Popen(
-            argv,
-            stdin=slave_fd,
-            stdout=slave_fd,
-            stderr=slave_fd,
-            start_new_session=True,
-            preexec_fn=_attach_ctty,
-            close_fds=True,
-            env=_clean_env(),
-        )
-    except OSError:
+        _resize_pty(master_fd, 100, 30)
+        os.set_blocking(master_fd, False)
+        proc = _start_program(argv, slave_fd)
+        return master_fd, proc
+    finally:
         os.close(slave_fd)
-        os.close(master_fd)
-        raise
-    os.close(slave_fd)
-    os.set_blocking(master_fd, False)
-    return master_fd, proc
+        if proc is None:
+            os.close(master_fd)
 
 
 async def _write_pty(
