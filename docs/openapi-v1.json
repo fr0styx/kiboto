@@ -16726,6 +16726,67 @@
     "title": "FreeSpaceReply",
     "type": "object"
    },
+   "FriendsOut": {
+    "additionalProperties": true,
+    "properties": {
+     "friends": {
+      "description": "Friends' boxes: id, name, whether this box allows them Sharing",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Friends",
+      "type": "array"
+     },
+     "incoming": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Administrators: friends' calendars here",
+      "title": "Incoming"
+     },
+     "on": {
+      "description": "Whether Friends' Kiboto is on",
+      "title": "On",
+      "type": "boolean"
+     },
+     "shareable": {
+      "description": "The calendars the person may share",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Shareable",
+      "type": "array"
+     },
+     "shares": {
+      "description": "How those calendars are shared with friends' boxes",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Shares",
+      "type": "array"
+     }
+    },
+    "required": [
+     "on",
+     "friends",
+     "shareable",
+     "shares"
+    ],
+    "title": "FriendsOut",
+    "type": "object"
+   },
    "FrigateEventsIn": {
     "properties": {
      "cameras": {
@@ -43749,6 +43810,66 @@
      }
     },
     "title": "ImportVmResponse",
+    "type": "object"
+   },
+   "IncomingPatch": {
+    "properties": {
+     "colour": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colour"
+     },
+     "everyone": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Everyone"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "enum": [
+         "read",
+         "write"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "This box's level for its people",
+      "title": "Level"
+     },
+     "members": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Members"
+     }
+    },
+    "title": "IncomingPatch",
     "type": "object"
    },
    "InternetSpeedMeasureResponse": {
@@ -76884,6 +77005,52 @@
     "title": "ShareFoldersResponseFoldersItem",
     "type": "object"
    },
+   "ShareIn": {
+    "properties": {
+     "calendar": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Calendar",
+      "type": "string"
+     },
+     "detail": {
+      "default": "busy",
+      "enum": [
+       "full",
+       "busy"
+      ],
+      "title": "Detail",
+      "type": "string"
+     },
+     "level": {
+      "default": "read",
+      "enum": [
+       "read",
+       "write"
+      ],
+      "title": "Level",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "description": "The name the friend's box shows",
+      "maxLength": 64,
+      "title": "Name",
+      "type": "string"
+     },
+     "peer": {
+      "description": "The friend's box",
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Peer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "calendar",
+     "peer"
+    ],
+    "title": "ShareIn",
+    "type": "object"
+   },
    "ShareLimitRequest": {
     "properties": {
      "limit_gb": {
@@ -76898,6 +77065,42 @@
      "limit_gb"
     ],
     "title": "ShareLimitRequest",
+    "type": "object"
+   },
+   "SharePatch": {
+    "properties": {
+     "detail": {
+      "anyOf": [
+       {
+        "enum": [
+         "full",
+         "busy"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "enum": [
+         "read",
+         "write"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Level"
+     }
+    },
+    "title": "SharePatch",
     "type": "object"
    },
    "SharePrivateFix": {
@@ -98836,7 +99039,7 @@
   },
   "/api/v1/calendar/events/{event_id}": {
    "delete": {
-    "description": "Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted).",
+    "description": "Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted;\nan event of a friend's calendar, on the friend's box).",
     "operationId": "calendar_delete_event_api_v1_calendar_events__event_id__delete",
     "parameters": [
      {
@@ -99291,6 +99494,267 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/calendar/friends": {
+   "get": {
+    "description": "Whether Friends' Kiboto is on, the friends' boxes, the calendars the person may share and\nhow they are shared; for administrators also the friends' calendars here and their people\n(never their events).",
+    "operationId": "calendar_friends_api_v1_calendar_friends_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FriendsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Friends",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   }
+  },
+  "/api/v1/calendar/friends/incoming/{cal_id}": {
+   "patch": {
+    "description": "Who here sees a friend's calendar (some people or everyone at home; kids look only, guests\nnever), whether they may change it (the lower of both boxes' levels counts), and its colour.",
+    "operationId": "calendar_friends_people_api_v1_calendar_friends_incoming__cal_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cal_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Cal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IncomingPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Friends People",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/calendar/friends/shares": {
+   "post": {
+    "description": "Shares a calendar with a friend's box: full details or busy only (busy only is read only), to\nread or to read and change. The same calendar and box again changes how it is shared. 409\nfed_no_sharing when this box does not allow that box Sharing.",
+    "operationId": "calendar_friends_share_api_v1_calendar_friends_shares_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ShareIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Friends Share",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/friends/shares/{share_id}": {
+   "delete": {
+    "description": "Stops sharing a calendar; the friend's box drops its copy.",
+    "operationId": "calendar_friends_stop_api_v1_calendar_friends_shares__share_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Friends Stop",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "patch": {
+    "description": "Changes how a calendar is shared; the friend's box takes it at its next look.",
+    "operationId": "calendar_friends_change_api_v1_calendar_friends_shares__share_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharePatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Friends Change",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/friends/sync": {
+   "post": {
+    "description": "Reads the friends' calendars again now (otherwise every 15 minutes, and soon after they change).",
+    "operationId": "calendar_friends_sync_api_v1_calendar_friends_sync_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Friends Sync",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

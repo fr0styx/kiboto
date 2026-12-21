@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.services import calendar_files, calendar_imip, calendar_invites, calendar_looks
+from backend.services import calendar_files, calendar_imip, calendar_invites, calendar_looks, fed_calendar
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import CalendarError, Who
 from backend.services.path_access import check_user_path_access
@@ -272,6 +272,8 @@ def _cal_out(cal: dict[str, Any], who: Who, store: dict[str, Any], names: dict[s
         ids = [p for p in names if cal.get("family") or p in (cal.get("members") or [])]
         out["members"] = [{"id": p, "name": names[p]} for p in ids]
         out["made_by"] = names.get(str(cal.get("created_by") or ""), "")
+    if cal.get("kind") == fed_calendar.KIND:  # a friend's box shares it (Friends' Kiboto F8)
+        out.update(fed_calendar.shown(cal))
     return out
 
 
@@ -295,7 +297,9 @@ def _event_view(
     mine = next((i for i in ev.get("invitees") or [] if i.get("user") == who.uid), None)
     if mine is not None:
         out["invited"] = {"answer": mine.get("answer", ""), "by": names.get(str(ev.get("by") or ""), "")}
-    out["by"] = names.get(str(ev.get("by") or ""), "")
+    out["by"] = names.get(str(ev.get("by") or ""), "") or str(ev.get("by_friend") or "")
+    if ev.get("busy"):  # a friend's box shares only when it is busy
+        out["busy"] = True
     out["organizer"] = str(ev.get("by") or "") == who.uid
     mail = sent or {}
     out["outside"] = [
@@ -449,6 +453,28 @@ async def calendar_search(
 # --- events ---------------------------------------------------------------------------------------
 
 
+async def _friend(fn: Any, *args: Any) -> Any:
+    """A change to a friend's calendar: sent to the friend's box (fed_calendar), never made here first."""
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except CalendarError as e:
+        raise _refusal(e) from e
+
+
+def _friend_fields(data: dict[str, Any], given: set[str], ev: dict[str, Any] | None) -> dict[str, Any]:
+    """The checked fields of an event of a friend's calendar: its words, times and repeat only."""
+    if any(data.get(k) for k in ("invitees", "outside", "files") if k in given):
+        raise CalendarError(422, "Invitations and files stay in this box's own calendars.", "fedcal_no_people")
+    if ev is not None and data.get("calendar") not in (None, ev.get("calendar")):
+        raise CalendarError(422, "Only events go into a calendar from a friend's box.", "fedcal_events_only")
+    when = cs.when_of(ev, str(data.get("occ") or "")) if ev is not None else None
+    return _event_fields(data, given, when, str((ev or {}).get("rrule") or ""))
+
+
+def _friend_out(ev: dict[str, Any] | None, who: Who) -> dict[str, Any]:
+    return {"event": _event_view(ev, None, who, cs.names()) if ev else {}}
+
+
 def _event_fields(body: dict[str, Any], given: set[str], ev: dict[str, Any] | None, rule: str = "") -> dict[str, Any]:
     """The checked fields of a new event, or of a change (only what was sent; `ev` holds the day and
     times of the date that was opened, `rule` the event's repeat as it is kept)."""
@@ -592,6 +618,11 @@ async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = 
     people at home are told (their browsers and phones)."""
     who = _who(principal)
     data = body.model_dump()
+    if body.calendar and fed_calendar.friend_calendar(await asyncio.to_thread(cs.load), body.calendar):
+        given = set(data) - ({"all_day", "repeat"} - body.model_fields_set)
+        fields = await _friend(_friend_fields, data, given, None)
+        ev = await _friend(fed_calendar.add_event, who, body.calendar, fields, cs.names().get(who.uid, ""))
+        return _friend_out(ev, who)
     made = await _new_files(body.files, principal)
 
     def add(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
@@ -629,6 +660,14 @@ async def calendar_change_event(
     who = _who(principal)
     given = body.model_fields_set
     data = body.model_dump()
+    copy = fed_calendar.friend_event(await asyncio.to_thread(cs.load), event_id)
+    if copy is not None:  # an event of a friend's calendar: changed on the friend's box
+        fields = await _friend(_friend_fields, {**data, "occ": occ}, set(given), copy)
+        if not fields:  # only "also notify me" or the version: nothing to send
+            return _friend_out(copy, who)
+        person = cs.names().get(who.uid, "")
+        ev = await _friend(fed_calendar.change_event, who, event_id, fields, scope, occ, body.version, person)
+        return _friend_out(ev, who)
     made = await _new_files(body.files, principal)
 
     def change(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
@@ -669,8 +708,12 @@ async def calendar_delete_event(
     occ: str = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$"),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted)."""
+    """Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted;
+    an event of a friend's calendar, on the friend's box)."""
     who = _who(principal)
+    if fed_calendar.friend_event(await asyncio.to_thread(cs.load), event_id) is not None:
+        person = cs.names().get(who.uid, "")
+        return {"deleted": await _friend(fed_calendar.delete_event, who, event_id, scope, occ, person)}
 
     def remove(store: dict[str, Any]) -> tuple[str, list[calendar_invites.Work]]:
         ev = _event_or_404(store, event_id, who)

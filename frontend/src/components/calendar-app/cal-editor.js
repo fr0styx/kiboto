@@ -14,7 +14,7 @@ import { currentLocale } from '../../format.js';
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { icon } from './cal-icons.js';
-import { changeable, calSub } from './cal-views.js';
+import { changeable, calSub, friendSub } from './cal-views.js';
 import { fileRefusal, filesHtml, pickerHtml } from './cal-files.js';
 import {
   REMIND_CHOICES,
@@ -99,7 +99,7 @@ export function formOf(ev, shown) {
   const when = shown || ev;
   const rep = ev.repeat || { freq: '', every: 1, days: [], until: '', count: 0 };
   return {
-    title: when.title ?? ev.title,
+    title: ev.busy ? t('calx.busy', 'Busy') : (when.title ?? ev.title),
     date: when.date,
     time: when.time || '',
     end_date: when.end_date || when.date,
@@ -324,6 +324,7 @@ function calendarRowHtml(state, f, ro) {
   if (ro && !cal) return ''; // invited from a calendar one does not see: nothing to pick or name
   let who = '';
   if (cal?.kind === 'personal') who = t('calx.who_personal', 'Only you see it.');
+  else if (cal?.kind === 'friend') who = friendSub(cal);
   else if (cal?.family) who = t('calx.who_family', 'Everyone at home sees it; kids only look.');
   else if (cal) who = t('calx.who_shared', '{who} see and change it.', { who: calSub(cal, state) });
   return html`<div class="calx-erow"><span class="calx-eic"><span class="calx-dot is-big ${colourClass(cal?.colour)}" aria-hidden="true"></span></span><div class="calx-efill">
@@ -354,7 +355,9 @@ export function drawerHtml(state) {
       ? t('calx.invited_by', 'Invited by {name}', { name: ev.invited.by || ev.by || '' })
       : cal?.kind === 'shared'
         ? t('calx.shared', 'Shared')
-        : t('calx.own', 'Only you');
+        : cal?.kind === 'friend'
+          ? t('calx.from_box', 'From {box}', { box: cal.box || '' })
+          : t('calx.own', 'Only you');
   const dis = ro ? html` disabled` : '';
   const head = html`<div class="calx-dhd">
       <p class="calx-kicker ${colourClass(cal?.colour)}"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${cal ? html`${calName(cal)} · ` : ''}${kind}</p>
