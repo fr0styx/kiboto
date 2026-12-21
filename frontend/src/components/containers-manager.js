@@ -1041,6 +1041,8 @@ function renderInstalledHead(list) {
     if (banner.textContent) banner.textContent = '';
     return;
   }
+  // The banner is also present in Cards and when a filter leaves the table empty.
+  bindCwListEvents(banner);
   const view = conditionView(ended);
   const info = condInfo(ended);
   // the stop's reason in a few words, as the board says it: memory, else the condition's own sentence
@@ -1301,8 +1303,8 @@ export function renderContainersWindowTable(containersList = null) {
   }
 
   bindCwListEvents(tbody);
-  // the banner of a stopped app and the side panel act as the rows do (appcv-a)
-  for (const id of ['aps-inst-banner', 'aps-appset', 'aps-inspect']) {
+  // the side panels act as the rows do (appcv-a)
+  for (const id of ['aps-appset', 'aps-inspect']) {
     const el = document.getElementById(id);
     if (el) bindCwListEvents(el);
   }

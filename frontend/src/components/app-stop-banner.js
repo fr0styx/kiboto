@@ -49,7 +49,7 @@ export function nextStop(list) {
     for (const part of stopped(row)) {
       const id = token(part);
       if (transient.has(id)) current.add(id);
-      else if (!hidden.has(id) && !next) next = row;
+      else if (!hidden.has(id) && !next) next = part;
     }
   }
   // With no stop time we can only remember until this page sees the app recover.
@@ -57,25 +57,17 @@ export function nextStop(list) {
   return next;
 }
 
-export function hideStop(row) {
+// Only the incident named in the banner can be hidden or restored. A stack's
+// summary may still describe another part that this person has already hidden.
+export function hideStop(part) {
   const who = account();
   const key = 'kiboto_hidden_stops:' + who;
-  const parts = stopped(row);
-  const ids = parts.map(token);
-  const durable = parts.filter((part) => who && condInfo(part).finished_at).map(token);
-  if (durable.length) store(key, [...new Set([...saved(key), ...durable])].slice(-256));
-  const rest = ids.filter((id) => !durable.includes(id));
-  if (rest.length) temporary.set(who, [...(temporary.get(who) || []), ...rest]);
-  return () => {
-    if (durable.length)
-      store(
-        key,
-        saved(key).filter((id) => !ids.includes(id))
-      );
-    if (rest.length)
-      temporary.set(
-        who,
-        (temporary.get(who) || []).filter((id) => !ids.includes(id))
-      );
-  };
+  const id = token(part);
+  const durable = who && condInfo(part).finished_at;
+  const read = () => (durable ? saved(key) : temporary.get(who) || []);
+  const write = (list) => (durable ? store(key, list) : temporary.set(who, list));
+  const previous = read();
+  if (previous.includes(id)) return () => {};
+  write([...previous, id].slice(-256));
+  return () => write(read().filter((entry) => entry !== id));
 }
