@@ -42111,6 +42111,37 @@
     "title": "HeadscaleOnRequest",
     "type": "object"
    },
+   "HeadscaleOutsideIn": {
+    "properties": {
+     "allow": {
+      "title": "Allow",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "allow"
+    ],
+    "title": "HeadscaleOutsideIn",
+    "type": "object"
+   },
+   "HeadscalePhoneTestIn": {
+    "properties": {
+     "https": {
+      "title": "Https",
+      "type": "boolean"
+     },
+     "stun": {
+      "title": "Stun",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "https",
+     "stun"
+    ],
+    "title": "HeadscalePhoneTestIn",
+    "type": "object"
+   },
    "HealthResponse": {
     "additionalProperties": true,
     "description": "GET /health",
@@ -127706,6 +127737,46 @@
     ]
    }
   },
+  "/api/v1/network/headscale/checks": {
+   "get": {
+    "description": "Each check this NAS makes by itself for the router step, with a verdict (ok, warn, fail,\nskip): the server answers here, the firewall, other programs on its ports, a shared internet\naddress (CGNAT) or a second router, Tailscale's report where it runs, and NAT loopback. Takes a\nfew seconds. Reads the router over UPnP only to learn its internet address; nothing is changed.",
+    "operationId": "get_headscale_checks_api_v1_network_headscale_checks_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Headscale Checks Api V1 Network Headscale Checks Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Get Headscale Checks",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 12,
+     "seconds": 60
+    },
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/headscale/off": {
    "post": {
     "description": "Closes the firewall to the server, then stops it; its devices and keys are kept for next time.",
@@ -127772,6 +127843,136 @@
     "tags": [
      "Network & Switching"
     ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/outside": {
+   "post": {
+    "description": "Lets the internet reach the server's two ports in Kiboto's firewall (or stops it). Allowing\nneeds the server on; the ports count only while it is on.",
+    "operationId": "post_headscale_outside_api_v1_network_headscale_outside_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleOutsideIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Outside Api V1 Network Headscale Outside Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Headscale Outside",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/port-test": {
+   "get": {
+    "description": "What the phone test needs (the server's name and ports) and its last result, kept a day. Reads a\nsmall file: FastAPI runs it in its thread pool.",
+    "operationId": "get_headscale_port_test_api_v1_network_headscale_port_test_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Headscale Port Test Api V1 Network Headscale Port Test Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Headscale Port Test",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "The phone test's result, sent by the phone once it is home again.",
+    "operationId": "post_headscale_port_test_api_v1_network_headscale_port_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscalePhoneTestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Port Test Api V1 Network Headscale Port Test Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Port Test",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 20,
+     "seconds": 60
+    },
     "x-required-scopes": [
      "system:config"
     ]

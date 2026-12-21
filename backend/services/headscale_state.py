@@ -31,6 +31,7 @@ def _defaults() -> dict[str, Any]:
         "cert_last_try": 0.0,
         "cert_error": "",
         "last_error": "",
+        "port_test": {},  # the phone test's last result: {https, stun, at}
     }
 
 

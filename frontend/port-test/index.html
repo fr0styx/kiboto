@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Kiboto</title>
+<link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+<!-- The phone test of this NAS's own remote access server: its own small page, not the desktop.
+     Opened at home (signed in), it tests the server's two ports from mobile data. -->
+<style>
+  :root { color-scheme: dark; --bg: #0b1214; --panel: #12201f; --line: #24403c; --text: #e7f2ef; --soft: #9fb8b2; --accent: #4fd8c4; --warn: #f2c14e; }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { display: flex; justify-content: center; padding: 24px 16px; }
+  .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  p { margin: 0 0 12px; }
+  button { min-height: 44px; padding: 9px 20px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+  button[hidden] { display: none; }
+  button:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+</style>
+<script type="module" src="/src/port-test-page.js"></script>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1 id="pt-title">Kiboto</h1>
+    <p id="pt-note" aria-live="polite">…</p>
+    <button type="button" id="pt-test" hidden>Run the test</button>
+  </div>
+</main>
+</body>
+</html>

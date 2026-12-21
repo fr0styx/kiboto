@@ -102,6 +102,10 @@ Feature list: Friends' Kiboto, where two households' boxes keep each other's bac
 
 Friends' Kiboto (preview, off by default): an administrator can turn on a switch that gives the box its own key and lets Kiboto boxes linked with it talk in sealed messages over the tailnet, on a port that answers only the tailnet; pairing friends' boxes comes next.
 
+Remote access: a setup window for this NAS's own remote access server (Beta, off by default) walks through the Dynamic DNS name, the server and the router. It says which ports to forward and checks what it can from here: the server answers with a trusted certificate, its relay answers, the firewall lets the ports in, nothing else holds them, the internet address isn't shared by the provider (CGNAT) or behind a second router, and NAT loopback.
+
+Remote access: a phone test for the router's ports. Open the page at home, turn Wi-Fi off and tap Run the test: the phone reaches the server and its relay over mobile data, and the result shows on the NAS once Wi-Fi is back. No outside service is asked.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

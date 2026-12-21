@@ -47,7 +47,11 @@ describe('which window each key belongs to (locale-parts.mjs)', () => {
     const kept = path.join(tmp, 'node_modules/.cache/kiboto-locale-parts.json');
     /** @type {Record<string, string>} */
     const tree = { 'index.html': '<script type="module" src="/src/a.js"></script>', 'console-share/index.html': '' };
-    Object.assign(tree, { 'watch/index.html': '', 'src/windows/management-window.html': '' });
+    Object.assign(tree, {
+      'watch/index.html': '',
+      'port-test/index.html': '',
+      'src/windows/management-window.html': '',
+    });
     Object.assign(tree, { 'src/a.js': "import './b.js';\n", 'src/b.js': 'export const b = 1;\n' });
     for (const [part, roots] of Object.entries(PARTS))
       for (const r of roots) tree[r] = r.endsWith('.js') ? `await loadTexts('${part}');\n` : '';

@@ -551,6 +551,8 @@ export function loadAwayCards(doc = document) {
   import('./management/public-apps.js').then((m) => m.loadPublicAppsCard()).catch(() => {});
   import('./management/family-access.js').then((m) => m.loadFamilyAccessCard()).catch(() => {});
   import('./management/family-portal.js').then((m) => m.loadFamilyPortalCard()).catch(() => {}); // ADR 0007
+  // this NAS's own remote access server (Headscale), off by default: its card for those who may set it up
+  if (mayChange()) import('./headscale-setup.js').then((m) => m.loadOwnServerCard()).catch(() => {});
   return true;
 }
 

@@ -63,6 +63,8 @@ export const PARTS = {
   encx: ['src/components/encshare-extras.js'],
   // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card
   encconv: ['src/components/share-encrypt.js'],
+  // this NAS's own remote access server (hs-2): its card and setup window, and the phone test's page
+  hsetup: ['src/components/headscale-setup.js', 'src/components/hs-port-test.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for
@@ -80,7 +82,7 @@ export const SERVER_KEY_HOMES = {
 };
 
 // the pages and the script each loads
-const PAGES = ['index.html', 'console-share/index.html', 'watch/index.html'];
+const PAGES = ['index.html', 'console-share/index.html', 'watch/index.html', 'port-test/index.html'];
 const SETTINGS_INDEX = 'virtual:settings-index';
 const SHARED = '*';
 

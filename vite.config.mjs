@@ -66,6 +66,8 @@ export default defineConfig({
         main: resolve(HERE, 'frontend/index.html'),
         'console-share': resolve(HERE, 'frontend/console-share/index.html'),
         watch: resolve(HERE, 'frontend/watch/index.html'),
+        // the phone test of this NAS's own remote access server (opened at home, signed in)
+        'port-test': resolve(HERE, 'frontend/port-test/index.html'),
       },
       output: {
         manualChunks(id) {

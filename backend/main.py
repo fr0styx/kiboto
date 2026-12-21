@@ -1356,6 +1356,11 @@ from backend.api.watch_together import public_router as watch_together_public_ro
 
 app.include_router(watch_together_public_router)
 
+# The phone test of Kiboto's own Headscale server: its page under /port-test (its routes are under /api)
+from backend.api.headscale_setup import page_router as port_test_page_router  # noqa: E402
+
+app.include_router(port_test_page_router)
+
 # DMTF Redfish Scalable Platforms Management API
 import logging
 
