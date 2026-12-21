@@ -161052,8 +161052,55 @@
    }
   },
   "/api/v1/vms/{vm_id}/type": {
+   "get": {
+    "description": "How far the text being typed into the machine has got: presses sent of how many.",
+    "operationId": "typing_progress_api_v1_vms__vm_id__type_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Typing Progress",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "system:config"
+    ]
+   },
    "post": {
-    "description": "Types the text on the machine's keyboard as key presses, for the keyboard layout the guest\nuses (en-us, de, fr, es). Characters that layout cannot type are refused, nothing sent.",
+    "description": "Types the text on the machine's keyboard as key presses, for the keyboard layout the guest\nuses (en-us, de, fr, es). Characters that layout cannot type are refused, nothing sent. Answers\nwhen all is typed, or stopped (POST .../type/stop); GET .../type shows how far it has got.",
     "operationId": "type_text_api_v1_vms__vm_id__type_post",
     "parameters": [
      {
@@ -161102,6 +161149,55 @@
      }
     },
     "summary": "Type Text",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/type/stop": {
+   "post": {
+    "description": "Stops the text being typed into the machine after the key press under way.",
+    "operationId": "stop_typing_api_v1_vms__vm_id__type_stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Stop Typing",
     "tags": [
      "Virtual Machines"
     ],

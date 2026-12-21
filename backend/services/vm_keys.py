@@ -10,6 +10,7 @@ followed by a space; accented letters typed with a dead key are listed as two pr
 
 from __future__ import annotations
 
+import threading
 import time
 from typing import Any
 
@@ -190,18 +191,32 @@ def presses(text: str, layout: str, os_family: str = "linux") -> list[Press]:
     return [p for c in text for p in t[c]]
 
 
-# QEMU holds each press down for hold-time, then lets go; its input queue is bounded and drops what
-# comes past it (a key-up too, so Shift stayed held). Each press is waited out before the next, and
-# a longer pause after every CHUNK presses lets a slow guest read what it has.
-HOLD_MS = 20
-GAP_S = 0.02
-CHUNK = 50
-CHUNK_PAUSE_S = 0.2
+# How the keys reach the machine, from QEMU's source (ui/input.c, hw/input/ps2.c):
+# - input-send-event applies all its events at once and in order, without queueing them, and refuses
+#   the whole command (nothing applied) when the machine is not running. A press, its keys down and
+#   then up in reverse, goes as one command, so it arrives whole or not at all. (send-key queues each
+#   event behind a hold-time delay in a queue of 1024 entries, an event taking two and a delay one,
+#   and drops what comes past it, key-ups too: that left Shift held.)
+# - The guest's keyboard is QEMU's PS/2 one: it keeps 16 bytes for the guest to read
+#   (PS2_QUEUE_SIZE) and drops what comes past them. A key event is one byte, an extended key's
+#   (AltGr) two. A running system reads them on each interrupt, UEFI firmware every 20 ms.
+# After each press the typing waits EVENT_MS per event, send-key's own default pace in QEMU
+# (kbd_default_delay_ms): a press is at most six bytes, so a guest that stops reading for about
+# 100 ms loses nothing. A slow answer from QEMU means a busy host, whose guest may read late too:
+# the typing then waits BUSY_PAUSE_S more.
+EVENT_MS = 10
+SLOW_ANSWER_S = 0.05
+BUSY_PAUSE_S = 0.15
 MODIFIERS = ("shift", "shift_r", "ctrl", "ctrl_r", "alt", "alt_r", "meta_l", "meta_r")
 
 
-def qmp_keys(press: Press) -> dict[str, Any]:
-    return {"keys": [{"type": "qcode", "data": k} for k in press], "hold-time": HOLD_MS}
+def _key(k: str, down: bool) -> dict[str, Any]:
+    return {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}
+
+
+def press_events(press: Press) -> dict[str, Any]:
+    """One press as input-send-event's arguments: its keys down in order, then up in reverse."""
+    return {"events": [_key(k, True) for k in press] + [_key(k, False) for k in reversed(press)]}
 
 
 def _error(res: Any) -> str:
@@ -211,26 +226,65 @@ def _error(res: Any) -> str:
 
 def release_modifiers(vm_id: str, qmp) -> None:
     """Every modifier let go (a key-up for a key that is up changes nothing in the guest)."""
-    up = [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": k}}} for k in MODIFIERS]
     try:  # the engine answers {"error"} rather than raising; this never hides the typing's own error
-        qmp(vm_id, "input-send-event", {"events": up}, 2.5)
+        qmp(vm_id, "input-send-event", {"events": [_key(k, False) for k in MODIFIERS]}, 2.5)
     except (OSError, RuntimeError, ValueError):
         logger.debug("[VMs] the modifiers of %s were not let go", vm_id, exc_info=True)
 
 
+class Typing:
+    """A machine's typing under way: how many presses are sent of how many, and a stop asked for."""
+
+    def __init__(self, total: int):
+        self.total = total
+        self.sent = 0
+        self.stop = threading.Event()
+
+
+class AlreadyTyping(Exception):
+    pass
+
+
+_UNDER_WAY: dict[str, Typing] = {}
+_LOCK = threading.Lock()
+
+
+def progress(vm_id: str) -> dict[str, Any]:
+    run = _UNDER_WAY.get(vm_id)
+    return {"typing": run is not None, "sent": run.sent if run else 0, "total": run.total if run else 0}
+
+
+def stop(vm_id: str) -> bool:
+    """Asks the typing under way to stop after the press it is sending; False when none is."""
+    run = _UNDER_WAY.get(vm_id)
+    if run:
+        run.stop.set()
+    return run is not None
+
+
 def type_text(vm_id: str, text: str, layout: str, os_family: str, qmp) -> int:
-    """Sends the presses one by one, each waited out; the number sent. RuntimeError when QEMU
-    refuses one. The modifiers are let go at the end, whatever happened."""
-    sent = 0
+    """Sends the presses one by one, paced for the guest; the number sent (fewer when stopped).
+    AlreadyTyping when the machine is being typed into; RuntimeError when QEMU refuses a press.
+    The modifiers are let go at the end, whatever happened."""
+    keys = presses(text, layout, os_family)
+    run = Typing(len(keys))
+    with _LOCK:
+        if vm_id in _UNDER_WAY:
+            raise AlreadyTyping(vm_id)
+        _UNDER_WAY[vm_id] = run
     try:
-        for press in presses(text, layout, os_family):
-            if sent and sent % CHUNK == 0:
-                time.sleep(CHUNK_PAUSE_S)
-            said = _error(qmp(vm_id, "send-key", qmp_keys(press), 2.5))
+        for press in keys:
+            if run.stop.is_set():
+                break
+            began = time.monotonic()
+            said = _error(qmp(vm_id, "input-send-event", press_events(press), 2.5))
             if said:
                 raise RuntimeError(said)
-            sent += 1
-            time.sleep(HOLD_MS / 1000 + GAP_S)
+            run.sent += 1
+            busy = time.monotonic() - began > SLOW_ANSWER_S
+            time.sleep(2 * len(press) * EVENT_MS / 1000 + (BUSY_PAUSE_S if busy else 0))
     finally:
         release_modifiers(vm_id, qmp)
-    return sent
+        with _LOCK:
+            _UNDER_WAY.pop(vm_id, None)
+    return run.sent

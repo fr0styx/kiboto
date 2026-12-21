@@ -215,26 +215,58 @@ export function openTypeDialog(vmId, asClipboard = false) {
             <select id="vmx-type-layout" class="tz-select vmx-select">
               ${LAYOUTS.map(([id, name]) => html`<option value="${id}" ${id === layout ? 'selected' : ''}>${name}</option>`)}
             </select>
-            <p class="vmx-hint">${t('vmx.type_hint', 'Choose the layout the system inside uses, so @, Z and Y come out right.')}</p>`
+            <p class="vmx-hint">${t('vmx.type_hint', 'Choose the layout the system inside uses, so @, Z and Y come out right.')}</p>
+            <p class="vmx-hint vmx-type-progress" role="status" hidden></p>`
       }`,
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>
       <button type="button" class="btn-pill-toggle is-small is-primary" data-x="go">${asClipboard ? t('vmx.clip_send_go', 'Send') : t('vmx.type_go', 'Type it')}</button>`,
   });
-  modal.querySelector('[data-x="cancel"]')?.addEventListener('click', close);
-  modal.querySelector('[data-x="go"]')?.addEventListener('click', async () => {
-    const text = /** @type {HTMLTextAreaElement} */ (modal.querySelector('#vmx-type-text')).value;
+  const url = `/api/vms/${encodeURIComponent(vmId)}/type`;
+  const cancel = /** @type {HTMLButtonElement} */ (modal.querySelector('[data-x="cancel"]'));
+  const go = /** @type {HTMLButtonElement} */ (modal.querySelector('[data-x="go"]'));
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let watch = null;
+  // while it types, Cancel stops the typing: a long text takes about 20 ms a character
+  cancel.addEventListener('click', () => (watch ? api.post(`${url}/stop`).catch(() => {}) : close()));
+  go.addEventListener('click', async () => {
+    const box = /** @type {HTMLTextAreaElement} */ (modal.querySelector('#vmx-type-text'));
+    const text = box.value;
     if (!text) return;
     if (asClipboard) {
       close();
       return sendClipboard(vmId, text);
     }
     const lay = /** @type {HTMLSelectElement} */ (modal.querySelector('#vmx-type-layout')).value;
+    const shown = /** @type {HTMLElement} */ (modal.querySelector('.vmx-type-progress'));
+    go.disabled = box.disabled = true;
+    cancel.textContent = t('vmx.type_stop', 'Stop typing');
+    watch = setInterval(async () => {
+      const p = modal.isConnected ? await api.get(url).catch(() => null) : null;
+      if (watch && p?.typing) {
+        shown.hidden = false;
+        shown.textContent = t('vmx.type_progress', 'Typing: {sent} of {total} key presses', p);
+      }
+    }, 1000);
     try {
-      await api.post(`/api/vms/${encodeURIComponent(vmId)}/type`, { text, layout: lay });
+      const res = await api.post(url, { text, layout: lay });
       close();
-      showToast(t('vmx.typed', 'Typed into the machine.'), 'success');
+      if (res?.stopped)
+        showToast(
+          t('vmx.type_stopped', 'Typing stopped after {sent} of {total} key presses.', {
+            sent: res.keys_sent,
+            total: res.total,
+          }),
+          'info'
+        );
+      else showToast(t('vmx.typed', 'Typed into the machine.'), 'success');
     } catch (err) {
       showToast(t('vmx.type_failed', 'The text was not typed: {error}', { error: err.message || err.detail }), 'error');
+    } finally {
+      if (watch) clearInterval(watch);
+      watch = null;
+      go.disabled = box.disabled = false;
+      shown.hidden = true;
+      cancel.textContent = t('common.cancel', 'Cancel');
     }
   });
   return modal;
