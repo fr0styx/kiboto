@@ -387,6 +387,81 @@ describe('Installed as its board', () => {
     expect(String(post.mock.calls[0][0])).toContain('id-photoprism');
   });
 
+  it('hides only this stop in this browser, leaves Needs a look intact and supports Undo', async () => {
+    const post = vi.spyOn(api, 'post');
+    const stop = box('tailscale', 'exited', { condition: { kind: 'crashed', finished_at: '10:00' } });
+    containers = [stop, box('music')];
+    vi.stubGlobal('kibotoUser', { username: 'sam', scopes: ['containers:read'] });
+    try {
+      await openInstalled();
+      const banner = $('#aps-inst-banner');
+      const hide = () => $('#aps-inst-banner .aps-hide-stop').click();
+      expect($('#aps-inst-banner .aps-hide-stop').getAttribute('aria-label')).toContain('tailscale');
+      expect(banner.querySelector('.btn-container-act')).toBeNull();
+      hide();
+      await cm.loadContainersData(true);
+      expect(banner.hidden).toBe(true);
+      expect($('.cw-filter-look').hidden).toBe(false);
+      $('.top-toast-action-btn').click();
+      expect(banner.hidden).toBe(false);
+      hide();
+      vi.stubGlobal('kibotoUser', { username: 'jo' });
+      cm.renderAppsSummary();
+      expect(banner.hidden).toBe(false);
+      vi.stubGlobal('kibotoUser', { username: 'sam' });
+      cm.renderAppsSummary();
+      expect(banner.hidden).toBe(true);
+      stop.condition.finished_at = '11:00';
+      cm.renderAppsSummary();
+      expect(banner.hidden).toBe(false);
+      expect(post).not.toHaveBeenCalled();
+    } finally {
+      localStorage.removeItem('kiboto_hidden_stops:sam');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows the correct part, reason and actions when two parts of an app stop in Cards', async () => {
+    const failed = (name, oom) =>
+      box(name, 'exited', {
+        stack: 'shop',
+        condition: { kind: 'crashed', finished_at: '11:30', oom, exit_code: oom ? 137 : 1 },
+      });
+    containers = [failed('db', false), failed('worker', true)];
+    vi.stubGlobal('kibotoUser', {
+      username: 'ash',
+      scopes: ['containers:manage'],
+      preferences: { apps_view: 'cards' },
+    });
+    try {
+      cm.initContainersManager();
+      cm.openContainersManager({ view: 'installed' });
+      await vi.waitFor(() => expect($('#aps-inst-banner strong')?.textContent).toContain('db'));
+      $('#aps-inst-banner .aps-hide-stop').click();
+      expect($('#aps-inst-banner strong').textContent).toContain('worker');
+      expect($('#aps-inst-banner').textContent).toContain('It ran out of memory.');
+      expect($('#aps-inst-banner .btn-container-act').dataset.id).toBe('id-worker');
+      $('#aps-inst-banner .btn-docker-name-link').click();
+      expect($('#aps-appset-title').textContent).toBe('worker');
+    } finally {
+      localStorage.removeItem('kiboto_hidden_stops:ash');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows the next stopped app and forgets undated stops on recovery', async () => {
+    const stopped = (name) => box(name, 'exited', { condition: { kind: 'crashed' } });
+    containers = [stopped('mail'), stopped('radio')];
+    await openInstalled();
+    $('#aps-inst-banner .aps-hide-stop').click();
+    expect($('#aps-inst-banner strong').textContent).toContain('radio');
+    containers = [box('mail')];
+    await cm.loadContainersData(true);
+    containers = [stopped('mail')];
+    await cm.loadContainersData(true);
+    expect($('#aps-inst-banner strong').textContent).toContain('mail');
+  });
+
   it('no banner and no counts when nothing stopped by itself or Docker is not there', async () => {
     containers = [box('jellyfin')];
     await openInstalled();
