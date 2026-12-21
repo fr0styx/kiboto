@@ -114,6 +114,11 @@ def on_tailnet(address: str) -> bool:
         return False
     if host.endswith(".ts.net"):
         return True
+    from backend.services import headscale_state
+
+    own = headscale_state.own_domain()  # the own server's names (<box>.<nas>.internal), while it is on
+    if own and host.endswith("." + own):
+        return True
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:

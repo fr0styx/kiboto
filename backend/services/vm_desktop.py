@@ -65,6 +65,8 @@ def machine(vm_id: str) -> dict[str, Any]:
         "rdp_port": int(m.get("rdp_port") or RDP_PORT),
         "audio": m.get("audio") is not False,
         "spice": bool(m.get("spice")),
+        "spice_usb": vm_spice.kept_usb(m),
+        "spice_screens": vm_spice.kept_screens(m),
         "remembered": bool(m.get("secret")),
         "user": str(m.get("user") or "") if m.get("secret") else "",
     }
@@ -83,8 +85,21 @@ def _change(vm_id: str, changes: dict[str, Any], drop: tuple[str, ...] = ()) -> 
     return machine(vm_id)
 
 
-def set_machine(vm_id: str, rdp_port: int | None = None, audio: bool | None = None, spice: bool | None = None):
-    changes = {k: v for k, v in (("rdp_port", rdp_port), ("audio", audio), ("spice", spice)) if v is not None}
+def set_machine(
+    vm_id: str,
+    rdp_port: int | None = None,
+    audio: bool | None = None,
+    spice: bool | None = None,
+    spice_usb: int | None = None,
+    spice_screens: int | None = None,
+):
+    """Changes what is given; SPICE's USB slots and screens (ADR 0031 B4) only to values it takes."""
+    given = (("rdp_port", rdp_port), ("audio", audio), ("spice", spice))
+    changes = {k: v for k, v in given if v is not None}
+    if spice_usb is not None:
+        changes["spice_usb"] = vm_spice.kept_usb({"spice_usb": spice_usb})
+    if spice_screens is not None:
+        changes["spice_screens"] = vm_spice.kept_screens({"spice_screens": spice_screens})
     return _change(vm_id, changes)
 
 
@@ -117,7 +132,7 @@ def forget_machine(vm_id: str) -> None:
 
 
 # what a machine's backup carries of it: its settings, never a remembered account
-IN_BACKUP = ("rdp_port", "audio", "spice")
+IN_BACKUP = ("rdp_port", "audio", "spice", "spice_usb", "spice_screens")
 
 
 def for_backup(vm_id: str) -> dict[str, Any]:
@@ -135,6 +150,10 @@ def from_backup(vm_id: str, saved: Any) -> None:
     changes = {k: saved[k] for k in ("audio", "spice") if isinstance(saved.get(k), bool)}
     if type(port) is int and 1 <= port <= 65535:
         changes["rdp_port"] = port
+    if "spice_usb" in saved:
+        changes["spice_usb"] = vm_spice.kept_usb(saved)
+    if "spice_screens" in saved:
+        changes["spice_screens"] = vm_spice.kept_screens(saved)
     if changes:
         _change(vm_id, changes)
 

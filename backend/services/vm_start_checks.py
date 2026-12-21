@@ -58,10 +58,22 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
         return {"slug": "vm_device_in_use", **held}
     total = vm_host._get_host_memory_bytes()
     others = [v for v in vms if v.get("id") != vm.get("id")]
-    why = vm_host.start_refusal(vm, vms, total, vm_host.disk_free_bytes(), vm_host.real_available_bytes(others, total))
+    sized = _with_screen_memory(vm)
+    why = vm_host.start_refusal(
+        sized, vms, total, vm_host.disk_free_bytes(), vm_host.real_available_bytes(others, total)
+    )
     if why:
         return {"slug": "vm_start_refused", "text": why, "text_key": "", "params": {}}
     return None
+
+
+def _with_screen_memory(vm: dict[str, Any]) -> dict[str, Any]:
+    """The machine as the memory check sees it: with the memory of the extra QXL cards its SPICE
+    screens take (ADR 0031 B4; none for most machines)."""
+    from backend.services import vm_gpu, vm_spice
+
+    extra = vm_spice.screen_memory_gb(vm, bool(vm_gpu.primary_card(vm)))
+    return {**vm, "ram_gb": round(float(vm.get("ram_gb") or 0) + extra, 3)} if extra else vm
 
 
 def held_problem(vm: dict[str, Any]) -> dict[str, Any] | None:

@@ -47,11 +47,15 @@ def settings_file() -> str:
     return os.path.join(config.DATA_DIR, "vm_desktop.json")
 
 
-def spice_on(vm_id: str) -> bool:
+def _kept(vm_id: str) -> dict[str, Any]:
     data = read_json(settings_file(), {})
     machines = data.get("machines") if isinstance(data, dict) else None
     entry = machines.get(vm_id) if isinstance(machines, dict) else None
-    return isinstance(entry, dict) and bool(entry.get("spice"))
+    return entry if isinstance(entry, dict) else {}
+
+
+def spice_on(vm_id: str) -> bool:
+    return bool(_kept(vm_id).get("spice"))
 
 
 def module_present(globs: tuple[str, ...] | None = None) -> bool:
@@ -106,6 +110,112 @@ def args(vm_id: str, target_vm: dict[str, Any]) -> list[str]:
             "virtserialport,bus=qga-serial.0,chardev=kbspice0,name=com.redhat.spice.0",
         ]
     return out
+
+
+# --- USB devices from the viewer's computer, and more screens (ADR 0031 B4) ------------------------
+# Both are for Remote Viewer, off per machine until someone who manages it turns them on, and used
+# from the machine's next start. Nothing is added unless SPICE itself is on and QEMU has its module.
+
+USB_SLOTS = (0, 2, 4)  # USB redirection channels a machine may have
+MAX_SCREENS = 4
+QXL_EXTRA_MB = 128  # an extra QXL card's memory: QEMU's own 64 MB RAM bar and 64 MB VRAM bar
+
+
+def kept_usb(entry: dict[str, Any]) -> int:
+    """The USB slots a kept entry asks for: 0, 2 or 4 (anything else is 0)."""
+    n = entry.get("spice_usb")
+    return n if type(n) is int and n in USB_SLOTS else 0
+
+
+def kept_screens(entry: dict[str, Any]) -> int:
+    """The screens a kept entry asks for: 1 to 4 (anything else is 1)."""
+    n = entry.get("spice_screens")
+    return n if type(n) is int and 1 <= n <= MAX_SCREENS else 1
+
+
+def _serving(vm_id: str) -> dict[str, Any]:
+    """The machine's kept entry when it starts with SPICE (on, and QEMU has the module), else {}."""
+    entry = _kept(vm_id)
+    return entry if entry.get("spice") and module_present() else {}
+
+
+def usb_slots(vm_id: str) -> int:
+    """USB redirection channels the machine starts with: 0 unless SPICE is on and slots were asked for."""
+    return kept_usb(_serving(vm_id))
+
+
+def usb_redirect_args(vm_id: str) -> list[str]:
+    """One SPICE USB redirection channel and its USB port per slot, on the machine's USB controller
+    (so after it in the command). Remote Viewer's USB menu hands the viewer's own devices to them."""
+    out: list[str] = []
+    for i in range(usb_slots(vm_id)):
+        out += [
+            "-chardev",
+            f"spicevmc,id=kbusbr{i},name=usbredir",
+            "-device",
+            f"usb-redir,chardev=kbusbr{i},id=kbusbrd{i},bus=xhci.0",
+        ]
+    return out
+
+
+def screen_layout(vm: dict[str, Any], gpu_screen: bool = False) -> str:
+    """How the machine's display can show more than one screen: "virtio" (one card, several
+    outputs), "qxl" (the same with QXL), "qxl-windows" (one QXL card per screen: Windows' QXL driver
+    drives one each), "one" (standard VGA, none, or virtio on Windows, whose driver shows one), or
+    "gpu" (a graphics card of its own is the screen: SPICE carries no screen at all)."""
+    if gpu_screen:
+        return "gpu"
+    adapter = str(vm.get("video_adapter") or vm.get("display_adapter") or "virtio-gpu")
+    windows = str(vm.get("os_family") or "") == "windows"
+    if adapter == "qxl":
+        return "qxl-windows" if windows else "qxl"
+    if adapter == "virtio-gpu" and not windows:
+        return "virtio"
+    return "one"
+
+
+def screens(vm_id: str, vm: dict[str, Any], gpu_screen: bool = False) -> int:
+    """How many screens the machine starts with: 1 unless SPICE is on, more were asked for, and its
+    display can show them."""
+    if screen_layout(vm, gpu_screen) in ("one", "gpu"):
+        return 1
+    return kept_screens(_serving(vm_id))
+
+
+def display_args(vm_id: str, vm: dict[str, Any], vga: list[str], gpu_screen: bool = False) -> list[str]:
+    """The machine's display arguments: `vga` (its usual `-vga ...`) unless it starts with more than
+    one screen. Then one card with that many outputs (virtio, QXL), or for Windows on QXL its usual
+    QXL card and one more QXL card for each further screen."""
+    n = screens(vm_id, vm, gpu_screen)
+    if n < 2:
+        return vga
+    layout = screen_layout(vm, gpu_screen)
+    if layout == "virtio":
+        return ["-vga", "none", "-device", f"virtio-vga,id=kbvga0,max_outputs={n}"]
+    if layout == "qxl":
+        return ["-vga", "none", "-device", f"qxl-vga,id=kbvga0,max_outputs={n}"]
+    extra: list[str] = []
+    for i in range(1, n):
+        extra += ["-device", f"qxl,id=kbqxl{i},vgamem_mb=16"]
+    return vga + extra
+
+
+def screen_memory_gb(vm: dict[str, Any], gpu_screen: bool = False) -> float:
+    """Memory the machine's extra QXL cards take beside its own (counted when it starts)."""
+    vm_id = str(vm.get("id") or "")
+    if not vm_id or screen_layout(vm, gpu_screen) != "qxl-windows":
+        return 0.0
+    return (screens(vm_id, vm, gpu_screen) - 1) * QXL_EXTRA_MB / 1024
+
+
+def running_usb_slots(qmp: Qmp) -> int:
+    """USB redirection channels the running machine has (they come with its start, so a changed
+    setting shows only after a restart)."""
+    reply = qmp("query-chardev")
+    found = reply.get("return") if isinstance(reply, dict) else None
+    if not isinstance(found, list):
+        return 0
+    return sum(1 for c in found if isinstance(c, dict) and str(c.get("label") or "").startswith("kbusbr"))
 
 
 def running_spice(qmp: Qmp) -> dict[str, Any]:
@@ -181,10 +291,14 @@ def host_port(host: str) -> int:
     return int(digits) if digits.isdigit() and 0 < int(digits) < 65536 else 0
 
 
-def vv_through_kiboto(name: str, ticket_hex: str, password: str, proxy: str, ca_pem: str, tls_port: int) -> str:
+def vv_through_kiboto(
+    name: str, ticket_hex: str, password: str, proxy: str, ca_pem: str, tls_port: int, usb: bool = False
+) -> str:
     """A virt-viewer file that reaches the machine through Kiboto's web port (ADR 0031): Remote
     Viewer asks `proxy` for CONNECT kb-<ticket>, then speaks TLS, checked against Kiboto's own
-    certificate authority (`ca`, newlines written as \\n) and the certificate's name."""
+    certificate authority (`ca`, newlines written as \\n) and the certificate's name. `usb`: the
+    machine has USB redirection channels, so Remote Viewer's USB menu is on (B4); nothing is handed
+    over by itself (no auto-share), only the devices the viewer picks."""
     title = re.sub(r"[\r\n]", " ", name)[:64]
     ca = "\\n".join(line for line in ca_pem.strip().splitlines() if line)
     return (
@@ -201,5 +315,5 @@ def vv_through_kiboto(name: str, ticket_hex: str, password: str, proxy: str, ca_
         "delete-this-file=1\n"
         "toggle-fullscreen=shift+f11\n"
         "release-cursor=shift+f12\n"
-        "secure-attention=ctrl+alt+end\n"
+        "secure-attention=ctrl+alt+end\n" + ("enable-usbredir=1\nenable-usb-autoshare=0\n" if usb else "")
     )

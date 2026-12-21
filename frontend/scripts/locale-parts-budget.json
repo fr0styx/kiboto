@@ -103,6 +103,10 @@
   "zh-hsetup": 2500,
   "fr-hsetup": 2750,
   "es-hsetup": 2550,
+  "de-hsjoin": 980,
+  "es-hsjoin": 880,
+  "fr-hsjoin": 980,
+  "zh-hsjoin": 880,
   "zh-ssop": 760,
   "zh-ssoa": 1050,
   "zh-musconv": 390,
@@ -183,5 +187,9 @@
   "de-vmspice": 800,
   "zh-vmspice": 700,
   "fr-vmspice": 800,
-  "es-vmspice": 750
+  "es-vmspice": 750,
+  "de-vmspx": 900,
+  "zh-vmspx": 800,
+  "fr-vmspx": 900,
+  "es-vmspx": 850
 }

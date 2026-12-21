@@ -10,9 +10,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from backend.auth import require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
 from backend.rate_limit import rate_limit
 
@@ -23,6 +23,11 @@ ADMIN = Depends(require_scope("system:config"))
 
 class HeadscaleOutsideIn(BaseModel):
     allow: bool  # the internet may reach TCP 443 and UDP 3478 (Kiboto's firewall), or not
+
+
+class HeadscaleJoinIn(BaseModel):
+    current_password: str | None = Field(default=None, max_length=1024)  # Kiboto OS: an admin's, for the container
+    mfa_code: str | None = Field(default=None, max_length=64)
 
 
 class HeadscalePhoneTestIn(BaseModel):
@@ -101,3 +106,66 @@ def port_test_page() -> Response:
     return HTMLResponse(
         text, headers={"Cache-Control": "no-cache", "Content-Security-Policy": csp, "Referrer-Policy": "no-referrer"}
     )
+
+
+# ------------------------------------------------------------------------- this NAS joins (H3)
+@router.get("/join", dependencies=[ADMIN])
+async def get_headscale_join() -> dict[str, Any]:
+    """Whether this NAS is on its own server's network, how Tailscale runs here, the Tailscale sign-in
+    it can go back to, and what stops while it is on its own server (read live)."""
+    from backend.services import headscale_join
+
+    return await asyncio.to_thread(headscale_join.status)
+
+
+async def _from_home(request: Request) -> str:
+    """The caller's address; refused when it came over the private network, which the switch cuts."""
+    from backend.services import peer_listener
+
+    peer = request.client.host if request.client else ""
+    if peer and await asyncio.to_thread(peer_listener.from_tailnet, peer):
+        raise ApiError(409, "Switching moves this NAS to another private network: do it from home.", "from_tailnet")
+    return peer
+
+
+@router.post("/join", dependencies=[ADMIN, Depends(rate_limit("headscale.join", 10, 60))])
+async def post_headscale_join(
+    req: HeadscaleJoinIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Puts this NAS on its own server's network as a tagged device. An earlier Tailscale sign-in is
+    kept as a second profile. On Kiboto OS an admin's password allows Tailscale's container when it is
+    made (again)."""
+    from backend.api.elevation_auth import reauth_from
+    from backend.confirmations import confirm_or_raise
+    from backend.errors import said
+    from backend.hardware.net import tailscale
+    from backend.services import elevation_password, headscale_join  # gitleaks:allow (module names, not a secret)
+
+    peer = await _from_home(request)
+    if not tailscale.installed():
+        confirm_or_raise(request, principal, "network.tailscale_install", "tailscale")
+    reauth = await asyncio.to_thread(reauth_from, principal, req.current_password, req.mfa_code)
+    try:
+        done = await asyncio.to_thread(headscale_join.join, reauth, principal.username, peer)
+    except elevation_password.PasswordNeeded as e:
+        return elevation_password.answer("Tailscale", e.reasons, getattr(principal, "user_id", "") or "")
+    except elevation_password.PasswordRefused as e:
+        raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
+    except headscale_join.JoinError as e:
+        raise ApiError(409 if e.code in ("server_off", "by_hand") else 400, str(e), e.code) from None
+    elevation_password.used(reauth)
+    return done
+
+
+@router.post("/back", dependencies=[ADMIN, Depends(rate_limit("headscale.back", 10, 60))])
+async def post_headscale_back(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Back to the Tailscale sign-in kept when this NAS joined its own server (one tap, seconds)."""
+    from backend.services import headscale_join
+
+    peer = await _from_home(request)
+    try:
+        return await asyncio.to_thread(headscale_join.go_back, principal.username, peer)
+    except headscale_join.JoinError as e:
+        raise ApiError(409, str(e), e.code) from None
