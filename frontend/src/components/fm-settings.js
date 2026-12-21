@@ -18,6 +18,7 @@ import { scrollMotion } from '../utils.js';
 import { filesChoices, saveFilesView, startingView, noteLinkRule, THUMB_MAX_MB } from './fm-view-prefs.js';
 import { formatBytes, openShareLinksSettings } from './fm-helpers.js';
 import { relativeDate, shortDate } from './fm-kinds.js';
+import { keysButtonHtml, keysPanelHtml, wireKeys } from './fm-keys.js';
 
 const ID = 'fm-settings-modal';
 
@@ -716,26 +717,6 @@ function find(modal, words) {
   /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-none')).hidden = any;
 }
 
-/** Files' keys, as the window answers them. */
-const KEYS = [
-  ['/', 'fmkeys.search', 'Search'],
-  ['Enter', 'fmkeys.open', 'Open'],
-  ['F2', 'fmkeys.rename', 'Rename'],
-  ['Delete', 'fmkeys.bin', 'Move to the bin'],
-  ['Ctrl A', 'fmkeys.all', 'Select all'],
-  ['Ctrl C · Ctrl X · Ctrl V', 'fmkeys.copy', 'Copy, cut and paste'],
-  ['Ctrl D', 'fmkeys.duplicate', 'Make a copy here'],
-  ['Ctrl Z', 'fmkeys.undo', 'Undo the last move, rename or delete'],
-  ['Alt ← · Alt →', 'fmkeys.back', 'Back and forward'],
-  ['Esc', 'fmkeys.clear', 'Clear the selection'],
-];
-
-function keysHtml() {
-  return html`<div class="fm-cfg-keys" id="fm-cfg-keys" hidden><dl class="fm-cfg-keylist">${KEYS.map(
-    ([k, key, fb]) => html`<dt><kbd class="fm-search-key">${k}</kbd></dt><dd>${t(key, fb)}</dd>`
-  )}</dl></div>`;
-}
-
 /**
  * Opens Files' Settings as a page over the window `fm` (the active one when not given; with no
  * window, over the screen): ‹ Settings, For me / Household, Keyboard shortcuts, Find a setting, and
@@ -763,10 +744,10 @@ export function openFilesSettings(fm = null, tab = 'mine') {
       </div>
       <span class="fm-cfg-saved"><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>${t('fmcfg.saves', 'Changes save at once')}</span>
       <span class="fm-head-gap"></span>
-      <button type="button" class="fm-word-btn fm-cfg-keys-btn" id="fm-cfg-keys-btn" aria-expanded="false" aria-controls="fm-cfg-keys">? ${t('fmcfg.keys', 'Keyboard shortcuts')}</button>
+      ${keysButtonHtml()}
       <label class="fm-search-wrap fm-cfg-find"><svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input type="search" id="fm-cfg-find" class="fm-search-input" placeholder="${t('fmcfg.find', 'Find a setting')}" data-i18n-placeholder="fmcfg.find" aria-label="${t('fmcfg.find', 'Find a setting')}" data-i18n-aria-label="fmcfg.find" /></label>
+      ${keysPanelHtml()}
     </div>
-    ${keysHtml()}
     <div class="fm-cfg-body">
       <div id="fm-cfg-mine"><div class="fm-cfg-part-head"><h3 class="fm-cfg-part">${t('fmcfg.mine', 'For me')}</h3><span class="fm-cfg-note">${t('fmcfg.mine_note', 'Only your account. Follows you to every device you sign in on.')}</span></div>
         <div class="fm-cfg-grid">${forMeHtml(win?.filesView?.() || startingView(), filesChoices())}</div></div>
@@ -790,12 +771,7 @@ export function openFilesSettings(fm = null, tab = 'mine') {
     .forEach((b) =>
       b.addEventListener('click', () => showTab(modal, /** @type {any} */ (b.getAttribute('data-cfg-tab'))))
     );
-  const keysBtn = /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-keys-btn'));
-  keysBtn.addEventListener('click', () => {
-    const keys = /** @type {HTMLElement} */ (modal.querySelector('#fm-cfg-keys'));
-    keys.hidden = !keys.hidden;
-    keysBtn.setAttribute('aria-expanded', String(!keys.hidden));
-  });
+  wireKeys(modal);
   modal
     .querySelector('#fm-cfg-find')
     .addEventListener('input', (e) => find(modal, /** @type {HTMLInputElement} */ (e.target).value));

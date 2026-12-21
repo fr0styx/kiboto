@@ -624,6 +624,7 @@ jobs:
               tests/test_e2e_reload.py::test_a_hard_refresh_with_open_windows_keeps_them_in_place
               tests/test_e2e_window_controls.py
               tests/test_e2e_folder_tree.py
+              tests/test_e2e_files_keys.py
             idle: false
           - shard: "4 of 6"
             tests: >-

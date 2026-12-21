@@ -288,6 +288,8 @@ Companion: a light machine starts again after it was shut down, and several star
 
 "Can't reach Kiboto": Retry shows it is checking and waits longer for a busy NAS, offers a reload when it still finds nothing, and after an update the page offers the reload as soon as Kiboto answers again.
 
+Files: Keyboard shortcuts in Files' Settings opens a tidy panel with the keys in groups, each drawn as a key cap, showing the command and option keys on a Mac; Esc closes it.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
