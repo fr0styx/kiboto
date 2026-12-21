@@ -24,7 +24,10 @@ Apps in other containers still reach it (their bridges are left alone).
 
 Kiboto manages the firewall on a machine it runs (Kiboto OS), through the host door, and on a
 system that says so with KIBOTO_OWNS_FIREWALL=1. In a container on Unraid or TrueNAS the host's
-own firewall applies; the page says so and the switch stays off."""
+own firewall applies; the page says so and the switch stays off.
+
+Beside this table, on or off, machine_forwarding keeps a few lines in Docker's DOCKER-USER chain
+so machines on Kiboto's bridges are not dropped by Docker's forwarding policy."""
 
 from __future__ import annotations
 

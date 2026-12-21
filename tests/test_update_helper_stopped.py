@@ -213,7 +213,7 @@ def test_the_door_starts_its_watch(monkeypatch):
     monkeypatch.setattr(web_user, "ensure_ptrace_scope", lambda **kw: True)
     monkeypatch.setattr(web_user, "ensure_elevation_marker", lambda: False)
     assert host_door.main() == 0
-    assert "UpdateWatch" in names
+    assert "UpdateWatch" in names and "MachineForwarding" in names
 
 
 # --- bug: busy across the root service -------------------------------------------------------------

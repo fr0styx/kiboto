@@ -80,6 +80,9 @@ ROUTER = {
 ROUTER_CATALOG_ID = "opnsense"  # the catalog's OPNsense installer (vm_catalog)
 # the file names Android-x86, BlissOS and their kin publish their discs under
 ANDROID_FIND = ["android-x86*.iso", "bliss*.iso", "*android*.iso"]
+# The sizes a preset starts from when none was sent (the page starts from the same). A size the
+# person sent is kept, a smaller one too, as every setting they send: these are starting points,
+# not limits ("override_limits" is about this NAS's free memory, not about these).
 MINIMUMS = {
     "windows11": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 64},
     "home_assistant": {"vcpus": 2, "ram_gb": 2.0, "disk_size_gb": 32},

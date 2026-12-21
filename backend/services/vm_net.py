@@ -25,6 +25,15 @@ _DOCKER_NET = re.compile(r"br-[0-9a-f]{12}")
 # the bridge Kiboto makes for one VLAN of a bridge (vm_tap): a machine's adapter is put there by
 # its VLAN number, never chosen as a network of its own
 VLAN_BRIDGE = re.compile(r"kbb[0-9a-f]{4}v[0-9]{1,4}")
+# the links Kiboto makes itself (vm_tap): a VLAN bridge (kbb...), a VLAN link (kbv...) and a
+# machine's tap (kbt...). Never a network a machine is put on by name, even when no such link is
+# there yet: it would join one Kiboto makes and takes away for other machines.
+OWN_LINK = re.compile(r"kb[bv][0-9a-f]{4}v[0-9]{1,4}|kbt[0-9a-f]{8}(n[1-3])?")
+
+
+def own_link(name: str) -> bool:
+    """`name` has the shape of a link Kiboto makes for machines (OWN_LINK)."""
+    return bool(OWN_LINK.fullmatch(str(name)))
 
 
 def _members(net_dir: str, bridge: str) -> list[str]:

@@ -260,8 +260,17 @@ quarter of an hour, because an internet provider changes it now and then.
 
 Turning the firewall on while you are connected from outside the home network is refused unless
 this page is ticked, so you cannot shut yourself out. Kiboto keeps one table of its own
-(`inet kiboto`) and leaves every other rule on the machine alone, Docker's included; the page shows
-the exact rules under **Show the rules**.
+(`inet kiboto`) and leaves every other rule on the machine alone, Docker's included (but for the
+lines for machines below); the page shows the exact rules under **Show the rules**.
+
+Docker sets the machine's forwarding policy (iptables' `FORWARD` chain) to drop, and with it frames
+between machines on one bridge and light machines' traffic to the internet would be dropped too. So,
+with the firewall on or off, Kiboto keeps a few lines of its own at the top of Docker's
+`DOCKER-USER` chain, for IPv4 and IPv6, each marked `kiboto-machines`: frames that come in and go
+out on the same bridge, for each bridge a machine is on, and what light machines on `lxcbr0` send
+out, with the answers to it (not to Docker's own networks, which Docker still judges). They let
+nothing from outside in. They follow the machines' bridges, and are put back within a minute when
+Docker or a restart drops them.
 
 If the machine's network uses public addresses rather than the home ranges (some offices do), its
 page cannot be reached with the firewall on. At the machine itself, `nft delete table inet kiboto`

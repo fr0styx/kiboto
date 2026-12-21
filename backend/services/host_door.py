@@ -1304,6 +1304,7 @@ def _vm_tap(name: str, bridge: str) -> bool:
         r = run_bounded(["ip", *step], timeout=15, capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"ip {' '.join(step[:2])}: {(r.stderr or '').strip()[-200:]}")
+    _forwarding()
     return True
 
 
@@ -1321,6 +1322,7 @@ def _vm_tap_at(name: str, bridge: str, index: int, vlan: int) -> bool:
     if bridge not in vm_net.bridges_in(vm_net.OWN_NET_DIR) or not os.path.isdir(f"/sys/class/net/{bridge}/bridge"):
         raise ValueError(f"{bridge} is not a bridge a machine may join here")
     vm_tap.make(name, bridge, vlan, _tap_owner())
+    _forwarding()
     return True
 
 
@@ -1331,7 +1333,16 @@ def _vm_tap_remove(name: str) -> bool:
     if not vm_tap.TAP.fullmatch(name):
         raise ValueError("a machine's tap device")
     vm_tap.remove(name)
+    _forwarding()
     return True
+
+
+def _forwarding(also: tuple[str, ...] = ()) -> None:
+    """Kiboto's lines in Docker's forwarding chain follow the bridges machines are on now
+    (machine_forwarding: same-bridge frames, light machines out); a failure is only logged."""
+    from backend.services import machine_forwarding
+
+    machine_forwarding.keep(also)
 
 
 def _lxc(name: str) -> Callable[..., Any]:
@@ -1342,7 +1353,11 @@ def _lxc(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import lxc_host
 
-        return getattr(lxc_host, name)(**kw)
+        out = getattr(lxc_host, name)(**kw)
+        if name in ("start_here", "stop_here", "delete_here"):  # its end joins or leaves a bridge
+            link = str(out.get("link") or "") if name == "start_here" and isinstance(out, dict) else ""
+            _forwarding((link,) if link else ())
+        return out
 
     return run
 
@@ -1492,6 +1507,7 @@ def _firewall_apply(st: dict[str, Any]) -> None:
     from backend.services import firewall
 
     firewall.apply(firewall.cleaned(st))  # only the settings the page offers, whatever was sent
+    _forwarding()  # Docker's chain beside it (machine_forwarding)
 
 
 def _firewall(name: str) -> Callable[..., Any]:
@@ -2674,6 +2690,9 @@ def main() -> int:
     samba_logs_at_start()
     people_accounts_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
+    from backend.services import machine_forwarding
+
+    threading.Thread(target=machine_forwarding.watch, name="MachineForwarding", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 
     if os.path.exists(RAW_DOCKER_SOCK):

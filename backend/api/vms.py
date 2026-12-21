@@ -904,10 +904,20 @@ def _give_back(target_vm: dict[str, Any], req: VmUpdateRequest) -> None:
         target_vm[vm_balloon.FIELD] = False
 
 
+def _bridge_allowed(bridge: str | None) -> None:
+    """A link Kiboto makes for machines itself (a VLAN link or bridge, a tap) is never a machine's
+    network by name (400, as an adapter on one is refused: vm_nics)."""
+    from backend.services import vm_net
+
+    if bridge and vm_net.own_link(bridge):
+        raise HTTPException(status_code=400, detail=f"{bridge} is not a network a machine can join.")
+
+
 def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
     """A new machine's stored fields from the request, a preset's filled in (vm_presets)."""
     from backend.services import vm_net, vm_presets
 
+    _bridge_allowed(req.bridge)
     # Generate deterministic random KVM MAC address (52:54:00:xx:xx:xx)
     mac = "52:54:00:" + ":".join(f"{os.urandom(1)[0]:02x}" for _ in range(3))
     firmware = req.firmware or "seabios"
@@ -1585,6 +1595,7 @@ def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequ
     if req.cpu_affinity is not None:
         target_vm["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)  # [] lets it use any core again
     if req.bridge is not None:
+        _bridge_allowed(req.bridge)
         target_vm["bridge"] = req.bridge  # takes effect at the next start
     if req.adapters is not None:  # the adapter list (vm_nics), the first one's network included
         from backend.services import vm_nics
