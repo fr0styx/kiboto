@@ -71,6 +71,9 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(lxc_host, "LXC_NET_DEFAULTS", str(tmp_path / "lxc-net"))
     monkeypatch.setattr(lxc_host, "NET_DIR", str(tmp_path / "net"))
     monkeypatch.setattr(lxc_host, "LXC_NET_COPY", str(tmp_path / "kiboto-lxc-net"))
+    monkeypatch.setattr(lxc_host, "CGROUP", str(tmp_path / "cgroup"))
+    monkeypatch.setattr(lxc_host, "CLEAN_MOUNTS", str(tmp_path / "clean"))
+    monkeypatch.setattr(lxc_host, "IPV6_CONF", str(tmp_path / "ipv6conf"))
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     monkeypatch.setattr(lxc_host, "_ensure_user", lambda: None)
     monkeypatch.setattr(lxc_host, "_bridges", lambda: ["br0"])
@@ -457,10 +460,19 @@ def test_companion_keeps_the_disk_in_the_data_folder_and_starts_in_the_backgroun
     assert rec["disk"]["rootfs"] == str(tmp_path / "data" / "lxc" / "web-1" / "rootfs")
     box["run"].answer(["lxc-info"], out="STOPPED\n")
     lxc_host.start_here("web-1")
-    assert box["run"].named("lxc-start")[0][:3] == ["lxc-start", "-d", "-n"] and not box["run"].named("systemd-run")
+    assert not box["run"].named("systemd-run")
     assert ["sh", lxc_host.LXC_NET_COPY, "start"] in box["run"].calls and len(cg) == 2
+    (start,) = [c for c in box["run"].calls if "lxc-start" in c]
+    assert start[:2] == ["sh", "-c"] and start[2].startswith(f"echo $$ > {tmp_path}/cgroup/kiboto-lxc/cgroup.procs")
+    assert start[3:] == ["sh", "lxc-start", "-d", "-n", "web-1", "-P", str(tmp_path / "data" / "lxc")]
     config = (tmp_path / "data" / "lxc" / "web-1" / "config").read_text()
     assert "apparmor" not in config  # Companion's containers keep LXC's own choice
+    assert config.endswith(lxc_host.COMPANION_LINES)
+    assert lxc_rules.parse_config(config)[-3:] == [
+        ("lxc.cgroup.relative", "1"),
+        ("lxc.mount.auto", ""),
+        ("lxc.mount.auto", "proc:mixed sys:ro cgroup:mixed"),
+    ]
     assert lxc_host.delete_here("web-1", True)["kept"] == ""  # no pool to keep it on
 
 
@@ -502,6 +514,36 @@ def test_companion_with_forwarding_off_says_so_and_starts_nothing(box, monkeypat
     with pytest.raises(Refused, match="IP forwarding off"):
         lxc_host.ensure_nat()
     assert not [c for c in box["run"].calls if c[:1] == ["sh"]]
+
+
+def test_companion_makes_room_for_a_container_with_its_own_user_namespace(box, tmp_path, monkeypatch):
+    """lxc-start inside Docker: the kernel lets a user namespace mount its own proc and sysfs only
+    when whole ones are visible (Docker hides parts of /proc and /sys), and LXC sets IPv6 switches
+    on the host side of each link under /proc/sys, which Docker keeps read-only."""
+    (tmp_path / "ipv6conf").mkdir()
+    monkeypatch.setattr(lxc_host.os, "access", lambda p, m: not str(p).endswith("ipv6conf"))
+    lxc_host.companion_room()
+    clean, conf = str(tmp_path / "clean"), str(tmp_path / "ipv6conf")
+    assert (tmp_path / "cgroup" / "kiboto-lxc").is_dir()
+    assert box["run"].calls == [
+        ["mount", "-t", "proc", "-o", "nosuid,nodev,noexec", "proc", f"{clean}/proc"],
+        ["mount", "-t", "sysfs", "sysfs", f"{clean}/sys"],
+        ["mount", "--bind", conf, conf],
+        ["mount", "-o", "remount,bind,rw", conf],
+    ]
+    with open(box["mounts"], "a") as f:  # once mounted, never again
+        for where in (f"{clean}/proc", f"{clean}/sys", conf):
+            f.write(f"50 40 0:60 / {where} rw,relatime - x x rw\n")
+    box["run"].calls.clear()
+    lxc_host.companion_room()
+    assert box["run"].calls == []
+
+
+def test_kiboto_os_keeps_its_config_without_companions_lines(box):
+    _made(box)
+    rec = json.loads((box["lxc"] / "web-1" / "kiboto.json").read_text())
+    assert not lxc_host.config_text(rec, "lxcbr0").endswith(lxc_host.COMPANION_LINES)
+    assert "lxc.cgroup.relative" not in lxc_host.config_text(rec, "lxcbr0")
 
 
 def test_kiboto_os_keeps_lxcs_own_service_and_its_ipv6(box):

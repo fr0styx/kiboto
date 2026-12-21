@@ -20,6 +20,7 @@ function checkName(id) {
     lxc_tools: t('lxcm.ck_lxc', 'Light machine tools'),
     image: t('lxcm.ck_image', 'System images'),
     net_admin: t('lxcm.ck_net', 'Making network devices'),
+    pivot_root: t('lxcm.ck_pivot', 'Switching into a machine’s own files (pivot_root)'),
   };
   return names[id] || id;
 }

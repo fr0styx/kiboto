@@ -13,7 +13,10 @@ machines only when every check below passes, and says which did not:
 - apparmor: no AppArmor profile confines Kiboto (docker-default refuses the mounts LXC makes);
 - net_admin: Kiboto may make network devices (CAP_NET_ADMIN: the bridge and each container's link);
 - idmap_tools: newuidmap and newgidmap are there;
-- lxc_tools: lxc-create, lxc-start, lxc-stop, lxc-info, tar and xz are there (the full image only).
+- lxc_tools: lxc-create, lxc-start, lxc-stop, lxc-info, tar and xz are there (the full image only);
+- pivot_root: Docker's seccomp filter lets Kiboto call pivot_root (its default filter has no rule
+  for it, and lxc-start needs it to switch into a machine's own files): asked with a path that does
+  not exist, an allowed call says "no such file", a filtered one "not permitted".
 
 Reads files and runs one harmless program; the result is kept until Kiboto restarts.
 """
@@ -30,8 +33,9 @@ from backend import runtime
 # tar and xz: lxc-create's local template unpacks the .tar.xz images with them, and refuses without them
 LXC_TOOLS = ("lxc-create", "lxc-start", "lxc-stop", "lxc-info", "tar", "xz")
 IDMAP_TOOLS = ("newuidmap", "newgidmap")
-CHECKS = ("userns", "cgroup", "apparmor", "net_admin", "idmap_tools", "lxc_tools")
+CHECKS = ("userns", "cgroup", "apparmor", "net_admin", "idmap_tools", "lxc_tools", "pivot_root")
 CAP_NET_ADMIN = 12
+PIVOT_ROOT = {"x86_64": 155, "amd64": 155, "aarch64": 41, "arm64": 41}  # syscall numbers
 CGROUP = "/sys/fs/cgroup"
 PROC = "/proc"
 
@@ -83,6 +87,24 @@ def net_admin_ok(proc: str = PROC) -> bool:
     return False
 
 
+def pivot_root_ok(machine: str | None = None, call: Callable[[int, bytes, bytes], int] | None = None) -> bool:
+    """pivot_root is not filtered: on a path that does not exist an allowed call fails with ENOENT
+    (nothing is moved), Docker's seccomp filter answers EPERM. An unknown CPU is not judged."""
+    import ctypes
+    import errno
+    import platform
+    import sys
+
+    number = PIVOT_ROOT.get((machine or platform.machine()).lower())
+    if number is None or (call is None and not sys.platform.startswith("linux")):
+        return True  # the numbers are Linux's
+    gone = b"/nonexistent-kiboto-pivot-check"
+    if call is not None:
+        return call(number, gone, gone) != -errno.EPERM
+    libc = ctypes.CDLL(None, use_errno=True)
+    return libc.syscall(number, gone, gone) == 0 or ctypes.get_errno() != errno.EPERM
+
+
 def userns_ok(run: Callable[..., Any]) -> bool:
     try:
         done = run(["unshare", "--user", "--map-root-user", "true"], timeout=10, capture_output=True, text=True)
@@ -108,6 +130,7 @@ def check(
         "net_admin": net_admin_ok(proc),
         "idmap_tools": all(which(t) for t in IDMAP_TOOLS),
         "lxc_tools": all(which(t) for t in LXC_TOOLS),
+        "pivot_root": pivot_root_ok(),
     }
 
 

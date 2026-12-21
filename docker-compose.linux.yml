@@ -59,7 +59,8 @@ services:
       # Put it in the .env file next to this compose file (not in ./data) and in a password manager.
       - KIBOTO_DATA_KEY=${KIBOTO_DATA_KEY:-}
     # Light machines (LXC containers in Virtual Machines) are off here. To offer them, remove the #
-    # in front of the lines marked LXC below (three here, one under cap_add) and recreate the
+    # in front of the lines marked LXC below (four here, one under cap_add; keep kiboto-lxc-seccomp.json
+    # from the repository beside this file) and recreate the
     # container. They loosen this container's own isolation from its host: a cgroup namespace of its
     # own that Kiboto may write to, no AppArmor profile (Docker's own refuses the mounts LXC makes)
     # and the right to make network devices. Kiboto checks itself at start and offers light machines
@@ -67,6 +68,7 @@ services:
     # cgroup: private                 # LXC
     # security_opt:                   # LXC
     #   - apparmor=unconfined         # LXC
+    #   - seccomp=./kiboto-lxc-seccomp.json  # LXC: Docker's own filter plus pivot_root
     cap_add:
       - SYS_RAWIO
       - SYS_ADMIN

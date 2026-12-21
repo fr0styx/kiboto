@@ -16872,6 +16872,7 @@ export default {
   "lxcm.ck_image": "系统镜像",
   "lxcm.ck_lxc": "轻量机器工具",
   "lxcm.ck_net": "创建网络设备",
+  "lxcm.ck_pivot": "切换到机器自己的文件（pivot_root）",
   "lxcm.ck_userns": "用户命名空间",
   "lxcm.companion_note": "让 Companion 运行轻量机器的这些配置行，会放宽它自身容器与宿主机之间的隔离。",
   "lxcm.companion_setup": "轻量机器需要在你的 compose 文件中添加额外的配置行。",

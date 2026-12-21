@@ -16872,6 +16872,7 @@ export default {
   "lxcm.ck_image": "Imágenes del sistema",
   "lxcm.ck_lxc": "Herramientas de máquinas ligeras",
   "lxcm.ck_net": "Crear dispositivos de red",
+  "lxcm.ck_pivot": "Entrar en los archivos propios de una máquina (pivot_root)",
   "lxcm.ck_userns": "Espacios de nombres de usuario",
   "lxcm.companion_note": "Las líneas que permiten a Companion ejecutar máquinas ligeras relajan el aislamiento de su propio contenedor respecto a su host.",
   "lxcm.companion_setup": "Las máquinas ligeras necesitan líneas adicionales en tu archivo compose.",

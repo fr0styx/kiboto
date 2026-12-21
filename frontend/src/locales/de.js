@@ -16872,6 +16872,7 @@ export default {
   "lxcm.ck_image": "System-Abbilder",
   "lxcm.ck_lxc": "Werkzeuge für leichte Maschinen",
   "lxcm.ck_net": "Netzwerkgeräte anlegen",
+  "lxcm.ck_pivot": "In die eigenen Dateien einer Maschine wechseln (pivot_root)",
   "lxcm.ck_userns": "Benutzer-Namensräume",
   "lxcm.companion_note": "Die Zeilen, mit denen Companion leichte Maschinen ausführen kann, lockern die Abschottung seines eigenen Containers vom Host.",
   "lxcm.companion_setup": "Leichte Maschinen brauchen zusätzliche Zeilen in Ihrer Compose-Datei.",

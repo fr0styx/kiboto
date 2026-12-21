@@ -16872,6 +16872,7 @@ export default {
   "lxcm.ck_image": "System images",
   "lxcm.ck_lxc": "Light machine tools",
   "lxcm.ck_net": "Making network devices",
+  "lxcm.ck_pivot": "Switching into a machine’s own files (pivot_root)",
   "lxcm.ck_userns": "User namespaces",
   "lxcm.companion_note": "The lines that let Companion run light machines loosen the isolation of its own container from its host.",
   "lxcm.companion_setup": "Light machines need extra lines in your compose file.",

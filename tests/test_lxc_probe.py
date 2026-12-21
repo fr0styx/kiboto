@@ -14,6 +14,12 @@ RO_MOUNTS = GOOD_MOUNTS.replace("/sys/fs/cgroup rw,", "/sys/fs/cgroup ro,")
 
 
 @pytest.fixture(autouse=True)
+def _pivot_allowed(monkeypatch):
+    """The real call depends on the runner (a test user without SYS_ADMIN gets EPERM anyway)."""
+    monkeypatch.setattr(p, "pivot_root_ok", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def _fresh():
     p.forget()
     yield
@@ -134,8 +140,32 @@ def test_companion_says_which_checks_failed_and_keeps_the_answer(tmp_path, monke
         "net_admin": True,
         "idmap_tools": True,
         "lxc_tools": True,
+        "pivot_root": True,
     }
     p.status(run=run, which=_which(), cgroup=cg, proc=proc)
     assert len(run.calls) == 1  # kept until Kiboto restarts
     cg2, proc2 = _box(tmp_path / "b")
     assert p.status(fresh=True, run=run, which=_which(), cgroup=cg2, proc=proc2)["here"] is True
+
+
+def test_pivot_root_is_judged_by_dockers_answer_on_a_path_that_does_not_exist(monkeypatch):
+    """Docker's default seccomp filter has no rule for pivot_root and answers EPERM; allowed, the
+    call fails with ENOENT on the missing path and moves nothing (checked on Docker 29.8)."""
+    import errno
+
+    monkeypatch.undo()
+    seen = []
+
+    def call(number, a, b):
+        seen.append((number, a, b))
+        return answer
+
+    answer = -errno.EPERM
+    assert p.pivot_root_ok("x86_64", call) is False
+    answer = -errno.ENOENT
+    assert p.pivot_root_ok("x86_64", call) is True
+    assert p.pivot_root_ok("aarch64", call) is True
+    assert [n for n, *_ in seen] == [155, 155, 41]
+    assert all(a == b == b"/nonexistent-kiboto-pivot-check" for _, a, b in seen)
+    assert p.pivot_root_ok("riscv64", call) is True and len(seen) == 3  # not judged
+    assert "pivot_root" in p.CHECKS
