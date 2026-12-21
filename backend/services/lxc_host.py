@@ -89,8 +89,18 @@ def lxcpath() -> str:
     return os.path.join(DATA_DIR, "lxc") if companion() else OS_LXCPATH
 
 
+def _inside(base: str, name: str) -> str:
+    """base/<name> for a machine's name, which lxc_rules allows only as letters, digits and inner
+    dashes; checked again here that the path stays inside base (code scanning follows this form)."""
+    root = os.path.normpath(base)
+    path = os.path.normpath(os.path.join(root, lxc_rules.check_name(name)))
+    if not path.startswith(root + os.sep):
+        raise Refused("That is not a light machine's name.")
+    return path
+
+
 def _dir_of(name: str) -> str:
-    return os.path.join(lxcpath(), lxc_rules.check_name(name))
+    return _inside(lxcpath(), name)
 
 
 def _real_dir(path: str) -> bool:
@@ -218,7 +228,7 @@ def fresh_seat(name: str) -> str:
     machine's cgroups below it and turns its controllers on, after which cgroup v2 takes no process
     into it again (a second start failed with "I/O error"); so each machine has a seat of its own,
     and a stopped machine's is taken down (LXC leaves empty cgroups behind) and made anew."""
-    seat = os.path.join(CGROUP, LXC_CGROUP, name)
+    seat = _inside(os.path.join(CGROUP, LXC_CGROUP), name)
     os.makedirs(os.path.dirname(seat), exist_ok=True)
     with open(os.path.join(CGROUP, LXC_CGROUP, "cgroup.subtree_control"), "w", encoding="ascii") as f:
         f.write("+cpu +memory +pids")  # handed on to the seats: LXC turns them on only from the seat down
@@ -236,7 +246,7 @@ def fresh_seat(name: str) -> str:
 
 def drop_seat(name: str) -> None:
     """A deleted machine's empty seat goes too; one that cannot be taken down stays, harmless."""
-    seat = os.path.join(CGROUP, LXC_CGROUP, name)
+    seat = _inside(os.path.join(CGROUP, LXC_CGROUP), name)
     for root, _dirs, _files in os.walk(seat, topdown=False):
         try:
             os.rmdir(root)

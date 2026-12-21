@@ -680,3 +680,13 @@ def test_the_runner_takes_what_the_image_check_passes(monkeypatch):
     monkeypatch.setattr(host_basics, "run", lambda cmd, timeout: (0, "[GNUPG:] GOODSIG"))
     done = lxc_host._run(["gpgv", "x"], timeout=60, capture_output=True, text=True)
     assert (done.returncode, done.stdout) == (0, "[GNUPG:] GOODSIG")
+
+
+@pytest.mark.parametrize("bad", ["../kiboto", "a/b", "..", "", "-x"])
+def test_a_name_that_is_not_a_machines_never_becomes_a_path(box, bad):
+    with pytest.raises(Refused):
+        lxc_host.fresh_seat(bad)
+    with pytest.raises(Refused):
+        lxc_host.drop_seat(bad)
+    with pytest.raises(Refused):
+        lxc_host._dir_of(bad)
