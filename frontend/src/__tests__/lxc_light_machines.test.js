@@ -8,6 +8,7 @@ import { showConfirmToast, showDangerConfirm, showToast } from '../toast.js';
 import { vmState } from '../components/vm/state.js';
 import { householdHtml, openVmSettings, closeVmSettings } from '../components/vm/settings-page.js';
 import { lightCard } from '../components/vm/lxc-settings.js';
+import { html } from '../html.js';
 import {
   bodyOf,
   codeOf,
@@ -23,6 +24,7 @@ import {
   shareRows,
   suggestName,
   systemName,
+  systemStepHtml,
   targetFor,
 } from '../components/vm/lxc-form.js';
 import {
@@ -184,8 +186,10 @@ describe('the rules of the form', () => {
     expect(formProblem(f, { ...one, pools: [] }, true)).toBe('Choose a pool for its disk first.');
     const div = document.createElement('div');
     div.innerHTML = String(formHtml(f, one, true));
-    const opt = /** @type {HTMLOptionElement} */ (div.querySelector('#vmlx-pool option'));
-    expect([opt.value, opt.textContent, opt.selected]).toEqual(['', 'Kiboto’s data folder', true]);
+    const opt = /** @type {HTMLInputElement} */ (div.querySelector('input[name="vmlx-pool"]'));
+    expect([opt.value, opt.checked]).toEqual(['', true]);
+    expect(opt.closest('.vmlx-opt').textContent).toContain('Kiboto’s data folder');
+    expect(opt.closest('.vmlx-opt').textContent).toContain('Free space not read yet');
   });
 
   it('lists the folders offered, read-only unless the light machine has one writable, and its own extra ones', () => {
@@ -261,17 +265,44 @@ describe('the form’s markup', () => {
     return div;
   };
 
-  it('has the name, system, pool, size, network, folders, and Advanced folded with Docker off', () => {
+  it('draws the systems as tiles with their version, a note and the download, and what Kiboto will do', () => {
+    const el = box(systemStepHtml(formState(CHOICES), CHOICES));
+    const tiles = [...el.querySelectorAll('[data-image]')];
+    expect(tiles.map((b) => b.querySelector('strong').textContent)).toEqual(['Debian', 'Alpine']);
+    expect(tiles.map((b) => b.querySelector('.vmcr-ver').textContent)).toEqual(['13 (trixie)', '3.21']);
+    expect(tiles.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(tiles[1].querySelector('.vmcr-note').textContent).toBe('Tiny, starts in a blink · About 3 MB');
+    expect([...el.querySelectorAll('.vmcr-will li')].map((li) => li.textContent)).toEqual([
+      'Download Debian 13 (trixie) (about 100 MB)',
+      'Check its signature, so only the genuine image is used',
+      'Unpack it onto tank',
+      'Leave it off, ready to start from its tile',
+    ]);
+    expect(el.querySelector('[style]')).toBeNull();
+  });
+
+  it('has the name, pool, size, network, folders, and Advanced folded with Docker off', () => {
     const el = box(formHtml(formState(CHOICES), CHOICES, true));
     expect(el.querySelector('#vmlx-name')).not.toBeNull();
-    expect([...el.querySelectorAll('#vmlx-image option')].map((o) => o.textContent)).toEqual([
-      'Debian 13 (trixie)',
-      'Alpine 3.21',
+    expect(el.querySelector('#vmlx-name-rule').textContent).toContain('Lowercase letters');
+    expect(
+      [...el.querySelectorAll('input[name="vmlx-pool"]')].map((i) => i.closest('.vmlx-opt').textContent.trim())
+    ).toEqual(['tank500 GB free', 'DenFree space not read yet']);
+    expect(el.querySelector('input[name="vmlx-pool"]:checked').value).toBe('/mnt/tank');
+    // memory moves in steps: 256 MB, 512 MB, 1, 2, 4, 8 GB, 16 GB (the most), at 1 GB
+    const mem = input('#vmlx-mem');
+    expect(mem.dataset.steps).toBe('256,512,1024,2048,4096,8192,16384');
+    expect([mem.value, $('#vmlx-mem-out').textContent]).toEqual(['2', '1 GB']);
+    expect([...el.querySelectorAll('.vmlx-size .vmlx-marks')[1].children].map((m) => m.textContent)).toEqual([
+      '',
+      '512 MB',
+      '1 GB',
+      '2 GB',
+      '4 GB',
+      '8 GB',
+      '16 GB',
     ]);
-    expect([...el.querySelectorAll('#vmlx-pool option')].map((o) => o.textContent)).toEqual([
-      'tank · 500 GB free',
-      'Den',
-    ]);
+    expect(input('#vmlx-cpu').max).toBe('8');
     expect([...el.querySelectorAll('input[name="vmlx-net"]')].map((i) => i.value)).toEqual(['nat', 'br0']);
     expect(el.querySelector('input[name="vmlx-net"]:checked').value).toBe('nat');
     expect(el.textContent).toContain('Private network');
@@ -284,22 +315,19 @@ describe('the form’s markup', () => {
     const rows = el.querySelectorAll('[data-share-row]');
     expect(rows.length).toBe(2);
     expect(/** @type {HTMLInputElement} */ (rows[0].querySelector('[data-share-on]')).checked).toBe(false);
+    expect(/** @type {HTMLElement} */ (rows[0].querySelector('.vmlx-share-more')).hidden).toBe(true);
     expect(/** @type {HTMLInputElement} */ (rows[0].querySelector('[data-share-ro]')).checked).toBe(true);
+    expect(rows[1].querySelector('.vmlx-path').getAttribute('title')).toBe('/mnt/tank/photos');
     expect(el.querySelector('[style]')).toBeNull();
   });
 
   it('says plainly when the list of systems could not be read', () => {
-    const el = box(
-      formHtml(
-        formState({ ...CHOICES, images: [], images_error: 'The signature did not match.' }),
-        { ...CHOICES, images: [], images_error: 'The signature did not match.' },
-        true
-      )
-    );
+    const none = { ...CHOICES, images: [], images_error: 'The signature did not match.' };
+    const el = box(systemStepHtml(formState(none), none));
     expect(el.querySelector('[role="alert"]').textContent).toBe(
       'The list of systems could not be read: The signature did not match.'
     );
-    expect(/** @type {HTMLSelectElement} */ (el.querySelector('#vmlx-image')).disabled).toBe(true);
+    expect(el.querySelector('[data-image]')).toBeNull();
   });
 
   it('shows no name, system or pool in a light machine’s settings, and says changes come at the next start', () => {
@@ -312,12 +340,13 @@ describe('the form’s markup', () => {
 
   it('reads back what is on screen', () => {
     const f = formState(CHOICES);
-    const el = box(formHtml(f, CHOICES, true));
+    const el = box(html`${systemStepHtml(f, CHOICES)}${formHtml(f, CHOICES, true)}`);
     input('#vmlx-name').value = ' web-2 ';
-    /** @type {HTMLSelectElement} */ (el.querySelector('#vmlx-image')).value = '1';
-    /** @type {HTMLSelectElement} */ (el.querySelector('#vmlx-pool')).value = '/mnt/den';
+    el.querySelector('[data-image="0"]').setAttribute('aria-pressed', 'false');
+    el.querySelector('[data-image="1"]').setAttribute('aria-pressed', 'true');
+    input('input[name="vmlx-pool"][value="/mnt/den"]').checked = true;
     input('#vmlx-cpu').value = '4';
-    input('#vmlx-mem').value = '2048';
+    input('#vmlx-mem').value = '3';
     input('input[name="vmlx-net"][value="br0"]').checked = true;
     const row = el.querySelectorAll('[data-share-row]')[1];
     /** @type {HTMLInputElement} */ (row.querySelector('[data-share-on]')).checked = true;
@@ -343,8 +372,15 @@ describe('making and changing a light machine', () => {
     const done = vi.fn();
     await openLightForm({ onDone: done });
     expect($('#modal-vm-lxc').textContent).toContain('New light machine');
+    // first the systems and the Express setup; Customize first shows the rest
+    expect($('[data-lx-step="1"]').getAttribute('aria-current')).toBe('step');
+    expect($('.vmcr-x-slot').textContent).toContain('debian-1');
+    expect($('[data-lx="back"]').hidden).toBe(true);
+    click('[data-lx="customize"]');
+    expect($('[data-lx-step="2"]').getAttribute('aria-current')).toBe('step');
+    expect($('[data-lx="customize"]').hidden).toBe(true);
     input('#vmlx-name').value = 'web-2';
-    input('#vmlx-mem').value = '512';
+    input('#vmlx-mem').value = '1';
     input('#vmlx-mem').dispatchEvent(new Event('input', { bubbles: true }));
     expect($('#vmlx-mem-out').textContent).toBe('512 MB');
     input('#vmlx-cpu').value = '1';
@@ -363,7 +399,12 @@ describe('making and changing a light machine', () => {
 
   it('keeps the form open with the problem: a bad name before sending, a taken one after', async () => {
     await openLightForm();
+    click('[data-lx="customize"]');
     input('#vmlx-name').value = 'Web 2';
+    input('#vmlx-name').dispatchEvent(new Event('input', { bubbles: true }));
+    // said as it is typed, with the rule in words
+    expect(input('#vmlx-name').getAttribute('aria-invalid')).toBe('true');
+    expect($('#vmlx-name-rule .vmlx-name-bad')).not.toBeNull();
     click('[data-lx="go"]');
     await flush();
     expect(api.post).not.toHaveBeenCalled();
@@ -374,8 +415,35 @@ describe('making and changing a light machine', () => {
     await flush();
     expect($('.vmx-wiz-problem').textContent).toMatch(/exists already/);
     expect(/** @type {HTMLButtonElement} */ ($('[data-lx="go"]')).disabled).toBe(false);
-    click('[data-lx="cancel"]');
-    expect($('#modal-vm-lxc')).toBeNull();
+    click('[data-lx="back"]');
+    expect($('[data-image]')).not.toBeNull();
+  });
+
+  it('creates straight from the first step, and picks a name for the system chosen', async () => {
+    await openLightForm();
+    click('[data-image="1"]');
+    expect($('[data-image="1"]').getAttribute('aria-pressed')).toBe('true');
+    expect($('.vmcr-x-slot').textContent).toContain('alpine-1');
+    expect($('.vmcr-x-slot').textContent).toContain('tank has 500 GB free');
+    click('[data-lx="go"]');
+    await flush();
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/containers',
+      expect.objectContaining({ name: 'alpine-1', distro: 'alpine', release: '3.21', pool: '/mnt/tank' })
+    );
+  });
+
+  it('shows a folder’s name inside and Read-only only once it is switched on', async () => {
+    await openLightForm();
+    click('[data-lx="customize"]');
+    const row = $('[data-share-row="1"]');
+    const on = /** @type {HTMLInputElement} */ (row.querySelector('[data-share-on]'));
+    on.click();
+    expect(/** @type {HTMLElement} */ (row.querySelector('.vmlx-share-more')).hidden).toBe(false);
+    expect(row.classList.contains('is-on')).toBe(true);
+    expect(document.activeElement).toBe(row.querySelector('[data-share-target]'));
+    on.click();
+    expect(/** @type {HTMLElement} */ (row.querySelector('.vmlx-share-more')).hidden).toBe(true);
   });
 
   it('says so when the choices cannot be read, and opens nothing', async () => {
@@ -457,9 +525,15 @@ describe('a light machine’s tile', () => {
     expect(card.textContent).not.toMatch(/screen|Snapshot|Backup/i);
     div.innerHTML = String(lightCardHtml(NEW));
     expect(div.querySelector('progress')).not.toBeNull();
-    expect(div.textContent).toContain('Downloading and setting up');
+    expect([...div.querySelectorAll('.vmlx-psteps li')].map((li) => li.dataset.state)).toEqual(['now', 'now', 'next']);
+    expect(div.querySelector('.vmlx-psteps').textContent).toContain('Download about 3 MB');
+    div.innerHTML = String(lightCardHtml({ ...NEW, stage: 'unpack' }));
+    expect([...div.querySelectorAll('.vmlx-psteps li')].map((li) => li.dataset.state)).toEqual(['done', 'done', 'now']);
     div.innerHTML = String(lightCardHtml(BAD));
-    expect(div.querySelector('.vmx-problem').textContent).toBe('The download was not signed.');
+    const why = div.querySelector('.vmx-problem.vmlx-why');
+    expect(why.tagName).toBe('BUTTON');
+    expect(why.textContent).toContain('The download did not pass its signature check');
+    expect(why.textContent).toContain('Show details');
     div.innerHTML = String(lightCardHtml(OFF, false));
     expect(div.textContent).toContain('turned off in Machines settings');
     expect(div.querySelector('.vmx-menu-wrap, .vmx-main')).toBeNull();
