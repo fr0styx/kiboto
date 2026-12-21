@@ -44,8 +44,8 @@ LXC_NET_COMPANION_TEXT = 'USE_LXC_BRIDGE="true"\nLXC_IPV6_ENABLE="false"\n'
 LXC_NET_SCRIPT = "/usr/libexec/lxc/lxc-net"
 LXC_NET_COPY = "/run/kiboto-lxc-net"  # Companion's copy of lxc-net (companion_script)
 IP_FORWARD = "/proc/sys/net/ipv4/ip_forward"
-# Companion: where light machines' cgroups live (a sibling of Kiboto's own "kiboto", empty but for
-# lxc-start while it starts one), the clean proc and sysfs the kernel wants to see before a container
+# Companion: where light machines' cgroups live (a sibling of Kiboto's own "kiboto", with a seat per
+# machine that holds only lxc-start while it starts it), the clean proc and sysfs the kernel wants to see before a container
 # with its own user namespace may mount its own, and the per-interface IPv6 switches LXC sets on the
 # host side of each machine's link. Proven in a container with Kiboto's settings (21 Dec 2026).
 LXC_CGROUP = "kiboto-lxc"
@@ -211,6 +211,37 @@ def ensure_nat() -> None:
     _must(["systemctl", "enable", "--now", "lxc-net.service"], 60, "lxc-net")
     if changed:
         _must(["systemctl", "restart", "lxc-net.service"], 60, "lxc-net")
+
+
+def fresh_seat(name: str) -> str:
+    """The cgroup lxc-start runs from for this machine (Companion), emptied first. LXC makes the
+    machine's cgroups below it and turns its controllers on, after which cgroup v2 takes no process
+    into it again (a second start failed with "I/O error"); so each machine has a seat of its own,
+    and a stopped machine's is taken down (LXC leaves empty cgroups behind) and made anew."""
+    seat = os.path.join(CGROUP, LXC_CGROUP, name)
+    os.makedirs(os.path.dirname(seat), exist_ok=True)
+    with open(os.path.join(CGROUP, LXC_CGROUP, "cgroup.subtree_control"), "w", encoding="ascii") as f:
+        f.write("+cpu +memory +pids")  # handed on to the seats: LXC turns them on only from the seat down
+    if os.path.isdir(seat):
+        for root, _dirs, _files in os.walk(seat, topdown=False):
+            try:
+                os.rmdir(root)
+            except OSError as e:
+                raise RuntimeError(
+                    f"lxc-start failed: something of {name} is still running in {root} ({e.strerror})."
+                ) from e
+    os.makedirs(seat)
+    return seat
+
+
+def drop_seat(name: str) -> None:
+    """A deleted machine's empty seat goes too; one that cannot be taken down stays, harmless."""
+    seat = os.path.join(CGROUP, LXC_CGROUP, name)
+    for root, _dirs, _files in os.walk(seat, topdown=False):
+        try:
+            os.rmdir(root)
+        except OSError:
+            return
 
 
 def _mounted_at(where: str) -> bool:
@@ -580,7 +611,7 @@ def start_here(name: str) -> dict[str, Any]:
     if companion():
         companion_cgroup()
         companion_room()
-        enter = f'echo $$ > {os.path.join(CGROUP, LXC_CGROUP, "cgroup.procs")} && exec "$@"'
+        enter = f'echo $$ > {os.path.join(fresh_seat(name), "cgroup.procs")} && exec "$@"'
         _must(["sh", "-c", enter, "sh", "lxc-start", "-d", "-n", name, "-P", lxcpath()], 120, "lxc-start")
     else:
         _start_unit(name)
@@ -609,6 +640,8 @@ def delete_here(name: str, keep_disk: bool) -> dict[str, Any]:
     else:
         drop_disk(rec["disk"], name)
     shutil.rmtree(_dir_of(name))
+    if companion():
+        drop_seat(name)
     logger.info("[Light machines] %s deleted%s", name, f" (its disk kept at {kept})" if kept else "")
     return {"deleted": True, "kept": kept}
 

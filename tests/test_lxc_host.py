@@ -463,7 +463,9 @@ def test_companion_keeps_the_disk_in_the_data_folder_and_starts_in_the_backgroun
     assert not box["run"].named("systemd-run")
     assert ["sh", lxc_host.LXC_NET_COPY, "start"] in box["run"].calls and len(cg) == 2
     (start,) = [c for c in box["run"].calls if "lxc-start" in c]
-    assert start[:2] == ["sh", "-c"] and start[2].startswith(f"echo $$ > {tmp_path}/cgroup/kiboto-lxc/cgroup.procs")
+    assert start[:2] == ["sh", "-c"] and start[2].startswith(
+        f"echo $$ > {tmp_path}/cgroup/kiboto-lxc/web-1/cgroup.procs"
+    )
     assert start[3:] == ["sh", "lxc-start", "-d", "-n", "web-1", "-P", str(tmp_path / "data" / "lxc")]
     config = (tmp_path / "data" / "lxc" / "web-1" / "config").read_text()
     assert "apparmor" not in config  # Companion's containers keep LXC's own choice
@@ -537,6 +539,33 @@ def test_companion_makes_room_for_a_container_with_its_own_user_namespace(box, t
     box["run"].calls.clear()
     lxc_host.companion_room()
     assert box["run"].calls == []
+
+
+def test_each_companion_start_gets_a_fresh_seat_and_a_deleted_machine_takes_its_own(box, tmp_path):
+    """After a start LXC turns controllers on in the seat, and cgroup v2 then takes no process
+    into it: a second start wrote "I/O error". Empty cgroups LXC left there are taken down first."""
+    seat = tmp_path / "cgroup" / "kiboto-lxc" / "web-1"
+    (seat / "lxc.pivot").mkdir(parents=True)
+    (tmp_path / "cgroup" / "kiboto-lxc" / "other-1").mkdir()
+    assert lxc_host.fresh_seat("web-1") == str(seat)
+    assert seat.is_dir() and not (seat / "lxc.pivot").exists()
+    assert (tmp_path / "cgroup" / "kiboto-lxc" / "cgroup.subtree_control").read_text() == "+cpu +memory +pids"
+    lxc_host.drop_seat("web-1")
+    assert not seat.exists() and (tmp_path / "cgroup" / "kiboto-lxc" / "other-1").is_dir()
+
+
+def test_a_seat_still_in_use_says_so_instead_of_starting(box, tmp_path, monkeypatch):
+    (tmp_path / "cgroup" / "kiboto-lxc" / "web-1" / "lxc.payload.web-1").mkdir(parents=True)
+    real = lxc_host.os.rmdir
+
+    def busy(p):
+        if p.endswith("lxc.payload.web-1"):
+            raise OSError(16, "Device or resource busy")
+        real(p)
+
+    monkeypatch.setattr(lxc_host.os, "rmdir", busy)
+    with pytest.raises(RuntimeError, match="still running"):
+        lxc_host.fresh_seat("web-1")
 
 
 def test_kiboto_os_keeps_its_config_without_companions_lines(box):
