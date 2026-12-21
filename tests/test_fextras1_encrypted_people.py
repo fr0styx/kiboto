@@ -436,3 +436,92 @@ def test_too_many_tries_answer_429(pool, events, as_person, monkeypatch):
     assert admin.put(url, json={"people": ["sam"], "secret": "wrong wrong"}).status_code == 403
     r = admin.put(url, json={"people": ["sam"], "secret": PASSWORD})
     assert r.status_code == 429 and r.json()["error"] == "encshare_rate_limited"
+
+
+# --- t3fix-1: from the test-VM trial ----------------------------------------------------------------
+def test_each_route_counts_only_its_own_wrong_secrets(client, auth_headers, pool, events):
+    """A normal administrator's sequence (the list changed several times in a minute) is never held
+    up: right secrets don't count. Wrong ones do, per route: the people list's own count does not
+    stop another route."""
+    url = "/api/storage/shares/Secret/encryption-people"
+    for people in (["sam"], ["sam", "Den"]) * 3:  # six right ones: the old shared 5 a minute said 429
+        r = client.put(url, headers=auth_headers, json={"people": people, "secret": PASSWORD})
+        assert r.status_code == 200, r.text
+    for _ in range(5):
+        r = client.put(url, headers=auth_headers, json={"people": ["sam"], "secret": "a wrong folder password"})
+        assert r.status_code == 403
+    r = client.put(url, headers=auth_headers, json={"people": ["sam"], "secret": PASSWORD})
+    assert r.status_code == 429  # five wrong ones a minute on this route: held, right or wrong
+    own = "/api/storage/shares/Secret/own-password"
+    r = client.put(own, headers=auth_headers, json={"secret": PASSWORD, "new_password": SAM_OWN})
+    assert r.status_code != 429 and r.json()["error"] == "encshare_not_listed"  # its own count
+    assert PASSWORD not in str(events) and "a wrong folder password" not in str(events)
+
+
+def test_the_unlock_route_counts_only_wrong_secrets(pool, as_person, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.api import encrypted_shares as routes
+    from backend.errors import register_error_handlers
+
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api")
+    register_error_handlers(app)
+    sam = AuthenticatedPrincipal(user_id="u-sam", username="sam", role_id="share_user", scopes=["files:write"])
+    app.dependency_overrides[get_current_principal] = lambda: sam
+    monkeypatch.setattr("backend.users_db.log_security_event", lambda *a, **k: None)
+    web = TestClient(app)
+    url = "/api/storage/shares/Secret/unlock"
+    for _ in range(7):  # locked and opened again and again: right every time, never held
+        assert web.post("/api/storage/shares/Secret/lock").status_code == 200
+        assert web.post(url, json={"secret": PASSWORD}).status_code == 200
+    es.lock("Secret")
+    for _ in range(5):
+        assert web.post(url, json={"secret": "not it at all"}).status_code == 403
+    assert web.post(url, json={"secret": PASSWORD}).status_code == 429
+
+
+def test_who_can_open_leaves_out_people_off_an_encrypted_folders_list(pool, monkeypatch):
+    """Files' "Who can open" read share access only: someone taken off the folder's own list (or an
+    administrator never on it) still showed, though Samba and Files no longer let them in."""
+    from backend.services import share_access
+
+    monkeypatch.setattr(share_access, "known_shares", lambda: [{"name": "Secret", "path": pool.path, "samba": None}])
+    share_access.save_config({"default_level": "read", "shares": {}})
+    users = [
+        {"username": "admin", "role_id": "admin"},
+        {"username": "sam", "role_id": "share_user"},
+        {"username": "Den", "role_id": "share_user"},
+        {"username": "kid", "role_id": "share_user"},
+    ]
+
+    def off():
+        (share,) = share_access.who_can_open(users)["shares"]
+        return sorted(p["username"] for p in share["people"] if p.get("off_list"))
+
+    assert off() == ["admin", "kid"]
+    esp.set_people("Secret", ["sam"], PASSWORD)
+    assert off() == ["Den", "admin", "kid"]
+    monkeypatch.setattr(share_access, "known_shares", lambda: [{"name": "Plain", "path": "/x/Plain", "samba": None}])
+    assert off() == []  # a folder that is not encrypted: share access alone
+
+
+def test_a_locked_encrypted_folder_is_said_locked(pool):
+    """Files said "This folder is empty" with Upload and New folder in a locked one (its empty place)."""
+    from backend.api.files import browse
+
+    assert browse.locked_encrypted(pool.path) is False  # open after making
+    es.lock("Secret")
+    assert browse.locked_encrypted(pool.path) is True
+    assert browse.locked_encrypted(os.path.join(pool.path, "inside")) is True
+    assert browse.locked_encrypted(os.path.dirname(pool.path)) is False
+
+
+def test_a_locked_encrypted_folder_on_zfs_is_said_locked(zfs):
+    from backend.api.files import browse
+
+    assert browse.locked_encrypted(zfs.path) is False
+    folder_zfs_shares.lock("Vault")
+    assert browse.locked_encrypted(zfs.path) is True
+    assert browse.locked_encrypted(os.path.dirname(zfs.path)) is False  # the pool around it is not

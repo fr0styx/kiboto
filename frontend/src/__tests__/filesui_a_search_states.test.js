@@ -241,4 +241,23 @@ describe('states', () => {
     expect(win.list.textContent).not.toContain('drop files');
     expect(emptyFolderBox({ canWrite: true, _inBin: true }).querySelector('.fm-state-actions')).toBeNull();
   });
+
+  it('a locked encrypted folder says it is locked, not empty, and offers nothing to add (t3fix-1)', async () => {
+    folders['/mnt/user/vault'] = {
+      current: '/mnt/user/vault',
+      dirs: [],
+      roots: ['/mnt/user'],
+      can_write: false,
+      locked: true,
+    };
+    const win = await openAt('/mnt/user/vault');
+    await until(() => win.list.textContent.includes('This encrypted folder is locked, so its files are hidden.'));
+    expect(win.locked).toBe(true);
+    expect(win.list.textContent).not.toContain('This folder is empty.');
+    expect(win.list.querySelector('.fm-state-actions')).toBeNull();
+    // even where an older answer said it may be written
+    expect(emptyFolderBox({ canWrite: true, locked: true }).querySelector('.fm-state-actions')).toBeNull();
+    const { emptyWords } = await import('../components/fm-states.js');
+    expect(emptyWords({ locked: false })).toBe('This folder is empty.');
+  });
 });

@@ -53199,6 +53199,20 @@
     "title": "MusicOnIn",
     "type": "object"
    },
+   "MusicOwnConversionsIn": {
+    "properties": {
+     "cap_mb": {
+      "description": "256, 512, 1024 or 2048",
+      "title": "Cap Mb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cap_mb"
+    ],
+    "title": "MusicOwnConversionsIn",
+    "type": "object"
+   },
    "MusicOwnDoneOut": {
     "properties": {
      "status": {
@@ -53208,6 +53222,19 @@
      }
     },
     "title": "MusicOwnDoneOut",
+    "type": "object"
+   },
+   "MusicOwnFormatIn": {
+    "properties": {
+     "format": {
+      "default": "",
+      "description": "mp3, opus, aac or m4a; empty for MP3",
+      "maxLength": 8,
+      "title": "Format",
+      "type": "string"
+     }
+    },
+    "title": "MusicOwnFormatIn",
     "type": "object"
    },
    "MusicOwnOut": {
@@ -53223,6 +53250,33 @@
       "title": "Albums",
       "type": "integer"
      },
+     "conv_bytes": {
+      "default": 0,
+      "description": "What kept conversions use now (administrators)",
+      "title": "Conv Bytes",
+      "type": "integer"
+     },
+     "conv_cap_mb": {
+      "default": 0,
+      "description": "How much of them is kept, in MB (administrators)",
+      "title": "Conv Cap Mb",
+      "type": "integer"
+     },
+     "conv_caps_mb": {
+      "default": [],
+      "description": "The caps an administrator may choose (administrators)",
+      "items": {
+       "type": "integer"
+      },
+      "title": "Conv Caps Mb",
+      "type": "array"
+     },
+     "conv_slots": {
+      "default": 0,
+      "description": "Conversions at once (administrators)",
+      "title": "Conv Slots",
+      "type": "integer"
+     },
      "folders": {
       "default": [],
       "description": "The Music folders (administrators)",
@@ -53232,10 +53286,34 @@
       "title": "Folders",
       "type": "array"
      },
+     "format": {
+      "default": "",
+      "description": "The person's own format for converted songs; empty: MP3",
+      "title": "Format",
+      "type": "string"
+     },
+     "formats": {
+      "default": [],
+      "description": "The formats a person may choose",
+      "items": {
+       "type": "string"
+      },
+      "title": "Formats",
+      "type": "array"
+     },
      "may_use": {
       "description": "Whether this person may make music phone passwords",
       "title": "May Use",
       "type": "boolean"
+     },
+     "missing_formats": {
+      "default": [],
+      "description": "Formats this NAS can't convert to (administrators)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Missing Formats",
+      "type": "array"
      },
      "on": {
       "description": "Whether the household's own music server answers players",
@@ -97959,7 +98037,7 @@
   },
   "/api/v1/browse": {
    "get": {
-    "description": "A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,\nall of them as before. A folder on a sleeping disk is listed only once the person confirms\nwaking it (428 confirmation_required, action folder.wake): listing it would spin it up.\n\nFM-1: the folder is read once and its pages served from memory while it is unchanged (a\nshort while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders\nfirst), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says\nwhether the person may change things in it, and a folder's `size` is null (unknown).",
+    "description": "A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,\nall of them as before. A folder on a sleeping disk is listed only once the person confirms\nwaking it (428 confirmation_required, action folder.wake): listing it would spin it up.\n\nFM-1: the folder is read once and its pages served from memory while it is unchanged (a\nshort while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders\nfirst), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says\nwhether the person may change things in it, and a folder's `size` is null (unknown). In a locked\nencrypted shared folder `locked` is true and `can_write` false: its empty place is not a folder.",
     "operationId": "browse_api_v1_browse_get",
     "parameters": [
      {
@@ -127259,6 +127337,96 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/music/own/conversions": {
+   "put": {
+    "description": "How much of the converted songs Kiboto keeps on the system disk (2 GB unless an administrator\nchooses less); the least recently played go first.",
+    "operationId": "music_own_conversions_api_v1_music_own_conversions_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnConversionsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Conversions",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/music/own/format": {
+   "put": {
+    "description": "The person's own format for converted songs, used when a player asks for a lower bit rate but\nnames no format: MP3 (empty, every player plays it), Opus (smaller; Android and computer players),\nAAC or M4A (iPhone players).",
+    "operationId": "music_own_format_api_v1_music_own_format_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnFormatIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Format",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

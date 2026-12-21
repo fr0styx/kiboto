@@ -50,11 +50,13 @@ KERNEL="linux-image-amd64 linux-headers-amd64"
 # virtiofsd shares NAS folders with new virtual machines over virtiofs (vfs-1; 9p stays for the rest).
 # Light machines (LXC containers, off until turned on): lxc, uidmap for the containers' own account
 # numbers, and gpgv to check the LXC image server's signed list (backend/services/lxc_images.py).
+# tmux holds Terminal's kept host shells in a service of their own, so they outlive a Kiboto restart or
+# update (backend/services/term_tmux.py; only while "Keep sessions running" is on).
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm virtiofsd \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs lxc uidmap gpgv zstd"
+vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs lxc uidmap gpgv tmux zstd"
 # What else the first start installs: systemd-resolved for the network move. A release's install image
 # carries it and TOOLS with all they need, as Debian's own packages (scripts/offline_pool.sh reads both
 # lists from here).

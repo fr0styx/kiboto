@@ -102,6 +102,7 @@ def test_only_same_bridge_frames_and_light_machines_out_are_let_through():
         f"-i lxcbr0 -o br-+ {MARK} -j RETURN",
         f"-i lxcbr0 {MARK} -j ACCEPT",
         f"-o lxcbr0 -m conntrack --ctstate RELATED,ESTABLISHED {MARK} -j ACCEPT",
+        f"-o lxcbr0 {MARK} -j DROP",
         f"-i br0 -o br0 {MARK} -j ACCEPT",
         f"-i kbb1a2bv20 -o kbb1a2bv20 {MARK} -j ACCEPT",
     ]
@@ -109,7 +110,12 @@ def test_only_same_bridge_frames_and_light_machines_out_are_let_through():
         w = line.split()
         if "-o" in w and w[w.index("-o") + 1] not in ("docker0", "br-+"):
             out = w[w.index("-o") + 1]
-            assert ("-i" in w and w[w.index("-i") + 1] == out) or "RELATED,ESTABLISHED" in w, line
+            ok = ("-i" in w and w[w.index("-i") + 1] == out) or "RELATED,ESTABLISHED" in w or w[-1] == "DROP"
+            assert ok, line
+    # a new connection into lxcbr0 from anywhere else (outside, app containers) ends at the DROP line,
+    # which comes after every line that lets something into lxcbr0
+    drop = lines.index(f"-o lxcbr0 {MARK} -j DROP")
+    assert lines.index(f"-i lxcbr0 {MARK} -j ACCEPT") < drop
     assert machine_forwarding.wanted(False, []) == []
 
 
@@ -126,7 +132,7 @@ def test_the_lines_go_in_at_the_top_and_other_lines_stay():
     chain.calls.clear()
     assert machine_forwarding.apply_family("iptables", later, chain) is True
     assert chain.rules == [*later, "-s 192.0.2.9/32 -j DROP", "-j RETURN"]
-    assert [c[3] for c in chain.calls] == ["-S"] + ["-I"] * 5 + ["-D"] * 5
+    assert [c[3] for c in chain.calls] == ["-S"] + ["-I"] * 6 + ["-D"] * 6
     assert machine_forwarding.apply_family("iptables", [], chain) is True  # no machine left
     assert chain.rules == ["-s 192.0.2.9/32 -j DROP", "-j RETURN"]
 

@@ -67,8 +67,25 @@ def test_samba_reload_closes_shares_on_ransomware_freeze(monkeypatch) -> None:
         reload_service=lambda *, close_sessions=False: seen_close.append(close_sessions),
     )
     monkeypatch.setattr(samba_engine, "get_samba_engine", lambda: fake_eng)
+    # the other file servers too: as root (CI's Debian job) the real ones write /etc/exports, run
+    # exportfs and stop SFTP, which can hang the run
+    from backend.services import nfs_engine, sftp_engine, webdav_engine
+
+    others: list[str] = []
+    monkeypatch.setattr(
+        nfs_engine, "get_nfs_engine", lambda: SimpleNamespace(apply_exports=lambda: others.append("nfs"))
+    )
+    monkeypatch.setattr(
+        webdav_engine, "get_webdav_engine", lambda: SimpleNamespace(is_running=lambda: False, restart=lambda: None)
+    )
+    monkeypatch.setattr(
+        sftp_engine,
+        "get_sftp_engine",
+        lambda: SimpleNamespace(pause=lambda: others.append("sftp"), resume=lambda: None),
+    )
     ransomware_guard._apply_share_freeze(True)
     assert seen_close == [True]
+    assert others == ["nfs", "sftp"]
 
 
 def test_rag_file_chunks_skips_realpath_when_found_lexically(tmp_path, monkeypatch) -> None:

@@ -136,6 +136,14 @@ Terminal: sessions can keep running after their tab closes. Off until an adminis
 
 Terminal: the Sessions list renames a kept session, shows what ended in the last day and why, and folds other administrators' sessions away with End only (it asks first); on a phone it is a sheet from the bottom. The empty Terminal offers sessions still running in the background, a kept tab has End session, a page reload reopens the same sessions, and a screen shows when other screens show the session too, making its text smaller to fit a wider screen that typed last. Turning the host shell off while host sessions run asks first.
 
+Terminal on Kiboto OS: a kept host shell now runs on through a restart or an update of Kiboto and opens again with what it printed. It lives in a small tmux service of its own, as Kiboto's own user with the same protections; tmux comes with the install and with updates. App shells, and every shell on Companion, still end with a restart and say so.
+
+Music server: converted songs are kept on the system disk (2 GB unless an administrator chooses less), so a repeat play, seeking and a player's offline download get them at once.
+
+Music server: M4A for iPhone players, starting a conversion part-way into a song, and a length up front for players that ask for one.
+
+Music server: each person picks their own format for converted songs in My account › Music, and may play at most four songs at once.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -202,6 +210,28 @@ Sign in to apps: when an app's sign-in request is wrong, the error goes back onl
 
 The router check for Kiboto's own Headscale server never accepts TLS older than 1.2, whatever the system allows.
 
+Light machines: nothing on the home network, outside or in an app container can start a connection to a light machine any more, with Kiboto's firewall on or off. Light machines still reach out as before.
+
+Install on a PC no longer offers light machines' own network as a home port.
+
+Light machines without Docker inside: systemd's own /tmp, /run/lock and message-queue mounts start again (AppArmor allows the move they need).
+
+Files: a locked encrypted shared folder says it is locked, with no Upload or New folder, instead of showing an empty folder.
+
+Files: "Who can open" no longer lists someone taken off an encrypted folder's list, and follows a change of that list at once.
+
+Encrypted folders: unlocking, changing who may open one and changing passwords each have their own limit, which counts only wrong passwords.
+
+Changing share access through the API without If-Match changes only the shared folders named, not every folder's access.
+
+Music server: a call it does not know gets the Subsonic "not implemented" answer that players expect, not an HTTP 404.
+
+Machines: starting one whose extra network adapter went on the private network (its bridge or VLAN was missing) now says so.
+
+Turning off the Headscale server on a box where it never ran no longer leaves an empty folder behind.
+
+Terminal: the Sessions list shows plain words for any reason a session ended, even one it does not know yet.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -245,6 +275,8 @@ Music server: podcasts, shares, videos, the jukebox, chat and account changes an
 Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's box can never see or manage this one.
 
 A machine's desktop app (SPICE) now works in the Companion's standard setup too: Remote Viewer reaches the machine through Kiboto's own web port, encrypted with Kiboto's own certificate, and machines no longer open a SPICE port of their own (from their next start).
+
+Music server: a conversion takes seconds instead of the whole song, half the cores convert at once, and a player that finds them all busy waits a few seconds instead of getting the large original.
 
 #### Changes
 

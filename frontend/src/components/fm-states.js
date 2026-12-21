@@ -38,7 +38,14 @@ export function loadingSoon(fm, after = LOADING_AFTER_MS) {
 
 /** Whether new files may be put here: the server said so, and it is not the Recycle Bin. */
 function mayAdd(fm) {
-  return fm.canWrite !== false && !fm._inBin && !fm.atHome && !fm._atShared;
+  return fm.canWrite !== false && !fm.locked && !fm._inBin && !fm.atHome && !fm._atShared;
+}
+
+/** What an empty list says: a locked encrypted folder is not empty, its files are hidden. */
+export function emptyWords(fm) {
+  return fm.locked
+    ? t('fmstate.locked', 'This encrypted folder is locked, so its files are hidden.')
+    : t('fm.empty_folder', 'This folder is empty.');
 }
 
 function pill(label, onClick) {
@@ -60,7 +67,7 @@ export function emptyFolderBox(fm) {
   box.className = 'fm-state fm-state-empty';
   const p = document.createElement('p');
   p.className = 'fm-state-text';
-  p.textContent = t('fm.empty_folder', 'This folder is empty.');
+  p.textContent = emptyWords(fm);
   box.append(p);
   if (!mayAdd(fm)) return box;
   const actions = document.createElement('div');

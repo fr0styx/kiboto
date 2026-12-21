@@ -32,7 +32,7 @@ from backend.auth import (
 from backend.config import logger
 from backend.errors import ApiError, error_response
 from backend.logging_config import one_line
-from backend.services import elevation_password, host_terminal, term_sessions, terminal_snippets
+from backend.services import elevation_password, host_terminal, term_sessions, term_tmux, terminal_snippets
 from backend.services.operator_mounts import is_admin
 from backend.users_db import log_security_event
 
@@ -345,6 +345,9 @@ async def put_terminal_settings(
         await term_sessions.broker().end_all("keeping_off", **who)
     elif cur["host_shell_enabled"] and not next_enabled:
         await term_sessions.broker().end_all("host_shell_off", kind="host", **who)
+    if (keep_cur["keep_sessions"] and not next_keep) or (cur["host_shell_enabled"] and not next_enabled):
+        # Kiboto OS: no kept host shell may run on in the tmux service (its last one took the server along)
+        await asyncio.to_thread(term_tmux.stop_server)
     return TerminalSettingsResponse(**saved, **keep_saved)
 
 
@@ -610,6 +613,7 @@ async def patch_terminal_session(
     """Renames one of the administrator's own kept sessions."""
     _require_admin(principal)
     brk = term_sessions.broker()
+    await brk.ensure_loaded()
     try:
         await brk.rename(session_id, principal.user_id, principal.username, req.name, CLIENT_IP_CTX.get() or "")
     except term_sessions.SessionError as exc:
@@ -626,6 +630,7 @@ async def delete_terminal_session(
     """Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator)."""
     _require_admin(principal)
     brk = term_sessions.broker()
+    await brk.ensure_loaded()
     session = brk.get(session_id)
     if session is None:
         raise ApiError(404, "No such session.", "not_found")
@@ -647,6 +652,7 @@ async def websocket_terminal_session(websocket: WebSocket, session_id: str) -> N
         await websocket.close(code=1008, reason="Unauthorized")
         return
     brk = term_sessions.broker()
+    await brk.ensure_loaded()  # the first request after Kiboto's start may be this tab opening its session again
     session = brk.get(session_id)
     if session is None or session.owner_id != principal.user_id:
         await _refuse(websocket, "No such session")

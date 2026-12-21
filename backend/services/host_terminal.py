@@ -235,12 +235,17 @@ def _terminate_proc(proc: subprocess.Popen[bytes]) -> None:
 
 
 def _spawn_shell_pty() -> tuple[int, subprocess.Popen[bytes]]:
-    shell = _pick_shell()
+    return _spawn_pty([_pick_shell()])
+
+
+def _spawn_pty(argv: list[str]) -> tuple[int, subprocess.Popen[bytes]]:
+    """A program on a new pseudo-terminal with the clean environment: the shell, or on Kiboto OS the tmux client of
+    a kept session (term_tmux)."""
     master_fd, slave_fd = pty.openpty()
     _resize_pty(master_fd, 100, 30)
     try:
         proc = subprocess.Popen(
-            [shell],
+            argv,
             stdin=slave_fd,
             stdout=slave_fd,
             stderr=slave_fd,
@@ -296,6 +301,9 @@ async def _write_pty(
 # The session broker (term_sessions.py) holds a host shell longer than one WebSocket; it starts and ends it with the
 # same code, so the shell, its clean environment and its one counted program start stay in this module (ADR 0006).
 spawn_shell_pty = _spawn_shell_pty
+spawn_program_pty = _spawn_pty
+pick_shell = _pick_shell
+clean_env = _clean_env
 resize_pty = _resize_pty
 terminate_proc = _terminate_proc
 write_pty = _write_pty

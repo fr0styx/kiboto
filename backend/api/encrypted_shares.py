@@ -20,10 +20,13 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.rate_limit import rate_limit
+from backend.rate_limit import count_failure, failed_tries
 
 router = APIRouter(prefix="/storage/shares", tags=["Storage"])
 WRITE = Depends(require_scope("files:write", "shares:manage", "shares:user_write", "storage:write", "storage:admin"))
+# each route that takes the folder's secret has its own limit, of WRONG tries only (5 a minute per
+# person): unlocking, then changing a password, never meets a limit another step used up
+WRONG_SECRET = "encshare_wrong_secret"
 
 
 class EncryptedShareSecretIn(BaseModel):
@@ -99,14 +102,16 @@ async def _run(
     try:
         _may(principal, name)
         done = await asyncio.to_thread(_errors, getattr(_engine(name), what), name, *args)
-    except Refused:
+    except Refused as e:
+        if getattr(e, "error", "") == WRONG_SECRET:
+            count_failure(request)  # only wrong secrets count toward the route's limit
         await asyncio.to_thread(_logged, event, request, principal, name, False)
         raise
     await asyncio.to_thread(_logged, event, request, principal, name, True)
     return done
 
 
-@router.post("/{name}/unlock", dependencies=[WRITE, Depends(rate_limit("encshare.unlock", 5, 60))])
+@router.post("/{name}/unlock", dependencies=[WRITE, Depends(failed_tries("encshare.unlock", 5, 60))])
 async def post_unlock(
     name: str,
     req: EncryptedShareSecretIn,
@@ -126,7 +131,7 @@ async def post_lock(
     return await _run("storage.encrypted_share_locked", request, principal, name, "lock")
 
 
-@router.post("/{name}/encryption-password", dependencies=[WRITE, Depends(rate_limit("encshare.password", 5, 60))])
+@router.post("/{name}/encryption-password", dependencies=[WRITE, Depends(failed_tries("encshare.password", 5, 60))])
 async def post_password(
     name: str,
     req: EncryptedSharePasswordIn,
@@ -139,7 +144,7 @@ async def post_password(
     )
 
 
-@router.post("/{name}/recovery-key", dependencies=[WRITE, Depends(rate_limit("encshare.password", 5, 60))])
+@router.post("/{name}/recovery-key", dependencies=[WRITE, Depends(failed_tries("encshare.recovery", 5, 60))])
 async def post_recovery_key(
     name: str,
     req: EncryptedShareSecretIn,
@@ -165,7 +170,7 @@ class OpenAtStartIn(BaseModel):
 
 @router.post(
     "/{name}/open-at-start",
-    dependencies=[Depends(require_scope("shares:manage")), Depends(rate_limit("encshare.password", 5, 60))],
+    dependencies=[Depends(require_scope("shares:manage")), Depends(failed_tries("encshare.atstart", 5, 60))],
 )
 async def post_open_at_start(
     name: str,
