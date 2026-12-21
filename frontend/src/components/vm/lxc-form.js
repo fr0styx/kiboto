@@ -1,8 +1,12 @@
 /**
  * Light machines (LXC system containers, Kiboto OS only): the forms. "New machine" asks which kind
- * when light machines are on, the new light machine's form (its name, system, pool, size, network,
- * shared folders and, folded away, Docker inside and starting with the NAS), and a light machine's
- * settings, which apply at its next start. Rules and markup are exported for the tests; the window
+ * when light machines are on; a new light machine is then made as the new virtual machine is
+ * (VMCreate): its system first, from tiles, with what Kiboto will do and the Express setup (its name,
+ * size, pool and network as chips, and the checks) in the footer, so it is made in one click; or
+ * Customize first: its name (checked as it is typed), the pool for its disk and the network as cards,
+ * processor and memory as sliders, the shared folders and, folded away, Docker inside and starting
+ * with the NAS. A light machine's settings (applied at its next start) are the second step's cards.
+ * The parts are drawn by lxc-new.js; rules and markup are exported for the tests; the window
  * (lxc-cards.js) opens these only for administrators, as the routes (system:config) allow.
  */
 import { api } from '../../api.js';
@@ -11,15 +15,24 @@ import { t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { showToast } from '../../toast.js';
 // the machines' helpers come through the Machines window's first module, so that their words stay in its part
+import { bindBridgeLink, bridgeNoteHtml, defaultNetwork, openVmDialog, refusalText, vmState } from '../vm-manager.js';
 import {
-  bindBridgeLink,
-  bridgeNoteHtml,
-  defaultNetwork,
-  networkChoiceWords,
-  openVmDialog,
-  refusalText,
-  vmState,
-} from '../vm-manager.js';
+  aboutHtml,
+  bindRanges,
+  bindShares,
+  expressChecks,
+  expressHtml,
+  footButtonsHtml,
+  memoryOf,
+  networkCardTitle,
+  networksHtml,
+  poolName,
+  poolsHtml,
+  sharesHtml,
+  sizeHtml,
+  stepsHtml,
+  tilesHtml,
+} from './lxc-new.js';
 
 /** The server's name rule: a-z, 0-9 and dashes, 1 to 40, starting and ending with a letter or digit. */
 export const NAME_RULE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -123,68 +136,44 @@ export function formState(choices, ct = null) {
   };
 }
 
-const sel = (on) => (on ? 'selected' : '');
 const chk = (on) => (on ? 'checked' : '');
 
-function nameHtml(f) {
-  return html`<label class="vmx-label" for="vmlx-name">${t('lxcm.name', 'Name of the light machine')}</label>
-    <input id="vmlx-name" class="vmx-input" type="text" maxlength="40" value="${f.name}" autocomplete="off" spellcheck="false" aria-describedby="vmlx-name-rule" />
-    <p class="vmx-hint" id="vmlx-name-rule">${t('lxcm.name_rule', 'Lowercase letters, digits and dashes, up to 40.')}</p>`;
+/** Live words under the name: the rule, or what is wrong with the name typed. */
+export function nameHintHtml(problem) {
+  return problem
+    ? html`<span class="vmlx-name-bad">${problem}</span>`
+    : html`${t('lxcm.name_rule', 'Lowercase letters, digits and dashes, up to 40.')}`;
 }
 
-function imageHtml(f, choices) {
+function nameHtml(f, taken = []) {
+  const bad = f.name ? nameProblem(f.name, taken) : '';
+  return html`<section class="vmlx-sec vmlx-name">
+    <label class="vmlx-h" for="vmlx-name">${t('lxcm.name', 'Name of the light machine')}</label>
+    <input id="vmlx-name" class="vmx-input" type="text" maxlength="40" value="${f.name}" autocomplete="off" spellcheck="false" aria-describedby="vmlx-name-rule" aria-invalid="${bad ? 'true' : 'false'}" />
+    <p class="vmx-hint" id="vmlx-name-rule" aria-live="polite">${nameHintHtml(bad)}</p>
+  </section>`;
+}
+
+/**
+ * The first step: the systems as tiles and, under them, the chosen one and what Kiboto will do. The
+ * list that could not be read says so instead.
+ * @param {any} f formState()
+ * @param {any} choices GET /api/containers/choices
+ */
+export function systemStepHtml(f, choices) {
   const images = Array.isArray(choices?.images) ? choices.images : [];
   const err = String(choices?.images_error || '');
-  return html`<label class="vmx-label" for="vmlx-image">${t('lxcm.system', 'System')}</label>
-    <select id="vmlx-image" class="tz-select vmx-select" ${images.length ? '' : 'disabled'}>
-      ${images.map((im, i) => html`<option value="${i}" ${sel(i === f.image)}>${im.label || systemName(im)}</option>`)}
-    </select>
+  const pool = (choices?.pools || []).find((p) => String(p.path || '') === f.pool);
+  return html`<div class="vmcr vmlx-first">
+    <div class="vmcr-bar"><h3>${t('lxcm.system', 'System')}</h3>
+      <span class="vmx-muted">${t('lxcm.image_note', 'Kiboto downloads the system (about 100 MB) and checks its signature. This takes a minute or more.')}</span></div>
     ${
-      err
-        ? html`<p class="vmx-note is-warn" role="alert">${t('lxcm.images_error', 'The list of systems could not be read: {error}', { error: err })}</p>`
-        : html`<p class="vmx-hint">${t('lxcm.image_note', 'Kiboto downloads the system (about 100 MB) and checks its signature. This takes a minute or more.')}</p>`
-    }`;
-}
-
-function poolHtml(f, choices) {
-  const pools = Array.isArray(choices?.pools) ? choices.pools : [];
-  return html`<label class="vmx-label" for="vmlx-pool">${t('lxcm.pool', 'Pool for its disk')}</label>
-    <select id="vmlx-pool" class="tz-select vmx-select">
-      ${pools.map((p) => {
-        const free = p.space?.free ? t('lxcm.free', '{size} free', { size: formatBytes(p.space.free) }) : '';
-        const path = String(p.path || '');
-        const name = path ? p.pool || path : t('lxcm.data_folder', 'Kiboto’s data folder');
-        return html`<option value="${path}" ${sel(path === f.pool)}>${[name, free].filter(Boolean).join(' · ')}</option>`;
-      })}
-    </select>`;
-}
-
-function sizeHtml(f, choices) {
-  const threads = Math.max(1, Number(choices?.host_threads) || 1);
-  const memMax = Math.max(256, Number(choices?.memory_mb_max) || 1024);
-  return html`<div class="vmx-size-grid">
-    <label class="vmx-label" for="vmlx-cpu">${t('lxcm.cpu', 'Processor')}: <output id="vmlx-cpu-out">${t('lxcm.cpus', '{n, plural, one {# processor} other {# processors}}', { n: f.cpus })}</output></label>
-    <input id="vmlx-cpu" type="range" min="1" max="${threads}" step="1" value="${f.cpus}" />
-    <label class="vmx-label" for="vmlx-mem">${t('lxcm.memory', 'Memory')}: <output id="vmlx-mem-out">${memoryWords(f.memory_mb)}</output></label>
-    <input id="vmlx-mem" type="range" min="256" max="${memMax}" step="256" value="${f.memory_mb}" />
-    <p class="vmx-hint">${t('lxcm.size_note', 'The most it may use. A light machine takes only what its programs need.')}</p>
+      err || !images.length
+        ? html`<p class="vmx-note is-warn" role="alert">${t('lxcm.images_error', 'The list of systems could not be read: {error}', { error: err || '—' })}</p>`
+        : html`${tilesHtml(images, f.image)}${aboutHtml(images[f.image], pool)}`
+    }
   </div>`;
 }
-
-function networkHtml(f, choices) {
-  const nets = Array.isArray(choices?.networks) && choices.networks.length ? choices.networks : [{ id: 'nat' }];
-  const list = nets.some((n) => n.id === f.network) ? nets : [...nets, { id: f.network, kind: '' }];
-  return html`<fieldset class="vmx-choices"><legend>${t('lxcm.network', 'Network')}</legend>
-    ${list.map(
-      (
-        n
-      ) => html`<label class="vmx-radio"><input type="radio" name="vmlx-net" value="${n.id}" ${chk(f.network === n.id)} />
-        <span>${networkChoiceWords(n)}</span></label>`
-    )}
-    ${bridgeNoteHtml(list)}
-  </fieldset>`;
-}
-
 /** The folders this administrator may give, and any the light machine has that the list lacks. */
 export function shareRows(f, choices) {
   const offered = Array.isArray(choices?.shares) ? choices.shares : [];
@@ -210,27 +199,6 @@ export function shareRows(f, choices) {
   return rows;
 }
 
-function sharesHtml(f, choices) {
-  const rows = shareRows(f, choices);
-  return html`<fieldset class="vmx-choices vmlx-shares"><legend>${t('lxcm.share_title', 'Share a NAS folder')}</legend>
-    ${
-      rows.length
-        ? rows.map(
-            (r, i) => html`<div class="vmlx-share" data-share-row="${i}" data-path="${r.path}">
-              <label class="vmx-check"><input type="checkbox" data-share-on ${chk(r.on)} />
-                <span>${r.name} <span class="vmx-muted" translate="no">${r.path}</span></span></label>
-              <label class="vmlx-share-target"><span class="vmx-hint">${t('lxcm.share_target', 'Inside at /mnt/')}</span>
-                <input type="text" class="vmx-input" data-share-target value="${r.target}" maxlength="64" spellcheck="false"
-                  aria-label="${t('lxcm.share_target_for', 'Name inside for {folder}', { folder: r.name })}" /></label>
-              <label class="vmx-check"><input type="checkbox" data-share-ro ${chk(r.ro)} /><span>${t('lxcm.read_only', 'Read-only')}</span></label>
-            </div>`
-          )
-        : html`<p class="vmx-hint">${t('lxcm.share_none', 'No shared folders found on this NAS.')}</p>`
-    }
-    ${rows.length ? html`<p class="vmx-hint">${t('lxcm.share_note', 'Read-only is safest: programs inside can read the files but not change or delete them.')}</p>` : ''}
-  </fieldset>`;
-}
-
 function advancedHtml(f) {
   return html`<details class="vmx-more-opts vmlx-adv" ${f.nesting ? 'open' : ''}>
     <summary>${t('lxcm.advanced', 'Advanced')}</summary>
@@ -240,16 +208,24 @@ function advancedHtml(f) {
   </details>`;
 }
 
+/** The networks offered, with the light machine's own when the list lacks it. */
+function networkList(f, choices) {
+  const nets = Array.isArray(choices?.networks) && choices.networks.length ? choices.networks : [{ id: 'nat' }];
+  return nets.some((n) => n.id === f.network) ? nets : [...nets, { id: f.network, kind: '' }];
+}
+
 /**
- * The form's markup: a new light machine's (with its name, system and pool) or one's settings.
+ * The second step's markup (a new light machine's name and pool first), or a light machine's settings.
  * @param {any} f formState()
  * @param {any} choices GET /api/containers/choices
  * @param {boolean} isNew
+ * @param {string[]} [taken] names in use (the name is checked as it is drawn)
  */
-export function formHtml(f, choices, isNew) {
+export function formHtml(f, choices, isNew, taken = []) {
+  const nets = networkList(f, choices);
   return html`<div class="vmlx-form">
-    ${isNew ? html`${nameHtml(f)}${imageHtml(f, choices)}${poolHtml(f, choices)}` : html`<p class="vmx-note" role="note">${t('lxcm.next_start', 'Changes apply the next time it starts.')}</p>`}
-    ${sizeHtml(f, choices)}${networkHtml(f, choices)}${sharesHtml(f, choices)}${advancedHtml(f)}
+    ${isNew ? html`${nameHtml(f, taken)}${poolsHtml(choices?.pools, f.pool)}` : html`<p class="vmx-note" role="note">${t('lxcm.next_start', 'Changes apply the next time it starts.')}</p>`}
+    ${sizeHtml(f, choices)}${networksHtml(nets, f.network, bridgeNoteHtml(nets))}${sharesHtml(shareRows(f, choices))}${advancedHtml(f)}
   </div>`;
 }
 
@@ -259,12 +235,12 @@ const q = (root, s) => /** @type {HTMLInputElement | null} */ (root.querySelecto
 export function readForm(root, f) {
   const name = q(root, '#vmlx-name');
   if (name) f.name = name.value.trim();
-  const image = q(root, '#vmlx-image');
-  if (image && image.value !== '') f.image = Number(image.value);
-  const pool = q(root, '#vmlx-pool');
+  const image = /** @type {HTMLElement | null} */ (root.querySelector('[data-image][aria-pressed="true"]'));
+  if (image) f.image = Number(image.dataset.image);
+  const pool = q(root, 'input[name="vmlx-pool"]:checked');
   if (pool) f.pool = pool.value;
   f.cpus = Number(q(root, '#vmlx-cpu')?.value) || f.cpus;
-  f.memory_mb = Number(q(root, '#vmlx-mem')?.value) || f.memory_mb;
+  f.memory_mb = memoryOf(q(root, '#vmlx-mem')) || f.memory_mb;
   f.network = q(root, 'input[name="vmlx-net"]:checked')?.value || f.network;
   f.shares = [...root.querySelectorAll('[data-share-row]')]
     .filter((row) => /** @type {HTMLInputElement} */ (row.querySelector('[data-share-on]'))?.checked)
@@ -328,20 +304,29 @@ function hostWindow() {
   return win && win.style.display !== 'none' ? win : null;
 }
 
-/** Live words beside the sliders. */
-function bindSliders(modal) {
-  modal.addEventListener('input', (e) => {
-    const el = /** @type {HTMLInputElement} */ (e.target);
-    if (el.id === 'vmlx-cpu')
-      q(modal, '#vmlx-cpu-out').textContent = t('lxcm.cpus', '{n, plural, one {# processor} other {# processors}}', {
-        n: Number(el.value),
-      });
-    if (el.id === 'vmlx-mem') q(modal, '#vmlx-mem-out').textContent = memoryWords(el.value);
-  });
+/** The Express setup's chips and checks for the form as it stands. */
+function expressFor(f, choices) {
+  const pool = (choices?.pools || []).find((p) => String(p.path || '') === f.pool);
+  const net = networkList(f, choices).find((n) => n.id === f.network) || { id: f.network };
+  const im = (choices?.images || [])[f.image];
+  return expressHtml(
+    {
+      name: f.name,
+      cpus: f.cpus,
+      memory: memoryWords(f.memory_mb),
+      pool: pool ? poolName(pool) : '',
+      network: netWords(net),
+    },
+    expressChecks(im, pool)
+  );
 }
 
+/** A network's name on an Express chip: "Private network", "Home network (br0)". */
+const netWords = (n) => networkCardTitle(n);
+
 /**
- * Opens the form: a new light machine (`ct` null) or a light machine's settings.
+ * Opens the form: a new light machine (`ct` null), in two steps as the new virtual machine's, or a
+ * light machine's settings.
  * @param {{ ct?: any, onDone?: (ct: any) => void }} [o]
  */
 export async function openLightForm(o = {}) {
@@ -358,32 +343,68 @@ export async function openLightForm(o = {}) {
   });
   if (!choices) return null;
   const f = formState(choices, ct);
+  const taken = () => (vmState.lxcNames || []).filter((n) => n !== ct?.name);
+  let step = 1;
+  let nameTouched = false;
+  const host = isNew ? hostWindow() : null;
   const { modal, close } = openVmDialog({
     id: 'modal-vm-lxc',
     title: isNew
       ? t('lxcm.new_title', 'New light machine')
       : t('lxcm.settings_title', 'Settings of {name}', { name: ct.name }),
     wide: true,
-    host: isNew ? hostWindow() : null,
-    body: html`${formHtml(f, choices, isNew)}<p class="vmx-note is-warn vmx-wiz-problem" role="alert" hidden></p>`,
-    footer: html`<button type="button" class="btn-pill-toggle is-small" data-lx="cancel">${t('common.cancel', 'Cancel')}</button>
-      <button type="button" class="btn-pill-toggle is-small is-primary" data-lx="go">${isNew ? t('lxcm.create', 'Create') : t('lxcm.save', 'Save changes')}</button>`,
+    host,
+    aside: isNew && host ? stepsHtml() : '',
+    body: html`${isNew && !host ? stepsHtml() : ''}<div class="vmlx-step"></div><p class="vmx-note is-warn vmx-wiz-problem" role="alert" hidden></p>`,
+    footer: isNew
+      ? html`<div class="vmcr-x-slot"></div>${footButtonsHtml()}`
+      : html`<button type="button" class="btn-pill-toggle is-small" data-lx="cancel">${t('common.cancel', 'Cancel')}</button>
+      <button type="button" class="btn-pill-toggle is-small is-primary" data-lx="go">${t('lxcm.save', 'Save changes')}</button>`,
   });
+  modal.classList.add('vmlx-dlg');
   bindBridgeLink(modal);
-  bindSliders(modal);
+  bindRanges(modal);
+  bindShares(modal);
+  const box = /** @type {HTMLElement} */ (modal.querySelector('.vmlx-step'));
+  const slot = /** @type {HTMLElement | null} */ (modal.querySelector('.vmcr-x-slot'));
   const problem = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-problem'));
-  const go = /** @type {HTMLButtonElement} */ (modal.querySelector('[data-lx="go"]'));
-  modal.querySelector('[data-lx="cancel"]')?.addEventListener('click', close);
+  const btn = (k) => /** @type {HTMLButtonElement | null} */ (modal.querySelector(`.vmx-dlg-foot [data-lx="${k}"]`));
   const say = (words) => {
     problem.textContent = words;
     problem.hidden = !words;
   };
-  go.addEventListener('click', async () => {
+  const render = () => {
+    box.innerHTML = String(isNew && step === 1 ? systemStepHtml(f, choices) : formHtml(f, choices, isNew, taken()));
+    modal.dataset.step = String(step);
+    modal.querySelectorAll('[data-lx-step]').forEach((li) => {
+      if (/** @type {HTMLElement} */ (li).dataset.lxStep === String(step)) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    });
+    if (slot) slot.innerHTML = step === 1 && (choices.images || [])[f.image] ? String(expressFor(f, choices)) : '';
+    const has = (k, on) => {
+      const b = btn(k);
+      if (b) b.hidden = !on;
+    };
+    has('back', isNew && step === 2);
+    has('customize', isNew && step === 1);
+    has('cancel', !isNew);
+    const create = btn('go');
+    if (create) create.disabled = isNew && !(choices.images || [])[f.image];
+    say('');
+  };
+  const go = async () => {
     readForm(modal, f);
-    const taken = (vmState.lxcNames || []).filter((n) => n !== ct?.name);
-    const why = formProblem(f, choices, isNew, taken);
-    if (why) return say(why);
-    go.disabled = true;
+    const why = formProblem(f, choices, isNew, taken());
+    if (why) {
+      if (isNew && step === 1 && !(choices.images || [])[f.image]) return say(why);
+      if (isNew && step === 1) {
+        step = 2; // the problem is on the second step's fields: show them
+        render();
+      }
+      return say(why);
+    }
+    const create = btn('go');
+    if (create) create.disabled = true;
     try {
       const body = bodyOf(f, choices, isNew);
       const got = isNew
@@ -398,11 +419,47 @@ export async function openLightForm(o = {}) {
       close();
       o.onDone?.(got);
     } catch (err) {
-      go.disabled = false;
+      if (create) create.disabled = false;
       say(refusalWords(err));
     }
+  };
+  modal.addEventListener('click', (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const tile = /** @type {HTMLElement | null} */ (target.closest('[data-image]'));
+    if (tile && box.contains(tile)) {
+      f.image = Number(tile.dataset.image);
+      const im = (choices.images || [])[f.image];
+      if (!nameTouched && im)
+        f.name = suggestName(im.distro, taken().concat((vmState.list || []).map((v) => String(v.name || ''))));
+      render();
+      /** @type {HTMLElement | null} */ (box.querySelector(`[data-image="${f.image}"]`))?.focus();
+      return;
+    }
+    const act = /** @type {HTMLElement | null} */ (target.closest('[data-lx]'))?.dataset.lx;
+    if (act === 'cancel') return close();
+    if (act === 'go') return void go();
+    if (act === 'customize' || act === 'back') {
+      readForm(modal, f);
+      step = act === 'back' ? 1 : 2;
+      render();
+      /** @type {HTMLElement | null} */ (
+        box.querySelector(step === 1 ? '[data-image][aria-pressed="true"], [data-image]' : '#vmlx-name')
+      )?.focus();
+    }
   });
-  /** @type {HTMLElement | null} */ (modal.querySelector(isNew ? '#vmlx-name' : '#vmlx-cpu'))?.focus();
+  modal.addEventListener('input', (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.id !== 'vmlx-name') return;
+    nameTouched = true;
+    const bad = nameProblem(el.value.trim(), taken());
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    const rule = modal.querySelector('#vmlx-name-rule');
+    if (rule) rule.innerHTML = String(nameHintHtml(bad));
+  });
+  render();
+  /** @type {HTMLElement | null} */ (
+    box.querySelector(isNew ? '[data-image][aria-pressed="true"], [data-image]' : '#vmlx-cpu')
+  )?.focus();
   return modal;
 }
 

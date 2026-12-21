@@ -176,6 +176,12 @@ Your own remote access server (Beta): people can now add their phones, tablets a
 
 Kiboto's own music server: new, removed and renamed songs show up about a minute after they change in a Music folder, without waking sleeping drives. Every song is checked again each night, and Cinema settings › Music shows whether changes are watched or looked for every hour, and why.
 
+Machines: New light machine looks like New machine, with system tiles, an Express setup, pool and network cards with free space, sliders for processor and memory, and shared folders you switch on one by one.
+
+Machines: a light machine being made shows its steps on its tile: download and signature check, then unpacking.
+
+Machines: a light machine that could not be made or did not start opens its details from its red line, with the reason in plain words, the technical text to copy, Try again and Delete.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

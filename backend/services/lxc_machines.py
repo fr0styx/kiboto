@@ -129,8 +129,18 @@ def containers() -> list[dict[str, Any]]:
         spec: dict[str, Any] = kept if isinstance(kept, dict) else {"name": name}
         row = _shown({**spec, "pool": note.get("pool") or "", "state": note["state"]}, note)
         row["error"] = str(note.get("error") or "")
+        if note["state"] == "creating":
+            row["stage"] = _stage(name)
         out.append(row)
     return out
+
+
+def _stage(name: str) -> str:
+    """How far a make has come, from what root has made so far: "download" (the image list and the
+    image are fetched and their signatures and sums checked) until root makes the container's own
+    folder, which it does only once every check passed; "unpack" from then on. The web process may
+    look into root's folder (0711) for a name it knows, nothing more."""
+    return "unpack" if os.path.isdir(os.path.join(lxc_host.lxcpath(), name)) else "download"
 
 
 def _givable(shares: list[dict[str, Any]], may_use: Callable[[str], bool]) -> None:
@@ -244,16 +254,22 @@ def autostart() -> None:
 
 def pools() -> list[dict[str, Any]]:
     """Where a new container's disk may live: the pools Kiboto runs (Kiboto OS); Kiboto's data
-    folder in Companion (path ""). No pool is read here (a sleeping drive stays asleep)."""
+    folder in Companion (path ""). Each with its free space ({free, total, at, asleep}, or None when
+    it was never read): a sleeping pool is not read, its last reading is shown (place_space)."""
+    from backend.services import place_space
+
     if lxc_host.companion():
-        return [{"pool": "data", "path": "", "space": None}]
+        return [{"pool": "data", "path": "", "space": place_space.reading(DATA_DIR, False)}]
     from backend.hardware.pal import pool_registry
+    from backend.services.standby_paths import asleep_by_words
 
     out = []
     for row in pool_registry.load():
         mount = str(row.get("mountpoint") or "")
         if mount and not row.get("ejected"):
-            out.append({"pool": str(row.get("name") or os.path.basename(mount)), "path": mount, "space": None})
+            asleep = asleep_by_words(mount)  # a sleeping pool keeps its last reading, as Where machines live
+            name = str(row.get("name") or os.path.basename(mount))
+            out.append({"pool": name, "path": mount, "space": place_space.reading(mount, asleep)})
     return out
 
 

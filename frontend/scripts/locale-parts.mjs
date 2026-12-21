@@ -52,6 +52,9 @@ export const PARTS = {
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
   // light machines (LXC containers): their tiles and form, and the Machines settings' Light machines card
   lxc: ['src/components/vm/lxc-cards.js', 'src/components/vm/lxc-settings.js'],
+  // the new light machine's tiles, cards, sliders and progress (lxcui-1), and why one failed: words of their own
+  lxcnew: ['src/components/vm/lxc-new.js'],
+  lxcwhy: ['src/components/vm/lxc-why.js'],
   // the new-machine wizard's own choices (the Windows setup, a cloud image's role): the wizard's other modules
   // share the machine windows' helpers, so only these, which import nothing of the VM windows, are its part
   vmnew: ['src/components/vm/create-choices.js', 'src/components/vm/win-setup.js', 'src/components/vm/cloud-roles.js'],
