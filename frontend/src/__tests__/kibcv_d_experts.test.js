@@ -15,6 +15,9 @@ const { api } = await import('../api.js');
 const x = await import('../components/management/kib-experts.js');
 const { updateAiSyncProgressUi } = await import('../components/management/ai.js');
 const im = await import('../components/immich-settings.js');
+// the Immich switch loads kib-settings.js on change: loaded here, so a busy machine's first transform of it is not
+// inside the test's 1-second wait for the save
+await import('../components/kib-settings.js');
 
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const HTML = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');

@@ -114,6 +114,8 @@ VMs: a linked copy of a machine in its own dataset or subvolume whose disk sits 
 
 VMs: machines with folders shared over virtiofs start on Kiboto OS again; if virtiofs cannot start, the folder is shared over 9p instead of the machine failing to start.
 
+Tests: the Find Immich card test no longer fails on a busy machine.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
