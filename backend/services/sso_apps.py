@@ -298,7 +298,10 @@ def after_install(name: str, succeeded: bool) -> Iterator[dict[str, Any]]:
         abandon(name)
         return
     block = app_sso.catalog_block(str(rec.get("app_id") or "")) or {}
-    unfinished = yield from _connect(block, name, rec, install=True)
+    try:
+        unfinished = yield from _connect(block, name, rec, install=True)
+    except AppSsoError as e:
+        unfinished = [str(e)]
     rec.update(on=True, installing=False, unfinished=unfinished)
     _put(name, rec)
     yield {"step": "sso", "percent": 99, "message": SAID["on"].format(app=name), "sso": {"on": True, "unfinished": unfinished}, "done": False}  # fmt: skip
@@ -353,12 +356,28 @@ def _context(rec: dict[str, Any], secrets: dict[str, str]) -> dict[str, str]:
 
 
 def _connect(block: dict[str, Any], name: str, rec: dict[str, Any], install: bool) -> Iterator[dict[str, Any]]:
-    """Runs what connects the app (its steps); returns the labels that did not finish."""
+    """Runs what connects the app (its steps, or its API); returns the labels that did not finish."""
     secrets = read_secrets(str(rec.get("app_dir") or ""))
     ctx = _context(rec, secrets)
+    if block.get("configure") == "api":
+        return (yield from _connect_api(block, name, rec, ctx, secrets))
     steps = (block.get("install_steps") or []) if install else []
     steps = _filled_steps(steps + list(block.get("after_start") or []), ctx, bool(rec.get("ca")))
     return (yield from _run(steps, name, rec, secrets))
+
+
+def _connect_api(block: dict[str, Any], name: str, rec: dict[str, Any], ctx: dict[str, str], secrets: dict[str, str]) -> Iterator[dict[str, Any]]:  # fmt: skip
+    from backend.services import sso_app_api
+
+    try:
+        return (yield from sso_app_api.connect(str(block.get("api")), name, rec, ctx, secrets, block, _keeper(rec)))
+    except sso_app_api.AppApiError as e:
+        raise AppSsoError(e.code, str(e), 409) from e
+
+
+def _keeper(rec: dict[str, Any]) -> Callable[[str, str], None]:
+    app_dir = str(rec.get("app_dir") or "")
+    return lambda key, value: _write_secret(app_dir, key, value)
 
 
 def _run(steps: list[dict[str, Any]], name: str, rec: dict[str, Any], secrets: dict[str, str]) -> Iterator[dict[str, Any]]:  # fmt: skip
@@ -562,14 +581,18 @@ def _again(name: str, rec: dict[str, Any]) -> dict[str, Any]:
 
 
 def turn_off(name: str, by: str = "") -> dict[str, Any]:
-    """Disconnects the app: its undo commands, every variable Kiboto set put back as it
+    """Disconnects the app: its undo commands (or its API), every variable Kiboto set put back as it
     was (it restarts), and its client and every sign-in it was given are gone."""
     rec = record(name)
     if not rec:
         return state(name)
     block = app_sso.catalog_block(str(rec.get("app_id") or "")) or {}
     secrets = read_secrets(str(rec.get("app_dir") or ""))
-    if block.get("undo"):
+    if block.get("configure") == "api":
+        from backend.services import sso_app_api
+
+        sso_app_api.disconnect(str(block.get("api")), name, rec, secrets, _keeper(rec))
+    elif block.get("undo"):
         _drain(_run(_filled_steps(block["undo"], _context(rec, secrets), bool(rec.get("ca"))), name, rec, secrets))
     info = _inspect(name)
     host_cfg = info.get("HostConfig") or {}

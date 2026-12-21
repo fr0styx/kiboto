@@ -166,6 +166,10 @@ Sign in to apps with Kiboto: an installed app that supports it has a Sign in wit
 
 Sign in to apps with Kiboto: an app's sign-in addresses follow the addresses Kiboto knows for it, worked out again when someone comes back at a new one, and an app on a .local address gets Kiboto's certificate authority, read only, to reach the sign-in.
 
+Sign in to apps with Kiboto: Immich and Audiobookshelf installed from the App Center with Sign in with Kiboto ticked are set up through their own settings: Kiboto makes their administrator (shown after the install), turns on the Sign in with Kiboto button and keeps their own password sign-in.
+
+Sign in to apps with Kiboto: Kiboto's administrators are administrators in Immich and Audiobookshelf; adults are ordinary users, kids are guests in Audiobookshelf, and guests are kept out of Immich. Turning it off puts the app's own sign-in settings back as they were.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

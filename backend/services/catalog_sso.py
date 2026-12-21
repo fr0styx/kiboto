@@ -85,6 +85,37 @@ def _forge(tool: str, prefix: str, ssh_port: str) -> dict[str, Any]:
 _OCC = "php /app/www/public/occ"
 
 SSO_BLOCKS: dict[str, dict[str, Any]] = {
+    # Immich (sso-4): set through its API as the administrator Kiboto makes (sso_app_api). Immich links
+    # a new sign-in to an existing account by e-mail with no setting to stop it: Kiboto tells it only
+    # confirmed addresses or a placeholder, and its own administrator has an address nobody can have.
+    "immich": {
+        "configure": "api",
+        "api": "immich",
+        "redirects": ["app.immich:///oauth-callback", "{base}/auth/login", "{base}/user-settings"],
+        "ca": ["NODE_EXTRA_CA_CERTS"],
+        "placeholder_email": True,
+        "pkce": True,
+        "roles": {"admin": "admin", "adult": "user", "kid": "user", "guest": None},
+        "role_claim": "immich_role",
+        "install_credentials": {"user": "kiboto-admin@app.kiboto.home.arpa", "password": "{{secret:admin_password}}"},
+        "keeps_local_login": True,
+        "verified": VERIFIED,
+    },
+    # Audiobookshelf (sso-4): through its API; matching existing accounts off, the group claim a list
+    # read from userinfo (admin, user or guest).
+    "audiobookshelf": {
+        "configure": "api",
+        "api": "audiobookshelf",
+        "redirects": ["{base}/auth/openid/callback", "{base}/auth/openid/mobile-redirect", "audiobookshelf://oauth"],
+        "ca": ["NODE_EXTRA_CA_CERTS"],
+        "pkce": True,
+        "roles": {"admin": "admin", "adult": "user", "kid": "guest", "guest": "guest"},
+        "role_claim": "abs_role",
+        "role_claim_list": True,
+        "install_credentials": {"user": "kiboto-admin", "password": "{{secret:admin_password}}"},
+        "keeps_local_login": True,
+        "verified": VERIFIED,
+    },
     "grafana": {
         "configure": "env",
         "redirects": ["{base}/login/generic_oauth"],

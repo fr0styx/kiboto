@@ -264,6 +264,9 @@ def refusal(user: dict[str, Any] | None, client: dict[str, Any]) -> str:
 
     if not app_use.may(_person(user), str(client.get("app") or ""), "open"):
         return "not_shared"
+    roles = client.get("roles")
+    if isinstance(roles, dict) and not roles.get(role_class(user.get("role_id", ""))):
+        return "role"  # the app has no place for this kind of account (sso-4: guests in Immich)
     return ""
 
 
@@ -353,7 +356,18 @@ def claims_for(user: dict[str, Any], client: dict[str, Any], scope: str) -> dict
         cls = role_class(user.get("role_id", ""))
         out["groups"] = [GROUPS[cls]] if cls else []
         out["kiboto_role"] = cls
+    out.update(role_claim(user, client))
     return out
+
+
+def role_claim(user: dict[str, Any], client: dict[str, Any]) -> dict[str, Any]:
+    """An App Center app's own role claim (sso-4), whatever the scope: Immich reads immich_role,
+    Audiobookshelf a list in abs_role. {} for other apps and for a role the app has no place for."""
+    name, roles = str(client.get("role_claim") or ""), client.get("roles")
+    value = roles.get(role_class(user.get("role_id", ""))) if name and isinstance(roles, dict) else None
+    if not value:
+        return {}
+    return {name: [value] if client.get("role_claim_list") else value}
 
 
 def _amr(user: dict[str, Any]) -> tuple[str, list[str]]:
