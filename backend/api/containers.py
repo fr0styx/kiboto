@@ -86,7 +86,9 @@ async def _do(fn: Any, *args: Any) -> Any:
 
 @router.get("", dependencies=ADMIN)
 async def list_containers() -> dict[str, Any]:
-    """The light machines, and whether they can run here (here, why) and are turned on (on)."""
+    """The light machines, and whether they can run here (here, why) and are turned on (on). One
+    being made says how far it is (stage: "download" while the image is fetched and its signature
+    checked, then "unpack"); one whose making failed says why (error, root's own words)."""
     st = await asyncio.to_thread(lxc_probe.status)
     on = bool((await asyncio.to_thread(vm_household.read))["containers"])
     found: list[dict[str, Any]] = []
@@ -100,8 +102,9 @@ async def list_containers() -> dict[str, Any]:
 
 @router.get("/choices", dependencies=ADMIN)
 async def container_choices(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """What a new light machine may get: the signed list's images, pools, networks, limits and the
-    shared folders this administrator may give."""
+    """What a new light machine may get: the signed list's images, pools (each with its free space
+    from the last reading, or null; a sleeping pool is not woken), networks, limits and the shared
+    folders this administrator may give."""
     return await _do(lxc_machines.choices, lxc_machines.may_use_for(principal))
 
 

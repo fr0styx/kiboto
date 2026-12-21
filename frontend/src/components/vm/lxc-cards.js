@@ -3,7 +3,9 @@
  * drawn like a virtual machine's with a "Container" badge, after the virtual machines. Its state,
  * size and network; one main button (Start, Shut down, or Delete when making it failed); the "⋯"
  * menu with Restart, Turn off now, Settings and Delete ("Keep its disk"). A light machine being made
- * shows that it is under way, and the list is read again every few seconds until it is ready. No
+ * shows its steps (download, signature check, unpack: lxc-new.js), and the list is read again every
+ * few seconds until it is ready. One whose making failed, or that did not start, has a red line in
+ * plain words; it and the tile open the details (lxc-why.js) with Try again and Delete. No
  * screen, snapshots or backups (not in this version). Only administrators get here: the window
  * imports this module when GET /api/containers answered them (vm-manager.js).
  */
@@ -13,7 +15,9 @@ import { loadTexts, t } from '../../i18n.js';
 import { showConfirmToast, showToast } from '../../toast.js';
 // the machines' helpers come through the Machines window's first module, so that their words stay in its part
 import { askPower, bindMenu, menuHtml, networkChoiceWords, osHue, osLetter, vmState } from '../vm-manager.js';
-import { memoryWords, openLightForm, openNewChoice, refusalWords, systemName } from './lxc-form.js';
+import { codeOf, memoryWords, openLightForm, openNewChoice, refusalWords, systemName } from './lxc-form.js';
+import { progressHtml } from './lxc-new.js';
+import { makeAgain, openWhy, technicalOf, whyLineHtml } from './lxc-why.js';
 
 await loadTexts('lxc');
 
@@ -24,6 +28,8 @@ let pollTimer = 0;
 /** @type {any[]} */
 let shown = [];
 let answerOn = false;
+/** Why a light machine did not start, by name, until it runs (root's words from the refused start). */
+const startFailed = new Map();
 
 const MORE_ICON = raw(
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
@@ -93,15 +99,14 @@ export function lightMain(ct) {
   return '';
 }
 
-/** Under the name: being made (with a bar that moves), why making it failed, or that the feature is off. */
+/** Under the name: being made (a bar that moves and its steps), why making it failed or why it did
+ *  not start (a red line that opens the details), or that the feature is off. */
 function noteHtml(ct, on) {
-  if (ct.state === 'creating')
-    return html`<div class="vmx-progress" role="status"><progress class="vmx-progress-bar" aria-label="${lightBadge(ct).text}"></progress>
-      <span class="vmx-progress-note">${t('lxcm.creating_note', 'Downloading and setting up its system. This takes a minute or more.')}</span></div>`;
-  if (ct.state === 'failed')
-    return html`<p class="vmx-problem is-crit" role="note"><span class="vmx-crash-text">${ct.error || t('lxcm.err_generic', 'It stopped with an error.')}</span></p>`;
+  if (ct.state === 'creating') return progressHtml(ct);
+  if (ct.state === 'failed') return whyLineHtml(ct, ct.error || '', 'create');
   if (!on)
     return html`<p class="vmx-note is-warn" role="note">${t('lxcm.off', 'Light machines are turned off in Machines settings.')}</p>`;
+  if (startFailed.has(ct.name) && ct.state !== 'running') return whyLineHtml(ct, startFailed.get(ct.name), 'start');
   return '';
 }
 
@@ -138,9 +143,19 @@ export function lightCardHtml(ct, on = true) {
 
 /** The key that says a tile must be drawn again. */
 const keyOf = (ct, on) =>
-  [ct.state, ct.error, ct.cpus, ct.memory_mb, ct.network, (ct.ips || []).join(','), ct.distro, ct.release, on].join(
-    '|'
-  );
+  [
+    ct.state,
+    ct.error,
+    ct.stage,
+    startFailed.get(ct.name) || '',
+    ct.cpus,
+    ct.memory_mb,
+    ct.network,
+    (ct.ips || []).join(','),
+    ct.distro,
+    ct.release,
+    on,
+  ].join('|');
 
 /**
  * Draws the light machines after the virtual machines (none: the grid is emptied and hidden), and
@@ -154,6 +169,7 @@ export function drawContainers(answer) {
   shown = list;
   answerOn = on;
   vmState.lxcNames = list.map((c) => String(c.name));
+  for (const c of list) if (c.state === 'running') startFailed.delete(c.name); // it runs now
   if (!box) return;
   bindGrid(box);
   const keep = new Map(
@@ -203,13 +219,17 @@ function bindGrid(box) {
   if (box.dataset.bound) return;
   box.dataset.bound = '1';
   box.addEventListener('click', (e) => {
-    const btn = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (e.target).closest('button[data-ct-act]')
-    );
-    const card = /** @type {HTMLElement | null} */ (btn?.closest('[data-ct]'));
-    if (!btn || !card) return;
-    e.stopPropagation();
-    runLight(card.dataset.ct || '', btn.dataset.ctAct || '');
+    const target = /** @type {HTMLElement} */ (e.target);
+    const btn = /** @type {HTMLElement | null} */ (target.closest('button[data-ct-act]'));
+    const card = /** @type {HTMLElement | null} */ (target.closest('[data-ct]'));
+    if (!card) return;
+    if (btn) {
+      e.stopPropagation();
+      return runLight(card.dataset.ct || '', btn.dataset.ctAct || '');
+    }
+    // a click elsewhere on a tile that says why (not on its menu): the details, as its red line opens them
+    if (card.querySelector('.vmlx-why') && !target.closest('button, a, input, [role="menu"]'))
+      runLight(card.dataset.ct || '', 'why');
   });
 }
 
@@ -223,15 +243,66 @@ const POWER_URL = { start: 'start', restart: 'restart', stop: 'stop', force_off:
 
 async function power(ct, act) {
   busy(ct.name, true);
+  let failed = '';
   try {
     const url = `/api/containers/${encodeURIComponent(ct.name)}/${POWER_URL[act]}`;
     await api.post(url, act === 'stop' || act === 'force_off' ? { force: act === 'force_off' } : {});
+    if (act === 'start' || act === 'restart') startFailed.delete(ct.name);
   } catch (err) {
-    showToast(t('lxcm.act_failed', 'Action failed: {errorDetail}', { errorDetail: refusalWords(err) }), 'error');
+    // a start that root tried and failed says why in plain words, with root's own below (and its tile
+    // keeps a red line); a refusal before it (turned off, still being made...) stays a toast
+    if ((act === 'start' || act === 'restart') && codeOf(err) === 'lxc_failed' && technicalOf(err))
+      failed = technicalOf(err);
+    else showToast(t('lxcm.act_failed', 'Action failed: {errorDetail}', { errorDetail: refusalWords(err) }), 'error');
   } finally {
     busy(ct.name, false);
   }
+  if (failed) startFailed.set(ct.name, failed);
   await refreshContainers();
+  if (failed) showWhy(ct.name);
+}
+
+/** The details of why a light machine could not be made, or did not start: Try again and Delete. */
+function showWhy(name) {
+  const ct = shown.find((c) => c.name === name);
+  if (!ct) return;
+  const may = answerOn; // while light machines are off, the details alone
+  if (ct.state === 'failed')
+    return void openWhy(ct, {
+      text: ct.error || '',
+      when: 'create',
+      retry: !may
+        ? undefined
+        : async () => {
+            await makeAgain(ct);
+            showToast(
+              t('lxcm.making', '{name} is being made. It is ready in a minute or two.', { name: ct.name }),
+              'success'
+            );
+            await refreshContainers();
+          },
+      remove: may ? () => deleteLight(ct) : undefined,
+    });
+  const text = startFailed.get(name);
+  if (!text) return;
+  openWhy(ct, {
+    text,
+    when: 'start',
+    retry: !may
+      ? undefined
+      : async () => {
+          try {
+            await api.post(`/api/containers/${encodeURIComponent(name)}/start`, {});
+          } catch (err) {
+            startFailed.set(name, technicalOf(err) || text);
+            await refreshContainers();
+            throw new Error(refusalWords(err), { cause: err });
+          }
+          startFailed.delete(name);
+          await refreshContainers();
+        },
+    remove: may && ct.state === 'stopped' ? () => deleteLight(ct) : undefined,
+  });
 }
 
 /** Where a deleted light machine's disk stays, when it was kept. */
@@ -275,7 +346,9 @@ function deleteLight(ct) {
  */
 export function runLight(name, act) {
   const ct = shown.find((c) => c.name === name);
-  if (!ct || !answerOn) return;
+  if (!ct) return;
+  if (act === 'why') return showWhy(name); // the details also while light machines are off (nothing to do then)
+  if (!answerOn) return;
   if (act === 'settings') return void openLightForm({ ct, onDone: () => refreshContainers() });
   if (act === 'delete') return deleteLight(ct);
   if (act === 'start') return void power(ct, 'start');

@@ -229,6 +229,7 @@ def test_a_failed_make_is_shown_and_can_be_cleared(client, auth_headers, lxc, mo
     assert client.post("/api/containers", json=_spec(), headers=auth_headers).status_code == 202
     (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
     assert c["state"] == "failed" and "no space" in c["error"] and c["created_by"] == "admin"
+    assert "stage" not in c and c["distro"] == "debian" and c["release"] == "trixie"  # its settings, to try again
     r = client.delete("/api/containers/web-1", headers=auth_headers)
     assert r.status_code == 200 and client.get("/api/containers", headers=auth_headers).json()["containers"] == []
 
@@ -309,18 +310,55 @@ def test_a_share_list_that_cant_be_read_offers_none(monkeypatch):
 
 
 def test_where_the_disk_may_live(monkeypatch):
+    from backend.services import place_space, standby_paths
+
+    read = []
+
+    def reading(path, asleep):
+        read.append((path, asleep))
+        return None if path == "/mnt/never" else {"free": 5 * 2**30, "total": 9 * 2**30, "at": 1.0, "asleep": asleep}
+
+    monkeypatch.setattr(place_space, "reading", reading)
+    monkeypatch.setattr(standby_paths, "asleep_by_words", lambda path: path == "/mnt/den")
     monkeypatch.setattr(runtime, "managed_host", lambda: False)
-    assert lxc_machines.pools() == [{"pool": "data", "path": "", "space": None}]  # Companion: the data folder
+    (data,) = lxc_machines.pools()  # Companion: the data folder, with its free space
+    assert data["pool"] == "data" and data["path"] == "" and data["space"]["free"] == 5 * 2**30
+    assert read == [(lxc_machines.DATA_DIR, False)]
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     from backend.hardware.pal import pool_registry
 
     rows = [
         {"name": "tank", "mountpoint": "/mnt/tank"},
+        {"name": "Den", "mountpoint": "/mnt/den"},
+        {"name": "fresh", "mountpoint": "/mnt/never"},
         {"name": "gone", "mountpoint": "/mnt/gone", "ejected": True},
         {"name": "none", "mountpoint": ""},
     ]
     monkeypatch.setattr(pool_registry, "load", lambda: rows)
-    assert lxc_machines.pools() == [{"pool": "tank", "path": "/mnt/tank", "space": None}]
+    read.clear()
+    got = lxc_machines.pools()
+    assert [(p["pool"], p["path"]) for p in got] == [
+        ("tank", "/mnt/tank"),
+        ("Den", "/mnt/den"),
+        ("fresh", "/mnt/never"),
+    ]
+    # a sleeping pool is not woken: only its last reading is asked for; one never read has none
+    assert read == [("/mnt/tank", False), ("/mnt/den", True), ("/mnt/never", False)]
+    assert got[1]["space"]["asleep"] is True and got[2]["space"] is None
+
+
+def test_a_light_machine_being_made_says_how_far_it_is(client, auth_headers, lxc, monkeypatch, tmp_path):
+    from backend.services import lxc_host
+
+    _on()
+    monkeypatch.setattr(lxc_host, "lxcpath", lambda: str(tmp_path / "lxc"))
+    monkeypatch.setattr(lxc_machines, "_spawn", lambda target: None)  # still being made
+    assert client.post("/api/containers", json=_spec(), headers=auth_headers).status_code == 202
+    (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
+    assert c["state"] == "creating" and c["stage"] == "download"
+    (tmp_path / "lxc" / "web-1").mkdir(parents=True)  # every check passed: root made its folder
+    (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
+    assert c["state"] == "creating" and c["stage"] == "unpack"
 
 
 def test_a_folder_may_be_given_when_shared_and_open_to_the_person(monkeypatch):
