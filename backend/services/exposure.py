@@ -45,10 +45,12 @@ def judge(
     key_days: int | None,
     portal_on: bool = False,
     watch_on: bool = False,
+    own_server: bool = False,
 ) -> dict[str, Any]:
     """The summary from its facts (pure, so every case is tested). The share links' port carries
     the share links, the family portal (ADR 0007) and watch together's guests: each path there is
-    expected only while Kiboto turned it on."""
+    expected only while Kiboto turned it on. `own_server`: Kiboto's own Headscale runs,
+    a sign-in server meant to be reached from the internet on ports 443 and 3478."""
     from backend.services.tailnet_ports import PORTAL_PATH, SHARE_PATH, WATCH_PATH
 
     rows = rows or []
@@ -74,7 +76,7 @@ def judge(
     apps = [r["port"] for r in rows if r["port"] in app_ports]
     unexpected = sorted(r["port"] for r in rows if not expected(r))
     via = [name for name, on in (("tailscale", state == "Running"), ("netbird", netbird_on)) if on]
-    level = "public" if rows else ("private" if via else "off")
+    level = "public" if rows or own_server else ("private" if via else "off")
     reason = ""
     if unexpected:
         reason = "unexpected_public"
@@ -92,6 +94,7 @@ def judge(
         "family_portal": portal,
         "watch_together": watch,
         "apps": len(apps),
+        "own_server": own_server,
         "unexpected": unexpected,
         "key_days": key_days if state == "Running" else None,
     }
@@ -101,6 +104,7 @@ def summary() -> dict[str, Any]:
     from backend.services import (
         app_access,
         family_portal,
+        headscale_server,
         public_apps,
         public_links,
         remote_access,
@@ -120,6 +124,7 @@ def summary() -> dict[str, Any]:
         _key_days() if running else None,
         family_portal.is_on(),
         watch_together.outside_on(),
+        headscale_server.public_now(),
     )
     out["checked"] = rows is not None  # False: Tailscale runs but could not say what is public
     return out

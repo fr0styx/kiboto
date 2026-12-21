@@ -10,9 +10,11 @@ import { t } from '../i18n.js';
 export const LINE_ID = 'remote-exposure';
 const ICON = { off: '🔒', private: '🔐', public: '🌐' };
 
-/** "share links, 2 apps" for what Funnel publishes. */
+/** "share links, 2 apps" for what Funnel publishes, and this NAS's own remote access server. */
 export function publicParts(x) {
   const parts = [];
+  if (x.own_server)
+    parts.push(t('exposure.part_own_server', 'the sign-in server for your private network (ports 443 and 3478)'));
   if (x.share_links) parts.push(t('exposure.part_links', 'share links'));
   if (x.family_portal) parts.push(t('exposure.part_portal', 'the family portal'));
   if (x.apps) parts.push(t('exposure.part_apps', '{count, plural, one {# app} other {# apps}}', { count: x.apps }));

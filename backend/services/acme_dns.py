@@ -254,24 +254,25 @@ def _prove(acme: Acme, authz: dict[str, Any], hostname: str, http: Http, sleep) 
     return remove
 
 
-def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep=time.sleep) -> dict[str, Any]:
-    """Gets (or renews) the certificate for the Dynamic DNS name. Records the outcome; never raises."""
-    now = time.time() if now is None else now
-    st = state()
-    st["last_try"] = now
-    hostname = ddns._raw().get("hostname", "")
+def order(
+    names: list[str], staging: bool, http3=_http3, http: Http = ddns._http, sleep=time.sleep
+) -> tuple[bytes, bytes, float]:
+    """One certificate for these names (the first is the Dynamic DNS name, whose TXT record answers
+    every check) with a new key pair of its own: (full chain PEM, key PEM, not after). Raises
+    RuntimeError, OSError, ValueError or KeyError; the TXT record is removed in every case. The web
+    page's certificate (issue) and Kiboto's own Headscale server's (headscale_server) both use it."""
+    hostname = names[0]
     remove: Callable[[], Any] | None = None
     try:
-        if not (hostname and ddns.public_state()["token_set"]):
-            raise RuntimeError("Set up Dynamic DNS first: the certificate is for that name.")
-        acme = Acme(LE_STAGING if st["staging"] else LE, _account_key(), http3)
+        acme = Acme(LE_STAGING if staging else LE, _account_key(), http3)
         acme.account()
-        names = [hostname, f"*.{hostname}"] if apps_named() else [hostname]
-        _s, order, h = acme.post(acme.dir["newOrder"], {"identifiers": [{"type": "dns", "value": n} for n in names]})
+        _s, order_doc, h = acme.post(
+            acme.dir["newOrder"], {"identifiers": [{"type": "dns", "value": n} for n in names]}
+        )
         order_url = h.get("location", "")
         # one name at a time: both checks of *.name and name use the same TXT record, and DuckDNS
         # holds one value
-        for authz_url in order["authorizations"]:
+        for authz_url in order_doc["authorizations"]:
             _s, authz, _h = acme.post(authz_url, None)
             # a name this account proved lately comes back already valid (asked again after a failure,
             # or a renewal soon after): its check is not answered again, which the server refuses
@@ -288,7 +289,7 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
             .add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]), critical=False)
             .sign(cert_key, hashes.SHA256())
         )
-        acme.post(order["finalize"], {"csr": _b64(csr.public_bytes(serialization.Encoding.DER))})
+        acme.post(order_doc["finalize"], {"csr": _b64(csr.public_bytes(serialization.Encoding.DER))})
         done = acme.poll(order_url, "valid", sleep=sleep)
         _s, pem, _h = acme.post(done["certificate"], None)
         if not isinstance(pem, str) or "BEGIN CERTIFICATE" not in pem:
@@ -297,30 +298,45 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
         key_pem = cert_key.private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
         )
-        write_pair(*cert_paths(), pem.encode("ascii"), key_pem)
+        return pem.encode("ascii"), key_pem, cert.not_valid_after_utc.timestamp()
+    finally:
+        if remove:
+            with contextlib.suppress(OSError, RuntimeError):
+                remove()
+
+
+def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep=time.sleep) -> dict[str, Any]:
+    """Gets (or renews) the certificate for the Dynamic DNS name. Records the outcome; never raises."""
+    now = time.time() if now is None else now
+    st = state()
+    st["last_try"] = now
+    hostname = ddns._raw().get("hostname", "")
+    try:
+        if not (hostname and ddns.public_state()["token_set"]):
+            raise RuntimeError("Set up Dynamic DNS first: the certificate is for that name.")
+        names = [hostname, f"*.{hostname}"] if apps_named() else [hostname]
+        cert_pem, key_pem, not_after = order(names, st["staging"], http3=http3, http=http, sleep=sleep)
+        write_pair(*cert_paths(), cert_pem, key_pem)
         st.update(
             {
                 "hostname": hostname,
                 "wildcard": len(names) > 1,
-                "not_after": cert.not_valid_after_utc.timestamp(),
+                "not_after": not_after,
                 "issued_at": now,
                 "last_error": "",
             }
         )
     except (RuntimeError, OSError, ValueError, KeyError) as e:
         st["last_error"] = str(e) if isinstance(e, RuntimeError) else "The certificate could not be obtained."
-    finally:
-        if remove:
-            with contextlib.suppress(OSError, RuntimeError):
-                remove()
     _save(st)
     return public_state()
 
 
-def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes) -> None:
+def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes, key_mode: int = 0o600) -> None:
     """The new certificate and its key, both written in full beside the ones in use and only then
     put in their place: a key written over the old one, then a certificate that failed to write
-    (a full disk), left a key that matched no certificate, and HTTPS stopped at the next start."""
+    (a full disk), left a key that matched no certificate, and HTTPS stopped at the next start.
+    `key_mode`: 0o640 for a key a container reads through the group (Kiboto's Headscale)."""
     parts = []
     try:
         for path, data in ((key_path, key), (cert_path, cert)):
@@ -332,6 +348,7 @@ def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes) -> None:
                 f.flush()
                 os.fsync(f.fileno())
         os.chmod(cert_path + ".new", 0o644)
+        os.chmod(key_path + ".new", key_mode)
     except OSError:
         for part in parts:
             with contextlib.suppress(OSError):

@@ -166,3 +166,15 @@ async def renew_loop() -> None:
                     await asyncio.to_thread(restart_tls)
         except (OSError, ValueError, RuntimeError) as e:
             logger.warning("Certificate renewal failed: %s", e)
+        await renew_headscale()
+
+
+async def renew_headscale() -> None:
+    """Kiboto's own Headscale server's certificate (its own key, the same DNS check), once a day at
+    most when 30 days are left; off, it is never asked for."""
+    from backend.services import headscale_server
+
+    try:
+        await asyncio.to_thread(headscale_server.renew_if_due, time.time())
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.warning("The remote access server's certificate was not renewed: %s", e)

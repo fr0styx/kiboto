@@ -431,6 +431,61 @@ async def post_netbird_disconnect():
     return await asyncio.to_thread(netbird.disconnect)
 
 
+class HeadscaleOnRequest(BaseModel):
+    # its certificate comes from Let's Encrypt, which accepts its Subscriber Agreement: the person said so
+    accept_terms: bool = False
+    staging: bool = Field(default=False, description="Let's Encrypt's test service (phones won't trust it)")
+    current_password: str | None = Field(default=None, max_length=1024)  # Kiboto OS: an admin's, for its container
+    mfa_code: str | None = Field(default=None, max_length=64)
+
+
+@router.get("/network/headscale", dependencies=[Depends(require_scope("system:view"))])
+async def get_headscale(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Kiboto's own remote access server (Headscale), off by default; its name,
+    certificate and errors only for someone who may change settings."""
+    from backend.services import headscale_server
+
+    st = await asyncio.to_thread(headscale_server.status)
+    return st if _may_change(principal) else {"state": st["state"]}
+
+
+@router.post("/network/headscale/on", dependencies=[Depends(require_scope("system:config"))])
+async def post_headscale_on(
+    req: HeadscaleOnRequest, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Turns the server on: a certificate for the Dynamic DNS name, then its container. Asks first;
+    on Kiboto OS an admin's password allows the container. The firewall stays closed to the outside."""
+    from backend.confirmations import confirm_or_raise
+    from backend.services import acme_dns, headscale_server
+
+    if not req.accept_terms:
+        raise ApiError(
+            400,
+            "The server's certificate comes from Let's Encrypt, which accepts its Subscriber Agreement: send accept_terms true.",
+            "terms_not_accepted",
+            extra={"terms": acme_dns.TERMS},
+        )
+    confirm_or_raise(request, principal, "network.headscale_on", headscale_server.CONTAINER)
+    try:
+        return await _with_admin_password(
+            "Headscale",
+            principal,
+            req.current_password,
+            req.mfa_code,
+            lambda reauth: headscale_server.turn_on(reauth, staging=req.staging),
+        )
+    except headscale_server.HeadscaleError as e:
+        raise ApiError(400, str(e), e.code) from None
+
+
+@router.post("/network/headscale/off", dependencies=[Depends(require_scope("system:config"))])
+async def post_headscale_off():
+    """Closes the firewall to the server, then stops it; its devices and keys are kept for next time."""
+    from backend.services import headscale_server
+
+    return await asyncio.to_thread(headscale_server.turn_off)
+
+
 @router.post("/network/remote-access/connect", dependencies=[Depends(require_scope("system:config"))])
 async def post_remote_access_connect(
     req: RemoteAccessConnectRequest,

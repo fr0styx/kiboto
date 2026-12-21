@@ -42,6 +42,7 @@ from typing import Any
 from backend import door
 from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, read_json
+from backend.services import headscale_state
 
 STATE_FILE = os.path.join(DATA_DIR, "firewall.json")
 # Left by Kiboto's install image (packaging/image/late.sh): a machine installed from it starts with
@@ -62,7 +63,8 @@ MESH_IFACES = ('"tailscale*"', '"wt*"')
 LAN6 = ("fc00::/7", "fe80::/10")
 IF_INET6 = "/proc/net/if_inet6"
 NFT_PLACES = ("/usr/sbin/nft", "/sbin/nft")  # a service's PATH may leave the sbin folders out
-SERVICE_IDS = ("web", "ssh", "smb", "nfs", "iscsi", "webdav", "sftp", "tailscale", "apps")  # apps: no ports of its own
+# apps: no ports of its own; headscale: Kiboto's own remote access server, opened only while it is on
+SERVICE_IDS = ("web", "ssh", "smb", "nfs", "iscsi", "webdav", "sftp", "tailscale", "apps", "headscale")
 CHECK_EVERY_SECS = 900
 # ports that are not the machine's own way onto the home network: loopback, containers' bridges and
 # their ends, virtual machines' bridges and taps, VPNs
@@ -105,6 +107,8 @@ def services() -> dict[str, tuple[tuple[int, ...], tuple[int, ...]]]:
         "webdav": ((webdav,), ()),
         "sftp": ((sftp_port(),), ()),  # the port it really uses (A8)
         "tailscale": ((), (41641,)),
+        # Kiboto's own Headscale: its sign-in server and relay on 443, STUN on 3478
+        "headscale": ((443,), (3478,)),
     }
 
 
@@ -663,7 +667,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     ]
     outside = st.get("outside") or {}
     for sid, (tcp, udp) in services().items():
-        if outside.get(sid) is not True:
+        if outside.get(sid) is not True or (sid == "headscale" and not headscale_state.is_on()):
             continue
         for proto, ports in (("tcp", tcp), ("udp", udp)):
             if ports:

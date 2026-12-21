@@ -561,6 +561,11 @@
    "linux": "check",
    "os": "check"
   },
+  "own_remote_server": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "papers_app": {
    "beside": "yes",
    "linux": "yes",
