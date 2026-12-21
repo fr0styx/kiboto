@@ -156,6 +156,9 @@ describe('term-sessions.js words and pieces', () => {
       expect(sess.reasonText(reason)).not.toBe(sess.reasonText('something new'));
     expect(sess.reasonText('machine_restarted')).toBe('The NAS restarted.');
     expect(sess.reasonText(undefined)).toBe('The session ended.');
+    for (const odd of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      expect(sess.reasonText(odd)).toBe('The session ended.'); // never a built-in of the reasons table
+    }
     expect(sess.durationText(26400)).toBe('7 h 20 min');
     expect(sess.durationText(7200)).toBe('2 h');
     expect(sess.durationText(5)).toBe('1 min');
