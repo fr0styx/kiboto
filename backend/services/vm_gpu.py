@@ -197,10 +197,11 @@ def store_rom(vm_id: str, slot: str, data: bytes, owner: tuple[int, int] | None 
     fd = dir_fds.open_dir_nofollow(os.path.dirname(folder), os.path.basename(folder))
     try:
         tmp = f".{name}.{secrets.token_hex(4)}.new"
-        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        # Kiboto's user and group only: QEMU (kiboto-vm, in Kiboto's group) reads it, nobody else
+        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640, dir_fd=fd)
         with os.fdopen(out, "wb") as f:
             f.write(data)
-            os.fchmod(f.fileno(), 0o644)
+            os.fchmod(f.fileno(), 0o640)
             if owner:
                 os.fchown(f.fileno(), *owner)
         os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)

@@ -73,6 +73,18 @@ WHY_NOT = {
 }
 
 
+def _on_storage(norm: str) -> str:
+    """`norm` (a normalised path) when it lies inside the storage folders, where a shared folder may
+    be made at all; "" for anything else, so a path from a request is never looked at outside them."""
+    from backend import config
+
+    for given in [getattr(config, "POOL_PATH", ""), *(getattr(config, "ALLOWED_BROWSE_ROOTS", None) or [])]:
+        for root in {os.path.normpath(given), os.path.realpath(given)} if given else ():
+            if norm.startswith(root.rstrip(os.sep) + os.sep):
+                return norm
+    return ""
+
+
 def refuse_new(path: str, *, nfs: bool = False, timemachine: bool = False) -> None:
     """ValueError (with `key`) when a new shared folder at `path` can't be encrypted this way."""
     from backend.hardware.pal.generic_linux import fs_of
@@ -89,8 +101,8 @@ def refuse_new(path: str, *, nfs: bool = False, timemachine: bool = False) -> No
         no("no_nfs", "An encrypted shared folder on this pool is shared over SMB only: turn NFS off for it.")
     if timemachine:
         no("no_timemachine", "A Time Machine folder can't be encrypted here: Time Machine encrypts its own backups.")
-    norm = os.path.normpath(path)
-    if not os.path.isabs(norm) or norm == os.sep or st.HIDDEN in norm.split(os.sep):
+    norm = _on_storage(os.path.normpath(path))  # nothing outside the storage folders is looked at
+    if not norm or norm == os.sep or st.HIDDEN in norm.split(os.sep):
         no("bad_path", "Choose a folder on a pool for the encrypted shared folder.")
     parent = os.path.dirname(norm)
     if fs_of(parent) == "zfs":

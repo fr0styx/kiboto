@@ -154,6 +154,10 @@ Virtual machines: the ⋯ menus of a machine's page, the backups list and disc i
 
 Photos: an album's ⋯ menu opens above the album when it would run past the window, and the arrow keys move in it.
 
+Encrypted shared folders: a folder chosen outside the storage folders is refused before Kiboto looks at it, so the new-folder check no longer tells whether some other folder exists or is empty.
+
+Virtual Machines: a graphics card's vBIOS file kept in a machine's folder is readable by Kiboto and the machine only, no longer by every account on the NAS.
+
 #### Security
 
 Encrypted folders' key files are hidden over Windows sharing and can no longer be deleted or renamed there or in Files.

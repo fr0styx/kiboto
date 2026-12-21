@@ -143,6 +143,7 @@ def test_new_folder_checks(pool, monkeypatch):
     assert key_of(timemachine=True) == "no_timemachine"
     assert key_of(path="relative") == "bad_path"
     assert key_of(path=str(pool.top / ".kiboto-crypt" / "x")) == "bad_path"
+    assert key_of(path=str(pool.top / ".." / ".." / ".." / "etc")) == "bad_path"
     full = pool.top / "Full"
     full.mkdir()
     (full / "a.txt").write_text("x")
@@ -644,6 +645,32 @@ def _req(**kw):
         user_permissions={"Den": "rw", "kid": "deny"},
     )
     return SimpleNamespace(**{**base, **kw})
+
+
+def test_a_folder_outside_the_storage_folders_is_never_looked_at(pool, monkeypatch, tmp_path):
+    """A path from the request outside the storage folders is refused before anything there is
+    read: a full folder elsewhere says bad_path, never not_empty (CodeQL py/path-injection)."""
+    from backend.api import encrypted_shares as api
+    from backend.errors import ApiError
+
+    monkeypatch.setattr(es, "why_not_here", lambda: "")
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [])
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "a.txt").write_text("x")
+    looked: list[str] = []
+    real_lexists = os.path.lexists
+    monkeypatch.setattr(es.os.path, "lexists", lambda p: looked.append(str(p)) or real_lexists(p))
+    for outside in (str(elsewhere), "/etc", "/", str(pool.top / ".." / ".." / "x")):
+        with pytest.raises(ValueError) as e:
+            es.refuse_new(outside)
+        assert e.value.key == "bad_path"
+    assert looked == []
+    with pytest.raises(ApiError) as e:
+        api.ready(SimpleNamespace(), _req(path=str(elsewhere)), "sam")
+    assert e.value.error == "encshare_bad_path" and "Vault" not in st.record()
+    es.refuse_new(str(pool.top / "Fine"))  # inside: checked as before
+    assert looked
 
 
 def test_new_shared_folder_route_parts(pool, monkeypatch):

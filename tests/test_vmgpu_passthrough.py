@@ -233,7 +233,7 @@ def test_a_good_rom_and_every_way_one_is_refused():
 def test_the_file_is_kept_in_the_machines_folder_never_through_a_link(box, tmp_path):
     path = vm_gpu.store_rom(box["vm"], "01:00.0", b"one")
     assert path.endswith("/rom-01-00.0.rom") and _bytes(path) == b"one"
-    assert oct(os.stat(path).st_mode & 0o777) == "0o644"
+    assert oct(os.stat(path).st_mode & 0o777) == "0o640"  # QEMU reads it through Kiboto's group; others nothing
     outside = tmp_path / "outside"
     outside.write_text("keep")
     os.remove(path)
