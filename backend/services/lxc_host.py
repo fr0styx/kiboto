@@ -3,7 +3,7 @@ OS (operations lxc.*), in Kiboto itself in Companion, which has no door and runs
 machines do there.
 
 Every container is unprivileged (lxc_rules.idmap: a slice of account numbers of its own, written
-down for the kiboto-lxc account in /etc/subuid and /etc/subgid) and made only from an image the
+down for the kiboto-lxc account and for root, who runs lxc-start, in /etc/subuid and /etc/subgid) and made only from an image the
 signed list names (lxc_images). Root's own record of each one lives beside its LXC configuration in
 lxcpath(), a folder only root may write: the web process's files are never read for a path here,
 so delete can only remove the disk root made itself. On Kiboto OS the disk lives on a pool chosen
@@ -22,6 +22,7 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -132,20 +133,24 @@ def _text(path: str) -> str:
 
 
 def id_base() -> int:
-    """The kiboto-lxc account's range of numbers, written down in both files the first time."""
+    """The kiboto-lxc account's range of numbers, written down in both files the first time, and
+    the same range for root: lxc-start runs as root, and newuidmap maps a container's users only
+    into a range written down for the account that asks. Root's line is added when it is missing
+    (a range written before root's was)."""
     from backend.fsutil import atomic_write_text
 
-    subuid, subgid = SUBUID, SUBGID
-    texts = [_text(subuid), _text(subgid)]
+    texts = [_text(SUBUID), _text(SUBGID)]
     found = [lxc_rules.own_range(t) for t in texts]
-    if found[0] and found[0] == found[1]:
-        return found[0][0]
-    if found[0] or found[1]:
+    if found[0] != found[1]:
         raise Refused("The kiboto-lxc account has different ranges in /etc/subuid and /etc/subgid.")
-    base = lxc_rules.free_base(*texts)
-    add = f"{lxc_rules.LXC_USER}:{base}:{lxc_rules.SLICE * lxc_rules.SLICES}\n"
-    for path, text in zip((subuid, subgid), texts, strict=True):
-        atomic_write_text(path, text + ("" if not text or text.endswith("\n") else "\n") + add, 0o644)
+    mine, want = found[0], lxc_rules.SLICE * lxc_rules.SLICES
+    base = mine[0] if mine else lxc_rules.free_base(*texts)
+    for path, text in zip((SUBUID, SUBGID), texts, strict=True):
+        add = "" if mine else f"{lxc_rules.LXC_USER}:{base}:{want}\n"
+        if not lxc_rules.covers(text, "root", base, want):
+            add += f"root:{base}:{want}\n"
+        if add:
+            atomic_write_text(path, text + ("" if not text or text.endswith("\n") else "\n") + add, 0o644)
     return base
 
 
@@ -270,6 +275,43 @@ def make_disk(name: str, pool: str) -> dict[str, str]:
     return {"rootfs": rootfs, "backing": "dir", "dataset": ""}
 
 
+SUBVOLUME_INO = 256  # the inode number of the top folder of every Btrfs subvolume
+
+
+def _lstat(path: str) -> Any:
+    return os.lstat(path)
+
+
+def _nested_subvolumes(top: str) -> list[str]:
+    """The Btrfs subvolumes inside the subvolume `top` (Docker inside makes them), deepest first.
+    Only real folders are walked, never a link; anything else mounted inside is refused."""
+    found: list[str] = []
+    todo = [(top, _lstat(top).st_dev)]
+    while todo:
+        path, dev = todo.pop()
+        with os.scandir(path) as entries:
+            folders = [e.path for e in entries if e.is_dir(follow_symlinks=False)]
+        for sub in folders:
+            st = _lstat(sub)
+            if not stat.S_ISDIR(st.st_mode):
+                continue
+            if st.st_dev != dev:  # another file system's folder: a subvolume, or something mounted
+                if st.st_ino != SUBVOLUME_INO or _mount_of(sub) is not None:
+                    raise Refused(f"Something is mounted inside the light machine's disk ({sub}).")
+                found.append(sub)
+            todo.append((sub, st.st_dev))
+    return sorted(found, key=lambda p: p.count("/"), reverse=True)
+
+
+def _drop_subvolume(rootfs: str) -> None:
+    """The light machine's subvolume and the ones made inside it, the deepest first (a subvolume
+    with another inside can't be deleted)."""
+    if not _real_dir(rootfs) or os.path.realpath(rootfs) != rootfs:
+        raise Refused(f"{rootfs} is not a plain folder.")
+    for sub in [*_nested_subvolumes(rootfs), rootfs]:
+        _must(["btrfs", "subvolume", "delete", sub], 600, "btrfs subvolume delete")
+
+
 def drop_disk(disk: dict[str, Any], name: str) -> None:
     """Removes the disk root made for `name`, as its record says, nothing else."""
     rootfs, backing = str(disk.get("rootfs") or ""), disk.get("backing")
@@ -281,7 +323,7 @@ def drop_disk(disk: dict[str, Any], name: str) -> None:
             raise Refused("That dataset is not the light machine's own.")
         _must(["zfs", "destroy", "-r", ds], 600, "zfs destroy")
     elif backing == "btrfs":
-        _must(["btrfs", "subvolume", "delete", rootfs], 600, "btrfs subvolume delete")
+        _drop_subvolume(rootfs)
     elif _real_dir(rootfs) and os.path.realpath(rootfs) == rootfs:
         shutil.rmtree(rootfs)
 
@@ -296,7 +338,10 @@ def _bridges() -> list[str]:
 
 
 def config_text(rec: dict[str, Any], link: str) -> str:
-    return lxc_rules.build_config(rec["spec"], rec["disk"]["rootfs"], int(rec["id_base"]), int(rec["id_index"]), link)
+    """On Kiboto OS with LXC's generated AppArmor profile (lxc_rules.build_config); Companion's
+    containers keep LXC's own choice: there Kiboto itself runs in a container, unconfined."""
+    disk, base, index = rec["disk"], int(rec["id_base"]), int(rec["id_index"])
+    return lxc_rules.build_config(rec["spec"], disk["rootfs"], base, index, link, apparmor=not companion())
 
 
 def write_config(rec: dict[str, Any], link: str) -> None:
@@ -305,12 +350,26 @@ def write_config(rec: dict[str, Any], link: str) -> None:
     atomic_write_text(os.path.join(_dir_of(rec["spec"]["name"]), "config"), config_text(rec, link), 0o640)
 
 
-def _free_index() -> int:
-    used = {r.get("id_index") for r in records()}
-    for i in range(lxc_rules.SLICES):
-        if i not in used:
-            return i
+_SLICES_LOCK = threading.Lock()
+_RESERVED: set[int] = set()  # the slices of makes under way whose record is not written yet
+
+
+def _reserve_index() -> int:
+    """A free slice of account numbers, held for this make from now until it ends (its record is
+    written by then, or it failed and the slice is free again): two makes at once, in the door's
+    threads, never get the same one."""
+    with _SLICES_LOCK:
+        used = {r.get("id_index") for r in records()} | _RESERVED
+        for i in range(lxc_rules.SLICES):
+            if i not in used:
+                _RESERVED.add(i)
+                return i
     raise Refused(f"Up to {lxc_rules.SLICES} light machines fit on one NAS.")
+
+
+def _release_index(index: int) -> None:
+    with _SLICES_LOCK:
+        _RESERVED.discard(index)
 
 
 def _shares_ok(spec: dict[str, Any]) -> None:
@@ -351,13 +410,13 @@ def create_here(spec: dict[str, Any], pool: str, serial: str) -> dict[str, Any]:
         raise Refused(f"A light machine named {name} is already there.")
     if not companion():
         check_pool(pool)
-    index = _free_index()
+    index = _reserve_index()
     work_root = os.path.join(lxcpath(), ".images")
-    _make_dir(work_root, 0o700)
     keyring = os.path.join(work_root, "image-key.gpg")
     disk: dict[str, str] | None = None
     made = mine = False
     try:
+        _make_dir(work_root, 0o700)
         with tempfile.TemporaryDirectory(dir=work_root) as work:
             listed = lxc_images.signed_index(work, keyring, lxc_images.fetch_https, _run)
             entry = lxc_images.find(listed, spec["distro"], spec["release"], serial)
@@ -380,6 +439,7 @@ def create_here(spec: dict[str, Any], pool: str, serial: str) -> dict[str, Any]:
                     drop_disk(disk, name)
             if mine:
                 shutil.rmtree(_dir_of(name), ignore_errors=True)
+        _release_index(index)  # its record holds it now, or it is free again
     logger.info("[Light machines] %s made from %s %s (%s)", name, spec["distro"], spec["release"], serial)
     return view(rec)
 

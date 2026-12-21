@@ -129,3 +129,45 @@ def test_create_refuses_a_bad_adapter(client, auth_headers, monkeypatch, opnsens
     res = client.post("/api/vms", json=one, headers=auth_headers)
     assert res.status_code == 409 and res.json()["text"]["msg_key"] == "srv.vmx_preset_router_two"
     assert not any(v["name"] == "Wall" for v in vm_qemu._load_vms())
+
+
+def test_light_machines_start_after_the_router_is_up(monkeypatch):
+    """At the NAS's start: the router ("starts first") and its QEMU up, then light machines, then the
+    other machines."""
+    from backend import main
+    from backend.api import vms as vms_api
+    from backend.services import lxc_machines, start_order, vm_backup, vm_backup_test, vm_household, vm_leftovers
+
+    order = []
+    for mod, fn in ((vm_backup_test, "put_back_interrupted"), (vm_backup, "sweep_interrupted")):
+        monkeypatch.setattr(mod, fn, lambda: None)
+    monkeypatch.setattr(vm_leftovers, "sweep_interrupted", lambda: None)
+    monkeypatch.setattr(vm_qemu, "adopt_running", lambda: None)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(start_order, "vm_ids", lambda: set())
+    monkeypatch.setattr(vm_household, "start_none", lambda: False)
+    monkeypatch.setattr(
+        vms_api,
+        "_load_vms",
+        lambda: [
+            {"id": "vm-a", "name": "Apps", "autostart": True},
+            {"id": "vm-r", "name": "Wall", "autostart": True, "starts_first": True},
+        ],
+    )
+    monkeypatch.setattr(main, "_autostart_one", lambda vm, vms: order.append(("start", vm["id"])))
+    monkeypatch.setattr(vm_qemu, "wait_until_up", lambda vm_id: order.append(("up", vm_id)) or False)
+    monkeypatch.setattr(lxc_machines, "autostart", lambda: order.append(("light", "")))
+    main.autostart_vms()
+    assert order == [("start", "vm-r"), ("up", "vm-r"), ("light", ""), ("start", "vm-a")]
+
+
+def test_waiting_for_a_routers_qemu_ends_when_it_answers_or_is_gone(monkeypatch):
+    answers = iter([{"error": "QMP connect failed"}, {"return": {"status": "running"}}])
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: True)
+    monkeypatch.setattr(vm_qemu, "_qmp_command", lambda vm_id, cmd: next(answers))
+    monkeypatch.setattr(vm_qemu.time, "sleep", lambda s: None)
+    assert vm_qemu.wait_until_up("vm-r") is True
+    monkeypatch.setattr(vm_qemu, "_qmp_command", lambda vm_id, cmd: {"error": "QMP connect failed"})
+    assert vm_qemu.wait_until_up("vm-r", secs=0) is False  # it never answered: the rest start anyway
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: False)
+    assert vm_qemu.wait_until_up("vm-r") is False  # it did not start: no waiting

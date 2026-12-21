@@ -1728,6 +1728,24 @@ def autostart_plan(vms: list[dict[str, Any]], skip: set[str] | None = None) -> l
     )
 
 
+UP_WAIT_S = 30.0  # how long the machines after a router wait at most for its QEMU
+UP_POLL_S = 0.5
+
+
+def wait_until_up(vm_id: str, secs: float = UP_WAIT_S) -> bool:
+    """Waits (at most `secs`) until a machine just started answers on its monitor, so a router's
+    QEMU is up before the machines and light machines after it start. False when it did not run
+    or did not answer in time."""
+    deadline = time.monotonic() + secs
+    while _is_qemu_process_alive(vm_id):
+        if "return" in _qmp_command(vm_id, "query-status"):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(UP_POLL_S)
+    return False
+
+
 load_vms = _load_vms
 save_vms = _save_vms
 is_qemu_process_alive = _is_qemu_process_alive

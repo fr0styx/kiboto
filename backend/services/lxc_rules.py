@@ -58,8 +58,14 @@ KEYS = frozenset(
         "lxc.cgroup2.cpu.max",
         "lxc.start.auto",
         "lxc.mount.entry",
+        "lxc.apparmor.profile",
+        "lxc.apparmor.allow_nesting",
     }
 )
+# Keys whose value is one of a fixed few, never anything else: LXC's AppArmor profile made for this
+# container ("generated"; its rules for containers with their own account numbers let systemd's
+# sandboxed services set up their mounts), and the nesting rules Docker inside needs.
+FIXED = {"lxc.apparmor.profile": ("generated",), "lxc.apparmor.allow_nesting": ("1",)}
 INCLUDES = frozenset(
     {"common.conf", "userns.conf", "nesting.conf"} | {f"{d}.{k}.conf" for d in DISTROS for k in ("common", "userns")}
 )
@@ -189,6 +195,11 @@ def _ranges(text: str) -> list[tuple[str, int, int]]:
     return out
 
 
+def covers(text: str, user: str, start: int, count: int) -> bool:
+    """Whether a line of `user` in a subuid/subgid file holds all of start..start+count."""
+    return any(who == user and s <= start and start + count <= s + c for who, s, c in _ranges(text))
+
+
 def own_range(text: str, user: str = LXC_USER) -> tuple[int, int] | None:
     """The range written down for `user` in a subuid/subgid file, when it is big enough."""
     for who, start, count in _ranges(text):
@@ -237,6 +248,8 @@ def line(key: str, value: str) -> str:
         raise Refused(f"{key} is not a setting Kiboto writes.")
     if not isinstance(value, str) or not _value_ok(value):
         raise Refused(f"{key} got a value that is not one line.")
+    if key in FIXED and value not in FIXED[key]:
+        raise Refused(f"{key} is only ever {' or '.join(FIXED[key])}.")
     return f"{key} = {value}"
 
 
@@ -293,8 +306,11 @@ def build_config(
     link: str,
     config_dir: str = CONFIG_DIR,
     exists: Any = os.path.isfile,
+    apparmor: bool = False,
 ) -> str:
-    """The whole configuration file of a container, from checked choices only."""
+    """The whole configuration file of a container, from checked choices only. `apparmor`: LXC's
+    generated profile (last, so it wins over the one nesting.conf names), with its nesting rules
+    only when Docker may run inside."""
     spec = checked_spec(spec)
     if not isinstance(rootfs, str) or not rootfs.startswith("/") or os.path.normpath(rootfs) != rootfs:
         raise Refused("The light machine's disk is not where Kiboto put it.")
@@ -319,6 +335,10 @@ def build_config(
         line("lxc.start.auto", "1" if spec["autostart"] else "0"),
     ]
     lines += [line("lxc.mount.entry", mount_entry(s)) for s in spec["shares"]]
+    if apparmor:
+        lines.append(line("lxc.apparmor.profile", "generated"))
+        if spec["nesting"]:
+            lines.append(line("lxc.apparmor.allow_nesting", "1"))
     return "\n".join(lines) + "\n"
 
 

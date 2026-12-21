@@ -140,6 +140,16 @@ Machines: a router made from the OPNsense disc starts, an adapter whose VLAN was
 
 Encrypted shared folders on pools that are not ZFS: a deleted account now leaves the folder's list, so a new account with the same name can't open it.
 
+Light machines: they start on Kiboto OS again. Their range of account numbers is now written down for root too, which starts them.
+
+Light machines: two made at the same time no longer get the same account numbers.
+
+Light machines: Debian 13 ones get their network again, and Docker inside works when allowed. On Kiboto OS they now run under the AppArmor profile LXC makes for each one.
+
+Light machines: one on a Btrfs pool that ran Docker can be deleted. The subvolumes Docker made inside it are deleted first.
+
+Virtual Machines: at the NAS's start a router ("starts first") starts before light machines, and they wait until it is up.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

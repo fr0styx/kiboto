@@ -151,6 +151,14 @@ def test_the_range_is_found_free_and_read_back():
         r.free_base(f"x:{r.ID_FLOOR}:{(1 << 32) - r.ID_FLOOR}\n")
 
 
+def test_a_range_is_covered_only_by_one_line_of_that_account():
+    text = f"root:100000:65536\nroot:{BASE}:{r.SLICE * r.SLICES}\nsam:{BASE}:{r.SLICE * r.SLICES * 2}\n"
+    assert r.covers(text, "root", BASE, r.SLICE * r.SLICES)
+    assert not r.covers(text, "root", BASE, r.SLICE * r.SLICES + 1)
+    assert not r.covers(text, "root", BASE - 1, 2)
+    assert not r.covers(f"kiboto-lxc:{BASE}:{r.SLICE * r.SLICES}\n", "root", BASE, r.SLICE * r.SLICES)
+
+
 # ---- the configuration file
 
 
@@ -195,6 +203,9 @@ def test_lxcs_own_files_are_used_where_a_system_has_none():
     ("key", "value"),
     [
         ("lxc.apparmor.profile", "unconfined"),
+        ("lxc.apparmor.profile", "lxc-container-default-with-nesting"),
+        ("lxc.apparmor.allow_nesting", "0"),
+        ("lxc.apparmor.allow_incomplete", "1"),
         ("lxc.cap.drop", ""),
         ("lxc.hook.pre-start", "/bin/sh"),
         ("lxc.idmap", "u 0 0 65536\nlxc.idmap = g 0 0 65536"),
@@ -226,6 +237,18 @@ def test_config_injection_through_every_value_is_refused():
             r.build_config(_spec(), rootfs, BASE, 0, r.NAT_BRIDGE, exists=_all_there)
     with pytest.raises(Refused):
         r.build_config(_spec(), "/x/lxc/web-1", BASE, 0, "br0\nlxc.include = /etc/x", exists=_all_there)
+
+
+def test_apparmor_lines_come_last_and_only_from_the_fixed_list():
+    plain = r.build_config(_spec(), "/x/lxc/web-1", BASE, 0, r.NAT_BRIDGE, exists=_all_there)
+    assert "apparmor" not in plain  # Companion: LXC's own choice
+    text = r.build_config(_spec(), "/x/lxc/web-1", BASE, 0, r.NAT_BRIDGE, exists=_all_there, apparmor=True)
+    assert r.parse_config(text)[-1] == ("lxc.apparmor.profile", "generated") and "allow_nesting" not in text
+    nested = r.build_config(_spec(nesting=True), "/x/lxc/web-1", BASE, 0, "br0", exists=_all_there, apparmor=True)
+    pairs = r.parse_config(nested)
+    assert pairs[-2:] == [("lxc.apparmor.profile", "generated"), ("lxc.apparmor.allow_nesting", "1")]
+    # after nesting.conf, which names a profile of its own: the last value is the one LXC keeps
+    assert pairs.index(("lxc.include", "/usr/share/lxc/config/nesting.conf")) < len(pairs) - 2
 
 
 def test_the_network_card_address_stays_the_same():

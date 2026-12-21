@@ -564,6 +564,13 @@ def _autostart_one(vm: dict, vms: list) -> None:
         vm_qemu.save_fields(vm_id, {}, ("start_again",))  # asked once, not at every start
 
 
+def _autostart_guarded(vm: dict, vms: list) -> None:
+    try:
+        _autostart_one(vm, vms)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as e:  # never keeps the next ones back
+        logger.warning("[VM Autostart] Could not start %s: %s", vm.get("name") or vm.get("id"), e)
+
+
 def autostart_vms():
     """Starts the machines set to start with the NAS, and those Kiboto shut down for a restart.
     Machines in the shared start order (ADR 0012) are left to it: it starts them at their turn."""
@@ -584,17 +591,21 @@ def autostart_vms():
         vm_leftovers.sweep_interrupted()  # a disk move or "Free N GB" cut off: its copies settled (A11-REL-16)
         from backend.services import lxc_machines, vm_household
 
-        lxc_machines.autostart()  # light machines set to start with the NAS (it minds "Don't start any")
         if vm_household.start_none():  # "Don't start any machines": they stay off until it is turned off
             logger.info('[VM Autostart] No machine starts: "Don\'t start any machines" is on')
             return
         vms = vms_api._load_vms()
-        # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down
-        for vm in vm_qemu.autostart_plan(vms, skip=start_order.vm_ids()):
-            try:
-                _autostart_one(vm, vms)
-            except (OSError, ValueError, RuntimeError, KeyError, TypeError) as e:  # never keeps the next ones back
-                logger.warning("[VM Autostart] Could not start %s: %s", vm.get("name") or vm.get("id"), e)
+        # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down: the
+        # routers ("starts first") first, each up before the next, then light machines and the rest
+        plan = vm_qemu.autostart_plan(vms, skip=start_order.vm_ids())
+        routers = [vm for vm in plan if vm.get("starts_first")]
+        for vm in routers:
+            _autostart_guarded(vm, vms)
+            if not vm_qemu.wait_until_up(str(vm.get("id"))):
+                logger.warning("[VM Autostart] %s is not up: the machines after it start anyway", vm.get("name"))
+        lxc_machines.autostart()  # light machines set to start with the NAS
+        for vm in (vm for vm in plan if not vm.get("starts_first")):
+            _autostart_guarded(vm, vms)
     except Exception as e:
         logger.warning(f"[VM Autostart] Error starting autostart VMs: {e}")
 

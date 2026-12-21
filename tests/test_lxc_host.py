@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -111,6 +112,7 @@ def test_a_new_container_is_unprivileged_with_roots_own_record(box):
     assert rec["id_index"] == 0 and rec["id_base"] >= lxc_rules.ID_FLOOR
     sub = (box["tmp"] / "subuid").read_text().splitlines()
     assert sub[0] == "root:100000:65536" and sub[1] == f"kiboto-lxc:{rec['id_base']}:{65536 * 64}"
+    assert sub[2] == f"root:{rec['id_base']}:{65536 * 64}"  # lxc-start runs as root: newuidmap asks root's lines
     assert (box["tmp"] / "subgid").read_text() == (box["tmp"] / "subuid").read_text()
     (create,) = box["run"].named("lxc-create")
     assert (
@@ -133,6 +135,45 @@ def test_the_second_gets_the_next_slice_and_the_same_range(box):
     b = json.loads((box["lxc"] / "db" / "kiboto.json").read_text())
     assert (a["id_index"], b["id_index"]) == (0, 1) and a["id_base"] == b["id_base"]
     assert (box["tmp"] / "subuid").read_text().count("kiboto-lxc") == 1
+
+
+def test_two_makes_at_once_get_slices_of_their_own(box, monkeypatch):
+    """The second make starts while the first downloads (no record of the first yet)."""
+    download = lxc_images.download
+    inner = {}
+
+    def first_download(entry, work, keyring, fetch, r):
+        monkeypatch.setattr(lxc_images, "download", download)
+        inner["db"] = _made(box, name="db")
+        return download(entry, work, keyring, fetch, r)
+
+    monkeypatch.setattr(lxc_images, "download", first_download)
+    _made(box)
+    a = json.loads((box["lxc"] / "web-1" / "kiboto.json").read_text())
+    b = json.loads((box["lxc"] / "db" / "kiboto.json").read_text())
+    assert inner["db"]["name"] == "db" and {a["id_index"], b["id_index"]} == {0, 1}
+    assert not lxc_host._RESERVED
+
+
+def test_a_failed_make_frees_its_slice(box):
+    box["run"].answer(["lxc-create"], rc=1)
+    with pytest.raises(RuntimeError):
+        _made(box)
+    assert not lxc_host._RESERVED
+    box["run"].answer(["lxc-create"], rc=0)
+    _made(box, name="db")
+    assert json.loads((box["lxc"] / "db" / "kiboto.json").read_text())["id_index"] == 0
+
+
+def test_a_range_written_before_roots_gets_roots_line_once(box):
+    mine = f"kiboto-lxc:{lxc_rules.ID_FLOOR}:{65536 * 64}\n"
+    for f in ("subuid", "subgid"):
+        (box["tmp"] / f).write_text("root:100000:65536\n" + mine)
+    assert lxc_host.id_base() == lxc_rules.ID_FLOOR
+    want = "root:100000:65536\n" + mine + f"root:{lxc_rules.ID_FLOOR}:{65536 * 64}\n"
+    assert (box["tmp"] / "subuid").read_text() == want == (box["tmp"] / "subgid").read_text()
+    assert lxc_host.id_base() == lxc_rules.ID_FLOOR
+    assert (box["tmp"] / "subuid").read_text() == want  # written once
 
 
 def test_a_taken_name_or_a_kept_disk_is_refused(box):
@@ -211,8 +252,57 @@ def test_btrfs_pools_get_a_subvolume(box):
     assert (
         disk["backing"] == "btrfs" and ["btrfs", "subvolume", "create", f"{box['pool']}/lxc/web-1"] in box["run"].calls
     )
+    os.makedirs(disk["rootfs"])  # what btrfs made
     lxc_host.drop_disk(disk, "web-1")
     assert box["run"].calls[-1] == ["btrfs", "subvolume", "delete", f"{box['pool']}/lxc/web-1"]
+
+
+def _subvolumes(monkeypatch, subvols):
+    """Folders in `subvols` read as Btrfs subvolumes: a device of their own, inode 256."""
+
+    def lstat(path):
+        real = os.lstat(path)
+        owners = [s for s in subvols if path == s or path.startswith(s + "/")]
+        dev = 1000 + sorted(subvols).index(max(owners, key=len)) if owners else real.st_dev
+        ino = lxc_host.SUBVOLUME_INO if path in subvols else real.st_ino
+        return SimpleNamespace(st_dev=dev, st_ino=ino, st_mode=real.st_mode)
+
+    monkeypatch.setattr(lxc_host, "_lstat", lstat)
+
+
+def test_subvolumes_docker_made_inside_go_first_deepest_first(box, monkeypatch, tmp_path):
+    root = f"{box['pool']}/lxc/web-1"
+    layers = f"{root}/var/lib/docker/btrfs/subvolumes"
+    subs = [f"{layers}/aaa", f"{layers}/bbb", f"{layers}/aaa/nested/ccc"]
+    for s in subs:
+        os.makedirs(f"{s}/etc")
+    outside = tmp_path / "outside"
+    (outside / "vol").mkdir(parents=True)
+    os.symlink(outside, f"{root}/var/elsewhere")  # a link inside is never walked
+    _subvolumes(monkeypatch, {*subs, str(outside / "vol")})
+    lxc_host.drop_disk({"rootfs": root, "backing": "btrfs"}, "web-1")
+    gone = [c[3] for c in box["run"].calls if c[:3] == ["btrfs", "subvolume", "delete"]]
+    assert gone[0] == f"{layers}/aaa/nested/ccc" and set(gone[1:3]) == {f"{layers}/aaa", f"{layers}/bbb"}
+    assert gone[3:] == [root]
+
+
+def test_something_mounted_inside_a_btrfs_disk_is_not_deleted(box, monkeypatch):
+    root = f"{box['pool']}/lxc/web-1"
+    os.makedirs(f"{root}/mnt/disk")
+    _subvolumes(monkeypatch, {f"{root}/mnt/disk"})
+    real = lxc_host._lstat
+    monkeypatch.setattr(
+        lxc_host,
+        "_lstat",
+        lambda p: SimpleNamespace(**{**vars(real(p)), "st_ino": 7}) if p.endswith("disk") else real(p),
+    )
+    with pytest.raises(Refused, match="mounted inside"):
+        lxc_host.drop_disk({"rootfs": root, "backing": "btrfs"}, "web-1")
+    assert not box["run"].named("btrfs")
+    link = f"{box['pool']}/lxc/link"
+    os.symlink(root, link)
+    with pytest.raises(Refused, match="plain folder"):
+        lxc_host.drop_disk({"rootfs": link, "backing": "btrfs"}, "link")
 
 
 def test_only_its_own_disk_is_ever_removed(box, tmp_path):
@@ -232,6 +322,19 @@ def test_only_its_own_disk_is_ever_removed(box, tmp_path):
 
 
 # ---- running it
+
+
+def test_kiboto_os_uses_lxcs_generated_apparmor_profile(box):
+    """Debian 13's systemd services set up mounts of their own: LXC's default profile refuses them
+    (no network), its generated one for containers with their own numbers allows them. Docker inside
+    gets the nesting rules, only then."""
+    _made(box)
+    pairs = lxc_rules.parse_config((box["lxc"] / "web-1" / "config").read_text())
+    assert pairs[-1] == ("lxc.apparmor.profile", "generated")
+    assert ("lxc.apparmor.allow_nesting", "1") not in pairs
+    lxc_host.configure_here("web-1", {"nesting": True})
+    pairs = lxc_rules.parse_config((box["lxc"] / "web-1" / "config").read_text())
+    assert pairs[-2:] == [("lxc.apparmor.profile", "generated"), ("lxc.apparmor.allow_nesting", "1")]
 
 
 def test_start_runs_it_in_a_unit_of_its_own(box):
@@ -354,6 +457,8 @@ def test_companion_keeps_the_disk_in_the_data_folder_and_starts_in_the_backgroun
     lxc_host.start_here("web-1")
     assert box["run"].named("lxc-start")[0][:3] == ["lxc-start", "-d", "-n"] and not box["run"].named("systemd-run")
     assert ["/usr/libexec/lxc/lxc-net", "start"] in box["run"].calls and len(cg) == 2
+    config = (tmp_path / "data" / "lxc" / "web-1" / "config").read_text()
+    assert "apparmor" not in config  # Companion's containers keep LXC's own choice
     assert lxc_host.delete_here("web-1", True)["kept"] == ""  # no pool to keep it on
 
 

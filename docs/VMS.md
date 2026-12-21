@@ -69,10 +69,13 @@ kernel of its own. Light machines are off until an administrator turns on **Ligh
   list and of each image's sums with the server's key (fingerprint
   `E7FB 0CAE C817 3D66 9066 514C BAEF F88C 22F6 E216`), and the files against those sums.
 - **Unprivileged, always.** Each light machine gets its own range of 65536 account numbers
-  (written down for the `kiboto-lxc` account in `/etc/subuid` and `/etc/subgid`); its root is an
-  ordinary number on the NAS, never the NAS's root.
+  (written down for the `kiboto-lxc` account in `/etc/subuid` and `/etc/subgid`, and the same range
+  for root, which starts them); its root is an ordinary number on the NAS, never the NAS's root. On
+  Kiboto OS they run under the AppArmor profile LXC makes for each one (`generated`), which lets the
+  system's own sandboxed services (networkd, resolved, logind) start inside.
 - **Its disk** lives on the pool chosen when it is made, in `<pool>/lxc/<name>`: a ZFS dataset of its
-  own, a Btrfs subvolume, or a folder on other pools. Delete can keep the disk.
+  own, a Btrfs subvolume, or a folder on other pools. Delete can keep the disk; deleting it also
+  deletes the subvolumes made inside it (Docker inside makes them).
 - **Network:** the private network (LXC's own `lxcbr0`: it reaches the internet, nothing at home
   reaches it) or the home bridge, as machines. A chosen bridge that is missing at start gives the
   private network.
@@ -81,9 +84,10 @@ kernel of its own. Light machines are off until an administrator turns on **Ligh
   inside too; set-user-ID programs and device files never work from them. The light machine's root
   acts as root inside the shared folders it is given, so give read-only where reading is enough.
 - **Limits:** processors and memory (cgroups v2), and **Start with the NAS** ("Don't start any
-  machines" holds light machines back too).
-- **Allow Docker inside** (advanced, off): LXC's nesting settings, which let programs inside the
-  light machine do more with the NAS's kernel. Turn it on only for a light machine you trust.
+  machines" holds light machines back too). At the NAS's start a router ("starts first") starts
+  before them, and they wait until its QEMU is up.
+- **Allow Docker inside** (advanced, off): LXC's nesting settings and, on Kiboto OS, the AppArmor
+  profile's nesting rules, which let programs inside the light machine do more with the NAS's kernel. Turn it on only for a light machine you trust.
 - Not yet: a console, snapshots and backups of light machines.
 
 On Kiboto OS each light machine runs as a service of its own (`kiboto-lxc-<name>`), so an update or a

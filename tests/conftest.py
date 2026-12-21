@@ -1567,3 +1567,11 @@ def _fresh_music_server(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(music_library, "_MIGRATED", set())
     monkeypatch.setattr(music_library, "_NO_FTS", set())
     monkeypatch.setattr(music_phones, "_LAST", {"at": 0.0})
+
+
+@pytest.fixture(autouse=True)
+def _no_light_machine_slices_held(monkeypatch):
+    """No test sees a slice of account numbers another test's light machine make held (lxc_host)."""
+    from backend.services import lxc_host
+
+    monkeypatch.setattr(lxc_host, "_RESERVED", set())
