@@ -1204,6 +1204,9 @@ def client():
     yield TestClient(app_module.app)
     auth_api._failures.clear()
     config.STORED_PASSWORD_HASH = saved_hash
+    # also after the test: one that changed the admin's password must not leave it changed for a later test
+    # on this worker that signs in as admin/admin without this fixture (tests/test_v13_features.py)
+    _reset_admin_password()
 
 
 @pytest.fixture

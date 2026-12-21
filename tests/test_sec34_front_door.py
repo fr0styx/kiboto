@@ -3,6 +3,7 @@ ransomware guard apply on the WebDAV and SFTP ports as on the web app."""
 
 import asyncio
 import base64
+import errno
 import json
 import os
 import socket
@@ -296,25 +297,33 @@ def test_the_sftp_port_passes_bytes_on_and_closes_blocked_addresses():
     asyncio.run(run())
 
 
-def test_a_connection_is_closed_when_rclone_is_not_there():
-    # a port held bound but not listening: connecting is refused, and no other test worker can
-    # take it in between (a "free" port taken by a parallel worker made CI wait forever, 17 Nov)
-    held = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    held.bind(("127.0.0.1", 0))
-    dead_port = held.getsockname()[1]
+def test_a_connection_is_closed_when_rclone_is_not_there(monkeypatch):
+    # Nothing listens on rclone's port, so connecting there is refused: the refusal is made here. A real port
+    # can't stand in on every system: one left free may be taken by another test worker meanwhile (CI waited
+    # forever, 17 Nov), and one held bound but not listening is refused on Linux but not on macOS, which
+    # drops the attempt, so the front was still connecting when the test's wait ran out.
+    rclone_port = 9
+    tried = []
+    real = asyncio.open_connection
+
+    async def connect(host, port, *args, **kwargs):
+        if port == rclone_port:
+            tried.append(host)
+            raise ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused")
+        return await real(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "open_connection", connect)
 
     async def run():
-        front = await sftp_front.serve(0, dead_port, lambda ip: False, host="127.0.0.1")
+        front = await sftp_front.serve(0, rclone_port, lambda ip: False, host="127.0.0.1")
         port = front.sockets[0].getsockname()[1]
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         assert await asyncio.wait_for(reader.read(10), 5) == b""
         writer.close()
         front.close()
 
-    try:
-        asyncio.run(run())
-    finally:
-        held.close()
+    asyncio.run(run())
+    assert tried == ["127.0.0.1"]
 
 
 def test_the_sftp_front_stops_rclone_when_it_is_stopped(tmp_path, monkeypatch):
