@@ -65,6 +65,7 @@ const PATHS = {
   play: 'M7 5l12 7-12 7z',
   x: 'M18 6L6 18 M6 6l12 12',
   full: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 10v4 M12 16.5h.01',
+  code: 'M4 17l6-6-6-6 M12 19h8', // a prompt: your own script (as its rows in Settings)
 };
 /** kind -> [icon, tint] */
 const LOOK = {
@@ -100,6 +101,7 @@ const LOOK = {
   zfs_add: ['check', 'teal'],
   storage_analysis: ['check', 'teal'],
   dup_files: ['check', 'teal'],
+  script: ['code', 'teal'],
 };
 /** The app a job's kind lives in: its "Open …" button on a failure. */
 const KIND_APP = {
@@ -134,6 +136,7 @@ const KIND_APP = {
   vm_download: 'vm',
   vm_clone: 'vm',
   vm_copy_out: 'vm',
+  script: 'tasks', // Settings › System › Scheduled tasks, with what the run printed
 };
 /** What to do when a job of this kind failed: [key, words] by the app it lives in. */
 const ADVICE = {
@@ -144,6 +147,10 @@ const ADVICE = {
   ],
   containers: ['jobsapp.todo_apps', 'Open Apps to read the app’s log, then try again.'],
   'drive-health': ['jobsapp.todo_drives', 'Open Drive health to see how the drive is.'],
+  tasks: [
+    'jobsapp.todo_tasks',
+    'Open Scheduled tasks to read what the script printed, then change it or run it again.',
+  ],
 };
 const TODO_ANY = ['jobsapp.todo_any', 'Try it again where you started it. History shows what happened.'];
 /** Why a running job has no Pause, in one plain line, by its kind (the rest: TODO_NO_PAUSE). */
@@ -192,8 +199,20 @@ const APP_NAMES = {
   storage: ['mgmt.sidebar_storage', 'Storage'],
   backup: ['mgmt.sidebar_backup', 'Backup'],
   calendar: ['mgmt.sidebar_calendar', 'Calendar'],
+  tasks: ['jobsapp.tasks_page', 'Scheduled tasks'], // a page of Settings: openPlace
 };
 const appName = (/** @type {string} */ id) => (APP_NAMES[id] ? t(APP_NAMES[id][0], APP_NAMES[id][1]) : '');
+// kinds of job only this window shows, named here (jobs-centre.js names the others, in the first load)
+const KIND_WORDS = { script: ['jobsapp.k_script', 'Your own script'] };
+/** A failed job's way to its app; a script's leads to what it printed (its sheet in Settings). */
+const openWords = (/** @type {any} */ job, /** @type {string} */ app) =>
+  job.kind === 'script'
+    ? t('jobsapp.script_out', 'See what it printed')
+    : t('setb.open_app', 'Open {app}', { app: appName(app) });
+/** A script's id, for a job or a Coming up row of one: its runs open on the Scheduled tasks page. */
+const scriptOf = (/** @type {any} */ x) => (x?.kind === 'script' ? String(x?.title_params?.id || '') : '');
+// a place of Settings that a job's "Open" or "Change ›" leads to, rather than an app
+const PLACES = { tasks: 'settings/system/tasks' };
 const look = (/** @type {any} */ job) => LOOK[job.kind] || ['app', 'teal'];
 const actsOf = (/** @type {any} */ job) => /** @type {[string, string][]} */ (job.acts || []);
 /** Whether the person has one of these scopes (the server checks again). */
@@ -383,7 +402,7 @@ function needCard(job) {
   const why = parts.why || t('jobsapp.why_none', 'The job gave no reason.');
   const open =
     app && appName(app)
-      ? html`<button type="button" class="jobsapp-btn${parts.first ? '' : ' is-primary'}" data-jobsapp-open="${app}">${t('setb.open_app', 'Open {app}', { app: appName(app) })}</button>`
+      ? html`<button type="button" class="jobsapp-btn${parts.first ? '' : ' is-primary'}" data-jobsapp-open="${app}" data-jobsapp-script="${scriptOf(job)}">${openWords(job, app)}</button>`
       : '';
   const dismiss = actsOf(job).find(([a]) => a === 'dismiss');
   // taking the card away is the small × in its corner, so the card keeps the board's two answers
@@ -482,7 +501,8 @@ function waitRow(job) {
 
 function doneRow(job, withDate = false) {
   const ok = job.status === 'done';
-  const sub = [job.status === 'error' ? jobDetail(job) : '', kindLabel(job.kind), job.owner || ''].filter(Boolean);
+  const kind = KIND_WORDS[job.kind] ? t(KIND_WORDS[job.kind][0], KIND_WORDS[job.kind][1]) : kindLabel(job.kind);
+  const sub = [job.status === 'error' ? jobDetail(job) : '', kind, job.owner || ''].filter(Boolean);
   const at = job.finished_at ? job.finished_at * 1000 : null;
   return html`<li class="jobsapp-done is-${job.status}">
     ${svg(ok ? 'done' : job.status === 'error' ? 'x' : 'stop', 'jobsapp-svg jobsapp-done-ic')}
@@ -528,7 +548,7 @@ function comingRow(item, canChange) {
   return html`<li class="jobsapp-cu">
     <span class="jobsapp-cu-when"><span class="jobsapp-cu-day">${dayWord(item)}</span><span class="jobsapp-time">${timeWord(item)}</span></span>
     <span class="jobsapp-cu-text"><span class="jobsapp-cu-title">${title}</span><span class="jobsapp-sub">${[every, note].filter(Boolean).join(' · ')}</span></span>
-    ${canChange && app ? html`<button type="button" class="jobsapp-link" data-jobsapp-open="${item.app}" aria-label="${t('jobsapp.change', 'Change {name}', { name: title })}">${app} ›</button>` : ''}
+    ${canChange && app ? html`<button type="button" class="jobsapp-link" data-jobsapp-open="${item.app}" data-jobsapp-script="${scriptOf(item)}" aria-label="${t('jobsapp.change', 'Change {name}', { name: title })}">${app} ›</button>` : ''}
   </li>`;
 }
 
@@ -717,7 +737,8 @@ async function act(target) {
   );
   if (!el) return false;
   const d = el.dataset;
-  if (d.jobsappOpen) KibotoEventBus.emit('app:open', { id: d.jobsappOpen });
+  if (d.jobsappOpen && PLACES[d.jobsappOpen]) openPlace(d.jobsappOpen, d.jobsappScript || '');
+  else if (d.jobsappOpen) KibotoEventBus.emit('app:open', { id: d.jobsappOpen });
   else if (d.jobsappView) showJobsView(d.jobsappView);
   else if (d.scope) {
     _scope = d.scope;
@@ -735,6 +756,17 @@ async function act(target) {
     renderJobsApp();
   } else await serverAct(d);
   return true;
+}
+
+/** Opens a page of Settings; for a script, with its last runs open there (scripts-card.js SHOW_RUNS). */
+function openPlace(/** @type {string} */ place, /** @type {string} */ script) {
+  if (script)
+    try {
+      sessionStorage.setItem('kb-scripts-show', script);
+    } catch {
+      /* no storage: the page opens without the runs */
+    }
+  /** @type {any} */ (window).openManagementSection?.(PLACES[place]);
 }
 
 /** Items sent again in one transfer: a long list goes a part at a time. */

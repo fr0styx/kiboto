@@ -159,7 +159,7 @@ function _buildDefaultSpotlightItems() {
       keywords: ['machine', 'diagnostics', 'services', 'systemd', 'ntp', 'clock', 'kernel', 'sysctl', 'power', 'host'],
       run: () => {
         // This machine's parts are pages of System now (setui-b): its services first
-        /** @type {any} */ (window).openManagementSection?.('settings/system/services');
+        /** @type {any} */ (window).openManagementSection?.('settings/system/tasks');
       },
     },
 

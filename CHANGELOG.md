@@ -190,6 +190,8 @@ Several boxes: the Boxes window starts, stops, restarts and updates apps on a li
 
 Several boxes: both boxes write every action to their security record; the managed box tells its administrators when a machine was turned off from another box or one box was refused three times in 10 minutes, and Away from home lists the people linked from each box and the last 20 actions they did.
 
+Jobs: the main administrator's own scripts show like other scheduled work: each one on a schedule under Coming up with a link to Scheduled tasks, a run while it goes and how it ended under Finished, and a failed run under Needs you with why and See what it printed (one card per script: a newer run replaces it). Nobody else sees them.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -355,6 +357,8 @@ A machine's desktop app (SPICE) now works in the Companion's standard setup too:
 Music server: a conversion takes seconds instead of the whole song, half the cores convert at once, and a player that finds them all busy waits a few seconds instead of getting the large original.
 
 Files: the sidebar is in sections (Shared folders, Views, Drives, Cloud and, for administrators, System), each folded by its heading and remembered per person. Drives show one bar and the free space once; App data, System files, Disc images and Machine disks sit under System, folded at first; a cloud account is added with the + beside Cloud.
+
+Scheduled scripts: the page is now called Scheduled tasks (Settings › System), and Spotlight and Find a setting also find it as scripts, user scripts, cron, task scheduler or automation. There is no longer a switch for all scripts: nothing runs until a script is saved, and saving a new script or changing its text, schedule or folder limit asks for the main administrator's password again (an API token cannot skip it). Each script has its own pause switch, which needs no password. Scripts saved while the old switch was off stay paused after the update until the password is given for each one; scripts that ran before keep running. A script opens in a sheet with how it stands, Run now, Edit, Delete and its last runs. PUT /api/scripts/enabled is gone (410).
 
 #### Changes
 

@@ -1,12 +1,15 @@
-"""Scheduled scripts (owner's decision, 19 Nov 2026): off by default, the full administrator only,
-every run on record. The folder limit itself is tried on a real system (it needs the right to make
-a mount namespace, which a test runner does not have); here the command it builds is read."""
+"""Scheduled scripts (owner's decisions, 19 Nov and 21 Dec 2026): nothing runs until a script is
+saved, each script has its own pause switch, the full administrator only, every run on record. The
+folder limit itself is tried on a real system (it needs the right to make a mount namespace, which a
+test runner does not have); here the command it builds is read."""
 
+import json
 import os
 import time
 
 import pytest
 
+from backend.services import jobs
 from backend.services import user_scripts as us
 
 MONDAY_0330 = time.mktime((2026, 11, 16, 3, 30, 0, 0, 0, -1))
@@ -27,6 +30,16 @@ def fresh(tmp_path, monkeypatch):
     us.reset_for_tests()
 
 
+@pytest.fixture(autouse=True)
+def own_jobs(tmp_path, monkeypatch):
+    """The runs go to a jobs centre of this test's own, never the one other tests read."""
+    monkeypatch.setattr(jobs, "HISTORY_FILE", str(tmp_path / "jobs_history.json"))
+    monkeypatch.setattr(jobs, "CLEARED_FILE", str(tmp_path / "jobs_cleared.json"))
+    manager = jobs.JobManager()
+    monkeypatch.setattr(jobs, "job_manager", manager)
+    return manager
+
+
 def _script(**over):
     return {"name": "Tidy up", "body": "echo hello\n", "schedule": {"kind": "manual"}, **over}
 
@@ -40,17 +53,117 @@ def _wait(sid, seconds=20.0):
     raise AssertionError("the run did not end")
 
 
-def test_off_until_turned_on_and_nothing_runs_while_off():
-    assert us.enabled() is False and us.scripts() == []
+def test_nothing_runs_until_a_script_is_saved_and_a_paused_one_waits():
+    assert us.scripts() == [] and us.run_due(MONDAY_0330) == []
     made = us.save(_script(schedule={"kind": "hourly", "minute": 30}))
-    with pytest.raises(us.NotNow) as refused:
-        us.start(made["id"], "by_hand", "ana")
-    assert refused.value.key == "off"
-    assert us.run_due(MONDAY_0330) == []  # due this minute, and off
-    assert us.set_enabled(True) is True and us.enabled() is True
+    assert made["enabled"] is True and "held" not in made
     assert us.run_due(MONDAY_0330) == [made["id"]]
     assert us.run_due(MONDAY_0330) == []  # once per minute
     assert _wait(made["id"])["how"] == "schedule"
+    us._FIRED.clear()
+    assert us.set_paused(made["id"], True)["enabled"] is False
+    assert us.run_due(MONDAY_0330 + 3600) == [] and us.next_run(us.get(made["id"])) is None
+    us.start(made["id"], "by_hand", "ana")  # Run now still works on a paused script
+    end = time.time() + 20
+    while (made["id"] in us.running() or us.last_run(made["id"])["how"] != "by_hand") and time.time() < end:
+        time.sleep(0.05)
+    assert us.last_run(made["id"])["how"] == "by_hand"
+    assert us.set_paused(made["id"], False)["enabled"] is True
+    assert us.run_due(MONDAY_0330 + 3600) == [made["id"]]
+    _wait(made["id"])
+    with pytest.raises(KeyError):
+        us.set_paused("nope", True)
+
+
+def _old_file(enabled, scripts):
+    """The file as Kiboto kept it before 2.1.6: one switch for every script."""
+    data = {"scripts": scripts} if enabled is None else {"enabled": enabled, "scripts": scripts}
+    with open(us.STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+
+
+def _old(name, **over):
+    return {
+        "id": f"id{name.lower()}",
+        "created": 1.0,
+        "timeout_min": 30,
+        "limit_folder": "",
+        **_script(name=name),
+        **over,
+    }
+
+
+@pytest.mark.parametrize("switch", [False, None])
+def test_an_update_with_the_old_switch_off_pauses_every_script_until_the_password(switch):
+    nightly = _old("Nightly", schedule={"kind": "daily", "at": "03:30"}, enabled=True)
+    by_hand = _old("Byhand", enabled=True)
+    _old_file(switch, [nightly, by_hand])
+    kept = {s["id"]: s for s in us.scripts()}
+    assert all(s["held"] is True and s["enabled"] is False for s in kept.values())
+    assert us.run_due(MONDAY_0330) == []  # nothing runs that did not run before the update
+    with pytest.raises(us.NotNow) as refused:
+        us.start(by_hand["id"], "by_hand", "ana")
+    assert refused.value.key == "held"
+    # the page asks the password before it lets one run again (backend/api/user_scripts.py)
+    assert us.needs_password(kept[nightly["id"]], {**kept[nightly["id"]], "enabled": True}) is True
+    assert us.needs_password(kept[nightly["id"]], kept[nightly["id"]]) is False  # staying paused
+    back = us.set_paused(nightly["id"], False)
+    assert back["enabled"] is True and "held" not in back
+    assert us.get(by_hand["id"])["held"] is True  # each script on its own
+    with open(us.STATE_FILE, encoding="utf-8") as f:
+        on_disk = json.load(f)
+    # written in today's form; an older Kiboto after a rollback reads its switch on, the held one paused
+    assert on_disk["version"] == us.VERSION and on_disk["enabled"] is True
+    assert [s.get("held", False) for s in on_disk["scripts"]] == [False, True]
+    assert us.run_due(MONDAY_0330) == [nightly["id"]]
+    _wait(nightly["id"])
+
+
+def test_an_update_with_the_old_switch_on_changes_nothing():
+    nightly = _old("Nightly", schedule={"kind": "daily", "at": "03:30"}, enabled=True)
+    paused = _old("Paused", schedule={"kind": "daily", "at": "03:30"}, enabled=False)
+    _old_file(True, [nightly, paused])
+    kept = {s["id"]: s for s in us.scripts()}
+    assert "held" not in kept[nightly["id"]] and "held" not in kept[paused["id"]]
+    assert kept[nightly["id"]]["enabled"] is True and kept[paused["id"]]["enabled"] is False
+    assert us.run_due(MONDAY_0330) == [nightly["id"]]
+    _wait(nightly["id"])
+    assert us.needs_password(kept[paused["id"]], {**kept[paused["id"]], "enabled": True}) is False
+
+
+def test_which_changes_ask_for_the_password(fresh):
+    old = us.save(_script(schedule={"kind": "daily", "at": "03:30"}))
+    assert us.needs_password(None, old) is True  # a new script
+    for change in (
+        {"body": "echo other\n"},
+        {"schedule": {"kind": "daily", "at": "04:00"}},
+        {"limit_folder": str(fresh)},
+    ):
+        assert us.needs_password(old, {**old, **change}) is True, change
+    for change in ({"name": "Renamed"}, {"timeout_min": 5}, {"enabled": False}):
+        assert us.needs_password(old, {**old, **change}) is False, change
+    # a change that says nothing of the pause keeps it; a held script stays held without the password
+    us.set_paused(old["id"], True)
+    assert us.save(_script(name="Renamed", schedule={"kind": "daily", "at": "03:30"}), old["id"])["enabled"] is False
+    _old_file(False, [us.get(old["id"])])
+    kept = us.save(_script(name="Again", schedule={"kind": "daily", "at": "03:30"}, enabled=True), old["id"])
+    assert kept["held"] is True and kept["enabled"] is False
+    approved = us.save(_script(body="echo new", schedule={"kind": "daily", "at": "03:30"}), old["id"], approved=True)
+    assert "held" not in approved and approved["enabled"] is False  # allowed, and still paused as it was
+
+
+def test_each_run_is_a_job_and_a_failed_one_needs_you(own_jobs):
+    good = us.save(_script(name="Good"))
+    bad = us.save(_script(name="Bad", body="echo oops; exit 3"))
+    us.start(good["id"], "by_hand", "ana")
+    _wait(good["id"])
+    us.start(bad["id"], "by_hand", "ana")
+    _wait(bad["id"])
+    done = {j["title_params"]["name"]: j for j in own_jobs.list(everyone=True)["history"] if j["kind"] == "script"}
+    assert done["Good"]["status"] == "done" and done["Good"]["title_id"] == "jobs.t.script"
+    assert done["Good"]["title_params"] == {"name": "Good", "id": good["id"]}
+    assert done["Bad"]["status"] == "error" and done["Bad"]["error_id"] == "ev.script_failed_code.msg"
+    assert done["Bad"]["error_params"] == {"name": "Bad", "code": 3} and "oops" not in done["Bad"]["error"]
 
 
 def test_what_a_script_may_be(fresh):
@@ -114,7 +227,6 @@ def test_a_run_is_recorded_with_how_it_ended(monkeypatch):
     from backend import users_db
 
     monkeypatch.setattr(users_db, "log_security_event", lambda event, status, **k: logged.append((event, status, k)))
-    us.set_enabled(True)
     good = us.save(_script(body="echo one; echo two >&2; echo $KIBOTO_SCRIPT; pwd"))
     assert set(us.start(good["id"], "by_hand", "ana")) == {"started"}
     run = _wait(good["id"])
@@ -137,7 +249,6 @@ def test_a_run_is_recorded_with_how_it_ended(monkeypatch):
 def test_only_the_end_of_long_output_is_kept_and_only_so_many_runs(monkeypatch):
     monkeypatch.setattr(us, "OUTPUT_KEPT_BYTES", 200)
     monkeypatch.setattr(us, "RUNS_KEPT", 3)
-    us.set_enabled(True)
     loud = us.save(_script(body="i=0; while [ $i -lt 400 ]; do echo line-$i; i=$((i+1)); done"))
     for _ in range(4):
         us.start(loud["id"], "by_hand")
@@ -148,7 +259,6 @@ def test_only_the_end_of_long_output_is_kept_and_only_so_many_runs(monkeypatch):
 
 
 def test_a_time_limit_a_stop_and_one_run_at_a_time(monkeypatch):
-    us.set_enabled(True)
     slow = us.save(_script(name="Slow", body="echo start; sleep 30; echo never"))
     us.start(slow["id"], "by_hand", "ana")
     with pytest.raises(us.NotNow) as twice:
@@ -176,7 +286,6 @@ def test_too_many_at_once_and_a_scheduled_failure_is_an_alert(monkeypatch):
         "backend.state.add_event", lambda level, title, msg, details=None: events.append((level, details))
     )
     monkeypatch.setattr(us, "MAX_AT_ONCE", 1)
-    us.set_enabled(True)
     slow = us.save(_script(name="Slow", body="sleep 30"))
     other = us.save(_script(name="Other", body="exit 4", schedule={"kind": "daily", "at": "03:30"}))
     us.start(slow["id"], "by_hand")
@@ -237,7 +346,6 @@ def test_the_command_for_a_script_limited_to_a_folder(fresh, monkeypatch):
 
 
 def test_a_limited_script_is_not_started_where_the_limit_cannot_be_made(fresh, monkeypatch):
-    us.set_enabled(True)
     made = us.save(_script(limit_folder=str(fresh)))
     asked = []
     monkeypatch.setattr(us.shutil, "which", lambda name: asked.append(name))
@@ -266,7 +374,6 @@ def test_a_limited_script_is_not_started_where_the_limit_cannot_be_made(fresh, m
 def test_a_run_counts_as_running_until_its_result_is_on_record(monkeypatch):
     """Found in a real browser: for a moment a finished run was neither running nor on record,
     and a screen that looks again only while something runs stopped looking."""
-    us.set_enabled(True)
     made = us.save(_script())
     seen = []
     real = us._note_run
@@ -286,7 +393,6 @@ def test_a_run_counts_as_running_until_its_result_is_on_record(monkeypatch):
 def test_a_minute_the_scheduler_never_looked_at_still_starts_the_script(fresh, monkeypatch):
     started = []
     monkeypatch.setattr(us, "start", lambda sid, how, who="": started.append((sid, how)) or {"started": 0})
-    us.set_enabled(True)
     daily = us.save(_script(name="Nightly", body="true", schedule={"kind": "daily", "at": "03:30"}))
     hourly = us.save(_script(name="Hourly", body="true", schedule={"kind": "hourly", "minute": 30}))
     weekly = us.save(_script(name="Tuesdays", body="true", schedule={"kind": "weekly", "at": "03:30", "days": [1]}))

@@ -1,6 +1,7 @@
-"""An administrator's own scripts, run on a timer.
+"""An administrator's own scripts, run on a timer (Settings › System › Scheduled tasks).
 
-Off until an administrator turns it on. A script runs inside Kiboto with Kiboto's rights: it can
+Nothing runs until the main administrator saves a script, which asks for their password again; each
+script has its own pause switch. A script runs inside Kiboto with Kiboto's rights: it can
 read and change every file Kiboto can. A script may instead be limited to one folder: then it
 runs in a view of the system where only that folder (and a scratch /tmp) can be written, where
 Kiboto's own data, the drives themselves and the apps' control socket are not there, and from
@@ -8,7 +9,11 @@ which it cannot get the rights back (see LIMIT_WRAP). Every run is written to th
 with who or what started it and how it ended; the end of its output is kept for reading.
 
 A run that was due while the NAS was off is not caught up: a script meant for the night should
-not start at breakfast."""
+not start at breakfast.
+
+Until 2.1.6 one switch turned every script on or off. A machine updated from then keeps what it
+did: with the switch off, each saved script is paused and `held` (resuming it asks for the
+password once); with it on, they keep running (_migrated)."""
 
 import collections
 import os
@@ -25,7 +30,7 @@ from typing import Any
 from backend import door, timing
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json, resolve_within
-from backend.services import user_scripts_door
+from backend.services import script_jobs, user_scripts_door
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS
 
 STATE_FILE = os.path.join(DATA_DIR, "user_scripts.json")
@@ -59,15 +64,29 @@ class ScriptError(ValueError):
 
 
 # --- what is kept -------------------------------------------------------------------------------
-def _read() -> dict[str, Any]:
-    data = read_json(STATE_FILE, {})
+VERSION = 2  # one pause switch per script; before, one switch for all of them
+
+
+def _migrated(data: Any) -> dict[str, Any]:
+    """The kept scripts, in today's form. A file from before VERSION 2 had one switch for every
+    script: when it was off (or never set), each script it holds is paused and held, so nothing
+    starts that did not run before the update; when it was on, nothing changes."""
     data = data if isinstance(data, dict) else {}
-    scripts = [s for s in data.get("scripts") or [] if isinstance(s, dict) and s.get("id")]
-    return {"enabled": bool(data.get("enabled", False)), "scripts": scripts}
+    scripts = [dict(s) for s in data.get("scripts") or [] if isinstance(s, dict) and s.get("id")]
+    if data.get("version") != VERSION and not data.get("enabled", False):
+        for s in scripts:
+            s["enabled"], s["held"] = False, True
+    return {"version": VERSION, "scripts": scripts}
 
 
-def enabled() -> bool:
-    return _read()["enabled"]
+def _read() -> dict[str, Any]:
+    return _migrated(read_json(STATE_FILE, {}))
+
+
+def _write(data: dict[str, Any]) -> None:
+    # "enabled" is the old switch, read by a Kiboto from before 2.1.6 after a rollback: on, so the
+    # scripts that run now run there too (each paused one carries enabled False of its own)
+    atomic_write_json(STATE_FILE, {"version": VERSION, "enabled": True, "scripts": data["scripts"]})
 
 
 def scripts() -> list[dict[str, Any]]:
@@ -78,12 +97,35 @@ def get(script_id: str) -> dict[str, Any] | None:
     return next((s for s in scripts() if s["id"] == script_id), None)
 
 
+# what a change may not make without the administrator's password: what runs, when, and where
+GUARDED = ("body", "schedule", "limit_folder")
+
+
+def needs_password(old: dict[str, Any] | None, fresh: dict[str, Any]) -> bool:
+    """Whether saving `fresh` over `old` (None: a new script) asks for the password: a new script,
+    another text, schedule or folder limit, or a held script let run again. A name, a time limit or
+    a pause does not."""
+    if old is None:
+        return True
+    if any(old.get(k) != fresh.get(k) for k in GUARDED):
+        return True
+    return bool(old.get("held")) and bool(fresh.get("enabled"))
+
+
 @json_locked(lambda *a, **k: STATE_FILE)
-def set_enabled(on: bool) -> bool:
+def set_paused(script_id: str, paused: bool) -> dict[str, Any]:
+    """Pauses a script (it no longer runs on its schedule) or lets it run again. Resuming a held
+    script is for the caller to have asked the password first; it is no longer held after.
+    Raises KeyError (no such script)."""
     data = _read()
-    data["enabled"] = bool(on)
-    atomic_write_json(STATE_FILE, data)
-    return data["enabled"]
+    script = next((s for s in data["scripts"] if s["id"] == script_id), None)
+    if script is None:
+        raise KeyError(script_id)
+    script["enabled"] = not paused
+    if not paused:
+        script.pop("held", None)
+    _write(data)
+    return script
 
 
 def _clean_schedule(raw: Any) -> dict[str, Any]:
@@ -147,30 +189,45 @@ def clean(raw: dict[str, Any]) -> dict[str, Any]:
         "name": name,
         "body": body,
         "schedule": _clean_schedule(raw.get("schedule")),
-        "enabled": bool(raw.get("enabled", True)),
+        "enabled": raw.get("enabled") is not False,  # left out (None): runs on its schedule
         "limit_folder": _clean_folder(raw.get("limit_folder")),
         "timeout_min": timeout,
     }
 
 
-@json_locked(lambda *a, **k: STATE_FILE)
-def save(raw: dict[str, Any], script_id: str | None = None) -> dict[str, Any]:
-    """Adds a script, or changes the one with this id. Raises ScriptError or KeyError (no such script)."""
+def cleaned(raw: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
+    """`raw` as it would be kept over `old`: a change that says nothing of `enabled` keeps the
+    script running or paused as it was."""
     fresh = clean(raw)
+    if old is not None and raw.get("enabled") is None:
+        fresh["enabled"] = bool(old.get("enabled", True))
+    return fresh
+
+
+@json_locked(lambda *a, **k: STATE_FILE)
+def save(raw: dict[str, Any], script_id: str | None = None, approved: bool = False) -> dict[str, Any]:
+    """Adds a script, or changes the one with this id. `approved`: the administrator's password came
+    with it (needs_password): a held script is no longer held. Raises ScriptError or KeyError (no
+    such script)."""
     data = _read()
-    if script_id is None:
+    old = None
+    if script_id is not None:
+        old = next((s for s in data["scripts"] if s["id"] == script_id), None)
+        if old is None:
+            raise KeyError(script_id)
+    fresh = cleaned(raw, old)
+    if old is None:
         if len(data["scripts"]) >= MAX_SCRIPTS:
             raise ScriptError("too_many", f"There can be up to {MAX_SCRIPTS} scripts.", value=MAX_SCRIPTS)
         fresh["id"] = uuid.uuid4().hex[:12]
         fresh["created"] = time.time()
         data["scripts"].append(fresh)
     else:
-        old = next((s for s in data["scripts"] if s["id"] == script_id), None)
-        if old is None:
-            raise KeyError(script_id)
         fresh["id"], fresh["created"] = old["id"], old.get("created")
+        if old.get("held") and not approved:
+            fresh["held"], fresh["enabled"] = True, False
         data["scripts"][data["scripts"].index(old)] = fresh
-    atomic_write_json(STATE_FILE, data)
+    _write(data)
     return fresh
 
 
@@ -181,7 +238,7 @@ def _drop(script_id: str) -> bool:
     if len(kept) == len(data["scripts"]):
         return False
     data["scripts"] = kept
-    atomic_write_json(STATE_FILE, data)
+    _write(data)
     return True
 
 
@@ -308,12 +365,13 @@ class NotNow(RuntimeError):
 
 def start(script_id: str, how: str, who: str = "") -> dict[str, Any]:
     """Starts a run in the background and says when it started. Raises KeyError (no such script)
-    or NotNow (scripts are off, this one is running, too many are, or the limit cannot be set up)."""
+    or NotNow (it waits for the password since the update, it is running, too many are, or the
+    limit cannot be set up). A paused script still runs when someone presses Run now."""
     script = get(script_id)
     if script is None:
         raise KeyError(script_id)
-    if not enabled():
-        raise NotNow("off", "Scripts are turned off.")
+    if script.get("held"):
+        raise NotNow("held", "This script was off before the update. Turn it on again to let it run.")
     if script.get("limit_folder") and not limit_available():
         raise NotNow("no_limit", "This system cannot limit a script to a folder, so it was not started.")
     with _LOCK:
@@ -323,6 +381,7 @@ def start(script_id: str, how: str, who: str = "") -> dict[str, Any]:
             raise NotNow("busy", "Other scripts are running. Try again when one has finished.")
         entry = {"started": time.time(), "how": how, "who": who, "proc": None}
         _RUNNING[script_id] = entry
+    entry["job"] = script_jobs.started(script)
     threading.Thread(target=_run, args=(script, entry), daemon=True, name=f"script-{script_id}").start()
     return {"started": entry["started"]}
 
@@ -457,6 +516,7 @@ def _run(script: dict[str, Any], entry: dict[str, Any]) -> None:
     run["ok"] = code == 0 and not timed_out and not run["stopped"]
     try:
         _finish(script, run)
+        script_jobs.ended(entry.get("job"), run, script["name"], script["id"])
     finally:
         # only now is it no longer running: someone who asks in between sees "running", never
         # "not running, and no result yet" (a screen that looks again only while something runs
@@ -544,12 +604,9 @@ def _ran_for(script_id: str, came: float) -> bool:
 def run_due(now: float | None = None) -> list[str]:
     """Called about every minute by the scheduler: starts what is due, once for each minute a
     schedule names. Returns the ids started."""
-    state = _read()
-    if not state["enabled"]:
-        return []
     now = time.time() if now is None else now
     started = []
-    for script in state["scripts"]:
+    for script in scripts():
         came = came_due(script, now)
         minute = time.strftime("%Y-%m-%d %H:%M", time.localtime(came)) if came else ""
         if not minute or _FIRED.get(script["id"]) == minute:
@@ -593,12 +650,12 @@ def run_in_door(
 
     user_scripts_door.unit(script_id)
     who = pwd.getpwnam(USER)
-    state = user_scripts_door.read_state_no_link(STATE_FILE, who.pw_uid, MAX_SCRIPTS * MAX_BODY_BYTES * 2)
-    if not state.get("enabled"):
-        raise ValueError("Scripts are turned off.")
-    raw = next((s for s in state.get("scripts") or [] if isinstance(s, dict) and s.get("id") == script_id), None)
+    state = _migrated(user_scripts_door.read_state_no_link(STATE_FILE, who.pw_uid, MAX_SCRIPTS * MAX_BODY_BYTES * 2))
+    raw = next((s for s in state["scripts"] if s.get("id") == script_id), None)
     if raw is None:
         raise LookupError(f"There is no script {script_id}.")
+    if raw.get("held"):
+        raise ValueError("This script was off before the update and waits for the password.")
     checked = clean(raw)
     checked["id"] = script_id
     return user_scripts_door.run_with(

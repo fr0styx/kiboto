@@ -1,19 +1,16 @@
 # Your own scripts
 
 Kiboto can run a script of your own on a timer: copy a folder every night, tidy a downloads
-folder each week, call a tool Kiboto has no button for. It is for the main administrator only
-and it is **off until you turn it on**.
+folder each week, call a tool Kiboto has no button for. It is for the main administrator only.
+Nothing runs until you save a script.
 
-Open **Settings → System → Services and scripts**.
-
-## Turning it on
-
-Press the switch and confirm. Until then nothing here runs, and "Run now" is refused. Turning
-it off stops every schedule at once; your scripts are kept.
+Open **Settings → System → Scheduled tasks** (Spotlight and Find a setting also find it as
+"scripts", "user scripts", "cron", "task scheduler" or "automation"). On Kiboto OS the services
+that run the NAS are on the same page.
 
 ## Adding a script
 
-Press **Add a script** and fill in:
+Press **New script** and fill in:
 
 - **Name**: how you will know it in the list and in the security log.
 - **Script**: a shell script (bash). To use another language, start with a line such as
@@ -26,10 +23,22 @@ Press **Add a script** and fill in:
 - **Stop it after**: a time limit in minutes (30 unless you change it, at most 720). A script
   still running then is stopped, with everything it started.
 
-Saving asks you to confirm: a script is a program with rights on your files.
+Saving asks for your password again: a script is a program with rights on your files. So does
+changing a script's text, its schedule or what it may change; a new name or time limit does not.
+The server checks it, so a request without the password (from an API token too) is refused.
 
 A run that was due while the NAS was off is not made up for. A script meant for the night does
 not start at breakfast.
+
+## Pausing a script
+
+Each script on a schedule has its own switch at the end of its row. Turned off, the script is
+paused: it no longer runs on its schedule, and you can still run it by hand. Pausing and turning
+it on again need no password.
+
+Before Kiboto 2.1.6 one switch turned every script on or off. A script saved while that switch
+was off stays paused after the update and says so ("Off since the update"); turning it on asks
+for your password once. Scripts that ran before the update keep running.
 
 ## What a script can do
 
@@ -53,9 +62,14 @@ A script can use the network either way.
 
 ## Seeing what happened
 
-Each script shows when it last ran and how it ended. **Last runs** shows the last runs with the
-end of what each printed (the last 16 KB; a script that prints for hours does not fill a
+Each script's row shows its schedule in words and how its last run ended. Press the row to open
+the script: **Last runs** there shows the last runs with the end of what each printed (the last 16 KB; a script that prints for hours does not fill a
 drive). The last 20 runs of each script are kept.
+
+**Jobs** shows your scripts too: each one on a schedule under Coming up, a run while it goes,
+and how it ended under Finished. A run that ends with an error, runs past its time limit or
+could not be limited to its folder is listed under Needs you, with **See what it printed**,
+which opens the script here. Only the main administrator sees scripts in Jobs.
 
 Every run is written to the security log (History, and "Save as a file" there):
 which script, whether it ran on its schedule or who started it, how long it took and how it

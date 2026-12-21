@@ -3,9 +3,9 @@
 Read from where each app keeps its schedule: backup jobs and off-site backups, snapshot schedules, the
 drives' health tests and the storage check (scheduler.get_smart_schedule), each pool's monthly check
 (protection_jobs), the daily look for app updates, the nightly check and copy of Kiboto's own folder,
-copies to replicas, virtual machines' backup plans, Kib reading new and changed files, and reading
-Calendar's subscribed links again. Only saved settings are read: nothing here starts an engine or
-asks a drive anything.
+copies to replicas, virtual machines' backup plans, Kib reading new and changed files, reading
+Calendar's subscribed links again, and (for the main administrator) their own scripts. Only saved
+settings are read: nothing here starts an engine or asks a drive anything.
 Times are the server's local clock, as the schedulers count them; a run that is already due (it may
 be waiting for its drives) is shown at `now`.
 """
@@ -425,6 +425,32 @@ def _calendar_links(now: float) -> list[dict[str, Any]]:
     ]
 
 
+def scripts(now: float) -> list[dict[str, Any]]:
+    """The main administrator's own scripts (Settings › System › Scheduled tasks): each that runs on
+    a schedule and is not paused, at its next run. Only for them (coming_up's `with_scripts`)."""
+    from backend.services import script_jobs, user_scripts
+
+    out = []
+    for script in user_scripts.scripts():
+        at = user_scripts.next_run(script, now)
+        if at is None:
+            continue
+        name = str(script.get("name") or "")
+        out.append(
+            _item(
+                f"script:{script['id']}",
+                script_jobs.KIND,
+                "jobs.t.script",
+                f"Script “{name}”",
+                at,
+                str((script.get("schedule") or {}).get("kind") or ""),
+                script_jobs.APP,
+                title_params={"name": name, "id": script["id"]},
+            )
+        )
+    return out
+
+
 _SOURCES = (
     _backups,
     _offsite,
@@ -440,12 +466,13 @@ _SOURCES = (
 )
 
 
-def coming_up(now: float | None = None) -> list[dict[str, Any]]:
+def coming_up(now: float | None = None, with_scripts: bool = False) -> list[dict[str, Any]]:
     """Every scheduled job with its next time, soonest first; those that wait for an idle NAS last.
-    A source that can't be read is left out (and logged), the others still show."""
+    `with_scripts`: the main administrator's own scripts too (script_jobs.visible). A source that
+    can't be read is left out (and logged), the others still show."""
     now = time.time() if now is None else now
     items: list[dict[str, Any]] = []
-    for source in _SOURCES:
+    for source in (*_SOURCES, scripts) if with_scripts else _SOURCES:
         try:
             items.extend(source(now))
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, ImportError):

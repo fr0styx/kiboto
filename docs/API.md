@@ -832,8 +832,8 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/jobs` | signed in | Your running jobs and recent history; administrators see everyone's and system jobs |
-| `GET` | `/api/v1/jobs/coming-up` | signed in | The household's scheduled work with its next run: backups, snapshots, drive tests, the storage check and Kib's reading |
+| `GET` | `/api/v1/jobs` | signed in | Your running jobs and recent history; administrators see everyone's and system jobs (the main administrator's own scripts only they see) |
+| `GET` | `/api/v1/jobs/coming-up` | signed in | The household's scheduled work with its next run: backups, snapshots, drive tests, the storage check and Kib's reading, and the main admi… |
 | `POST` | `/api/v1/jobs/history/clear` | signed in | Clears your finished jobs from the Recent list; administrators clear everyone's |
 | `POST` | `/api/v1/jobs/{job_id}/cancel` | signed in | Cancel Job |
 | `POST` | `/api/v1/jobs/{job_id}/dismiss` | signed in | Removes one finished job (a failed one after a look) from your list; administrators any |
@@ -1312,11 +1312,11 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/scripts` | `*` | Whether scheduled scripts are on, whether this system can limit one to a folder, and the scripts |
-| `POST` | `/api/v1/scripts` | `*` | Adds a script |
-| `PUT` | `/api/v1/scripts/enabled` | `*` | Turns scheduled scripts on or off |
+| `GET` | `/api/v1/scripts` | `*` | Whether this system can limit a script to a folder, and the scripts |
+| `POST` | `/api/v1/scripts` | `*` | Adds a script, with the administrator's password (409 until it comes, 403 when wrong) |
 | `DELETE` | `/api/v1/scripts/{script_id}` | `*` | Takes a script away, with the record of its runs |
 | `PUT` | `/api/v1/scripts/{script_id}` | `*` | Changes a script: its text, its schedule, its folder limit or its time limit |
+| `PUT` | `/api/v1/scripts/{script_id}/paused` | `*` | Pauses a script (it no longer runs on its schedule; Run now still works) or lets it run again |
 | `POST` | `/api/v1/scripts/{script_id}/run` | `*` | Starts a script now |
 | `GET` | `/api/v1/scripts/{script_id}/runs` | `*` | The last runs of a script, newest first, each with the end of what it printed |
 | `POST` | `/api/v1/scripts/{script_id}/stop` | `*` | Stops a run that is going, with everything the script started |

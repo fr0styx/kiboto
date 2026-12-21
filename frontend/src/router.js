@@ -57,6 +57,7 @@ export const ROUTES = {
   // address, #/settings/<group>/<page> (settings-nav.js), and the Overview is #/settings/overview
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),
   machine: () => window.openManagementSection?.('mgmt-pane-machine'),
+  tasks: () => window.openManagementSection?.('settings/system/tasks'), // the main administrator's own scripts
   time: () => lazy('time'),
   alerts: () => window.openManagementSection?.('mgmt-pane-notifications'),
   // the copy button and the card slots: where an entry about a card copy leads (SET-13)

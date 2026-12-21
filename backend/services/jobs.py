@@ -222,14 +222,16 @@ class JobManager:
             self._load_history()
             return next((dict(j) for j in self._history if j.get("id") == job_id), None)
 
-    def clear_history(self, owner: str | None = None, everyone: bool = False) -> int:
+    def clear_history(self, owner: str | None = None, everyone: bool = False, unseen: tuple[str, ...] = ()) -> int:
         """Removes the finished jobs this person sees from the history (an administrator's: all of
-        them); running jobs aren't touched. Returns how many went."""
+        them, but the kinds in `unseen`, which they do not see); running jobs aren't touched.
+        Returns how many went."""
         with self._lock:
             self._load_history()
             keep, gone = [], []
             for j in self._history:
-                (gone if everyone or (owner is not None and j.get("owner") == owner) else keep).append(j)
+                mine = everyone or (owner is not None and j.get("owner") == owner)
+                (gone if mine and j.get("kind") not in unseen else keep).append(j)
             if not gone:
                 return 0
             self._history = keep

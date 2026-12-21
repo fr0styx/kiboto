@@ -59127,6 +59127,31 @@
     "title": "PausePairOut",
     "type": "object"
    },
+   "PausedIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "paused"
+    ],
+    "title": "PausedIn",
+    "type": "object"
+   },
    "PeopleIn": {
     "properties": {
      "people": {
@@ -76517,15 +76542,33 @@
       "title": "Body",
       "type": "string"
      },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
      "enabled": {
-      "default": true,
-      "title": "Enabled",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
      },
      "limit_folder": {
       "default": "",
       "maxLength": 4096,
       "title": "Limit Folder",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
       "type": "string"
      },
      "name": {
@@ -90522,19 +90565,6 @@
      }
     },
     "title": "ScheduleIn",
-    "type": "object"
-   },
-   "backend__api__user_scripts__SwitchIn": {
-    "properties": {
-     "enabled": {
-      "title": "Enabled",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "enabled"
-    ],
-    "title": "SwitchIn",
     "type": "object"
    },
    "backend__api__videos_online__OnlineIn": {
@@ -124121,7 +124151,7 @@
   },
   "/api/v1/jobs": {
    "get": {
-    "description": "Your running jobs and recent history; administrators see everyone's and system jobs.",
+    "description": "Your running jobs and recent history; administrators see everyone's and system jobs (the\nmain administrator's own scripts only they see).",
     "operationId": "list_jobs_api_v1_jobs_get",
     "responses": {
      "200": {
@@ -124149,7 +124179,7 @@
   },
   "/api/v1/jobs/coming-up": {
    "get": {
-    "description": "The household's scheduled work with its next run: backups, snapshots, drive tests, the storage\ncheck and Kib's reading. Everyone signed in sees it; only administrators may change it.",
+    "description": "The household's scheduled work with its next run: backups, snapshots, drive tests, the storage\ncheck and Kib's reading, and the main administrator's own scripts for them. Everyone signed in\nsees it; only administrators may change it.",
     "operationId": "jobs_coming_up_api_v1_jobs_coming_up_get",
     "responses": {
      "200": {
@@ -142187,7 +142217,7 @@
   },
   "/api/v1/scripts": {
    "get": {
-    "description": "Whether scheduled scripts are on, whether this system can limit one to a folder, and the scripts.",
+    "description": "Whether this system can limit a script to a folder, and the scripts.",
     "operationId": "list_scripts_api_v1_scripts_get",
     "responses": {
      "200": {
@@ -142218,7 +142248,7 @@
     ]
    },
    "post": {
-    "description": "Adds a script.",
+    "description": "Adds a script, with the administrator's password (409 until it comes, 403 when wrong).",
     "operationId": "add_script_api_v1_scripts_post",
     "requestBody": {
      "content": {
@@ -142254,52 +142284,6 @@
      }
     },
     "summary": "Add Script",
-    "tags": [
-     "Scripts"
-    ],
-    "x-required-scopes": [
-     "*"
-    ]
-   }
-  },
-  "/api/v1/scripts/enabled": {
-   "put": {
-    "description": "Turns scheduled scripts on or off. Turning them on asks for confirmation; off never does.",
-    "operationId": "switch_scripts_api_v1_scripts_enabled_put",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/backend__api__user_scripts__SwitchIn"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Switch Scripts Api V1 Scripts Enabled Put",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "403": {
-      "$ref": "#/components/responses/Forbidden"
-     },
-     "422": {
-      "$ref": "#/components/responses/ValidationFailed"
-     }
-    },
-    "summary": "Switch Scripts",
     "tags": [
      "Scripts"
     ],
@@ -142358,7 +142342,7 @@
     ]
    },
    "put": {
-    "description": "Changes a script: its text, its schedule, its folder limit or its time limit.",
+    "description": "Changes a script: its text, its schedule, its folder limit or its time limit. Another text,\nschedule or folder limit asks for the administrator's password; a name or time limit does not.",
     "operationId": "change_script_api_v1_scripts__script_id__put",
     "parameters": [
      {
@@ -142408,6 +142392,66 @@
      }
     },
     "summary": "Change Script",
+    "tags": [
+     "Scripts"
+    ],
+    "x-required-scopes": [
+     "*"
+    ]
+   }
+  },
+  "/api/v1/scripts/{script_id}/paused": {
+   "put": {
+    "description": "Pauses a script (it no longer runs on its schedule; Run now still works) or lets it run again.\nNo password, except to let a script run that was off before the update (once).",
+    "operationId": "pause_script_api_v1_scripts__script_id__paused_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "script_id",
+      "required": true,
+      "schema": {
+       "title": "Script Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PausedIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Pause Script Api V1 Scripts  Script Id  Paused Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Pause Script",
     "tags": [
      "Scripts"
     ],

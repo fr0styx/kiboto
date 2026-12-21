@@ -59,6 +59,7 @@ export const ROUTE_SCOPES = {
   // pages (This machine's parts, your own scripts) for administrators; Restart for who may switch it off
   'drive-care': ['storage:admin', 'system:config'],
   machine: ['system:config'],
+  tasks: ['*'], // Scheduled tasks as Spotlight finds it: the main administrator's own scripts
   restart: ['system:power', 'system:config'],
   // the copies and uploads in the ⇅ panel: the server's rule for the transfers list (backend/api/files/tasks.py)
   transfers: ['shares:read', 'storage:read', 'system:view'],

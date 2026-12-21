@@ -10,6 +10,7 @@ from backend.services import (
     jobs_more,  # noqa: F401  (adds its sources to the list, NJOB-2)
     jobs_schedule,
     jobs_waits,
+    script_jobs,
 )
 from backend.services.jobs import job_manager
 
@@ -90,17 +91,27 @@ def _everyone(principal: AuthenticatedPrincipal) -> bool:
     return bool(principal and (principal.has_scope("*") or principal.has_scope("system:manage")))
 
 
+def _hidden(principal: AuthenticatedPrincipal) -> tuple[str, ...]:
+    """The kinds of job this person does not see: the main administrator's own scripts, but to them."""
+    return () if script_jobs.visible(principal) else (script_jobs.KIND,)
+
+
 @router.get("/jobs", response_model=JobList)
 def list_jobs(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Your running jobs and recent history; administrators see everyone's and system jobs."""
-    return job_manager.list(owner=principal.username if principal else None, everyone=_everyone(principal))
+    """Your running jobs and recent history; administrators see everyone's and system jobs (the
+    main administrator's own scripts only they see)."""
+    found = job_manager.list(owner=principal.username if principal else None, everyone=_everyone(principal))
+    hidden = _hidden(principal)
+    return {part: [j for j in jobs if j.get("kind") not in hidden] for part, jobs in found.items()}
 
 
 @router.get("/jobs/coming-up", response_model=ComingUp)
 def jobs_coming_up(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """The household's scheduled work with its next run: backups, snapshots, drive tests, the storage
-    check and Kib's reading. Everyone signed in sees it; only administrators may change it."""
-    return {"items": jobs_schedule.coming_up(), "can_change": _everyone(principal)}
+    check and Kib's reading, and the main administrator's own scripts for them. Everyone signed in
+    sees it; only administrators may change it."""
+    items = jobs_schedule.coming_up(with_scripts=script_jobs.visible(principal))
+    return {"items": items, "can_change": _everyone(principal)}
 
 
 @router.post("/jobs/history/clear", response_model=JobsCleared)
@@ -108,7 +119,7 @@ def clear_job_history(principal: AuthenticatedPrincipal = Depends(get_current_pr
     """Clears your finished jobs from the Recent list; administrators clear everyone's."""
     return {
         "cleared": job_manager.clear_history(
-            owner=principal.username if principal else None, everyone=_everyone(principal)
+            owner=principal.username if principal else None, everyone=_everyone(principal), unseen=_hidden(principal)
         )
     }
 
@@ -123,7 +134,10 @@ def cancel_job(job_id: str, principal: AuthenticatedPrincipal = Depends(get_curr
 @router.post("/jobs/{job_id}/dismiss", response_model=JobsCleared)
 def dismiss_job(job_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Removes one finished job (a failed one after a look) from your list; administrators any."""
-    gone = job_manager.dismiss(job_id, owner=principal.username if principal else None, everyone=_everyone(principal))
+    hidden = (job_manager.finished(job_id) or {}).get("kind") in _hidden(principal)
+    gone = not hidden and job_manager.dismiss(
+        job_id, owner=principal.username if principal else None, everyone=_everyone(principal)
+    )
     if not gone:
         raise HTTPException(status_code=404, detail="No finished job with that id that you can remove.")
     return {"cleared": 1}

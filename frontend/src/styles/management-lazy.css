@@ -783,6 +783,22 @@
 .scr-day input { width: 24px; height: 24px; margin: 0; flex: none; appearance: auto; }
 .scr-runs { display: flex; flex-direction: column; gap: 6px; }
 .scr-out { margin: 0; padding: 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid currentColor; border-radius: 6px; }
+/* Scheduled tasks (sched-1): the Storage page's rows (.sth-pool) with the pause switch at the row's end,
+   and a script's sheet (sheet-head.js) */
+.scx-head { margin-bottom: 16px; }
+.scx-list > li + li { border-top: 1px solid var(--kb-line-8); }
+.scx-row { display: flex; align-items: center; gap: 4px; padding-inline-end: 14px; }
+.scx-row > .sth-pool { flex: 1 1 auto; min-width: 0; }
+.scx-row .sth-pool-head strong { overflow-wrap: anywhere; }
+.scx-hint { font-weight: 400; color: var(--kb-text-muted); }
+.scx-sheet { display: flex; flex-direction: column; gap: 14px; }
+.scx-sheet:not([open]) { display: none; }
+.scx-sheet .kb-sheet-acts .scx-del { margin-inline-end: auto; }
+.scx-runs .scr-runs { padding: 0 14px 12px; }
+.scx-sheet .sth-more > summary { font-size: var(--kb-fs-sm); }
+.scx-sheet .scr-day { min-height: 32px; font-weight: 400; color: var(--kb-text-strong); }
+body.phone-shell .scx-row .sth-switch { margin-inline-start: 6px; }
+body.phone-shell .scx-sheet .kb-sheet-acts .btn-pill-toggle { min-height: 44px; }
 
 /* a shared folder whose pool is away: it shows empty, and says why */
 .share-away { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn, var(--warn)); background: color-mix(in srgb, var(--warn) 10%, transparent); }

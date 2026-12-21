@@ -146,12 +146,13 @@ def test_read_state_no_link_checks_symlink_owner_size_and_json(box):
 
 
 def test_run_in_door_validates_state_runs_and_cleans_up(box):
-    us.set_enabled(False)
     saved = us.save({"name": "Tidy", "body": "#!/bin/sh\necho hi\n", "limit_folder": str(box.share)})
-    with pytest.raises(ValueError, match="turned off"):
+    # saved before 2.1.6 while the one switch for all scripts was off: the door reads it as held too
+    Path(us.STATE_FILE).write_text(json.dumps({"enabled": False, "scripts": [saved]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="waits for the password"):
         us.run_in_door(saved["id"])
 
-    us.set_enabled(True)
+    us.set_paused(saved["id"], False)  # the page asked for the password first
     with pytest.raises(LookupError):
         us.run_in_door("missing12345")
 
@@ -177,7 +178,6 @@ def test_run_in_door_validates_state_runs_and_cleans_up(box):
 
 
 def test_run_in_door_timeout_stop_and_namespace_failure(box):
-    us.set_enabled(True)
     saved = us.save({"name": "Slow", "body": "sleep 60", "limit_folder": str(box.share), "timeout_min": 1})
     stopped = []
 
@@ -233,7 +233,6 @@ def test_web_process_uses_door_when_without_root(box, monkeypatch, caplog):
     assert usd.use_door() is True
     assert us.limit_available(now=time.time() + 1000) is True
 
-    us.set_enabled(True)
     saved = us.save({"name": "DoorJob", "body": "echo hi", "limit_folder": str(box.share)})
 
     door_calls = []

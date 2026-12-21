@@ -99,7 +99,8 @@ def smb(share, user, password, commands):
 
 def main():
     with open(os.environ.get("KB_ADMIN_FILE", "/root/upgrade-admin"), encoding="utf-8") as f:
-        admin = sign_in("admin", f.read().strip())
+        password = f.read().strip()
+    admin = sign_in("admin", password)
     say(bool(admin), "the administrator signs in")
     # what an earlier run left (the test machine at home; the CI machine is new each time)
     for share in ("school", "media"):
@@ -230,16 +231,17 @@ def main():
         owner = sh(f"stat -c '%U %a' {home}/diary.txt")
         say(code == 200 and owner == "alma 660", "she restores it, and it is hers again", f"{code} {owner}")
 
-    check_scripts(admin, pool)
+    check_scripts(admin, pool, password)
 
 
-def check_scripts(admin, pool):
+def check_scripts(admin, pool, password):
     """User scripts via kiboto-door: kiboto:users share files, folder-limited isolation, and cgroup stop."""
     view = call("GET", "/api/scripts", token=admin)[1]
     say(view.get("can_limit") is True, "user scripts can be limited to a folder on Kiboto OS", view)
-    was_on = bool(view.get("enabled"))
-    code, _ = confirmed("PUT", "/api/scripts/enabled", {"enabled": True}, admin)
-    say(code == 200, "user scripts turned on", code)
+    # no switch for all scripts since 2.1.6: saving one asks for the administrator's password
+    asked, _ = call("POST", "/api/scripts", {"name": "ci-asked", "body": "true", "schedule": {"kind": "manual"}}, admin)
+    say(asked == 409, "saving a script without the password is refused", asked)
+    pw = {"current_password": password}
     made = []
 
     def wait_done(sid, seconds=15.0):
@@ -257,7 +259,7 @@ def check_scripts(admin, pool):
         c, _ = confirmed(
             "POST",
             "/api/scripts",
-            {"name": "ci-open", "body": body_open, "limit_folder": "", "schedule": {"kind": "manual"}},
+            {"name": "ci-open", "body": body_open, "limit_folder": "", "schedule": {"kind": "manual"}, **pw},
             admin,
         )
         sid = next(
@@ -292,7 +294,13 @@ def check_scripts(admin, pool):
         c, _ = confirmed(
             "POST",
             "/api/scripts",
-            {"name": "ci-lim", "body": body_lim, "limit_folder": f"{pool}/school", "schedule": {"kind": "manual"}},
+            {
+                "name": "ci-lim",
+                "body": body_lim,
+                "limit_folder": f"{pool}/school",
+                "schedule": {"kind": "manual"},
+                **pw,
+            },
             admin,
         )
         sid_lim = next(
@@ -319,6 +327,7 @@ def check_scripts(admin, pool):
                 "body": "#!/bin/sh\nsleep 12346 & wait\n",
                 "limit_folder": "",
                 "schedule": {"kind": "manual"},
+                **pw,
             },
             admin,
         )
@@ -341,7 +350,6 @@ def check_scripts(admin, pool):
     finally:
         for sid in made:
             call("DELETE", f"/api/scripts/{sid}", token=admin)
-        call("PUT", "/api/scripts/enabled", {"enabled": was_on}, admin)
 
 
 if __name__ == "__main__":

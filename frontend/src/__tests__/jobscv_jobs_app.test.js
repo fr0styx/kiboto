@@ -397,3 +397,92 @@ describe('the Jobs window', () => {
     }
   });
 });
+
+describe('the main administrator’s own scripts (sched-1)', () => {
+  const SCRIPT_FAILED = {
+    id: 'job:s1',
+    kind: 'script',
+    title: 'Script “Night copy”',
+    title_id: 'jobs.t.script',
+    title_params: { name: 'Night copy', id: 'a1' },
+    status: 'error',
+    error: 'The script “Night copy” ended with an error (exit code 2).',
+    error_id: 'ev.script_failed_code.msg',
+    error_params: { name: 'Night copy', code: 2 },
+    finished_at: at(3, 31),
+  };
+  const SCRIPT_DONE = {
+    ...SCRIPT_FAILED,
+    id: 'job:s2',
+    status: 'done',
+    error: '',
+    error_id: '',
+    finished_at: at(4, 1),
+  };
+  const SCRIPT_RUNNING = { ...SCRIPT_FAILED, id: 'job:s3', status: 'running', error: '', error_id: '' };
+  const NEXT = {
+    id: 'script:w1',
+    kind: 'script',
+    title: 'Script “Weekly tidy”',
+    title_id: 'jobs.t.script',
+    title_params: { name: 'Weekly tidy', id: 'w1' },
+    at: at(4, 0, 14),
+    every: 'weekly',
+    app: 'tasks',
+  };
+
+  function scripts() {
+    api.get.mockImplementation((url) =>
+      Promise.resolve(
+        url === '/api/jobs/coming-up'
+          ? { items: [NEXT], can_change: true }
+          : { active: [SCRIPT_RUNNING], history: [SCRIPT_FAILED, SCRIPT_DONE] }
+      )
+    );
+  }
+
+  it('shows a run while it goes, a failed one under Needs you with why, a finished one, and the next one', async () => {
+    scripts();
+    openJobsApp();
+    await vi.waitFor(() => expect(win().querySelector('.jobsapp-need')).not.toBeNull());
+    const need = /** @type {HTMLElement} */ (win().querySelector('.jobsapp-need'));
+    expect(need.textContent).toContain('Script “Night copy”');
+    expect(need.textContent).toContain('The script “Night copy” ended with an error (exit code 2).');
+    expect(need.textContent).toContain('Open Scheduled tasks to read what the script printed');
+    const out = /** @type {HTMLElement} */ (need.querySelector('[data-jobsapp-open="tasks"]'));
+    expect(out.textContent).toBe('See what it printed');
+    expect(out.dataset.jobsappScript).toBe('a1');
+    expect(win().textContent).toContain('Your own script'); // the kind, under Finished today
+    const row = /** @type {HTMLElement} */ (
+      [...win().querySelectorAll('.jobsapp-cu')].find((r) => r.textContent?.includes('Weekly tidy'))
+    );
+    expect(row.querySelector('[data-jobsapp-open="tasks"]')?.textContent).toBe('Scheduled tasks ›');
+    expect(row.querySelector('[data-jobsapp-open="tasks"]')?.getAttribute('aria-label')).toBe(
+      'Change Script “Weekly tidy”'
+    );
+  });
+
+  it('leads to the Scheduled tasks page, with the script’s runs open there', async () => {
+    scripts();
+    const opened = [];
+    /** @type {any} */ (window).openManagementSection = (where) => opened.push(where);
+    const apps = [];
+    const off = KibotoEventBus.on('app:open', (d) => apps.push(d.id));
+    try {
+      openJobsApp();
+      await vi.waitFor(() => expect(win().querySelector('.jobsapp-need')).not.toBeNull());
+      click('.jobsapp-need [data-jobsapp-open="tasks"]');
+      expect(opened).toEqual(['settings/system/tasks']);
+      expect(sessionStorage.getItem('kb-scripts-show')).toBe('a1');
+      sessionStorage.clear();
+      click('.jobsapp-coming [data-jobsapp-open="tasks"]');
+      expect(opened).toEqual(['settings/system/tasks', 'settings/system/tasks']);
+      expect(sessionStorage.getItem('kb-scripts-show')).toBe('w1');
+      expect(apps).toEqual([]); // a page of Settings, not an app
+    } finally {
+      off?.();
+      delete (/** @type {any} */ (window).openManagementSection);
+      sessionStorage.clear();
+    }
+  });
+});

@@ -75,6 +75,14 @@ export const PAGES = [
     'fans, temperature, cpu, front screen, lcd, light',
   ],
   ['vms', 'dock.vm_manager', 'Machines', 'sp.kw_vms', 'vm, windows, linux, virtual machine, virtual machines'],
+  // the main administrator's own scripts on a timer, by the names other systems give them (sched-1)
+  [
+    'tasks',
+    'setb.page_tasks',
+    'Scheduled tasks',
+    'sp.kw_tasks',
+    'scripts, user scripts, cron, task scheduler, scheduled tasks, automation',
+  ],
 ];
 
 // tabs inside a page: [the page whose rights it needs, pane, name key, name, words key, words]

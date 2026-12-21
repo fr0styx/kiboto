@@ -1,8 +1,8 @@
 /**
  * Pages whose cards moved into their group (setui-b): Storage (setcv-a: drive sleep from Power and
  * the monthly check from Backup), Storage › Drive care (old files to slower drives from Shared
- * folders, the recovery key from Security) and System's own pages (Date and time with the NAS's time zone, Start from before an update, Services and
- * your own scripts, Diagnostics, Restart or shut down: This machine, Power and Security had them),
+ * folders, the recovery key from Security) and System's own pages (Date and time with the NAS's time zone, Start from before an update, Scheduled
+ * tasks with your own scripts, Diagnostics, Restart or shut down: This machine, Power and Security had them),
  * and Apps, the way into each app's own settings.
  * Each card keeps its own code; this says what to draw when a page opens.
  */

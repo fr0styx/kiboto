@@ -184,8 +184,8 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/boot" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-boot" data-route="machine" data-machine-only data-not-here hidden>
               <span class="mgmt-sidebar-text" data-i18n="setb.page_boot">Start from before an update</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/services" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-services" data-route="machine">
-              <span class="mgmt-sidebar-text" data-i18n="setb.page_services">Services and scripts</span>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/tasks" data-own-head data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-services" data-route="machine">
+              <span class="mgmt-sidebar-text" data-i18n="setb.page_tasks">Scheduled tasks</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/diagnostics" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-diag" data-route="machine" data-machine-only data-not-here hidden>
               <span class="mgmt-sidebar-text" data-i18n="setb.page_diag">Diagnostics</span>
@@ -3327,14 +3327,18 @@
               </div>
             </div>
             <div id="mgmt-pane-sys-services" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-server"/></svg> <span data-i18n="setb.page_services">Services and scripts</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.services_desc">The services that run the NAS, and scripts an administrator runs on a schedule.</div>
-              </div>
+              <!-- the SettingsSystem board's page head: "Settings" back to the Overview, the name, one line -->
+              <header class="sth-head scx-head">
+                <div class="sth-head-text">
+                  <button type="button" class="sth-crumb" id="scx-crumb" data-i18n="mgmt.title">Settings</button>
+                  <h2 class="sth-title" data-i18n="setb.page_tasks">Scheduled tasks</h2>
+                  <p class="sth-line" data-i18n="setb.tasks_desc">Your own scripts that run on a schedule. On Kiboto OS, the services that run the NAS are here too.</p>
+                </div>
+              </header>
               <div class="mgmt-detail-body">
                 <div class="nsv-col-box" id="machine-services-mount" hidden></div>
-                <!-- Your own scripts (from Security): drawn by management/scripts-card.js -->
-                <div id="sec-scripts" class="sec-advisor-card" hidden></div>
+                <!-- Your own scripts (Scheduled tasks): drawn by management/scripts-card.js -->
+                <div id="sec-scripts" class="sth-part" hidden></div>
               </div>
             </div>
             <div id="mgmt-pane-sys-diag" class="mgmt-tab-pane" style="display: none;">

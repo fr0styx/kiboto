@@ -22,6 +22,7 @@ const RENAMED = {
   'system/machine': 'system/about',
   'backup/backup': 'backup/safe',
   'network/network': 'network/home',
+  'system/services': 'system/tasks', // Services and scripts became Scheduled tasks (sched-1)
 };
 // pages that left the sidebar for their apps (setui-b): the old address opens the app's settings
 // (management.js openInApp), or Performance's page, which has no sidebar entry
