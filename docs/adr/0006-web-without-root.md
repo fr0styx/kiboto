@@ -259,6 +259,19 @@ where root acts (December 2026):
   choice (themselves, an administrator with the folder's password changing its list, an account
   deleted). Secrets come over the socket only, never on a command line, in the audit or in an
   answer.
+- **Kept terminal sessions.** `terminal.keep_start` and `terminal.keep_stop` (term-3, December 2026)
+  take no arguments. `keep_start` starts one transient service, `kiboto-term`, running the system's
+  own tmux (root's file, nobody else may change it) with a fixed command: `tmux -D -S
+  /run/kiboto-term/keep.sock -f /dev/null`, no configuration file. The service has exactly the
+  user and the protections of `kiboto.service` (`web_user.unit_text()`: Kiboto's own user, no new
+  privileges, a read-only system, the same folders to write), and runs as root only where Kiboto
+  itself runs as root (`web_user off`). Beyond those it has its own socket folder (0700, that
+  user's), `Restart=no`, `KillMode=control-group` and `TasksMax=1024`. A shell kept there has the
+  web process's powers, never more: whoever reaches the socket already is that user. Kiboto starts
+  it only while an administrator kept a host shell with "Keep sessions running" on, and sets the
+  options and the sessions itself through the socket. `keep_stop` stops the service and every
+  shell in it: when keeping or the host shell is turned off, or when Kiboto can no longer reach
+  the server. Both are in the door's audit log like every operation.
 - **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
   own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the

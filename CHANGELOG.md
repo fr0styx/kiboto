@@ -136,6 +136,8 @@ Terminal: sessions can keep running after their tab closes. Off until an adminis
 
 Terminal: the Sessions list renames a kept session, shows what ended in the last day and why, and folds other administrators' sessions away with End only (it asks first); on a phone it is a sheet from the bottom. The empty Terminal offers sessions still running in the background, a kept tab has End session, a page reload reopens the same sessions, and a screen shows when other screens show the session too, making its text smaller to fit a wider screen that typed last. Turning the host shell off while host sessions run asks first.
 
+Terminal on Kiboto OS: a kept host shell now runs on through a restart or an update of Kiboto and opens again with what it printed. It lives in a small tmux service of its own, as Kiboto's own user with the same protections; tmux comes with the install and with updates. App shells, and every shell on Companion, still end with a restart and say so.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
