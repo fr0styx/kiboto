@@ -47,6 +47,8 @@ KINDS = {"kiboto_os": "Install Kiboto OS"}  # what a PC can get in N1
 ERASING: frozenset[str] = frozenset()  # kinds that erase a disk without asking at the PC (later batches)
 FIRMWARE = ("uefi", "bios", "unknown")
 LIVE = ("armed", "started")  # jobs that still do something
+REFETCH_SECS = 120  # the same menu again to the same PC and loader (a loader that reads it twice)
+_given: dict[str, dict[str, Any]] = {}  # each PC's menu as given, in memory only (it holds the token)
 _ID = re.compile(r"^[mj]_[0-9a-f]{12}$")
 _watching = threading.Event()
 
@@ -548,6 +550,9 @@ def menu_for(mac: str, ip: str, loader: str, mac_of: Any = None, now: float | No
     with locked_json(_path()):
         st = state()
         _tidy(st, now)
+        again = _given_again(st, m_addr, ip, loader, now)
+        if again:
+            return again
         machine = next((m for m in st["machines"] if m["mac"] == m_addr), None)
         job = next(
             (j for j in st["jobs"] if machine and j.get("machine") == machine["id"] and j.get("state") == "armed"),
@@ -565,8 +570,25 @@ def menu_for(mac: str, ip: str, loader: str, mac_of: Any = None, now: float | No
     title = KINDS[job["what"]["kind"]]
     logger.info("[Netboot] %s started from the network (%s)", m_addr, loader)
     if loader in ("grub", "grub-colon"):
-        return rules.grub_menu(http, path, title, rules.KIBOTO_OS_ARGS, ":" if loader == "grub-colon" else ",")
-    return rules.ipxe_menu(f"http://{http[0]}:{http[1]}{path}", title, rules.KIBOTO_OS_ARGS)
+        menu = rules.grub_menu(http, path, title, rules.KIBOTO_OS_ARGS, ":" if loader == "grub-colon" else ",")
+    else:
+        menu = rules.ipxe_menu(f"http://{http[0]}:{http[1]}{path}", title, rules.KIBOTO_OS_ARGS)
+    _given[m_addr] = {"ip": ip, "loader": loader, "digest": _sha(token), "menu": menu, "until": now + REFETCH_SECS}
+    return menu
+
+
+def _given_again(st: dict[str, Any], m_addr: str, ip: str, loader: str, now: float) -> str:
+    """The menu this PC was given, again, for REFETCH_SECS: to the same address and loader, while
+    its job is still the started one (GRUB may read a file a second time, with a byte range). It
+    starts nothing new: the job's one start was the first fetch."""
+    seen = _given.get(m_addr)
+    if not seen:
+        return ""
+    live = any(j.get("state") == "started" and j.get("token_sha256") == seen["digest"] for j in st["jobs"])
+    if not live or now >= seen["until"]:
+        _given.pop(m_addr, None)
+        return ""
+    return seen["menu"] if (seen["ip"], seen["loader"]) == (ip, loader) else ""
 
 
 def file_for(token: str, name: str, ip: str, now: float | None = None) -> str:

@@ -169,6 +169,8 @@ def dnsmasq_conf(iface: str, net: ipaddress.IPv4Network, http: tuple[str, int], 
         "tftp-no-fail",
         f"tftp-max={TFTP_MAX}",
         "log-dhcp",
+        # proxy-DHCP hands out no addresses: no lease file (the unit's file system is read-only there)
+        "leasefile-ro",
     ]
     return "\n".join(lines) + "\n"
 
@@ -183,10 +185,7 @@ def grub_stub(http: tuple[str, int]) -> str:
     (each PC's by its own network card address)."""
     return (
         "# Written by Kiboto (Install on a PC)\n"
-        # GRUB 2.12 names a port after a second comma; older builds after a colon: each way asks for a
-        # menu of its own name, so the menu that comes uses the way that worked (one start: only the
-        # first one fetched is given)
-        f"configfile {grub_device(http, ',')}{ROUTE}/m/${{net_default_mac}}/grub.cfg\n"
+        # (http,host:port): Debian's GRUB 2.12 opens no connection for the (http,host,port) form
         f"configfile {grub_device(http, ':')}{ROUTE}/m/${{net_default_mac}}/grub-colon.cfg\n"
         # nothing came: the PC starts from its own disk
         "exit\n"

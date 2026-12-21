@@ -196,6 +196,30 @@ def _missed(ip: str) -> ApiError:
 _PLAIN = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
+def _cased(send: Any) -> Any:
+    """GRUB's http reads the length only from a line that starts exactly "Content-Length: "; without
+    it GRUB waits for the connection to close and reads the file again with a byte range. Starlette
+    writes the name in small letters, and uvicorn (h11) sends a name as it was given."""
+
+    async def out(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            heads = [(b"Content-Length" if k.lower() == b"content-length" else k, v) for k, v in message["headers"]]
+            message = {**message, "headers": heads}
+        await send(message)
+
+    return out
+
+
+class _Plain(PlainTextResponse):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await super().__call__(scope, receive, _cased(send))
+
+
+class _File(FileResponse):
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await super().__call__(scope, receive, _cased(send))
+
+
 @router.get("/pc/boot.ipxe", include_in_schema=False)
 def get_first_script(request: Request):
     """iPXE's first script, the same for every readied PC."""
@@ -203,7 +227,7 @@ def get_first_script(request: Request):
     text = netboot.first_script()
     if not text:
         raise _missed(ip)
-    return PlainTextResponse(text, headers=_PLAIN)
+    return _Plain(text, headers=_PLAIN)
 
 
 @router.get("/pc/m/{mac}/{name}", include_in_schema=False)
@@ -215,7 +239,7 @@ def get_menu(mac: str, name: str, request: Request):
     text = netboot.menu_for(mac[:20], ip, loader) if loader else ""
     if not text:
         raise _missed(ip)
-    return PlainTextResponse(text, headers=_PLAIN)
+    return _Plain(text, headers=_PLAIN)
 
 
 @router.api_route("/pc/t/{token}/f/{name}", methods=["GET", "HEAD"], include_in_schema=False)
@@ -231,4 +255,4 @@ def get_file(token: str, name: str, request: Request) -> Response:
         raise ApiError(503, "Not ready.", "netboot_not_ready") from None
     if not path:
         raise _missed(ip)
-    return FileResponse(path, media_type="application/octet-stream", headers=_PLAIN)
+    return _File(path, media_type="application/octet-stream", headers=_PLAIN)

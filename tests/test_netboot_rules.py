@@ -142,8 +142,11 @@ def test_the_first_scripts():
     )
     stub = rules.grub_stub(HTTP)
     lines = stub.splitlines()
-    assert lines[1] == "configfile (http,192.0.2.10,8082)/api/netboot/pc/m/${net_default_mac}/grub.cfg"
-    assert lines[2] == "configfile (http,192.0.2.10:8082)/api/netboot/pc/m/${net_default_mac}/grub-colon.cfg"
+    # pxefix-1: the colon form only (Debian's GRUB 2.12 opens no connection for the comma form)
+    assert lines[1:] == [
+        "configfile (http,192.0.2.10:8082)/api/netboot/pc/m/${net_default_mac}/grub-colon.cfg",
+        "exit",
+    ]
     assert stub.rstrip().endswith("exit")
 
 
