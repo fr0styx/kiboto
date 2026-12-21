@@ -139,3 +139,32 @@ they are only changed when an administrator turns it on for them.
 - **Secrets.** Client secrets are kept only as fingerprints by the provider. New secret is refused for
   an app Kiboto set up (turn it off and on instead). Secrets inside JSON settings are hidden in
   container views.
+
+## Immich and Audiobookshelf with Kiboto's sign-in (sso-4 as built)
+
+Immich and Audiobookshelf are set up through their own API (`backend/services/sso_app_api.py`),
+not through their environment.
+
+- **Installed with the box ticked.** Once the app answers, Kiboto makes its administrator
+  (Immich: `kiboto-admin@app.kiboto.home.arpa`; Audiobookshelf: `kiboto-admin`) with a generated
+  password, shown with the app's credentials after the install and kept in its secrets file. It
+  then signs in as that administrator, keeps the app's sign-in settings as they were in the same
+  file, and writes Kiboto's issuer, client, the "Sign in with Kiboto" button and the role claim.
+  Password sign-in stays on.
+- **Installed before.** Turn on works only for an app whose administrator Kiboto made. An Immich or
+  Audiobookshelf with an administrator of its own is refused ("already has an administrator Kiboto
+  did not make") and restarted with its settings as they were; set it up by hand there.
+- **Turn off** writes back the sign-in settings the app had. If the app does not answer, its client
+  is removed anyway, so nobody can sign in to it with Kiboto any more.
+- **Roles.** Each app gets its own claim, whatever the scope:
+  - Immich, `immich_role`: administrators `admin`; adults and kids `user`. Guests are refused at
+    Kiboto's sign-in page ("not open to accounts like yours"). Immich reads the claim when it makes
+    the account.
+  - Audiobookshelf, `abs_role` (a list, read from userinfo): administrators `admin`, adults `user`,
+    kids and guests `guest`.
+- **Linking.** Audiobookshelf's "match existing users by" is set to none. Immich always links a new
+  sign-in to an existing account with the same e-mail and has no setting to stop it. Kiboto tells
+  it only confirmed addresses or a `<id>@users.<nas>.home.arpa` placeholder, and Immich's own
+  administrator has an address no person's can be.
+- **Phones.** `app.immich:///oauth-callback` and `audiobookshelf://oauth` are added to the client
+  from the catalog only. A client added by hand still accepts only web addresses.

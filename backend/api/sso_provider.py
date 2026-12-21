@@ -186,7 +186,7 @@ def _refused_page(lang: str, client: dict[str, Any], params: dict[str, Any], why
     return _page(lang, say("refused_title", lang, app=app), body, 403)
 
 
-_REASONS = {"why_not_shared", "why_hours", "why_disabled", "why_helper", "why_password", "why_two_step"}
+_REASONS = {"why_not_shared", "why_hours", "why_disabled", "why_helper", "why_password", "why_two_step", "why_role"}
 
 
 def _to_signin(ticket: str, again: bool = False) -> str:
