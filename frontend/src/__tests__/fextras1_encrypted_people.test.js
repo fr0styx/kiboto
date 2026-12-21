@@ -142,8 +142,8 @@ describe("Files' strip for an encrypted shared folder", () => {
     expect(buttonNamed(bar, 'My password')).toBe(undefined); // an administrator not on the list
     fillEncBar(bar, folder({ member: false, manage: false }), () => {});
     expect(bar.querySelectorAll('button')).toHaveLength(0);
-    fillEncBar(bar, folder({ engine: 'zfs', own_passwords: false, unlocked: true }), () => {});
-    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Lock']);
+    fillEncBar(bar, folder({ engine: 'zfs', unlocked: true }), () => {}); // own passwords on ZFS too (zfsown-1)
+    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Lock', 'My password']);
   });
 
   it('says why a lock or an unlock was refused', async () => {

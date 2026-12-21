@@ -35,7 +35,7 @@ def made(zfs, name="Vault"):
 # --- what the door takes ------------------------------------------------------------------------
 
 
-def test_the_door_has_the_six_operations_with_exact_arguments():
+def test_the_door_has_the_seven_operations_with_exact_arguments():
     ops = {k: set(v.args) for k, v in host_door.OPERATIONS.items() if k.startswith("fenc.")}
     assert ops == {
         "fenc.create": {"pool_id", "name", "folder_id", "password"},
@@ -44,6 +44,8 @@ def test_the_door_has_the_six_operations_with_exact_arguments():
         "fenc.password": {"pool_id", "name", "secret", "new_password"},
         "fenc.new_recovery": {"pool_id", "name", "secret"},
         "fenc.seal": {"pool_id", "name", "path", "folder_id", "secret", "on"},  # both engines (fconv-1)
+        # own passwords on ZFS (zfsown-1, owner 21 Dec)
+        "fenc.slots": {"pool_id", "name", "folder_id", "action", "people", "secret", "new_password", "box_was"},
     }
     with pytest.raises(ValueError, match="takes"):  # an extra argument (a key on the side) is refused
         host_door._checked({"op": "fenc.lock", "args": {"pool_id": "tank", "name": "a", "key": "x"}})

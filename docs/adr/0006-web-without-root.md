@@ -245,6 +245,20 @@ where root acts (December 2026):
   never changed. A VLAN adapter that gets no tap (an older door) starts on the private network,
   never untagged on the bridge. `vm.tap_remove` also takes the new names, and the VLAN link and
   bridge go with their last tap.
+- **People's own passwords for an encrypted folder on ZFS.** `fenc.slots` (zfsown-1, the ninth
+  encryption operation) takes a pool's name and a folder's name (found as fenc.* finds them), the
+  folder's id, `set` or `remove`, a list of account names (1 to 32, names only), a secret, a new
+  password and the digest of the key box the web process read. The door reads the box from the
+  dataset itself and refuses one whose folder id is not the one given, or that changed since the
+  web process read it (and writes it only while it still holds what was read, so two changes never
+  overwrite each other); every other slot stays as it was. `set` adds or replaces one person's own
+  slot only with the folder's password, its recovery key or that person's own password as it is
+  now: someone else's own password, or a slot sealed to the TPM, is refused with the same words as
+  a wrong password. `remove` takes no secret and only ever takes people's own slots out; the
+  folder's password and recovery key always stay. Which person may ask is the web process's
+  choice (themselves, an administrator with the folder's password changing its list, an account
+  deleted). Secrets come over the socket only, never on a command line, in the audit or in an
+  answer.
 - **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
   own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the

@@ -306,17 +306,14 @@ def test_on_zfs_the_list_changes_with_the_password_read_from_the_dataset(zfs):
     assert esp.set_people("Vault", ["sam", "Den"], zfs.recovery)["added"] == ["Den"]
 
 
-def test_on_zfs_a_wrong_secret_changes_nothing_and_own_passwords_wait(zfs):
+def test_on_zfs_a_wrong_secret_changes_nothing_and_own_passwords_are_offered(zfs):
     with pytest.raises(EncryptedShareError) as e:
         esp.set_people("Vault", ["sam"], "not the password at all")
     assert e.value.key == "wrong_secret" and folder_zfs_state.folders()[zfs.path]["people"] == ["sam", "Den"]
-    with pytest.raises(EncryptedShareError) as e:
-        esp.set_own("Vault", "sam", PASSWORD, SAM_OWN)
-    assert e.value.key == "own_not_here"
-    with pytest.raises(EncryptedShareError):
-        esp.remove_own("Vault", "sam")
+    with pytest.raises(LookupError):
+        esp.remove_own("Vault", "sam")  # none yet (zfsown-1: the rest in test_zfsown1_slots.py)
     (sam,) = esp.listing("sam", manager=False)
-    assert sam["engine"] == "zfs" and sam["own_passwords"] is False and sam["own_password"] is False
+    assert sam["engine"] == "zfs" and sam["own_passwords"] is True and sam["own_password"] is False
 
 
 def test_on_zfs_a_box_that_is_not_this_folders_is_refused(zfs):
@@ -424,11 +421,11 @@ def test_a_person_sets_and_removes_an_own_password_through_the_routes(pool, even
     assert all(s not in said for s in (PASSWORD, SAM_OWN, "a newer set of own words", "kids own folder words"))
 
 
-def test_own_passwords_on_zfs_are_said_to_wait(zfs, events, as_person):
+def test_own_passwords_on_zfs_are_set_with_no_secret_on_a_command_line(zfs, events, as_person):
     r = as_person("sam").put(
         "/api/storage/shares/Vault/own-password", json={"secret": PASSWORD, "new_password": SAM_OWN}
     )
-    assert r.status_code == 409 and r.json()["error"] == "encshare_own_not_here"
+    assert r.status_code == 200 and r.json()["own_password"] is True
     assert all(SAM_OWN not in " ".join(c) and PASSWORD not in " ".join(c) for c in zfs.calls)  # never on argv
 
 

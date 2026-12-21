@@ -100,7 +100,7 @@ def test_fenc_seal_names_a_folder_on_zfs_or_a_gocryptfs_one_never_both(monkeypat
     assert [s[0] for s in seen] == ["goc", "zfs"]
 
 
-def test_only_the_eight_approved_encryption_operations_exist():
+def test_only_the_nine_approved_encryption_operations_exist():  # the ninth: fenc.slots (zfsown-1, 21 Dec)
     ours = {k for k in host_door.OPERATIONS if k.startswith(("fenc.", "crypt.mount_key", "crypt.passwd"))}
     assert ours == {
         "fenc.create",
@@ -109,6 +109,7 @@ def test_only_the_eight_approved_encryption_operations_exist():
         "fenc.password",
         "fenc.new_recovery",
         "fenc.seal",
+        "fenc.slots",
         "crypt.mount_key",
         "crypt.passwd",
     }

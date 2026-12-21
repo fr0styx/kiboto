@@ -15,16 +15,23 @@ is locked and goes wherever the dataset goes.
 - A new password rewraps the box only: nothing on the drives changes, so it is instant.
 - A new recovery key replaces the recovery slot; the folder key stays.
 
+- People's own passwords ("person" slots, encrypted_share_people) are added, replaced and taken
+  out by fenc.slots: a person's slot is added only with the folder's password, its recovery key or
+  that person's own password as it is now; taking slots out needs no secret (it only takes ways in
+  away). Each change is written only while the box is still the one the caller read.
+
 Root's work, in the host door (ADR 0006): fenc.create, fenc.unlock, fenc.lock, fenc.password,
-fenc.new_recovery and fenc.seal (open at start, sealed to the TPM: folder_seal). The door takes a
+fenc.new_recovery, fenc.seal (open at start, sealed to the TPM: folder_seal) and fenc.slots. The door takes a
 pool's name and a folder's name only; it finds the pool among the kernel's mounts inside the storage
 folder, never in a list the web process writes. The key travels on stdin only, never on a command line or in the
 environment, and no secret is logged."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -46,6 +53,12 @@ RESERVED = frozenset({"homes", "appdata", "apps", "vms", "isos", "domains", "sys
 WRONG = "That password or recovery key does not open this folder."
 MOUNTINFO = "/proc/self/mountinfo"  # the kernel's list of mounts (tests point it elsewhere)
 BUSY = "Something still has a file open in this folder. Close it on every computer and lock the folder again."
+CHANGED = "This folder's key box was changed meanwhile, so nothing was changed. Try again."
+# a person named in a slot, as accounts are named (never read as an option)
+PERSON = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$")
+DIGEST = re.compile(r"^[0-9a-f]{64}$")
+# one change of a key box at a time in the door: what is read is what is replaced
+_BOX_LOCK = threading.RLock()
 Run = Callable[..., tuple[int, str, str]]
 
 
@@ -138,8 +151,18 @@ def _open_key(p: dict[str, str], secret: str) -> bytes:
         raise ValueError(WRONG) from None
 
 
-def _set_box(dataset: str, box: str, do: Run) -> None:
-    code, out, err = do(["zfs", "set", f"{BOX_PROP}={box}", dataset])
+def box_digest(box: str) -> str:
+    """What names a key box as it is now, for a change asked from outside (fenc.slots' box_was)."""
+    return hashlib.sha256(box.encode("utf-8")).hexdigest()
+
+
+def _set_box(dataset: str, box: str, do: Run, was: str) -> None:
+    """The new box, written only while the dataset still holds `was` (compare and set): two changes
+    at once never overwrite each other; the second is refused with CHANGED."""
+    with _BOX_LOCK:
+        if _props(dataset, do).get(BOX_PROP) != was:
+            raise RuntimeError(CHANGED)
+        code, out, err = do(["zfs", "set", f"{BOX_PROP}={box}", dataset])
     if code != 0:
         raise RuntimeError(f"The folder's key box could not be written: {(err or out)[:200]}")
 
@@ -238,7 +261,7 @@ def password_here(pool_id: str, name: str, secret: str, new_password: str, do: R
         box = folder_keyslots.change_password(p[BOX_PROP], p[ID_PROP], secret, new_password)
     except ValueError:
         raise ValueError(WRONG) from None
-    _set_box(dataset, box, do)
+    _set_box(dataset, box, do, p[BOX_PROP])
     return {"status": "changed"}
 
 
@@ -251,7 +274,7 @@ def new_recovery_here(pool_id: str, name: str, secret: str, do: Run | None = Non
         box, recovery = folder_keyslots.new_recovery(p[BOX_PROP], p[ID_PROP], secret)
     except ValueError:
         raise ValueError(WRONG) from None
-    _set_box(dataset, box, do)
+    _set_box(dataset, box, do, p[BOX_PROP])
     return {"status": "renewed", "recovery_key": recovery}
 
 
@@ -268,7 +291,7 @@ def seal_here(pool_id: str, name: str, secret: str, on: bool, do: Run | None = N
     if not on:
         folder_seal.forget(folder_id)
         if folder_keyslots.has_slot(box, folder_seal.SLOT):
-            _set_box(dataset, folder_keyslots.drop_slot(box, folder_seal.SLOT), do)
+            _set_box(dataset, folder_keyslots.drop_slot(box, folder_seal.SLOT), do, box)
         return {"open_at_start": False}
     sealed = folder_seal.new_secret()
     try:  # the password or the recovery key, checked before anything is sealed
@@ -277,12 +300,84 @@ def seal_here(pool_id: str, name: str, secret: str, on: bool, do: Run | None = N
         raise ValueError(WRONG) from None
     folder_seal.seal_secret(folder_id, {"engine": "zfs", "pool": pool_id, "name": name}, sealed)
     try:
-        _set_box(dataset, new_box, do)
+        _set_box(dataset, new_box, do, box)
     except RuntimeError:
         folder_seal.forget(folder_id)
         raise
     logger.warning("[Storage] Encrypted folder %s on %s opens by itself at start", name, pool_id)
     return {"open_at_start": True}
+
+
+def _named_people(people: list[Any]) -> list[str]:
+    """fenc.slots' people: 1 to MAX_SLOTS account names, each once (as folder_keyslots counts them)."""
+    if not isinstance(people, list) or not 1 <= len(people) <= folder_keyslots.MAX_SLOTS:
+        raise ValueError(f"people: 1 to {folder_keyslots.MAX_SLOTS} names")
+    named: list[str] = []
+    for p in people:
+        if not isinstance(p, str) or not PERSON.match(p):
+            raise ValueError("people: account names only")
+        if p.lower() not in {n.lower() for n in named}:
+            named.append(p)
+    return named
+
+
+def _person_slot_set(box: str, folder_id: str, person: str, secret: str, new_password: str) -> str:
+    """The box with `person`'s own slot added or replaced, proved by the folder's password, its
+    recovery key or that person's own password as it is now; ValueError(WRONG) for any other secret
+    (someone else's own password, a sealed one)."""
+    check_password(new_password)
+    try:
+        _key, used = folder_keyslots.unwrap_slot(box, folder_id, secret)
+    except ValueError:  # WrongSecret, or a box that is not one: the same words
+        raise ValueError(WRONG) from None
+    if used not in ("password", "recovery", f"person:{person.lower()}"):
+        raise ValueError(WRONG)
+    return folder_keyslots.add_slot(box, folder_id, secret, "person", new_password, person=person)
+
+
+def slots_here(
+    pool_id: str,
+    name: str,
+    folder_id: str,
+    action: str,
+    people: list[Any],
+    secret: str,
+    new_password: str,
+    box_was: str,
+    do: Run | None = None,
+) -> dict[str, Any]:
+    """fenc.slots: people's own passwords in the folder's key box. "set": one person's slot added or
+    replaced, given a secret that may (see _person_slot_set); "remove": these people's slots taken out,
+    with no secret (it only takes ways in away; the web process decides who may ask). The box must
+    be this folder's (`folder_id`) and still the one the caller read (`box_was`, its digest); every
+    other slot stays as it was. Returns who has an own password now (names only)."""
+    do = do or run
+    named = _named_people(people)
+    if not DIGEST.match(box_was or ""):
+        raise ValueError("box_was: the digest of the key box the change was asked for")
+    if action not in ("set", "remove"):
+        raise ValueError("action: set or remove")
+    if action == "set" and (len(named) != 1 or not secret):
+        raise ValueError("set: one person, with a secret")
+    if action == "remove" and (secret or new_password):
+        raise ValueError("remove: no secret")
+    dataset, _path = place(pool_id, name)
+    with _BOX_LOCK:
+        p = _ours(dataset, do)
+        box = p[BOX_PROP]
+        if p[ID_PROP] != folder_id:
+            raise ValueError("That folder's key box belongs to another folder.")
+        if box_digest(box) != box_was:
+            raise RuntimeError(CHANGED)
+        if action == "set":
+            new_box = _person_slot_set(box, folder_id, named[0], secret, new_password)
+        else:
+            new_box = folder_keyslots.forget_people(box, named)
+        if new_box != box:
+            _set_box(dataset, new_box, do, box)
+    held = [s["person"] for s in folder_keyslots.slots(new_box) if s["kind"] == "person"]
+    logger.info("[Storage] Own passwords of %s on %s: %s (%s)", name, pool_id, action, ", ".join(named))
+    return {"people": held, "changed": new_box != box}
 
 
 # --- asked from the web process -----------------------------------------------------------------
@@ -318,3 +413,18 @@ def seal_args_here(pool_id: str, name: str, path: str, folder_id: str, secret: s
 def seal(pool_id: str, name: str, secret: str, on: bool) -> dict[str, Any]:
     args = {"pool_id": pool_id, "name": name, "path": "", "folder_id": "", "secret": secret, "on": bool(on)}
     return door.via("fenc.seal", seal_args_here, **args)
+
+
+def slots(
+    pool_id: str,
+    name: str,
+    folder_id: str,
+    action: str,
+    people: list[str],
+    secret: str,
+    new_password: str,
+    box_was: str,
+) -> dict[str, Any]:
+    args = {"pool_id": pool_id, "name": name, "folder_id": folder_id, "action": action, "people": list(people)}
+    args |= {"secret": secret, "new_password": new_password, "box_was": box_was}
+    return door.via("fenc.slots", slots_here, **args)

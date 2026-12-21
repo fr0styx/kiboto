@@ -2164,6 +2164,24 @@ OPERATIONS: dict[str, Operation] = {
         max_len=4096,
         at_once=2,
     ),
+    # people's own passwords in a ZFS folder's key box (owner, 21 Dec): one person's slot set with the
+    # folder's password, its recovery key or their own, or people's slots taken out (no secret); the
+    # box is rewritten only while it is still the one the caller read (box_was, its digest)
+    "fenc.slots": Operation(
+        _fenc("slots_here"),
+        {
+            "pool_id": TEXT,
+            "name": TEXT,
+            "folder_id": TEXT,
+            "action": TEXT,
+            "people": LIST,
+            "secret": TEXT,
+            "new_password": TEXT,
+            "box_was": TEXT,
+        },
+        max_len=256,
+        at_once=2,
+    ),
     "files.home": Operation(_home, {"username": TEXT, "quota_bytes": NUMBER, "only_limit": ON}, max_len=64),
     "files.retire_home": Operation(
         _retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT, "aside": ON}, max_len=64

@@ -14,10 +14,11 @@
 - Wrong secrets count toward a limit per folder, as the unlock route's do; every change is written
   to the security log (by the routes), never with a secret.
 
-Own passwords are offered where the web process keeps the key box: gocryptfs folders, whose box
-sits beside their files (with a copy in the engine's record). A ZFS folder's box is a property of
-its dataset, which only root writes, through the host door's fenc.* operations; none of those
-writes a person's slot, so own passwords are not offered there (`own_passwords: False`).
+Own passwords work on both engines. A gocryptfs folder's box sits beside its files (with a copy in
+the engine's record) and the web process writes it. A ZFS folder's box is a property of its dataset,
+which only root writes: its person slots are set and taken out by the host door's fenc.slots, which
+checks the secret again itself and writes the box only while it is still the one read here; the
+names of the people with one are kept in the engine's record for the listing.
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ class Folder:
     people: list[str] | None
     dataset: str = ""
     kept_box: str = ""  # gocryptfs: the record's copy of the key box (no drive is read for it)
+    held: list[str] | None = None  # ZFS: who has an own password, as fenc.slots last said
 
 
 def find(name: str) -> Folder:
@@ -66,6 +68,7 @@ def find(name: str) -> Folder:
             str(info.get("id") or ""),
             folder_zfs_state.people_in(info),
             dataset=str(info.get("dataset") or ""),
+            held=[str(p) for p in info.get("with_passwords") or [] if isinstance(p, str)],
         )
     r = st.record().get(name)
     if not r or r.get("making") or not r.get("path"):
@@ -82,7 +85,8 @@ def find(name: str) -> Folder:
 
 
 def own_offered(f: Folder) -> bool:
-    return f.engine == "gocryptfs"
+    """Own passwords: on both engines (ZFS through the door's fenc.slots)."""
+    return f.engine in ("gocryptfs", "zfs")
 
 
 def person_slot(username: str) -> str:
@@ -128,6 +132,34 @@ def _write_box(f: Folder, box: str) -> None:
     """A gocryptfs folder's new box, beside its files and in the record's copy."""
     fk.write_box(st.box_path(f.path), box)
     _set_record(f.name, box=box)
+
+
+def _zfs_slots(f: Folder, box: str, action: str, people: list[str], secret: str = "", new_password: str = "") -> bool:
+    """A ZFS folder's person slots changed by the host door (fenc.slots), from the box read here
+    (`box`): the door checks the secret and the folder id again and refuses a box that changed
+    meanwhile. The record then says who has an own password. True when the box changed."""
+    pool, _, dataset_name = f.dataset.partition("/")
+    try:
+        done = folder_zfs.slots(
+            pool, dataset_name, f.folder_id, action, people, secret, new_password, folder_zfs.box_digest(box)
+        )
+    except ValueError as e:
+        if str(e) != folder_zfs.WRONG:
+            raise
+        _wrong.setdefault(f.path, []).append(time.time())
+        raise EncryptedShareError(WRONG, "wrong_secret") from None
+    except (RuntimeError, LookupError) as e:  # LookupError: the dataset went meanwhile
+        raise EncryptedShareError(str(e), "changed" if str(e) == folder_zfs.CHANGED else "failed") from None
+    _set_held(f, [str(p) for p in done.get("people") or []])
+    return bool(done.get("changed"))
+
+
+def _set_held(f: Folder, held: list[str]) -> None:
+    with locked_json(folder_zfs_state.record_path()):
+        found = folder_zfs_state.folders()
+        if f.path in found:
+            found[f.path] = {**found[f.path], "with_passwords": held}
+            folder_zfs_state.save(found)
 
 
 def _set_record(name: str, **fields: Any) -> None:
@@ -197,12 +229,12 @@ def set_people(name: str, people: list[str], secret: str, forget_passwords: list
     removed = [p for p in old if p.lower() not in low]
     added = [c for c in chosen if c.lower() not in {p.lower() for p in old}]
     drop = {p.lower() for p in [*removed, *added, *(forget_passwords or [])]}  # a new name never inherits one
-    gone: list[str] = []
-    if own_offered(f):
-        held = [s["person"] for s in fk.slots(box) if s["kind"] == "person"]
-        gone = [p for p in held if p.lower() in drop or p.lower() not in low]
-        if gone:
-            _write_box(f, fk.forget_people(box, gone))
+    held = [s["person"] for s in fk.slots(box) if s["kind"] == "person"]
+    gone = [p for p in held if p.lower() in drop or p.lower() not in low]
+    if gone and f.engine == "zfs":
+        _zfs_slots(f, box, "remove", gone)
+    elif gone:
+        _write_box(f, fk.forget_people(box, gone))
     if removed or added:
         _save_people(f, chosen)
         serve(f, removed)
@@ -245,13 +277,6 @@ def serve(f: Folder, removed: list[str]) -> None:
 
 
 # --- own passwords ---------------------------------------------------------------------------------
-def _own_here(f: Folder) -> None:
-    if not own_offered(f):
-        raise EncryptedShareError(
-            "Own passwords are not available yet for an encrypted folder on a ZFS pool.", "own_not_here"
-        )
-
-
 def set_own(name: str, username: str, secret: str, new_password: str) -> dict[str, Any]:
     """A password of the person's own for the folder, given its password or recovery key (or, to
     change it, their own password as it is now)."""
@@ -259,8 +284,14 @@ def set_own(name: str, username: str, secret: str, new_password: str) -> dict[st
     me = on_list(f, username)
     if not me:
         raise PermissionError("Only the people on this folder's list have passwords of their own for it.")
-    _own_here(f)
     check_password(new_password)
+    if f.engine == "zfs":  # the door checks the secret (counted here when wrong): no key is opened here
+        _guarded(f)
+        box = read_box(f)
+        had = any(s["id"] == person_slot(me) for s in fk.slots(box))
+        _zfs_slots(f, box, "set", [me], secret, new_password)
+        _wrong.pop(f.path, None)
+        return {"name": name, "person": me, "own_password": True, "changed": had}
     box = check_secret(f, secret, (*FOLDER_SLOTS, person_slot(me)))
     had = any(s["id"] == person_slot(me) for s in fk.slots(box))
     _write_box(f, fk.add_slot(box, f.folder_id, secret, "person", new_password, person=me))
@@ -271,21 +302,24 @@ def remove_own(name: str, username: str) -> dict[str, Any]:
     """The person's own password for the folder taken away (it only takes their own way in away, so
     no secret is asked)."""
     f = find(name)
-    _own_here(f)
     box = read_box(f)
     me = str(username or "")
     if not any(s["id"] == person_slot(me) for s in fk.slots(box)):
         raise LookupError("You have no password of your own for this folder.")
-    _write_box(f, fk.forget_people(box, [me]))
+    if f.engine == "zfs":
+        _zfs_slots(f, box, "remove", [me])
+    else:
+        _write_box(f, fk.forget_people(box, [me]))
     return {"name": name, "person": me, "own_password": False}
 
 
 def forget_account(username: str) -> list[str]:
-    """A deleted account leaves every gocryptfs folder's list and loses its own passwords there (the
-    ZFS engine's lists: folder_zfs_shares.forget_person). A list it was alone on stays empty: nobody
-    opens that folder until an administrator chooses. Returns the folders changed."""
+    """A deleted account leaves every gocryptfs folder's list and loses its own passwords on both
+    engines (the ZFS engine's lists: folder_zfs_shares.forget_person, called before). A list it was
+    alone on stays empty: nobody opens that folder until an administrator chooses. Returns the
+    folders changed."""
     gone = str(username or "").lower()
-    changed = []
+    changed = _forget_zfs_slots(gone)
     for name in list(st.record()):
         try:
             f = find(name)
@@ -302,7 +336,30 @@ def forget_account(username: str) -> list[str]:
     return list(dict.fromkeys(changed))
 
 
+def _forget_zfs_slots(gone: str) -> list[str]:
+    """The deleted account's own slots taken out of every ZFS folder's box (fenc.slots, no secret)."""
+    changed = []
+    for info in folder_zfs_state.folders().values():
+        name = str(info.get("share") or info.get("name") or "")
+        try:
+            f = find(name)
+            box = read_box(f)
+            if any(s["id"] == person_slot(gone) for s in fk.slots(box)) and _zfs_slots(f, box, "remove", [gone]):
+                changed.append(name)
+        except (KeyError, OSError, ValueError, RuntimeError, EncryptedShareError) as e:
+            logger.warning("[Encrypted shares] the own password of %s was not taken off %s: %s", gone, name, e)
+    return changed
+
+
 # --- what a person sees ----------------------------------------------------------------------------
+def _held_in(box: str) -> list[str]:
+    """Who has an own password in a box Kiboto keeps a copy of (gocryptfs); [] for none or a damaged one."""
+    try:
+        return [s["person"] for s in fk.slots(box) if s["kind"] == "person"] if box else []
+    except ValueError:
+        return []
+
+
 def listing(username: str, manager: bool) -> list[dict[str, Any]]:
     """The encrypted shared folders this person may open or manage, with what Files and the editor
     show: open or locked, whether they are on its list, and their own password. Reads no drive."""
@@ -318,10 +375,7 @@ def listing(username: str, manager: bool) -> list[dict[str, Any]]:
         member = bool(on_list(f, username))
         if not (member or manager):
             continue
-        try:
-            held = [s["person"] for s in fk.slots(f.kept_box) if s["kind"] == "person"] if f.kept_box else []
-        except ValueError:
-            held = []
+        held = list(f.held or []) if f.engine == "zfs" else _held_in(f.kept_box)
         item: dict[str, Any] = {
             "name": name,
             "path": f.path,

@@ -182,7 +182,7 @@ export function fillEncBar(bar, folder, reload) {
   };
   if (mine && open) add(t('encx.lock', 'Lock'), () => lockFolder(folder, reload));
   if (mine && !open) add(t('encx.unlock', 'Unlock'), () => openUnlock(folder, reload), 'is-primary');
-  if (folder.member && folder.own_passwords) add(t('encx.own', 'My password'), () => openOwnPassword(folder, reload));
+  if (folder.member) add(t('encx.own', 'My password'), () => openOwnPassword(folder, reload)); // either engine
   bar.dataset.encName = folder.name;
   bar.dataset.encState = open ? 'open' : 'locked';
   bar.replaceChildren(icon, note, ...buttons);
