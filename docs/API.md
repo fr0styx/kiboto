@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1668 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1669 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -901,6 +901,8 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/music/own` | any of `shares:read`, `storage:read`, `system:view` | Kiboto's own music server: whether it is on, what a player is given, and the person's own music phone passwords (names, when and from whe… |
 | `PUT` | `/api/v1/music/own` | `system:config` | Turns the household's own music server on (it then looks through the Music folders) or off (/rest/ answers 404; the phone passwords stay… |
+| `PUT` | `/api/v1/music/own/conversions` | `system:config` | How much of the converted songs Kiboto keeps on the system disk (2 GB unless an administrator chooses less); the least recently played go… |
+| `PUT` | `/api/v1/music/own/format` | any of `shares:read`, `storage:read`, `system:view` | The person's own format for converted songs, used when a player asks for a lower bit rate but names no format: MP3 (empty, every player p… |
 | `POST` | `/api/v1/music/own/passwords` | any of `shares:read`, `storage:read`, `system:view` | A music phone password for one player: it opens the songs of the Music folders the person may open, at /rest/ and nothing else |
 | `DELETE` | `/api/v1/music/own/passwords/{token_id}` | any of `shares:read`, `storage:read`, `system:view` | Removes one of the person's music phone passwords: that player stops at its next try |
 | `POST` | `/api/v1/music/own/scan` | `system:config` | Looks through the Music folders now (those on sleeping drives wait for a later scan) |
@@ -1898,8 +1900,7 @@ request and response schemas.
 | `POST` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they are saved as name.<language>.srt next to it,… |
 | `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | A folder's videos and the folders inside it that hold videos ({path, name, items, folders, kind, can_manage}); without a path, the top fo… |
 | `GET` | `/api/v1/videos/gpu` | `system:config` | Whether conversions use the graphics chip, what its last test found and whether one is passed in |
-| `PUT` | `/api/v1/videos/gpu` | `system:config` | Turns the graphics chip off, or on after a 5-second test clip passes on it (decoding, converting or both) |
-| `PUT` | `/api/v1/videos/gpu/scale` | `system:config` | Turns "Scale on the graphics chip" off, or on after the test clip, made smaller on the GPU, passes (it stays off with the reason when it… |
+| `PUT` | `/api/v1/videos/gpu` | `system:config` | Turns the graphics chip off, or on after a 5-second test clip passes on it (as H.264 or HEVC: decoded, made smaller and converted there) |
 | `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why, can_manage, limited}): `up_next` has one card… |
 | `DELETE` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Removes the video's mark; `intro` is what is left (one found by comparing episodes) or null |
 | `PUT` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Marks where the video's intro starts and ends (seconds), for everyone who may watch it; a mark wins over an intro that was found |

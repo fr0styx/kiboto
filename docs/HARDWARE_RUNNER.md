@@ -1,7 +1,7 @@
 # Hardware runner
 
 Some checks only mean something on a real server. A self-hosted GitHub Actions runner next to a
-Kiboto install runs four every night (`.github/workflows/hardware.yml`), in this order:
+Kiboto install runs five every night (`.github/workflows/hardware.yml`), in this order:
 
 1. **Budgets** (PERF-10, `scripts/hardware_budgets.py`): idle CPU, wakeups and processes started,
    for the whole app container (every process in its cgroup, sampled each second), the backend's
@@ -18,7 +18,12 @@ Kiboto install runs four every night (`.github/workflows/hardware.yml`), in this
 3. **Vector index** (AI-18, `scripts/vector_bench.py`): search time (p95) and recall of the vector
    index at 100,000 and 1,000,000 made-up chunks, in a temporary database in the results folder;
    no model and no array disk.
-4. **AI eval** (AI-16, `scripts/hardware_ai_eval.py`): the search and answer eval
+4. **Graphics chip** (gpuchip-1, `scripts/hardware_chip_check.py`): whether Quick Sync opens
+   (`HWDevice("qsv")`) and "Use the graphics chip"'s 5-second test clip goes through the chip
+   (decoded, resized and encoded there). It needs PyAV built with VA-API, which only the amd64 image
+   has (packaging/pyav), and an Intel render node: the runner image has the plain av wheel and no
+   `/dev/dri`, so it says SKIP until its Python is the image's and the render node is passed in.
+5. **AI eval** (AI-16, `scripts/hardware_ai_eval.py`): the search and answer eval
    (`tests/rag_eval`, all sets and the documents set) against the embedder and chat server this
    install uses, compared with this machine's own last result. It only sends questions; it never
    installs, pulls or changes a model.

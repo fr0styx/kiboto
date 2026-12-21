@@ -119,6 +119,7 @@ READ_LIKE = {
     "/api/v1/music/phone/me/password": "their own Navidrome password, passed to Navidrome and not kept; no file is touched",
     "/api/v1/music/own/passwords": "their own music phone password for Kiboto's music server (guests and helpers refused); no file is touched",
     "/api/v1/music/own/passwords/{token_id}": "removes one of their own music phone passwords; no file is touched",
+    "/api/v1/music/own/format": "their own format for converted songs (guests and helpers refused); no file is touched",
     "/api/v1/videos/intro": "the household's Skip intro mark for a video they may watch, kept in Kiboto's data; no file is touched",
     "/api/v1/videos/lists": "their own My list; family lists only for adults (role checked); no file is touched",
     "/api/v1/videos/lists/{list_id}": "renames or deletes a family list: adults only (role checked); no file is touched",

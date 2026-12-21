@@ -87,8 +87,7 @@ describe('Use the graphics chip', () => {
     expect(gpuLine(state({ on: true, decode: true, encode: true }))).toBe(
       'On: the graphics chip decodes and converts videos.'
     );
-    expect(gpuLine(state({ on: true, decode: true }))).toContain('converting stays on the processor');
-    expect(gpuLine(state({ on: true, encode: true }))).toContain('decoding stays on the processor');
+    expect(gpuLine(state({ on: true, codecs: [] }))).toBe('On: the graphics chip decodes and converts videos.');
     expect(gpuLine(state({ reason: 'failed', detail: 'decoding: 0 of 125 frames came out' }))).toBe(
       'The test clip did not pass, so videos stay on the processor. decoding: 0 of 125 frames came out'
     );

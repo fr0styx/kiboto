@@ -123,3 +123,24 @@ def test_the_programs_fetched_or_built_for_the_image_are_listed_at_their_pinned_
     lock.write_text(json.dumps({"packages": {}}))
     assert tp.main(["third_party.py", str(lock), str(pin_path)]) == 0
     assert f"ultrahdr_app (libultrahdr) {ultrahdr[1]}" in capsys.readouterr().out
+
+
+def test_the_amd64_ffmpeg_and_pyav_are_listed_with_the_gpl_their_build_is_under(tmp_path, capsys):
+    pyav_pin = ROOT / "packaging" / "pyav" / "pin.env"
+    pin = tp.read_pin(str(pyav_pin))
+    rows = {r[0]: r for r in tp.programs(pin)}
+    ffmpeg, pyav = rows["FFmpeg (amd64, in the av package's av.libs)"], rows["PyAV (amd64)"]
+    assert ffmpeg[1] == pin["FFMPEG_VERSION"] and ffmpeg[2].startswith("GPL-3.0-or-later")
+    assert f"ffmpeg-{ffmpeg[1]}.tar.xz" in ffmpeg[3]
+    assert pyav[1] == pin["PYAV_VERSION"] and pyav[2] == "BSD-3-Clause" and "buffersrc-hw-frames.patch" in pyav[3]
+    text = tp.render([], [], [], tp.programs(pin))
+    assert "licences/pyav-ffmpeg" in text and "Programs fetched or built for this image (2)" in text
+
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"packages": {}}))
+    media = ROOT / "packaging" / "media" / "pin.env"
+    assert tp.main(["third_party.py", str(lock), str(media), str(pyav_pin)]) == 0
+    out = capsys.readouterr().out
+    assert "Programs fetched or built for this image (4)" in out and f"PyAV (amd64) {pyav[1]}" in out
+    assert tp.main(["third_party.py", str(lock), str(media)]) == 0  # arm64: the wheel's, nothing built
+    assert "PyAV (amd64)" not in capsys.readouterr().out

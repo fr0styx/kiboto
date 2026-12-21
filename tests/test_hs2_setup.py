@@ -166,6 +166,25 @@ def test_the_https_probe_says_why_it_failed():
     assert headscale_checks.tls_probe("h", NAME, connect=refused)["why"] == "no_answer"
 
 
+def test_the_https_probe_never_allows_tls_older_than_1_2(monkeypatch):
+    made = []
+    real = ssl.create_default_context
+
+    def spy(*a, **k):
+        ctx = real(*a, **k)
+        ctx.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED  # a system whose OpenSSL still allows TLS 1.0
+        made.append(ctx)
+        return ctx
+
+    def refused(addr, timeout):
+        raise ConnectionRefusedError()
+
+    monkeypatch.setattr(headscale_checks.ssl, "create_default_context", spy)
+    assert headscale_checks.tls_probe("h", NAME, connect=refused)["why"] == "no_answer"
+    assert len(made) == 1 and made[0].minimum_version == ssl.TLSVersion.TLSv1_2
+    assert made[0].verify_mode == ssl.CERT_REQUIRED and made[0].check_hostname
+
+
 # ------------------------------------------------------------------------------- the router (UPnP)
 def _ssdp(location, st="urn:schemas-upnp-org:device:InternetGatewayDevice:1", first="HTTP/1.1 200 OK"):
     return f"{first}\r\nST: {st}\r\nLOCATION: {location}\r\nUSN: uuid:x\r\n\r\n".encode()

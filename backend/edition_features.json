@@ -756,10 +756,10 @@
    "linux": "yes",
    "os": "yes"
   },
-  "video_gpu_scale": {
-   "beside": "no",
-   "linux": "no",
-   "os": "no"
+  "video_gpu": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "video_offline_copies": {
    "beside": "check",

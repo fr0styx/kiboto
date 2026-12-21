@@ -98,12 +98,18 @@ def test_an_apps_published_port_is_closed_to_the_outside_unless_apps_is_ticked()
     # only a connection whose address was rewritten for a published port, and only from outside
     drops = [line.strip() for line in forward.splitlines() if " drop" in line]
     assert drops == [
+        'iifname != "lxcbr0" oifname "lxcbr0" ct state new drop  # light machines: no way in',
         "ct status dnat ip saddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } drop"
         "  # an app's published port, from outside",
         "ct status dnat ip6 saddr != { fc00::/7, fe80::/10 } drop  # an app's published port, from outside",
     ]
     ticked = firewall.ruleset(firewall.cleaned({"enabled": True, "outside": {"apps": True}}))
-    assert "chain forward" not in ticked and "dnat" not in ticked
+    assert "dnat" not in ticked
+    # with apps ticked, the forward chain keeps only the light machines' line
+    tforward = ticked[ticked.index("  chain forward {") :]
+    assert [line.strip() for line in tforward.splitlines() if " drop" in line] == [
+        'iifname != "lxcbr0" oifname "lxcbr0" ct state new drop  # light machines: no way in'
+    ]
     # apps has no port of its own to open (the bridge rule is about Kiboto itself)
     assert [line for line in ticked.splitlines() if "dport" in line and "iifname" not in line] == []
 

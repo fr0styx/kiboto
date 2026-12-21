@@ -33,7 +33,8 @@ const REASONS = {
 
 /** Why a session ended, in words. */
 export function reasonText(reason) {
-  const fn = REASONS[String(reason || '')];
+  const key = String(reason || '');
+  const fn = Object.hasOwn(REASONS, key) ? REASONS[key] : null;
   return fn ? fn() : t('tsess.r_other', 'The session ended.');
 }
 

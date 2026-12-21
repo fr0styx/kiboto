@@ -47,6 +47,27 @@ COPY packaging/media/ /media/
 RUN sh /media/fetch-fpcalc.sh /out && sh /media/build-ultrahdr.sh /out
 
 # =========================================================================
+# Stage 1d: PyAV and FFmpeg with VA-API (amd64)
+# =========================================================================
+# The av wheel's own FFmpeg has no VA-API, so films can't stay on the graphics chip from decoding to
+# encoding with it. On amd64 this stage builds FFmpeg and PyAV from their source, pinned and checked in
+# packaging/pyav/pin.env, with Kiboto's patch (packaging/pyav/README.md); the runtime stage puts the
+# result in place of the wheel's. It copies only packaging/pyav, so the build cache keeps it until a
+# version or the build itself changes. arm64 builds nothing and keeps the wheel. No APT_DAY: the
+# build tools never reach the image.
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS pyav-build
+ARG TARGETARCH
+COPY packaging/pyav/ /pyav/
+RUN mkdir -p /out/licences && if [ "$TARGETARCH" = "amd64" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential \
+        nasm pkg-config patch patchelf python3-dev python3-venv libva-dev libvpl-dev libffmpeg-nvenc-dev \
+        libx264-dev libx265-dev libdav1d-dev libvpx-dev libsvtav1enc-dev libopus-dev libmp3lame-dev libwebp-dev \
+        libgnutls28-dev libasound2-dev libxcb1-dev libxcb-shm0-dev libxcb-shape0-dev libxcb-xfixes0-dev zlib1g-dev \
+      && rm -rf /var/lib/apt/lists/* \
+      && sh /pyav/build.sh /out; \
+    fi
+
+# =========================================================================
 # Stage 2: Production runtime image
 # =========================================================================
 # Debian 13, the system Kiboto OS runs on, with Debian's own Python (3.13): the Python environment in
@@ -225,9 +246,17 @@ ARG DEV_BUILD=0
 # Playwright (LCD renderer) ships its own Node.js, which lags behind security releases.
 # Replace it inside the same RUN layer via bind-mount so no vulnerable copy stays in a lower layer,
 # and uninstall playwright completely on VARIANT=core (no Chromium/LCD renderer).
+# On amd64 the av wheel's package is then replaced, in the same layer (no lower layer keeps the wheel's
+# FFmpeg), by the one built with VA-API (pyav-build stage); it must say it has VA-API and Quick Sync.
 RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=bind,from=node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818,source=/usr/local/bin/node,target=/tmp/patched-node \
+    --mount=type=bind,from=pyav-build,source=/out,target=/tmp/pyav \
     pip install --no-compile --require-hashes -r requirements.lock \
+    && if [ -d /tmp/pyav/site/av ]; then \
+         rm -rf "$KIBOTO_SITE/av" "$KIBOTO_SITE/av.libs" "$KIBOTO_SITE"/av-*.dist-info \
+         && cp -a /tmp/pyav/site/. "$KIBOTO_SITE/" \
+         && python3 -I -c "import av; d = av.codec.hwaccel.hwdevices_available(); assert 'vaapi' in d and 'qsv' in d, d"; \
+       fi \
     && if [ "$VARIANT" = "core" ] && [ "$DEV_BUILD" != "1" ]; then \
          pip uninstall -y playwright; \
        else \
@@ -261,6 +290,8 @@ COPY --from=rclone-fetch /out/rclone ./packaging/bin/rclone
 # and its media programs the same way (packaging/media): fpcalc, ultrahdr_app and their licences
 # (licences/ beside them). The VA-API packages above must be the upstream versions pin.env names.
 COPY --from=media-tools /out/ ./packaging/bin/
+# with the licences of FFmpeg and the libraries built into av.libs (amd64; empty on arm64)
+COPY --from=pyav-build /out/licences/ ./packaging/bin/licences/
 RUN sh packaging/media/check-debian.sh "$TARGETARCH" "$VARIANT" \
     && mkdir -p packaging/bin/licences/libraw \
     && cp /usr/share/doc/libraw-bin/copyright packaging/bin/licences/libraw/copyright
@@ -275,7 +306,8 @@ COPY --from=frontend-builder /build/static/ ./static/
 # The third-party packages in this image and their licences, served at /third-party-licences.txt
 # (and copied to a machine Kiboto runs with the rest of static/), with the programs pin.env pins
 COPY scripts/third_party.py package-lock.json /tmp/licences/
-RUN python3 /tmp/licences/third_party.py /tmp/licences/package-lock.json /app/packaging/media/pin.env > /app/static/third-party-licences.txt \
+RUN python3 /tmp/licences/third_party.py /tmp/licences/package-lock.json /app/packaging/media/pin.env \
+      $( [ "$TARGETARCH" = "amd64" ] && echo /app/packaging/pyav/pin.env ) > /app/static/third-party-licences.txt \
     && rm -rf /tmp/licences
 
 # every 60 s with a bare interpreter (-S -I: no site packages to scan); the app caches its own

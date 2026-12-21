@@ -744,6 +744,15 @@ def _zfs_add() -> str:
     return zfs_add._start_here()
 
 
+def _term(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import term_tmux
+
+        return getattr(term_tmux, name)(**kw)
+
+    return run
+
+
 def _sftp(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import sftp_engine
@@ -2033,6 +2042,9 @@ OPERATIONS: dict[str, Operation] = {
     "packages.add_missing": Operation(_packages("add_missing"), {}),
     "sftp.start": Operation(_sftp("start_unit_here"), {"port": NUMBER}),
     "sftp.stop": Operation(_sftp("stop_unit_here"), {}),
+    # kept terminal sessions (term-3): tmux in a service of its own as Kiboto's user, fixed command, no arguments
+    "terminal.keep_start": Operation(_term("keep_start_here"), {}),
+    "terminal.keep_stop": Operation(_term("keep_stop_here"), {}),
     "iscsi.apply": Operation(_iscsi("apply_here"), {"disks": LIST}, max_len=4096),
     "iscsi.make_file": Operation(
         _iscsi("make_file_here"), {"path": TEXT, "size_gb": NUMBER, "fresh": ON}, max_len=4096

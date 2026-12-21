@@ -1176,6 +1176,9 @@ async def lifespan(app: FastAPI):
 
     start_tls(app)  # HTTPS beside HTTP once a certificate exists (audit A9)
     https_task = asyncio.create_task(renew_loop())
+    from backend.services import term_sessions
+
+    term_sessions.resume_at_start()  # Kiboto OS: kept host shells that ran on in their tmux service open again
     from backend.services import power_comes_back, snmp_agent
 
     try:

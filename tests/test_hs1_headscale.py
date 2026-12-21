@@ -499,6 +499,15 @@ def test_the_firewall_opens_its_ports_only_while_it_is_on(env):
     assert headscale_state.state()["hostname"] == NAME  # kept for next time
 
 
+def test_turning_off_a_server_that_never_ran_leaves_no_folder(env):
+    """Off on a box where it was never on: nothing to record, so no empty folder of its own."""
+    st = headscale_server.turn_off()
+    assert st["state"] == "off" and not env["home"].exists()
+    assert headscale_state.state()["enabled"] is False and not env["home"].exists()
+    headscale_state.update(hostname=NAME)  # a real change is kept
+    assert headscale_state.state()["hostname"] == NAME and env["home"].exists()
+
+
 def test_turning_on_loads_a_kept_tick_again(env, monkeypatch):
     loads = []
     monkeypatch.setattr(firewall, "keep_current", lambda run=None: loads.append(1) or True)

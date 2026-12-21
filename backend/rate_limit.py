@@ -55,25 +55,56 @@ def reset() -> None:
         _hits.clear()
 
 
+def _who(request: Request, per: str) -> str:
+    sess = getattr(request.state, "session", None) or {}
+    who = ""
+    if per == "user":
+        who = str(sess.get("user_id") or sess.get("username") or "")
+    if not who:
+        from backend.auth import client_ip
+
+        who = "ip:" + client_ip(request)
+    return who
+
+
+def _too_many(wait: int) -> HTTPException:
+    return HTTPException(
+        status_code=429,
+        detail=f"Too many requests. Try again in {wait}s.",
+        headers={"Retry-After": str(wait)},
+    )
+
+
 def rate_limit(name: str, limit: int, window: float, per: str = "user"):
     """FastAPI dependency: at most `limit` requests per `window` seconds per user (or per IP)."""
 
     async def _dep(request: Request) -> None:
-        sess = getattr(request.state, "session", None) or {}
-        who = ""
-        if per == "user":
-            who = str(sess.get("user_id") or sess.get("username") or "")
-        if not who:
-            from backend.auth import client_ip
-
-            who = "ip:" + client_ip(request)
-        wait = hit(f"{name}:{who}", limit, window)
+        wait = hit(f"{name}:{_who(request, per)}", limit, window)
         if wait:
-            raise HTTPException(
-                status_code=429,
-                detail=f"Too many requests. Try again in {wait}s.",
-                headers={"Retry-After": str(wait)},
-            )
+            raise _too_many(wait)
 
     _dep.rate_limit = (limit, window)  # type: ignore[attr-defined]  # read by the OpenAPI document (ARC-25)
     return _dep
+
+
+def failed_tries(name: str, limit: int, window: float, per: str = "user"):
+    """FastAPI dependency for a route that checks a password or key: 429 once `limit` WRONG ones
+    were counted in `window` seconds for this person (or address). Right ones never count, so a
+    normal sequence of steps is never held up; the route counts each wrong one with count_failure()."""
+
+    async def _dep(request: Request) -> None:
+        key = f"{name}:{_who(request, per)}"
+        wait = waiting(key, limit, window)
+        if wait:
+            raise _too_many(wait)
+        request.state.failed_tries = (key, limit, window)
+
+    _dep.rate_limit = (limit, window)  # type: ignore[attr-defined]  # read by the OpenAPI document (ARC-25)
+    return _dep
+
+
+def count_failure(request: Request) -> None:
+    """One wrong try on the route's failed_tries() limit; nothing for a route without one."""
+    spec = getattr(request.state, "failed_tries", None)
+    if spec:
+        hit(*spec)

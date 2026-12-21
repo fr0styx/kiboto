@@ -65,7 +65,8 @@ export function peopleOf(path) {
   if (!share) return { share: null, others: [], everyone: false };
   const people = (known.who.find((s) => s.name === share.name)?.people || []).filter(Boolean);
   const me = String(currentUser()?.username || currentUser()?.user?.username || '').toLowerCase();
-  const can = people.filter((p) => p.admin || p.level === 'read' || p.level === 'write');
+  // an encrypted folder opens only for the people on its own list (off_list: not on it), admins too
+  const can = people.filter((p) => !p.off_list && (p.admin || p.level === 'read' || p.level === 'write'));
   const others = can
     .filter((p) => String(p.username || '').toLowerCase() !== me)
     .map((p) => ({ name: String(p.name || p.username || ''), level: p.admin ? 'write' : p.level }));

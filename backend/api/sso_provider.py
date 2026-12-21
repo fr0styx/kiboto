@@ -284,12 +284,10 @@ def sso_authorize(request: Request) -> Response:
     except op.Refused as r:
         if r.status == 404:
             return _not_found()
-        if not r.to_app:
+        if not r.to_app or r.back is None:
             return _bad_page(lang)
-        client = sso_clients.get(str(request.query_params.get("client_id") or ""))
-        assert client is not None  # to_app comes only after the client and its redirect were checked
-        params = {"redirect_uri": request.query_params.get("redirect_uri", ""), "state": request.query_params.get("state", "")}  # fmt: skip
-        return RedirectResponse(op.error_redirect(params, client, r.error), status_code=303)
+        client, back = r.back  # the client and the redirect address check_request matched exactly
+        return RedirectResponse(op.error_redirect(back, client, r.error), status_code=303)
     return _decide(request, client, params)
 
 

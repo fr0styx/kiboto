@@ -9,10 +9,11 @@ closing a tab, a phone locking or Wi-Fi dropping detaches a viewer and the shell
 With keeping off nothing here runs: the Terminal's WebSockets stream exactly as before
 (host_terminal.stream_host_terminal, docker_terminal.stream_container_terminal).
 
-Holders hold the shell itself: "pty" (a host shell on a pseudo-terminal, as today, started by host_terminal) and
-"docker" (an app's exec stream, opened by docker_terminal). Both end when Kiboto restarts; the session list then says
-why. A holder that outlives Kiboto (tmux on Kiboto OS) plugs in behind the same interface: `make_host_holder`,
-`Holder.survives_restart` and the reconcile step in `Broker.load` are its seams.
+Holders hold the shell itself: "pty" (a host shell on a pseudo-terminal, as today, started by host_terminal),
+"docker" (an app's exec stream, opened by docker_terminal) and, on Kiboto OS with tmux installed, "tmux" (a host
+shell in the tmux server of the kiboto-term service, term_tmux). pty and docker end when Kiboto restarts; the session
+list then says why. A tmux session outlives Kiboto: at its next start the broker opens it again (`Broker.ensure_loaded`
+reconciles the list it kept with the server's sessions) and seeds its replay from tmux's history.
 
 Bounds (security review in the design): only the owner opens a session, with a fresh permit (password) from every
 new tab or device, or the same tab's resume token within RESUME_SECONDS of a disconnect (memory only, single use);
@@ -44,7 +45,7 @@ from backend import rate_limit, settings
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
 from backend.logging_config import one_line
-from backend.services import host_terminal
+from backend.services import host_terminal, term_tmux
 
 RING_BYTES = 1 << 20  # what a session printed last, replayed to a screen that opens it
 VIEWER_QUEUE_BYTES = 1 << 20  # a screen that falls this far behind is dropped and opens again from the ring
@@ -78,6 +79,7 @@ REASONS = (
     "app_stopped",
     "kiboto_restarted",
     "machine_restarted",
+    "ended_away",  # a tmux session found gone at Kiboto's start, the machine still running
 )
 
 
@@ -284,6 +286,65 @@ class DockerHolder:
                 await self._task
 
 
+class TmuxHolder(PtyHolder):
+    """A host shell in the tmux server of the kiboto-term service (Kiboto OS, term_tmux): it outlives Kiboto. Kiboto
+    holds one tmux client per session on a pseudo-terminal of its own and treats it as a pty holder (the bytes go
+    both ways as they are, however many screens show the session). Where the service can't be had, the shell is
+    held in memory as a pty holder's, as before."""
+
+    name = "tmux"
+    survives_restart = True
+
+    def __init__(self, session_id: str = "", pane_pid: int = 0) -> None:
+        super().__init__()
+        self.session_id = session_id
+        self.pane_pid = pane_pid  # the shell's process id; set for a session found at Kiboto's start
+
+    def bind(self, session_id: str) -> None:
+        self.session_id = session_id
+
+    async def start(
+        self, cols: int, rows: int, on_output: Callable[[bytes], None], on_exit: Callable[[str], None]
+    ) -> None:
+        if not self.pane_pid:
+            env = host_terminal.clean_env()
+            try:
+                self.pane_pid = await asyncio.to_thread(
+                    term_tmux.new_session, self.session_id, cols, rows, host_terminal.pick_shell(), env["HOME"]
+                )
+            except OSError as exc:
+                logger.warning("[Terminal] A kept host shell is held in memory: %s", one_line(exc))
+                self.name, self.survives_restart = "pty", False
+                await super().start(cols, rows, on_output, on_exit)
+                return
+
+        def shown(chunk: bytes) -> None:
+            chunk = term_tmux.without_queries(chunk)
+            if chunk:
+                on_output(chunk)
+
+        try:
+            argv = term_tmux.attach_argv(self.session_id)
+            self._spawn = lambda: host_terminal.spawn_program_pty(argv)
+            await super().start(cols, rows, shown, on_exit)
+        except OSError:
+            await asyncio.to_thread(term_tmux.end_session, self.session_id)
+            raise
+
+    def foreground(self) -> tuple[bool, str]:
+        if self.name != "tmux":
+            return super().foreground()
+        return _stat_front(self.pane_pid)  # the client's terminal is not the shell's: ask the shell's own
+
+    async def close(self) -> None:
+        if self._stop.is_set():
+            return
+        in_tmux = self.name == "tmux"
+        await super().close()  # Kiboto's client goes
+        if in_tmux:
+            await asyncio.to_thread(term_tmux.end_session, self.session_id)  # and the shell with its tmux session
+
+
 def _read_meta() -> dict[str, Any]:
     """The metadata file's contents ({} when there is none or it can't be read)."""
     try:
@@ -295,8 +356,9 @@ def _read_meta() -> dict[str, Any]:
 
 
 def make_host_holder() -> Holder:
-    """The holder of a new kept host shell. (The tmux holder, which outlives Kiboto restarts, is chosen here.)"""
-    return PtyHolder()
+    """The holder of a new kept host shell: in the tmux service where it can be had (Kiboto OS with tmux; it outlives
+    Kiboto restarts and updates), else in memory."""
+    return TmuxHolder() if term_tmux.usable() else PtyHolder()
 
 
 def make_app_holder(container_id: str, shell: str, user: str = "") -> Holder:
@@ -436,6 +498,10 @@ class Broker:
         self.ended: list[dict[str, Any]] = []
         self.resume: dict[str, list[Any]] = {}  # token -> [user id, session id, usable until]
         self._loaded = False
+        self._pending: list[dict[str, Any]] | None = None  # tmux sessions from before Kiboto's start, not yet opened
+        self._same_boot = False
+        self._reconciling: asyncio.Lock | None = None
+        self._resume_task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._sweep: asyncio.Task[None] | None = None
         self._file_lock = threading.Lock()
@@ -449,25 +515,91 @@ class Broker:
             self._apply_loaded(_read_meta())
 
     async def ensure_loaded(self) -> None:
-        """load(), with the file read off the event loop (the first request after Kiboto started)."""
-        if self._loaded:
-            return
-        data = await asyncio.to_thread(_read_meta)
+        """load(), with the file read off the event loop (the first request after Kiboto started); then, once, the
+        sessions the tmux service kept through Kiboto's restart open again (the reconcile)."""
         if not self._loaded:
-            self._apply_loaded(data)
+            data = await asyncio.to_thread(_read_meta)
+            if not self._loaded:
+                self._apply_loaded(data)
+        if self._pending is None:
+            return
+        lock = self._reconciling = self._reconciling or asyncio.Lock()
+        async with lock:
+            if self._pending is not None:
+                rows, self._pending = self._pending, None
+                await self._reconcile(rows)
 
     def _apply_loaded(self, data: dict[str, Any]) -> None:
         self._loaded = True
-        same_boot = bool(data.get("boot_id")) and data.get("boot_id") == boot_id()
+        same_boot = self._same_boot = bool(data.get("boot_id")) and data.get("boot_id") == boot_id()
         now = self.wall()
         ended = [e for e in data.get("ended") or [] if isinstance(e, dict)]
+        pending = []
         for row in data.get("running") or []:
-            if isinstance(row, dict) and row.get("id"):
-                reason = "kiboto_restarted" if same_boot else "machine_restarted"
-                ended.append({**self._public(row), "reason": reason, "ended_at": now, "by": ""})
+            if not isinstance(row, dict) or not row.get("id"):
+                continue
+            if row.get("holder") == "tmux" and same_boot:
+                pending.append(row)  # may still run in the tmux service: the reconcile looks
+                continue
+            reason = "kiboto_restarted" if same_boot else "machine_restarted"
+            ended.append({**self._public(row), "reason": reason, "ended_at": now, "by": ""})
+        self._pending = pending if pending or term_tmux.server_up() else None
         self.ended = ended
         self._prune_ended()
         self._write()
+
+    async def _reconcile(self, rows: list[dict[str, Any]]) -> None:
+        """Kiboto's start on Kiboto OS: each host session the list kept that still runs in the tmux service opens
+        again (its replay seeded with tmux's history); one gone from it has ended; a tmux session Kiboto does not
+        list ends (nothing runs that Kiboto cannot show), and the service with the last one."""
+        found = await asyncio.to_thread(term_tmux.list_sessions) or {}
+        back: set[str] = set()
+        for row in rows:
+            info = found.get(term_tmux.session_name(str(row["id"])))
+            s = await self._adopt(row, info[1]) if info else None
+            if s is None:
+                self.ended.append({**self._public(row), "reason": "ended_away", "ended_at": self.wall(), "by": ""})
+            else:
+                back.add(term_tmux.session_name(s.id))
+        await asyncio.to_thread(term_tmux.tidy, back)
+        self._prune_ended()
+        self._write()
+        if self.sessions:
+            self._ensure_sweep()
+
+    async def _adopt(self, row: dict[str, Any], pane_pid: int) -> Session | None:
+        if row.get("kind") != "host" or not row.get("owner_id") or str(row["id"]) in self.sessions:
+            return None
+        try:
+            started = float(row.get("started_at") or 0) or self.wall()
+            name = clean_name(row.get("name") or "")
+        except (TypeError, ValueError):
+            return None
+        now = self.clock()
+        s = Session(
+            id=str(row["id"]),
+            owner_id=str(row["owner_id"]),
+            owner_name=str(row.get("owner_name") or ""),
+            kind="host",
+            name=name,
+            holder=TmuxHolder(str(row["id"]), pane_pid),
+            created_wall=started,
+            created_at=now - max(0.0, self.wall() - started),  # the life limit counts from its real start
+            last_input_at=now,
+            detached_since=now,
+        )
+        ring_add(s.ring, await asyncio.to_thread(term_tmux.capture, s.id))
+        self.sessions[s.id] = s
+        try:
+            await s.holder.start(s.cols, s.rows, lambda chunk: self._output(s, chunk), lambda why: self._exited(s, why))
+        except OSError as exc:
+            self.sessions.pop(s.id, None)
+            logger.warning("[Terminal] A kept host session could not be opened again: %s", one_line(exc))
+            return None
+        s.started = True
+        self._loop = asyncio.get_running_loop()
+        logger.info("[Terminal] A kept host session ran on through Kiboto's restart: %s", s.id)
+        return s
 
     @staticmethod
     def _public(row: dict[str, Any]) -> dict[str, Any]:
@@ -500,9 +632,10 @@ class Broker:
         }
 
     def _write(self) -> None:
+        running = [self._row(s) for s in self.sessions.values() if s.started and not s.ended]
         payload = {
             "boot_id": boot_id(),
-            "running": [self._row(s) for s in self.sessions.values() if s.started and not s.ended],
+            "running": running + list(self._pending or []),
             "ended": self.ended,
         }
         with self._file_lock:
@@ -614,7 +747,7 @@ class Broker:
         ip: str = "",
     ) -> Session:
         """Starts a kept session (its slot is taken before the holder starts, so two at once can't pass the limit)."""
-        self.load()
+        await self.ensure_loaded()
         self.room_for(owner_id, kind)
         now = self.clock()
         s = Session(
@@ -634,6 +767,9 @@ class Broker:
             rows=max(4, min(200, int(rows or 30))),
         )
         self.sessions[s.id] = s
+        bind = getattr(holder, "bind", None)
+        if bind is not None:
+            bind(s.id)  # a tmux holder names its tmux session after the session
         try:
             await holder.start(s.cols, s.rows, lambda chunk: self._output(s, chunk), lambda why: self._exited(s, why))
         except OSError:
@@ -958,6 +1094,22 @@ class Broker:
         since = max(s.detached_since or now, s.prompt_since)
         limit = int(cfg.get("background_limit_seconds") or host_terminal.DEFAULT_KEEP_BACKGROUND)
         return "background_limit" if now - since >= limit else ""
+
+
+async def _resume(brk: Broker) -> None:
+    try:
+        await brk.ensure_loaded()
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.warning("[Terminal] The kept host sessions were not opened again: %s", one_line(exc))
+
+
+def resume_at_start() -> None:
+    """Kiboto's start (main.lifespan): where the tmux service kept host sessions through the restart, they open again
+    now, so their limits keep counting before anyone opens Terminal. Nothing where no such service runs."""
+    if not term_tmux.server_up():
+        return
+    brk = broker()
+    brk._resume_task = asyncio.get_running_loop().create_task(_resume(brk))
 
 
 def attach_allowed(user_id: str, ip: str) -> bool:

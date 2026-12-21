@@ -1972,18 +1972,31 @@ def _start_checks(vm_id: str, target_vm: dict[str, Any]) -> None:
 
 
 def start_warnings(target_vm: dict[str, Any]) -> list[dict[str, Any]]:
-    """What a start goes ahead with but should say: Windows 11 without the TPM it asks for."""
+    """What a start goes ahead with but should say: Windows 11 without the TPM it asks for, and
+    more network adapters that went on the private network (their bridge or VLAN was not there)."""
     from backend.services import vm_view
 
+    out: list[dict[str, Any]] = []
+    name = str(target_vm.get("name") or "")
     if vm_view.tpm_state(target_vm) == "missing":
-        return [
+        out.append(
             {
                 "text_key": "srv.vmx_tpm_missing",
-                "params": {"name": str(target_vm.get("name") or "")},
+                "params": {"name": name},
                 "text": "This machine starts without a TPM: swtpm is not installed. Windows 11 Setup will refuse to install.",
             }
-        ]
-    return []
+        )
+    fell = [i for i in target_vm.get("more_nics_fell_back") or [] if isinstance(i, int) and not isinstance(i, bool)]
+    if fell:
+        adapters = ", ".join(str(i + 1) for i in sorted(fell))  # as the adapters' list numbers them
+        out.append(
+            {
+                "text_key": "vmx.start_nics_fell_back",  # gitleaks:allow (a text key)
+                "params": {"name": name, "adapters": adapters},
+                "text": f"{name}: these network adapters are on the private network until their bridge or VLAN is there: {adapters}.",
+            }
+        )
+    return out
 
 
 def _refuse_if_still_stopping(err_msg: str | None) -> None:

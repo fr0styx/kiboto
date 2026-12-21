@@ -10,7 +10,7 @@ import uuid
 import av
 import pytest
 
-from backend.services import jobs, video_catalog, video_compat, video_library, video_offline, video_pipeline
+from backend.services import jobs, video_catalog, video_compat, video_library, video_offline
 from tests.media_samples import make_mkv
 
 REAL_ENSURE_WORKER = video_offline._ensure_worker  # conftest stubs it: the tests run the queue
@@ -45,7 +45,6 @@ def film(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "data"))
     os.makedirs(config.DATA_DIR, exist_ok=True)
     monkeypatch.setitem(video_compat._encoder_choice, "codec", "libx264")
-    monkeypatch.setitem(video_pipeline._hw_state, "decode", "")
     folder = os.path.realpath(os.path.join(os.environ["POOL_PATH"], f"voff-{uuid.uuid4().hex[:8]}"))
     os.makedirs(folder)
     path = make_mkv(os.path.join(folder, "Film (1999).mkv"), seconds=2)

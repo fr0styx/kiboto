@@ -8,7 +8,10 @@ the container, the video is copied as it is and only the audio becomes AAC (COPY
 otherwise the video becomes H.264 too (FULL), at the chosen quality (720p unless asked),
 with Intel Quick Sync when Videos' "Use the graphics chip" is on and its test clip passed
 (video_gpu.py), else libx264 "veryfast"; a Quick Sync error turns that setting off and the
-conversion goes on on the CPU.
+conversion goes on on the CPU. With the setting on, a film the chip can carry the whole way is
+decoded, resized and converted there with its frames never leaving it (video_chip.py): the H.264
+encoder then opens with the first frame, so the sound is held back until it has, and a failure
+before anything is written starts that film again with its frames on the processor.
 The pieces (audio track choice, 5.1, HDR tone mapping, burned-in picture subtitles,
 hardware decoding) are in video_pipeline.py.
 
@@ -36,7 +39,8 @@ from collections.abc import Callable, Iterator
 from fractions import Fraction
 from typing import Any
 
-from backend.services import media_info, video_gpu
+from backend.logging_config import one_line
+from backend.services import media_info, video_chip, video_gpu
 from backend.services.video_pipeline import (
     COPY,
     FULL,
@@ -62,11 +66,14 @@ __all__ = ["COPY", "FULL", "Busy", "Options", "Taken", "options"]
 MAX_LIVE = 2
 _slots = threading.BoundedSemaphore(MAX_LIVE)  # live streams and conversions someone waits for
 _background = threading.BoundedSemaphore(1)  # kept copies made in the background
-_encoder_choice: dict[str, str] = {}  # tests only: {"codec": "libx264"} keeps encoding on the CPU
+# tests only: {"codec": "libx264"} keeps encoding on the CPU (and the picture there); {"chip": ["h264"]}
+# the codecs a test sends through video_chip's path (with its stand-in kit)
+_encoder_choice: dict[str, Any] = {}
 SLOT_WAIT_S = 2.0  # a new stream waits this long for a slot before the server says it is busy
 HANDOVER_WAIT_S = 6.0  # how long a viewer's new stream waits for its old one to stop
 RETRY_AFTER_S = 5
 SINK_IDLE_S = 1800.0  # a stream nobody reads for this long stops and frees its slot
+MAX_HELD = 2048  # sound packets (about 40 s) held back while the chip's encoder waits for its first frame
 _viewers: dict[str, "LiveStream"] = {}
 _viewers_lock = threading.Lock()
 _groups: dict[str, "LiveStream"] = {}  # a group's one live conversion, while it runs
@@ -86,15 +93,31 @@ def pick_encoder() -> str:
     return video_gpu.encoder() or "libx264"
 
 
+def chip_codecs(run_old_test: bool = True) -> list[str]:
+    """The codecs whose films are converted on the chip the whole way (video_gpu.chip_codecs); a test
+    that picks the encoder keeps the picture on the processor, and _encoder_choice["chip"] is a test's
+    own list."""
+    if "chip" in _encoder_choice:
+        return list(_encoder_choice["chip"])
+    if "codec" in _encoder_choice:
+        return []
+    return video_gpu.chip_codecs(run_old_test)
+
+
 class GpuEncoderFailed(RuntimeError):
     """The GPU encoder would not open: the conversion starts again on the CPU."""
 
 
-def capabilities() -> dict[str, object]:
-    """What this machine's conversions can use, for the viewer and the support bundle."""
-    from backend.services.video_pipeline import hw_decoder
+class ChipFailed(RuntimeError):
+    """The chip path failed before anything was written: the film starts again on the processor."""
 
-    return {"encoder": pick_encoder(), "decoder": hw_decoder() or "cpu", "tone_mapping": "lut3d-hable"}
+
+def capabilities() -> dict[str, object]:
+    """What this machine's conversions can use, for the viewer and the support bundle (it never runs
+    the graphics chip's test)."""
+    on_chip = chip_codecs(run_old_test=False)
+    encoder = _encoder_choice.get("codec") or (video_gpu.ENCODER if on_chip else "libx264")
+    return {"encoder": encoder, "decoder": "qsv" if on_chip else "cpu", "tone_mapping": "lut3d-hable"}
 
 
 class Busy(RuntimeError):
@@ -130,13 +153,24 @@ class _Sink:
 
 
 class _VideoOut:
-    """The video track: copied packet by packet (COPY) or re-encoded to H.264 (FULL)."""
+    """The video track: copied packet by packet (COPY) or re-encoded to H.264 (FULL), with the frames
+    on the processor or, for a film the graphics chip carries the whole way, on the chip (chip_ok)."""
 
-    def __init__(self, out, vin, path: str, opts: Options, on_origin: Callable[[float], None] | None = None):
+    def __init__(
+        self,
+        out,
+        vin,
+        path: str,
+        opts: Options,
+        on_origin: Callable[[float], None] | None = None,
+        chip_ok: bool = False,
+    ):
         self.out, self.vin, self.mode = out, vin, opts.mode
         self.origin: float | None = None  # COPY: the source time the output starts at
         self.on_origin = on_origin
         self.last_pts = -1
+        self.wrote = False  # anything muxed: from then on the output can't start again
+        self.chip: Any = None  # the chip's decoder, while this film's picture stays on the chip
         if self.mode == COPY:
             self.vout = out.add_stream_from_template(vin)  # codec and its side data (rotation) kept
             if vin.codec_context.name == "hevc":
@@ -144,19 +178,46 @@ class _VideoOut:
             return
         fps = vin.average_rate or Fraction(30, 1)
         self.w, self.h = scaled(vin.codec_context.width, vin.codec_context.height, opts.quality)
+        self.burner: Burner | None = None
+        gop = str(max(12, int(round(float(fps)) * 2)))
+        if chip_ok and self._on_chip(vin, opts):
+            self.codec, self.pix = video_chip.KIT.encoder, video_chip.KIT.pix
+            self.picture: Any = video_chip.ChipPicture(self.w, self.h, tonemap=hdr_transfer(vin) == "pq")
+            options = video_gpu.encoder_options(QUALITY_QSV[opts.quality], gop)
+            try:
+                self.vout = video_chip.add_encoder(out, fps, (self.w, self.h), options)
+            except video_gpu.gpu_errors() as e:
+                raise ChipFailed(one_line(e)) from e
+            self._keep_rotation(path)  # opened with its first frame
+            return
         codec = self.codec = pick_encoder()
         self.pix = "nv12" if codec == "h264_qsv" else "yuv420p"
         self.picture = Picture(self.w, self.h, self.pix, hdr_transfer(vin))
         try:
-            self.vout = self._encoder(out, codec, fps, path, opts)
+            self.vout = self._encoder(out, codec, fps, gop, path, opts)
         except video_gpu.gpu_errors() as e:
             if codec == "libx264":
                 raise
             _gpu_failed(e)
             raise GpuEncoderFailed(str(e)) from e
-        self.burner: Burner | None = None
 
-    def _encoder(self, out, codec: str, fps, path: str, opts: Options):
+    def _on_chip(self, vin, opts: Options) -> bool:
+        """Whether this film's picture stays on the chip: its decoder when the chip carries it."""
+        codecs = chip_codecs()
+        if not codecs:
+            return False
+        cc = vin.codec_context
+        why = video_chip.why_not(cc.name, cc.pix_fmt or "", hdr_transfer(vin), opts.burn is not None, codecs)
+        if why:
+            logger.info("This film's frames stay on the processor: %s", why)
+            return False
+        try:
+            self.chip = video_chip.decoder(vin)
+        except video_gpu.gpu_errors() as e:
+            raise ChipFailed(one_line(e)) from e
+        return True
+
+    def _encoder(self, out, codec: str, fps, gop: str, path: str, opts: Options):
         from av.video.stream import VideoStream
 
         vout = out.add_stream(codec, rate=fps)
@@ -164,15 +225,8 @@ class _VideoOut:
             raise TypeError(f"{codec} is not a video encoder")
         vout.width, vout.height, vout.pix_fmt = self.w, self.h, self.pix
         vout.codec_context.time_base = Fraction(1, 90_000)
-        # Keep the display rotation (iPhone portrait clips). It must be set before the
-        # first packet is written, which may be audio, so take it from the file's details.
-        rot = int((((media_info.probe(path) or {}).get("video") or {}).get("rotation")) or 0)
-        if rot:
-            try:
-                vout.set_display_rotation(rot)
-            except Exception:
-                logger.debug("Could not keep the rotation", exc_info=True)
-        gop = str(max(12, int(round(float(fps)) * 2)))
+        self.vout = vout
+        self._keep_rotation(path)
         if codec == "h264_qsv":
             vout.options = video_gpu.encoder_options(QUALITY_QSV[opts.quality], gop)
         else:
@@ -182,16 +236,73 @@ class _VideoOut:
         vout.codec_context.open()
         return vout
 
+    def _keep_rotation(self, path: str) -> None:
+        # Keep the display rotation (iPhone portrait clips). It must be set before the
+        # first packet is written, which may be audio, so take it from the file's details.
+        rot = int((((media_info.probe(path) or {}).get("video") or {}).get("rotation")) or 0)
+        if rot:
+            try:
+                self.vout.set_display_rotation(rot)
+            except Exception:
+                logger.debug("Could not keep the rotation", exc_info=True)
+
+    def mux(self, packet) -> None:
+        """Writes a packet (the video's or the sound's) into the output."""
+        self.wrote = True
+        self.out.mux(packet)
+
+    def ready(self) -> bool:
+        """Whether sound may be written: the chip's encoder opens with its first frame, and the
+        output's header needs it open (the processor's is open from the start)."""
+        return self.chip is None or self.vout.codec_context.is_open
+
+    def _chip_failed(self, err: BaseException) -> None:
+        """An error on the chip: before anything is written the film starts again on the processor
+        (ChipFailed); part-way the setting turns off with the error and the caller raises it."""
+        if not self.wrote:
+            raise ChipFailed(one_line(err) or type(err).__name__) from err
+        _gpu_failed(err)
+
     def _encode(self, frame) -> None:
         """Encodes a frame (None: the rest) into the file; a GPU encoder's error turns the GPU off."""
         try:
             packets = self.vout.encode(frame)
         except video_gpu.gpu_errors() as e:
-            if self.codec != "libx264":
+            if self.chip is not None:
+                self._chip_failed(e)
+            elif self.codec != "libx264":
                 _gpu_failed(e)
             raise
         for p in packets:
-            self.out.mux(p)
+            self.mux(p)
+
+    def _decode(self, packet) -> list:
+        """The packet's frames: from the chip's decoder (a damaged packet part-way is skipped, as the
+        processor's decoder hides one), else the processor's."""
+        if self.chip is None:
+            return packet.decode()
+        from av.error import InvalidDataError
+
+        try:
+            return self.chip.decode(packet)
+        except InvalidDataError as e:
+            if not self.wrote:
+                self._chip_failed(e)
+            logger.debug("A damaged packet was skipped: %s", one_line(e))
+            return []
+        except video_gpu.gpu_errors() as e:
+            self._chip_failed(e)
+            raise
+
+    def _on_the_chip(self, step: Callable[[], list]) -> None:
+        """Encodes what a step of the chip's picture gives back (an error there as _chip_failed says)."""
+        try:
+            frames = step()
+        except video_gpu.gpu_errors() as e:
+            self._chip_failed(e)
+            raise
+        for ready in frames:
+            self._encode(ready)
 
     def packet(self, packet, start: float) -> None:
         """`start`: the source time (on the file's own clock) the output begins at."""
@@ -200,16 +311,19 @@ class _VideoOut:
             return
         import av
 
-        for frame in packet.decode():
+        for frame in self._decode(packet):
             if not isinstance(frame, av.VideoFrame) or (frame.time is not None and frame.time < start):
                 continue
             t = (frame.time or start) - start
+            # Timestamps from the stream's start point, always increasing
+            self.last_pts = pts = max(self.last_pts + 1, int(round(max(0.0, t) * 90_000)))
+            if self.chip is not None:
+                self._on_the_chip(lambda f=frame, at=pts: self.picture.push(f, at))
+                continue
             ready = self.picture.convert(frame)
             if self.burner is not None:
                 ready = self.burner.draw(ready, t + start - self.burner.base, self.pix)
-            # Timestamps from the stream's start point, always increasing
-            self.last_pts = max(self.last_pts + 1, int(round(max(0.0, t) * 90_000)))
-            ready.pts, ready.time_base = self.last_pts, Fraction(1, 90_000)
+            ready.pts, ready.time_base = pts, Fraction(1, 90_000)
             self._encode(ready)
 
     def _copy(self, packet, start: float) -> None:
@@ -224,23 +338,44 @@ class _VideoOut:
         packet.pts = None if packet.pts is None else packet.pts - shift
         packet.dts = None if packet.dts is None else packet.dts - shift
         packet.stream = self.vout
-        self.out.mux(packet)
+        self.mux(packet)
 
     def start_time(self, start: float) -> float | None:
         """Where the audio is measured from: the requested second (FULL) or the keyframe (COPY)."""
         return start if self.mode == FULL else self.origin
 
     def flush(self) -> None:
-        if self.mode == FULL:
-            self._encode(None)
+        if self.mode != FULL:
+            return
+        if self.chip is not None:
+            self._on_the_chip(self.picture.flush)  # what the graph still holds
+            if not self.ready():  # no picture came from the chip at all
+                self._chip_failed(RuntimeError("no picture came from the graphics chip"))
+        self._encode(None)
 
 
 class _AudioOut:
-    """The audio track as AAC (PCM, AC-3, DTS and the like don't play in browsers)."""
+    """The audio track as AAC (PCM, AC-3, DTS and the like don't play in browsers); its packets wait
+    while the video can't be written yet (the chip's encoder before its first frame)."""
 
-    def __init__(self, out, ain, channels: int = 2, night: bool = False):
-        self.out = out
-        self.encoder = AudioEncoder(out, ain, channels, night)
+    def __init__(self, video: _VideoOut, ain, channels: int = 2, night: bool = False):
+        self.video = video
+        self.encoder = AudioEncoder(video.out, ain, channels, night)
+        self.held: list = []
+
+    def _mux(self, packet) -> None:
+        self.held.append(packet)
+        if not self._release() and len(self.held) > MAX_HELD:
+            raise ChipFailed("the picture did not start on the graphics chip")
+
+    def _release(self) -> bool:
+        """Writes the packets held back once the video can be written; False while it can't."""
+        if not self.video.ready():
+            return False
+        held, self.held = self.held, []
+        for p in held:
+            self.video.mux(p)
+        return True
 
     def packet(self, packet, origin: float | None) -> None:
         import av
@@ -251,11 +386,12 @@ class _AudioOut:
             if not isinstance(frame, av.AudioFrame) or (frame.time is not None and frame.time < origin):
                 continue
             for p in self.encoder.frames(frame, origin):
-                self.out.mux(p)
+                self._mux(p)
 
     def flush(self) -> None:
         for p in self.encoder.flush():
-            self.out.mux(p)
+            self._mux(p)
+        self._release()
 
 
 def _convert(
@@ -271,13 +407,19 @@ def _convert(
     or a file name for a complete MP4 with its index at the front (the cache). `on_origin` hears
     where the output really starts, in seconds from the file's start (COPY lands on a keyframe).
     The conversion ends early once `stop.is_set()` (a live sink's own stop, unless one is given).
-    When the GPU encoder won't open, nothing is written yet: it starts again on the CPU."""
+    When the chip's path fails or the GPU encoder won't open, nothing is written yet: it starts
+    again with the frames on the processor (and, after the encoder, on the CPU's encoder)."""
     opts = mode if isinstance(mode, Options) else options(mode)
-    try:
-        _convert_once(path, start, sink, opts, fragmented, on_origin, stop)
-    except GpuEncoderFailed as e:
-        logger.info("Converting %s on the CPU: %s", os.path.basename(path), e)
-        _convert_once(path, start, sink, opts, fragmented, on_origin, stop)
+    name = one_line(os.path.basename(path))
+    for chip_ok in (True, False):
+        try:
+            _convert_once(path, start, sink, opts, fragmented, on_origin, stop, chip_ok)
+            return
+        except ChipFailed as e:
+            logger.info("Converting %s with its frames on the processor: %s", name, one_line(e))
+        except GpuEncoderFailed as e:
+            logger.info("Converting %s on the CPU: %s", name, one_line(e))
+    _convert_once(path, start, sink, opts, fragmented, on_origin, stop, False)
 
 
 def _gpu_failed(err: object) -> None:
@@ -292,10 +434,11 @@ def _convert_once(
     fragmented: bool,
     on_origin: Callable[[float], None] | None,
     stop: Any,
+    chip_ok: bool = False,
 ) -> None:
     import av
 
-    with open_source(path, decode_video=opts.mode == FULL) as src:
+    with open_source(path) as src:
         vin = media_info.main_video(src)
         if vin is None:
             raise ValueError("no video stream")
@@ -308,13 +451,14 @@ def _convert_once(
             src.seek(int(begin * 1_000_000))  # nearest keyframe before; earlier frames are dropped below
         flags = "frag_keyframe+empty_moov+default_base_moof" if fragmented else "+faststart"
         with av.open(sink, "w", format="mp4", options={"movflags": flags}) as out:
-            video = _VideoOut(out, vin, path, opts, (lambda o: on_origin(o - base)) if on_origin else None)
+            origin = (lambda o: on_origin(o - base)) if on_origin else None
+            video = _VideoOut(out, vin, path, opts, origin, chip_ok and opts.mode == FULL)
             if opts.mode == FULL:
                 if on_origin:
                     on_origin(max(0.0, start))
                 if sub is not None:
                     video.burner = Burner(sub, video.w, video.h, base)
-            audio = _AudioOut(out, ain, opts.channels, opts.night) if ain is not None else None
+            audio = _AudioOut(video, ain, opts.channels, opts.night) if ain is not None else None
             stop = stop if stop is not None else getattr(sink, "stop", None)
             wanted = [vin] + ([ain] if ain is not None else []) + ([sub] if sub is not None else [])
             for packet in src.demux(*wanted):
@@ -469,7 +613,7 @@ def stream_start(path: str, start: float, mode: str = FULL) -> float:
     start = max(0.0, start)
     if mode != COPY or start <= 0:
         return round(start, 3)
-    with open_source(path, decode_video=False) as src:
+    with open_source(path) as src:
         vin = media_info.main_video(src)
         if vin is None:
             raise ValueError("no video stream")
