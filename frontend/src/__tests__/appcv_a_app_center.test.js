@@ -130,8 +130,8 @@ describe('the sidebar', () => {
     expect([...document.querySelectorAll('#aps-upd-list .aps-upd-name')].map((e) => e.textContent)).toEqual([
       'jellyfin',
     ]);
-    expect($('[data-upd-all]').hidden).toBe(false);
-    expect($('[data-upd-all]').textContent).toBe('Update all 1');
+    expect($('[data-upd-all]').hidden).toBe(true);
+    expect($('[data-upd-one]').hidden).toBe(false);
   });
 
   it('"Add your own app" is at its foot, for those who install', () => {

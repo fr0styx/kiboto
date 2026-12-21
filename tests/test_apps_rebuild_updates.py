@@ -258,7 +258,7 @@ DONE = {"target_name": "kuma", "old_id": "old", "new_id": "new", "backup_name": 
 
 def test_a_good_update_keeps_its_way_back_and_its_copy(one, monkeypatch):
     monkeypatch.setattr(docker_updates, "update_single_container", lambda name, keep, reauth, *c: dict(DONE))
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (True, ""))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
     res = safe_update.update_container_safely("kuma")
     assert res["outcome"] == "updated" and res["data_kept"] == "backup"
     assert app_way_back.way_back()["kuma"] == {
@@ -272,7 +272,7 @@ def test_a_good_update_keeps_its_way_back_and_its_copy(one, monkeypatch):
 
 def test_an_update_that_does_not_hold_up_goes_back_with_its_folders_and_tells(one, monkeypatch):
     monkeypatch.setattr(docker_updates, "update_single_container", lambda name, keep, reauth, *c: dict(DONE))
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (False, "its own health check fails"))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (False, "its own health check fails"))
     with pytest.raises(safe_update.RolledBack) as e:
         safe_update.update_container_safely("kuma")
     assert e.value.outcome["outcome"] == "rolled_back" and e.value.outcome["log_tail"] == "panic: bad config"
@@ -348,7 +348,9 @@ def test_a_whole_app_that_does_not_hold_up_goes_back_with_its_folders(monkeypatc
         lambda n, keep_backup=False: {"target_name": n, "old_id": f"o-{n}", "new_id": f"n-{n}", "was_running": True},
     )
     monkeypatch.setattr(
-        safe_update, "wait_healthy", lambda cid: (cid != "n-shop-web", "it keeps restarting (exit code 1)")
+        safe_update,
+        "wait_healthy",
+        lambda cid, progress=None: (cid != "n-shop-web", "it keeps restarting (exit code 1)"),
     )
     monkeypatch.setattr(safe_update, "log_tail", lambda cid: "error: port taken")
     back, data, told = [], [], []

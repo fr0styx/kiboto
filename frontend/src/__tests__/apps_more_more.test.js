@@ -81,19 +81,22 @@ describe('the update question', () => {
     expect(div.textContent).toContain('This pulls the latest image and updates jellyfin to its newest release.');
     expect(div.textContent).toContain('Volumes, folders and environment settings stay as they are.');
     div.innerHTML = String(updateQuestionHtml('arr', null, true));
-    expect(div.querySelectorAll('p')).toHaveLength(1);
+    expect(div.textContent).toContain('Kiboto protects');
     expect(div.textContent).toContain('Each part with a newer version is updated, one after the other');
   });
 
   it('with facts: unknown versions, a pin on the running version, and no changelog', () => {
     const div = document.createElement('div');
     div.innerHTML = String(updateQuestionHtml('web', { from_tag: '1.27', pinned: true }, true));
-    expect(div.textContent).toContain('web: from 1.27 to ?.');
+    expect(div.textContent).toContain('A newer build is available.');
     expect(div.textContent).toContain('This app is held at 1.27');
     expect(div.textContent).toContain('The app does not say what changed.');
     expect(div.querySelector('.cw-upd-warn')).toBeNull();
     div.innerHTML = String(updateQuestionHtml('web', {}));
-    expect(div.textContent).toContain('web: from ? to ?.');
+    expect(div.textContent).toContain('A newer build is available.');
+    div.innerHTML = String(updateQuestionHtml('dockhand', { from_tag: 'latest', to_tag: 'latest' }));
+    expect(div.textContent).not.toContain('latest to latest');
+    expect(div.textContent).toContain('Kiboto protects');
   });
 
   it('asks before updating, as HTML, and runs the update on yes', () => {

@@ -184,8 +184,11 @@ def run_app_update(
     for res in done:
         if res.get("was_running"):
             steps.checking()
-            ok, why = safe_update.wait_healthy(str(res.get("new_id") or res.get("target_name")))
+            ok, why = safe_update.wait_healthy(
+                str(res.get("new_id") or res.get("target_name")), progress=steps.checking
+            )
             if not ok:
+                steps.restoring()
                 log = safe_update.log_tail(str(res.get("new_id") or ""))
                 name = str(res.get("target_name") or stack)
                 return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")

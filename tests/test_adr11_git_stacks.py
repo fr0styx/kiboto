@@ -310,7 +310,7 @@ def test_apply_by_itself_goes_back_when_the_app_does_not_hold_up(repo, monkeypat
     monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "snapshot"})
     monkeypatch.setattr(app_data_guard, "restore_data", lambda guard, names: calls.append(("restore", names)) or True)
     monkeypatch.setattr(app_data_guard, "drop_guard", lambda guard: calls.append(("drop",)))
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (False, "its own health check fails"))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (False, "its own health check fails"))
     monkeypatch.setattr(safe_update, "tell_rolled_back", lambda app, why, log: calls.append(("told", why)))
     _connect(policy="apply_safe")
     git_stacks.apply("shop", "c1", False)
@@ -331,7 +331,7 @@ def test_apply_by_itself_keeps_a_healthy_change(repo, monkeypatch):
     monkeypatch.setattr(safe_update, "inspect", lambda cid: {"Id": cid})
     monkeypatch.setattr(app_data_guard, "guard_data", lambda app, inspects, stack="", **_kw: {"kind": "none"})
     monkeypatch.setattr(app_data_guard, "drop_guard", lambda guard: dropped.append(guard))
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid: (True, ""))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
     _connect(policy="apply_safe")
     out = git_stacks.apply_by_itself("shop", "c1", wait=lambda s: True)
     assert out == {"ok": True, "outcome": "applied"} and dropped and git_stacks.record("shop")["last_commit"] == "c1"

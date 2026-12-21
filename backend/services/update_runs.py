@@ -288,6 +288,7 @@ def start_update_all(owner: str | None = None, only: list[str] | None = None, ki
         try:
             with RUN_LOCK:
                 for i, (app, info) in enumerate(apps):
+                    bar.current_app = app
                     part = bar.part(i)
                     part.say(0.0, f"Updating {app}", "jobs.d.app_updating", {"name": app})
                     _note(job.id, _run_app(job.id, app, info, part))
