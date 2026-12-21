@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). M1 built (21 Dec 2026): the
   switch, the grants with their origin checks, and the managed box's side (see *M1 as built*).
-  The other batches are listed under *Delivery*.
+  M2 built (21 Dec 2026): the read-only Boxes window, its cache, the away alert and bell entries
+  (see *M2 as built*). The other batches are listed under *Delivery*.
 - **Date:** 2026-12-21
 - **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
   may do what on the other box, what can never be done from another box, and the order of work
@@ -53,6 +54,10 @@ dashboard; start and stop containers, VMs and the array).
 - While both this switch and Friends' Kiboto are off, nothing is linked, answered or made:
   `peer_link.enabled()` becomes "either switch on". The 8095 listener and its firewall rule still
   follow Friends' Kiboto only (`peer_link.friends_enabled()`); household calls use the web port.
+  Each link follows its own switch (`peer_link.link_on`): a household box's link works while
+  either is on, a friend's box (any other link) only while Friends' Kiboto is on. Every friend
+  operation (pairing, trust, renewing, unpairing, and whatever a friend's box asks for) needs
+  Friends' Kiboto; this switch alone never links, asks or answers a friend's box.
 - Turning it on makes the box key if there is none.
 - Companion (Unraid, plain Debian) can be a console and can be managed. It tells the console
   what it can do (`manage.caps`): no OS updates and no restart or shut down of the host there.
@@ -248,6 +253,58 @@ network once the friends' pairing ceremony exists.
   without `system:config`.
 - HA pairs are not on the sealed link yet, so only RES-9 pairs are listed for now; the origin `ha`
   is accepted for when they are.
+
+## M2 as built
+
+- `services/boxes_watch.py` (the managed box) registers `manage.caps` (`known`), `manage.overview` and
+  `manage.alerts` (`watch`) in `peer_link.OPS`. Each handler refuses a link that is not the household's
+  (`not_household`, so a friend's box gets nothing even when its file says `watch`) and answers nothing
+  while Manage several boxes is off here (`off`); each box may ask 30 times a minute (`busy`). `caps`
+  carries `manage_v` 1, the `manage.*` operations this box knows, its name, edition and version,
+  `features` (`vms`, `lxc`, `os_updates`, `power`, `wol`) and `given` (watch, manage, paused) as this
+  box holds them for the asking box.
+- The overview is read from what the server already keeps: the stats loop's last reading (processor,
+  memory, drives with their Drive Health label, bay and temperature, none while asleep; apps), the
+  pool check's cache (`pool_alerts.sizes()`, kept beside the problems it already reads), the drive
+  list's cached model (`disks.drive_model`), the last app update check, the saved machine list, the
+  daily update check, the HA part, and RES-9's summary (uptime, storage, off-site backup results,
+  this box's tailnet address). A part that cannot be read is named in `unread`. This box's own
+  overview is read at most every 30 seconds. No serial number, file name, person, key, token or
+  container setting is in it; apps kept as an update's way back are left out.
+- `manage.alerts` is `status_summary.summary()` with each item cut down to `id, level, kind, subject,
+  detail, detail_key, detail_params` (plain values) and `open`; a damaged-files item's file names and
+  a hot drive's details stay on the box. Drive items carry `acked`: how many findings were
+  acknowledged there (serial numbers are looked up there and never sent).
+- `peer_link`: a refusal from the other box now names its reason beside the sentence (`unknown_op`,
+  `not_allowed`, or the handler's `LinkError` key); `call()` puts it on the error as `theirs`. A box
+  from before M2 names none, which the console reads as "old".
+- `services/boxes_console.py` (the console) keeps each household box's last `caps` (asked hourly, and
+  again until the box answers as watched), overview and alerts in `data/boxes/cache.json` (this
+  machine's alone, not in settings backups), each answer bounded (plain values, short texts and
+  lists). A card's state: `ok`, `away` (did not answer), `not_watched`, `off`, `old`, `clock`, `busy`,
+  `refused`, `new`. Answers older than 30 seconds are asked again when the window asks; the scheduler
+  asks every household box every 5 minutes while the switch is on (`on_its_own`, so one box that does
+  not answer holds up nothing). What a box showed is kept a week after it stops letting this box
+  watch it. Nothing is ever sent to the other box to be done.
+- Away alert: a watched box that has not answered for 30 minutes is told once (`ev.boxes_away`,
+  through this box's channels: only this box knows it) and once when it answers again
+  (`ev.boxes_back`). A box never watched is not told away.
+- Bell: alert items of a watched box (warnings and urgent ones) not told yet become one entry in this
+  box's event log (`ev.boxes_alert`, `deliver=False`: never through this box's channels, the other
+  box sends its own); an item that goes and comes back is told again. Event kinds `boxes_*` lead to
+  `#/boxes` (`event_store.LINKS`).
+- Routes: `GET /api/boxes` (`system:view`: the switch, this box's own card, every household box as
+  last seen, no box asked) and `GET /api/boxes/{id}` (`system:view`: asked again when older than
+  30 seconds; 404 for a box that is not the household's or while off). The list of apps is left out
+  for a person without `containers:read`/`containers:manage` here, machines without `vms:read`/
+  `system:config` (as ADR 0010 does for the stats stream).
+- The Boxes window (`components/boxes/boxes-app.js`, its own words in the locale part `boxv`, its own
+  sheet `boxes-app-lazy.css`): from Start (System) and `#/boxes`, for `system:view`; a dialog on a
+  desktop and a full sheet on a phone. Box cards (each one button, no buttons inside), this box first:
+  a light in words (All good, Needs a look, Urgent, Away since, Doesn't show its health here, ...),
+  version, Update waiting, storage and the number of alerts; a box's page with Health, Apps,
+  Machines, Updates and Alerts tabs; All alerts and All updates. Read-only: no action is offered.
+  While the switch is off it says so and leads to Away from home.
 
 ## Consequences
 

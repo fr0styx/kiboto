@@ -166,6 +166,11 @@ def add(
         "made_by": str(by or ""),
         "made_at": time.time() if now is None else now,
     }
+    return {**entry, "client_id": _keep(app, entry)}, secret
+
+
+def _keep(app: str, entry: dict[str, Any]) -> str:
+    """Stores a new client under a new id (kiboto-<app>-<6 random>) and returns the id."""
     with locked_json(_path()):
         clients = _read()
         if len(clients) >= MAX_CLIENTS:
@@ -175,7 +180,94 @@ def add(
             client_id = f"kiboto-{_slug(app)}-{secrets.token_hex(3)}"
         clients[client_id] = entry
         _save(clients)
-    return {**entry, "client_id": client_id}, secret
+    return client_id
+
+
+CUSTOM_SCHEME = re.compile(r"^[a-z][a-z0-9.+-]{1,40}:/{0,3}[A-Za-z0-9._~/-]*$")
+
+
+def catalog_uris(values: list[str]) -> list[str]:
+    """The addresses a catalog app's client is given: each one an administrator could type (https,
+    or http at home), or a custom scheme of the app's own mobile app, which only the catalog's own
+    metadata brings. Addresses that are neither are left out (an address the app was installed at
+    that is not a home address, say), never kept."""
+    out: list[str] = []
+    for value in values[: MAX_URIS * 4]:
+        text = str(value or "")
+        scheme = text.split(":", 1)[0].lower()
+        if (
+            scheme not in ("http", "https")
+            and CUSTOM_SCHEME.match(text)
+            and scheme not in ("javascript", "data", "file")
+        ):
+            ok = text
+        else:
+            try:
+                ok = check_uri(text)
+            except ClientError:
+                continue
+        if ok not in out:
+            out.append(ok)
+    return out[: MAX_URIS * 4]
+
+
+def add_catalog(
+    name: str,
+    app: str,
+    catalog_id: str,
+    redirect_uris: list[str],
+    issuer: str,
+    *,
+    post_logout_uris: list[str] | None = None,
+    extra: dict[str, Any] | None = None,
+    by: str = "",
+    now: float | None = None,
+) -> tuple[dict[str, Any], str]:
+    """A client for an app the App Center installed (sso-3): always confidential (with a secret,
+    returned this once), its addresses from the catalog and the app's own addresses. `extra`: the
+    catalog's placeholder_email, refresh, pkce and per-app role claim (sso-4)."""
+    uris = catalog_uris(redirect_uris)
+    if not uris or not APP_RE.match(str(app or "")):
+        raise ClientError("The app has no address a sign-in can come back to.")
+    more = extra or {}
+    secret = secrets.token_urlsafe(32)
+    entry = {
+        "name": " ".join(str(name or app).split())[:MAX_NAME],
+        "app": app,
+        "redirect_uris": uris,
+        "post_logout_uris": catalog_uris(post_logout_uris or []),
+        "public": False,
+        "secret_sha256": hash_secret(secret),
+        "issuer": str(issuer),
+        "placeholder_email": bool(more.get("placeholder_email")),
+        "refresh": bool(more.get("refresh")),
+        "pkce": bool(more.get("pkce")),
+        "source": "catalog",
+        "catalog_id": str(catalog_id),
+        "made_by": str(by or ""),
+        "made_at": time.time() if now is None else now,
+    }
+    for key in ("roles", "role_claim", "role_claim_list"):
+        if more.get(key):
+            entry[key] = more[key]
+    return {**entry, "client_id": _keep(app, entry)}, secret
+
+
+def set_redirects(client_id: str, redirect_uris: list[str], post_logout_uris: list[str]) -> bool:
+    """A catalog client's addresses again, worked out from where its app is reached now (exact, as
+    ever). False when the client is gone or is not a catalog app's."""
+    uris = catalog_uris(redirect_uris)
+    with locked_json(_path()):
+        clients = _read()
+        c = clients.get(client_id)
+        if not c or c.get("source") != "catalog" or not uris:
+            return False
+        after = catalog_uris(post_logout_uris)
+        if c.get("redirect_uris") == uris and c.get("post_logout_uris") == after:
+            return False
+        c["redirect_uris"], c["post_logout_uris"] = uris, after
+        _save(clients)
+        return True
 
 
 def new_secret(client_id: str) -> str:
@@ -224,5 +316,6 @@ def shown(client: dict[str, Any]) -> dict[str, Any]:
         "refresh": bool(client.get("refresh")),
         "issuer": client.get("issuer", ""),
         "source": client.get("source", "manual"),
+        "catalog_id": client.get("catalog_id", ""),
         "made_at": client.get("made_at"),
     }

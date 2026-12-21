@@ -761,6 +761,21 @@ def _run_watchers(now: float) -> None:
     _maybe_cover_new_drives(now)
     _maybe_remind_kept_copies(now)
     _maybe_rekey_friends(now)
+    _maybe_look_at_boxes(now)
+
+
+BOXES_LOOK = {"at": 0.0}
+
+
+def _maybe_look_at_boxes(now: float) -> None:
+    """Every 5 minutes while Manage several boxes is on (ADR 0030 M2): the household's other boxes are
+    asked how they are (read-only), in a thread of its own (a box that does not answer takes 10 s)."""
+    from backend.services import boxes_console, peer_link
+
+    if now - BOXES_LOOK["at"] < boxes_console.POLL_SECS or not peer_link.boxes_enabled():
+        return
+    BOXES_LOOK["at"] = now
+    on_its_own("other boxes", boxes_console.poll_all, now)
 
 
 REKEY_LOOK_SECS = 3600

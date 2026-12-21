@@ -1,7 +1,8 @@
 """Set-up a built-in app needs once it runs (COMP-15): commands run in its container, in order.
 
 A template lists them under "after_start", each {"cmd": [...], "label": "...", "user": "...",
-"tries": n, "every": secs, "expect": "text", "timeout": secs}. A step is retried until it exits 0
+"tries": n, "every": secs, "expect": "text", "timeout": secs, "env": {name: value}}: "env" is
+given to that command alone (a secret goes there, never into the command line). A step is retried until it exits 0
 (and prints `expect`, when given), so the first one can wait for the app to finish installing.
 Values may use {{secret:name}} (the app's generated secrets), {{host}} and {{port}} (where the
 browser reaches the app), {{kiboto}} (Kiboto's name on its Docker network) and {{arch}}
@@ -41,13 +42,17 @@ def demux(raw: bytes) -> str:
     return text.decode("utf-8", errors="replace").strip()
 
 
-def exec_in(container: str, cmd: list[str], user: str = "", timeout: float = 300) -> tuple[int | None, str]:
+def exec_in(
+    container: str, cmd: list[str], user: str = "", timeout: float = 300, env: list[str] | None = None
+) -> tuple[int | None, str]:
     """Runs one command in a container: its exit code (None if it couldn't run) and output."""
     from backend.services import docker_client
 
     body: dict[str, Any] = {"AttachStdout": True, "AttachStderr": True, "Tty": False, "Cmd": cmd}
     if user:
         body["User"] = user
+    if env:
+        body["Env"] = env
     status, created = docker_client.request("POST", f"/containers/{container}/exec", body, timeout=15)
     if status not in (200, 201) or not isinstance(created, dict) or not created.get("Id"):
         return None, f"could not run it ({status})"
@@ -136,10 +141,12 @@ def run_steps(
         label = str(step.get("label") or "Setting up")
         yield {"step": "configure", "percent": 93 + int(6 * i / len(steps)), "message": f"{label}...", "done": False}
         cmd = [fill(c, ctx, secrets) for c in step.get("cmd") or []]
+        env = [f"{k}={fill(v, ctx, secrets)}" for k, v in (step.get("env") or {}).items()]
         tries, every = max(1, int(step.get("tries", 1))), float(step.get("every", 5))
         expect = str(step.get("expect") or "")
         for attempt in range(tries):
-            code, out = exec_in(container, cmd, str(step.get("user") or ""), float(step.get("timeout", 300)))
+            more = {"env": env} if env else {}  # only a step with its own environment passes one
+            code, out = exec_in(container, cmd, str(step.get("user") or ""), float(step.get("timeout", 300)), **more)
             if code == 0 and (not expect or expect in out):
                 break
             if attempt < tries - 1:

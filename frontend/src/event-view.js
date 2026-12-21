@@ -24,6 +24,7 @@ const PLACE_NAMES = {
   alerts: ['events.place.alerts', 'Notifications'],
   apps: ['dock.containers', 'Apps'],
   backup: ['mgmt.sidebar_backup', 'Backup'],
+  boxes: ['boxes.title', 'Boxes'], // another box of the household (ADR 0030)
   calendar: ['mgmt.sidebar_calendar', 'Calendar'], // an invitation in the person's own news
   cards: ['mgmt.sidebar_copy', 'Card copies'],
   drives: ['dh.title', 'Drive Health'],

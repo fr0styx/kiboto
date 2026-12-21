@@ -19,7 +19,10 @@ from typing import Any
 
 from backend.config import logger
 from backend.fsutil import atomic_write_json, read_json
-from backend.services import peer_link
+from backend.services import (
+    boxes_watch,  # noqa: F401  (M2: registers what a watching box may ask)
+    peer_link,
+)
 
 
 def _settings() -> dict[str, Any]:

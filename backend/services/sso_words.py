@@ -131,6 +131,13 @@ WORDS: dict[str, dict[str, str]] = {
         "fr": "Changez d'abord votre mot de passe Kiboto, puis recommencez depuis l'application.",
         "zh": "请先修改你的 Kiboto 密码，然后从应用重新开始。",
     },
+    "why_role": {
+        "en": "{app} is not open to accounts like yours through Kiboto.",
+        "de": "{app} ist über Kiboto nicht für Konten wie Ihres geöffnet.",
+        "es": "{app} no está abierta a cuentas como la tuya a través de Kiboto.",
+        "fr": "{app} n'est pas ouverte aux comptes comme le vôtre via Kiboto.",
+        "zh": "通过 Kiboto，{app} 不对你这类账户开放。",
+    },
     "why_two_step": {
         "en": "Turn on two-step sign-in in Kiboto first, then start again from the app.",
         "de": "Schalten Sie zuerst die Anmeldung in zwei Schritten in Kiboto ein und starten Sie dann noch einmal in der App.",

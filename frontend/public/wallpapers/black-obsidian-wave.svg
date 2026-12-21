@@ -1,10 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
-  <rect width="1920" height="1080" fill="#000000"/>
-  <g fill="none" stroke="#33cdb8" stroke-opacity="0.14" stroke-width="1.4">
-    <path d="M-80 680 C380 540, 820 820, 1340 620 C1640 505, 1840 570, 2000 500"/>
-    <path d="M-80 730 C390 595, 830 865, 1350 670 C1650 560, 1845 620, 2000 555"/>
-    <path d="M-80 780 C400 650, 840 910, 1360 720 C1660 615, 1850 670, 2000 610"/>
-    <path d="M-80 830 C410 705, 850 955, 1370 770 C1670 670, 1855 720, 2000 665"/>
-    <path d="M-80 880 C420 760, 860 1000, 1380 820 C1680 725, 1860 770, 2000 720"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop offset="0%" stop-color="#000000"/><stop offset="20%" stop-color="#080c12"/><stop offset="40%" stop-color="#283342"/><stop offset="60%" stop-color="#131822"/><stop offset="80%" stop-color="#05070b"/><stop offset="100%" stop-color="#000000"/></linearGradient>
+    <radialGradient id="glow" cx=".68" cy=".37" r=".46"><stop offset="0%" stop-color="#879aac" stop-opacity="0.9"/><stop offset="50%" stop-color="#879aac" stop-opacity="0.34"/><stop offset="100%" stop-color="#879aac" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sheet" x1="0" x2=".26" y2="1"><stop offset="0%" stop-color="#879aac" stop-opacity="0.9"/><stop offset="33%" stop-color="#283342" stop-opacity="0.8"/><stop offset="67%" stop-color="#080c12" stop-opacity="0.98"/><stop offset="100%" stop-color="#000000"/></linearGradient>
+    <linearGradient id="silk" x2="1" y2=".28"><stop offset="0%" stop-color="#05070b"/><stop offset="25%" stop-color="#131822"/><stop offset="50%" stop-color="#283342"/><stop offset="75%" stop-color="#05070b"/><stop offset="100%" stop-color="#000000"/></linearGradient>
+    <linearGradient id="fold" x2=".22" y2="1"><stop offset="0%" stop-color="#283342"/><stop offset="50%" stop-color="#05070b"/><stop offset="100%" stop-color="#000000"/></linearGradient>
+    <linearGradient id="edge" x2="1"><stop offset="0%" stop-color="#879aac" stop-opacity="0"/><stop offset="25%" stop-color="#879aac"/><stop offset="50%" stop-color="#879aac" stop-opacity="0.1"/><stop offset="75%" stop-color="#879aac" stop-opacity="0.6"/><stop offset="100%" stop-color="#879aac" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#sky)"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.88"/>
+  <path d="M-100 1340 C1560 1720 2040 -620 4050 730 V2300 H-250Z" fill="url(#sheet)" opacity="0.67"/>
+  <path d="M-100 1340 C1560 1720 2040 -620 4050 730" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-110 560 C970 2100 2800 130 3990 1170 V2300 H-250Z" fill="url(#silk)" opacity="0.78"/>
+  <path d="M-110 560 C970 2100 2800 130 3990 1170" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-200 2360 C1800 -480 2250 2930 3950 380 V2300 H-250Z" fill="url(#fold)" opacity="0.96"/>
+  <path d="M-200 2360 C1800 -480 2250 2930 3950 380" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.07"/>
 </svg>

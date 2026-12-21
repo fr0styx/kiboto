@@ -38,7 +38,24 @@ UNIT = "kiboto-lxc-{}"
 SUBUID, SUBGID = "/etc/subuid", "/etc/subgid"
 LXC_NET_DEFAULTS = "/etc/default/lxc-net"
 LXC_NET_TEXT = 'USE_LXC_BRIDGE="true"\n'
+# Companion: Docker keeps /proc/sys read-only in Kiboto's container, so lxc-net's IPv6 part (it writes
+# net.ipv6 switches there) is off; the light machines' private network is IPv4 with NAT.
+LXC_NET_COMPANION_TEXT = 'USE_LXC_BRIDGE="true"\nLXC_IPV6_ENABLE="false"\n'
 LXC_NET_SCRIPT = "/usr/libexec/lxc/lxc-net"
+LXC_NET_COPY = "/run/kiboto-lxc-net"  # Companion's copy of lxc-net (companion_script)
+IP_FORWARD = "/proc/sys/net/ipv4/ip_forward"
+# Companion: where light machines' cgroups live (a sibling of Kiboto's own "kiboto", empty but for
+# lxc-start while it starts one), the clean proc and sysfs the kernel wants to see before a container
+# with its own user namespace may mount its own, and the per-interface IPv6 switches LXC sets on the
+# host side of each machine's link. Proven in a container with Kiboto's settings (21 Dec 2026).
+LXC_CGROUP = "kiboto-lxc"
+CLEAN_MOUNTS = "/run/kiboto-lxc"
+IPV6_CONF = "/proc/sys/net/ipv6/conf"
+# Companion's containers: cgroups below lxc-start's own (LXC as root otherwise climbs to the cgroup
+# of process 1, Kiboto's, which holds Kiboto and so cannot hand controllers down) and a read-only
+# /sys (Docker's sysfs is read-only, so a writable one is refused in a user namespace).
+COMPANION_LINES = "lxc.cgroup.relative = 1\nlxc.mount.auto =\nlxc.mount.auto = proc:mixed sys:ro cgroup:mixed\n"
+_FORWARD_ON = "echo 1 > " + IP_FORWARD
 CGROUP = "/sys/fs/cgroup"
 MOUNTINFO = "/proc/self/mountinfo"
 NET_DIR = "/sys/class/net"
@@ -164,22 +181,59 @@ def _ensure_user() -> None:
         _must([*cmd, "--shell", "/usr/sbin/nologin", lxc_rules.LXC_USER], 30, "useradd")
 
 
+def companion_script(text: str) -> str:
+    """lxc-net as Companion runs it. The script always writes 1 to ip_forward, and that write stops it
+    in Kiboto's container (/proc/sys is read-only there) even though forwarding is already on in the
+    container's own network: the copy writes it only when it is off. Everything else is LXC's own."""
+    return text.replace(_FORWARD_ON, f'[ "$(cat {IP_FORWARD})" = 1 ] || {_FORWARD_ON}', 1)
+
+
 def ensure_nat() -> None:
     """LXC's private network (lxcbr0, lxc-net) is up: on Kiboto OS as its service, in Companion by
-    its own script."""
+    its own script (companion_script)."""
     from backend.fsutil import atomic_write_text
 
-    changed = _text(LXC_NET_DEFAULTS) != LXC_NET_TEXT
+    want = LXC_NET_COMPANION_TEXT if companion() else LXC_NET_TEXT
+    changed = _text(LXC_NET_DEFAULTS) != want
     if changed:
-        atomic_write_text(LXC_NET_DEFAULTS, LXC_NET_TEXT, 0o644)
+        atomic_write_text(LXC_NET_DEFAULTS, want, 0o644)
     if not changed and os.path.isdir(os.path.join(NET_DIR, lxc_rules.NAT_BRIDGE)):
         return
     if companion():
-        _must([LXC_NET_SCRIPT, "start"], 60, "lxc-net")
+        if _text(IP_FORWARD).strip() == "0":
+            raise Refused(
+                "Kiboto's container has IP forwarding off, so light machines on the private network "
+                "could not reach the internet. Pick a bridge to your home network for this machine instead."
+            )
+        atomic_write_text(LXC_NET_COPY, companion_script(_text(LXC_NET_SCRIPT)), 0o700)
+        _must(["sh", LXC_NET_COPY, "start"], 60, "lxc-net")
         return
     _must(["systemctl", "enable", "--now", "lxc-net.service"], 60, "lxc-net")
     if changed:
         _must(["systemctl", "restart", "lxc-net.service"], 60, "lxc-net")
+
+
+def _mounted_at(where: str) -> bool:
+    return any(len(p) > 4 and p[4] == where for p in (r.split() for r in _text(MOUNTINFO).splitlines()))
+
+
+def companion_room() -> None:
+    """What a container with its own user namespace needs inside Kiboto's container before
+    lxc-start: its cgroup folder beside Kiboto's; a proc and a sysfs of Kiboto's own that nothing
+    is mounted over (Docker hides parts of /proc and /sys, and the kernel lets a user namespace
+    mount its own only when a whole one is already visible); and the IPv6 switches of the host
+    side's interfaces writable (/proc/sys is read-only, and LXC turns IPv6 link-local addresses off
+    on each machine's link). These are Kiboto's own container's: its network and its processes."""
+    os.makedirs(os.path.join(CGROUP, LXC_CGROUP), exist_ok=True)
+    for kind, opts in (("proc", "nosuid,nodev,noexec"), ("sysfs", "")):
+        where = os.path.join(CLEAN_MOUNTS, "proc" if kind == "proc" else "sys")
+        if _mounted_at(where):
+            continue
+        os.makedirs(where, exist_ok=True)
+        _must(["mount", "-t", kind, *(["-o", opts] if opts else []), kind, where], 30, f"mounting a clean {kind}")
+    if os.path.isdir(IPV6_CONF) and not os.access(IPV6_CONF, os.W_OK) and not _mounted_at(IPV6_CONF):
+        _must(["mount", "--bind", IPV6_CONF, IPV6_CONF], 30, "IPv6 switches")
+        _must(["mount", "-o", "remount,bind,rw", IPV6_CONF], 30, "IPv6 switches")
 
 
 def companion_cgroup() -> None:
@@ -238,13 +292,32 @@ def _zfs_mountpoint(dataset: str) -> str:
     return _must(["zfs", "get", "-H", "-o", "value", "mountpoint", dataset], 30, "zfs get").stdout.strip()
 
 
+_TOP_LOCK = threading.Lock()  # two makes at once on a pool with no <pool>/lxc yet: one makes it, one waits
+TOP_WAIT = 10.0  # seconds a <pool>/lxc another program made a moment ago has to show up mounted
+
+
+def _zfs_top(pool: str, source: str) -> str:
+    """<pool>/lxc, the dataset each light machine's own is made in: made once, whoever asks first
+    (exists-or-create under a lock; zfs's "already exists" is success, its mount then awaited), and
+    refused when it is a folder of its own. Returns its dataset."""
+    top, top_ds = os.path.join(pool, "lxc"), f"{source}/lxc"
+    with _TOP_LOCK:
+        if not os.path.lexists(top):
+            done = _run(["zfs", "create", top_ds], 60)
+            said = ((done.stderr or "") + (done.stdout or "")).strip()
+            if done.returncode != 0 and "already exists" not in said:
+                raise RuntimeError(f"zfs create failed: {said[-300:]}")
+            deadline = time.monotonic() + (TOP_WAIT if done.returncode else 0)  # zfs mounts its own at once
+            while _mount_of(top) != ("zfs", top_ds) and time.monotonic() < deadline:
+                time.sleep(0.2)
+        if _mount_of(top) != ("zfs", top_ds) or _zfs_mountpoint(top_ds) != top:
+            raise Refused(f"{top} is a folder of its own, not Kiboto's place for light machines.")
+    return top_ds
+
+
 def _zfs_disk(name: str, pool: str, source: str) -> dict[str, str]:
-    top, rootfs = os.path.join(pool, "lxc"), os.path.join(pool, "lxc", name)
-    top_ds = f"{source}/lxc"
-    if not os.path.lexists(top):
-        _must(["zfs", "create", top_ds], 60, "zfs create")
-    if _mount_of(top) != ("zfs", top_ds) or _zfs_mountpoint(top_ds) != top:
-        raise Refused(f"{top} is a folder of its own, not Kiboto's place for light machines.")
+    rootfs = os.path.join(pool, "lxc", name)
+    top_ds = _zfs_top(pool, source)
     ds = f"{top_ds}/{name}"
     _must(["zfs", "create", ds], 60, "zfs create")
     if _zfs_mountpoint(ds) != rootfs:
@@ -341,7 +414,8 @@ def config_text(rec: dict[str, Any], link: str) -> str:
     """On Kiboto OS with LXC's generated AppArmor profile (lxc_rules.build_config); Companion's
     containers keep LXC's own choice: there Kiboto itself runs in a container, unconfined."""
     disk, base, index = rec["disk"], int(rec["id_base"]), int(rec["id_index"])
-    return lxc_rules.build_config(rec["spec"], disk["rootfs"], base, index, link, apparmor=not companion())
+    text = lxc_rules.build_config(rec["spec"], disk["rootfs"], base, index, link, apparmor=not companion())
+    return text + COMPANION_LINES if companion() else text
 
 
 def write_config(rec: dict[str, Any], link: str) -> None:
@@ -505,7 +579,9 @@ def start_here(name: str) -> dict[str, Any]:
     _write_record(rec)
     if companion():
         companion_cgroup()
-        _must(["lxc-start", "-d", "-n", name, "-P", lxcpath()], 120, "lxc-start")
+        companion_room()
+        enter = f'echo $$ > {os.path.join(CGROUP, LXC_CGROUP, "cgroup.procs")} && exec "$@"'
+        _must(["sh", "-c", enter, "sh", "lxc-start", "-d", "-n", name, "-P", lxcpath()], 120, "lxc-start")
     else:
         _start_unit(name)
     if fell_back:

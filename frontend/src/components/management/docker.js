@@ -209,6 +209,7 @@ export async function openAppDeployModal(appId, opts = null) {
             </div>
             <div id="adm-share-folders" class="adm-share-folders" hidden></div>
             <div id="adm-ask-env" class="adm-ask-env" hidden></div>
+            <div id="adm-sso" class="adm-sso" hidden></div>
             <!-- UX-18: the technical part stays out of the way -->
             <details id="adm-advanced" class="adm-advanced">
               <summary>${t('catalog.install_advanced', 'Advanced: port and Docker Compose')}</summary>
@@ -524,6 +525,10 @@ export async function openAppDeployModal(appId, opts = null) {
   banner.dataset.tone = 'plain';
 
   import('../catalog-trust.js').then((m) => m.fillInstallExtras(appId)).catch(() => {});
+  // "Sign in with Kiboto", ticked, for an app that can (sso-3); administrators only
+  const ssoPick = import('../sso-app-switch.js')
+    .then((m) => m.installChoice(document.getElementById('adm-sso'), appId, appName))
+    .catch(() => () => undefined);
   try {
     const resolveData = await api.get(`/api/docker/catalog/${appId}/resolve`);
     renderAskEnv(askEnvMount, resolveData.ask_env);
@@ -1104,6 +1109,7 @@ export async function openAppDeployModal(appId, opts = null) {
         offered: offeredPicks(shareMount),
         env: askEnvValues(askEnvMount), // only what the app asks for (a token); the server checks
         host: window.location.hostname, // apps that set up their own address (COMP-15)
+        sso: (await ssoPick)(), // undefined (left out) when the box is not shown
       };
       // Kiboto OS: an app with the host's network, NET_ADMIN or a device asks for an admin's password
       const { withElevationPasswordResponse } = await import('../elevation-password.js');

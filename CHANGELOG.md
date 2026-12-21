@@ -158,6 +158,18 @@ Friends' Kiboto (preview, off by default): share a calendar with a friend's box 
 
 Calendar: a calendar from a friend's box shows to the people an administrator picks, in the window and on phones; each gets the lower of both boxes' rights, kids only look, and changes are made on the sharing box with who made them.
 
+Boxes (Preview, off by default): a window in Start that shows this box and each of the household's other Kiboto boxes that lets it see its health, on a desktop or a phone: a light in words, version, an update waiting, storage and alerts, and per box its pools, drives by bay with their verdict and temperature, apps, machines, updates and alerts, plus All alerts and All updates. Read-only: nothing is changed on another box. A box that has not answered for 30 minutes is told to the administrators once, and once when it is back; another box's new alerts appear in the bell. No serial numbers, file names, people or secrets leave a box.
+
+Sign in to apps with Kiboto: when an administrator installs Grafana, Open WebUI, Mealie, Paperless-ngx, Nextcloud, Gitea or Forgejo from the App Center, the install offers Sign in with Kiboto, ticked. Kiboto then sets the app up to sign people in with their Kiboto account, with linking by e-mail or name off and only Kiboto administrators as the app's administrators; the app's own administrator sign-in stays.
+
+Sign in to apps with Kiboto: an installed app that supports it has a Sign in with Kiboto section in its Who can open it sheet, for administrators. Turn on restarts the app with the settings added; Turn off restarts it with its settings exactly as they were and ends the sign-ins Kiboto gave it. Apps installed before are never changed by themselves.
+
+Sign in to apps with Kiboto: an app's sign-in addresses follow the addresses Kiboto knows for it, worked out again when someone comes back at a new one, and an app on a .local address gets Kiboto's certificate authority, read only, to reach the sign-in.
+
+Sign in to apps with Kiboto: Immich and Audiobookshelf installed from the App Center with Sign in with Kiboto ticked are set up through their own settings: Kiboto makes their administrator (shown after the install), turns on the Sign in with Kiboto button and keeps their own password sign-in.
+
+Sign in to apps with Kiboto: Kiboto's administrators are administrators in Immich and Audiobookshelf; adults are ordinary users, kids are guests in Audiobookshelf, and guests are kept out of Immich. Turning it off puts the app's own sign-in settings back as they were.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -255,6 +267,16 @@ Install on a PC: the light machines' bridge (lxcbr0) is no longer offered as the
 Light machines: making one failed with "Missing required tool: xz": the image and Kiboto OS now have xz-utils, which LXC needs to unpack a system, and the light-machine check in Settings also looks for tar and xz, so a missing tool is named there before anything is made.
 
 Machines: the disc catalog's search forgives a small typing slip in a longer word, so "omachy" finds Omarchy and "ubunut" finds Ubuntu; numbers and short words still have to match exactly.
+
+Light machines: two made at the same time on a ZFS pool that had none yet both get their disk. One of them was refused with "a folder of its own".
+
+Shared folders: when an encrypted shared folder can't be made, the reason is shown (for example that gocryptfs is missing), not "Something went wrong on the server".
+
+Friends' Kiboto: a friend's box is paired, asked and answered only while Friends' Kiboto is on. With only Manage several boxes on, it was still answered. Withdrawing an invite, blocking a box and giving a friend less still work while it is off.
+
+Light machines in the Companion app start on their private network instead of failing with a read-only /proc/sys error.
+
+Light machines start in the Companion app: their cgroups, proc and sysfs and network link work inside Kiboto's container, with a seccomp profile that allows pivot_root (kiboto-lxc-seccomp.json).
 
 #### Changed
 

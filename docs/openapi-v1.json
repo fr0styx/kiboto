@@ -1800,6 +1800,17 @@
       ],
       "title": "Share Folders"
      },
+     "sso": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sso"
+     },
      "storage_root": {
       "default": "",
       "title": "Storage Root",
@@ -2440,6 +2451,18 @@
      "enabled"
     ],
     "title": "AppSourceToggleRequest",
+    "type": "object"
+   },
+   "AppSsoSwitchIn": {
+    "properties": {
+     "host": {
+      "default": "",
+      "maxLength": 255,
+      "title": "Host",
+      "type": "string"
+     }
+    },
+    "title": "AppSsoSwitchIn",
     "type": "object"
    },
    "AppStartGroupIn": {
@@ -98178,6 +98201,39 @@
     ]
    }
   },
+  "/api/v1/boxes": {
+   "get": {
+    "description": "The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked\nbox of the household's own as last seen (no box is asked): its state (ok, away, not_watched, off,\nold, clock, busy, refused, new), what each box gave the other, its overview and alerts.",
+    "operationId": "get_boxes_api_v1_boxes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Boxes Api V1 Boxes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Boxes",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/boxes/managers": {
    "get": {
     "description": "Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the\nhousehold with what it may do here (watch, manage, paused). `can_give`: whether this person may\ngive (a SuperAdmin signed in as a person). Friends' boxes are never listed.",
@@ -98314,6 +98370,56 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}": {
+   "get": {
+    "description": "One box, asked again when its answer is older than 30 seconds (read-only: nothing changes there).\n404 for a box that is not a linked box of the household's own, or while Manage several boxes is off.",
+    "operationId": "get_box_api_v1_boxes__box_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Box Api V1 Boxes  Box Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Box",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
     ]
    }
   },
@@ -144533,6 +144639,56 @@
     ]
    }
   },
+  "/api/v1/sso-provider/catalog/{app_id}": {
+   "get": {
+    "description": "Whether the install sheet offers \"Sign in with Kiboto\" for this catalog app (ticked when it does).",
+    "operationId": "sso_provider_catalog_app_api_v1_sso_provider_catalog__app_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_id",
+      "required": true,
+      "schema": {
+       "title": "App Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sso Provider Catalog App Api V1 Sso Provider Catalog  App Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Catalog App",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/sso-provider/clients": {
    "get": {
     "description": "The apps that sign in with Kiboto: names, addresses and issuer; never a secret.",
@@ -144696,6 +144852,160 @@
      }
     },
     "summary": "Sso Provider Client Rekey",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/installed/{name}": {
+   "get": {
+    "description": "Whether an installed app can sign in with Kiboto, and whether it does.",
+    "operationId": "sso_provider_installed_api_v1_sso_provider_installed__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Installed Api V1 Sso Provider Installed  Name  Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Installed",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/installed/{name}/off": {
+   "post": {
+    "description": "Turns it off: the app's settings are put back as they were (it restarts) and its sign-ins end.",
+    "operationId": "sso_provider_installed_off_api_v1_sso_provider_installed__name__off_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Installed Off Api V1 Sso Provider Installed  Name  Off Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Installed Off",
+    "tags": [
+     "Sign in to apps"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sso-provider/installed/{name}/on": {
+   "post": {
+    "description": "Sign in with Kiboto on an installed app: it restarts with the settings, then is connected\n(pressed again while something did not finish: that part is tried again).",
+    "operationId": "sso_provider_installed_on_api_v1_sso_provider_installed__name__on_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppSsoSwitchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Sso Provider Installed On Api V1 Sso Provider Installed  Name  On Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sso Provider Installed On",
     "tags": [
      "Sign in to apps"
     ],

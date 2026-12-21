@@ -84,6 +84,8 @@ export const ROUTES = {
   duplicates: () => KibotoEventBus.emit('app:open', { id: 'duplicates' }),
   'apps/map': () => lazy('apps/map'),
   jobs: () => /** @type {any} */ (window).openJobsCentre?.({ app: true }), // the Jobs app (jobs-app.js)
+  // the household's other Kiboto boxes at a glance (ADR 0030), where their alerts in the bell lead
+  boxes: () => lazy('boxes'),
 };
 
 /** Opens a lazy route once its module has loaded; load errors are logged, not thrown. */

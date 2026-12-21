@@ -1,28 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1214"/>
-      <stop offset="50%" stop-color="#141a24"/>
-      <stop offset="100%" stop-color="#120d1c"/>
-    </linearGradient>
-    <radialGradient id="g1" cx="26%" cy="30%" r="52%">
-      <stop offset="0%" stop-color="#7cd489" stop-opacity="0.5"/>
-      <stop offset="55%" stop-color="#267a5c" stop-opacity="0.2"/>
-      <stop offset="100%" stop-color="#0b1214" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="g2" cx="74%" cy="36%" r="52%">
-      <stop offset="0%" stop-color="#c69ef4" stop-opacity="0.52"/>
-      <stop offset="55%" stop-color="#623c96" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#120d1c" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="g3" cx="50%" cy="84%" r="48%">
-      <stop offset="0%" stop-color="#33cdb8" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#0b1214" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop offset="0%" stop-color="#101530"/><stop offset="20%" stop-color="#393377"/><stop offset="40%" stop-color="#8f5bee"/><stop offset="60%" stop-color="#3386d6"/><stop offset="80%" stop-color="#223674"/><stop offset="100%" stop-color="#070e28"/></linearGradient>
+    <radialGradient id="glow" cx=".68" cy=".37" r=".46"><stop offset="0%" stop-color="#5ef2d6" stop-opacity="0.9"/><stop offset="50%" stop-color="#5ef2d6" stop-opacity="0.34"/><stop offset="100%" stop-color="#5ef2d6" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sheet" x1="0" x2=".26" y2="1"><stop offset="0%" stop-color="#5ef2d6" stop-opacity="0.9"/><stop offset="33%" stop-color="#8f5bee" stop-opacity="0.8"/><stop offset="67%" stop-color="#393377" stop-opacity="0.98"/><stop offset="100%" stop-color="#101530"/></linearGradient>
+    <linearGradient id="silk" x2="1" y2=".28"><stop offset="0%" stop-color="#223674"/><stop offset="25%" stop-color="#3386d6"/><stop offset="50%" stop-color="#8f5bee"/><stop offset="75%" stop-color="#223674"/><stop offset="100%" stop-color="#101530"/></linearGradient>
+    <linearGradient id="fold" x2=".22" y2="1"><stop offset="0%" stop-color="#8f5bee"/><stop offset="50%" stop-color="#223674"/><stop offset="100%" stop-color="#070e28"/></linearGradient>
+    <linearGradient id="edge" x2="1"><stop offset="0%" stop-color="#5ef2d6" stop-opacity="0"/><stop offset="25%" stop-color="#5ef2d6"/><stop offset="50%" stop-color="#5ef2d6" stop-opacity="0.1"/><stop offset="75%" stop-color="#5ef2d6" stop-opacity="0.6"/><stop offset="100%" stop-color="#5ef2d6" stop-opacity="0"/></linearGradient>
   </defs>
-  <rect width="1920" height="1080" fill="url(#bg)"/>
-  <rect width="1920" height="1080" fill="url(#g1)"/>
-  <rect width="1920" height="1080" fill="url(#g2)"/>
-  <rect width="1920" height="1080" fill="url(#g3)"/>
-  <path d="M-100 580 C400 380, 900 720, 1420 460 C1690 325, 1860 390, 2020 320 L2020 1160 L-100 1160 Z" fill="#ffffff" fill-opacity="0.04"/>
+  <rect width="100%" height="100%" fill="url(#sky)"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.88"/>
+  <path d="M-15 900 C1010 -1110 2470 2300 3950 120 V2300 H-250Z" fill="url(#sheet)" opacity="0.67"/>
+  <path d="M-15 900 C1010 -1110 2470 2300 3950 120" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-35 1320 C2210 2390 1830 -905 4000 230 V2300 H-250Z" fill="url(#silk)" opacity="0.78"/>
+  <path d="M-35 1320 C2210 2390 1830 -905 4000 230" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <path d="M-15 2040 C2170 1290 2420 40 3960 1210 V2300 H-250Z" fill="url(#fold)" opacity="0.96"/>
+  <path d="M-15 2040 C2170 1290 2420 40 3960 1210" fill="none" stroke="url(#edge)" stroke-width="4" opacity=".72"/>
+  <rect width="100%" height="100%" fill="url(#glow)" opacity="0.26"/>
 </svg>

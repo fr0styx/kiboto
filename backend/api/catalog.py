@@ -354,6 +354,30 @@ class AppDeployRequest(BaseModel):
     mfa_code: str | None = Field(default=None, max_length=64)
     # someone who is not an administrator: the administrator whose password it is (operator_mounts)
     admin_name: str = Field(default="", max_length=128)
+    # the install sheet's "Sign in with Kiboto" (sso-3): only an administrator's, only while it is on
+    sso: bool | None = None
+
+
+def _sso_plan(app_id: str, req: AppDeployRequest | None, principal: Any) -> Any:
+    """The install's hook that connects the app to Kiboto's sign-in, or None: asked for, by an
+    administrator, while the provider is on, for an app that can."""
+    if not (req and req.sso and principal.has_scope("system:config")):
+        return None
+    from backend.services import sso_apps
+
+    return sso_apps.plan_install(app_id, req.host or "", principal.username) if sso_apps.offered(app_id) else None
+
+
+def _with_sso_after(events: Any, plan: Any) -> Any:
+    """The install's events; with Kiboto's sign-in, its commands run before the last one (and an
+    install that failed after its client was made gives the client back)."""
+    for event in events:
+        if plan is not None and event.get("done") and plan.name:
+            from backend.services import sso_apps
+
+            ok = event.get("step") == "success" and event.get("container_name") == plan.name
+            yield from sso_apps.after_install(plan.name, ok)
+        yield event
 
 
 @router.get(
@@ -488,23 +512,28 @@ async def post_docker_catalog_deploy(
     extra = await asyncio.to_thread(_offered_binds, app_id, req.offered if req else None)
     browser_host = (req.host or "") if req else ""
     asked_env = dict(req.env or {}) if req else {}
+    sso_plan = await asyncio.to_thread(_sso_plan, app_id, req, principal) if app_id != "ai-pack" else None
 
     def events():
         if app_id == "ai-pack":  # AI-40: its own installer, with the preset this box gets
             from backend.services import ai_pack
 
             return ai_pack.stream_install(None, storage_root)
-        return stream_deploy_catalog_app(
-            app_id,
-            host_port=host_port,
-            storage_root=storage_root,
-            container_name=container_name,
-            replace_existing=replace_existing,
-            share_folders=share_folders,
-            extra_binds=extra,
-            browser_host=browser_host,
-            env=asked_env,
-            reauth=reauth,
+        return _with_sso_after(
+            stream_deploy_catalog_app(
+                app_id,
+                host_port=host_port,
+                storage_root=storage_root,
+                container_name=container_name,
+                replace_existing=replace_existing,
+                share_folders=share_folders,
+                extra_binds=extra,
+                browser_host=browser_host,
+                env=asked_env,
+                reauth=reauth,
+                sso=sso_plan,
+            ),
+            sso_plan,
         )
 
     def event_stream():

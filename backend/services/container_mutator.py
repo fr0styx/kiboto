@@ -505,11 +505,14 @@ def _build_recreate_create_body(
     network_mode: str | None,
     restart_policy: str | None,
     target_image: str,
+    extra_hosts: list[str] | None = None,
 ) -> dict[str, Any]:
     """Assemble Docker /containers/create payload preserving ports, mounts, and custom networks."""
     cloned_exposed_ports, cloned_port_bindings = _recreate_ports(config, host_config, port_bindings)
     new_host_config = dict(host_config)
     new_host_config["PortBindings"] = cloned_port_bindings
+    if extra_hosts is not None:  # names the app's container resolves itself (sign-in with Kiboto, sso-3)
+        new_host_config["ExtraHosts"] = [h for h in extra_hosts if h] or None
 
     if binds is not None:
         new_host_config["Binds"] = [b.strip() for b in binds if b and b.strip()]
@@ -589,6 +592,7 @@ def recreate_container(
     starting_ok: bool = False,
     reauth: Any = None,
     mounts_check: Any = None,
+    extra_hosts: list[str] | None = None,
 ) -> dict[str, Any]:
     """
     With starting_ok, a health check still "starting" when the grace period ends is accepted
@@ -598,7 +602,6 @@ def recreate_container(
     Changes a container's name, image, environment, mounts, network, ports or restart policy by
     clone-and-recreate; the old one comes back if the new one fails to be made, start or stay up.
     """
-    # Step 1: Pre-flight inspect
     inspect_data = fetch_container_raw_inspect(cid)
     if not inspect_data:
         raise ValueError(f"Container '{cid}' not found or Docker socket unavailable.")
@@ -623,7 +626,6 @@ def recreate_container(
     target_name = name.strip().lstrip("/") if (name and name.strip()) else orig_name
     target_image = image.strip() if (image and image.strip()) else config.get("Image", "")
 
-    # Step 2: Optionally pull new image if requested
     if pull_image and target_image:
         logger.info(f"[Container Recreate] Pulling image '{target_image}' before recreate...")
         pull_container_image(target_image, timeout=120.0)
@@ -638,6 +640,7 @@ def recreate_container(
         network_mode=network_mode,
         restart_policy=restart_policy,
         target_image=target_image,
+        extra_hosts=extra_hosts,
     )
 
     # Host access: what the container already had stays; anything new needs approval (SEC-2)

@@ -175,7 +175,9 @@ def _links() -> dict[str, dict[str, Any]]:
 
 
 def _need_on() -> None:
-    if not peer_link.enabled():
+    """Every friend operation: Friends' Kiboto's own switch, never Manage several boxes alone. Only
+    what keeps a friend's box out works while it is off: withdrawing an invite, blocking, giving less."""
+    if not peer_link.friends_enabled():
         raise LinkError("off", "Turn on Friends' Kiboto first.")
 
 
@@ -483,6 +485,7 @@ def tell_paired(peer: str, send: peer_link.Sender | None = None) -> bool:
 def _op_paired(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
     if rec.get("origin") != "friend":
         raise LinkError("not_friend", "Not a friend's box.")
+    _need_on()
     peer_link.update(peer, both=True)
     return {"ok": True}
 
@@ -507,6 +510,8 @@ def set_trust(peer: str, grants: list[str], actor: str = "") -> list[str]:
     if unknown:
         raise LinkError("bad_trust", f"Unknown trust: {', '.join(unknown)[:80]}.")
     before, after = list(rec.get("grants") or []), [g for g in peer_link.GRANTS if g in grants]
+    if set(after) - set(before):
+        _need_on()  # giving more; giving less keeps a friend's box out, so it works while off too
     peer_link.update(peer, grants=after)
     if before != after:
         said = f"{rec.get('name')}: {', '.join(after) or 'known'} (was {', '.join(before) or 'known'})"
@@ -525,6 +530,7 @@ def _gone(peer: str) -> None:
 
 def unpair(peer: str, actor: str = "", send: peer_link.Sender | None = None) -> bool:
     """Unpairs a friend's box; it is told when it can be reached. True when it was told."""
+    _need_on()
     rec = _friend(peer)
     told = True
     try:
@@ -539,6 +545,7 @@ def unpair(peer: str, actor: str = "", send: peer_link.Sender | None = None) -> 
 def _op_unpair(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
     if rec.get("origin") != "friend":
         raise LinkError("not_friend", "Not a friend's box.")
+    _need_on()
     _gone(peer)
     detail = f"{rec.get('name')} ({peer_link.fingerprint(rec['box_pub'])}): the other box unpaired"
     peer_link.audit("federation.unpaired", detail, "")
@@ -569,6 +576,7 @@ def _old_key(rec: dict[str, Any]) -> bytes:
 
 def renew(peer: str, actor: str = "", send: peer_link.Sender | None = None) -> None:
     """A new link key with that box, over the link it has (both box keys as pinned)."""
+    _need_on()
     rec = peer_link.link(peer)
     if rec is None or rec.get("origin") != "friend":
         raise LinkError("not_found", "No friend's box with that id is paired here.")
@@ -586,6 +594,7 @@ def renew(peer: str, actor: str = "", send: peer_link.Sender | None = None) -> N
 def _op_renew(peer: str, args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
     if rec.get("origin") != "friend":
         raise LinkError("not_friend", "Not a friend's box.")
+    _need_on()
     if args.get("box_pub") != rec.get("box_pub"):
         raise LinkError("bad_link", "That offer is not signed by the pinned box key.")
     binding, proof = _renew_keys(_old_key(rec))

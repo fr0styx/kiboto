@@ -416,6 +416,17 @@ export const APPS = [
     windowId: 'jobs',
   },
   {
+    // the household's other Kiboto boxes at a glance (ADR 0030), read-only for now
+    id: 'boxes',
+    kind: 'tool',
+    title: () => t('boxes.title', 'Boxes'),
+    subtitle: () => t('boxes.sub', 'Your other Kiboto boxes at a glance'),
+    icon: '#i-storage',
+    group: 'system',
+    keywords: ['boxes', 'other nas', 'several boxes', 'second nas', 'fleet', 'manage boxes'],
+    route: 'boxes',
+  },
+  {
     id: 'console',
     kind: 'app',
     title: () => t('front.title', 'Front Panel'),

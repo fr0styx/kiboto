@@ -1,0 +1,462 @@
+/**
+ * Boxes (ADR 0030, multi-2): the household's other Kiboto boxes at a glance, read-only. This box
+ * first, then each linked box of the household as it lets this one see it: a light (all good, needs a
+ * look, away), its version, an update waiting, its storage and its alerts; a box opens a page with
+ * Health, Apps, Machines, Updates and Alerts. "All alerts" and "All updates" list every box's at once.
+ *
+ * What a box shows is the server's (backend/services/boxes_console.py): the last answer it kept,
+ * greyed with its time when the box is away. Nothing here changes anything on another box. A dialog
+ * over the page on a desktop, a full sheet on a phone. Opened from Start (#/boxes). Loaded on demand.
+ */
+import '../../styles/drive-tools-lazy.css';
+import '../../styles/boxes-app-lazy.css';
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { loadTexts, t } from '../../i18n.js';
+import { formatBytes, formatDate, formatTime, formatUptime } from '../../format.js';
+import { wireTablists } from '../tab-a11y.js';
+
+await loadTexts('boxv');
+
+const URL = '/api/boxes';
+const POLL_MS = 30000;
+const TABS = ['health', 'apps', 'machines', 'updates', 'alerts'];
+const VIEWS = ['boxes', 'alerts', 'updates'];
+
+/** The alerts of a box that ask for a look (warnings and urgent ones). */
+export function looks(card) {
+  const items = card?.alerts?.items;
+  return (Array.isArray(items) ? items : []).filter((i) => i && ['warning', 'critical'].includes(i.level));
+}
+
+/** A box's light: {tone: ok|warn|crit|plain, word}. Words, never colour alone. */
+export function light(card) {
+  const state = card?.state || 'new';
+  if (state === 'ok') {
+    const found = looks(card);
+    if (found.some((i) => i.level === 'critical')) return { tone: 'crit', word: t('boxv.st_urgent', 'Urgent') };
+    if (found.length) return { tone: 'warn', word: t('boxv.st_look', 'Needs a look') };
+    return { tone: 'ok', word: t('boxv.st_ok', 'All good') };
+  }
+  const words = {
+    away: () =>
+      t('boxv.st_away', 'Away since {time}', { time: formatTime(card.away_since || card.at || card.checked_at) }),
+    not_watched: () => t('boxv.st_not_watched', 'Doesn’t show its health here'),
+    off: () => t('boxv.st_off', 'No longer allows this'),
+    old: () => t('boxv.st_old', 'Update {name} to see it here', { name: card.name || '' }),
+    clock: () => t('boxv.st_clock', 'The two boxes don’t agree on the time'),
+    busy: () => t('boxv.st_busy', 'Busy: asked again soon'),
+    new: () => t('boxv.st_new', 'Not asked yet'),
+  };
+  const tone = state === 'away' ? 'warn' : 'plain';
+  return { tone, word: (words[state] || (() => t('boxv.st_refused', 'Can’t be reached')))() };
+}
+
+/** Used and total bytes of a box: its pools, else its storage folders. */
+export function room(overview) {
+  const pools = Array.isArray(overview?.pools) && overview.pools.length ? overview.pools : overview?.storage || [];
+  let used = 0;
+  let size = 0;
+  for (const p of pools) {
+    used += Number(p?.used) || 0;
+    size += Number(p?.size ?? p?.total) || 0;
+  }
+  return { used, size };
+}
+
+/** An app's or machine's state in words. */
+export function stateWord(state) {
+  const s = String(state || '');
+  if (s === 'running') return t('boxv.running', 'Running');
+  if (['exited', 'stopped', 'shutoff', 'created', 'dead'].includes(s)) return t('boxv.stopped', 'Stopped');
+  if (s === 'paused') return t('boxv.paused', 'Paused');
+  return s;
+}
+
+/** @type {Array<[RegExp, () => string]>} */
+const KINDS = [
+  [/^drive_/, () => t('boxv.k_drive', 'Drive {subject}')],
+  [/^(pool_|disk_|scrub_|damaged_|storage_|locked_)/, () => t('boxv.k_pool', 'Storage {subject}')],
+  [/^(backup_|snapshot_|kit_)/, () => t('boxv.k_backup', 'Backup {subject}')],
+  [/^(on_battery|ups_|power_)/, () => t('boxv.k_power', 'Power')],
+  [/^too_hot$/, () => t('boxv.k_heat', 'Too hot')],
+  [/^(default_password|security_|writes_frozen)/, () => t('boxv.k_security', 'Security')],
+];
+
+/** What an alert of another box is about, in a few words: its subject and, when it says one, why. */
+export function alertText(item) {
+  const kind = String(item?.kind || '');
+  const found = KINDS.find(([re]) => re.test(kind));
+  const subject = String(item?.subject || '');
+  const what = found ? found[1]().replace('{subject}', subject).trim() : subject || kind;
+  const detail = item?.detail_key
+    ? t(item.detail_key, item.detail || '', item.detail_params || {})
+    : item?.detail || '';
+  return detail && !/^\d+$/.test(String(detail)) ? `${what}: ${detail}` : what;
+}
+
+const tag = (tone, word) => html`<span class="kb-tag kb-tag--${tone}">${word}</span>`;
+
+function lightHtml(card) {
+  const l = light(card);
+  return html`<span class="bxv-light"><span class="bxv-dot bxv-dot--${l.tone}" aria-hidden="true"></span>${l.word}</span>`;
+}
+
+/** A box's card: one button (no buttons inside it). */
+export function cardHtml(card, here = false) {
+  const ov = card?.overview || {};
+  const { used, size } = room(ov);
+  const n = looks(card).length;
+  const away = card?.state && card.state !== 'ok';
+  const name = here ? ov.name || '' : card?.name || ov.name || '';
+  const version = card?.version || ov.version || '';
+  return html`<li>
+    <button type="button" class="bxv-card${away && !here ? ' is-away' : ''}" data-bxv-open="${card?.id || ''}">
+      <span class="bxv-card-top">
+        <span class="bxv-name" translate="no">${name}</span>
+        ${here ? tag('plain', t('boxv.this', 'This box')) : ''}
+      </span>
+      ${lightHtml(card)}
+      <span class="kb-sub">${version ? t('boxv.version', 'Kiboto {version}', { version }) : ''}</span>
+      ${ov.kiboto_update?.waiting ? tag('info', t('boxv.update_waiting', 'Update waiting')) : ''}
+      ${
+        size
+          ? html`<span class="bxv-room"><meter min="0" max="${size}" value="${used}"></meter>
+              <span class="kb-sub">${t('boxv.storage', '{used} of {size} used', { used: formatBytes(used), size: formatBytes(size) })}</span></span>`
+          : ''
+      }
+      ${n ? html`<span class="kb-sub">${t('boxv.alerts_n', '{count, plural, one {# alert} other {# alerts}}', { count: n })}</span>` : ''}
+    </button>
+  </li>`;
+}
+
+function listHtml(data) {
+  const boxes = data?.boxes || [];
+  return html`<ul class="bxv-cards">
+      ${data?.this ? cardHtml(data.this, true) : ''} ${boxes.map((c) => cardHtml(c))}
+    </ul>
+    ${boxes.length ? '' : html`<p class="kb-sub">${t('boxv.none', 'No other box of this household is linked yet. Boxes paired with a pairing code appear here once both have Manage several boxes on.')}</p>`}`;
+}
+
+/** Every box's alerts, each with its box. */
+export function allAlertsHtml(data) {
+  const rows = [data?.this, ...(data?.boxes || [])]
+    .filter(Boolean)
+    .flatMap((c) => looks(c).map((i) => ({ box: c.name || c.overview?.name || '', item: i })));
+  if (!rows.length) return html`<p class="kb-sub">${t('boxv.no_alerts', 'Nothing needs a look.')}</p>`;
+  return html`<ul class="bxv-rows">${rows.map(
+    (r) => html`<li class="bxv-row">
+      ${tag(r.item.level === 'critical' ? 'crit' : 'warn', r.item.level === 'critical' ? t('boxv.st_urgent', 'Urgent') : t('boxv.st_look', 'Needs a look'))}
+      <span class="bxv-what"><span translate="no">${r.box}</span> · ${alertText(r.item)}</span>
+    </li>`
+  )}</ul>`;
+}
+
+/** Every box's waiting updates: Kiboto's own and its apps'. */
+export function allUpdatesHtml(data) {
+  const rows = [];
+  for (const c of [data?.this, ...(data?.boxes || [])].filter(Boolean)) {
+    const ov = c.overview || {};
+    const box = c.name || ov.name || '';
+    if (ov.kiboto_update?.waiting)
+      rows.push({
+        box,
+        what: t('boxv.kiboto_update', 'Kiboto {version} is ready to install.', {
+          version: ov.kiboto_update.latest || '',
+        }),
+      });
+    for (const a of ov.apps || []) if (a?.update) rows.push({ box, what: a.name });
+  }
+  if (!rows.length) return html`<p class="kb-sub">${t('boxv.no_updates', 'No updates waiting.')}</p>`;
+  return html`<ul class="bxv-rows">${rows.map(
+    (r) =>
+      html`<li class="bxv-row">${tag('info', t('boxv.update_waiting', 'Update waiting'))}<span class="bxv-what"><span translate="no">${r.box}</span> · <span translate="no">${r.what}</span></span></li>`
+  )}</ul>`;
+}
+
+function haWords(role) {
+  if (role === 'first') return t('boxv.ha_first', 'The first box of a standby pair');
+  if (role === 'second') return t('boxv.ha_second', 'The second box of a standby pair');
+  if (role === 'took_over') return t('boxv.ha_took_over', 'Stands in for the first box of its standby pair');
+  return '';
+}
+
+const VERDICTS = {
+  ok: () => t('boxv.d_ok', 'Healthy'),
+  watch: () => t('boxv.d_watch', 'Keep an eye on it'),
+  soon_replace: () => t('boxv.d_soon_replace', 'Replace soon'),
+  now_replace: () => t('boxv.d_now_replace', 'Replace now'),
+  soon_other: () => t('boxv.d_soon_other', 'Needs attention'),
+  now_other: () => t('boxv.d_now_other', 'Needs attention now'),
+  unknown: () => t('boxv.d_unknown', 'Not read yet'),
+};
+
+/** A drive's verdict as Drive Health words it (drive_health.LABELS). */
+export function verdictWord(key) {
+  return (VERDICTS[key] || VERDICTS.unknown)();
+}
+
+function driveHtml(d) {
+  const where =
+    d.bay == null ? d.name : d.m2 ? t('boxv.m2', 'M.2 slot {n}', { n: d.bay }) : t('boxv.bay', 'Bay {n}', { n: d.bay });
+  const verdict = verdictWord(d.verdict);
+  return html`<li class="bxv-row">
+    <span class="bxv-what"><span translate="no">${where}</span>${d.model ? html` · <span translate="no">${d.model}</span>` : ''}</span>
+    <span class="kb-sub">${verdict}</span>
+    <span class="bxv-num">${d.asleep ? t('boxv.asleep', 'Asleep') : d.temp != null ? `${d.temp} °C` : ''}</span>
+  </li>`;
+}
+
+export function healthHtml(card) {
+  const ov = card?.overview || {};
+  const now = ov.now || {};
+  const parts = [];
+  if (ov.uptime) parts.push(t('boxv.uptime', 'Running for {time}', { time: formatUptime(ov.uptime) }));
+  if (now.cpu_pct != null) parts.push(t('boxv.cpu', 'Processor {pct} %', { pct: Math.round(now.cpu_pct) }));
+  if (now.cpu_temp != null) parts.push(`${Math.round(now.cpu_temp)} °C`);
+  if (now.mem_pct != null) parts.push(t('boxv.mem', 'Memory {pct} %', { pct: Math.round(now.mem_pct) }));
+  const ha = haWords(ov.ha_role);
+  return html`<p class="bxv-num">${parts.join(' · ')}</p>
+    ${ha ? html`<p class="kb-sub">${ha}</p>` : ''}
+    <h3 class="bxv-h">${t('boxv.pools', 'Storage pools')}</h3>
+    <ul class="bxv-rows">${(ov.pools || []).map(
+      (p) => html`<li class="bxv-row"><span class="bxv-what" translate="no">${p.name}</span>
+        <span class="kb-sub">${t('boxv.storage', '{used} of {size} used', { used: formatBytes(p.used), size: formatBytes(p.size) })}</span>
+        <span class="kb-sub" translate="no">${p.state}</span></li>`
+    )}</ul>
+    <h3 class="bxv-h">${t('boxv.drives', 'Drives')}</h3>
+    <ul class="bxv-rows">${(ov.drives || []).map(driveHtml)}</ul>
+    <h3 class="bxv-h">${t('boxv.backups', 'Off-site backups')}</h3>
+    ${
+      (ov.backups || []).length
+        ? html`<ul class="bxv-rows">${ov.backups.map(
+            (b) => html`<li class="bxv-row"><span class="bxv-what" translate="no">${b.name}</span>
+              <span class="kb-sub">${b.last_backup ? formatDate(b.last_backup, { dateStyle: 'medium', timeStyle: 'short' }) : t('boxv.never', 'Never')}</span>
+              <span class="kb-sub" translate="no">${b.last_result || ''}</span></li>`
+          )}</ul>`
+        : html`<p class="kb-sub">${t('boxv.no_backups', 'No off-site backups.')}</p>`
+    }
+    ${(ov.unread || []).length ? html`<p class="kb-sub">${t('boxv.unread', 'Some parts could not be read: {parts}', { parts: ov.unread.join(', ') })}</p>` : ''}`;
+}
+
+function appsHtml(ov) {
+  const apps = ov.apps || [];
+  if (!apps.length) return html`<p class="kb-sub">${t('boxv.no_apps', 'No apps.')}</p>`;
+  return html`<ul class="bxv-rows">${apps.map(
+    (a) => html`<li class="bxv-row"><span class="bxv-what" translate="no">${a.name}</span>
+      <span class="kb-sub">${stateWord(a.state)}</span>${a.update ? tag('info', t('boxv.update_waiting', 'Update waiting')) : ''}</li>`
+  )}</ul>`;
+}
+
+function machinesHtml(ov) {
+  const vms = ov.machines || [];
+  if (!vms.length) return html`<p class="kb-sub">${t('boxv.no_machines', 'No machines.')}</p>`;
+  return html`<ul class="bxv-rows">${vms.map(
+    (m) =>
+      html`<li class="bxv-row"><span class="bxv-what" translate="no">${m.name}</span><span class="kb-sub">${stateWord(m.state)}</span></li>`
+  )}</ul>`;
+}
+
+function updatesHtml(ov) {
+  const k = ov.kiboto_update || {};
+  return html`<p>${k.waiting ? t('boxv.kiboto_update', 'Kiboto {version} is ready to install.', { version: k.latest || '' }) : t('boxv.kiboto_current', 'Kiboto is up to date.')}</p>
+    ${allUpdatesHtml({ this: null, boxes: [{ name: '', overview: { apps: ov.apps || [] } }] })}`;
+}
+
+function alertsHtml(card) {
+  const items = looks(card);
+  if (!items.length) return html`<p class="kb-sub">${t('boxv.no_alerts', 'Nothing needs a look.')}</p>`;
+  return html`<ul class="bxv-rows">${items.map(
+    (i) => html`<li class="bxv-row">
+      ${tag(i.level === 'critical' ? 'crit' : 'warn', i.level === 'critical' ? t('boxv.st_urgent', 'Urgent') : t('boxv.st_look', 'Needs a look'))}
+      <span class="bxv-what">${alertText(i)}</span></li>`
+  )}</ul>
+    <p class="kb-sub">${t('boxv.on_box', 'Deal with it on {name} itself.', { name: card.name || card.overview?.name || '' })}</p>`;
+}
+
+const TAB_WORDS = {
+  health: () => t('boxv.t_health', 'Health'),
+  apps: () => t('boxv.t_apps', 'Apps'),
+  machines: () => t('boxv.t_machines', 'Machines'),
+  updates: () => t('boxv.t_updates', 'Updates'),
+  alerts: () => t('boxv.t_alerts', 'Alerts'),
+};
+
+/** The tabs a box has for this person (Apps and Machines only when the server sent them). */
+export function tabsOf(card) {
+  const ov = card?.overview || {};
+  return TABS.filter((tab) =>
+    tab === 'apps' ? Array.isArray(ov.apps) : tab === 'machines' ? Array.isArray(ov.machines) : true
+  );
+}
+
+/** One box's page: its light, when it was last seen, and its tabs. */
+export function pageHtml(card, tab = 'health') {
+  const ov = card?.overview;
+  const tabs = tabsOf(card);
+  const on = tabs.includes(tab) ? tab : 'health';
+  const seen = card?.at
+    ? t('boxv.seen', 'Last seen {time}', { time: formatDate(card.at, { dateStyle: 'medium', timeStyle: 'short' }) })
+    : '';
+  let body;
+  if (!ov) {
+    body =
+      card?.state === 'not_watched'
+        ? html`<p>${t('boxv.hint_not_watched', 'On {name}, open Settings › Away from home › Manage several boxes and tick Show its health there for this box.', { name: card.name || '' })}</p>`
+        : html`<p class="kb-sub">${light(card).word}</p>`;
+  } else if (on === 'apps') body = appsHtml(ov);
+  else if (on === 'machines') body = machinesHtml(ov);
+  else if (on === 'updates') body = updatesHtml(ov);
+  else if (on === 'alerts') body = alertsHtml(card);
+  else body = healthHtml(card);
+  return html`<button type="button" class="btn-pill-toggle is-ghost" data-bxv-back>${t('boxv.back', 'All boxes')}</button>
+    <h3 class="bxv-page-name" translate="no">${card?.name || ov?.name || ''}</h3>
+    <p class="bxv-page-meta">${lightHtml(card)} <span class="kb-sub">${seen}</span></p>
+    ${
+      ov
+        ? html`<div class="bxv-tabs" role="tablist" aria-label="${card?.name || ''}">${tabs.map(
+            (id) =>
+              html`<button type="button" role="tab" class="btn-pill-toggle is-ghost" aria-selected="${String(id === on)}" data-bxv-tab="${id}">${TAB_WORDS[id]()}</button>`
+          )}</div>`
+        : ''
+    }
+    <div class="bxv-${card?.state === 'ok' ? 'live' : 'kept'}" role="tabpanel">${body}</div>`;
+}
+
+const VIEW_WORDS = {
+  boxes: () => t('boxv.v_boxes', 'Boxes'),
+  alerts: () => t('boxv.v_alerts', 'All alerts'),
+  updates: () => t('boxv.v_updates', 'All updates'),
+};
+
+/** The whole window. `ui`: {view, box, tab, error}. */
+export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', error: '' }) {
+  let main = html`<p class="kb-sub">${t('boxv.loading', 'Loading…')}</p>`;
+  const card = ui.box ? [data?.this, ...(data?.boxes || [])].find((c) => c && c.id === ui.box) : null;
+  if (data && !data.enabled)
+    main = html`<p>${t('boxv.off', 'Manage several boxes is off on this box. Turn it on in Settings › Away from home, then, on each other box, let this one see its health.')}</p>
+      <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle is-primary" data-bxv-settings>${t('boxv.open_settings', 'Open Away from home')}</button></div>`;
+  else if (data && card) main = pageHtml(card, ui.tab);
+  else if (data)
+    main = html`<div class="bxv-tabs" role="tablist" aria-label="${t('boxes.title', 'Boxes')}">${VIEWS.map(
+      (id) =>
+        html`<button type="button" role="tab" class="btn-pill-toggle is-ghost" aria-selected="${String(id === ui.view)}" data-bxv-view="${id}">${VIEW_WORDS[id]()}</button>`
+    )}</div>
+      <div role="tabpanel">${ui.view === 'alerts' ? allAlertsHtml(data) : ui.view === 'updates' ? allUpdatesHtml(data) : listHtml(data)}</div>`;
+  return html`<h2 id="bxv-title" class="drive-guide-title">${t('boxes.title', 'Boxes')}</h2>
+    <p class="drive-guide-who">${t('boxv.lead', 'The household’s other Kiboto boxes, as each one lets this box see them. Nothing is changed on them from here.')}</p>
+    ${main}
+    <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>
+    <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
+}
+
+let _dlg = null;
+let _data = null;
+let _timer = 0;
+const _ui = { view: 'boxes', box: '', tab: 'health', error: '' };
+
+const FOCUS_KEYS = ['data-bxv-back', 'data-bxv-tab', 'data-bxv-view', 'data-bxv-open', 'data-bxv-close'];
+
+/** The control that has the focus, as a selector that finds it again after the window is drawn anew. */
+function focusKey() {
+  const el = document.activeElement;
+  if (!_dlg || !el || !_dlg.contains(el)) return '';
+  const name = FOCUS_KEYS.find((a) => el.hasAttribute(a));
+  if (!name) return '';
+  const value = el.getAttribute(name);
+  return value ? `[${name}="${value}"]` : `[${name}]`;
+}
+
+function draw() {
+  if (!_dlg) return;
+  const key = focusKey();
+  _dlg.innerHTML = bodyHtml(_data, _ui);
+  wireTablists(_dlg);
+  if (key) focusFirst(key); // a refresh every 30 seconds must not throw the keyboard back to the start
+}
+
+/** Reads the list, and the open box again (asked anew when its answer is 30 seconds old). */
+async function load() {
+  clearTimeout(_timer);
+  try {
+    const data = await api.get(URL);
+    if (_ui.box && data?.enabled && _ui.box !== data.this?.id) {
+      const fresh = await api.get(`${URL}/${encodeURIComponent(_ui.box)}`).catch(() => null);
+      if (fresh) data.boxes = (data.boxes || []).map((c) => (c.id === fresh.id ? fresh : c));
+    }
+    _data = data;
+    _ui.error = '';
+  } catch (e) {
+    _ui.error = t('boxv.error', 'Could not load: {error}', { error: /** @type {any} */ (e)?.message || String(e) });
+  }
+  draw();
+  if (_dlg) _timer = window.setTimeout(load, POLL_MS);
+}
+
+function focusFirst(selector) {
+  /** @type {HTMLElement | null | undefined} */ (_dlg?.querySelector(selector))?.focus();
+}
+
+function onClick(e) {
+  const button = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
+  if (!button) return;
+  const d = button.dataset;
+  if (d.bxvClose !== undefined) return void close();
+  if (d.bxvSettings !== undefined) {
+    close();
+    window.location.hash = '#/away';
+    return;
+  }
+  if (d.bxvView) {
+    _ui.view = d.bxvView;
+    draw();
+    return void focusFirst(`[data-bxv-view="${_ui.view}"]`);
+  }
+  if (d.bxvTab) {
+    _ui.tab = d.bxvTab;
+    draw();
+    return void focusFirst(`[data-bxv-tab="${_ui.tab}"]`);
+  }
+  if (d.bxvBack !== undefined) {
+    const was = _ui.box;
+    Object.assign(_ui, { box: '', tab: 'health' });
+    draw();
+    return void focusFirst(`[data-bxv-open="${was}"]`);
+  }
+  if (d.bxvOpen) {
+    Object.assign(_ui, { box: d.bxvOpen, tab: 'health' });
+    draw();
+    focusFirst('[data-bxv-back]');
+    void load();
+  }
+}
+
+function close() {
+  clearTimeout(_timer);
+  if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
+  _dlg?.remove();
+  _dlg = null;
+}
+
+/** Opens the window (a dialog over the page; a full sheet on a phone). Returns the dialog. */
+export async function openBoxes() {
+  close();
+  Object.assign(_ui, { view: 'boxes', box: '', tab: 'health', error: '' });
+  const dlg = document.createElement('dialog');
+  dlg.id = 'boxes-dialog';
+  dlg.className = 'drive-guide dt-dialog bxv-dialog';
+  dlg.setAttribute('aria-labelledby', 'bxv-title');
+  dlg.addEventListener('click', onClick);
+  dlg.addEventListener('cancel', (ev) => {
+    ev.preventDefault();
+    close();
+  });
+  _dlg = dlg;
+  _data = null;
+  document.body.append(dlg);
+  draw();
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+  await load();
+  return dlg;
+}

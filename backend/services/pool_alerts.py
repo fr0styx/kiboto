@@ -381,7 +381,28 @@ def current(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str
         _cache.update(at=now, items=items, ok=ok, failures=0 if ok else int(_cache.get("failures") or 0) + 1)
         if checked is not None:
             _cache["checked"] = checked
+            _cache["sizes"] = sizes_of(pools)
     return list(items)
+
+
+def sizes_of(pools: list[Any]) -> list[dict[str, Any]]:
+    """Each pool's name, state and room, as another household box is shown it (ADR 0030 M2)."""
+    return [
+        {
+            "name": str(getattr(p, "name", "") or p.id),
+            "state": str(getattr(p, "status", "") or ""),
+            "size": int(getattr(p, "total_bytes", 0) or 0),
+            "used": int(getattr(p, "used_bytes", 0) or 0),
+        }
+        for p in pools
+    ]
+
+
+def sizes(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str, Any]]:
+    """The pools as read with the problems (current): nothing more is read for them."""
+    current(max_age, now)
+    with _cache_lock:
+        return [dict(p) for p in _cache.get("sizes") or []]
 
 
 def checks(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str, Any]]:

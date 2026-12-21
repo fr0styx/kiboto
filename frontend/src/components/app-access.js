@@ -315,6 +315,14 @@ export async function openAppAccess(appName) {
       }
     };
     q(hasUse(view) ? 'input[name="aa-who"]:checked' : `input[name="aa-mode"][value="${view.mode}"]`)?.focus();
+    if (mayName()) {
+      // Sign in with Kiboto (sso-3): its own section, with its own words, for administrators
+      const box = document.createElement('div');
+      box.className = 'aa-sso';
+      box.hidden = true;
+      q('#aa-msg').before(box);
+      import('./sso-app-switch.js').then((m) => m.mountAppSwitch(box, view.name)).catch(() => {});
+    }
   };
 
   try {

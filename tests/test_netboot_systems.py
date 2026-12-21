@@ -645,8 +645,7 @@ def test_the_recipe_check_serves_the_disc_as_kiboto_does_and_waits_for_the_last_
         assert urllib.request.urlopen(req).read() == DISC[:10] and not served.done.is_set()
         assert urllib.request.urlopen(f"{base}/iso/boot/vmlinuz-lts").read() == DISC[64:80]
         assert urllib.request.urlopen(f"{base}/iso/boot/modloop-lts").read() == DISC[:64]
-        # The client can finish reading just before the HTTP thread records the last write.
-        assert served.done.wait(timeout=5)
+        assert served.done.wait(5)  # set just after the last byte is sent: the read can finish first
         assert urllib.request.urlopen(f"{base}/disc.iso").read() == DISC
         for bad in (f"{base}/iso/nothing", f"{base}/other", f"http://127.0.0.1:{server.server_address[1]}/x"):
             with pytest.raises(urllib.error.HTTPError):

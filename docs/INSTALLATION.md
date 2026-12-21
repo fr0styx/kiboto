@@ -552,7 +552,7 @@ more than turning on (Virtual Machines › Settings › Light machines).
 
 Companion can run them too, but only when you allow it and only in the full image (`latest`, not
 `latest-core`). They are always unprivileged: the root of a light machine is an ordinary account
-number on the host, never its root. Running containers inside Kiboto's own container needs four
+number on the host, never its root. Running containers inside Kiboto's own container needs five
 things Docker does not give by default, and they are already in `docker-compose.yml` and
 `docker-compose.linux.yml`, commented out and marked `# LXC`:
 
@@ -560,21 +560,33 @@ things Docker does not give by default, and they are already in `docker-compose.
     cgroup: private                 # LXC
     security_opt:                   # LXC
       - apparmor=unconfined         # LXC
+      - seccomp=./kiboto-lxc-seccomp.json  # LXC: Docker's own filter plus pivot_root
     cap_add:
       - NET_ADMIN                   # LXC: the light machines' network
 ```
 
-Remove the `#` in front of them (keep the `cap_add` entries already there) and recreate the
-container with `docker compose up -d`.
+Download [`kiboto-lxc-seccomp.json`](../kiboto-lxc-seccomp.json) into the folder of your compose
+file, remove the `#` in front of the lines (keep the `cap_add` entries already there) and recreate
+the container with `docker compose up -d`. With `docker run` or an Unraid template, add
+`--cgroupns=private --security-opt apparmor=unconfined --security-opt
+seccomp=/path/to/kiboto-lxc-seccomp.json --cap-add=NET_ADMIN`.
+
+`kiboto-lxc-seccomp.json` is Docker's own default seccomp profile (Docker 29.8, Apache-2.0, from
+the moby project) with one rule added: `pivot_root` is allowed when the container has `SYS_ADMIN`.
+Docker's default filter has no rule for `pivot_root`, and `lxc-start` needs it to switch into a
+light machine's own files; every other system call stays filtered as Docker filters it.
 
 **What it costs.** These lines loosen Kiboto's own container's isolation from its host: Kiboto may
-then change its own group of processes (cgroup), make network devices, and is no longer held by
-Docker's AppArmor profile. Kiboto already runs with `SYS_ADMIN` and raw disks, so whoever controls
+then change its own group of processes (cgroup), make network devices, call `pivot_root`, and is
+no longer held by Docker's AppArmor profile. To run them, Kiboto also mounts a proc and a sysfs of
+its own under `/run/kiboto-lxc` and makes the IPv6 switches of its own network's interfaces
+writable; both stay inside Kiboto's container. Kiboto already runs with `SYS_ADMIN` and raw disks, so whoever controls
 Kiboto controls the host either way; still, leave the lines out if you don't need light machines.
 
 **Kiboto checks itself.** At start Kiboto checks that a user namespace can be made, that the cgroup
 v2 namespace is its own and can be written, that AppArmor does not confine it, that it may make
-network devices, and that `newuidmap`, `newgidmap` and the lxc tools are there. Only when all of
+network devices, that Docker's filter lets it call `pivot_root`, and that `newuidmap`,
+`newgidmap` and the lxc tools are there. Only when all of
 that passes does "Light machine (container)" appear in Virtual Machines; otherwise the Settings
 page says which check failed. In Companion a light machine's disk lives in Kiboto's data folder.
 
