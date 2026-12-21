@@ -116,7 +116,8 @@ export function whoRows(people, groups = {}, me = '') {
   const self = String(me || '').toLowerCase();
   const rows = (people || []).map((p) => {
     const name = String(p.name || p.username || '');
-    const level = p.admin ? 'write' : ['write', 'read'].includes(p.level) ? p.level : 'none';
+    // off an encrypted folder's own list: they don't open it, whatever their access (admins too)
+    const level = p.off_list ? 'none' : p.admin ? 'write' : ['write', 'read'].includes(p.level) ? p.level : 'none';
     if (self && String(p.username || '').toLowerCase() === self)
       return { name: t('fmdet.you', 'You'), level, face: name, me: true };
     return p.admin ? { name: t('fmdet.admin', '{name} (administrator)', { name }), level } : { name, level };

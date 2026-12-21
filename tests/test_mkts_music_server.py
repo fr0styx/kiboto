@@ -279,7 +279,13 @@ def test_only_home_and_tailscale_over_https(client, auth_headers, music):
     assert _call(_phone("198.51.100.7"), "ping", sam["username"], pw).status_code == 403
     assert _call(_phone(scheme="http"), "ping", sam["username"], pw).status_code == 403
     r = _call(_phone(), "noSuchMethod", sam["username"], pw, f="json")
-    assert r.status_code == 404 and r.json()["subsonic-response"]["error"]["code"] == 0
+    said = _json(r)  # HTTP 200 with the protocol's failure, as players expect (not a 404)
+    assert said["status"] == "failed" and said["error"] == {"code": 0, "message": "not implemented"}
+    xml = ET.fromstring(_call(_phone(), "noSuchMethod.view", sam["username"], pw).content)
+    assert xml.get("status") == "failed" and xml.find("s:error", NS).attrib == {
+        "code": "0",
+        "message": "not implemented",
+    }
     ext = _ok(_phone().get("/rest/getOpenSubsonicExtensions", params={"f": "json"}))
     assert ext["openSubsonicExtensions"][0] == {"name": "formPost", "versions": [1]}  # music-1 adds more
     xml = ET.fromstring(_phone().get("/rest/getOpenSubsonicExtensions").content)

@@ -206,6 +206,9 @@ def test_lxcs_own_files_are_used_where_a_system_has_none():
         ("lxc.apparmor.profile", "lxc-container-default-with-nesting"),
         ("lxc.apparmor.allow_nesting", "0"),
         ("lxc.apparmor.allow_incomplete", "1"),
+        ("lxc.apparmor.raw", "mount,"),
+        ("lxc.apparmor.raw", "mount options=(rw, move) -> /**, mount,"),
+        ("lxc.apparmor.raw", "capability sys_admin,"),
         ("lxc.cap.drop", ""),
         ("lxc.hook.pre-start", "/bin/sh"),
         ("lxc.idmap", "u 0 0 65536\nlxc.idmap = g 0 0 65536"),
@@ -243,12 +246,23 @@ def test_apparmor_lines_come_last_and_only_from_the_fixed_list():
     plain = r.build_config(_spec(), "/x/lxc/web-1", BASE, 0, r.NAT_BRIDGE, exists=_all_there)
     assert "apparmor" not in plain  # Companion: LXC's own choice
     text = r.build_config(_spec(), "/x/lxc/web-1", BASE, 0, r.NAT_BRIDGE, exists=_all_there, apparmor=True)
-    assert r.parse_config(text)[-1] == ("lxc.apparmor.profile", "generated") and "allow_nesting" not in text
+    assert r.parse_config(text)[-2] == ("lxc.apparmor.profile", "generated") and "allow_nesting" not in text
     nested = r.build_config(_spec(nesting=True), "/x/lxc/web-1", BASE, 0, "br0", exists=_all_there, apparmor=True)
     pairs = r.parse_config(nested)
     assert pairs[-2:] == [("lxc.apparmor.profile", "generated"), ("lxc.apparmor.allow_nesting", "1")]
     # after nesting.conf, which names a profile of its own: the last value is the one LXC keeps
     assert pairs.index(("lxc.include", "/usr/share/lxc/config/nesting.conf")) < len(pairs) - 2
+    assert "lxc.apparmor.raw" not in nested  # nesting's own rules already allow every mount
+
+
+def test_without_docker_inside_systemd_may_move_its_own_mounts():
+    """Debian 13's tmp.mount, run-lock.mount and dev-mqueue.mount move a tmpfs into place: the
+    generated profile refuses `mount flags="rw, move"` unless this one fixed rule is added."""
+    text = r.build_config(_spec(), "/x/lxc/web-1", BASE, 0, r.NAT_BRIDGE, exists=_all_there, apparmor=True)
+    raw = [v for k, v in r.parse_config(text) if k == "lxc.apparmor.raw"]
+    assert raw == ["mount options=(rw, move) -> /**,"]
+    assert r.parse_config(text)[-1] == ("lxc.apparmor.raw", "mount options=(rw, move) -> /**,")
+    assert r.line("lxc.apparmor.raw", r.MOVE_MOUNTS) == "lxc.apparmor.raw = mount options=(rw, move) -> /**,"
 
 
 def test_the_network_card_address_stays_the_same():

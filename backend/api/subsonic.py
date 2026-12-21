@@ -826,8 +826,8 @@ async def subsonic(method: str, request: Request) -> Response:
     try:
         args = await _arguments(request)
         fmt = (args.get("f") or [fmt])[0].lower()
-        if run is None:
-            raise Failed(GENERIC, "Not implemented here", 404)
+        if run is None:  # players expect the protocol's own failure (HTTP 200), not a 404 they read as no server
+            raise Failed(GENERIC, "not implemented")
         person = {} if name in OPEN else await asyncio.to_thread(_sign_in, request, args)
         got = await asyncio.to_thread(run, Ctx(args, person, request.headers))
     except Failed as e:

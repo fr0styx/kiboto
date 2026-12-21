@@ -208,6 +208,22 @@ Light machines: nothing on the home network, outside or in an app container can 
 
 Install on a PC no longer offers light machines' own network as a home port.
 
+Light machines without Docker inside: systemd's own /tmp, /run/lock and message-queue mounts start again (AppArmor allows the move they need).
+
+Files: a locked encrypted shared folder says it is locked, with no Upload or New folder, instead of showing an empty folder.
+
+Files: "Who can open" no longer lists someone taken off an encrypted folder's list, and follows a change of that list at once.
+
+Encrypted folders: unlocking, changing who may open one and changing passwords each have their own limit, which counts only wrong passwords.
+
+Changing share access through the API without If-Match changes only the shared folders named, not every folder's access.
+
+Music server: a call it does not know gets the Subsonic "not implemented" answer that players expect, not an HTTP 404.
+
+Machines: starting one whose extra network adapter went on the private network (its bridge or VLAN was missing) now says so.
+
+Turning off the Headscale server on a box where it never ran no longer leaves an empty folder behind.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

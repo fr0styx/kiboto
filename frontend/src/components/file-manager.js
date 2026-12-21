@@ -95,7 +95,7 @@ import { leaveHome, markChosen, redrawHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
 import { FM_HOME, FM_SHARED, getPlaces } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
-import { onlyYou, whoShort } from './fm-who.js';
+import { loadWho, onlyYou, whoShort } from './fm-who.js';
 
 import { isCompact, isTouch } from '../device.js';
 import { installToolbarMenus } from './fm-toolbar-menus.js';
@@ -682,7 +682,13 @@ export class FileManagerWindow {
       redrawHome(this); // a pinned folder says who can open it
     };
     KibotoEventBus.on('fm:who', onWho);
-    this._life.signal.addEventListener('abort', () => KibotoEventBus.off('fm:who', onWho));
+    // who may open an encrypted folder changed (its list, in Settings): read it again, not in a minute
+    const onEncPeople = () => loadWho(true);
+    KibotoEventBus.on('encx:people', onEncPeople);
+    this._life.signal.addEventListener('abort', () => {
+      KibotoEventBus.off('fm:who', onWho);
+      KibotoEventBus.off('encx:people', onEncPeople);
+    });
 
     const activate = (e) => {
       // a press in the second pane of split view is that pane's (it marks itself)
@@ -2565,6 +2571,7 @@ export class FileManagerWindow {
       else if (!retain) this.pane.resetSelection();
       // the server says whether this person may change things here; an older server says nothing
       this.canWrite = typeof res.can_write === 'boolean' ? res.can_write : null;
+      this.locked = res.locked === true; // a locked encrypted folder: its empty place is not a folder to fill
       this.remote = res.remote || null; // a cloud folder or server: where deletes go (ADR 0021)
 
       if (this.pathInput) this.pathInput.value = this.currentPath;

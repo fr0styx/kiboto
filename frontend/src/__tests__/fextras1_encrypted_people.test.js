@@ -7,6 +7,7 @@ vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn() })
 
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { encBar, encryptedFolders, forgetEncryptedFolders, holderOf } from '../components/fm-enc-bar.js';
 import {
   fillEncBar,
@@ -224,6 +225,8 @@ describe('who may open the folder (Settings)', () => {
     answers();
     api.put.mockResolvedValue({ people: ['sam', 'kid'] });
     const done = vi.fn();
+    const heard = vi.fn();
+    KibotoEventBus.on('encx:people', heard); // Files' "Who can open" reads it again (t3fix-1)
     const dlg = await openPeopleEditor('Secret', done);
     const ticks = [...dlg.querySelectorAll('input[name="person"]')].map((i) => [i.value, i.checked]);
     expect(ticks).toEqual([
@@ -245,6 +248,8 @@ describe('who may open the folder (Settings)', () => {
       forget_passwords: ['Den'],
     });
     expect(showToast).toHaveBeenCalledWith('Saved: who may open Secret.', 'success');
+    expect(heard).toHaveBeenCalledTimes(1);
+    KibotoEventBus.off('encx:people', heard);
     expect(done).toHaveBeenCalled();
     expect(document.getElementById('encx-people')).toBe(null);
   });
