@@ -138,6 +138,12 @@ Terminal: the Sessions list renames a kept session, shows what ended in the last
 
 Terminal on Kiboto OS: a kept host shell now runs on through a restart or an update of Kiboto and opens again with what it printed. It lives in a small tmux service of its own, as Kiboto's own user with the same protections; tmux comes with the install and with updates. App shells, and every shell on Companion, still end with a restart and say so.
 
+Music server: converted songs are kept on the system disk (2 GB unless an administrator chooses less), so a repeat play, seeking and a player's offline download get them at once.
+
+Music server: M4A for iPhone players, starting a conversion part-way into a song, and a length up front for players that ask for one.
+
+Music server: each person picks their own format for converted songs in My account › Music, and may play at most four songs at once.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -267,6 +273,8 @@ Music server: podcasts, shares, videos, the jukebox, chat and account changes an
 Paired Kiboto boxes: a pair gets no new rights from the update, and a friend's box can never see or manage this one.
 
 A machine's desktop app (SPICE) now works in the Companion's standard setup too: Remote Viewer reaches the machine through Kiboto's own web port, encrypted with Kiboto's own certificate, and machines no longer open a SPICE port of their own (from their next start).
+
+Music server: a conversion takes seconds instead of the whole song, half the cores convert at once, and a player that finds them all busy waits a few seconds instead of getting the large original.
 
 #### Changes
 

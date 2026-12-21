@@ -10,6 +10,7 @@ a download and a cover; stars, play counts and each person's own playlists."""
 
 from __future__ import annotations
 
+import asyncio
 import binascii
 import hashlib
 import io
@@ -456,10 +457,12 @@ def test_conversion_plan_and_a_busy_server_sends_the_original(music, monkeypatch
     assert music_stream.plan({"suffix": "flac", "bitrate": 0}, 128, "flac") == ("mp3", 128)
     assert music_stream.plan(mp3, 64, "raw") is None
     path = str(music / SONGS[0][0])
+    monkeypatch.setattr(music_stream, "WAIT_S", 0.2)  # music-4: a busy server makes a player wait first
     for _ in range(music_stream.MAX_CONVERSIONS):
         assert music_stream._SLOTS.acquire(blocking=False)
     try:
-        assert music_stream.start_conversion(path, "mp3", 64) is None
+        ticket = music_stream.start_conversion(path, "mp3", 64)
+        assert ticket is not None and asyncio.run(ticket.ready()) is None
     finally:
         for _ in range(music_stream.MAX_CONVERSIONS):
             music_stream._SLOTS.release()
