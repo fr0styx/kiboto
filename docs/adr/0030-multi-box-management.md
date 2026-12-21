@@ -1,0 +1,227 @@
+# ADR 0030: Several Kiboto boxes from one place ("Boxes")
+
+- **Status:** Accepted (owner's answers of 21 Dec 2026 below). Nothing is built by this record;
+  the batches are listed under *Delivery*.
+- **Date:** 2026-12-21
+- **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
+  may do what on the other box, what can never be done from another box, and the order of work
+
+## Problem
+
+A household with two to four Kiboto boxes (a main box, a second box that keeps a copy, a small
+box at a relative's) has to open each one to see whether its drives are well, whether an update
+waits or an app stopped. Today:
+
+- RES-9 pairing (`services/fleet.py`) gives a read-only **summary** of a paired box (name,
+  version, uptime, storage, off-site backup results), over the tailnet only, shown on Protect NAS
+  as a place for backups, not as a view of the box.
+- The sealed link of Friends' Kiboto (`services/peer_link.py`, ADR 0028, F1) carries messages
+  between linked boxes with pinned box keys, sequence numbers kept on disk and a daily key. RES-9
+  pairs move onto it when both boxes have its switch on and keep the grant `household`.
+- **Trap in F1:** `peer_link.allowed()` answers yes to *every* need when a link has `household`.
+  Any new grant would be given silently to every RES-9 pair that moved onto the link.
+- High availability (`services/ha_link.py`) pairs two boxes of one household on the home network
+  or the tailnet, one peer only.
+
+Nothing lists another box's apps, machines, drives or alerts, acts on another box, or signs a
+person in on another box. What others do (Dec 2026): Synology CMS (one host box, delegated
+administrators), TrueNAS Connect (hosted, single sign-on across systems), Proxmox Datacenter
+Manager (one API token per remote, shared by every user of the manager), Unraid Connect (cloud
+dashboard; start and stop containers, VMs and the array).
+
+## Decisions (owner, 21 Dec 2026: every recommended answer)
+
+| # | Question | Chosen |
+| --- | --- | --- |
+| 1 | Which box can show and manage the others | **Any household box**; each box itself decides which boxes may manage it. |
+| 2 | Whose rights a person uses on the other box | **Their own account there**, linked once by signing in on that box; they get the **lower** of their rights on both boxes. |
+| 3 | How two of the household's own boxes pair | **Home network or Tailscale**, with the one-time invite and check numbers read from both screens (the ceremony of ADR 0028). |
+| 4 | Does "Open Box B" count as the second sign-in step there | **Yes, if** the person finished a second step on this box in the last 12 hours; sensitive pages there still ask that box's own password. |
+| 5 | Which heavy actions the managing box may do | **Kiboto updates and restart** after a confirmation, **shut down** after typing the box's name, **Update all boxes** one at a time, and **Wake**. |
+| 6 | Where the other boxes' alerts go | **The Boxes window and the administrators' bell here**, plus an **away** alert after 30 minutes; each box keeps sending its own messages (no doubles). |
+| 7 | How the managed box is told | **Every action in its activity log**, plus a message to its administrators for updates, restarts, shut downs, force off and when managing is allowed. |
+| 8 | Which switch turns it on | **Its own switch, "Manage several boxes"**, off by default, working without Friends' Kiboto. |
+
+## Design
+
+### The switch
+
+- **Manage several boxes** (Settings › Away from home), for the household, **off** by default
+  and on upgrade. Administrators (`system:config`) turn it on with their own password; turning it
+  off needs no password and stops everything at once.
+- While both this switch and Friends' Kiboto are off, nothing is linked, answered or made:
+  `peer_link.enabled()` becomes "either switch on". The 8095 listener and its firewall rule still
+  follow Friends' Kiboto only (`peer_link.friends_enabled()`); household calls use the web port.
+- Turning it on makes the box key if there is none.
+- Companion (Unraid, plain Debian) can be a console and can be managed. It tells the console
+  what it can do (`manage.caps`): no OS updates and no restart or shut down of the host there.
+
+### Trust: household boxes, never friends
+
+- A link has an `origin`: `fleet` (RES-9), `federation` (a friend's box, ADR 0028), `household`
+  (the household pairing below) and `ha` (high availability, once its pair is on the sealed
+  link). `fleet`, `household` and `ha` are the household's own boxes.
+- Two grants, given **only by the managed box**, per direction:
+  - **`watch`**: this box shows its health, drives, storage, apps, machines, updates and alerts to
+    that box;
+  - **`manage`**: people linked from that box may do the actions of the operation table here.
+- `allowed()` changes: `watch` and `manage` hold **only** when they are in the link's grants,
+  the link's origin is a household one, and the switch is on; `manage` also not while paused.
+  `household` no longer implies them, and implies only the pairing grants (`backups`,
+  `sharing`). A `federation` origin can never get them: the setter refuses, and the check
+  refuses even when the file says otherwise (a hand-edited file or a bug cannot make a friend a
+  manager). Pairing never brings them (the pairing grants are filtered as before).
+- Giving `watch` or `manage` (or ending a pause) needs a **SuperAdmin of the managed box, their
+  password and a confirmation** (action `boxes.give_manage`). Taking either back, and **Pause**,
+  are immediate and need `system:config` only. Pause refuses every `manage` call at once and
+  keeps `watch`.
+- At most 8 boxes may watch or manage one box.
+- The managed box's security log: `boxes.manage_given` (also a security alert to its
+  administrators), `boxes.manage_taken`, `boxes.paused`, `boxes.resumed`, `boxes.on`,
+  `boxes.off`, with the other box's name and fingerprint.
+- **Household calls only from home or the tailnet:** a link that has `watch` or `manage` given
+  is answered only when the message comes from the home network or the tailnet; others are
+  refused before the message is opened. Links without them behave exactly as before, so a pair
+  that works today keeps working after the upgrade.
+
+### Household pairing (decision 3)
+
+From the ADR 0028 ceremony (invite as text or QR, single use, 24 h; X25519 with an HMAC proof
+keyed from the invite secret; 4×3 check numbers; both confirm) with one choice at the start:
+**Another box of my household** or **A friend's box**. Household needs a SuperAdmin with their
+password on **both** boxes. Addresses are home network or tailnet literals (no name lookups but a
+`.ts.net` name). Both screens end on *What may this box do here?* with *Show its health here* and
+*Manage it from there* unticked. RES-9 pairs need no new pairing.
+
+### Whose rights (decision 2)
+
+- **Linking** once per person and box, started on A: B mints a single-use link request (10 min),
+  A opens B's own page in a new tab (`#kb-box-link=<request>`), the person signs in on B the
+  normal way and confirms with **B's password**. B keeps `{A's box id, A's user id} → B's user
+  id` in `data/federation/box_accounts.json` (this machine's alone, out of settings backups).
+  Kids, guests and helper sign-ins cannot be linked.
+- **Every action is checked on both sides**: A checks the person holds the op's scope on A and is
+  signed in as a person (no API token); B checks the link has `manage`, is not paused, the
+  mapping exists, the mapped account is active and holds the op's scope now. A role change or a
+  disabled account on either side counts at the next call.
+- **Seeing** (`watch`) is box-level: anyone on A with `system:view` sees B's overview, without a
+  linked account. The overview carries no file names, no people and no addresses but B's own
+  browser addresses.
+
+### The operation set (registered in `peer_link.OPS` on the managed box)
+
+One op name per action; an op's arguments never change once shipped (add `.v2`, as for door
+ops); every op answers within 10 s, long ones return a job id; every action carries a 16-byte
+`req` id that B keeps for 15 minutes, so a retry after a timeout never runs twice.
+
+| Op | Grant | Scope of the linked account on B | Console confirmation |
+| --- | --- | --- | --- |
+| `manage.caps` | known | — | — |
+| `manage.overview`, `manage.alerts`, `manage.job` | watch | — | — |
+| `manage.app.start` / `.stop` / `.restart` | manage | `containers:manage` | stop: plain confirm |
+| `manage.app.update`, `manage.apps.check` | manage | `containers:manage` / `containers:read` | update: confirm |
+| `manage.vm.start` / `.shutdown` / `.restart` / `.force_off` | manage | `vms:manage` or `system:config` | shutdown, force off: confirm |
+| `manage.alert.ack` | manage | `storage:write` | — |
+| `manage.update.check` / `.apply` | manage | `system:view` / `system:power` or `system:manage` | apply: confirm with the box's name |
+| `manage.power.restart` / `.shutdown` | manage | `system:power` | typed box name (Kiboto OS only) |
+| `manage.backup.run`, `manage.drive.smart_short`, `manage.pool.scrub` | manage | `backup:manage` / `storage:admin` | self-test, scrub: confirm |
+| `manage.pass`, `manage.link_request`, `manage.linked`, `manage.unlink` | manage | the account must be active | — |
+
+Rate limits per link on B: `watch` 30 a minute, actions 20, passes 10.
+
+**Never in the set** (no op exists, so a console cannot ask): passwords, second steps, passkeys,
+recovery codes; encryption keys, unlocking or locking pools and folders; people, roles, groups,
+others' linked accounts; firewall, remote access, Headscale, SSO, web-user and door settings;
+giving `watch`/`manage`; pool create, erase, delete, grow or import, drive erase or replace,
+snapshot delete or rollback, shared folder delete, settings restore, factory reset; file listings
+and contents; terminals and VM consoles. These are done on B's own pages. A test walks
+`peer_link.OPS` and fails on any op outside the approved table.
+
+### Open Box B (decision 4)
+
+A calls `manage.pass`; B mints a pass (256 bits, single use, 60 s, bound to B's user, A's box and
+A's person; only its hash kept, in memory). A opens `https://<B's address>/#kb-box-pass=<pass>`:
+the pass is in the fragment, never in a server log, proxy or Referer. B's page removes it and
+posts it to `POST /api/auth/box-pass` (10 a minute per address, home network and tailnet only).
+B makes a session for the mapped account, not remembered, at most 8 hours, marked as opened from
+A. The pass counts as B's second step only when A's session finished one in the last 12 hours;
+every sensitive page on B asks B's own password in such a session.
+
+### Offline boxes, waking, versions (decisions 5 and 6)
+
+A keeps the last overview and alerts per box (`data/boxes/cache.json`, no secrets), shown greyed
+with the time; actions are disabled and **never queued**. An away alert goes to A's
+administrators after 30 minutes without an answer (once, and once when it is back), held after a
+restart, shut down or update started from A. **Wake** sends a magic packet when B reported a
+Wake-on-LAN address and both share the home network (UDP, no root). A asks `manage.caps` on each
+contact and shows only what B lists; an older B shows the summary and "Update Box B to manage it
+from here". **Update all boxes** goes one box at a time, the next only after the previous passed
+its health gate and answers again, and stops at the first that fails.
+
+### What the person sees
+
+- **Boxes** window (lazy, its own words), for `system:view`, once the switch is on and a box is
+  linked: box cards (mark, name, light, version, update waiting, storage, alerts), a page per box
+  with Health, Apps, Machines, Updates and Alerts, row actions in a ⋯ menu, Open Box B, Link my
+  account, Wake, Restart; All alerts and All updates. A box switcher chip in the top bar, added
+  after first paint. Phones: cards and a sheet per box.
+- **Bell**: alerts of watched boxes in the administrators' bell with the box's name, not resent
+  through this box's channels.
+- **On the managed box** (Settings › Away from home › *Manage several boxes*): the switch, and each
+  household box with *Show its health there*, *Manage it from there* and *Pause*; later its linked
+  accounts and the last 20 actions done from there.
+
+### Data
+
+| File | Box | In settings backups | Content |
+| --- | --- | --- | --- |
+| `data/boxes.json` | both | yes | the switch (later: away minutes, order, nicknames) |
+| `data/federation/links.json` | both | no | grants `watch`/`manage`, `paused` |
+| `data/federation/box_accounts.json` | managed | no | linked accounts |
+| `data/boxes/cache.json` | console | no | last overview and alerts per box |
+| memory | managed | — | passes (hash, 60 s), link requests (10 min), recent `req` ids |
+
+A restored box is a new box (its box key is not in backups): links, grants and linked accounts
+are made again.
+
+## Security
+
+| Threat | What holds it |
+| --- | --- |
+| A friend's box tries to manage | `watch`/`manage` only for household origins, checked on every call against the origin; no friend op in `manage.*`. |
+| An upgraded RES-9 pair gains rights | `household` no longer implies `watch`/`manage`; they exist only when the managed box's SuperAdmin gives them. |
+| Forged calls on the home network | Sealed link (keys pinned at pairing, sequence numbers on disk, ±120 s); household pairing proven with the invite secret and check numbers. |
+| From the internet | Links with `watch`/`manage` answered only from the home network or the tailnet, refused before opening; `/api/auth/box-pass` likewise; rate limits. |
+| A compromised console | Acts only as the people linked from it, with their rights on B, within the fixed op table (no passwords, keys, people, destructive storage, files). B logs each action and tells its administrators of heavy ones; Pause or taking `manage` back stops it at once. |
+| A stolen pass | Fragment only, single use, 60 s, bound to box and person, home and tailnet only. |
+| A low-rights person raising themselves | Lower of both: the scope is needed on A and on B. |
+| Replay after a timeout | `req` ids kept 15 minutes. |
+| Secrets in logs | Passes, requests, link keys and passwords never logged; logs carry names, ops and targets. |
+
+No new door operation, package, container, outside service or port: every action calls functions
+that already exist, and Wake-on-LAN is a UDP broadcast from the web process.
+
+## Delivery
+
+| Batch | What |
+| --- | --- |
+| M0 | This record, a feature-matrix row and a qualification row (Q107). |
+| M1 | The switch; the `allowed()` change and the `watch`/`manage` grants with origin checks; household calls only from home or the tailnet; *Manage several boxes* on the managed box (give with a SuperAdmin's password, take back, pause) for RES-9 pairs on the sealed link. |
+| M2 | `manage.caps`, `manage.overview`, `manage.alerts`; the Boxes window read-only (desktop and phone), the cache, the away alert, bell entries. |
+| M3 | Account linking; app and machine actions, alert acknowledgement, app updates and checks, jobs, `req` ids; audit and notices on both sides. |
+| M4 | Open Box B and the top-bar switcher. |
+| M5 | Kiboto update, Update all boxes, restart, shut down, Wake-on-LAN, backup now, short self-test, scrub. |
+| M6 | Household pairing on the home network with the ADR 0028 ceremony. |
+| M7 | A two-machine trial and `docs/BOXES.md`. |
+
+M1 to M5 work for boxes already paired with RES-9 (tailnet); M6 adds new pairs on the home
+network once the friends' pairing ceremony exists.
+
+## Consequences
+
+- The owner of each box decides what other boxes may do there; nothing is given by pairing.
+- A console box is trusted for the identity of the person acting; the narrow op table, the
+  lower-of-both rights, logs on both sides and Pause hold that.
+- Some actions stay on the box's own pages by design; the Boxes window opens them there.
+- Background polls (5 minutes per box, 30 s while the window is open) read caches only and wake
+  no drive.
