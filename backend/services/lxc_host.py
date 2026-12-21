@@ -38,7 +38,13 @@ UNIT = "kiboto-lxc-{}"
 SUBUID, SUBGID = "/etc/subuid", "/etc/subgid"
 LXC_NET_DEFAULTS = "/etc/default/lxc-net"
 LXC_NET_TEXT = 'USE_LXC_BRIDGE="true"\n'
+# Companion: Docker keeps /proc/sys read-only in Kiboto's container, so lxc-net's IPv6 part (it writes
+# net.ipv6 switches there) is off; the light machines' private network is IPv4 with NAT.
+LXC_NET_COMPANION_TEXT = 'USE_LXC_BRIDGE="true"\nLXC_IPV6_ENABLE="false"\n'
 LXC_NET_SCRIPT = "/usr/libexec/lxc/lxc-net"
+LXC_NET_COPY = "/run/kiboto-lxc-net"  # Companion's copy of lxc-net (companion_script)
+IP_FORWARD = "/proc/sys/net/ipv4/ip_forward"
+_FORWARD_ON = "echo 1 > " + IP_FORWARD
 CGROUP = "/sys/fs/cgroup"
 MOUNTINFO = "/proc/self/mountinfo"
 NET_DIR = "/sys/class/net"
@@ -164,18 +170,32 @@ def _ensure_user() -> None:
         _must([*cmd, "--shell", "/usr/sbin/nologin", lxc_rules.LXC_USER], 30, "useradd")
 
 
+def companion_script(text: str) -> str:
+    """lxc-net as Companion runs it. The script always writes 1 to ip_forward, and that write stops it
+    in Kiboto's container (/proc/sys is read-only there) even though forwarding is already on in the
+    container's own network: the copy writes it only when it is off. Everything else is LXC's own."""
+    return text.replace(_FORWARD_ON, f'[ "$(cat {IP_FORWARD})" = 1 ] || {_FORWARD_ON}', 1)
+
+
 def ensure_nat() -> None:
     """LXC's private network (lxcbr0, lxc-net) is up: on Kiboto OS as its service, in Companion by
-    its own script."""
+    its own script (companion_script)."""
     from backend.fsutil import atomic_write_text
 
-    changed = _text(LXC_NET_DEFAULTS) != LXC_NET_TEXT
+    want = LXC_NET_COMPANION_TEXT if companion() else LXC_NET_TEXT
+    changed = _text(LXC_NET_DEFAULTS) != want
     if changed:
-        atomic_write_text(LXC_NET_DEFAULTS, LXC_NET_TEXT, 0o644)
+        atomic_write_text(LXC_NET_DEFAULTS, want, 0o644)
     if not changed and os.path.isdir(os.path.join(NET_DIR, lxc_rules.NAT_BRIDGE)):
         return
     if companion():
-        _must([LXC_NET_SCRIPT, "start"], 60, "lxc-net")
+        if _text(IP_FORWARD).strip() == "0":
+            raise Refused(
+                "Kiboto's container has IP forwarding off, so light machines on the private network "
+                "could not reach the internet. Pick a bridge to your home network for this machine instead."
+            )
+        atomic_write_text(LXC_NET_COPY, companion_script(_text(LXC_NET_SCRIPT)), 0o700)
+        _must(["sh", LXC_NET_COPY, "start"], 60, "lxc-net")
         return
     _must(["systemctl", "enable", "--now", "lxc-net.service"], 60, "lxc-net")
     if changed:

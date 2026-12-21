@@ -70,6 +70,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(lxc_host, "MOUNTINFO", str(mounts))
     monkeypatch.setattr(lxc_host, "LXC_NET_DEFAULTS", str(tmp_path / "lxc-net"))
     monkeypatch.setattr(lxc_host, "NET_DIR", str(tmp_path / "net"))
+    monkeypatch.setattr(lxc_host, "LXC_NET_COPY", str(tmp_path / "kiboto-lxc-net"))
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
     monkeypatch.setattr(lxc_host, "_ensure_user", lambda: None)
     monkeypatch.setattr(lxc_host, "_bridges", lambda: ["br0"])
@@ -457,10 +458,57 @@ def test_companion_keeps_the_disk_in_the_data_folder_and_starts_in_the_backgroun
     box["run"].answer(["lxc-info"], out="STOPPED\n")
     lxc_host.start_here("web-1")
     assert box["run"].named("lxc-start")[0][:3] == ["lxc-start", "-d", "-n"] and not box["run"].named("systemd-run")
-    assert ["/usr/libexec/lxc/lxc-net", "start"] in box["run"].calls and len(cg) == 2
+    assert ["sh", lxc_host.LXC_NET_COPY, "start"] in box["run"].calls and len(cg) == 2
     config = (tmp_path / "data" / "lxc" / "web-1" / "config").read_text()
     assert "apparmor" not in config  # Companion's containers keep LXC's own choice
     assert lxc_host.delete_here("web-1", True)["kept"] == ""  # no pool to keep it on
+
+
+STOCK_LXC_NET = """#!/bin/sh -
+start() {
+    [ ! -d /sys/class/net/${LXC_BRIDGE} ] && ip link add dev ${LXC_BRIDGE} type bridge
+    echo 1 > /proc/sys/net/ipv4/ip_forward
+    echo 0 > /proc/sys/net/ipv6/conf/${LXC_BRIDGE}/accept_dad || true
+}
+"""
+
+
+def _companion_net(box, monkeypatch, tmp_path, forward):
+    monkeypatch.setattr(runtime, "managed_host", lambda: False)
+    (tmp_path / "lxc-net-stock").write_text(STOCK_LXC_NET)
+    (tmp_path / "ip_forward").write_text(forward)
+    monkeypatch.setattr(lxc_host, "LXC_NET_SCRIPT", str(tmp_path / "lxc-net-stock"))
+    monkeypatch.setattr(lxc_host, "IP_FORWARD", str(tmp_path / "ip_forward"))
+    monkeypatch.setattr(lxc_host, "LXC_NET_COPY", str(tmp_path / "kiboto-lxc-net"))
+
+
+def test_companion_runs_lxc_net_without_writing_to_its_read_only_proc_sys(box, monkeypatch, tmp_path):
+    """Docker keeps /proc/sys read-only in Kiboto's container: the stock script stopped at its
+    ip_forward write ("cannot create ... Read-only file system", Failed to setup lxc-net) and at the
+    IPv6 switches. Forwarding is already on in the container's own network."""
+    _companion_net(box, monkeypatch, tmp_path, "1\n")
+    lxc_host.ensure_nat()
+    assert (tmp_path / "lxc-net").read_text() == 'USE_LXC_BRIDGE="true"\nLXC_IPV6_ENABLE="false"\n'
+    copy = (tmp_path / "kiboto-lxc-net").read_text()
+    assert '[ "$(cat ' + str(tmp_path / "ip_forward") + ')" = 1 ] || echo 1 > ' in copy
+    assert copy.replace(lxc_host.companion_script(STOCK_LXC_NET), "") == ""  # nothing else changed
+    assert box["run"].calls[-1] == ["sh", str(tmp_path / "kiboto-lxc-net"), "start"]
+    assert (tmp_path / "kiboto-lxc-net").stat().st_mode & 0o777 == 0o700
+    assert lxc_host.companion_script("unknown script") == "unknown script"
+
+
+def test_companion_with_forwarding_off_says_so_and_starts_nothing(box, monkeypatch, tmp_path):
+    _companion_net(box, monkeypatch, tmp_path, "0\n")
+    with pytest.raises(Refused, match="IP forwarding off"):
+        lxc_host.ensure_nat()
+    assert not [c for c in box["run"].calls if c[:1] == ["sh"]]
+
+
+def test_kiboto_os_keeps_lxcs_own_service_and_its_ipv6(box):
+    lxc_host.ensure_nat()
+    assert (box["tmp"] / "lxc-net").read_text() == 'USE_LXC_BRIDGE="true"\n'
+    assert ["systemctl", "enable", "--now", "lxc-net.service"] in box["run"].calls
+    assert not [c for c in box["run"].calls if c[:1] == ["sh"]]
 
 
 def test_companion_hands_its_own_cgroup_down(tmp_path, monkeypatch):
