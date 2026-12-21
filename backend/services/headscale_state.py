@@ -45,7 +45,7 @@ def update(**changes: Any) -> dict[str, Any]:
         data = read_json(STATE_FILE, {})
         st = {**_defaults(), **(data if isinstance(data, dict) else {})}
         st.update({k: v for k, v in changes.items() if k in st})
-        os.makedirs(HOME, mode=0o750, exist_ok=True)
+        os.makedirs(HOME, mode=0o700, exist_ok=True)  # Kiboto's alone (headscale_server._prepare)
         atomic_write_json(STATE_FILE, {k: st[k] for k in _defaults()})
     return st
 

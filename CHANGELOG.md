@@ -150,6 +150,8 @@ Light machines: one on a Btrfs pool that ran Docker can be deleted. The subvolum
 
 Virtual Machines: at the NAS's start a router ("starts first") starts before light machines, and they wait until it is up.
 
+Security: the HTTPS certificate files and the remote access server's data folder are readable by fewer accounts (tightened).
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

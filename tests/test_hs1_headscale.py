@@ -272,8 +272,10 @@ def test_turning_on_makes_the_certificate_the_files_and_the_container(env):
     assert os.path.isdir(os.path.join(folders["etc"], "tls"))  # tls's mount point inside etc
     modes = {k: os.stat(p).st_mode & 0o777 for k, p in folders.items()}
     assert modes == {"etc": 0o750, "tls": 0o750, "lib": 0o770, "run": 0o770}
+    # the folder above them is Kiboto's alone: the server gets its four through its mounts
+    assert os.stat(headscale_state.HOME).st_mode & 0o777 == 0o700
     cert, key = headscale_server.cert_paths()
-    assert os.stat(key).st_mode & 0o777 == 0o640 and os.stat(cert).st_mode & 0o777 == 0o644
+    assert os.stat(key).st_mode & 0o777 == 0o640 and os.stat(cert).st_mode & 0o777 == 0o640
     assert not os.path.exists(acme_dns.cert_paths()[1])  # the web page's key is not this one
     # a second turn on keeps the certificate and the container, and restarts it to read its files
     env["orders"].clear()
@@ -454,7 +456,7 @@ def test_its_own_certificate_through_the_dns_check(tmp_path, monkeypatch):
     cert, key = headscale_server.cert_paths()
     with open(key, "rb") as f:
         assert serialization.load_pem_private_key(f.read(), None)
-    assert os.stat(key).st_mode & 0o777 == 0o640
+    assert {os.stat(p).st_mode & 0o777 for p in (cert, key)} == {0o640}  # the group's, no one else's
     assert not os.path.exists(os.path.join(str(tmp_path / "tls"), "key.pem"))  # the web page's key untouched
     # a failure is kept and said
     why = headscale_server.issue_cert(

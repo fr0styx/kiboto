@@ -66,9 +66,11 @@ def folders() -> dict[str, str]:
 
 def _prepare() -> None:
     """The folders, each with its own mode: the server's group (Kiboto's) may read etc and tls and
-    write lib and run; nothing for others."""
-    os.makedirs(headscale_state.HOME, mode=0o750, exist_ok=True)
-    os.chmod(headscale_state.HOME, 0o750)
+    write lib and run; nothing for others. The folder above them is Kiboto's alone: the server gets
+    its four through its own mounts (Docker makes them), never through this path, so nobody else in
+    Kiboto's group (QEMU's user) reaches them."""
+    os.makedirs(headscale_state.HOME, mode=0o700, exist_ok=True)
+    os.chmod(headscale_state.HOME, 0o700)
     for name, path in folders().items():
         os.makedirs(path, mode=_FOLDERS[name], exist_ok=True)
         os.chmod(path, _FOLDERS[name])

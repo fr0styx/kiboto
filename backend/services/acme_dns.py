@@ -336,7 +336,9 @@ def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes, key_mode:
     """The new certificate and its key, both written in full beside the ones in use and only then
     put in their place: a key written over the old one, then a certificate that failed to write
     (a full disk), left a key that matched no certificate, and HTTPS stopped at the next start.
-    `key_mode`: 0o640 for a key a container reads through the group (Kiboto's Headscale)."""
+    `key_mode` is the pair's: 0o600 for Kiboto's own HTTPS, which only Kiboto reads; 0o640 where a
+    container reads them through Kiboto's group (Kiboto's Headscale). The certificate is public, but
+    nothing else reads it, so it is no wider than its key."""
     parts = []
     try:
         for path, data in ((key_path, key), (cert_path, cert)):
@@ -347,7 +349,7 @@ def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes, key_mode:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
-        os.chmod(cert_path + ".new", 0o644)
+        os.chmod(cert_path + ".new", key_mode)
         os.chmod(key_path + ".new", key_mode)
     except OSError:
         for part in parts:

@@ -649,6 +649,9 @@ def test_the_certificate_and_key_are_replaced_together_or_not_at_all(tmp_path, m
     acme_dns.write_pair(str(cert), str(key), b"new cert", b"new key")
     assert cert.read_bytes() == b"new cert" and key.read_bytes() == b"new key"
     assert oct(key.stat().st_mode & 0o777) == "0o600"
+    assert oct(cert.stat().st_mode & 0o777) == "0o600"  # only Kiboto reads its own HTTPS pair
+    acme_dns.write_pair(str(cert), str(key), b"new cert", b"new key", key_mode=0o640)
+    assert {oct(p.stat().st_mode & 0o777) for p in (cert, key)} == {"0o640"}  # a container's, through the group
     real = os.fdopen
     calls = []
 
