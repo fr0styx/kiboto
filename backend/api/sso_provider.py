@@ -729,7 +729,7 @@ class AppSsoSwitchIn(BaseModel):
 
 
 def _installed(name: str) -> str:
-    return name if re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", name or "") else ""
+    return name if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name or "") else ""
 
 
 @router.get("/installed/{name}")

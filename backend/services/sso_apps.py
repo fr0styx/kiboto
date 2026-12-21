@@ -35,7 +35,15 @@ from typing import Any
 
 from backend import config, legacy_names
 from backend.config import logger
-from backend.fsutil import atomic_write_json, atomic_write_text, locked_json, read_json
+from backend.fsutil import (
+    atomic_write_json,
+    atomic_write_text,
+    child_path,
+    held_path,
+    is_protected,
+    locked_json,
+    read_json,
+)
 from backend.services import app_sso, sso_clients, sso_store
 from backend.services import sso_provider as op
 
@@ -96,7 +104,27 @@ def offered(app_id: str) -> bool:
 # --- the app's secrets file ---------------------------------------------------------------------
 
 
+def _check_folder(app_dir: str) -> None:
+    """Check before client creation and when reopening an installed app's saved settings."""
+    from backend.services.samba_engine import FORBIDDEN_PREFIXES
+
+    real = os.path.realpath(app_dir)
+    if (
+        not os.path.isabs(app_dir)
+        or real == os.sep
+        or is_protected(real)
+        or any(real == p or real.startswith(p + os.sep) for p in FORBIDDEN_PREFIXES)
+        or os.path.islink(app_dir)
+        or any(
+            os.path.islink(child_path(app_dir, leaf))
+            for leaf in (SECRETS_FILE, legacy_names.OLD_APP_MADE_FILE, CA_FOLDER)
+        )
+    ):
+        raise AppSsoError("bad_name", "That is not an app's own folder.")
+
+
 def _secrets_path(app_dir: str) -> str:
+    _check_folder(app_dir)
     return legacy_names.moved(app_dir, SECRETS_FILE, legacy_names.OLD_APP_MADE_FILE)
 
 
@@ -200,11 +228,18 @@ def _ca_files(app_dir: str) -> bool:
     except (OSError, ValueError, UnicodeDecodeError):
         logger.warning("[SSO apps] Kiboto's CA could not be handed to the app")
         return False
-    folder = os.path.join(app_dir, CA_FOLDER)
-    os.makedirs(folder, exist_ok=True)
-    os.chmod(folder, 0o755)
-    atomic_write_text(os.path.join(folder, "ca.pem"), ours, mode=0o644)
-    atomic_write_text(os.path.join(folder, "ca-bundle.pem"), public.rstrip("\n") + "\n" + ours, mode=0o644)
+    folder = child_path(app_dir, CA_FOLDER)
+    # A container may use another UID. It can open the two public certificates by
+    # name through its read-only mount, but it need not list or change the folder.
+    os.makedirs(folder, mode=0o711, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fchmod(fd, 0o711)
+        dest = held_path(fd, folder)
+        atomic_write_text(os.path.join(dest, "ca.pem"), ours, mode=0o644)
+        atomic_write_text(os.path.join(dest, "ca-bundle.pem"), public.rstrip("\n") + "\n" + ours, mode=0o644)
+    finally:
+        os.close(fd)
     return True
 
 
@@ -261,6 +296,7 @@ def plan_install(app_id: str, host: str, by: str = "") -> Plan:
         if block is None or not issuer:
             logger.info("[SSO apps] %s installed without Kiboto's sign-in (provider off or no issuer)", name)
             return {}
+        _check_folder(app_dir)
         scheme = str(app.get("webui_scheme") or "http")
         rec = {"app_id": app_id, "port": int(port), "scheme": scheme, "host": host, "app_dir": app_dir}
         rec["base"] = _base(name, rec)
@@ -437,14 +473,22 @@ def _host_port(entry: dict[str, Any], info: dict[str, Any]) -> int:
 
 def _app_dir(entry: dict[str, Any], info: dict[str, Any], name: str) -> str:
     """The app's own folder: the one its template's folders are in, else where apps are put."""
-    targets = set((entry.get("volumes") or {}).values())
-    for bind in (info.get("HostConfig") or {}).get("Binds") or []:
-        src, _, rest = str(bind).partition(":")
-        if rest.split(":", 1)[0] in targets and src.startswith("/"):
-            return os.path.dirname(src.rstrip("/"))
     from backend.services.apps_new_place import folder_of
 
-    return folder_of(name)
+    targets = set((entry.get("volumes") or {}).values())
+    try:
+        for bind in (info.get("HostConfig") or {}).get("Binds") or []:
+            src, _, rest = str(bind).partition(":")
+            if rest.split(":", 1)[0] not in targets or not os.path.isabs(src):
+                continue
+            # A volume may be a shared library. Its parent is not the app's
+            # settings folder. Only accept the catalog layout <root>/<app>/<volume>.
+            folder = os.path.dirname(src.rstrip("/"))
+            if os.path.basename(folder) == name:
+                return child_path(os.path.dirname(folder), name)
+        return folder_of(name)
+    except ValueError as exc:
+        raise AppSsoError("bad_name", "That is not an app's name.") from exc
 
 
 def state(name: str) -> dict[str, Any]:
@@ -532,6 +576,7 @@ def turn_on(name: str, host: str, by: str = "") -> dict[str, Any]:
         "app_id": entry["id"], "port": _host_port(entry, info), "scheme": str(entry.get("webui_scheme") or "http"),
         "host": valid_host(host), "app_dir": _app_dir(entry, info, name), "issuer": issuer, "at": time.time(), "by": by,
     }  # fmt: skip
+    _check_folder(rec["app_dir"])
     rec["base"] = _base(name, rec)
     uris, after = addresses_of(block, rec, name)
     try:

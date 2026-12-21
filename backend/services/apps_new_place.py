@@ -25,7 +25,7 @@ import re
 from typing import Any
 
 from backend.config import logger
-from backend.fsutil import atomic_write_json, json_locked
+from backend.fsutil import atomic_write_json, child_path, json_locked
 from backend.services import apps_place
 
 DEFAULT_OFFERED: tuple[dict[str, Any], ...] = (
@@ -110,10 +110,16 @@ def folder_of(name: str, own: str | None = None) -> str:
     """The folder an app called `name` has in the places apps were put: the first that is there,
     else the one Kiboto makes now (for a removal or a sign-in setup when Docker does not answer)."""
     places = app_places(own)
+    if not places:
+        raise ValueError("No app storage folder is available.")
     for place in places:
-        if os.path.isdir(os.path.join(place, name)):
-            return os.path.join(place, name)
-    return os.path.join(places[0] if places else kibotos_place(), name)
+        # Check each candidate before even asking the filesystem about it.
+        folder = child_path(place, name)
+        if os.path.islink(folder):
+            raise ValueError("An app folder cannot be a symbolic link.")
+        if os.path.isdir(folder):
+            return folder
+    return child_path(places[0], name)
 
 
 def _eligible(pool: Any) -> str:
