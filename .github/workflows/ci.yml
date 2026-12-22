@@ -88,7 +88,7 @@ jobs:
           p_gitleaks=$!
           (
             echo "::group::Known vulnerabilities in the Python dependencies (ARC-32)"
-            pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
+            python scripts/pip_audit_gate.py
             echo "::endgroup::"
             echo "::group::Ruff lint, format & silent except/pass"
             ruff check app.py backend tests scripts
