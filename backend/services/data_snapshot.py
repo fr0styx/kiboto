@@ -306,7 +306,9 @@ def restore_snapshot(snapshot_dir: str, data_dir: str) -> list[str]:
     for item in files:
         # the list is a file in the data folder: a name that leaves the folder is never followed
         name = item.rstrip("/") if isinstance(item, str) else ""
-        if not name or os.path.isabs(name) or ".." in name.split("/"):
+        # Snapshots list top-level entries only. Live light machine disks must never be
+        # cleared or replaced when Kiboto's settings return to an earlier version.
+        if name in ("", ".", "..", "lxc") or "/" in name:
             raise ValueError(f"the snapshot lists {item!r}, which is not a file of the data folder")
     restored = []
     for item in files:

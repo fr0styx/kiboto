@@ -18,7 +18,7 @@ from typing import Any
 from backend import door
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
-from backend.services import lxc_host, lxc_probe, lxc_rules, vm_household
+from backend.services import lxc_host, lxc_probe, lxc_rules, lxc_update, vm_household
 from backend.services.lxc_rules import Refused
 
 PATH = os.path.join(DATA_DIR, "lxc_machines.json")
@@ -80,6 +80,9 @@ def _forget(name: str) -> None:
 
 def _root(op: str, here: Callable[..., Any], **args: Any) -> Any:
     try:
+        if lxc_host.companion() and op != "lxc.list":
+            with lxc_update.changing():
+                return door.via(op, here, **args)
         return door.via(op, here, **args)
     except door.DoorError as e:
         if e.kind == "lookup":
@@ -237,6 +240,11 @@ def autostart() -> None:
     if vm_household.start_none():
         return
     try:
+        if lxc_host.companion():
+            # This runs on the background boot thread. Wait out the updater's health
+            # check or rollback before touching accounts and before the first lxc-info.
+            with lxc_update.changing(wait=True):
+                lxc_host.companion_ids()
         found = containers()
     except (OSError, ValueError, RuntimeError, LookupError) as e:
         logger.warning("[Light machines] The list was not read at start: %s", e)

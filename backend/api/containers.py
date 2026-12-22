@@ -79,7 +79,7 @@ async def _do(fn: Any, *args: Any) -> Any:
     except LookupError as e:
         raise ApiError(404, str(e), "lxc_not_found") from None
     except ValueError as e:
-        raise ApiError(400, str(e), "lxc_refused") from None
+        raise ApiError(400, str(e), "lxc_refused", text=getattr(e, "text", None)) from None
     except (OSError, RuntimeError) as e:
         raise ApiError(502, str(e)[-300:], "lxc_failed") from None
 

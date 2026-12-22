@@ -153,3 +153,139 @@ def test_going_back_can_be_asked_anyway_and_never_from_a_copy(client, auth_heade
     monkeypatch.setattr(boot_environments, "running_from_copy", lambda: True)
     r = client.post("/api/system/updates/revert", json=body, headers=auth_headers)
     assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.system_from_copy"
+
+
+@pytest.mark.parametrize("kind", ["update", "revert", "unhealthy", "wrong_mount"])
+def test_companion_keeps_guest_data_through_updates_and_rollback(tmp_path, monkeypatch, kind):
+    from backend.services import lxc_update
+    from backend.services.lxc_rules import Refused
+
+    disk = tmp_path / "lxc" / "web-1" / "rootfs"
+    disk.mkdir(parents=True)
+    guest = disk / "orders"
+    guest.write_text("before")
+    old = data_snapshot.take_snapshot(str(tmp_path), "before")
+    guest.write_text("orders after the snapshot")
+    inode = guest.stat().st_ino
+    fake = FakeDocker(health="unhealthy" if kind == "unhealthy" else "healthy")
+
+    def docker(method, path, body=None, timeout=30.0):
+        status, info = fake(method, path, body, timeout)
+        if path == "/containers/kiboto-toolkit/exec":
+            assert body["Cmd"] == ["python3", "-c", self_updater._LXC_PROBE]
+            return 201, {"Id": "check-machines"}
+        if path == "/exec/check-machines/start":
+            return 200, {"status": "off"}
+        if path == "/containers/new123456789/json":
+            info["Mounts"] = [
+                {
+                    "Destination": "/app/data",
+                    "Source": "/wrong" if kind == "wrong_mount" else "/host/data",
+                    "RW": True,
+                    "Type": "bind",
+                }
+            ]
+        if path == "/containers/new123456789/start":
+            with pytest.raises(Refused), lxc_update.disk_lock(str(tmp_path), exclusive=False):
+                pytest.fail("trial container could start a guest")
+        return status, info
+
+    monkeypatch.setattr(self_updater, "_docker_request", docker)
+
+    def apply():
+        self_updater.apply_update_from_helper(
+            "kiboto-toolkit", "sha256:old", 0.0, data_dir=str(tmp_path), restore_from=old if kind == "revert" else None
+        )
+
+    if kind in ("unhealthy", "wrong_mount"):
+        with pytest.raises(SystemExit):
+            apply()
+        assert any(path == "/containers/kiboto-toolkit/start" for _, path, _ in fake.calls)
+    else:
+        apply()
+    if kind == "wrong_mount":
+        assert all(path != "/containers/new123456789/start" for _, path, _ in fake.calls)
+    with lxc_update.disk_lock(str(tmp_path), exclusive=False):
+        assert guest.stat().st_ino == inode and guest.read_text() == "orders after the snapshot"
+        assert not list((tmp_path / "backups" / "pre-update").glob("*/lxc"))
+
+
+@pytest.mark.parametrize("bad", ["lxc/", "./lxc/", "lxc/web-1/", "./"])
+def test_revert_cannot_clear_guest_disks_even_with_a_bad_manifest(tmp_path, bad):
+    import json
+    from pathlib import Path
+
+    disk = tmp_path / "lxc"
+    disk.mkdir()
+    (disk / "data").write_text("new")
+    snap = Path(data_snapshot.take_snapshot(str(tmp_path), "before"))
+    (snap / "manifest.json").write_text(json.dumps({"files": [bad]}))
+    with pytest.raises(ValueError):
+        data_snapshot.restore_snapshot(str(snap), str(tmp_path))
+    assert (disk / "data").read_text() == "new"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        {},
+        {"Binds": ["/app/data"]},
+        {"Mounts": [{"Target": "/app/data", "Type": "volume"}]},
+        {"Binds": ["saved:/app/data:rw"]},
+    ],
+)
+def test_replacement_reattaches_the_actual_data_volume(host):
+    import copy
+
+    info = {
+        "HostConfig": host,
+        "Mounts": [
+            {
+                "Destination": "/app/data",
+                "Source": "/docker/volumes/saved/_data",
+                "Name": "saved",
+                "Type": "volume",
+                "RW": True,
+            }
+        ],
+    }
+    before = copy.deepcopy(info)
+    plan, _ = self_updater.build_recreate_plan(info, {}, "new")
+    assert info == before
+    cfg = plan["HostConfig"]
+    if "Mounts" in host:
+        assert cfg["Mounts"][0]["Source"] == "saved"
+    else:
+        assert len(cfg["Binds"]) == 1 and cfg["Binds"][0].startswith("saved:/app/data")
+
+
+@pytest.mark.parametrize("fault", ["bind", "volume", "detached", "tmpfs", "readonly", "nested", "unknown"])
+def test_light_machines_require_a_persistent_writable_data_mount(fault, monkeypatch):
+    mount = {"Destination": "/app/data", "Source": "/host/data", "Type": "bind", "RW": True}
+    mounts = [mount]
+    if fault == "volume":
+        mount.update(Type="volume", Name="saved")
+    if fault == "detached":
+        mounts.clear()
+    if fault == "tmpfs":
+        mount["Type"] = "tmpfs"
+    if fault == "readonly":
+        mount["RW"] = False
+    if fault == "nested":
+        mounts.append({"Destination": "/app/data/lxc", "Source": "/other"})
+    status = 404 if fault == "unknown" else 200
+    monkeypatch.setattr(self_updater, "_docker_request", lambda *args: (status, {"Mounts": mounts}))
+    assert self_updater.persistent_data("companion") == ("/host/data" if fault in ("bind", "volume") else None)
+
+
+@pytest.mark.parametrize("state", ["busy", "", None])
+def test_new_helper_protects_first_update_from_an_older_companion(tmp_path, monkeypatch, state):
+    (tmp_path / "lxc").mkdir()
+    fake = FakeDocker()
+    monkeypatch.setattr(self_updater, "_docker_request", fake)
+    monkeypatch.setattr(self_updater, "_probe_status", lambda target, program: state)
+    with pytest.raises(SystemExit):
+        self_updater.apply_update_from_helper("kiboto-toolkit", "new", data_dir=str(tmp_path))
+    assert not any(path.startswith("/containers/kiboto-toolkit/stop") for _, path, _ in fake.calls)
+    assert not any(path.startswith("/containers/create") for _, path, _ in fake.calls)
+    assert (tmp_path / self_updater.RESULT_FILE).is_file()

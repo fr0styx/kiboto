@@ -23,6 +23,8 @@ def _locale(lang):
     [
         ("could not snapshot the data folder: disk full", "snapshot", {"error": "disk full"}),
         ("could not restore the earlier data: busy", "restore", {"error": "busy"}),
+        ("could not confirm that all light machines are off", "lxc_stop", {}),
+        ("the light machine data mount changed", "lxc_mount", {}),
         ("could not keep the current version aside", "keep_aside", {}),
         ("the new version's container could not be created", "create", {}),
         ("could not connect network br0", "network", {"network": "br0"}),

@@ -723,6 +723,8 @@ export default {
   "ev.update_reason.degraded": "the app reported a failed part (degraded)",
   "ev.update_reason.exited": "container exited (code {code})",
   "ev.update_reason.keep_aside": "could not keep the current version aside",
+  "ev.update_reason.lxc_mount": "the light machine data mount changed",
+  "ev.update_reason.lxc_stop": "could not confirm that all light machines are off",
   "ev.update_reason.network": "could not connect network {network}",
   "ev.update_reason.not_started": "the new version did not start",
   "ev.update_reason.restore": "could not restore the earlier data: {error}",

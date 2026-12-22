@@ -76,8 +76,12 @@ def _run(cmd: list[str], timeout: float = 120, **_ignored: Any) -> Any:
 def _must(cmd: list[str], timeout: float, what: str) -> Any:
     done = _run(cmd, timeout)
     if done.returncode != 0:
-        tail = ((done.stderr or "") + (done.stdout or "")).strip()[-300:]
-        raise RuntimeError(f"{what} failed: {tail}")
+        text = ((done.stderr or "") + (done.stdout or "")).strip()
+        if what == "lxc-start":
+            # The last lines are generic instructions about foreground mode and logging.
+            # Keep the cause at the front, within the API's 300-character error limit.
+            text = text[:280]
+        raise RuntimeError(f"{what} failed: {text[-300:]}")
     return done
 
 
@@ -157,6 +161,70 @@ def _text(path: str) -> str:
             return f.read()
     except FileNotFoundError:
         return ""
+
+
+_ACCOUNT_LOCK = threading.Lock()
+
+
+def companion_records() -> list[dict[str, Any]]:
+    """Authoritative inventory for an update. Unlike the UI list, never skip an unreadable disk."""
+    path = lxcpath()
+    if os.path.realpath(path) != path:
+        raise lxc_rules.DiskSafety("The light machines folder is a link.", "lxc_mount")
+    try:
+        names = os.listdir(path)
+    except FileNotFoundError:
+        return []
+    saved: list[dict[str, Any]] = []
+    slots: set[int] = set()
+    for name in sorted(names):
+        if not lxc_rules.NAME.fullmatch(name):
+            continue
+        folder = _dir_of(name)
+        disk = os.path.join(folder, "rootfs")
+        rec = read_record(name) if _real_dir(folder) else None
+        if not rec or not isinstance(rec.get("disk"), dict) or rec["disk"].get("rootfs") != disk or not _real_dir(disk):
+            raise lxc_rules.DiskSafety(
+                f"Cannot verify the saved disk for {name}. Check its data mount. The disk was not changed.",
+                "lxc_disk",
+                name=name,
+            )
+        if "id_base" not in rec or "id_index" not in rec:
+            raise lxc_rules.DiskSafety(f"The saved account numbers for {name} are missing. Its disk is unchanged.")
+        try:
+            lxc_rules.idmap(rec["id_base"], rec["id_index"])
+        except Refused as exc:
+            raise lxc_rules.DiskSafety(str(exc)) from exc
+        if rec["id_index"] in slots or (saved and saved[0]["id_base"] != rec["id_base"]):
+            raise lxc_rules.DiskSafety(
+                "The saved light machines have conflicting account numbers. Their disks are unchanged."
+            )
+        slots.add(rec["id_index"])
+        saved.append(rec)
+    return saved
+
+
+def companion_ids(*, creating: bool = False) -> int | None:
+    """Companion keeps the disks and root's records across replacement, but gets a new /etc.
+    Restore the original allocation before either a start or a new allocation. Never chown a disk."""
+    from backend.fsutil import atomic_write_text
+
+    with _ACCOUNT_LOCK:
+        saved = companion_records()
+        if not saved:
+            if not creating:
+                return None
+            _ensure_user()
+            return id_base()
+        base = saved[0]["id_base"]
+        # Validate both files before writing either. A retry can finish a partial write.
+        _ensure_user()
+        files = [(path, _text(path)) for path in (SUBUID, SUBGID)]
+        changes = [(path, old, lxc_rules.restore_range(old, base)) for path, old in files]
+        for path, old, new in changes:
+            if old != new:
+                atomic_write_text(path, new, 0o644)
+        return base
 
 
 def id_base() -> int:
@@ -298,11 +366,13 @@ def prepare() -> int:
     """Everything a container needs on this machine, done once; returns the account range's base."""
     _make_dir(lxcpath(), 0o711)
     os.chmod(lxcpath(), 0o711)  # the containers' own root reaches its disk's folder, nothing more
-    _ensure_user()
-    base = id_base()
     if companion():
+        base = companion_ids(creating=True)
+        assert base is not None
         companion_cgroup()
-    return base
+        return base
+    _ensure_user()
+    return id_base()
 
 
 # --- where the disk lives -----------------------------------------------------------------------
@@ -607,10 +677,46 @@ def _start_unit(name: str) -> None:
     _must([*cmd, "--", "lxc-start", "-F", "-n", name, "-P", lxcpath()], 60, "systemd-run")
 
 
+def _start_companion(name: str) -> None:
+    """Detached lxc-start often prints only ABORTING. Read the first actual error from a
+    private per-attempt log. Never leave it on the guest disk or expose the full log."""
+    from backend.fsutil import read_small_file
+
+    companion_cgroup()
+    companion_room()
+    enter = f'echo $$ > {os.path.join(fresh_seat(name), "cgroup.procs")} && exec "$@"'
+    with tempfile.TemporaryDirectory(prefix="kiboto-lxc-") as work:
+        log = os.path.join(work, "start.log")
+        cmd = ["sh", "-c", enter, "sh", "lxc-start", "-d", "-l", "ERROR", "-o", log, "-n", name, "-P", lxcpath()]
+        try:
+            _must(cmd, 120, "lxc-start")
+        except RuntimeError as exc:
+            raw = read_small_file(log, 64 * 1024)
+            if raw:
+                errors = [
+                    line.split(" ERROR ", 1)[1].strip()
+                    for line in raw.decode("utf-8", "replace").splitlines()
+                    if " ERROR " in line
+                ]
+                # LXC may log a transient busy controller before its monitor moves
+                # into its own group, even on a successful boot.
+                if errors:
+                    reason = next((e for e in errors if "delegate_controllers" not in e), errors[0])
+                    raise RuntimeError(f"lxc-start failed: {reason[:280]}") from exc
+            raise
+
+
 def start_here(name: str) -> dict[str, Any]:
     rec = _record_of(name)
-    if state_of(name) == "running":
+    if companion() and companion_ids() != rec.get("id_base"):
+        raise lxc_rules.DiskSafety("Could not confirm this light machine's saved account range.")
+    state = state_of(name)
+    if state == "running":
         return view(rec)
+    if companion() and state != "stopped":
+        raise lxc_rules.DiskSafety(
+            f"Cannot confirm that {name} is off. Its disk was left alone.", "lxc_state", name=name
+        )
     _shares_ok(rec["spec"])  # a shared folder swapped for a link since it was chosen is not mounted
     link, fell_back = lxc_rules.link_for(rec["spec"]["network"], _bridges())
     if link == lxc_rules.NAT_BRIDGE:
@@ -619,10 +725,7 @@ def start_here(name: str) -> dict[str, Any]:
     rec["link"], rec["fell_back"] = link, fell_back
     _write_record(rec)
     if companion():
-        companion_cgroup()
-        companion_room()
-        enter = f'echo $$ > {os.path.join(fresh_seat(name), "cgroup.procs")} && exec "$@"'
-        _must(["sh", "-c", enter, "sh", "lxc-start", "-d", "-n", name, "-P", lxcpath()], 120, "lxc-start")
+        _start_companion(name)
     else:
         _start_unit(name)
     if fell_back:
@@ -635,7 +738,7 @@ def start_here(name: str) -> dict[str, Any]:
 def stop_here(name: str, force: bool) -> dict[str, Any]:
     rec = _record_of(name)
     if state_of(name) != "stopped":
-        how = ["-k"] if force else ["-t", str(STOP_WAIT)]
+        how = ["-k"] if force else ["--nokill", "-t", str(STOP_WAIT)]
         _must(["lxc-stop", "-n", name, "-P", lxcpath(), *how], STOP_WAIT + 30, "lxc-stop")
     return view(rec)
 

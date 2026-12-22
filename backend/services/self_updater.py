@@ -48,11 +48,44 @@ def _data_mount_source(container_name: str) -> str | None:
     return None
 
 
+def persistent_data(container_name: str) -> str | None:
+    """Only a writable bind or Docker volume can carry Companion's disks to the next image."""
+    status, info = _docker_request("GET", f"/containers/{container_name}/json")
+    if status != 200 or not isinstance(info, dict):
+        return None
+    mounts = info.get("Mounts") or []
+    # A nested mount would not be visible to the update helper under its /app/data bind.
+    if any(
+        str(m.get("Destination", "")).startswith(APP_DATA_DIR + "/lxc/")
+        or m.get("Destination") == APP_DATA_DIR + "/lxc"
+        for m in mounts
+    ):
+        return None
+    for m in mounts:
+        if m.get("Destination") != APP_DATA_DIR or not m.get("Source") or not m.get("RW"):
+            continue
+        if m.get("Type") == "bind" or (m.get("Type") == "volume" and m.get("Name")):
+            return str(m["Source"])
+    return None
+
+
+def helper_active() -> bool:
+    """Unknown status is unsafe. Only reopen writes on a confirmed exit or removal."""
+    status, info = _docker_request("GET", "/containers/kiboto-self-updater/json", timeout=3)
+    if status == 404:
+        return False
+    if status != 200 or not isinstance(info, dict):
+        return True
+    return (info.get("State") or {}).get("Status") not in ("dead", "exited")
+
+
 def spawn_self_updater(
     target_image: str = "ghcr.io/fr0styx/kiboto:latest",
     container_name: str = "kiboto",
     delay_seconds: float = 2.5,
     restore_snapshot_id: str | None = None,
+    *,
+    verified_data: str | None = None,
 ) -> bool:
     """
     Spawns an ephemeral detached helper container from target_image that will
@@ -82,7 +115,7 @@ def spawn_self_updater(
         ]
 
         binds = ["/var/run/docker.sock:/var/run/docker.sock"]
-        data_src = _data_mount_source(container_name)
+        data_src = verified_data or _data_mount_source(container_name)
         if data_src:
             # The helper snapshots the data folder before the update and restores it on rollback (OPS-03).
             binds.append(f"{data_src}:{HELPER_DATA_DIR}")
@@ -174,13 +207,29 @@ _HEALTH_PROBE = (
 )
 
 
+# The new helper may have been launched by an older Companion which did not check
+# its guests. Only the original container can see its own LXC runtime. Ask there,
+# immediately before stopping it. No guest names are interpolated into the program.
+_LXC_PROBE = """
+import json, os
+from backend.services import lxc_host, lxc_rules
+names = [n for n in os.listdir(lxc_host.lxcpath()) if lxc_rules.NAME.fullmatch(n)]
+off = all(lxc_host.read_record(n) and lxc_host.state_of(n) == 'stopped' for n in names)
+print(json.dumps({'status': 'off' if off else 'busy'}))
+"""
+
+
 def _app_status(cid: str) -> str | None:
     """The app's own health status inside the container ("ok", "starting", "degraded", or "" when
     it doesn't answer yet); None when it can't be asked (no exec support)."""
+    return _probe_status(cid, _HEALTH_PROBE)
+
+
+def _probe_status(cid: str, program: str) -> str | None:
     st, ex = _docker_request(
         "POST",
         f"/containers/{cid}/exec",
-        body={"Cmd": ["python3", "-c", _HEALTH_PROBE], "AttachStdout": True, "AttachStderr": False, "Tty": True},
+        body={"Cmd": ["python3", "-c", program], "AttachStdout": True, "AttachStderr": False, "Tty": True},
     )
     if st not in (200, 201) or not isinstance(ex, dict) or not ex.get("Id"):
         return None
@@ -227,6 +276,8 @@ def _protect_rollback_image(image_id: str, build: str, data_dir: str) -> None:
 _REASONS = (
     (r"could not snapshot the data folder: (?P<error>.*)", "snapshot"),
     (r"could not restore the earlier data: (?P<error>.*)", "restore"),
+    (r"could not confirm that all light machines are off", "lxc_stop"),
+    (r"the light machine data mount changed", "lxc_mount"),
     (r"could not keep the current version aside", "keep_aside"),
     (r"could not keep the kiboto-docker container aside", "box_aside"),
     (r"the new version's kiboto-docker container did not start", "box_not_started"),
@@ -466,12 +517,39 @@ def raw_hardware_decision(data_dir: str | None) -> bool | None:
     return decision
 
 
+def _keep_data_volume(info: dict[str, Any], host: dict[str, Any]) -> None:
+    """An image VOLUME or --mount without a source gets a new empty volume on create.
+    Pin Docker's actual name. Keep explicit bind options and volume options intact."""
+    for mount in info.get("Mounts") or []:
+        if mount.get("Destination") != APP_DATA_DIR or mount.get("Type") != "volume" or not mount.get("Name"):
+            continue
+        name = mount["Name"]
+        mounts = [dict(m) for m in host.get("Mounts") or []]
+        for item in mounts:
+            if item.get("Target") == APP_DATA_DIR:
+                if not item.get("Source"):
+                    item["Source"] = name
+                    host["Mounts"] = mounts
+                return
+        binds = list(host.get("Binds") or [])
+        for index, bind in enumerate(binds):
+            if bind == APP_DATA_DIR:
+                binds[index] = f"{name}:{APP_DATA_DIR}"
+                host["Binds"] = binds
+                return
+            if bind.split(":")[1:2] == [APP_DATA_DIR]:
+                return
+        mode = "rw" if mount.get("RW", True) else "ro"
+        host["Binds"] = [*binds, f"{name}:{APP_DATA_DIR}:{mode}"]
+
+
 def build_recreate_plan(
     inspect_data: dict[str, Any], old_image_cfg: dict[str, Any], image: str, raw_hw: bool | None = None
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """Returns (create body, extra networks to connect after create)."""
     config = dict(inspect_data.get("Config") or {})
     host_config = dict(inspect_data.get("HostConfig") or {})
+    _keep_data_volume(inspect_data, host_config)
     container_id = str(inspect_data.get("Id") or "")
 
     body: dict[str, Any] = {k: v for k, v in config.items() if k != "Image"}
@@ -583,6 +661,39 @@ def apply_update_from_helper(
     to recreate the target container. The old container is kept, renamed, until
     the new one is healthy, and restored if anything fails (OPS-01/02/04).
     """
+    if data_dir and os.path.lexists(os.path.join(data_dir, "lxc")):
+        from backend.services.lxc_update import disk_lock
+
+        with disk_lock(data_dir, exclusive=True):
+            _replace(target, image, delay, data_dir, restore_from, ok_dwell, check_mount=True)
+    else:
+        _replace(target, image, delay, data_dir, restore_from, ok_dwell, check_mount=False)
+
+
+def _check_guests(target: str, image: str, data_dir: str | None) -> None:
+    if _probe_status(target, _LXC_PROBE) != "off":
+        logger.error("[SelfUpdater Helper] Light machines might still be running. Leaving Companion alone.")
+        write_update_result(
+            data_dir, "not_applied", "could not confirm that all light machines are off", to_image=image
+        )
+        sys.exit(1)
+
+
+def _same_data_mount(old: dict[str, Any], new_id: str) -> bool:
+    previous = next((m.get("Source") for m in old.get("Mounts") or [] if m.get("Destination") == APP_DATA_DIR), None)
+    return bool(previous and persistent_data(new_id) == previous)
+
+
+def _replace(
+    target: str,
+    image: str,
+    delay: float,
+    data_dir: str | None,
+    restore_from: str | None,
+    ok_dwell: float | None,
+    *,
+    check_mount: bool,
+) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     logger.info("[SelfUpdater Helper] Initialized. Waiting %ss for caller HTTP completion...", delay)
     time.sleep(max(1.0, delay))
@@ -607,6 +718,8 @@ def apply_update_from_helper(
     _docker_request("POST", f"/containers/{rollback_name}/stop?t=2")
     _docker_request("DELETE", f"/containers/{rollback_name}?force=true")
 
+    if check_mount:
+        _check_guests(target, image, data_dir)
     logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", target)
     _docker_request("POST", f"/containers/{target}/stop?t=15")
 
@@ -679,6 +792,11 @@ def apply_update_from_helper(
         write_update_result(data_dir, "rolled_back", "the new version's container could not be created", to_image=image)
         sys.exit(1)
     new_cid = res_create["Id"]
+    if check_mount and not _same_data_mount(inspect_data, new_cid):
+        logger.error("[SelfUpdater Helper] The replacement lost the light machine data mount. Rolling back.")
+        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
+        write_update_result(data_dir, "rolled_back", "the light machine data mount changed", to_image=image)
+        sys.exit(1)
 
     for net_name, endpoint in extra_networks.items():
         st_net, res_net = _docker_request(
