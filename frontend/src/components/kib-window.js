@@ -13,6 +13,7 @@ import { escapeHtml } from '../utils.js';
 import { loadTexts, t } from '../i18n.js';
 import { ki } from './kib-icons.js';
 import { wireTablist } from './tab-a11y.js';
+import { followKibChatFace } from './kib-chat-face.js';
 import '../styles/kib-window.css';
 import '../styles/ai-workspace-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
@@ -326,6 +327,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   await ensureManagementDom('mgmt-sec-ai');
   const win = ensureKibWindow();
   adoptPanes(win);
+  followKibChatFace(win); // the person's own mascot in the empty chat, as in the dock
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
     if (!dm.windows?.kib?.el) dm.register('kib', win, '#i-kib', t('kibw.title', 'Kib')); // its one name, as in its header

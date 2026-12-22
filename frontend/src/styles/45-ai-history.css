@@ -39,8 +39,11 @@
 .ai-menu-item:hover { background: var(--kb-glaze-8); }
 #ai-chat-messages-list { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 2px; box-sizing: border-box; }
 .kib-chat-empty { display: none; flex: 1; min-height: 180px; flex-direction: column; align-items: center; justify-content: center; gap: var(--kb-space-2); padding: var(--kb-space-4, 24px) var(--kb-space-3); text-align: center; }
-.kib-chat-empty-face { width: 56px; height: 56px; }
-.kib-chat-empty-face .kib-hero-art { display: block; width: 100%; height: 100%; }
+/* Kib's face: the person's own mascot (kib-chat-face.js), calm like the Look previews, so no ring, status pip or smile */
+.kib-chat-empty-face { display: block; width: 56px; height: 68px; }
+.kib-chat-empty-face .kib-chat-face-art { display: block; width: 100%; height: 100%; }
+.kib-chat-face-art :is(.kb-ring, .kb-pip, .kb-smile) { opacity: 0; }
+.kib-chat-face-art:is([data-season="valentine"], [data-season="summer"]) .kb-pill { opacity: 0; }
 .kib-chat-empty > strong { font-size: var(--kb-fs); color: var(--fg); }
 .kib-chat-empty > span:last-child { max-width: 34em; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); line-height: 1.5; }
 #ai-chat-main-stage:has(#ai-chat-messages-list:empty) #ai-chat-messages-list { display: none !important; } /* over 42-ai-workspace.css */
@@ -114,6 +117,10 @@
 .kibc-chip:hover { background: var(--kb-glaze-8); }
 .kibc-composer { display: flex; align-items: flex-end; gap: 12px; padding: 10px 10px 10px 14px; border: 1px solid var(--kb-line-14); border-radius: 12px; background: var(--kb-glaze-3); }
 .kibc-composer:focus-within { border-color: var(--brand); }
+/* one focus ring, the box's: the field inside gives the shared ring nothing to draw (the shared ring takes its
+   colour and shadow from these tokens), and the box draws it when the field has keyboard focus */
+.kibc-input { --focus-ring: transparent; --focus-shadow: none; }
+.kibc-composer:has(.kibc-input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; } /* drawn over its edge, never cut off */
 .kibc-input { flex: 1 1 auto; min-width: 0; min-height: 44px; max-height: 160px; padding: 2px 0; resize: none; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); line-height: 1.5; outline: none; }
 .kibc-input::placeholder { color: var(--kb-text-muted); }
 .kibc-web { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; min-height: 40px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }

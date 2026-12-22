@@ -111,7 +111,9 @@ describe('Look-alikes', () => {
     expect(app.VIEWS).toContain('same');
     const win = await openSame();
     expect(win.querySelector('[data-view="same"]').textContent).toContain('Look-alikes');
-    expect(win.querySelector('.pa-title').textContent).toBe('Look-alikes');
+    // the totals sit beside the title, as on the other Photos pages (Albums, Map)
+    expect(win.querySelector('.pa-title').firstChild.textContent.trim()).toBe('Look-alikes');
+    expect(win.querySelector('.pa-title .pa-al-sum.pa-la-line')).not.toBeNull();
     expect(win.querySelector('.pa-la-line').textContent).toBe('Sets: 1 · 1.4 MB can be freed');
     expect(win.querySelector('[data-la-all]').textContent).toBe('Keep the suggested ones in all sets');
     expect(calls.some(([m, url]) => m === 'GET' && url === '/api/media/duplicates?kind=photo&offset=0&limit=30')).toBe(

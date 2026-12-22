@@ -54,9 +54,8 @@ const url = (/** @type {number} */ offset, /** @type {number} */ limit) =>
 function headHtml(S, canMove) {
   const line = t('phsame.summary', 'Sets: {n} · {size} can be freed', { n: S.total, size: formatBytes(S.wasted) });
   return html`<div class="pa-head pa-la-head">
-    <h2 class="pa-title">${t('phb.look_alikes', 'Look-alikes')}</h2>
+    <h2 class="pa-title">${t('phb.look_alikes', 'Look-alikes')} <span class="pa-al-sum pa-la-line">${line}</span></h2>
     ${canMove ? html`<button type="button" class="btn-pill-toggle is-primary" data-la-all>${t('phsame.keep_all', 'Keep the suggested ones in all sets')}</button>` : ''}
-    <p class="pa-note pa-la-line">${line}</p>
   </div>`;
 }
 
@@ -65,7 +64,7 @@ const keepOf = (S, s) => S.picks[s.id] || defaultKeep(s);
 
 function draw(box, S, canMove) {
   if (!S.sets.length) {
-    box.innerHTML = html`<div class="pa-la-view"><div class="pa-head"><h2 class="pa-title">${t('phb.look_alikes', 'Look-alikes')}</h2></div>${emptyHtml(t('phsame.none', 'No photos that look the same. Kib finds them as it reads your photos.'))}</div>`;
+    box.innerHTML = html`<div class="pa-la-view"><div class="pa-head pa-la-head"><h2 class="pa-title">${t('phb.look_alikes', 'Look-alikes')}</h2></div>${emptyHtml(t('phsame.none', 'No photos that look the same. Kib finds them as it reads your photos.'))}</div>`;
     return;
   }
   const more =

@@ -274,6 +274,19 @@ describe('the Settings', () => {
     expect(/** @type {HTMLInputElement} */ (win.querySelector('[name="ntfy_topic"]')).value).toBe('alex-phone');
   });
 
+  it('every tick sits in a label that is its touch target, and a tap on the label ticks it', async () => {
+    w.kibotoUser = { ...MEMBER, preferences: {} };
+    const win = await settings.openNotifSettings();
+    const ticks = [...win.querySelectorAll('#ncs-me .ncs-tick')];
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(ticks.every((el) => el.parentElement?.matches('label.ncs-hit') && el.closest('td'))).toBe(true);
+    const files = /** @type {HTMLInputElement} */ (win.querySelector('[data-ncs-app="files"][data-ncs-way="email"]'));
+    expect(files.checked).toBe(false);
+    /** @type {HTMLElement} */ (files.parentElement).click();
+    expect(files.checked).toBe(true);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
+  });
+
   it('each change saves at once with the account', async () => {
     w.kibotoUser = { ...MEMBER, preferences: {} };
     const win = await settings.openNotifSettings();

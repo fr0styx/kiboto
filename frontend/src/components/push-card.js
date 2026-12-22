@@ -2,7 +2,6 @@
  * "Notifications on this device" (M1): subscribes this browser to the NAS's alerts.
  */
 import { api } from '../api.js';
-import { setIconLabel } from '../ui/primitives.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { formatDate } from '../format.js';
@@ -171,14 +170,35 @@ export async function disablePush() {
   }
 }
 
+/** A phone, drawn like the Notification Center's other icons. */
+function phoneIcon() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'push-ico');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2');
+  svg.append(path);
+  return svg;
+}
+
 export async function renderPushCard() {
   const host = document.getElementById('push-device-card');
   if (!host) return;
   const support = pushSupport();
-  const title = Object.assign(document.createElement('div'), { className: 'kb-title' });
-  setIconLabel(title, '📱', t('push.title', 'Notifications on this device'));
-  const desc = Object.assign(document.createElement('div'), { className: 'kb-muted' });
-  host.replaceChildren(title, desc);
+  // the board's row (NotifSettings): a phone icon, the name and what it does; the buttons under the words
+  const title = Object.assign(document.createElement('span'), {
+    className: 'push-title',
+    textContent: t('push.title', 'Notifications on this device'),
+  });
+  const desc = Object.assign(document.createElement('span'), { className: 'push-desc' });
+  const words = Object.assign(document.createElement('span'), { className: 'push-words' });
+  words.append(title, desc);
+  const head = Object.assign(document.createElement('div'), { className: 'push-head' });
+  head.append(phoneIcon(), words);
+  host.replaceChildren(head);
   if (!support.ok) {
     desc.textContent =
       support.reason === 'ios-install'
@@ -195,7 +215,7 @@ export async function renderPushCard() {
     'Disk failures, ransomware alerts and other critical events appear on this phone or computer, even when Kiboto is closed.'
   );
   const sub = await currentSubscription().catch(() => null);
-  const row = Object.assign(document.createElement('div'), { className: 'kb-row' });
+  const row = Object.assign(document.createElement('div'), { className: 'kb-row push-acts' });
   const toggle = Object.assign(document.createElement('button'), {
     type: 'button',
     className: 'btn-pill-toggle',

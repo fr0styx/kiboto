@@ -13,7 +13,7 @@
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
 import { checkWarning } from './damaged-checks.js';
 import { formatBytes, formatDate } from '../format.js';
@@ -22,6 +22,8 @@ import { showConfirmToast } from '../toast.js';
 const LIST_URL = '/api/storage/damaged-files/list';
 const POLL_MS = 2000;
 const NO_FILE = ['metadata', 'object', 'snapshot_copy', 'unreachable'];
+const TICK =
+  '<svg class="dmf-tick" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12l5 5 9-10"/></svg>';
 
 const dayOf = (ts) => formatDate(Number(ts), { day: 'numeric', month: 'short' });
 
@@ -163,6 +165,8 @@ export function itemHtml(item, opened = '', mark = true) {
   const note = noteText(item);
   const said = putBackText(item.put_back);
   const running = item.put_back?.state === 'running';
+  // a file already put back offers no second Put back; the line above its buttons says where it went
+  const done = item.put_back?.state === 'done';
   const folder = item.path ? item.path.slice(0, item.path.lastIndexOf('/')) || '/' : '';
   return html`<li class="dmf-item${item.handled ? ' is-handled' : ''}" data-dmf-row="${item.id}">
     <div class="dmf-what">
@@ -170,11 +174,11 @@ export function itemHtml(item, opened = '', mark = true) {
       ${whereText(item) ? html`<span class="dmf-where" translate="no">${whereText(item)}</span>` : ''}
       <span class="dmf-meta">${metaText(item)}</span>
       ${note ? html`<span class="dmf-note">${note}</span>` : ''}
-      ${said ? html`<span class="dmf-said${item.put_back?.state === 'failed' ? ' is-bad' : ''}" role="status">${said}</span>` : ''}
     </div>
+    ${said ? html`<p class="dmf-said${item.put_back?.state === 'failed' ? ' is-bad' : ''}${done ? ' is-done' : ''}" role="status">${done ? raw(TICK) : ''}<span>${said}</span></p>` : ''}
     <div class="dmf-acts">
       ${
-        item.can_copy && !NO_FILE.includes(item.kind)
+        item.can_copy && !done && !NO_FILE.includes(item.kind)
           ? html`<button type="button" class="btn-pill-toggle is-primary" data-dmf-put="${item.id}" aria-expanded="${opened === item.id ? 'true' : 'false'}" title="${running ? t('dmf.p_running', 'Looking for a good copy…') : ''}" ${running ? 'disabled' : ''}>
             ${t('dmf.put_back', 'Put back an earlier version')}
           </button>`
@@ -193,7 +197,7 @@ export function itemHtml(item, opened = '', mark = true) {
           : ''
       }
     </div>
-    ${opened === item.id && !running ? choiceHtml(item) : ''}
+    ${opened === item.id && !running && !done ? choiceHtml(item) : ''}
   </li>`;
 }
 
@@ -208,19 +212,19 @@ export function listHtml(data, state = {}) {
     ${data?.asleep && items.length ? html`<p class="dh-hint">${t('dmf.asleep', 'Some drives are asleep. Their files show here once the drives are awake.')}</p>` : ''}
     ${items.length ? html`<ul class="dmf-list" aria-labelledby="dmf-title">${items.map((i) => itemHtml(i, state.opened || '', data.can_mark !== false))}</ul>` : ''}
     ${more ? html`<p class="dh-hint">${t('dmf.more', 'More damaged files that ZFS does not list here: {n}', { n: more })}</p>` : ''}
-    ${
-      data?.handled
-        ? html`<p><button type="button" class="dmf-link" data-dmf-show-handled aria-pressed="${state.showHandled ? 'true' : 'false'}">
-          ${
-            state.showHandled
-              ? t('dmf.hide_handled', 'Hide the ones marked as handled')
-              : t('dmf.show_handled', 'Show the ones marked as handled: {n}', { n: data.handled })
-          }
-        </button></p>`
-        : ''
-    }
     <p class="dmf-error" role="alert" ${state.error ? '' : 'hidden'}>${state.error || ''}</p>
     <div class="drive-guide-actions dmf-foot">
+      ${
+        data?.handled
+          ? html`<button type="button" class="dmf-link" data-dmf-show-handled aria-pressed="${state.showHandled ? 'true' : 'false'}">
+            ${
+              state.showHandled
+                ? t('dmf.hide_handled', 'Hide the ones marked as handled')
+                : t('dmf.show_handled', 'Show the ones marked as handled: {n}', { n: data.handled })
+            }
+          </button>`
+          : ''
+      }
       <button type="button" class="btn-pill-toggle" data-dmf-close>${t('dg.close', 'Close')}</button>
     </div>`;
 }

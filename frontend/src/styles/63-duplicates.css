@@ -30,8 +30,8 @@
 .dup-pick:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .dup-card-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .dup-card-acts .btn-pill-toggle { flex-shrink: 0; min-width: 24px; min-height: 32px; }
-/* Photos' header: the title and the button for every set on one line, the totals under them */
-.pa-la-head .pa-la-line { flex: 1 1 100%; margin: 0; }
+/* Photos' header: the title with the totals beside it, as Albums' is, and the button for every set at its end */
+.pa-la-head .btn-pill-toggle { flex-shrink: 0; }
 .pa-la { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .pa-la-view > .pa-more { margin-top: 14px; }
 @media (max-width: 768px) {

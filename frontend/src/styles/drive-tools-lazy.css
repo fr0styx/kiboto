@@ -144,24 +144,27 @@
 /* the files a pool error damaged (damaged-files.js, mkt-b) */
 .dmf-dialog { max-width: min(720px, calc(100vw - 32px)); }
 .dmf-list { list-style: none; margin: var(--kb-space-3) 0 0; padding: 0; display: flex; flex-direction: column; }
-.dmf-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--kb-space-2) var(--kb-space-3); align-items: start; padding: 12px 0; border-top: 1px solid var(--kb-line-8); }
+/* each file as the board draws it (DriveDamaged): name, where and found in a column, the line saying how a put back
+   went, then the buttons under them, so the details never squeeze beside the buttons */
+.dmf-item { display: flex; flex-direction: column; gap: var(--kb-space-2); padding: 14px 0; border-top: 1px solid var(--kb-line-8); }
 .dmf-item.is-handled .dmf-what { opacity: 0.75; }
 .dmf-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dmf-name { font-weight: 700; overflow-wrap: anywhere; }
+.dmf-name { font-size: var(--kb-fs); font-weight: 700; overflow-wrap: anywhere; }
 .dmf-where { color: var(--kb-text); font-size: var(--kb-fs-sm); overflow-wrap: anywhere; }
 .dmf-meta, .dmf-note { color: var(--muted); font-size: var(--kb-fs-xs); }
-.dmf-said { font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.dmf-said { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.dmf-tick { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: var(--kb-text-accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .dmf-said.is-bad { color: var(--crit); }
-.dmf-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.dmf-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .dmf-acts .btn-pill-toggle, .dmf-choice .btn-pill-toggle { flex-shrink: 0; min-width: 24px; min-height: 32px; }
-.dmf-choice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 8px; }
+.dmf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 10px; background: var(--kb-glaze-3); }
 .dmf-choice .dmf-hint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--kb-fs-xs); }
 .dmf-empty { margin: var(--kb-space-3) 0 0; }
-.dmf-link { min-height: 24px; padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); text-decoration: underline; cursor: pointer; }
+.dmf-link { min-height: 24px; margin-right: auto; padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; text-align: left; cursor: pointer; }
+.dmf-link:hover, .dmf-link:focus-visible { text-decoration: underline; }
+.dt-dialog .dmf-foot { align-items: center; margin-top: 0; padding-top: 12px; border-top: 1px solid var(--kb-line-8); }
 .dmf-error { margin: 8px 0 0; color: var(--kb-text-crit); font-size: var(--kb-fs-xs); }
 :root body.phone-shell .dmf-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
-:root body.phone-shell .dmf-item { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .dmf-foot { position: sticky; bottom: -20px; margin: 12px -22px -20px; padding: 10px 22px 16px; border-top: 1px solid var(--kb-line-8); background: var(--card); }
 :root body.phone-shell .dmf-link { min-height: 44px; }
-:root body.phone-shell .dmf-acts { justify-content: flex-start; }
 :root body.phone-shell .dmf-acts .btn-pill-toggle, :root body.phone-shell .dmf-choice .btn-pill-toggle { min-height: 44px; }

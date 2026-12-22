@@ -127,7 +127,8 @@ function tableHtml(choices, user = me()) {
         ? t('notifc.files_row', 'Files and sharing')
         : apps[app].name;
     const off = why && way !== 'bell';
-    return html`<td><input type="checkbox" class="ncs-tick" data-ncs-app="${app}" data-ncs-way="${way}"${kind ? html` data-ncs-kind="${kind}"` : ''} aria-label="${name}: ${ways[way]}"${on && !off ? ' checked' : ''}${why ? html` disabled title="${why}"` : ''}></td>`;
+    // the label around the tick is its touch target: 44 px on a phone, the tick itself stays small
+    return html`<td><label class="ncs-hit"><input type="checkbox" class="ncs-tick" data-ncs-app="${app}" data-ncs-way="${way}"${kind ? html` data-ncs-kind="${kind}"` : ''} aria-label="${name}: ${ways[way]}"${on && !off ? ' checked' : ''}${why ? html` disabled title="${why}"` : ''}></label></td>`;
   };
   const kinds = () =>
     KINDS.map((kind) => {
@@ -530,6 +531,39 @@ export async function showView(win, asked) {
 }
 
 /**
+ * The settings are the bell's own window: the dock's tile for them is taken out after each redraw, and the bell is
+ * marked as their window instead (in front while they are), so the dock never shows two bells.
+ * @param {HTMLElement | null} [dock]
+ */
+export function oneBell(dock = document.getElementById('os-dock')) {
+  const tile = dock?.querySelector(`.dock-item[data-window-id="${DOCK_ID}"]:not(.dock-notif-btn)`);
+  const bell = /** @type {HTMLElement | null | undefined} */ (dock?.querySelector('.dock-notif-btn'));
+  if (!tile || !bell) return;
+  bell.dataset.windowId = DOCK_ID; // the dock marks it in front with the window (setActiveId)
+  bell.classList.toggle('active-window', tile.classList.contains('active-window'));
+  const focused = document.activeElement === tile;
+  if (tile.getAttribute('tabindex') === '0') bell.setAttribute('tabindex', '0'); // the dock's one Tab stop moves too
+  tile.remove();
+  if (focused) bell.focus({ preventScroll: true });
+}
+
+/** @type {MutationObserver | null} */
+let bellWatch = null;
+/** @type {HTMLElement | null} */
+let bellDock = null;
+function watchBell() {
+  const dock = document.getElementById('os-dock');
+  if (!dock) return;
+  if (bellDock !== dock) {
+    bellWatch?.disconnect();
+    bellWatch = new MutationObserver(() => oneBell(dock));
+    bellWatch.observe(dock, { childList: true });
+    bellDock = dock;
+  }
+  oneBell(dock);
+}
+
+/**
  * Opens the settings (or brings them forward).
  * @param {string} [view] 'me' or 'house'; the default is For me
  */
@@ -539,6 +573,7 @@ export async function openNotifSettings(view = '') {
   if (d) {
     if (!d.windows?.[DOCK_ID]?.el) d.register(DOCK_ID, win, '#i-bell', t('notifc.settings', 'Notification settings'));
     d.restore(DOCK_ID);
+    watchBell();
   }
   win.classList.remove('window-minimized');
   win.classList.add('open');

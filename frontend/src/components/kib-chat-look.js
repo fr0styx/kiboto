@@ -145,7 +145,7 @@ export async function refreshChatLook(win) {
   if (input)
     input.placeholder = phone()
       ? `${t('ai.tab_chat', 'Ask Kib')}…`
-      : t('kibc.placeholder', 'Ask about your files, photos or this NAS…');
+      : t('kibc.placeholder', 'Ask about your files, photos or Kiboto…');
   const [sees, tags] = await Promise.all([
     api.get('/api/ai/sees').catch(() => null),
     api.get('/api/ai/tags').catch(() => null),

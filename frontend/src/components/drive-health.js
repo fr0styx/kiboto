@@ -297,7 +297,7 @@ function sleepNoteHtml(health, asleep) {
 function actionsHtml(drive, bays = _bays) {
   const bay = bays.get(drive.dev)?.label;
   const light = may(RIGHTS.locate)
-    ? `<button type="button" class="dh-hbtn" data-dh-find title="${escapeHtml(t('dhh.light_hint', 'Uses the bay light; a sleeping drive is woken only if you say so'))}" data-i18n-title="dhh.light_hint">${ICONS.light}${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
+    ? `<button type="button" class="dh-hbtn dh-light" data-dh-find title="${escapeHtml(t('dhh.light_hint', 'Uses the bay light; a sleeping drive is woken only if you say so'))}" data-i18n-title="dhh.light_hint">${ICONS.light}${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
     : '';
   return `<div class="dh-hooks" id="dh-hooks">
     ${light}

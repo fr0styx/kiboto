@@ -145,6 +145,29 @@ describe('the rows', () => {
     expect(box.querySelector('.dmf-choice')).toBeNull();
   });
 
+  it('a file already put back offers no second Put back, and says where it went with a tick', () => {
+    const box = document.createElement('ul');
+    const done = {
+      state: 'done',
+      to: '/mnt/tank/Photos/2024/Café day (restored).jpg',
+      source: { kind: 'snapshot', when: FOUND },
+    };
+    box.innerHTML = String(D.itemHtml({ ...FILE, put_back: done }, 'a1'));
+    expect(box.querySelector('[data-dmf-put]')).toBeNull();
+    expect(box.querySelector('.dmf-choice')).toBeNull(); // not even when it was open
+    expect(box.querySelector('[data-dmf-open]')).not.toBeNull();
+    expect(box.querySelector('[data-dmf-handled]')).not.toBeNull();
+    const said = box.querySelector('.dmf-said.is-done');
+    expect(said.querySelector('.dmf-tick')).not.toBeNull();
+    expect(said.textContent).toContain('Café day (restored).jpg');
+    // the line sits between the file's details and its buttons, as the board draws it
+    expect(said.previousElementSibling.className).toBe('dmf-what');
+    expect(said.nextElementSibling.className).toBe('dmf-acts');
+    box.innerHTML = String(D.itemHtml({ ...FILE, put_back: { state: 'failed', error: 'no_copy' } }));
+    expect(box.querySelector('[data-dmf-put]')).not.toBeNull(); // a failed one may be tried again
+    expect(box.querySelector('.dmf-said.is-bad .dmf-tick')).toBeNull();
+  });
+
   it('opens the two ways: beside by default, replace only where allowed; a gone file back in its place', () => {
     const box = document.createElement('ul');
     box.innerHTML = String(D.itemHtml(FILE, 'a1'));

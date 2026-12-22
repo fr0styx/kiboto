@@ -82,7 +82,7 @@
    their last three photos, a ⋯ menu beside each (never inside its button), a dashed New album card; then
    the years as photo cover cards, the oldest folded into Earlier years */
 .pa-al-head { gap: 12px; }
-:is(.pa-al-head, .pa-map-head) .pa-title { font-size: var(--kb-fs-display); font-weight: 800; }
+:is(.pa-al-head, .pa-map-head, .pa-la-head) .pa-title { font-size: var(--kb-fs-display); font-weight: 800; }
 .pa-al-sum { margin-left: 8px; font-size: var(--kb-fs-sm); font-weight: 400; color: var(--kb-text-muted); }
 .pa-al-sortl { display: inline-flex; align-items: center; gap: 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
 .pa-al-sort { width: auto; min-height: 36px; font-weight: 700; }

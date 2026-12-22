@@ -511,6 +511,8 @@ describe('Drive health window, to the boards', () => {
       'WD Red Plus 8TB · in use 4 years · in Tank, a mirror with Bay 1'
     );
     expect(pane.querySelector('[data-dh-find]').textContent).toBe('Light up Bay 2');
+    // its own class: on a phone it keeps its words on a line under the name (lookfix-6)
+    expect(pane.querySelector('.dh-dhead > .dh-hooks > .dh-light[data-dh-find]')).not.toBeNull();
     expect(pane.querySelector('.dh-menu-list [data-dh-report]')).not.toBeNull();
     expect(pane.querySelector('[data-dh-hook="replace"]').hidden).toBe(false);
     const verdict = pane.querySelector('.dh-verdict');

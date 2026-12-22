@@ -484,6 +484,16 @@ Security: Run check is a plain button so the page has one main button, each find
 
 Security, Monitor, Terminal and Editor on a phone: rows of tabs and touch keys that scroll sideways fade at the edge instead of showing a round arrow over a tab's name or a key.
 
+Kib: the empty chat shows the Kib you picked in Settings › Look › Kib, in the same style and seasonal outfit as the one by the dock, and changes with it. The question box shows one focus ring, and Kib's notes say Kiboto instead of this NAS.
+
+Drive Health: in the damaged files list each file's name, folder and details stand above its buttons instead of squeezed beside them, a file already put back says where it went with a tick and no longer offers Put back again, and Show the ones marked as handled sits beside Close.
+
+Drive Health on a phone: a drive's page shows one Back arrow and the drive's name on its own line, with Light up and More on the line under it.
+
+Photos: the Look-alikes title is the same size as the other Photos page titles, with the totals beside it.
+
+Notifications: while their settings are open the dock shows one bell, marked as open, instead of two. Notifications on this device has a phone icon, the same size as the other labels, and its button sits under the words. On a phone the table of what reaches you where keeps the app names readable and each tick is easy to tap.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

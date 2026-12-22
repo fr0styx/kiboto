@@ -115,7 +115,7 @@ describe('what Kib can see', () => {
     expect(web.closest('label')?.getAttribute('title')).toBe('Kids and guests never use the web.');
     expect(win.querySelector('[data-kibw="pin"]')?.hasAttribute('disabled')).toBe(true);
     const input = /** @type {HTMLTextAreaElement} */ (document.getElementById('ai-chat-input'));
-    expect(input.placeholder).toBe('Ask about your files, photos or this NAS…');
+    expect(input.placeholder).toBe('Ask about your files, photos or Kiboto…');
     document.body.classList.add('phone-shell');
     await look.refreshChatLook(win);
     expect(input.placeholder).toBe('Ask Kib…'); // a phone's one line

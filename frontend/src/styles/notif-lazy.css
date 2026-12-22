@@ -125,6 +125,19 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncs-table .ncx-gic { width: 24px; height: 24px; background: none; }
 .ncs-tick { width: 24px; height: 24px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 .ncs-tick:disabled { cursor: not-allowed; opacity: 0.5; }
+.ncs-hit { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; vertical-align: middle; cursor: pointer; }
+.ncs-hit:has(.ncs-tick:disabled) { cursor: not-allowed; }
+:root body.phone-shell .ncs-hit { min-width: 44px; min-height: 44px; }
+:root body.phone-shell .ncs-body { padding-inline: 12px; }
+/* a narrow window or a phone: the three tick columns get narrower and their headings wrap, so the apps' names keep
+   their words together instead of one word a line */
+@container ncs-body (max-width: 560px) {
+  .ncs-card { padding: 12px; }
+  .ncs-table thead th:not(:first-child) { width: 48px; white-space: normal; line-height: 1.2; }
+  .ncs-table th, .ncs-table td { padding: 4px 2px; }
+  .ncs-app { gap: 8px; }
+  .ncs-table .ncs-kind th[scope="row"] { padding-left: 34px; }
+}
 .ncs-fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .ncs-fields label, .ncs-row { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .ncs-fields label { flex: 1 1 120px; }
@@ -142,6 +155,13 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
   .ncs-g-table { grid-row: auto; }
 }
 .ncs-push .kb-row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* "Notifications on this device" as the board's row: a phone icon, the name and what it does, its buttons under the words */
+.ncs-push .push-head { display: flex; align-items: flex-start; gap: 10px; }
+.ncs-push .push-ico { flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: var(--lt-ink-brand, var(--brand)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ncs-push .push-words { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ncs-push .push-title { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.ncs-push .push-desc { font-size: var(--kb-fs-xs); line-height: 1.35; color: var(--kb-text-muted); }
+.ncs-push .push-acts { margin: 10px 0 0 28px; }
 .ncs-house-note { margin: 0 0 4px; }
 #ncs-house #mgmt-pane-notifications .mgmt-detail-body { padding: 0; }
 

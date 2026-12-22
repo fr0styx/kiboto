@@ -118,5 +118,39 @@ describe('your devices with notifications (E12)', () => {
     const card = document.getElementById('push-device-card');
     expect(card.textContent).toContain('This browser cannot receive notifications.');
     expect(card.querySelectorAll('.push-device')).toHaveLength(1);
+    // the board's row: a drawn phone icon, the name and what it says beside it (no emoji, no page-size title)
+    const head = card.querySelector('.push-head');
+    expect(head.querySelector('svg.push-ico[aria-hidden="true"] path')).not.toBeNull();
+    expect(head.querySelector('.push-words .push-title').textContent).toBe('Notifications on this device');
+    expect(head.querySelector('.push-words .push-desc').textContent).toContain('cannot receive');
+    expect(card.querySelector('.kb-title')).toBeNull();
+    expect(card.textContent).not.toContain('📱');
+  });
+
+  it('a browser that can: the words under the name, then the button under the words', async () => {
+    const { api } = await import('../api.js');
+    api.get.mockResolvedValueOnce([]);
+    const reg = { pushManager: { getSubscription: vi.fn().mockResolvedValue(null) } };
+    const nav = /** @type {any} */ (globalThis.navigator);
+    const had = { sw: Object.getOwnPropertyDescriptor(nav, 'serviceWorker') };
+    Object.defineProperty(nav, 'serviceWorker', { value: { ready: Promise.resolve(reg) }, configurable: true });
+    const win = /** @type {any} */ (globalThis.window);
+    win.PushManager = function PushManager() {};
+    win.Notification = function Notification() {};
+    try {
+      document.body.innerHTML = '<div id="push-device-card"></div>';
+      const { renderPushCard } = await import('../components/push-card.js');
+      await renderPushCard();
+      const card = document.getElementById('push-device-card');
+      expect(card.querySelector('.push-desc').textContent).toContain('even when Kiboto is closed');
+      const acts = card.querySelector('.kb-row.push-acts');
+      expect(acts.previousElementSibling.className).toBe('push-head');
+      expect(acts.querySelector('.btn-pill-toggle').textContent).toBe('Turn on for this device');
+    } finally {
+      if (had.sw) Object.defineProperty(nav, 'serviceWorker', had.sw);
+      else delete nav.serviceWorker;
+      delete win.PushManager;
+      delete win.Notification;
+    }
   });
 });
