@@ -119,10 +119,12 @@ export function statusState({ summary, protection, error, user, rowText, canOpen
 
 function rowHtml(r, mixed) {
   // the heading says what kind of box this is: a row names its kind only among rows of the other kind
-  const word =
-    mixed && r.level === 'critical'
+  // ...and both kinds say it in a word, not in colour alone (ui-home-problem-rows-colour-only)
+  const word = !mixed
+    ? ''
+    : r.level === 'critical'
       ? `<span class="ov-word">${escapeHtml(t('overview.word_problem', 'Problem'))}</span>`
-      : '';
+      : `<span class="ov-word">${escapeHtml(t('overview.word_check', 'Check'))}</span>`;
   const tell = r.tellAdmin ? ` ${escapeHtml(t('overview.tell_admin', 'Tell the person who manages Kiboto.'))}` : '';
   let button = '';
   if (r.protect) {

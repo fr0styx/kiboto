@@ -125,7 +125,7 @@
      after it, and is hidden when it stands for nothing (containers-manager.js) */
   #containers-manager-window .docker-table tbody tr.cw-virtual-spacer { margin-bottom: -8px; }
   #containers-manager-window .docker-name-cell > div:first-child { max-width: 100%; min-width: 0; gap: 8px !important; }
-  #containers-manager-window .docker-name-cell .btn-docker-name-link { min-width: 0; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs-sm) !important; }
+  #containers-manager-window .docker-name-cell .btn-docker-name-link { min-width: 0; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cw-name-fs, var(--kb-fs-sm)) !important; } /* Installed's simple view on a phone sets --cw-name-fs */
   #containers-manager-window .docker-name-cell .docker-row-select { width: 24px; height: 24px; }
   /* with the tick box in front of the name, the state stands under the name, not under the box */
   #containers-manager-window:not(.cw-simple) .docker-table tbody td.docker-status-cell { margin-left: 32px; }
@@ -351,11 +351,8 @@ body.phone-shell #containers-manager-window > .os-window-header { display: none 
 .cw-upd-warn { color: var(--kb-text-warn); font-weight: 600; }
 .cw-upd-muted { color: var(--muted); font-size: var(--kb-fs-xs); }
 .cw-upd-link { color: var(--kb-text-accent); }
-/* notes of an app; the network map as a list */
+/* notes of an app (the network map's list is in netmap-lazy.css) */
 .app-notes-text { font-family: inherit; font-size: var(--kb-fs-sm); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; box-sizing: border-box; width: 100%; resize: vertical; }
-.nm-text { margin: 10px 4px 0; font-size: var(--kb-fs-xs); }
-.nm-text summary { cursor: pointer; min-height: 28px; }
-.nm-text-list { margin: 4px 0 0; padding-left: 18px; }
 /* the "···" menu on a desktop: beside its button (phones and touch screens get the bottom sheet) */
 .cw-menu { position: fixed; z-index: 10060; min-width: 230px; max-width: 320px; max-height: min(70vh, 520px); overflow-y: auto; padding: 6px; border-radius: 12px; border: 1px solid var(--kb-line-12); background: var(--card); box-shadow: 0 12px 36px var(--kb-shade-40); display: flex; flex-direction: column; gap: 2px; }
 .cw-menu-head { padding: 6px 10px 8px; border-bottom: 1px solid var(--kb-line-8); margin-bottom: 4px; }

@@ -66,6 +66,7 @@ export default {
   "common.copied": "Copied to clipboard",
   "common.refresh": "Refresh",
   "console.net": "Network I/O",
+  "cw.netmap_apps": "{count, plural, one {# app} other {# apps}}",
   "dash.drives_active": "{count, plural, one {# drive active} other {# drives active}}",
   "dash.files_left": "{count, plural, one {# file left} other {# files left}}",
   "dash.parity_progress": "Parity: {pct}% ({errors, plural, one {# error} other {# errors}})",

@@ -405,7 +405,7 @@ describe('asking for an app', () => {
     document.body.innerHTML = '<div id="b"></div>';
     const body = /** @type {HTMLElement} */ (document.getElementById('b'));
     expect(await ask.renderAskSection(body)).toBe(true);
-    expect(body.textContent).toContain('Plex: declined by sam');
+    expect(body.textContent).toContain('Plex: Declined by sam');
     /** @type {HTMLElement} */ (body.querySelector('[data-ma-ask-open]')).click();
     await vi.waitFor(() => expect(body.querySelector('[data-ma-ask="jellyfin"]')).not.toBeNull());
     const q = /** @type {HTMLInputElement} */ (body.querySelector('[data-ma-ask-q]'));
@@ -437,6 +437,19 @@ describe('asking for an app', () => {
     ).not.toContain('data-ma-ask=');
     expect(ask.askState({ status: 'open', app_name: 'A' })).toBe('A: asked, waiting for an answer');
     expect(ask.askState({ status: 'approved', app_name: 'A', decided_by: 'sam' })).toBe('A: approved by sam');
+    // the section's rows: the name, then the answer in words beside its dot
+    const row = (r) => {
+      const el = document.createElement('ul');
+      el.innerHTML = String(ask.askRowHtml(r));
+      return /** @type {HTMLElement} */ (el.firstElementChild);
+    };
+    const open = row({ status: 'open', app_name: 'Mealie' });
+    expect(open.dataset.askStatus).toBe('open');
+    expect(open.querySelector('.ma-ask-name')?.textContent).toBe('Mealie');
+    expect(open.querySelector('.ma-ask-said')?.textContent).toBe('Asked, waiting for an answer');
+    expect(row({ status: 'approved', app_name: 'A', decided_by: 'Sam' }).textContent).toContain('Approved by Sam');
+    expect(row({ status: 'declined', app_name: 'A', decided_by: 'Sam' }).textContent).toContain('Declined by Sam');
+    expect(String(ask.askSectionHtml([{ status: 'open', app_name: 'Mealie' }]))).toContain('ma-ask-row');
   });
 
   it('an administrator sees the requests at the top of Installed: Approve installs, Decline tells', async () => {

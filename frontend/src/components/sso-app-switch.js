@@ -22,17 +22,18 @@ const why = (err) => {
 
 /** The box, ticked. */
 export function installChoiceHtml(appName) {
-  return html`<label class="kb-check ssoc-install">
-      <input type="checkbox" name="ssoc-install" checked />
-      <span>${t('ssoc.install', 'Sign in with Kiboto')}</span>
-    </label>
-    <p class="adm-hint">
-      ${t(
+  // a row as a shared folder's (the AppsInstall board): the box, the name in bold, what it does under it
+  return html`<div class="adm-offer-row ssoc-install">
+    <input type="checkbox" id="ssoc-install-box" name="ssoc-install" checked aria-describedby="ssoc-install-hint" />
+    <label for="ssoc-install-box">
+      <span class="adm-offer-name">${t('ssoc.install', 'Sign in with Kiboto')}</span>
+      <span class="adm-hint" id="ssoc-install-hint">${t(
         'ssoc.install_hint',
         'People sign in to {app} with their Kiboto account, as its sharing allows. Its own administrator sign-in stays.',
         { app: appName }
-      )}
-    </p>`;
+      )}</span>
+    </label>
+  </div>`;
 }
 
 /**

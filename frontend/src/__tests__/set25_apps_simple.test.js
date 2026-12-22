@@ -93,7 +93,7 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     renderAppsSummary();
     const names = () =>
       [...document.querySelectorAll('#cw-docker-containers-tbody .btn-docker-name-link')].map((b) => b.textContent);
-    expect(names()).toEqual(['jellyfin']);
+    expect(names()).toEqual(['Jellyfin']); // the name in words; the details keep Docker's
     expect(document.getElementById('cw-stat-daemon')?.textContent).toContain('running');
     localStorage.setItem('kiboto_apps_details', '1');
     renderContainersWindowTable(list);
@@ -174,8 +174,8 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
           ? `# ${tr.querySelector('.cw-stack-name')?.textContent}`
           : tr.querySelector('.btn-docker-name-link')?.textContent
       );
-    // Apps decision 2: the two containers of immich are one app
-    expect(rows()).toEqual(['immich', 'jellyfin']);
+    // Apps decision 2: the two containers of immich are one app (named in words, lookfix-7)
+    expect(rows()).toEqual(['Immich', 'Jellyfin']);
     expect(tbody.classList.contains('cw-has-heads')).toBe(false);
     const appRow = /** @type {HTMLElement} */ (tbody.querySelector('tr.cw-app-row'));
     expect(appRow.querySelector('.docker-status-text')?.textContent).toBe('2 parts');
@@ -186,7 +186,7 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     expect(document.body.textContent).not.toContain('Part: db');
     /** @type {HTMLElement} */ (appRow.querySelector('.btn-docker-name-link')).click();
     renderContainersWindowTable(list); // a redraw keeps one row per app
-    expect(rows()).toEqual(['immich', 'jellyfin']);
+    expect(rows()).toEqual(['Immich', 'Jellyfin']);
     localStorage.setItem('kiboto_apps_details', '1');
     renderContainersWindowTable(list);
     expect(rows()).toEqual(['# immich', 'db', 'web', '# Standalone', 'jellyfin']);

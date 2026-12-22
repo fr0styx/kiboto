@@ -119,14 +119,17 @@ function outPlace(i) {
 
 export function itemText(i) {
   const subject = i.kind === 'service_stalled' && SERVICES[i.subject] ? SERVICES[i.subject]() : i.subject || '';
-  const msg = MESSAGES[i.kind]
-    ? MESSAGES[i.kind](i)
-    : t('overview.unknown_item', 'Something needs attention: {subject}.');
   const detail = i.hot
     ? hotWords(i.hot)
     : i.detail_key
       ? t(i.detail_key, i.detail || '', i.detail_params || {})
       : i.detail || '';
+  // a kind this page has no sentence for shows the server's own sentence; the generic line only without one
+  const msg = MESSAGES[i.kind]
+    ? MESSAGES[i.kind](i)
+    : detail
+      ? '{detail}'
+      : t('overview.unknown_item', 'Something needs attention: {subject}.');
   const text = msg
     .replace('{subject}', subject || i.kind || '')
     .replace('{detail}', detail)

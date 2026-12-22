@@ -70,11 +70,12 @@ export function cardInner(c, host, updateInfo) {
   const url = openUrlOf(c, host);
   const note = notesKnown(appKey(c));
   const points = sparkPoints(loadHistory(c).cpu);
+  const shown = c.label || c.name; // the name in words (ui-apps-plain-app-names); actions keep c.name
   return html`
     <div class="cw-card-head">
       ${raw(appIconHtml(c))}
       <div class="cw-card-titles">
-        <button class="btn-docker-name-link cw-card-name" data-id="${c.id}" data-name="${c.name}">${c.name}</button>
+        <button class="btn-docker-name-link cw-card-name" data-id="${c.id}" data-name="${c.name}">${shown}</button>
         ${(c.hardware_badges || []).map((b) => html`<span class="docker-hw-badge docker-hw-${b.id} is-mini">${b.label}</span>`)}
         ${updateInfo?.has_update ? html`<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${c.id}" data-name="${c.name}" data-action="update-single">⬆️ ${t('dkt.update_badge', 'Update')}</button>` : ''}
         ${raw(weaknessBadgeHtml(c))}
@@ -92,10 +93,10 @@ export function cardInner(c, host, updateInfo) {
     ${note ? html`<p class="cw-card-note" title="${note}">📝 ${note}</p>` : ''}
     ${raw(c.kept_html || '')}
     <div class="cw-card-foot">
-      ${url ? html`<a class="btn-pill-toggle cw-open-btn" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name: c.name })}">${t('apps.open', 'Open')}</a>` : ''}
-      <button class="btn-container-act cw-main-act ${main.cls}" data-id="${c.id}" data-name="${c.name}" data-action="${main.act}" aria-label="${`${mainLabel}: ${c.name}`}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${mainLabel}</span></button>
+      ${url ? html`<a class="btn-pill-toggle cw-open-btn" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name: shown })}">${t('apps.open', 'Open')}</a>` : ''}
+      <button class="btn-container-act cw-main-act ${main.cls}" data-id="${c.id}" data-name="${c.name}" data-action="${main.act}" aria-label="${`${mainLabel}: ${shown}`}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${mainLabel}</span></button>
       ${notesSupported() ? html`<button class="btn-container-act btn-docker-notes" data-id="${c.id}" data-name="${c.name}" data-action="notes" aria-label="${t('apv.notes_title', 'Notes for {name}', { name: c.name })}" title="${t('apv.notes_title', 'Notes for {name}', { name: c.name })}">📝</button>` : ''}
-      <button class="btn-container-act cw-more-btn" data-id="${c.id}" data-name="${c.name}" data-image="${c.image || ''}" data-action="more-sheet" aria-haspopup="menu" aria-label="${t('apv.more_named', 'More for {name}', { name: c.name })}">···</button>
+      <button class="btn-container-act cw-more-btn" data-id="${c.id}" data-name="${c.name}" data-image="${c.image || ''}" data-action="more-sheet" aria-haspopup="menu" aria-label="${t('apv.more_named', 'More for {name}', { name: shown })}">···</button>
     </div>`;
 }
 
@@ -105,6 +106,7 @@ function cardSig(c, updateInfo) {
   return [
     c.id,
     c.name,
+    c.label || '',
     c.state,
     v.condition,
     v.look,
@@ -125,7 +127,7 @@ function createCard(c, host, updateInfo, draggable) {
   el.dataset.id = c.id || '';
   el.dataset.dragKey = appKey(c);
   el.tabIndex = -1; // its own controls are the Tab stop (apps-roving.js)
-  el.setAttribute('aria-label', c.name || '');
+  el.setAttribute('aria-label', c.label || c.name || '');
   el.draggable = draggable;
   el.dataset.sig = cardSig(c, updateInfo);
   el.innerHTML = cardInner(c, host, updateInfo);

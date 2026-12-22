@@ -22,7 +22,9 @@
 #app-deploy-modal-overlay [data-tone="crit"]:not(#adm-conflict-banner, input) { color: var(--kb-text-crit); }
 #app-deploy-modal-overlay [data-tone="warn"]:not(#adm-conflict-banner, input) { color: var(--kb-text-warn); }
 #app-deploy-modal-overlay [data-tone="plain"]:not(#adm-conflict-banner, input) { color: var(--kb-text-soft); }
-#adm-deploy-logs { font-family: var(--font-mono); }
+/* what is happening: plain lines in the box's own type (the InstallFlow board), as tall as they need up
+   to 160px, then it scrolls */
+#adm-deploy-logs { max-height: 160px; overflow-y: auto; padding: 10px 12px; font-size: var(--kb-fs-xs); line-height: 1.6; }
 /* the install dialog: the server's checks of this machine, the template's trust facts, the apps it works with */
 .adm-extra { padding: 10px 12px; font-size: var(--kb-fs-xs); line-height: 1.45; border-radius: 8px; }
 .adm-precheck[data-tone="warn"] { border: 1px solid var(--warn); }
@@ -51,3 +53,33 @@
 .adm-advanced[open] > summary { color: var(--fg); }
 .adm-offer-name { font-weight: 700; color: var(--kb-text-strong); }
 .adm-offer-row .adm-hint { margin-top: 0; }
+
+/* the install box as its board (AppsInstall): "Before you install" in plain lines, the trust note in
+   the text's own colour (a warning stays amber), "Sign in with Kiboto" as a row like a shared
+   folder's, the steps as plain lines without a clock; the end in one box with its health check, the
+   app's page as a link under it */
+.adm-trust-list { padding-left: 0; list-style: none; }
+.adm-trust-list > li + li { margin-top: 2px; }
+.adm-trust-ok { color: var(--kb-text-soft); }
+.adm-sso:not([hidden]) { padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
+#adm-progress-spinner { display: none; }
+#adm-view-progress.is-done > :is(.dkd-row-3, .dkd-box) { display: none; }
+#adm-view-progress > .adm-done { order: -1; }
+#adm-view-progress > .adm-open-link { order: -1; }
+.adm-done { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; }
+.adm-done[hidden], .adm-open-link[hidden] { display: none; }
+.adm-done-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.adm-done-ic { color: var(--kb-text-ok); }
+.adm-done.adm-note-warn { background: color-mix(in srgb, var(--kb-text-warn) 8%, transparent); }
+.adm-done.adm-note-warn .adm-done-ic { color: var(--kb-text-warn); }
+.adm-done-said { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); line-height: 1.45; }
+.adm-done-check { min-height: 36px; border: 1px solid var(--kb-line-20); background: none; box-shadow: none; font-weight: 700; }
+.adm-done-health { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.adm-done-health:not(:empty)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 4px; background: var(--muted); vertical-align: 1px; }
+.adm-done-health[data-look='ok']::before { background: var(--kb-text-ok); }
+.adm-done-health[data-look='warn']::before { background: var(--kb-text-warn); }
+.adm-done-health[data-look='crit']::before { background: var(--kb-text-crit); }
+.adm-open-link { align-self: flex-start; font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-accent); text-decoration: none; }
+.adm-open-link:hover { text-decoration: underline; }
+@media (pointer: coarse) { .adm-open-link { display: inline-flex; align-items: center; min-height: 44px; } .adm-done-check { min-height: 44px; } }
+.adm-advanced > summary { min-height: 32px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }

@@ -66,6 +66,17 @@ export function installCheckText(details) {
   return t('catalog.unconfirmed', 'Could not confirm the app status. Try again.');
 }
 
+/** The colour of the answer's dot: 'ok', 'warn' (still starting, or not checked by the app), 'crit'
+ *  (stopped or unhealthy) or 'muted' (not known). */
+export function installCheckLook(details) {
+  const ov = details?.overview;
+  const health = details?.condition?.health?.status;
+  if (!ov?.state || ov.state === 'unknown') return 'muted';
+  if (ov.state !== 'running' || !ov.running || ov.paused || ov.restarting || health === 'unhealthy') return 'crit';
+  if (health === 'healthy') return 'ok';
+  return 'warn';
+}
+
 /** Ask for this installation by id. A late reply must never describe a subsequent install. */
 export function bindInstallCheck(box, id, get) {
   const button = box?.querySelector('[data-install-check]');
@@ -74,6 +85,7 @@ export function bindInstallCheck(box, id, get) {
   button.hidden = !id;
   button.disabled = false;
   status.textContent = t('catalog.not_checked', 'Health has not been checked yet.');
+  status.dataset.look = 'muted';
   const check = async () => {
     button.disabled = true;
     status.textContent = t('ui.checking', 'Checking…');
@@ -85,6 +97,7 @@ export function bindInstallCheck(box, id, get) {
     }
     if (button.onclick !== check) return;
     status.textContent = installCheckText(details);
+    status.dataset.look = installCheckLook(details);
     button.disabled = false;
   };
   button.onclick = check;

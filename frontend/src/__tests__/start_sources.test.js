@@ -344,17 +344,17 @@ describe('the Docker app chip (APPBADGE-1)', () => {
     await openStart();
     for (const nav of ['pinned', 'all']) {
       expect(chip(tile('vm:vm1', nav)).textContent).toBe('VM');
-      expect(chip(tile('lxc:lab', nav)).textContent).toBe('LXC');
+      expect(chip(tile('lxc:lab', nav)).textContent).toBe('Light machine');
     }
     expect(chip(tile('docker:lab', 'all')).textContent).toBe('Docker app');
     expect(tile('lxc:lab', 'all').getAttribute('aria-label')).toBe('lab, Linux container (LXC), Running');
     $('.kb-start-view').click();
-    expect(chip(tile('lxc:lab', 'all')).textContent).toBe('LXC');
+    expect(chip(tile('lxc:lab', 'all')).textContent).toBe('Light machine');
     type('lab');
     const labels = $$('.kb-start-opt')
       .filter((o) => o.querySelector('.kb-start-name')?.textContent === 'lab')
       .map((o) => chip(o).textContent);
-    expect(labels.sort()).toEqual(['Docker app', 'LXC', 'VM']);
+    expect(labels.sort()).toEqual(['Docker app', 'Light machine', 'VM']);
   });
 
   it('search results: the app’s option has it and is named with it, once; Files’s has none', async () => {

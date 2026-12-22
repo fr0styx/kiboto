@@ -212,7 +212,7 @@ export async function openAppDeployModal(appId, opts = null) {
             <div id="adm-sso" class="adm-sso" hidden></div>
             <!-- UX-18: the technical part stays out of the way -->
             <details id="adm-advanced" class="adm-advanced">
-              <summary>${t('catalog.install_advanced', 'Advanced: port and Docker Compose')}</summary>
+              <summary>${t('catalog.install_advanced', 'For experts: port and Docker Compose')}</summary>
               <div class="dkd-col">
                 <div>
                   <label for="adm-port-input" class="adm-label">${t('catalog.install_port', 'Port on this server')}</label>
@@ -236,7 +236,7 @@ export async function openAppDeployModal(appId, opts = null) {
           <div class="dkd-grow-2" id="adm-view-progress" style="display: none;">
             <div class="dkd-row-3">
               <div class="dkd-row-6">
-                <span class="dkd-fs22" id="adm-progress-spinner" style="display: inline-block;">⚙️</span>
+                <span class="dkd-fs22" id="adm-progress-spinner" aria-hidden="true">⚙️</span>
                 <div>
                   <div class="dkd-fs13-bold-strong-2" id="adm-progress-title">${t('catalog.installing', 'Installing the app…')}</div>
                   <div class="dkd-xs-muted" id="adm-progress-status-text">${t('catalog.preparing', 'Getting its folders ready…')}</div>
@@ -253,22 +253,21 @@ export async function openAppDeployModal(appId, opts = null) {
             <!-- Real-time Activity Log Terminal -->
             <div class="dkd-x-3">
               <div class="dkd-xs-bold-muted">${t('catalog.install_log', 'What is happening')}</div>
-              <div class="kb-box" id="adm-deploy-logs" style="height: 160px; overflow-y: auto; padding: 10px; font-size: var(--kb-fs-xs); line-height: 1.5;">
+              <div class="kb-box adm-deploy-logs" id="adm-deploy-logs">
                 <div class="dkd-muted">${t('catalog.waiting', 'Starting…')}</div>
               </div>
             </div>
 
             <!-- Success Callout -->
-            <div class="kb-box adm-note-ok" id="adm-success-box" style="display: none; padding: 12px 14px; align-items: center; justify-content: space-between; gap: 12px;">
-              <div>
-                <div style="font-weight: 700; font-size: var(--kb-fs-xs);">${t('catalog.installed', 'Installed')}</div>
-                <div class="dkd-xs-soft-2" id="adm-success-msg" role="status"></div>
-                <button type="button" class="btn-pill-toggle is-small" data-install-check>${t('catalog.check_health', 'Check app health')}</button>
-              </div>
-              <a id="adm-webui-launch-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-weight: 700; font-size: var(--kb-fs-xs); padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
-                🌐 ${t('catalog.open_app', 'Open the app')} ↗
-              </a>
+            <!-- the end (the AppsInstall board): installed, or installed with its start not confirmed (amber,
+                 with what to do), the health check and its answer, then the app's page as a link -->
+            <div class="kb-box adm-note-ok adm-done" id="adm-success-box" data-tone-box="ok" hidden>
+              <div class="adm-done-head"><span class="adm-done-ic" aria-hidden="true">✓</span><span id="adm-success-title">${t('catalog.installed', 'Installed')}</span></div>
+              <p class="adm-done-said" id="adm-success-said" hidden></p>
+              <button type="button" class="btn-pill-toggle is-small adm-done-check" data-install-check>${t('catalog.check_health', 'Check app health')}</button>
+              <div class="adm-done-health" id="adm-success-msg" role="status"></div>
             </div>
+            <a id="adm-webui-launch-btn" href="#" target="_blank" rel="noopener noreferrer" class="adm-open-link" hidden>${t('catalog.open_app', 'Open the app')} ↗</a>
           </div>
 
           <div class="kb-box adm-extra adm-wires-after" id="adm-wires-after" hidden></div>
@@ -844,7 +843,8 @@ export async function openAppDeployModal(appId, opts = null) {
     const now = new Date().toTimeString().split(' ')[0];
     const line = document.createElement('div');
     line.dataset.tone = type === 'error' ? 'crit' : type === 'success' ? 'ok' : 'plain';
-    line.textContent = `[${now}] ${msg}`;
+    line.textContent = msg; // plain lines, as the board (the time stays in the line's title)
+    line.title = now;
     deployLogs.appendChild(line);
     deployLogs.scrollTop = deployLogs.scrollHeight;
   }
@@ -882,7 +882,23 @@ export async function openAppDeployModal(appId, opts = null) {
         progressSpinner.style.animation = 'none';
       }
 
-      if (successBox) successBox.style.display = 'flex';
+      if (successBox) {
+        successBox.hidden = false;
+        // a start not confirmed is not a success: the box is amber and says what to do (ui-apps-install-unconfirmed-state)
+        successBox.classList.toggle('adm-note-ok', !warning);
+        successBox.classList.toggle('adm-note-warn', Boolean(warning));
+        successBox.dataset.toneBox = warning ? 'warn' : 'ok';
+        const icon = successBox.querySelector('.adm-done-ic');
+        if (icon) icon.textContent = warning ? '⚠' : '✓';
+        const head = document.getElementById('adm-success-title');
+        if (head) head.textContent = installed;
+        const said = document.getElementById('adm-success-said');
+        if (said) {
+          said.textContent = warning;
+          said.hidden = !warning;
+        }
+      }
+      viewProgress?.classList.add('is-done');
       const webUrl = data.webui_url
         ? data.webui_url.replace('[HOST]', window.location.hostname)
         : `http://${window.location.hostname}:${data.port || suggestedPort}`;
@@ -890,7 +906,7 @@ export async function openAppDeployModal(appId, opts = null) {
         webuiBtn.href = webUrl;
         webuiBtn.textContent = `${t('apps.open_name', 'Open {name}', { name: appName })} ↗`;
         webuiBtn.title = t('dk.open_webui', 'Open the web page (:{port})', { port: data.port || suggestedPort });
-        webuiBtn.style.display = data.has_webui === false ? 'none' : '';
+        webuiBtn.hidden = data.has_webui === false;
       }
       noteInstall(appId, { percent: 100, done: true, ok: true, url: data.has_webui === false ? '' : webUrl });
       bindInstallCheck(successBox, data.container_id || data.container_name, (url) => api.get(url));
@@ -1089,15 +1105,15 @@ export async function openAppDeployModal(appId, opts = null) {
       progressSpinner.style.animation = 'spin 2s linear infinite';
     }
     if (deployLogs) deployLogs.innerHTML = '';
-    if (successBox) successBox.style.display = 'none';
+    if (successBox) successBox.hidden = true;
+    if (webuiBtn) webuiBtn.hidden = true;
+    viewProgress?.classList.remove('is-done');
     document.getElementById('adm-wires-after')?.setAttribute('hidden', '');
     document.getElementById('adm-use-after')?.setAttribute('hidden', '');
     if (closeProgressBtn) closeProgressBtn.style.display = 'none';
     if (backConfigBtn) backConfigBtn.style.display = 'none';
 
-    logDeployLine(
-      `Initiating deployment request for ${cName} (Port :${p}, Storage: ${s}, Replace: ${replaceExisting})…`
-    );
+    logDeployLine(t('catalog.preparing', 'Getting its folders ready…'));
 
     try {
       const deployBody = {

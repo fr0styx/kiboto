@@ -38,7 +38,7 @@
  "frontend/src/components/container-network-map.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 13,
+  "styles": 2,
   "templates": 4
  },
  "frontend/src/components/containers-manager.js": {
@@ -212,7 +212,7 @@
  "frontend/src/components/management/docker.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 42,
+  "styles": 37,
   "templates": 14
  },
  "frontend/src/components/management/family-access.js": {

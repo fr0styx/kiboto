@@ -342,7 +342,7 @@ describe('entries per person', () => {
     const entries = $$('.phone-all-home .phone-all-open[data-key="lxc:builder"]');
     expect(entries.length).toBe(2);
     for (const entry of entries) {
-      expect(entry.querySelector('.kb-start-name + .kb-start-chip').textContent).toBe('LXC');
+      expect(entry.querySelector('.kb-start-name + .kb-start-chip').textContent).toBe('Light machine');
       expect(entry.getAttribute('aria-label')).toBe('builder, Linux container (LXC), Running');
     }
     type('lxc');
@@ -351,7 +351,7 @@ describe('entries per person', () => {
         $$('.phone-all-open')
           .find((b) => b.dataset.key === 'lxc:builder' && !b.closest('.phone-all-home'))
           ?.querySelector('.kb-start-chip')?.textContent
-      ).toBe('LXC')
+      ).toBe('Light machine')
     );
   });
 

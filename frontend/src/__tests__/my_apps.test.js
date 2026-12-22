@@ -51,25 +51,53 @@ describe('My apps', () => {
   it('shows only what the server sent, with Open on this host and no care buttons for Open only', async () => {
     const { openMyApps } = await import('../components/my-apps.js');
     answers['/api/apps/mine'] = {
-      apps: [app({ sign_in: true, public_url: 'https://nas.example.ts.net:10000/', state: 'exited' })],
+      apps: [app({ sign_in: true, public_url: 'https://nas.example.ts.net:10000/', label: 'Jellyfin' })],
     };
     const dm = { windows: {}, register: vi.fn(), restore: vi.fn(), minimize: vi.fn(), closeWindow: vi.fn() };
     /** @type {any} */ (window).DockManager = dm;
     const win = await openMyApps();
     expect(dm.register).toHaveBeenCalledWith('myapps', win, '#i-chip', 'My Apps');
     expect(win.querySelectorAll('.ma-card').length).toBe(1);
-    const open = /** @type {HTMLAnchorElement} */ (win.querySelector('a.is-primary'));
+    // every button outlined (the board): none filled
+    expect(win.querySelector('.is-primary')).toBeNull();
+    const open = /** @type {HTMLAnchorElement} */ (win.querySelector('a.btn-pill-toggle'));
+    expect(open.getAttribute('aria-label')).toBe('Open Jellyfin');
+    expect(win.querySelector('.ma-name')?.textContent).toBe('Jellyfin');
     expect(open.getAttribute('href')).toBe(`http://${window.location.hostname}:8096/`);
     expect(open.getAttribute('rel')).toBe('noopener noreferrer');
     expect(win.textContent).toContain('Open from anywhere');
     expect(win.textContent).toContain('It asks for your Kiboto account first.');
-    expect(win.textContent).toContain('Not running');
+    expect(win.textContent).toContain('Running');
     expect(win.querySelector('[data-ma-act]')).toBeNull();
     /** @type {HTMLElement} */ (win.querySelector('[data-maw="min"]')).click();
     expect(dm.minimize).toHaveBeenCalledWith('myapps');
     /** @type {HTMLElement} */ (win.querySelector('[data-maw="close"]')).click();
     expect(dm.closeWindow).toHaveBeenCalledWith('myapps');
     expect(win.style.display).toBe('none');
+  });
+
+  it('an app that does not run has no Open: it says who can start it, or offers Restart to who looks after it', async () => {
+    const { openMyApps, refresh } = await import('../components/my-apps.js');
+    answers['/api/apps/mine'] = {
+      apps: [
+        app({ name: 'navidrome', sign_in: true, public_url: 'https://nas.example.ts.net:10000/', state: 'exited' }),
+      ],
+    };
+    const win = await openMyApps();
+    expect(win.querySelector('a')).toBeNull();
+    expect(win.textContent).toContain('Not running');
+    expect(win.textContent).toContain('The person who runs this NAS can start it.');
+    expect(win.textContent).not.toContain('It asks for your Kiboto account first.');
+    expect(win.querySelector('.ma-name')?.textContent).toBe('navidrome');
+    answers['/api/apps/mine'] = {
+      apps: [
+        app({ name: 'navidrome', state: 'exited', level: 'look_after', can: ['open', 'restart', 'logs', 'update'] }),
+      ],
+    };
+    await refresh();
+    expect(win.querySelector('a')).toBeNull();
+    expect(win.querySelector('[data-ma-act="restart"]')).not.toBeNull();
+    expect(win.textContent).not.toContain('can start it');
   });
 
   it('says so when nothing is shared yet, and when the list cannot be read', async () => {

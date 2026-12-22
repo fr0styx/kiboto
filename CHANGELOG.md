@@ -512,6 +512,24 @@ Calendar opens inside the screen, the event editor and the file picker in it are
 
 History on a phone: Household's search takes its own row, Download is a round button, and the filter row fades at its edge instead of an arrow covering the Who choice.
 
+Apps on a phone: the bar at the top shows Discover, Installed, Updates and Settings side by side, and the category chips start at their first one with no arrow over it.
+
+Apps, Installed: the household list shows each app by its name in words ("AdGuard Home", "Home Assistant"), as Start does; with the Docker details on, the names Docker knows stay.
+
+Apps, Installed on a phone: the title has Update all and the menu beside it, an app that stopped by itself has outlined Why? and Start again under its words, the filters and folders are round chips, the search has its sign inside, and each card shows a dot with its state. The cards' tick boxes come with Choose apps in the menu.
+
+Installing an app: Before you install and What is happening are plain lines, Sign in with Kiboto is a row like the shared folders, and the expert part is called For experts. An app whose start Kiboto could not confirm is shown in an amber box that says what to do, with the health check's answer beside a dot, and Open the app as a link under it.
+
+My Apps: every button is outlined, the state has a coloured dot, an app that is not running no longer offers Open (it says who can start it), and requests are rows with the app's name and the answer.
+
+Cameras: a camera icon; the chosen tab is outlined and the others are plain words, the filters are round chips, and on a phone every tab, chip and tick row is easy to tap.
+
+App Network: networks no longer use the colours of a state, an unused one is grey and says Not used, each network says how many apps it has, ports show as :8080 and a stopped app says so. On a phone the map is a list of the networks with their apps and addresses, with Back at the top.
+
+Start: a light machine's chip says Light machine, the Machines app's word (Box is another Kiboto).
+
+Home on a phone: the four readings are two rows of two with each value whole, storage reads 113 GB of 215 GB with spaces as elsewhere, and in a box with both kinds of rows a row that needs a look says Check, as a problem says Problem. A row of a kind the page has no sentence for shows the server's own sentence when it sends one.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

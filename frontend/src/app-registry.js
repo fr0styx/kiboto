@@ -263,7 +263,7 @@ export const APPS = [
     id: 'cameras',
     kind: 'app',
     title: () => t('cams.title', 'Cameras'),
-    icon: '#i-shield',
+    icon: '/zi-sprite.svg#zi-video',
     group: 'installed',
     // listed only for those who may see them, once Frigate is installed (start-model.js mayList)
     keywords: ['frigate', 'cctv', 'doorbell'],

@@ -13,6 +13,8 @@
 .ov-missed { color: var(--warn); }
 .ov-word { flex-shrink: 0; font-weight: 700; white-space: nowrap; color: var(--warn); }
 .ov-status .ov-crit .ov-word { color: var(--crit); }
+.ov-status .ov-warn .ov-word { color: var(--kb-text-warn, var(--warn)); } /* ".ov-status span" made Check grey */
+.phone-health .ov-item .btn-pill-toggle { border: 1px solid var(--kb-line-20); background: none; box-shadow: none; } /* outlined (PhoneHome) */
 .ov-text { flex: 1; min-width: 0; }
 /* the heading opens the list of things to look at (a button, not a line of text) */
 .ov-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

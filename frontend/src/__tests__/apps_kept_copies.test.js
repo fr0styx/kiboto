@@ -196,12 +196,13 @@ describe('Installed with kept copies', () => {
 
   it('lists no copy as an app: the line is under its app, an orphan has its own row', async () => {
     await loadContainersData();
-    expect(names()).toEqual(['immich', 'jellyfin', `mealie.backup.${T0}`]); // a stack is one app here
-    expect(lineOf('immich')?.textContent).toMatch(/Old version kept until/);
+    // a stack is one app here, named in words; an orphaned copy keeps its own name
+    expect(names()).toEqual(['Immich', 'Jellyfin', `mealie.backup.${T0}`]);
+    expect(lineOf('Immich')?.textContent).toMatch(/Old version kept until/);
     expect(
-      lineOf('immich')?.querySelector('[data-kept-act="remove"]')?.getAttribute('data-ids')?.split(' ')
+      lineOf('Immich')?.querySelector('[data-kept-act="remove"]')?.getAttribute('data-ids')?.split(' ')
     ).toHaveLength(2);
-    expect(lineOf('jellyfin')?.querySelector('[data-kept-act="back"]')).toBeNull();
+    expect(lineOf('Jellyfin')?.querySelector('[data-kept-act="back"]')).toBeNull();
     expect(lineOf(`mealie.backup.${T0}`)?.textContent).toMatch(/mealie itself is no longer installed/);
     // a phone draws the line on a row of the card's whole width: its own cell, only in rows with copies
     expect(tbody().querySelectorAll('td.docker-kept-cell .cw-kept-line')).toHaveLength(3);
@@ -228,20 +229,20 @@ describe('Installed with kept copies', () => {
     const grid = /** @type {HTMLElement} */ (document.getElementById('cw-cards-grid'));
     const card = (n) => [...grid.querySelectorAll('.cw-card')].find((el) => el.getAttribute('aria-label') === n);
     expect([...grid.querySelectorAll('.cw-card')].map((el) => el.getAttribute('aria-label'))).toEqual([
-      'immich',
-      'jellyfin',
+      'Immich',
+      'Jellyfin',
       `mealie.backup.${T0}`,
     ]);
-    expect(card('jellyfin')?.querySelector('.cw-kept-line')).not.toBeNull();
+    expect(card('Jellyfin')?.querySelector('.cw-kept-line')).not.toBeNull();
     onCwStatsTick(LIST.filter((c) => c.name !== `jellyfin.backup.${T0}`)); // the copy was removed
-    expect(card('jellyfin')?.querySelector('.cw-kept-line')).toBeNull();
+    expect(card('Jellyfin')?.querySelector('.cw-kept-line')).toBeNull();
     renderContainersWindowTable(LIST);
-    expect(card('jellyfin')?.querySelector('.cw-kept-line')).not.toBeNull();
+    expect(card('Jellyfin')?.querySelector('.cw-kept-line')).not.toBeNull();
   });
 
   it('opens the red question from the line’s Remove', async () => {
     await loadContainersData();
-    /** @type {HTMLElement} */ (lineOf('jellyfin')?.querySelector('[data-kept-act="remove"]')).click();
+    /** @type {HTMLElement} */ (lineOf('Jellyfin')?.querySelector('[data-kept-act="remove"]')).click();
     expect(vi.mocked(showDangerConfirm).mock.calls.at(-1)?.[0]).toBe('Remove the old version of “jellyfin”?');
   });
 });

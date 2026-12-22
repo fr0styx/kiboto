@@ -1,0 +1,46 @@
+/* App Network (container-network-map.js): the window, and on a phone its own page (the
+   AppsNetworkPhone board): a top line with Back and the title over the phone's, the counts, then each
+   network as a block with a bar in its colour and its apps, a dot for running or not and the address */
+#netmap-overlay { z-index: 10020; }
+#netmap-overlay[hidden] { display: none; }
+.nm-window { display: flex; flex-direction: column; width: 760px; max-width: 95vw; max-height: 88vh; overflow: hidden; box-shadow: var(--kb-elev-3, none); }
+.nm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.nm-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+/* its own class, not os-window-controls: the phone sheets force those to show, and a
+   phone closes this page with Back */
+.nm-controls { display: flex; align-items: center; flex-shrink: 0; }
+.nm-title-ic { width: 16px; height: 16px; color: var(--kb-text-accent); }
+.nm-title { font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.nm-summary { font-size: var(--kb-fs-xs); color: var(--muted); }
+.nm-hint { padding: 8px 16px; font-size: var(--kb-fs-xs); color: var(--muted); border-bottom: 1px solid var(--kb-line-6); }
+.nm-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px; }
+.nm-note { padding: 24px; text-align: center; color: var(--muted); font-size: var(--kb-fs-xs); }
+.nm-note.netmap-error { color: var(--kb-text-crit); }
+.nm-phonebar { display: none; }
+.nm-text { margin: 10px 4px 0; font-size: var(--kb-fs-xs); }
+.nm-text summary { cursor: pointer; min-height: 28px; font-weight: 700; }
+.nm-text-list { margin: 4px 0 0; padding-left: 18px; }
+
+/* the list, on a phone */
+.nm-phone { display: flex; flex-direction: column; gap: 18px; }
+.nm-group { padding-left: 14px; border-left: 3px solid var(--nm-c, var(--muted)); }
+.nm-group-h { margin: 0 0 4px; font-size: var(--kb-fs); font-weight: 800; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.nm-apps { list-style: none; margin: 0; padding: 0; }
+.nm-app { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.nm-app-dot { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); }
+.nm-app-dot.on { background: var(--kb-text-ok); }
+.nm-app-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.nm-app-ip { flex: none; font-family: var(--font-mono, monospace); font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.nm-unused, .nm-shares { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+
+@media (max-width: 600px) {
+  #netmap-overlay { padding: 0; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .nm-phonebar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; height: calc(52px + var(--sat, 0px)); padding: var(--sat, 0px) 8px 0; box-sizing: border-box; border-bottom: 1px solid var(--kb-line-8); background: var(--bg); }
+  .nm-back { position: absolute; left: 8px; bottom: 4px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: var(--kb-fs); font-weight: 700; cursor: pointer; }
+  .nm-phonebar-title { font-size: var(--kb-fs-lg); font-weight: 800; color: var(--kb-text-strong); }
+  .nm-window { background: var(--bg); border: 0; box-shadow: none; }
+  .nm-head { padding: 12px 16px 4px; border: 0; background: none; }
+  #netmap-overlay :is(.nm-title-ic, .nm-title, .nm-controls, .nm-hint) { display: none; } /* the window's own close dot outranked a class */
+  .nm-summary { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+  .nm-body { padding: 10px 16px 24px; }
+}

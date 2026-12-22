@@ -114,6 +114,7 @@ import {
   appUpdateInfo,
   confirmDatabaseUpgrade,
   askGoBack,
+  friendlyName,
   isAppRow,
   mergeApps,
   offerStartFix,
@@ -123,6 +124,7 @@ import {
   updateWholeApp,
 } from './app-rows.js';
 import { watchSideScroll } from '../side-scroll.js';
+import { imageRepo } from './catalog-view.js';
 import { appsFamilyHtml, installAppsFamily, openFamily } from './apps-family.js';
 import {
   createContainerRow as createSharedContainerRow,
@@ -241,10 +243,12 @@ export function initContainersManager() {
         <div id="aps-asks" class="aps-asks" role="region" aria-label="${t('aask.title', 'Requests for apps')}" data-i18n-aria-label="aask.title" hidden></div>
         <!-- Telemetry & Action Strip Header -->
         <div class="containers-telemetry-header">
-          <div class="aps-inst-top">
+          <!-- an hgroup, not a div: the phone sheets' "header > div:first-child" column rules are for the
+               old head, and the title shares its line with Update all -->
+          <hgroup class="aps-inst-top">
             <h2 class="aps-inst-h" id="aps-inst-h">${t('aps.tab_installed', 'Installed')}</h2>
             <p class="aps-inst-counts" id="aps-inst-counts" aria-hidden="true"></p>
-          </div>
+          </hgroup>
           <div class="cwm-row">
             <!-- What is true of the apps, said once: the counts, and what needs a look -->
             <div class="cwm-row-2">
@@ -1044,13 +1048,14 @@ function renderInstalledHead(list) {
   const why =
     info.oom || ['out_of_memory', 'oom'].includes(ended.reason) ? t('acv.oom', 'It ran out of memory.') : view.why;
   const id = String(ended.id || '');
-  const hide = t('acv.hide_stop', 'Hide this warning for {name} until it stops again', { name: ended.name });
+  const shownName = cwLabelOf(ended);
+  const hide = t('acv.hide_stop', 'Hide this warning for {name} until it stops again', { name: shownName });
   const start = canManageApps()
     ? html`<button type="button" class="aps-pill aps-pill-warn btn-container-act" data-id="${id}" data-name="${ended.name}" data-action="start">${t('acv.start_again', 'Start again')}</button>`
     : '';
   const next = String(
-    html`${iconSvg('warn', 'aps-inst-banner-ic')}<p class="aps-inst-banner-t"><strong>${t('acv.stopped_itself', '{name} stopped by itself', { name: ended.name })}</strong> ${why || ''}</p>
-      <button type="button" class="aps-pill btn-docker-name-link" data-id="${id}" data-name="${ended.name}" aria-label="${t('acv.why_named', 'Why did {name} stop?', { name: ended.name })}">${t('acv.why', 'Why?')}</button>${start}
+    html`${iconSvg('warn', 'aps-inst-banner-ic')}<p class="aps-inst-banner-t"><strong>${t('acv.stopped_itself', '{name} stopped by itself', { name: shownName })}</strong> ${why || ''}</p>
+      <button type="button" class="aps-pill btn-docker-name-link" data-id="${id}" data-name="${ended.name}" aria-label="${t('acv.why_named', 'Why did {name} stop?', { name: shownName })}">${t('acv.why', 'Why?')}</button>${start}
       <button type="button" class="btn-pill-toggle is-ghost aps-hide-stop" title="${hide}" aria-label="${hide}">${iconSvg('close', 'aps-ic')}</button>`
   );
   if (banner.innerHTML !== next) banner.innerHTML = next;
@@ -1061,7 +1066,7 @@ function renderInstalledHead(list) {
     const nextButton = /** @type {HTMLButtonElement | null} */ (banner.querySelector('.aps-hide-stop'));
     (nextButton || document.getElementById('cw-docker-search-input'))?.focus();
     showActionToast(
-      t('acv.hidden_stop', 'Warning hidden. You can still find {name} under Needs a look.', { name: ended.name }),
+      t('acv.hidden_stop', 'Warning hidden. You can still find {name} under Needs a look.', { name: cwLabelOf(ended) }),
       t('fm.undo', 'Undo'),
       () => {
         undo();
@@ -1345,7 +1350,7 @@ function cwMatchesFilter(c) {
 function cwMatchesSearch(c) {
   const q = _cwSearchQuery;
   if (!q) return true;
-  const hay = [c.name, c.image, c.stack, c.service, conditionView(c).word, folderOf(appKey(c))]
+  const hay = [c.name, cwLabelOf(c), c.image, c.stack, c.service, conditionView(c).word, folderOf(appKey(c))]
     .map((x) => String(x || '').toLowerCase())
     .join(' ');
   if (hay.includes(q)) return true;
@@ -1386,7 +1391,8 @@ function cwShownRows(shownList, folders = false) {
   if (!appsDetailsOn()) rows = mergeApps(rows);
   if (!_cwSortCol && !appsDetailsOn()) rows.sort(layoutCompare(byStackThenName));
   else if (!_cwSortCol) rows = withLayoutGroups(rows);
-  return rows.map(withKeptLine);
+  // an old version kept for an app that is gone keeps its own name ("mealie.backup.…"): it is no app
+  return rows.map((r) => withKeptLine(appsDetailsOn() || r.kept_orphan ? r : { ...r, label: cwLabelOf(r) }));
 }
 
 /** A row with the line of the old versions its updates kept (or, for a copy whose app is gone, the
@@ -1394,6 +1400,26 @@ function cwShownRows(shownList, folders = false) {
 function withKeptLine(row) {
   const copies = row.kept_orphan ? [row.kept_orphan] : copiesFor(row, _cwKeptByBase);
   return copies.length ? { ...row, kept_html: keptLineHtml(row, copies, canManageApps()) } : row;
+}
+
+/** The catalog app's name for an image ('' when the catalog has none, or is not read yet). */
+let _cwNames = { from: /** @type {any[] | null} */ (null), byRepo: new Map() };
+function catalogNameOf(image) {
+  if (_cwNames.from !== _cwCatalogApps) {
+    const byRepo = new Map();
+    for (const app of _cwCatalogApps || []) {
+      const repo = imageRepo(app && app.image);
+      if (repo && app.name && !byRepo.has(repo)) byRepo.set(repo, String(app.name));
+    }
+    _cwNames = { from: _cwCatalogApps, byRepo };
+  }
+  return _cwNames.byRepo.get(imageRepo(image)) || '';
+}
+
+/** The name the household list shows (ui-apps-plain-app-names); with the Docker details, the
+ *  container's own name, as Docker knows it. */
+export function cwLabelOf(c) {
+  return appsDetailsOn() ? String(c?.name || '') : friendlyName(c, catalogNameOf);
 }
 
 /** With the Docker details: stacks stay together, pinned and reordered stacks first; the apps on their
@@ -2430,6 +2456,15 @@ export function updateCwBulkBar() {
     ? selectedIds.length
     : _cwFilteredList.filter(cwRowSelected).length || selectedIds.length;
 
+  // "Choose apps" on a phone ends with the last box unticked (the bar's ✕ or by hand)
+  if (containersWindow) {
+    if (count > 0) containersWindow.dataset.choseAny = '1';
+    else if (containersWindow.dataset.choseAny) {
+      delete containersWindow.dataset.choseAny;
+      containersWindow.classList.remove('cw-choosing');
+    }
+  }
+
   if (bar) {
     if (count > 0) {
       bar.style.display = 'flex';
@@ -2539,6 +2574,17 @@ export function cwMoreItems() {
   // fold or unfold every stack shown (with the Docker details, where stacks have headings)
   const stacks = cwShownStacks();
   if (stacks.length) items.push(foldAllItem(stacks, () => renderContainersWindowTable()));
+  // a phone's cards have no tick boxes until the person asks for them (ui-apps-installed-phone-checkboxes)
+  if (manage && !details && phoneCards()) {
+    const choosing = Boolean(containersWindow?.classList.contains('cw-choosing'));
+    items.push({
+      icon: '☑',
+      label: choosing ? t('apv.choose_done', 'Done choosing') : t('apv.choose_apps', 'Choose apps'),
+      group: 'apps',
+      key: 'choose',
+      onClick: () => setChoosing(!choosing),
+    });
+  }
   if (manage)
     items.push({
       icon: '↩',
@@ -2558,6 +2604,23 @@ export function cwMoreItems() {
     onClick: goSettings,
   });
   return items;
+}
+
+/** Whether the list is drawn as a phone's cards (Installed's phone board). */
+function phoneCards() {
+  return typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
+}
+
+/** Shows (or hides) the tick box on each card of a phone; hiding them clears what was ticked. */
+export function setChoosing(on) {
+  if (!containersWindow) return;
+  containersWindow.classList.toggle('cw-choosing', on);
+  delete containersWindow.dataset.choseAny;
+  if (!on) {
+    clearSelectedContainers();
+    renderContainersWindowTable();
+  }
+  updateCwBulkBar();
 }
 
 function openCwMoreMenu(btn) {

@@ -535,6 +535,59 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
   #containers-manager-window.cw-simple .aps-installed .docker-actions-cell .cw-more-btn { min-width: 32px; min-height: 32px; border: 0; background: none; box-shadow: none; color: var(--kb-text-soft); }
 }
 
+/* Installed on a phone, as its board (AppsInstalledPhone, AppsStacksPhone): the title with Update all
+   and "⋯" on its line, the coloured counts under it, the banner of an app that stopped by itself, the
+   filters as round chips, the search with its sign inside, the folders as round chips, then one card
+   per app: logo, name, a dot with the state, Open and "⋯". The per-app tick boxes wait for "Choose
+   apps" in "⋯" (or a ticked box); a stack's box stays on its heading. One filled button on the
+   screen: Update all (the banner's two buttons are outlined, under its words). */
+@media (max-width: 600px) {
+  #containers-manager-window .aps-installed .containers-telemetry-header { gap: 10px 8px; padding: 12px 16px 8px; }
+  #containers-manager-window .aps-installed .aps-inst-top { display: contents; }
+  #containers-manager-window .aps-installed .aps-inst-h { order: 0; flex: 1 1 auto; min-width: 0; font-size: 26px; line-height: 44px; }
+  #containers-manager-window .aps-installed .containers-telemetry-header .cw-action-btns-wrap { order: 1; flex: 0 1 max-content; gap: 8px; padding-bottom: 0; } /* the basis wins over the phone sheets' width: 100% */
+  #containers-manager-window .aps-installed .aps-inst-counts { order: 2; flex: 1 0 100%; font-size: var(--kb-fs-sm); }
+  #containers-manager-window .aps-installed .containers-telemetry-header .cwm-row-2 { order: 2; flex: 1 0 100%; }
+  #containers-manager-window .aps-installed .containers-telemetry-header .cwm-row-2:has(> .is-quiet) { flex: 0 0 0; }
+  #containers-manager-window .aps-installed .aps-inst-banner { order: 3; flex: 1 0 100%; box-sizing: border-box; }
+  #containers-manager-window .aps-installed .containers-telemetry-header .cw-docker-filter-pills { order: 4; gap: 8px; padding-bottom: 0; }
+  #containers-manager-window .aps-installed .containers-telemetry-header .cw-docker-search-wrap { order: 5; position: relative; flex: 1 0 100%; }
+  #containers-manager-window .aps-installed .containers-telemetry-header .cw-folder-bar { order: 6; flex: 1 0 100%; gap: 8px; }
+  #containers-manager-window .aps-installed #btn-cw-update-all,
+  #containers-manager-window .aps-installed #btn-cw-check-updates { min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; }
+  #containers-manager-window .aps-installed #btn-cw-update-all > [aria-hidden='true'],
+  #containers-manager-window .aps-installed #btn-cw-check-updates > [aria-hidden='true'] { display: none; }
+  #containers-manager-window .aps-installed #btn-cw-more { width: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 12px; }
+  /* the banner: sign and words on the first line, Why? and Start again outlined under the words, the
+     hide button at the right edge */
+  #containers-manager-window .aps-installed .aps-inst-banner { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: start; gap: 10px 8px; padding: 12px; }
+  #containers-manager-window .aps-installed .aps-inst-banner-ic { grid-area: 1 / 1; margin-top: 2px; }
+  #containers-manager-window .aps-installed .aps-inst-banner-t { grid-area: 1 / 2 / 2 / 4; }
+  #containers-manager-window .aps-installed .aps-inst-banner .aps-hide-stop { grid-area: 1 / 4; margin: -10px -6px 0 0; }
+  #containers-manager-window .aps-installed .aps-inst-banner .btn-docker-name-link { grid-area: 2 / 2; justify-self: start; }
+  #containers-manager-window .aps-installed .aps-inst-banner .btn-container-act { grid-area: 2 / 3; justify-self: start; }
+  #containers-manager-window .aps-installed .aps-inst-banner :is(.btn-docker-name-link, .btn-container-act) { min-height: 44px; min-width: 0; padding: 0 16px; border-radius: 12px; border: 1px solid var(--kb-line-20); background: none; color: var(--kb-text-strong); font-weight: 700; }
+  /* the filters and the folders: round chips, the chosen one in the brand's tint */
+  #containers-manager-window .aps-installed :is(.cw-filter-btn, .cw-folder-bar > .btn-pill-toggle) { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--kb-line-15); background: none; box-shadow: none; color: var(--kb-text-strong); font-size: var(--kb-fs); font-weight: 700; }
+  #containers-manager-window .aps-installed :is(.cw-filter-btn.active, .cw-folder-chip.active) { border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.12); color: var(--kb-text-accent); }
+  #containers-manager-window .aps-installed .cw-folder-new { border-style: solid; }
+  #containers-manager-window .aps-installed .cw-folder-new::before { content: '+'; margin-right: 6px; }
+  #containers-manager-window .aps-installed .cw-folder-chip > .docker-count-badge { margin-left: 8px; }
+  /* the search: one filled field with its sign inside (the sign stood above the words) */
+  #containers-manager-window .aps-installed .cw-docker-search-wrap .aps-search-ic { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+  #containers-manager-window .aps-installed #cw-docker-search-input { min-height: 44px; padding: 0 12px 0 42px; border: 0; border-radius: 12px; background: var(--kb-glaze-8); font-size: var(--kb-fs); }
+  /* the cards: no tick box until "Choose apps" or a ticked box, no second Update sign (the card's
+     line says "Update ready"), the state as a dot and a plain word */
+  #containers-manager-window.cw-simple:not(.cw-choosing) .aps-installed tbody:not(:has(.docker-row-select:checked)) .docker-name-cell .docker-row-select { display: none; }
+  #containers-manager-window.cw-simple .aps-installed .docker-name-cell .btn-docker-update-badge { display: none; }
+  #containers-manager-window.cw-simple .aps-installed .docker-name-cell .btn-docker-name-link { --cw-name-fs: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+  #containers-manager-window.cw-simple .aps-installed .docker-status-cell .docker-state-badge { color: var(--kb-text-soft); font-weight: 400; font-size: var(--kb-fs-sm); }
+  #containers-manager-window.cw-simple .aps-installed .docker-status-cell .docker-state-badge > [aria-hidden='true'] { display: inline-block; width: 8px; height: 8px; margin-right: 4px; overflow: hidden; border-radius: 4px; background: var(--muted); color: transparent; }
+  #containers-manager-window.cw-simple .aps-installed .docker-status-cell .docker-condition.is-ok .docker-state-badge > [aria-hidden='true'] { background: var(--kb-text-ok); }
+  #containers-manager-window.cw-simple .aps-installed .docker-status-cell .docker-condition:is(.is-warn, .is-crit) .docker-state-badge > [aria-hidden='true'] { background: var(--kb-text-warn); }
+  #containers-manager-window.cw-simple .aps-installed .docker-status-cell .docker-condition { flex-direction: column; align-items: flex-start; }
+}
+
 /* requests to install an app, at the top of Installed (administrators and app managers) */
 .aps-asks { display: flex; flex-direction: column; gap: 6px; margin: 0 12px 8px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--kb-line-12); background: rgba(var(--accent-rgb), 0.08); }
 .aps-asks[hidden] { display: none; }
@@ -646,29 +699,36 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 /* Wave 5: Unify 600px/768px compact & landscape phone-shell parity + single-row snap chips */
+/* the four places share the bar (the AppsPhone board): each takes its part of the width. With the
+   sidebar's width: 100% each place filled the bar, so only Discover showed and the bar scrolled */
 :is(body.phone-shell, body.mobile-mode) .aps-phonebar {
   display: flex;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   gap: 4px;
 }
 :is(body.phone-shell, body.mobile-mode) .aps-phonebar .aps-nav {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
   min-height: 44px;
   white-space: nowrap;
 }
+/* a snap to the first chip's start kept the row's 16 px inset, so the row opened scrolled by 16 px and
+   the "more on the left" arrow sat on the first chip: the snap counts the inset now */
 :is(body.phone-shell, body.mobile-mode) .aps-chips {
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
   touch-action: pan-x;
   scrollbar-width: none;
 }
 @media (max-width: 768px) {
   .aps-chips {
     scroll-snap-type: x proximity;
+    scroll-padding-inline: 16px;
     touch-action: pan-x;
   }
   .aps-chip {
