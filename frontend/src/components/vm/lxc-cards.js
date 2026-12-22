@@ -143,7 +143,8 @@ export function lightCardHtml(ct, on = true) {
   const look = { description: systemName(ct), name: ct.name };
   const items = on ? lightItems(ct) : [];
   const line = lightLine(ct);
-  return html`<article class="vmx-card glassmorphic-card kb-box vmlx-card" data-ct="${ct.name}" data-tone="${badge.tone}" data-search="${`${ct.name} ${systemName(ct)}`.toLowerCase()}">
+  const off = on && ct.state === 'stopped'; // double-click or Enter opens its settings
+  return html`<article class="vmx-card glassmorphic-card kb-box vmlx-card" data-ct="${ct.name}" data-tone="${badge.tone}" data-search="${`${ct.name} ${systemName(ct)}`.toLowerCase()}"${off ? html` data-off="1" tabindex="0" aria-keyshortcuts="Enter" title="${t('lxcm.open_settings', 'Double-click or press Enter for its settings')}"` : ''}>
     <div class="vmx-screen" data-live-screen="0" data-dim="${ct.state === 'running' ? '0' : '1'}">
       <span class="vmx-screen-mark" data-hue="${osHue(look)}" aria-hidden="true">${osLetter(look)}</span>
       <span class="vmx-pill" data-tone="${badge.tone}"><span class="vmx-dot" aria-hidden="true"></span><span class="vmx-state">${badge.text}</span></span>
@@ -253,6 +254,14 @@ function bindGrid(box) {
     if (target.closest('button, a, input, [role="menu"], .vmx-menu-wrap')) return;
     const card = /** @type {HTMLElement | null} */ (target.closest('[data-ct]'));
     if (card?.querySelector('[data-ct-act="terminal"]:enabled')) runLight(card.dataset.ct || '', 'terminal');
+    else if (card?.dataset.off === '1') runLight(card.dataset.ct || '', 'settings'); // a machine that is off: its settings
+  });
+  box.addEventListener('keydown', (e) => {
+    const card = /** @type {HTMLElement} */ (e.target);
+    if (e.key === 'Enter' && card.dataset?.off === '1' && card.matches('[data-ct]')) {
+      e.preventDefault();
+      runLight(card.dataset.ct || '', 'settings');
+    }
   });
   box.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
@@ -394,7 +403,10 @@ export function runLight(name, act) {
           'error'
         )
       );
-  if (act === 'settings') return void openLightForm({ ct, onDone: () => refreshContainers() });
+  if (act === 'settings')
+    return void import('./lxc-edit.js')
+      .then((m) => m.openLightSettings({ ct, onDone: () => refreshContainers() }))
+      .catch(() => showToast(t('lxcm.settings_error', 'The settings could not be opened. Try again.'), 'error'));
   if (act === 'delete') return deleteLight(ct);
   if (act === 'start') return void power(ct, 'start');
   if (act === 'stop' || act === 'force_off') return askPower(act, name, () => void power(ct, act));

@@ -55,6 +55,8 @@ export const PARTS = {
   // the new light machine's tiles, cards, sliders and progress (lxcui-1), and why one failed: words of their own
   lxcnew: ['src/components/vm/lxc-new.js'],
   lxcwhy: ['src/components/vm/lxc-why.js'],
+  // a light machine's settings in sections (lxcset-1): opened from its tile, with words of their own
+  lxcset: ['src/components/vm/lxc-edit.js'],
   // the new-machine wizard's own choices (the Windows setup, a cloud image's role): the wizard's other modules
   // share the machine windows' helpers, so only these, which import nothing of the VM windows, are its part
   vmnew: ['src/components/vm/create-choices.js', 'src/components/vm/win-setup.js', 'src/components/vm/cloud-roles.js'],

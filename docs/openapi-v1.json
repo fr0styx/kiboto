@@ -46309,6 +46309,7 @@
    },
    "LightMachineChange": {
     "additionalProperties": false,
+    "description": "Every setting may be left out (unchanged). Privileged turned on or a device given needs the\nadministrator's password (current_password, mfa_code), which root checks again.",
     "properties": {
      "autostart": {
       "anyOf": [
@@ -46320,6 +46321,45 @@
        }
       ],
       "title": "Autostart"
+     },
+     "console": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Console"
+     },
+     "cpu_limit": {
+      "anyOf": [
+       {
+        "maximum": 256.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Processors at most; 0 for none.",
+      "title": "Cpu Limit"
+     },
+     "cpu_weight": {
+      "anyOf": [
+       {
+        "maximum": 10000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its share when processors are busy (100).",
+      "title": "Cpu Weight"
      },
      "cpus": {
       "anyOf": [
@@ -46334,6 +46374,91 @@
       ],
       "title": "Cpus"
      },
+     "current_password": {
+      "default": "",
+      "description": "Only for Privileged or a device.",
+      "maxLength": 1024,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "devices": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LightMachineDevice"
+        },
+        "maxItems": 8,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Devices"
+     },
+     "disk_gb": {
+      "anyOf": [
+       {
+        "maximum": 65536.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its disk's size limit (only grows); 0: none.",
+      "title": "Disk Gb"
+     },
+     "disks": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LightMachineDisk"
+        },
+        "maxItems": 8,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disks"
+     },
+     "fuse": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fuse"
+     },
+     "hostname": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hostname"
+     },
+     "keyctl": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keyctl"
+     },
      "memory_mb": {
       "anyOf": [
        {
@@ -46346,6 +46471,57 @@
        }
       ],
       "title": "Memory Mb"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Mfa Code",
+      "type": "string"
+     },
+     "mknod": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mknod"
+     },
+     "mounts": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "nfs",
+          "cifs"
+         ],
+         "type": "string"
+        },
+        "maxItems": 2,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mounts"
+     },
+     "nameservers": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 3,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nameservers"
      },
      "nesting": {
       "anyOf": [
@@ -46370,6 +46546,67 @@
       ],
       "title": "Network"
      },
+     "nics": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LightMachineNic"
+        },
+        "maxItems": 8,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nics"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 8000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "privileged": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Privileged"
+     },
+     "protection": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Protection"
+     },
+     "search_domain": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Search Domain"
+     },
      "shares": {
       "anyOf": [
        {
@@ -46384,9 +46621,188 @@
        }
       ],
       "title": "Shares"
+     },
+     "start_delay": {
+      "anyOf": [
+       {
+        "maximum": 600.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Delay"
+     },
+     "start_order": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Order"
+     },
+     "stop_timeout": {
+      "anyOf": [
+       {
+        "maximum": 600.0,
+        "minimum": 10.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Timeout"
+     },
+     "swap_mb": {
+      "anyOf": [
+       {
+        "maximum": 1048576.0,
+        "minimum": -1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "-1: no limit.",
+      "title": "Swap Mb"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
+     },
+     "timezone": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Timezone"
+     },
+     "tty_count": {
+      "anyOf": [
+       {
+        "maximum": 6.0,
+        "minimum": -1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tty Count"
      }
     },
     "title": "LightMachineChange",
+    "type": "object"
+   },
+   "LightMachineDevice": {
+    "additionalProperties": false,
+    "properties": {
+     "gid": {
+      "default": 0,
+      "description": "Its group inside.",
+      "maximum": 65535.0,
+      "minimum": 0.0,
+      "title": "Gid",
+      "type": "integer"
+     },
+     "mode": {
+      "default": 432,
+      "maximum": 511.0,
+      "minimum": 0.0,
+      "title": "Mode",
+      "type": "integer"
+     },
+     "path": {
+      "description": "A device from the choices' devices.",
+      "maxLength": 160,
+      "title": "Path",
+      "type": "string"
+     },
+     "read_only": {
+      "default": false,
+      "title": "Read Only",
+      "type": "boolean"
+     },
+     "uid": {
+      "default": 0,
+      "description": "Its owner inside.",
+      "maximum": 65535.0,
+      "minimum": 0.0,
+      "title": "Uid",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "LightMachineDevice",
+    "type": "object"
+   },
+   "LightMachineDisk": {
+    "additionalProperties": false,
+    "properties": {
+     "backup": {
+      "default": true,
+      "title": "Backup",
+      "type": "boolean"
+     },
+     "id": {
+      "default": "",
+      "description": "'' for a new disk; d1..d8 for one it has.",
+      "pattern": "^(d[1-8])?$",
+      "title": "Id",
+      "type": "string"
+     },
+     "path": {
+      "description": "Where it is mounted inside, like /srv/data.",
+      "maxLength": 256,
+      "minLength": 2,
+      "title": "Path",
+      "type": "string"
+     },
+     "read_only": {
+      "default": false,
+      "title": "Read Only",
+      "type": "boolean"
+     },
+     "size_gb": {
+      "default": 0,
+      "description": "Its size limit (ZFS pools only); 0 for none.",
+      "maximum": 65536.0,
+      "minimum": 0.0,
+      "title": "Size Gb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "LightMachineDisk",
     "type": "object"
    },
    "LightMachineIn": {
@@ -46408,6 +46824,18 @@
       "maxLength": 20,
       "title": "Distro",
       "type": "string"
+     },
+     "keyctl": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Allow keyctl inside; unset: on only with Docker inside.",
+      "title": "Keyctl"
      },
      "memory_mb": {
       "default": 1024,
@@ -46467,6 +46895,109 @@
      "serial"
     ],
     "title": "LightMachineIn",
+    "type": "object"
+   },
+   "LightMachineNic": {
+    "additionalProperties": false,
+    "properties": {
+     "gw4": {
+      "default": "",
+      "maxLength": 50,
+      "title": "Gw4",
+      "type": "string"
+     },
+     "gw6": {
+      "default": "",
+      "maxLength": 50,
+      "title": "Gw6",
+      "type": "string"
+     },
+     "ip4": {
+      "default": "dhcp",
+      "enum": [
+       "dhcp",
+       "static",
+       "off"
+      ],
+      "title": "Ip4",
+      "type": "string"
+     },
+     "ip4_address": {
+      "default": "",
+      "description": "With its /prefix, when static.",
+      "maxLength": 50,
+      "title": "Ip4 Address",
+      "type": "string"
+     },
+     "ip6": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "dhcp",
+       "static",
+       "off"
+      ],
+      "title": "Ip6",
+      "type": "string"
+     },
+     "ip6_address": {
+      "default": "",
+      "maxLength": 50,
+      "title": "Ip6 Address",
+      "type": "string"
+     },
+     "mac": {
+      "default": "",
+      "description": "'' for one Kiboto picks (the same at every start).",
+      "maxLength": 17,
+      "title": "Mac",
+      "type": "string"
+     },
+     "mtu": {
+      "default": 0,
+      "description": "0: the network's own.",
+      "maximum": 9000.0,
+      "minimum": 0.0,
+      "title": "Mtu",
+      "type": "integer"
+     },
+     "name": {
+      "description": "Its name inside, like eth0.",
+      "pattern": "^[a-z][a-z0-9]{0,14}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "network": {
+      "default": "nat",
+      "maxLength": 15,
+      "title": "Network",
+      "type": "string"
+     },
+     "rate_mbps": {
+      "default": 0,
+      "description": "0: no limit.",
+      "maximum": 100000.0,
+      "minimum": 0.0,
+      "title": "Rate Mbps",
+      "type": "integer"
+     },
+     "up": {
+      "default": true,
+      "title": "Up",
+      "type": "boolean"
+     },
+     "vlan": {
+      "default": 0,
+      "maximum": 4094.0,
+      "minimum": 0.0,
+      "title": "Vlan",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "LightMachineNic",
     "type": "object"
    },
    "LightMachineShare": {
@@ -106073,7 +106604,7 @@
     ]
    },
    "patch": {
-    "description": "New processors, memory, network, shared folders, Docker inside or start with the NAS, used\nfrom the next start.",
+    "description": "New settings, used from the next start (a disk's size and new extra disks at once). Turning\nPrivileged on or giving a device answers 409 elevation_needs_password until the body has the\nadministrator's password; the change is then logged in Activity.",
     "operationId": "change_container_api_v1_containers__name__patch",
     "parameters": [
      {
@@ -106101,9 +106632,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "title": "Response Change Container Api V1 Containers  Name  Patch",
-         "type": "object"
+         "title": "Response Change Container Api V1 Containers  Name  Patch"
         }
        }
       },

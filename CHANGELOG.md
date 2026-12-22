@@ -278,6 +278,12 @@ Friends' Kiboto (preview, off by default): share an album with a friend's box fr
 
 Photos: albums from friends' boxes show under Albums to the people an administrator picks; with look and add, photos added there land in their own folder on the sharing box within a set room, and each box can take out only what it added, into the sharing box's Recycle Bin.
 
+Machines: a light machine's settings are laid out like a full machine's, with sections for Overview, Size, Disks, Network, DNS, Shared folders, Start and stop, Options, Snapshots, Backups, Firewall, Notes and Advanced; on a phone a section picker shows one at a time. Double-click a light machine that is off, or press Enter on it, to open them.
+
+Machines: light machines get many more settings: swap, CPU limit and weight, a size limit for their disk (on ZFS), extra disks, several network interfaces with VLAN tag, fixed addresses, MAC, MTU and rate limit, host name and name servers, start order and delays, protection against delete, time zone, text consoles, tags and notes.
+
+Machines: a light machine's Advanced section offers FUSE, keyctl, NFS and SMB mounts, device nodes, devices (like a graphics card or a Zigbee stick) and Privileged, all off and each saying what it weakens. Privileged and devices ask an administrator's password and are recorded in Activity.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
