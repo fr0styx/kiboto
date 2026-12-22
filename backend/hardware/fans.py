@@ -1095,8 +1095,6 @@ def stop_acoustic_sweep() -> dict[str, Any]:
 
 def _run_acoustic_sweep_worker(step_duration: float, pwm_step: int, pwms: list[int] | None = None):
     global _calibration_state
-    _calibration_stop_event.clear()
-
     # Generate PWM steps from FAN_MIN_PWM (58) to FAN_MAX_PWM (183)
     if pwms is None:
         pwms = list(range(FAN_MIN_PWM, FAN_MAX_PWM, max(1, pwm_step)))
@@ -1104,6 +1102,10 @@ def _run_acoustic_sweep_worker(step_duration: float, pwm_step: int, pwms: list[i
             pwms.append(FAN_MAX_PWM)
 
     with _calibration_lock:
+        # start_acoustic_sweep cleared the stop before this began: a Stop pressed since then (before
+        # this thread ran) ends the sweep here, with no fan written (Stop gave them back to auto)
+        if _calibration_stop_event.is_set():
+            return
         _calibration_state["running"] = True
         _calibration_state["step"] = 0
         _calibration_state["total_steps"] = len(pwms)

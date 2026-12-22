@@ -33,12 +33,14 @@ Nothing runs while Friends' Kiboto is off; nothing is given until an administrat
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import secrets
 import threading
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 from backend import secret_box
 from backend.config import DATA_DIR, logger
@@ -158,6 +160,7 @@ def move(old: str, new: str, name: str, fingerprint: str) -> dict[str, Any]:
         data.pop(old)
         rec.update(short=short_of(old, rec), name=str(name or "")[:64], fingerprint=fingerprint)
         rec.update(locked=False, ends_at=None, why="", tidy_until=None, restored_at=time.time())
+        rec["reached_from"] = reached_from(peer_link.link(new))  # never the lost box's address
         rec["password"] = secret_box.seal(secrets.token_urlsafe(32))
         data[new] = rec
         return dict(rec)
@@ -268,7 +271,16 @@ def give(
             _pal().set_share_limit(rec["folder"], quota)
         except (OSError, RuntimeError, ValueError) as e:
             logger.warning("[Federation] the friend's folder limit was not changed: %s", e)
-    rec = _put(peer, quota=quota, window=hours, mbit=speed, untidy_ok=bool(untidy_ok), ends_at=None, why="")
+    rec = _put(
+        peer,
+        quota=quota,
+        window=hours,
+        mbit=speed,
+        untidy_ok=bool(untidy_ok),
+        ends_at=None,
+        why="",
+        reached_from=reached_from(link),
+    )
     if not rec.get("paused"):
         server.ensure(short_of(peer), rec["folder"], quota, _password(rec))
     peer_link.audit("federation.backup_changed", f"{link.get('name')}: {quota // GB} GB", actor)
@@ -306,6 +318,7 @@ def _make(
         "used": 0,
         "used_at": None,
         "warned": 0,
+        "reached_from": reached_from(link),
     }
     _change(lambda data: data.__setitem__(peer, rec))
     server.ensure(short, folder, quota, password)
@@ -387,6 +400,33 @@ def on_unpair(peer: str) -> None:
 
 # --- the listener's questions -------------------------------------------------------------------------
 READS = ("GET", "HEAD")
+
+
+def plain_address(host: Any) -> str:
+    """An address in one spelling ("" for anything else): an IPv4 address that the listener's dual-stack
+    socket writes as ::ffff:a.b.c.d is a.b.c.d."""
+    try:
+        ip = ipaddress.ip_address(str(host or "").split("%")[0])
+    except ValueError:
+        return ""
+    return str(getattr(ip, "ipv4_mapped", None) or ip)
+
+
+def paired_from(link: dict[str, Any] | None) -> str:
+    """The tailnet address a friend's box is linked at (the one it paired from, or the host's address
+    from its invite); "" when there is none."""
+    return plain_address(urlsplit(str((link or {}).get("url") or "")).hostname or "")
+
+
+def reached_from(link: dict[str, Any] | None) -> list[str]:
+    """What a space keeps of where its friend's box sends from, for after unpairing (decision 8: it may
+    still fetch its backup for 30 days): its tailnet address, for a friend on the same tailnet only.
+    Across two Headscale servers its node or tunnel goes when it is unpaired, and that address may later
+    be another's."""
+    if not link or link.get("fed_tag") or link.get("fed_tunnel"):
+        return []
+    found = paired_from(link)
+    return [found] if found else []
 
 
 def route(user: str, method: str, tidy: bool = False, now: float | None = None) -> tuple[str, int, str]:
@@ -753,6 +793,9 @@ def look_one(peer: str, rec: dict[str, Any], now: float, running: set[tuple[str,
     if rec.get("ends_at") and now >= float(rec["ends_at"]):
         _delete(peer, rec, "")
         return
+    link = peer_link.link(peer)
+    if link is not None and rec.get("reached_from") != reached_from(link):
+        rec = _put(peer, reached_from=reached_from(link))
     with _lock:
         wrote = _traffic.pop(short, 0)
     if wrote or not rec.get("used_at"):

@@ -750,7 +750,7 @@ def listener(boxes, monkeypatch):
     monkeypatch.setattr(fed_backup_proxy, "_client", {"c": httpx.AsyncClient(transport=httpx.MockTransport(upstream))})
     monkeypatch.setattr(peer_listener, "from_tailnet", lambda host: True)
     _give(boxes, mbit=0)
-    client = TestClient(peer_listener.app())
+    client = TestClient(peer_listener.app(), client=(ADDR[B], 50000))  # B, the box the space was given to
     client.seen = seen
     return client
 

@@ -398,6 +398,12 @@ Friends' Kiboto: after a restore "back where they were" left some folders out, t
 
 Several boxes: the Manage several boxes card on Away from home shows its icon, the Boxes window marks the selected tab, and the link request page has styled text with Close and Link side by side.
 
+Security hardening from code review.
+
+Remote access server: a device sync on your own server keeps Friends' Kiboto access. A friend's box on another network no longer loses its way in at each 15-minute sync of people's devices; a friend that was removed stays removed.
+
+Fans: an acoustic sweep stopped right after it started now stops at once, instead of running all its steps.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
