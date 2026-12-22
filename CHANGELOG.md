@@ -670,6 +670,10 @@ Machines: a light machine's desktop screen now takes only Kiboto's own Screen co
 
 Machines: a click or double-click anywhere on a light machine's tile opens its settings, running or off, and the pointer shows a hand over it, the same as a virtual machine's tile. The terminal opens from its own button.
 
+Updates: the Beta channel is now Preview. Once a day it offers the newest change that passed every check, including the Kiboto OS install, update and Secure Boot tests; Settings shows the change's date and links to what changed since your version. A server set to Beta follows Preview from now on. Stable and Edge stay as they were.
+
+Updates: Kiboto OS installs only released versions, so its Updates page offers Stable only and says why; a Kiboto OS server set to Beta follows Stable.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

@@ -243,7 +243,7 @@ def test_kiboto_update_checks_then_applies_as_settings_does(two, real, told, mon
 
     two.managed()
     two.be(B)
-    monkeypatch.setattr(update_watch, "channel", lambda: "beta")
+    monkeypatch.setattr(update_watch, "channel", lambda: "preview")
     asked = []
 
     async def check(force, channel):
@@ -257,7 +257,7 @@ def test_kiboto_update_checks_then_applies_as_settings_does(two, real, told, mon
     monkeypatch.setattr(system, "check_system_updates", check)
     monkeypatch.setattr(system, "post_apply_system_update", apply)
     assert real.update("", ASKER) == {"to": "2.2.0", "status": "restarting"}
-    assert asked == [("check", True, "beta"), ("apply", "beta", "2.2.0", "sha256:abc", "den")]
+    assert asked == [("check", True, "preview"), ("apply", "preview", "2.2.0", "sha256:abc", "den")]
     assert told[-1]["text"]["params"]["what"] == "2.2.0" and told[-1]["text"]["title_key"] == "ev.boxes_update.title"
 
     async def current(force, channel):

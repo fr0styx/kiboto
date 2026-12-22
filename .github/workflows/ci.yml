@@ -1040,7 +1040,8 @@ jobs:
             type=raw,value=edge,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             # A version tag publishes :beta and the exact version; .github/workflows/promote.yml
-            # moves :latest, :stable and MAJOR.MINOR to it after a 3-day soak (OPS-07)
+            # moves :latest, :stable and MAJOR.MINOR to it after a 3-day soak (OPS-07). :beta is kept
+            # for installs from before Preview; no tag moves :preview (os-nightly.yml does, from main)
             type=raw,value=beta,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=semver,pattern={{version}}
             type=sha,format=short
@@ -1584,7 +1585,8 @@ jobs:
             type=raw,value=edge,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             # A version tag publishes :beta and the exact version; .github/workflows/promote.yml
-            # moves :latest, :stable and MAJOR.MINOR to it after a 3-day soak (OPS-07)
+            # moves :latest, :stable and MAJOR.MINOR to it after a 3-day soak (OPS-07). :beta is kept
+            # for installs from before Preview; no tag moves :preview (os-nightly.yml does, from main)
             type=raw,value=beta,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=semver,pattern={{version}}
             type=sha,format=short

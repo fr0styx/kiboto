@@ -22,7 +22,10 @@ export function checkFailedText(data) {
     return {
       icon: '⏳',
       title: t('sysu.check_failed', 'Could not check for updates'),
-      desc: t('sysu.no_release', 'No published release matches this channel yet. Check again later.'),
+      desc:
+        data.channel === 'preview'
+          ? t('sysu.no_preview', 'Preview has no build that passed every check yet. Check again later.')
+          : t('sysu.no_release', 'No published release matches this channel yet. Check again later.'),
     };
   }
   return {

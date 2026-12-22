@@ -230,8 +230,9 @@ class Settings:
     update_channel: str = _s(
         "UPDATE_CHANNEL",
         "stable",
-        "Release channel to follow until one is chosen in Settings.",
-        choices=("stable", "beta", "edge"),
+        "Release channel to follow until one is chosen in Settings (beta, the channel before preview, reads as "
+        "preview).",
+        choices=("stable", "preview", "edge", "beta"),
         group="Updates",
     )
     update_signatures: str = _s(

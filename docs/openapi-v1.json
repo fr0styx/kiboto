@@ -87365,8 +87365,9 @@
        {
         "enum": [
          "stable",
-         "beta",
-         "edge"
+         "preview",
+         "edge",
+         "beta"
         ],
         "type": "string"
        },

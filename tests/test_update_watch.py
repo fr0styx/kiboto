@@ -76,9 +76,9 @@ def test_the_channel_lives_on_the_server(monkeypatch):
     a change makes the next look check again, and nonsense is refused."""
     assert update_watch.channel() == "stable"
     update_watch.record({"update_available": True, "latest_version": "2.0.9"}, 1_000_000.0)
-    out = api_watch.put_update_watch(api_watch.UpdateWatchIn(channel="beta"))
-    assert out["channel"] == "beta" and out["available"] is False and out["last_check"] == 0.0
-    assert api_watch.get_update_watch()["channel"] == "beta"
+    out = api_watch.put_update_watch(api_watch.UpdateWatchIn(channel="preview"))
+    assert out["channel"] == "preview" and out["available"] is False and out["last_check"] == 0.0
+    assert api_watch.get_update_watch()["channel"] == "preview"
     assert update_watch.due(1_000_060.0)
     asked = []
 
@@ -90,11 +90,11 @@ def test_the_channel_lives_on_the_server(monkeypatch):
 
     monkeypatch.setattr(system, "check_system_updates", check)
     asyncio.run(api_watch.check_once(1_000_070.0))
-    assert asked == ["beta"]
+    assert asked == ["preview"]
     # switching the daily check leaves the channel alone, and the same channel keeps the record
     api_watch.put_update_watch(api_watch.UpdateWatchIn(daily=False))
-    assert update_watch.channel() == "beta" and update_watch.state()["last_check"] == 1_000_070.0
-    update_watch.set_channel("beta")
+    assert update_watch.channel() == "preview" and update_watch.state()["last_check"] == 1_000_070.0
+    update_watch.set_channel("preview")
     assert update_watch.state()["last_check"] == 1_000_070.0
     with pytest.raises(ValueError):
         update_watch.set_channel("nightly")
@@ -104,13 +104,9 @@ def test_the_channel_lives_on_the_server(monkeypatch):
 
 @pytest.mark.parametrize("bad", [{"draft": True}, {"prerelease": True}, {"tag_name": "nightly"}, {"tag_name": "v2.4"}])
 def test_stable_requires_a_published_version(bad):
-    assert update_watch.candidate({"tag_name": "v2.3.4", **bad}, "stable") is None
-
-
-def test_beta_uses_the_first_published_release_not_a_draft_or_an_unrelated_tag():
-    good = {"tag_name": "v2.3.4", "prerelease": True}
-    rows = [{"tag_name": "v3.0.0", "draft": True}, {"tag_name": "build-23"}, good]
-    assert update_watch.candidate(rows, "beta") == good
+    assert update_watch.candidate({"tag_name": "v2.3.4", **bad}) is None
+    assert update_watch.candidate([{"tag_name": "v2.3.4"}]) is None  # a list (the old Beta answer) is no release
+    assert update_watch.candidate({"tag_name": "v2.3.4"}) == {"tag_name": "v2.3.4"}
 
 
 def test_staging_rechecks_the_live_channel_and_never_announces_a_withdrawn_release(monkeypatch):
@@ -132,7 +128,7 @@ def test_staging_rechecks_the_live_channel_and_never_announces_a_withdrawn_relea
     assert update_watch.offer(result, start + 21600) == result
 
 
-@pytest.mark.parametrize("channel", ["stable", "beta", "edge"])
+@pytest.mark.parametrize("channel", ["stable", "preview", "edge"])
 def test_normal_delivery_and_urgent_security_updates_are_immediate(monkeypatch, channel):
     result = {"channel": channel, "update_available": True, "published_at": "2026-01-01T00:00:00Z"}
     monkeypatch.delenv("KIBOTO_STABLE_DELAY_HOURS", raising=False)
@@ -183,14 +179,14 @@ def test_staged_release_reaches_settings_and_cache_without_an_install_offer(clie
     assert system._last_update_check["stable"]["data"]["update_available"]
 
 
-def test_beta_never_falls_back_to_bare_tags(client, auth_headers, monkeypatch):
+def test_stable_never_falls_back_to_bare_tags(client, auth_headers, monkeypatch):
     from unittest.mock import AsyncMock, Mock
 
     response = Mock(status_code=200)
-    response.json.return_value = []
+    response.json.return_value = {"tag_name": "v99.0.0", "prerelease": True}
     get = AsyncMock(return_value=response)
     monkeypatch.setattr("httpx.AsyncClient.get", get)
-    result = client.get("/api/system/updates?channel=beta&force=true", headers=auth_headers).json()
+    result = client.get("/api/system/updates?channel=stable&force=true", headers=auth_headers).json()
     assert result["error"] == "release_unavailable" and not result["update_available"]
     assert get.await_count == 1
 
@@ -210,7 +206,7 @@ def test_apply_rechecks_the_exact_offer_even_after_a_busy_warning(client, auth_h
             "delayed": {"update_available": False, "update_basis": "staged"},
             "missing": {"registry_digest": None},
             "error": {"error": "release_unavailable"},
-            "channel": {"channel": "beta"},
+            "channel": {"channel": "preview"},
         }[change]
     )
     fresh = AsyncMock(return_value=offer)

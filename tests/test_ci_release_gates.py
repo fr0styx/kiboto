@@ -3,6 +3,7 @@
 import json
 import os
 
+import pytest
 import yaml
 
 CI = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".github", "workflows", "ci.yml")
@@ -492,3 +493,207 @@ def test_every_browser_test_runs_in_exactly_one_part():
             else:
                 seen += [t for t in every if t.startswith(w + "::") and t not in dropped]
     assert sorted(seen) == sorted(every), "a browser test runs twice or never"
+
+
+# --- Preview, the update channel moved by the nightly (22 Dec 2026) ------------------------------------
+
+
+def _nightly():
+    root = os.path.dirname(os.path.dirname(__file__))
+    with open(os.path.join(root, ".github", "workflows", "os-nightly.yml"), encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _run_step(tmp_path, step, env, fakes):
+    """Runs a workflow step's script in bash with stand-in commands; returns (code, outputs, summary)."""
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    if not bash:
+        import pytest
+
+        pytest.skip("needs bash")
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    for name, script in fakes.items():
+        (fake / name).write_text("#!/bin/sh\n" + script)
+        (fake / name).chmod(0o755)
+    out, summary = tmp_path / "out", tmp_path / "summary"
+    out.write_text("")
+    summary.write_text("")
+    full = {"PATH": f"{fake}:/usr/bin:/bin", "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summary), **env}
+    done = subprocess.run(
+        [bash, "-e", "-c", step["run"]], env=full, capture_output=True, text=True, cwd=tmp_path, check=False
+    )  # noqa: S603
+    return done.returncode, out.read_text(), summary.read_text() + done.stdout + done.stderr
+
+
+ALL_PASSED = "pick=success os-install=success os-upgrade=success os-secure-boot=success os-prepare-disk=success"
+IMAGE_OK = "ghcr.io/fr0styx/kiboto@sha256:" + "1" * 64
+
+
+def _decide(tmp_path, ref="refs/heads/main", image=IMAGE_OK, results=ALL_PASSED, ci="completed success"):
+    job = _nightly()["jobs"]["preview"]
+    step = next(s for s in job["steps"] if s.get("id") == "decide")
+    status, _, conclusion = ci.partition(" ")
+    gh = f'case "$*" in\n  *ci.yml/runs*head_sha=abc1234567*) echo "{status} {conclusion}" ;;\n  *) exit 1 ;;\nesac\n'
+    env = {"GH_TOKEN": "x", "REPO": "o/r", "SHA": "abc1234567", "REF": ref, "CHECKED": image, "RESULTS": results}
+    code, out, said = _run_step(tmp_path, step, env, {"gh": gh, "sleep": "exit 0\n"})
+    assert code == 0, said
+    return out.strip(), said
+
+
+def test_preview_moves_only_when_every_nightly_job_passed_on_main(tmp_path):
+    wf = _nightly()
+    job = wf["jobs"]["preview"]
+    # after every job of the night, also when one failed (then it says why and moves nothing)
+    assert set(job["needs"]) == set(wf["jobs"]) - {"preview"}
+    assert "!cancelled()" in job["if"]
+    decide = next(s for s in job["steps"] if s.get("id") == "decide")
+    for name in job["needs"]:
+        assert f"{name}=${{{{ needs.{name}.result }}}}" in decide["env"]["RESULTS"], name
+    # every later step runs only on its yes
+    for step in job["steps"]:
+        if step is not decide:
+            assert step["if"] == "steps.decide.outputs.go == 'true'", step.get("name")
+    assert _decide(tmp_path)[0] == "go=true"
+    for results in (
+        ALL_PASSED.replace("os-upgrade=success", "os-upgrade=failure"),
+        ALL_PASSED.replace("os-secure-boot=success", "os-secure-boot=cancelled"),
+        ALL_PASSED.replace("os-install=success", "os-install=skipped"),
+        ALL_PASSED.replace("os-prepare-disk=success", "os-prepare-disk=failure"),
+    ):
+        go, said = _decide(tmp_path, results=results)
+        assert go == "go=false" and "Preview not moved:" in said, results
+        assert "ended" in said
+    # no build checked (main unchanged since the last night), or the commit's own CI run did not pass
+    assert _decide(tmp_path, image="")[0] == "go=false"
+    go, said = _decide(tmp_path, ci="completed failure")
+    assert go == "go=false" and "did not pass" in said
+    assert _decide(tmp_path, ci="none ")[0] == "go=false"
+
+
+def test_no_tag_ever_moves_preview(tmp_path):
+    wf = _nightly()
+    on = wf.get("on") or wf.get(True)
+    assert set(on) == {"schedule", "workflow_dispatch"}  # never started by a push, so never by a tag
+    for ref in ("refs/tags/v2.1.6", "refs/tags/stable", "refs/heads/some-branch"):
+        go, said = _decide(tmp_path, ref=ref)
+        assert go == "go=false" and "only from main" in said, ref
+    # CI's own publishing never names it: a version tag moves :beta and the version, main :edge and :main
+    with open(CI, encoding="utf-8") as f:
+        ci = f.read()
+    assert "preview" not in "".join(line for line in ci.splitlines() if "type=raw" in line)
+    assert "value=beta,enable=${{ startsWith(github.ref, 'refs/tags/v') }}" in ci  # installs from before Preview
+
+
+OLD_PREVIEW = "0ld0000000"
+
+
+def _move(tmp_path, core=True, checked=IMAGE_OK, old=OLD_PREVIEW, compare="ahead"):
+    job = _nightly()["jobs"]["preview"]
+    step = next(s for s in job["steps"] if s.get("name") == "Move Preview to the checked build")
+    log = tmp_path / "log"
+    log.write_text("")
+    docker = (
+        f'echo "docker $*" >> "{log}"\n'
+        'case "$*" in\n'
+        + ("" if core else '  *"kiboto:sha-abc1234-core"*) exit 1 ;;\n')
+        + '  *"imagetools inspect"*) echo \'{"digest":"sha256:'
+        + "1" * 64
+        + "\"}' ;;\n"
+        "esac\n"
+    )
+    fakes = {
+        "docker": docker,
+        "jq": 'sed -n \'s/.*"digest":"\\([^"]*\\)".*/\\1/p\'\n',
+        "cosign": f'echo "cosign $*" >> "{log}"\n',
+        # GitHub: the tag preview's commit (none: 404), and how the new commit compares with it
+        "gh": f'echo "gh $*" >> "{log}"\n'
+        'case "$*" in\n'
+        + (f"  *git/ref/tags/preview*) echo {old} ;;\n" if old else "  *git/ref/tags/preview*) exit 1 ;;\n")
+        + f"  *compare/*) echo {compare} ;;\n"
+        "esac\n",
+    }
+    env = {
+        "GH_TOKEN": "x",
+        "REPO": "o/r",
+        "SHA": "abc1234567",
+        "CHECKED": checked,
+        "IMAGE": job["env"]["IMAGE"],
+    }
+    code, _, said = _run_step(tmp_path, step, env, fakes)
+    return code, log.read_text().splitlines(), said
+
+
+def test_preview_points_at_the_signed_build_then_moves_its_tag(tmp_path):
+    code, log, said = _move(tmp_path)
+    assert code == 0, said
+    verify = [i for i, line in enumerate(log) if line.startswith("cosign verify")]
+    forward = [i for i, line in enumerate(log) if f"compare/{OLD_PREVIEW}...abc1234567" in line]
+    create = [i for i, line in enumerate(log) if "imagetools create" in line]
+    branch = [i for i, line in enumerate(log) if line.startswith("gh api -X PATCH")]
+    # both variants: every signature and the direction checked before any tag moves, the git tag last
+    assert len(verify) == 2 and len(forward) == 1 and len(create) == 2 and len(branch) == 1
+    assert max(verify + forward) < min(create) and max(create) < branch[0]
+    assert all("ci\\.yml@refs/heads/main$" in log[i] for i in verify)  # signed by CI on main, as :edge
+    tags = " ".join(log[i] for i in create)
+    for tag in ("kiboto:preview ", "kiboto:preview-core "):
+        assert tag in tags + " ", tag
+    # a lightweight tag, never a branch: the branch list stays main only
+    assert "git/refs/tags/preview" in log[branch[0]] and "sha=abc1234567" in log[branch[0]]
+    assert "force=true" in log[branch[0]]  # a tag does not fast-forward; the comparison above keeps it forward
+    assert not any("heads/preview" in line for line in log)
+    assert "Preview is now abc1234" in said
+
+
+def test_the_first_preview_creates_its_tag(tmp_path):
+    code, log, said = _move(tmp_path, old="")
+    assert code == 0, said
+    made = [line for line in log if line.startswith("gh api -X POST")]
+    assert len(made) == 1 and "ref=refs/tags/preview" in made[0] and "sha=abc1234567" in made[0]
+    assert not any("compare/" in line or "-X PATCH" in line for line in log)
+
+
+@pytest.mark.parametrize("compare", ["behind", "diverged"])
+def test_preview_never_moves_back(tmp_path, compare):
+    # a re-run of an older night, or a commit main no longer leads to: nothing moves, and the summary says so
+    code, log, said = _move(tmp_path, compare=compare)
+    assert code == 0, said
+    assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)
+    assert f"Preview not moved: abc1234 is not newer than Preview (0ld0000, {compare})." in said
+
+
+def test_no_workflow_runs_on_the_preview_tag():
+    # moving the tag preview must not start a release or anything else: tag triggers are version tags
+    # and stable, and a push trigger without tags never runs for a tag
+    import fnmatch
+    import glob
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in glob.glob(os.path.join(root, ".github", "workflows", "*.yml")):
+        with open(path, encoding="utf-8") as f:
+            on = yaml.safe_load(f).get(True) or {}
+        on = {on: None} if isinstance(on, str) else dict.fromkeys(on) if isinstance(on, list) else on
+        assert "create" not in on, path
+        if "push" not in on:
+            continue
+        push = on["push"] or {}
+        assert push, f"{path}: a push trigger without branches runs for every tag"
+        assert "branches" in push or "tags" in push, path
+        for pattern in push.get("tags") or []:
+            assert not fnmatch.fnmatchcase("preview", pattern.replace("[0-9]+", "[0-9]")), (path, pattern)
+        assert "tags-ignore" not in push and "branches-ignore" not in push, path
+
+
+def test_preview_does_not_move_to_another_build_than_the_one_installed(tmp_path):
+    code, log, _ = _move(tmp_path, checked="ghcr.io/fr0styx/kiboto@sha256:" + "2" * 64)
+    assert code != 0
+    assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)
+
+
+def test_preview_moves_nothing_when_a_variant_was_not_published(tmp_path):
+    code, log, _ = _move(tmp_path, core=False)
+    assert code != 0
+    assert not any("imagetools create" in line or line.startswith("gh api -X") for line in log)

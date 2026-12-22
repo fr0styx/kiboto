@@ -192,6 +192,13 @@ Every agent (Claude, Codex, Gemini/Antigravity, people) works the same way:
   (`tests/test_ci_release_gates.py` checks it).
 - **Behaviour that needs a real machine** (host door operations, storage, virtual machines, updates) gets a trial
   on a test machine or virtual machine, not a run of the browser suite.
+- **`main` takes only commits whose pull request's CI passed**: a repository ruleset requires the pull request's
+  test jobs, and administrators bypass it only by merging a pull request. So every agent ships through a pull
+  request, never a direct push. Renaming a CI job that is a required check means updating the ruleset in the same
+  change.
+- **Channels follow `main`, not branches** (no long-lived development branch): every commit on `main` is Edge,
+  `main` once the nightly Kiboto OS checks passed is Preview (the git tag `preview` and `:preview`, moved only by
+  `.github/workflows/os-nightly.yml`), and version tags are Stable.
 
 ### 4.1 The Zero-Broken-Tests & Lint Invariant
 Before committing any changes or concluding a task, the lints below must pass on your machine and every suite must pass in the pull request's CI (§4.0). CI (`.github/workflows/ci.yml`) checks:

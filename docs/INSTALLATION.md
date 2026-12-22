@@ -690,7 +690,7 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 | `KIBOTO_DOCKER_PROXY` | `on` | Kiboto reaches Docker through an allow-list proxy that forwards only the calls it uses; `off` gives it the socket directly |
 | `KIBOTO_TRUSTED_IPS` | *(empty)* | Comma-separated addresses or networks (CIDR) that are never blocked, neither after failed sign-ins nor by the ransomware guard, so you can always reach the console |
 | `LCD_RENDERER` | `auto` | What draws the front LCD: `pil` (built in, no browser), `chromium` (the web dashboard) or `auto` (Chromium when the image has it) |
-| `UPDATE_CHANNEL` | `stable` | Update channel until one is chosen in Settings (the choice there is kept on the server and wins): `stable` (`:latest`), `beta` (`:beta`) or `edge` (every commit on main); see docs/RELEASING.md |
+| `UPDATE_CHANNEL` | `stable` | Update channel until one is chosen in Settings (the choice there is kept on the server and wins): `stable` (`:latest`), `preview` (`:preview`, once a day the newest commit on main that passed every check; `beta` reads as `preview`) or `edge` (every commit on main); see docs/RELEASING.md |
 | `KIBOTO_OBSERVER_ADAPTER` | `auto` | Force storage adapter mode (`auto`, `generic`, `fygoos`, `zettos`, `ugos`, `truenas`, `proxmox`, `unraid`) |
 | `KIBOTO_LCD_CAPTURE` | `screencast` | With the Chromium LCD renderer: `screencast` (a frame only when the screen changes) or `poll` (a screenshot every frame) |
 | `KIBOTO_VIDEO_HWENC` | `auto` | With `/dev/dri` passed to the container (`--device /dev/dri`), an administrator can turn on Cinema → Settings → Use the graphics chip, which keeps a film on the GPU from decoding to encoding (Intel Quick Sync, amd64 image) once a 5-second test clip passes there (a machine that had `/dev/dri` before the setting came runs that test once at its first start after the update; a setting turned on by an older version is tested again at its next conversion); `off` keeps conversions on the CPU whatever that setting says |
@@ -747,7 +747,7 @@ Administrators can check for updates and trigger 1-click container self-updates 
 1. Open **Settings** → **System** → **Updates**.
 2. Select your preferred channel (Kiboto keeps the choice on the server, so every browser shows it):
    - **Stable** (default): every release, as soon as its install checks have passed. There is no waiting week.
-   - **Beta**: every release as soon as it is built and tested, a little before Stable.
+   - **Preview**: once a day, the newest change on `main` that passed every check, including the Kiboto OS install tests (it replaced Beta, which only ever offered a release an hour or so before Stable; a Beta choice is kept as Preview).
    - **Edge**: every tested commit on the GitHub `main` branch.
 3. If an update is available, click **Install update now**. Kiboto downloads the image, checks that this project's CI signed exactly that image (`UPDATE_SIGNATURES`), snapshots its data, and recreates the container. The old version keeps running until the new one has reported healthy for 60 seconds; if it doesn't, Kiboto goes back on its own and tells you why.
 

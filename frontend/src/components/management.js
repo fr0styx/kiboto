@@ -1956,10 +1956,10 @@ export function initManagement() {
     });
   }
 
-  const btnChanBeta = document.getElementById('btn-channel-beta');
-  if (btnChanBeta) {
-    btnChanBeta.addEventListener('click', () => {
-      setUpdateChannel('beta');
+  const btnChanPreview = document.getElementById('btn-channel-preview');
+  if (btnChanPreview) {
+    btnChanPreview.addEventListener('click', () => {
+      setUpdateChannel('preview');
     });
   }
 

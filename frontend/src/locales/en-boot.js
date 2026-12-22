@@ -956,7 +956,6 @@ export default {
   "updates.channel_edge": "Edge",
   "updates.check_btn": "Check now",
   "updates.confirm_msg": "Update Kiboto now? It downloads the new version and restarts. Your data and settings are kept.",
-  "updates.subtitle": "Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases before their install checks finish) or Edge (every change, for testers).",
   "users.del_links": "{count, plural, one {Their # share link is deleted with the account.} other {Their # share links are deleted with the account.}}",
   "vapp.count": "{n, plural, one {# video} other {# videos}}",
   "wp.count": "{n, plural, one {# background} other {# backgrounds}}",

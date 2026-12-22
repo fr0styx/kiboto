@@ -132,7 +132,7 @@ def channel() -> str:
         return "dev"
     from backend.services import update_watch
 
-    if getattr(s, "accept_main_builds", False) or update_watch.channel() == "edge":
+    if getattr(s, "accept_main_builds", False) or update_watch.channel() in ("edge", "preview"):
         return "main"
     return "release"
 

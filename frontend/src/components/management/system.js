@@ -14,11 +14,27 @@ import { collectClientEnvironment, getClientLogs } from '../../client-logger.js'
 import { formatDateTime, formatTime, formatUptime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
 
-const UPDATE_CHANNELS = ['stable', 'beta', 'edge'];
+const UPDATE_CHANNELS = ['stable', 'preview', 'edge'];
+/** A channel's name, Beta (before Preview replaced it) read as Preview; '' for anything else. */
+/** Preview's notes with the day the change landed, in the same local time as the line above them. */
+function withDate(notes, landed) {
+  if (!notes || !landed) return notes;
+  const lines = notes.split('\n');
+  const at = lines.findIndex((line) => line.startsWith('Commit:')) + 1;
+  lines.splice(at, 0, `${t('sysu.preview_date', 'Date')}: ${landed}`);
+  return lines.join('\n');
+}
+
+export function channelName(name) {
+  const said = name === 'beta' ? 'preview' : name;
+  return UPDATE_CHANNELS.includes(said) ? said : '';
+}
+/** Preview and Edge are builds of main: a machine that installs only releases (Kiboto OS) follows Stable. */
+const MAIN_BUILDS = ['preview', 'edge'];
 let _currentUpdateChannel = 'stable';
 try {
-  const saved = localStorage.getItem('kiboto_update_channel');
-  if (UPDATE_CHANNELS.includes(saved)) _currentUpdateChannel = saved;
+  const saved = channelName(localStorage.getItem('kiboto_update_channel'));
+  if (saved) _currentUpdateChannel = saved;
 } catch (e) {}
 
 let _lastUpdateData = null;
@@ -57,7 +73,7 @@ export async function postUpdate(channel, confirmed = {}) {
 }
 
 function keepChannelHere(channel) {
-  _currentUpdateChannel = UPDATE_CHANNELS.includes(channel) ? channel : 'stable';
+  _currentUpdateChannel = channelName(channel) || 'stable';
   try {
     localStorage.setItem('kiboto_update_channel', _currentUpdateChannel); // only for the first paint
   } catch (e) {}
@@ -84,7 +100,7 @@ export async function setUpdateChannel(channel) {
 async function readServerChannel() {
   try {
     const st = await api.get('/api/system/update-watch');
-    if (st && UPDATE_CHANNELS.includes(st.channel)) keepChannelHere(st.channel);
+    if (st && channelName(st.channel)) keepChannelHere(st.channel);
   } catch {
     /* someone who may not see it, or no answer: the browser's last choice stays */
   }
@@ -202,16 +218,24 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
   try {
     const about = await api.get('/api/system/about');
     if (about) {
-      const edge = document.getElementById('btn-channel-edge');
-      if (edge) edge.hidden = about.releases_only === true;
+      const releasesOnly = about.releases_only === true;
+      for (const ch of MAIN_BUILDS) {
+        const btn = document.getElementById(`btn-channel-${ch}`);
+        if (btn) btn.hidden = releasesOnly;
+      }
+      // the line under "every day" names the channels shown: on Kiboto OS, why only Stable is
+      const sub = document.getElementById('update-channel-sub');
+      const osNote = document.getElementById('update-channel-os-note');
+      if (sub) sub.hidden = releasesOnly;
+      if (osNote) osNote.hidden = !releasesOnly;
       // Kiboto OS installs only releases; a channel choice kept from before goes back to Stable
-      if (about.releases_only === true && channel === 'edge') return setUpdateChannel('stable');
+      if (releasesOnly && MAIN_BUILDS.includes(channel)) return setUpdateChannel('stable');
       const commitTag = about.commit ? ` (${about.commit})` : '';
       const channelLabel =
         channel === 'edge'
           ? t('updates.channel_edge', 'Edge (Latest Commits)')
-          : channel === 'beta'
-            ? t('updates.channel_beta_label', 'Beta (early releases)')
+          : channel === 'preview'
+            ? t('updates.channel_preview', 'Preview')
             : t('updates.channel_stable', 'Stable');
       if (versionBadge) versionBadge.textContent = `${about.tag || 'v' + about.version}${commitTag} • ${channelLabel}`;
       if (chassisEl) chassisEl.textContent = about.chassis_model || t('sysu.chassis_diy', 'Standard / DIY');
@@ -246,36 +270,56 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     refreshPreviousVersions();
     if (data) {
       const isEdge = data.channel === 'edge';
+      const isPreview = data.channel === 'preview';
+      const landed = data.published_at ? formatDateTime(data.published_at, undefined, '') : '';
       const applyBtn = document.getElementById('btn-apply-system-update');
       const applyText = document.getElementById('btn-apply-update-text');
 
       if (data.update_available) {
         if (statusIcon) statusIcon.textContent = '🚀';
         if (statusTitle) {
-          statusTitle.textContent = isEdge
-            ? t('sysu.avail_edge', 'Update Available (Edge): {version}', { version: data.latest_version })
-            : t('sysu.avail', 'Update Available: {version}', { version: data.latest_tag || 'v' + data.latest_version });
+          statusTitle.textContent = isPreview
+            ? t('sysu.avail_preview', 'Update available (Preview): {version}', { version: data.latest_version })
+            : isEdge
+              ? t('sysu.avail_edge', 'Update Available (Edge): {version}', { version: data.latest_version })
+              : t('sysu.avail', 'Update Available: {version}', {
+                  version: data.latest_tag || 'v' + data.latest_version,
+                });
           statusTitle.style.color = 'var(--warn, #f5a623)';
         }
         if (statusDesc) {
-          statusDesc.textContent = isEdge
-            ? t('sysu.newer_commit', 'Newer commit features are available on the main branch.')
-            : t('sysu.newer_release', 'A newer release of Kiboto is available on GitHub.');
+          statusDesc.textContent = isPreview
+            ? [
+                t(
+                  'sysu.newer_preview',
+                  "Each day's newest change that passed every check, including the install tests."
+                ),
+                landed ? t('sysu.preview_from', 'This one is from {when}.', { when: landed }) : '',
+              ]
+                .filter(Boolean)
+                .join(' ')
+            : isEdge
+              ? t('sysu.newer_commit', 'Newer commit features are available on the main branch.')
+              : t('sysu.newer_release', 'A newer release of Kiboto is available on GitHub.');
         }
         if (detailsBox) detailsBox.style.display = 'block';
         if (releaseTitle)
           releaseTitle.textContent = data.release_name || t('sysu.release', 'Release {tag}', { tag: data.latest_tag });
         if (releaseLink) releaseLink.href = data.release_url || 'https://github.com/fr0styx/kiboto/releases';
         if (releaseNotes)
-          releaseNotes.textContent = data.release_notes || t('sysu.no_notes', 'No release notes provided.');
+          releaseNotes.textContent =
+            (isPreview ? withDate(data.release_notes, landed) : data.release_notes) ||
+            t('sysu.no_notes', 'No release notes provided.');
 
         if (applyBtn && applyText) {
           applyBtn.style.display = 'flex';
-          applyText.textContent = isEdge
-            ? t('sysu.install_commit', 'Install Latest Commit ({version})', { version: data.latest_version })
-            : t('sysu.install_release', 'Install Release {version}', {
-                version: data.latest_tag || 'v' + data.latest_version,
-              });
+          applyText.textContent = isPreview
+            ? t('sysu.install_preview', 'Install Preview ({version})', { version: data.latest_version })
+            : isEdge
+              ? t('sysu.install_commit', 'Install Latest Commit ({version})', { version: data.latest_version })
+              : t('sysu.install_release', 'Install Release {version}', {
+                  version: data.latest_tag || 'v' + data.latest_version,
+                });
         }
       } else if (data.update_basis === 'staged' && data.rollout_at) {
         if (statusIcon) statusIcon.textContent = '⏳';
@@ -305,19 +349,31 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       } else {
         if (statusIcon) statusIcon.textContent = '✅';
         if (statusTitle) {
-          statusTitle.textContent = isEdge
-            ? t('sysu.uptodate_main', 'Kiboto is up to date with main')
-            : t('sysu.uptodate', 'Kiboto is up to date');
+          statusTitle.textContent = isPreview
+            ? t('sysu.uptodate_preview', 'Kiboto is up to date with Preview')
+            : isEdge
+              ? t('sysu.uptodate_main', 'Kiboto is up to date with main')
+              : t('sysu.uptodate', 'Kiboto is up to date');
           statusTitle.style.color = 'var(--ok2, #33cdb8)';
         }
         if (statusDesc) {
-          statusDesc.textContent = isEdge
-            ? t('sysu.latest_commit', 'You are running the latest commit on the main branch ({version}).', {
-                version: data.latest_version || data.current_commit || 'latest',
-              })
-            : t('sysu.latest_release', 'You are running the latest stable release ({version}).', {
-                version: data.latest_tag || 'v' + data.current_version,
-              });
+          const commit = data.latest_version || data.current_commit || 'latest';
+          statusDesc.textContent =
+            isPreview && data.running_newer
+              ? t('sysu.newer_than_preview', "This version is newer than Preview's newest build ({version}).", {
+                  version: commit,
+                })
+              : isPreview
+                ? t('sysu.latest_preview', 'You are running the newest change that passed every check ({version}).', {
+                    version: commit,
+                  })
+                : isEdge
+                  ? t('sysu.latest_commit', 'You are running the latest commit on the main branch ({version}).', {
+                      version: commit,
+                    })
+                  : t('sysu.latest_release', 'You are running the latest stable release ({version}).', {
+                      version: data.latest_tag || 'v' + data.current_version,
+                    });
         }
         if (detailsBox) detailsBox.style.display = 'none';
         if (applyBtn) applyBtn.style.display = 'none';

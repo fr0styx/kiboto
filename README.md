@@ -81,7 +81,7 @@ update and keeps the previous version until the new one is healthy.
 | Tag | What it is |
 |---|---|
 | `latest` | Stable: every release, once its install checks have passed. The default. |
-| `beta` | A release as soon as its tests pass, before those checks finish. |
+| `preview` | Once a day, the newest change on `main` that passed every check, the install tests included. |
 | `edge` | Every change on `main` that passes CI, for testers. |
 | `…-core` | Any of the above without virtual machines, Chromium or ZFS: a smaller image. |
 

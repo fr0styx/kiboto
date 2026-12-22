@@ -5,12 +5,13 @@ spent three days on beta and Stable was a weekly train). The release job starts 
 release** workflow for its own version: it installs Kiboto OS from the release's install image in
 a fresh virtual machine, verifies the image signature and moves `:latest`, `:stable` and `:X.Y` to
 the same signed digest (it never rebuilds), then marks the GitHub release as the latest. Until
-that run finishes, the release is a pre-release on the beta channel.
+that run finishes, the release is a pre-release (its image is tagged `:beta`).
 
 | Image tag | What it is | Who gets it |
 |---|---|---|
 | `:edge`, `:main` | every commit on `main` that passes CI | the Edge channel |
-| `:beta`, `:X.Y.Z` | the newest version tag, once its checks pass and it is approved | the Beta channel |
+| `:preview` | once a day, the newest commit on `main` that passed every check, the Kiboto OS install, update and Secure Boot tests included (`.github/workflows/os-nightly.yml`) | the Preview channel |
+| `:beta`, `:X.Y.Z` | the newest version tag, once its checks pass and it is approved | installs from before Preview that chose Beta, until they update |
 | `:latest`, `:stable`, `:X.Y` | the newest release whose promotion passed | the Stable channel (default) and Compose files that pin `:latest` |
 
 Each tag also exists with `-core` for the core image. The channel is chosen under Settings →
@@ -19,9 +20,22 @@ decides.
 
 ## Channel checks and staged offers
 
-Stable ignores drafts and prereleases. Beta accepts published prereleases, skipping
-drafts and tags without a release. If the registry reports different digests for the
-channel and that version, Kiboto waits for them to agree. Download and signature
+Stable ignores drafts and prereleases. If the registry reports different digests for the
+channel and that version, Kiboto waits for them to agree.
+
+Preview replaced Beta on 22 Dec 2026 (Beta offered a release only about an hour before
+Stable). Each night `.github/workflows/os-nightly.yml` installs main's newest build in
+virtual machines (a fresh install, the update from the last release, Secure Boot). When
+every job passed and the commit's own CI run passed, its last job verifies the build's
+signature (CI on `main`, as for `:edge`), moves `:preview` and `:preview-core` to that
+digest and the git tag `preview` (lightweight, never backwards: the commit must be ahead of
+the one it named) to the commit; otherwise nothing moves and the run summary says why. A
+version tag never moves it, and no workflow runs on it. Kiboto's check reads the `preview`
+tag (no token needed; there is no `preview` branch, the branch list stays `main` only),
+offers its commit when it differs from the running one and is not older, and installs
+only that commit's build, by digest; `:preview` must be the very build CI published for
+that commit (`:sha-<commit>`). A Beta choice is read and kept as Preview. Kiboto OS
+installs only releases, so it offers Stable only. Download and signature
 verification at installation still apply.
 
 The optional [Stable delay](KIBOTO_OS.md#updates) is local to each machine. For a fix

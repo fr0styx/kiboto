@@ -96,6 +96,8 @@ def test_snapshot_being_restored_is_never_pruned(tmp_path):
 
 def test_revert_api_needs_password_and_a_present_image(client, auth_headers, token, monkeypatch, tmp_path):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    # no light machines here: the check would read this machine's (macOS temp folders are under a link)
+    monkeypatch.setattr("backend.services.lxc_host.companion_records", lambda: [])
     data_snapshot.take_snapshot(
         str(tmp_path), "from-1.9.2", extra={"from_version": "1.9.2", "from_image": "sha256:old"}
     )
@@ -137,6 +139,8 @@ def test_going_back_waits_for_work_that_a_restart_would_cut_off(client, auth_hea
 
 def test_going_back_can_be_asked_anyway_and_never_from_a_copy(client, auth_headers, monkeypatch, tmp_path):
     """Review: a job stuck after a broken update blocked Revert for good; from a boot copy it vanished."""
+    # no light machines here: the check would read this machine's (macOS temp folders are under a link)
+    monkeypatch.setattr("backend.services.lxc_host.companion_records", lambda: [])
     from backend.api import system
     from backend.services import boot_environments
 

@@ -6,6 +6,7 @@ name: Kiboto OS nightly
 # newest main build, so a change outside that list is still installed within a day. A version tag
 # always runs all three before anything is signed (ci.yml). A failure is a red run of this workflow.
 # The newest main commit is checked once: a night after a successful run on the same commit skips.
+# When every job passed, job preview moves the Preview update channel to that commit (see there).
 on:
   schedule:
     - cron: "40 2 * * *"
@@ -138,3 +139,127 @@ jobs:
       image: ${{ needs.pick.outputs.image }}
       fast: true
       prepare_only: true
+
+  # Preview, the update channel between Stable and Edge: once a day, main's newest commit that passed
+  # every check. When every job above passed on the commit whose own CI run passed and published its
+  # build, :preview and :preview-core move to that build's signed digests, and
+  # the git tag preview (lightweight, forward only) to the commit: Kiboto's update check reads the tag
+  # without a token, and no branch is added beside main. No workflow runs on that tag. Nothing
+  # moves when a job failed or was skipped, or the CI run did not pass; the run summary says why. Only a
+  # run on main moves it, never a tag. Installs from before Preview on Beta keep :beta, which still
+  # follows the version tags (ci.yml) until they update and read their channel as Preview.
+  preview:
+    name: Move Preview
+    needs: [pick, os-install, os-upgrade, os-secure-boot, os-prepare-disk]
+    if: ${{ !cancelled() && github.repository == 'fr0styx/kiboto' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50  # ARC-26; it may wait up to 30 minutes for the commit's CI run to finish
+    permissions:
+      contents: write # the preview tag
+      packages: write # the :preview image tags
+      actions: read # the commit's own CI run
+    env:
+      # the new name only: an install still on the name from before the rebrand never had Preview, and
+      # Kiboto's own updater moves it to this name (its Beta keeps :beta, which ci.yml still publishes)
+      IMAGE: ghcr.io/fr0styx/kiboto
+    steps:
+      - name: Did every check pass?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          CHECKED: ${{ needs.pick.outputs.image }}
+          RESULTS: >-
+            pick=${{ needs.pick.result }}
+            os-install=${{ needs.os-install.result }}
+            os-upgrade=${{ needs.os-upgrade.result }}
+            os-secure-boot=${{ needs.os-secure-boot.result }}
+            os-prepare-disk=${{ needs.os-prepare-disk.result }}
+        run: |
+          set -u
+          no() {
+            echo "Preview not moved: $1" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ "$REF" = refs/heads/main ] || no "this run is on $REF; Preview moves only from main."
+          [ -n "$CHECKED" ] || no "no build was checked in this run (the first job says why)."
+          for r in $RESULTS; do
+            [ "${r#*=}" = success ] || no "${r%%=*} ended ${r#*=}."
+          done
+          # the commit's own CI run: every test and image check passed, and it published the build
+          end=$(( $(date +%s) + 30 * 60 ))
+          while :; do
+            ci=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=1" --jq '.workflow_runs[0] | "\(.status // "none") \(.conclusion // "")"' 2>/dev/null) || ci=unknown
+            case "$ci" in
+              "completed success") break ;;
+              completed*|"none "*) no "the CI run of ${SHA:0:7} on main did not pass ($ci)." ;;
+            esac
+            [ "$(date +%s)" -lt "$end" ] || no "the CI run of ${SHA:0:7} on main had not finished after 30 minutes ($ci)."
+            sleep 60
+          done
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.decide.outputs.go == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        if: steps.decide.outputs.go == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Nothing is rebuilt or signed again: the tags point at the digests CI signed on main, as :edge
+      - name: Move Preview to the checked build
+        if: steps.decide.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          CHECKED: ${{ needs.pick.outputs.image }}
+        run: |
+          set -euo pipefail
+          short="${SHA:0:7}"
+          # Phase 1: both variants: the build CI published for this commit, signed by CI on main
+          : > targets
+          for suffix in "" "-core"; do
+            src="$IMAGE:sha-${short}${suffix}"
+            digest=$(docker buildx imagetools inspect "$src" --format '{{json .Manifest}}' | jq -r .digest) \
+              || { echo "::error title=No build::$src was not published"; exit 1; }
+            case "$digest" in sha256:*) ;; *) echo "::error title=No build::$src has no digest"; exit 1 ;; esac
+            if [ -z "$suffix" ] && [ "$IMAGE@$digest" != "$CHECKED" ]; then
+              echo "::error title=Another build::$src is not the build the checks installed ($CHECKED)"
+              exit 1
+            fi
+            cosign verify "$IMAGE@$digest" \
+              --certificate-identity-regexp '^https://github\.com/fr0styx/kiboto/\.github/workflows/ci\.yml@refs/heads/main$' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            echo "$suffix|$digest" >> targets
+          done
+          # Forward only: a tag does not fast-forward, so the old commit must be behind this one on main.
+          # Checked before anything moves; an older run (re-run by hand) leaves Preview where it is.
+          old=$(gh api "repos/$REPO/git/ref/tags/preview" --jq .object.sha 2>/dev/null) || old=""
+          if [ -n "$old" ] && [ "$old" != "$SHA" ]; then
+            how=$(gh api "repos/$REPO/compare/${old}...${SHA}" --jq .status)
+            if [ "$how" != ahead ]; then
+              echo "Preview not moved: ${short} is not newer than Preview (${old:0:7}, $how)." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          # Phase 2: every signature verified; the image tags first, then the git tag the update check reads
+          while IFS='|' read -r suffix digest; do
+            docker buildx imagetools create -t "$IMAGE:preview${suffix}" "$IMAGE@$digest"
+            echo "- $IMAGE:preview${suffix} -> $digest (signature verified)" >> "$GITHUB_STEP_SUMMARY"
+          done < targets
+          # a lightweight tag (a ref to the commit itself); checked forward above, so force only moves it on
+          if [ -n "$old" ]; then
+            gh api -X PATCH "repos/$REPO/git/refs/tags/preview" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/tags/preview -f sha="$SHA" > /dev/null
+          fi
+          echo "Preview is now ${short}: Kiboto installs on the Preview channel are offered it." | tee -a "$GITHUB_STEP_SUMMARY"

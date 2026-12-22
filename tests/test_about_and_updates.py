@@ -109,6 +109,10 @@ def test_apply_system_update_endpoint(client, auth_headers):
         patch("backend.services.container_mutator.pull_container_image") as mock_pull,
         patch("backend.services.self_updater.spawn_self_updater", return_value=True) as mock_spawn,
         patch("backend.api.system._local_repo_digests", return_value=["sha256:" + "0" * 64]),
+        # the machine's own Docker and folders stay out of it (a pulled image's version label; a data
+        # folder under a link, as macOS's temporary folders are)
+        patch("backend.api.system._image_version_label", return_value=""),
+        patch("backend.services.lxc_host.companion_records", return_value=[]),
         patch("os.path.exists", return_value=True),
     ):
         resp = client.post(
@@ -130,6 +134,10 @@ def test_apply_system_update_edge_channel_defaults_to_edge_tag(client, auth_head
         patch("backend.services.container_mutator.pull_container_image") as mock_pull,
         patch("backend.services.self_updater.spawn_self_updater", return_value=True) as mock_spawn,
         patch("backend.api.system._local_repo_digests", return_value=["sha256:" + "0" * 64]),
+        # the machine's own Docker and folders stay out of it (a pulled image's version label; a data
+        # folder under a link, as macOS's temporary folders are)
+        patch("backend.api.system._image_version_label", return_value=""),
+        patch("backend.services.lxc_host.companion_records", return_value=[]),
         patch("os.path.exists", return_value=True),
     ):
         resp = client.post(
@@ -149,6 +157,10 @@ def test_apply_system_update_stable_channel_defaults_to_latest_tag(client, auth_
         patch("backend.services.container_mutator.pull_container_image") as mock_pull,
         patch("backend.services.self_updater.spawn_self_updater", return_value=True) as mock_spawn,
         patch("backend.api.system._local_repo_digests", return_value=["sha256:" + "0" * 64]),
+        # the machine's own Docker and folders stay out of it (a pulled image's version label; a data
+        # folder under a link, as macOS's temporary folders are)
+        patch("backend.api.system._image_version_label", return_value=""),
+        patch("backend.services.lxc_host.companion_records", return_value=[]),
         patch("os.path.exists", return_value=True),
     ):
         resp = client.post(

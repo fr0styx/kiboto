@@ -6,6 +6,7 @@ signal and every browser follow the same one). The check itself lives with the u
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from datetime import datetime
@@ -16,19 +17,35 @@ from backend.fsutil import atomic_write_json, read_json
 
 STATE_FILE = os.path.join(DATA_DIR, "update_watch.json")
 EVERY_SECS = 86400
-CHANNELS = ("stable", "beta", "edge")
+# stable: promoted releases; preview: once a day, main's newest commit that passed every check, the
+# Kiboto OS install tests included (.github/workflows/os-nightly.yml); edge: every commit on main
+CHANNELS = ("stable", "preview", "edge")
+# Beta (a release before its install checks finished) became Preview on 22 Dec 2026: a stored or
+# asked-for "beta" is read as Preview and kept under that name
+OLD_NAMES = {"beta": "preview"}
 
 
-def candidate(data: Any, channel: str) -> dict[str, Any] | None:
-    """Use a published release for this channel. Bare Git tags can precede the release checks."""
-    rows = data if channel == "beta" else [data]
-    if not isinstance(rows, list):
+def normal(name: Any) -> str:
+    """The channel a name stands for (an old name read as its new one); "" for anything else."""
+    said = str(name or "").strip().lower()
+    said = OLD_NAMES.get(said, said)
+    return said if said in CHANNELS else ""
+
+
+def main_builds_refused() -> bool:
+    """A machine that installs only releases (Kiboto OS): Preview, a build of main, is not for it."""
+    from backend.services.image_signature import releases_only
+
+    return releases_only()
+
+
+def candidate(data: Any) -> dict[str, Any] | None:
+    """Use a published release for Stable. Bare Git tags and pre-releases can precede the release checks."""
+    row = data
+    if not isinstance(row, dict) or row.get("draft") or row.get("prerelease"):
         return None
-    for row in rows:
-        if not isinstance(row, dict) or row.get("draft") or (channel == "stable" and row.get("prerelease")):
-            continue
-        if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", str(row.get("tag_name"))):
-            return row
+    if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", str(row.get("tag_name"))):
+        return row
     return None
 
 
@@ -42,7 +59,7 @@ def offer(result: dict[str, Any], now: float) -> dict[str, Any]:
     if result.get("channel") == "edge":
         return result
     if result.get("error"):
-        # A different registry digest alone cannot qualify a release for Stable or Beta.
+        # A different registry digest alone cannot qualify a release for Stable, nor a build for Preview.
         return {**result, "update_available": False}
     if result.get("channel") != "stable" or not result.get("update_available"):
         return result
@@ -82,22 +99,32 @@ def set_daily(on: bool) -> dict[str, Any]:
 
 
 def channel() -> str:
-    """The channel chosen in Settings; until someone chooses, the UPDATE_CHANNEL setting (stable)."""
-    said = str(state().get("channel") or "").lower()
-    if said in CHANNELS:
-        return said
-    from backend import config
+    """The channel chosen in Settings; until someone chooses, the UPDATE_CHANNEL setting (stable).
+    A machine that installs only releases follows Stable where Preview was chosen (Beta, before)."""
+    st = state()
+    stored = str(st.get("channel") or "").strip().lower()
+    said = normal(stored)
+    if said and said != stored:  # Beta, kept from before Preview: kept as Preview from now on
+        st["channel"] = said
+        # read as Preview all the same when it cannot be written; written at the next change
+        with contextlib.suppress(OSError):
+            atomic_write_json(STATE_FILE, st)
+    if not said:
+        from backend import config
 
-    env = str(getattr(config.SETTINGS, "update_channel", "") or "").lower()
-    return env if env in CHANNELS else "stable"
+        said = normal(getattr(config.SETTINGS, "update_channel", "")) or "stable"
+    return "stable" if said == "preview" and main_builds_refused() else said
 
 
 def set_channel(name: str) -> dict[str, Any]:
     """Keeps the chosen channel; a change forgets what the old channel offered and makes the next
     hourly look check again."""
-    name = str(name or "").lower()
-    if name not in CHANNELS:
-        raise ValueError(f"unknown channel: {name}")
+    asked = name
+    name = normal(name)
+    if not name:
+        raise ValueError(f"unknown channel: {asked}")
+    if name == "preview" and main_builds_refused():
+        raise ValueError("This machine installs only released versions of Kiboto: Preview is not offered here.")
     st = state()
     if name != channel():
         st.update(last_check=0.0, available=False, latest="", rollout_at=0.0)

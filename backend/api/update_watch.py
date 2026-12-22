@@ -7,7 +7,7 @@ import asyncio
 import time
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.auth import require_scope
@@ -21,7 +21,8 @@ LOOK_EVERY_SECS = 3600
 
 class UpdateWatchIn(BaseModel):
     daily: bool | None = None
-    channel: Literal["stable", "beta", "edge"] | None = None
+    # "beta", the channel before Preview, is still taken and kept as Preview
+    channel: Literal["stable", "preview", "edge", "beta"] | None = None
 
 
 def _said(st: dict[str, Any]) -> dict[str, Any]:
@@ -42,7 +43,10 @@ def get_update_watch() -> dict[str, Any]:
 @router.put("/system/update-watch", dependencies=[Depends(require_scope("system:config"))])
 def put_update_watch(req: UpdateWatchIn) -> dict[str, Any]:
     if req.channel is not None:
-        update_watch.set_channel(req.channel)
+        try:
+            update_watch.set_channel(req.channel)
+        except ValueError as exc:  # Preview on a machine that installs only releases
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     if req.daily is not None:
         update_watch.set_daily(req.daily)
     return _said(update_watch.state())

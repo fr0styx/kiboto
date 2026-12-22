@@ -3086,7 +3086,9 @@
                 <div class="upd-daily">
                   <span class="upd-daily-text">
                     <label class="upd-daily-name" for="update-daily-toggle" data-i18n="updates.daily">Check for updates every day</label>
-                    <span class="ab-xs-muted" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases in their test week) or Edge (every change, for testers).</span>
+                    <span class="ab-xs-muted" id="update-channel-sub" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Preview (each day's newest change that passed every check, including the install tests) or Edge (every change, for testers).</span>
+                    <!-- Kiboto OS takes only releases (signed for a version tag): Preview and Edge are builds of main -->
+                    <span class="ab-xs-muted" id="update-channel-os-note" data-i18n="updates.os_stable_only" hidden>Once a day Kiboto looks for a newer released version. Kiboto OS installs only released versions, so it follows Stable.</span>
                   </span>
                   <input type="checkbox" class="sth-switch" role="switch" id="update-daily-toggle" checked>
                 </div>
@@ -3096,8 +3098,8 @@
                     <button id="btn-channel-stable" type="button" class="btn-channel-toggle active ab-chan" title="Official SemVer releases (Recommended for production)" data-i18n-title="ui.official_semver_releases_recommended_for">
                       <span aria-hidden="true">🌟</span> <span data-i18n="updates.channel_stable">Stable</span>
                     </button>
-                    <button id="btn-channel-beta" type="button" class="btn-channel-toggle ab-semi-muted-box" title="New releases during their 7-day test period, before they reach Stable" data-i18n-title="ui.new_releases_during_their_7">
-                      <span aria-hidden="true">🧪</span> <span data-i18n="updates.channel_beta">Beta</span>
+                    <button id="btn-channel-preview" type="button" class="btn-channel-toggle ab-semi-muted-box" title="Each day's newest change that passed every check, including the install tests" data-i18n-title="updates.preview_title">
+                      <span aria-hidden="true">🧪</span> <span data-i18n="updates.channel_preview">Preview</span>
                     </button>
                     <button id="btn-channel-edge" type="button" class="btn-channel-toggle ab-semi-muted-box" title="Rolling release channel tracking the latest commits on main" data-i18n-title="ui.rolling_release_channel_tracking_the">
                       <span aria-hidden="true">⚡</span> <span data-i18n="updates.channel_edge">Edge</span>

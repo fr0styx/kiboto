@@ -1142,17 +1142,23 @@ def get_system_disks() -> dict[str, Any]:
 
 _last_update_check: dict[str, dict[str, Any]] = {
     "stable": {"ts": 0.0, "data": None},
-    "beta": {"ts": 0.0, "data": None},
+    "preview": {"ts": 0.0, "data": None},
     "edge": {"ts": 0.0, "data": None},
 }
-CHANNEL_IMAGE_TAG = {"stable": "latest", "beta": "beta", "edge": "edge"}
+CHANNEL_IMAGE_TAG = {"stable": "latest", "preview": "preview", "edge": "edge"}
+# the ref each commit channel follows: the branch main for Edge; for Preview the tag preview, which
+# .github/workflows/os-nightly.yml moves once a day to main's newest commit that passed every check
+CHANNEL_REF = {"preview": "preview", "edge": "main"}
+_SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
 
 def _channel(name: str | None) -> str:
-    """stable (promoted releases, :latest), beta (a new release as soon as its tests pass, :beta)
-    or edge (every commit on main, :edge). Anything else is stable."""
-    n = str(name or "").lower()
-    return n if n in CHANNEL_IMAGE_TAG else "stable"
+    """stable (promoted releases, :latest), preview (once a day, main's newest commit that passed every
+    check, :preview; "beta" from before reads as preview) or edge (every commit on main, :edge).
+    Anything else is stable."""
+    from backend.services import update_watch
+
+    return update_watch.normal(name) or "stable"
 
 
 @functools.lru_cache(maxsize=1)
@@ -1637,10 +1643,13 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     tag = variant_tag(CHANNEL_IMAGE_TAG[_channel(result.get("channel"))])
     try:
         remote = await _registry_digest(tag)
-        if remote and result.get("channel") in ("stable", "beta") and not result.get("error"):
+        if remote and result.get("channel") in ("stable", "preview") and not result.get("error"):
             # During publication a moving tag may already serve the next build. Never
-            # describe it with another version's release notes or rollout deadline.
-            version_digest = await _registry_digest(variant_tag(result["latest_version"]))
+            # describe it with another version's release notes or rollout deadline. Preview:
+            # the build CI published for the very commit its branch names (sha-<7 characters>).
+            named = result["latest_version"]
+            named = f"sha-{named[:7]}" if result.get("channel") == "preview" else named
+            version_digest = await _registry_digest(variant_tag(named))
             if remote != version_digest:
                 result["error"] = "release_unavailable"
     except Exception as e:
@@ -1656,7 +1665,8 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     result["digest_checked"] = True
     if remote and local:
         newer_by_version = bool(result.get("update_available"))
-        result["update_available"] = remote not in local
+        # a build newer than Preview's (from Edge) is not offered Preview's older one
+        result["update_available"] = remote not in local and not result.get("running_newer")
         result["update_basis"] = "digest"
         if newer_by_version and not result["update_available"]:
             result["note"] = "A newer version exists, but its image is not published for this channel yet."
@@ -1679,15 +1689,55 @@ def _note_for_console(result: dict) -> None:
     console_screen.note_update_check(result)
 
 
-async def _check_edge_channel_update(headers: dict[str, str], current_commit: str, now: float) -> dict[str, Any]:
-    """Check GitHub main branch tip for edge channel updates with graceful fallback."""
+async def _running_is_newer(client: Any, headers: dict[str, str], current_commit: str, full_sha: str) -> bool:
+    """Preview: whether the running build is a later commit of main than Preview's (it came from Edge).
+    Unknown (GitHub has no such commit, no answer): False, and the two are compared as different."""
     import httpx
 
-    url = "https://api.github.com/repos/fr0styx/kiboto/commits/main"
+    try:
+        resp = await client.get(
+            f"https://api.github.com/repos/fr0styx/kiboto/compare/{full_sha}...{current_commit}", headers=headers
+        )
+        return resp.status_code == 200 and (resp.json() or {}).get("status") == "ahead"
+    except (httpx.HTTPError, OSError, ValueError, AttributeError):  # only decides whether it is offered
+        return False
+
+
+async def _preview_commit(client: Any, headers: dict[str, str]) -> tuple[int, str]:
+    """The commit the tag preview names (os-nightly.yml makes it a lightweight tag; an annotated one
+    is followed to its commit): (HTTP status, full commit sha or "")."""
+    resp = await client.get("https://api.github.com/repos/fr0styx/kiboto/git/ref/tags/preview", headers=headers)
+    if resp.status_code != 200:
+        return resp.status_code, ""
+    target = (resp.json() or {}).get("object") or {}
+    if target.get("type") == "tag":
+        resp = await client.get(target.get("url") or "", headers=headers)
+        if resp.status_code != 200:
+            return resp.status_code, ""
+        target = (resp.json() or {}).get("object") or {}
+    sha = str(target.get("sha") or "")
+    if target.get("type") != "commit" or not _SHA.fullmatch(sha):
+        return 404, ""
+    return 200, sha
+
+
+async def _check_commit_channel(
+    channel: str, headers: dict[str, str], current_commit: str, now: float
+) -> dict[str, Any]:
+    """Edge: the newest commit on main. Preview: the commit its tag names, main's newest that passed
+    every check (os-nightly.yml moves it once a day); no tag yet reads as no build published."""
+    import httpx
+
+    branch = CHANNEL_REF[channel]
+    url = f"https://api.github.com/repos/fr0styx/kiboto/commits/{branch}"
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code == 200:
+            status = 200
+            if channel == "preview":
+                status, tagged = await _preview_commit(client, headers)
+                url = f"https://api.github.com/repos/fr0styx/kiboto/commits/{tagged}"
+            resp = await client.get(url, headers=headers) if status == 200 else None
+            if resp is not None and resp.status_code == 200:
                 data = resp.json()
                 latest_sha = data.get("sha", "")[:7]
                 full_sha = data.get("sha", "")
@@ -1705,34 +1755,52 @@ async def _check_edge_channel_update(headers: dict[str, str], current_commit: st
                     )
                 )
                 result = {
-                    "channel": "edge",
+                    "channel": channel,
                     "current_version": __version__,
                     "current_commit": current_commit,
                     "latest_version": latest_sha,
-                    "latest_tag": f"main@{latest_sha}",
+                    "latest_tag": f"{branch}@{latest_sha}",
                     "update_available": update_available,
-                    "release_name": f"main @ {latest_sha}: {msg}",
+                    "release_name": f"{branch} @ {latest_sha}: {msg}",
                     "release_url": f"https://github.com/fr0styx/kiboto/commit/{full_sha}",
                     "published_at": published_at,
                     "release_notes": f"Author: {author}\nCommit: {latest_sha}\nMessage: {msg}",
                     "checked_at": now,
                     "error": None,
                 }
-                _last_update_check["edge"] = {"ts": now, "data": result}
+                if channel == "preview":
+                    # the page shows when it landed, in the person's own time
+                    landed = (commit_obj.get("committer") or {}).get("date") or published_at
+                    result.update(
+                        release_name=f"Preview @ {latest_sha}: {msg}",
+                        published_at=landed,
+                        release_notes=f"Commit: {latest_sha}\nMessage: {msg}",
+                    )
+                    if update_available and _SHA.fullmatch(current_commit.lower()):
+                        # the changes since the running build
+                        result["release_url"] = (
+                            f"https://github.com/fr0styx/kiboto/compare/{current_commit}...{full_sha}"
+                        )
+                        if await _running_is_newer(client, headers, current_commit, full_sha):
+                            result.update(update_available=False, running_newer=True)
+                _last_update_check[channel] = {"ts": now, "data": result}
                 return result
-            error_msg = f"GitHub API HTTP {resp.status_code}"
+            # Preview before its first night: GitHub has no such tag yet
+            status = resp.status_code if resp is not None else status
+            missing = channel == "preview" and status in (404, 422)
+            error_msg = "release_unavailable" if missing else f"GitHub API HTTP {status}"
     except Exception as e:
         error_msg = str(e)
 
     fallback = {
-        "channel": "edge",
+        "channel": channel,
         "current_version": __version__,
         "current_commit": current_commit,
         "latest_version": current_commit or "unknown",
-        "latest_tag": f"main@{current_commit}" if current_commit else "main",
+        "latest_tag": f"{branch}@{current_commit}" if current_commit else branch,
         "update_available": False,
-        "release_name": "Edge Channel (Latest Commits)",
-        "release_url": "https://github.com/fr0styx/kiboto/commits/main",
+        "release_name": "Preview" if channel == "preview" else "Edge Channel (Latest Commits)",
+        "release_url": f"https://github.com/fr0styx/kiboto/{'tree' if channel == 'preview' else 'commits'}/{branch}",
         "published_at": None,
         "release_notes": "",
         "checked_at": now,
@@ -1742,8 +1810,8 @@ async def _check_edge_channel_update(headers: dict[str, str], current_commit: st
 
 
 async def _check_system_updates_by_version(force: bool = False, channel: str = "stable"):
-    """Check GitHub Releases (stable: the latest promoted release; beta: the newest release,
-    promoted or not) or the commits on main (edge), with in-memory caching."""
+    """Check GitHub Releases (stable: the latest promoted release), the tag preview (the commit that
+    passed every check) or the branch main (edge), with in-memory caching."""
     import httpx
 
     channel_key = _channel(channel)
@@ -1760,15 +1828,12 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
         "User-Agent": f"Kiboto-Workbench/{__version__}",
     }
 
-    if channel_key == "edge":
-        return await _check_edge_channel_update(headers, current_commit, now)
+    if channel_key in CHANNEL_REF:
+        return await _check_commit_channel(channel_key, headers, current_commit, now)
 
     # Stable: GitHub's "latest release" skips pre-releases, so a release only shows up here
-    # once it has been promoted, which follows its install checks (OPS-07). Beta: the newest release.
-    if channel_key == "beta":
-        url = "https://api.github.com/repos/fr0styx/kiboto/releases?per_page=10"
-    else:
-        url = "https://api.github.com/repos/fr0styx/kiboto/releases/latest"
+    # once it has been promoted, which follows its install checks (OPS-07).
+    url = "https://api.github.com/repos/fr0styx/kiboto/releases/latest"
 
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
@@ -1777,7 +1842,7 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
             if resp.status_code == 200:
                 from backend.services import update_watch
 
-                data = update_watch.candidate(resp.json(), channel_key)
+                data = update_watch.candidate(resp.json())
             if resp.status_code == 200 and data:
                 tag = data.get("tag_name", "").strip()
                 clean_tag = tag.lstrip("v")
@@ -1936,14 +2001,14 @@ async def _apply_natively(
 
 async def _release_to_install(target_img: str, channel: str) -> str:
     """The release an update installs, when it is known without downloading the image: a version
-    asked for by name, or the newest release the channel's own check found (stable and beta; edge
-    follows main, which has no releases). "" when it is not known."""
+    asked for by name, or the newest release Stable's own check found (Preview and Edge follow
+    commits of main, which have no releases). "" when it is not known."""
     if "@" in target_img:
         return ""
     tag = target_img.rsplit(":", 1)[1] if ":" in target_img.split("/")[-1] else ""
     if _VERSION_TAG.match(tag):
         return tag.lstrip("v")
-    if channel not in ("stable", "beta") or tag != CHANNEL_IMAGE_TAG[channel]:
+    if channel != "stable" or tag != CHANNEL_IMAGE_TAG[channel]:
         return ""
     found = await _check_system_updates_by_version(False, channel)
     if found.get("error") or not found.get("update_available"):
@@ -1966,7 +2031,7 @@ async def _from_native_bundle(
 
     if config.IMAGE_VARIANT == "core" or not native_bundle.fits_this_machine():  # the full image's, for PCs
         return None
-    version = req.confirmed_version if channel != "edge" else ""
+    version = req.confirmed_version if channel == "stable" else ""  # Preview and Edge: a commit
     version = version or await _release_to_install(target_img, channel)
     if not version:
         return None
@@ -2017,7 +2082,8 @@ async def _confirmed_image(req: ApplySystemUpdateRequest, channel: str) -> str:
         or not offer.get("update_available")
         or offer.get("error")
         or version != req.confirmed_version
-        or (channel != "edge" and not _VERSION_TAG.fullmatch(req.confirmed_version))
+        or (channel == "stable" and not _VERSION_TAG.fullmatch(req.confirmed_version))
+        or (channel == "preview" and not _SHA.fullmatch(req.confirmed_version))
         or digest != req.confirmed_digest
         or not DIGEST_RE.fullmatch(digest)
     ):
@@ -2033,6 +2099,10 @@ async def _update_target(req: ApplySystemUpdateRequest, channel: str) -> Any:
 
     if req.confirmed_version or req.confirmed_digest:
         target_img = await _confirmed_image(req, channel)
+    elif channel == "preview" and not (req.target_image and req.revert):
+        # Preview installs only the build its check offered, the one that passed every check:
+        # never whatever :preview or a named image serves by then
+        raise HTTPException(status_code=409, detail="Check for updates again before installing Preview.")
     elif req.target_image:
         # Only this project's images: an update must never install an arbitrary image
         # with full access to the Docker socket and host devices.
