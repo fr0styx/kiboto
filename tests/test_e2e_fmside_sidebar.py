@@ -90,7 +90,9 @@ def test_the_sidebar_in_sections():
             assert page.get_attribute(toggle, "aria-expanded") == "false"
             row = WIN + f' [data-side="system"] [data-path={json.dumps(isos)}]'
             assert not page.is_visible(row), "System shows its folders before it was opened"
-            assert page.locator(WIN + f" .fm-sidebar-tree [data-path={json.dumps(isos)}]").count() == 1  # once only
+            tree_row = WIN + f" .fm-sidebar-tree [data-path={json.dumps(isos)}]"
+            page.wait_for_selector(tree_row, state="attached", timeout=5000)  # the tree draws after the window opens
+            assert page.locator(tree_row).count() == 1  # once only
             page.click(toggle)
             page.wait_for_selector(row, state="visible", timeout=4000)
             assert page.get_attribute(toggle, "aria-expanded") == "true"
