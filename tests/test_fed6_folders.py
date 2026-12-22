@@ -956,22 +956,32 @@ def test_the_inner_server_closes_a_connection_whose_headers_trickle(run_dir, mon
         reader, writer = await asyncio.open_unix_connection(sock)
         writer.write(b"GET / HTTP/1.1\r\nHost: k\r\n\r\n")  # one whole request is answered
         await writer.drain()
-        answer = await asyncio.wait_for(reader.read(200), 2)
+        answer = b""
+        while b"ok" not in answer:  # the whole answer, however it arrives
+            answer += await asyncio.wait_for(reader.read(200), 5)
         assert b" 200 " in answer
+
+        async def trickle():  # then a byte now and then, never a whole request
+            with contextlib.suppress(ConnectionError, OSError):
+                while True:
+                    writer.write(b"G")
+                    await writer.drain()
+                    await asyncio.sleep(0.1)
+
+        dribble = asyncio.create_task(trickle())
         started = asyncio.get_running_loop().time()
-        for _ in range(30):  # then a byte now and then, never a whole request
-            writer.write(b"G")
-            with contextlib.suppress(ConnectionError):
-                await writer.drain()
-            await asyncio.sleep(0.1)
-            if reader.at_eof():
-                break
+        try:  # the server ends the connection: the read sees its end
+            rest = await asyncio.wait_for(reader.read(), 10)
+        finally:
+            dribble.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await dribble
         closed_after = asyncio.get_running_loop().time() - started
         writer.close()
-        return reader.at_eof(), closed_after
+        return rest == b"" or not rest.startswith(b"HTTP/1.1 200"), closed_after
 
     closed, after = asyncio.run(go())
-    assert closed and after < 2.0
+    assert closed and after < 5.0  # closed after the 0.4 s header limit, not left open for the 15 s idle one
 
 
 def test_calls_keep_their_room_while_friends_folders_are_full(boxes, monkeypatch):

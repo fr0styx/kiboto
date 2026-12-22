@@ -63,7 +63,7 @@ def _app(name="Mealie", app="mealie", uris=(CB,), **kw):
 
 
 def _person(tc, role="share_user", email=""):
-    name = f"sso{secrets.token_hex(3)}"
+    name = f"sso{secrets.token_hex(6)}"
     user = create_user(name, f"Person {name}", PW, email=email, role_id=role)
     r = tc.post("/api/auth/login", json={"username": name, "password": PW})
     assert r.status_code == 200, r.text
