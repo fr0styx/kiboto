@@ -5,7 +5,7 @@ off by default. Root's steps are replaced by a recorder here (lxc_machines._root
 import pytest
 
 from backend import runtime
-from backend.services import lxc_machines, lxc_probe, vm_household
+from backend.services import lxc_machines, lxc_options, lxc_probe, vm_household
 from backend.users_db import create_user, create_user_session, get_user_by_username
 
 HERE = {"here": True, "edition": "os", "why": "", "checks": []}
@@ -49,7 +49,9 @@ class Root:
             self.made[name].update(state="running", link="lxcbr0", ips=["10.0.3.12"])
         elif op == "lxc.stop":
             self.made[name]["state"] = "stopped"
-        elif op == "lxc.configure":
+        elif op in ("lxc.configure", "lxc.configure_admin"):
+            if op == "lxc.configure_admin" and args["password"] != "admin":
+                raise PermissionError("The password is not right.")
             self.made[name].update(args["changes"])
         elif op == "lxc.delete":
             self.made.pop(name)
@@ -174,7 +176,8 @@ def test_make_start_change_stop_and_delete(client, auth_headers, lxc):
     assert r.json()["name"] == "web-1" and r.json()["created_by"] == "admin"
     ((op, args),) = [(o, a) for o, a in lxc.asked if o == "lxc.create"]
     assert op == "lxc.create" and args["pool"] == "/mnt/tank" and args["serial"] == "20261218_05:24"
-    assert set(args["spec"]) == set(lxc_machines.lxc_rules.SPEC_KEYS)
+    # the base choices, and keyctl off (no Docker inside): a new machine is made as Proxmox makes them
+    assert set(args["spec"]) == {*lxc_machines.lxc_rules.SPEC_KEYS, "keyctl"} and args["spec"]["keyctl"] is False
     (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
     assert c["state"] == "stopped" and c["network_view"]["mode"] == "nat" and c["error"] == ""
     r = client.post("/api/containers/web-1/start", headers=auth_headers)
@@ -368,3 +371,151 @@ def test_a_folder_may_be_given_when_shared_and_open_to_the_person(monkeypatch):
     monkeypatch.setattr(path_access, "user_can_access_path", lambda p, who: p != "/mnt/tank/private")
     may = lxc_machines.may_use_for(object())
     assert may("/mnt/tank/photos") and not may("/mnt/tank/private") and not may("/etc")
+
+
+# ---- lxcset-1: the further settings
+
+
+def _made(lxc, **kw):
+    lxc.made["web-1"] = {**_spec(**kw), "state": "stopped", "ips": []}
+
+
+def test_every_setting_is_shown_with_its_default(client, auth_headers, lxc):
+    _on()
+    _made(lxc)
+    (c,) = client.get("/api/containers", headers=auth_headers).json()["containers"]
+    for key, value in lxc_options.DEFAULTS.items():
+        assert c[key] == value, key
+    assert c["notes"] == "" and c["tags"] == [] and c["disk_backing"] == "dir"
+
+
+def test_settings_reach_root_checked_and_notes_stay_here(client, auth_headers, lxc):
+    _on()
+    _made(lxc)
+    body = {
+        "swap_mb": 512,
+        "nics": [{"network": "nat", "name": "eth0"}, {"network": "br0", "name": "eth1", "vlan": 20}],
+        "notes": "Runs the house's\nhome automation",
+        "tags": ["home", "iot"],
+    }
+    r = client.patch("/api/containers/web-1", json=body, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    (op, args) = [(o, a) for o, a in lxc.asked if o.startswith("lxc.configure")][-1]
+    assert op == "lxc.configure" and "notes" not in args["changes"] and "tags" not in args["changes"]
+    assert args["changes"]["nics"][1]["vlan"] == 20 and "current_password" not in args["changes"]
+    got = r.json()
+    assert got["notes"] == body["notes"] and got["tags"] == ["home", "iot"]
+    lxc.asked.clear()
+    r = client.patch("/api/containers/web-1", json={"notes": "only notes"}, headers=auth_headers)
+    assert r.status_code == 200 and not [o for o, _a in lxc.asked if o.startswith("lxc.configure")]
+    for bad, code in (
+        ({"tags": ["Bad Tag"]}, 400),
+        ({"notes": "x" * 8001}, 422),
+        ({"hostname": "a b"}, 400),
+        ({"nics": [{"network": "nat", "name": "eth0", "ip4": "magic"}]}, 422),
+        ({"disks": [{"path": "/proc/x"}]}, 400),
+        ({"mounts": ["ext4"]}, 422),
+        ({"raw": "lxc.apparmor.profile = unconfined"}, 422),
+    ):
+        r = client.patch("/api/containers/web-1", json=bad, headers=auth_headers)
+        assert r.status_code == code, (bad, r.text)
+    r = client.patch("/api/containers/nope", json={"notes": "x"}, headers=auth_headers)
+    assert r.status_code == 404
+
+
+def test_privileged_and_devices_ask_the_password_and_are_logged(client, auth_headers, lxc, caplog):
+    from backend.users_db import query_security_audit_logs
+
+    _on()
+    _made(lxc)
+    asked = client.patch("/api/containers/web-1", json={"privileged": True}, headers=auth_headers)
+    assert asked.status_code == 409 and asked.json()["error"] == "elevation_needs_password"
+    assert asked.json()["reasons"] == ["privileged"] and not [o for o, _a in lxc.asked if "configure" in o]
+    secret = "Wrong-Pass-4711"  # gitleaks:allow (a wrong password on purpose)
+    body = {"devices": [{"path": "/dev/ttyUSB0"}], "current_password": secret}
+    wrong = client.patch("/api/containers/web-1", json=body, headers=auth_headers)
+    assert wrong.status_code == 403 and wrong.json()["error"] == "reauth_failed"
+    assert not [o for o, _a in lxc.asked if "configure" in o]  # checked here first, root never asked
+    ok = client.patch(
+        "/api/containers/web-1", json={"privileged": True, "current_password": "admin"}, headers=auth_headers
+    )
+    assert ok.status_code == 200, ok.text
+    ((op, args),) = [(o, a) for o, a in lxc.asked if "configure" in o]
+    assert op == "lxc.configure_admin" and args["password"] == "admin" and args["changes"] == {"privileged": True}
+    rows = [x for x in query_security_audit_logs(50) if x.get("event_type") == "lxc.settings.risky"]
+    assert rows and rows[0]["status"] == "success" and "web-1" in str(rows[0].get("details"))
+    assert secret not in caplog.text and secret not in str(rows) and "admin" not in str(rows[0].get("details"))
+    # turning it off again, and a setting that is not risky, need no password
+    assert client.patch("/api/containers/web-1", json={"privileged": False}, headers=auth_headers).status_code == 200
+
+
+def test_root_refusing_the_password_is_logged_as_a_failure(client, auth_headers, lxc, monkeypatch):
+    from backend.users_db import query_security_audit_logs
+
+    _on()
+    _made(lxc)
+    real = Root.__call__
+
+    def refusing(op, here, **args):
+        if op == "lxc.configure_admin":
+            raise PermissionError("The password is not right.")
+        return real(lxc, op, here, **args)
+
+    monkeypatch.setattr(lxc_machines, "_root", refusing)
+    body = {"privileged": True, "current_password": "admin"}
+    r = client.patch("/api/containers/web-1", json=body, headers=auth_headers)
+    assert r.status_code == 403 and r.json()["error"] == "reauth_failed"
+    rows = [x for x in query_security_audit_logs(50) if x.get("event_type") == "lxc.settings.risky"]
+    assert rows[0]["status"] == "failure"
+
+
+def test_a_protected_machine_is_not_deleted_here_either(client, auth_headers, lxc):
+    _on()
+    _made(lxc, protection=True)
+    r = client.delete("/api/containers/web-1", headers=auth_headers)
+    assert r.status_code == 400 and "protected" in r.json()["detail"]
+    assert not [o for o, _a in lxc.asked if o == "lxc.delete"]
+
+
+def test_autostart_follows_the_start_order_and_waits(lxc, monkeypatch):
+    _on()
+    waited = []
+    monkeypatch.setattr(lxc_machines, "_wait", waited.append)
+    for name, order, delay in (("c", 0, 0), ("b", 2, 0), ("a", 5, 30), ("d", 1, 10)):
+        lxc.made[name] = {"name": name, "autostart": True, "state": "stopped", "start_order": order}
+        lxc.made[name]["start_delay"] = delay
+    lxc_machines.autostart()
+    assert [a["name"] for op, a in lxc.asked if op == "lxc.start"] == ["d", "b", "a", "c"]
+    assert waited == [10, 30]
+
+
+def test_the_choices_offer_devices_and_say_where_privileged_can_be(client, auth_headers, lxc, monkeypatch):
+    from backend.services import app_catalog, lxc_host, lxc_images, vm_host, vm_net
+
+    _on()
+    monkeypatch.setattr(lxc_images, "cached_choices", lambda root, run: ([], ""))
+    monkeypatch.setattr(vm_net, "networks", lambda: [{"id": "nat", "kind": "nat"}])
+    monkeypatch.setattr(vm_host, "host_threads", lambda: 8)
+    monkeypatch.setattr(vm_host, "_get_host_memory_bytes", lambda: 16 * 1024**3)
+    monkeypatch.setattr(app_catalog, "share_mounts", lambda: {})
+    monkeypatch.setattr(lxc_host, "privileged_ok", lambda: False)
+    monkeypatch.setattr(lxc_machines, "devices", lambda: [{"path": "/dev/ttyUSB0", "real": ""}])
+    got = client.get("/api/containers/choices", headers=auth_headers).json()
+    assert got["devices"] == [{"path": "/dev/ttyUSB0", "real": ""}] and got["privileged_ok"] is False
+    assert got["devices_ok"] is True
+
+
+def test_only_devices_from_the_allowed_list_are_offered(monkeypatch):
+    import glob
+    import stat as st
+
+    paths = {"/dev/ttyUSB0": st.S_IFCHR, "/dev/dri/renderD128": st.S_IFCHR, "/dev/video0": st.S_IFREG}
+    monkeypatch.setattr(glob, "glob", lambda pattern: [p for p in paths if glob.fnmatch.fnmatch(p, pattern)])
+
+    class S:
+        def __init__(self, mode):
+            self.st_mode = mode
+
+    monkeypatch.setattr(lxc_machines.os, "stat", lambda p: S(paths[p]))
+    got = [d["path"] for d in lxc_machines.devices()]
+    assert got == ["/dev/dri/renderD128", "/dev/ttyUSB0"]

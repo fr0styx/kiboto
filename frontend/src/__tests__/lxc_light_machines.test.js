@@ -706,8 +706,8 @@ describe('a light machine’s actions', () => {
 
   it('opens its settings from the menu, and does nothing while light machines are off', async () => {
     runLight('web-1', 'settings');
-    await vi.waitFor(() => expect($('#modal-vm-lxc')).not.toBeNull());
-    $('#modal-vm-lxc [data-lx="cancel"]').click();
+    await vi.waitFor(() => expect($('#modal-vm-lxc-settings')).not.toBeNull());
+    $('#modal-vm-lxc-settings [data-lxs="cancel"]').click();
     drawContainers({ here: true, on: false, containers: [WEB] });
     runLight('web-1', 'start');
     runLight('nobody', 'start');

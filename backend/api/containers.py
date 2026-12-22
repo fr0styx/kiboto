@@ -9,14 +9,16 @@ step (the host door's lxc.* operations on Kiboto OS) and checks every choice aga
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.errors import ApiError
-from backend.services import lxc_machines, lxc_probe, vm_household
+from backend.api.elevation_auth import check_person
+from backend.auth import CLIENT_IP_CTX, CLIENT_UA_CTX, AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.errors import ApiError, error_response
+from backend.services import elevation_password, lxc_machines, lxc_probe, vm_household
+from backend.users_db import log_security_event
 
 router = APIRouter(prefix="/containers", tags=["Virtual Machines"])
 ADMIN = [Depends(require_scope("system:config"))]
@@ -28,6 +30,41 @@ class LightMachineShare(BaseModel):
     path: str = Field(..., min_length=2, max_length=1024, description="A shared folder this administrator may open.")
     target: str = Field(..., pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", description="Shown inside at /mnt/<target>.")
     read_only: bool = True
+
+
+class LightMachineDisk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field("", pattern=r"^(d[1-8])?$", description="'' for a new disk; d1..d8 for one it has.")
+    path: str = Field(..., min_length=2, max_length=256, description="Where it is mounted inside, like /srv/data.")
+    size_gb: int = Field(0, ge=0, le=65536, description="Its size limit (ZFS pools only); 0 for none.")
+    read_only: bool = False
+    backup: bool = True
+
+
+class LightMachineNic(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    network: str = Field("nat", max_length=15)
+    name: str = Field(..., pattern=r"^[a-z][a-z0-9]{0,14}$", description="Its name inside, like eth0.")
+    mac: str = Field("", max_length=17, description="'' for one Kiboto picks (the same at every start).")
+    vlan: int = Field(0, ge=0, le=4094)
+    mtu: int = Field(0, ge=0, le=9000, description="0: the network's own.")
+    rate_mbps: int = Field(0, ge=0, le=100000, description="0: no limit.")
+    up: bool = True
+    ip4: Literal["dhcp", "static", "off"] = "dhcp"
+    ip4_address: str = Field("", max_length=50, description="With its /prefix, when static.")
+    gw4: str = Field("", max_length=50)
+    ip6: Literal["auto", "dhcp", "static", "off"] = "auto"
+    ip6_address: str = Field("", max_length=50)
+    gw6: str = Field("", max_length=50)
+
+
+class LightMachineDevice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(..., max_length=160, description="A device from the choices' devices.")
+    uid: int = Field(0, ge=0, le=65535, description="Its owner inside.")
+    gid: int = Field(0, ge=0, le=65535, description="Its group inside.")
+    mode: int = Field(0o660, ge=0, le=0o777)
+    read_only: bool = False
 
 
 class LightMachineIn(BaseModel):
@@ -43,9 +80,13 @@ class LightMachineIn(BaseModel):
     shares: list[LightMachineShare] = Field(default_factory=list, max_length=16)
     nesting: bool = Field(False, description="Allow Docker inside (nesting): weakens the wall to the NAS.")
     autostart: bool = False
+    keyctl: bool | None = Field(None, description="Allow keyctl inside; unset: on only with Docker inside.")
 
 
 class LightMachineChange(BaseModel):
+    """Every setting may be left out (unchanged). Privileged turned on or a device given needs the
+    administrator's password (current_password, mfa_code), which root checks again."""
+
     model_config = ConfigDict(extra="forbid")
     cpus: int | None = Field(None, ge=1, le=256)
     memory_mb: int | None = Field(None, ge=128, le=1 << 20)
@@ -53,6 +94,32 @@ class LightMachineChange(BaseModel):
     shares: list[LightMachineShare] | None = Field(None, max_length=16)
     nesting: bool | None = None
     autostart: bool | None = None
+    cpu_limit: float | None = Field(None, ge=0, le=256, description="Processors at most; 0 for none.")
+    cpu_weight: int | None = Field(None, ge=1, le=10000, description="Its share when processors are busy (100).")
+    swap_mb: int | None = Field(None, ge=-1, le=1 << 20, description="-1: no limit.")
+    disk_gb: int | None = Field(None, ge=0, le=65536, description="Its disk's size limit (only grows); 0: none.")
+    disks: list[LightMachineDisk] | None = Field(None, max_length=8)
+    nics: list[LightMachineNic] | None = Field(None, max_length=8)
+    hostname: str | None = Field(None, max_length=253)
+    nameservers: list[str] | None = Field(None, max_length=3)
+    search_domain: str | None = Field(None, max_length=253)
+    start_order: int | None = Field(None, ge=0, le=1000)
+    start_delay: int | None = Field(None, ge=0, le=600)
+    stop_timeout: int | None = Field(None, ge=10, le=600)
+    protection: bool | None = None
+    timezone: str | None = Field(None, max_length=64)
+    console: bool | None = None
+    tty_count: int | None = Field(None, ge=-1, le=6)
+    keyctl: bool | None = None
+    fuse: bool | None = None
+    mknod: bool | None = None
+    mounts: list[Literal["nfs", "cifs"]] | None = Field(None, max_length=2)
+    devices: list[LightMachineDevice] | None = Field(None, max_length=8)
+    privileged: bool | None = None
+    notes: str | None = Field(None, max_length=8000)
+    tags: list[str] | None = Field(None, max_length=12)
+    current_password: str = Field("", max_length=1024, description="Only for Privileged or a device.")
+    mfa_code: str = Field("", max_length=64)
 
 
 class LightMachineStop(BaseModel):
@@ -78,6 +145,8 @@ async def _do(fn: Any, *args: Any) -> Any:
         raise ApiError(409, str(e), "lxc_name_taken") from None
     except LookupError as e:
         raise ApiError(404, str(e), "lxc_not_found") from None
+    except PermissionError as e:  # root did not take the administrator's password
+        raise ApiError(403, str(e)[-300:] or "The password is not right.", "reauth_failed") from None
     except ValueError as e:
         raise ApiError(400, str(e), "lxc_refused", text=getattr(e, "text", None)) from None
     except (OSError, RuntimeError) as e:
@@ -120,6 +189,8 @@ async def create_container(
     """Starts making a light machine from the signed image list; the list says "creating" until done."""
     data = body.model_dump()
     pool, serial = data.pop("pool"), data.pop("serial")
+    if data["keyctl"] is None:
+        data["keyctl"] = data["nesting"]  # Docker inside needs it; otherwise off, as Proxmox makes them
     spec = await _do(lxc_machines.check_new, data, pool, serial, lxc_machines.may_use_for(principal))
     return await _do(lxc_machines.create, spec, pool, serial, principal.username)
 
@@ -127,12 +198,50 @@ async def create_container(
 @router.patch("/{name}", dependencies=ADMIN)
 async def change_container(
     name: str, body: LightMachineChange, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-) -> dict[str, Any]:
-    """New processors, memory, network, shared folders, Docker inside or start with the NAS, used
-    from the next start."""
+) -> Any:
+    """New settings, used from the next start (a disk's size and new extra disks at once). Turning
+    Privileged on or giving a device answers 409 elevation_needs_password until the body has the
+    administrator's password; the change is then logged in Activity."""
     _name(name)
-    changes = body.model_dump(exclude_none=True)
-    return await _do(lxc_machines.configure, name, changes, lxc_machines.may_use_for(principal))
+    changes = body.model_dump(exclude_none=True, exclude={"current_password", "mfa_code"})
+    risky = await _do(lxc_machines.risky_changes, name, changes)
+    if not risky:
+        return await _do(lxc_machines.configure, name, changes, lxc_machines.may_use_for(principal))
+    if not body.current_password:
+        return error_response(
+            409,
+            RISKY_WHY,
+            error="elevation_needs_password",
+            app=name,
+            reasons=risky,
+            code_needed=elevation_password.has_code(principal.user_id),
+        )
+    confirmation = await asyncio.to_thread(check_person, principal, body.current_password, body.mfa_code)
+    admin = (principal.user_id, body.current_password)
+    try:
+        got = await _do(lxc_machines.configure, name, changes, lxc_machines.may_use_for(principal), admin)
+    except ApiError:
+        await asyncio.to_thread(_log_risky, principal, name, risky, "failure")
+        raise
+    await asyncio.to_thread(elevation_password.used, confirmation)
+    await asyncio.to_thread(_log_risky, principal, name, risky, "success")
+    return got
+
+
+RISKY_WHY = "Privileged and devices give the light machine part of this Kiboto: your password is needed."
+
+
+def _log_risky(principal: AuthenticatedPrincipal, name: str, risky: list[str], status: str) -> None:
+    """Activity's line for Privileged or a device: who, which machine, what (never the password)."""
+    log_security_event(
+        "lxc.settings.risky",
+        status,
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=CLIENT_IP_CTX.get(),
+        actor_user_agent=CLIENT_UA_CTX.get(),
+        details={"name": name, "what": risky},
+    )
 
 
 @router.post("/{name}/start", dependencies=ADMIN)

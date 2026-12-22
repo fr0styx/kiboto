@@ -2065,7 +2065,7 @@ request and response schemas.
 | `POST` | `/api/v1/containers` | `system:config` | Starts making a light machine from the signed image list; the list says "creating" until done |
 | `GET` | `/api/v1/containers/choices` | `system:config` | What a new light machine may get: the signed list's images, pools (each with its free space from the last reading, or null; a sleeping po… |
 | `DELETE` | `/api/v1/containers/{name}` | `system:config` | Deletes a stopped light machine; with keep_disk its disk stays on the pool |
-| `PATCH` | `/api/v1/containers/{name}` | `system:config` | New processors, memory, network, shared folders, Docker inside or start with the NAS, used from the next start |
+| `PATCH` | `/api/v1/containers/{name}` | `system:config` | New settings, used from the next start (a disk's size and new extra disks at once) |
 | `POST` | `/api/v1/containers/{name}/restart` | `system:config` | Restart Container |
 | `POST` | `/api/v1/containers/{name}/start` | `system:config` | Start Container |
 | `POST` | `/api/v1/containers/{name}/stop` | `system:config` | Shuts the light machine down (a minute), or turns it off at once with force |

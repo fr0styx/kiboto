@@ -18,6 +18,9 @@ import os
 import re
 from typing import Any
 
+from backend.services import lxc_options
+from backend.services.lxc_options import Refused
+
 NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")  # 1 to 40, no dash at either end
 DISTROS = {
     "debian": "Debian",
@@ -42,7 +45,10 @@ ID_FLOOR = 16 * 65536  # a whole slice past 1 million: Kiboto's people are 20000
 LXC_USER = "kiboto-lxc"  # the account the range is written down for in /etc/subuid and /etc/subgid
 CONFIG_DIR = "/usr/share/lxc/config"
 SPEC_KEYS = ("name", "distro", "release", "cpus", "memory_mb", "network", "shares", "nesting", "autostart")
-CHANGEABLE = ("cpus", "memory_mb", "network", "shares", "nesting", "autostart")
+OPTION_KEYS = lxc_options.OPTION_KEYS  # gitleaks:allow (names, not a secret)
+CHANGEABLE = ("cpus", "memory_mb", "network", "shares", "nesting", "autostart", *OPTION_KEYS)
+_NET_KEYS = ("type", "link", "flags", "hwaddr", "name", "mtu", "veth.vlan.id", "veth.pair")
+_NET_KEYS += ("ipv4.address", "ipv4.gateway", "ipv6.address", "ipv6.gateway")
 KEYS = frozenset(
     {
         "lxc.include",
@@ -50,18 +56,24 @@ KEYS = frozenset(
         "lxc.uts.name",
         "lxc.rootfs.path",
         "lxc.idmap",
-        "lxc.net.0.type",
-        "lxc.net.0.link",
-        "lxc.net.0.flags",
-        "lxc.net.0.hwaddr",
         "lxc.cgroup2.memory.max",
+        "lxc.cgroup2.memory.swap.max",
         "lxc.cgroup2.cpu.max",
+        "lxc.cgroup2.cpu.weight",
+        "lxc.cgroup2.devices.allow",
         "lxc.start.auto",
+        "lxc.start.order",
+        "lxc.start.delay",
+        "lxc.tty.max",
+        "lxc.console.path",
+        "lxc.seccomp.profile",
+        "lxc.cap.drop",
         "lxc.mount.entry",
         "lxc.apparmor.profile",
         "lxc.apparmor.allow_nesting",
         "lxc.apparmor.raw",
     }
+    | {f"lxc.net.{i}.{k}" for i in range(lxc_options.MAX_NICS) for k in _NET_KEYS}
 )
 # Keys whose value is one of a fixed few, never anything else: LXC's AppArmor profile made for this
 # container ("generated"; its rules for containers with their own account numbers let systemd's
@@ -73,15 +85,35 @@ MOVE_MOUNTS = "mount options=(rw, move) -> /**,"
 FIXED = {
     "lxc.apparmor.profile": ("generated",),
     "lxc.apparmor.allow_nesting": ("1",),
-    "lxc.apparmor.raw": (MOVE_MOUNTS,),
+    "lxc.apparmor.raw": (MOVE_MOUNTS, lxc_options.FUSE_MOUNTS, lxc_options.NFS_MOUNTS, lxc_options.CIFS_MOUNTS),
+    "lxc.console.path": ("none",),
+    "lxc.cap.drop": ("mknod",),
 }
+# Keys whose value has one fixed shape (defence in depth: the checks made them so already).
+_WHOLE = r"[0-9]{1,12}"
+SHAPES = {
+    "lxc.cgroup2.memory.swap.max": _WHOLE,
+    "lxc.cgroup2.cpu.weight": _WHOLE,
+    "lxc.start.order": _WHOLE,
+    "lxc.start.delay": _WHOLE,
+    "lxc.tty.max": _WHOLE,
+    "lxc.cgroup2.devices.allow": r"[cb] [0-9]{1,4}:[0-9]{1,7} (?:r|rw|rwm)|c 136:\* rwm",
+    "lxc.seccomp.profile": r"/[A-Za-z0-9._/-]{1,300}/seccomp",
+}
+SHAPES.update({f"lxc.net.{i}.{k}": r"[0-9]{1,5}" for i in range(lxc_options.MAX_NICS) for k in ("mtu", "veth.vlan.id")})
+SHAPES.update({f"lxc.net.{i}.name": r"[a-z][a-z0-9]{0,14}" for i in range(lxc_options.MAX_NICS)})
+SHAPES.update({f"lxc.net.{i}.veth.pair": r"vkb[0-9a-f]{8}[0-9]" for i in range(lxc_options.MAX_NICS)})
+SHAPES.update(
+    {
+        f"lxc.net.{i}.ipv{v}.{k}": r"[0-9a-f.:/]{2,50}"
+        for i in range(lxc_options.MAX_NICS)
+        for v in (4, 6)
+        for k in ("address", "gateway")
+    }
+)
 INCLUDES = frozenset(
     {"common.conf", "userns.conf", "nesting.conf"} | {f"{d}.{k}.conf" for d in DISTROS for k in ("common", "userns")}
 )
-
-
-class Refused(ValueError):
-    """A choice that cannot be used; the message says why in plain words."""
 
 
 class DiskSafety(Refused):
@@ -181,18 +213,27 @@ def _checked(key: str, value: Any) -> Any:
 
 
 def checked_spec(raw: Any) -> dict[str, Any]:
-    """Every choice of a new container, each one checked; unknown or missing ones are refused."""
-    if not isinstance(raw, dict) or set(raw) != set(SPEC_KEYS):
-        raise Refused("A light machine needs exactly: " + ", ".join(SPEC_KEYS) + ".")
-    return {k: _checked(k, raw[k]) for k in SPEC_KEYS}
+    """Every choice of a light machine, each one checked: exactly the base ones (SPEC_KEYS), and of
+    the further ones (lxc_options) those it has; a missing one keeps what Kiboto did before. Unknown
+    or missing base ones are refused."""
+    if not isinstance(raw, dict) or not set(SPEC_KEYS) <= set(raw) or set(raw) - set(SPEC_KEYS) - set(OPTION_KEYS):
+        raise Refused("A light machine needs exactly: " + ", ".join(SPEC_KEYS) + ", and known settings.")
+    out = {k: _checked(k, raw[k]) for k in SPEC_KEYS}
+    out.update({k: lxc_options.check_option(k, raw[k], check_network) for k in OPTION_KEYS if k in raw})
+    return lxc_options.cross_checked(out)
 
 
 def changed_spec(spec: dict[str, Any], changes: Any) -> dict[str, Any]:
-    """`spec` with `changes` (only the CHANGEABLE ones) put in, each checked."""
+    """`spec` with `changes` (only the CHANGEABLE ones) put in, each checked; a disk only grows."""
     if not isinstance(changes, dict) or set(changes) - set(CHANGEABLE):
-        raise Refused("Only processors, memory, network, shared folders, Docker inside and start with the NAS change.")
-    out = dict(checked_spec(spec))
-    out.update({k: _checked(k, v) for k, v in changes.items()})
+        raise Refused("Only a light machine's settings change, never its name or system.")
+    old = checked_spec(spec)
+    out = dict(old)
+    out.update(changes)
+    if "network" in changes and "nics" not in changes and lxc_options.options_of(old)["nics"]:
+        out["nics"] = [{**old["nics"][0], "network": changes["network"]}, *old["nics"][1:]]
+    out = checked_spec(out)
+    lxc_options.grown(lxc_options.options_of(old), lxc_options.options_of(out))
     return out
 
 
@@ -291,13 +332,15 @@ def line(key: str, value: str) -> str:
         raise Refused(f"{key} got a value that is not one line.")
     if key in FIXED and value not in FIXED[key]:
         raise Refused(f"{key} is only ever {' or '.join(FIXED[key])}.")
+    if key in SHAPES and not re.fullmatch(SHAPES[key], value):
+        raise Refused(f"{key} got a value of another shape.")
     return f"{key} = {value}"
 
 
-def hwaddr(name: str) -> str:
-    """A fixed network card address for the container (LXC's own 00:16:3e range), the same at
-    every start, so the home router keeps giving it the same address."""
-    h = hashlib.sha256(check_name(name).encode()).digest()
+def hwaddr(name: str, index: int = 0) -> str:
+    """A fixed network card address for the container's interface `index` (LXC's own 00:16:3e
+    range), the same at every start, so the home router keeps giving it the same address."""
+    h = hashlib.sha256((check_name(name) + (f"/{index}" if index else "")).encode()).digest()
     return "00:16:3e:" + ":".join(f"{b:02x}" for b in (h[0] & 0x7F, h[1], h[2]))
 
 
@@ -306,11 +349,16 @@ def fstab_path(path: str) -> str:
     return check_folder(path).replace(" ", "\\040")
 
 
-def mount_entry(share: dict[str, Any]) -> str:
+def mount_entry(share: dict[str, Any], privileged: bool = False) -> str:
     """A shared folder bind-mounted at /mnt/<target> inside. idmap=container makes it an idmapped
     mount: a file of the NAS's person 1000 is person 1000's inside too (without it everything
     reads as nobody). nosuid and nodev always: no set-user program or device works from it."""
-    opts = "bind,create=dir,idmap=container,nosuid,nodev" + (",ro" if share["read_only"] else "")
+    opts = (
+        "bind,create=dir,"
+        + ("" if privileged else "idmap=container,")
+        + "nosuid,nodev"
+        + (",ro" if share["read_only"] else "")
+    )
     return f"{fstab_path(share['path'])} mnt/{share['target']} none {opts} 0 0"
 
 
@@ -321,13 +369,15 @@ def _include(name: str, config_dir: str, exists: Any) -> str | None:
     return path if exists(path) else None
 
 
-def includes(distro: str, nesting: bool, config_dir: str = CONFIG_DIR, exists: Any = os.path.isfile) -> list[str]:
-    """LXC's own common and user-namespace settings, the system's own version where LXC has one,
-    and nesting.conf when Docker may run inside."""
+def includes(
+    distro: str, nesting: bool, config_dir: str = CONFIG_DIR, exists: Any = os.path.isfile, privileged: bool = False
+) -> list[str]:
+    """LXC's own common and user-namespace settings (a privileged machine has no user namespace),
+    the system's own version where LXC has one, and nesting.conf when Docker may run inside."""
     if distro not in DISTROS:
         raise Refused("Pick one of the offered systems.")
     out = []
-    for kind in ("common", "userns"):
+    for kind in ("common",) if privileged else ("common", "userns"):
         found = _include(f"{distro}.{kind}.conf", config_dir, exists) or _include(f"{kind}.conf", config_dir, exists)
         if found:
             out.append(found)
@@ -348,40 +398,47 @@ def build_config(
     config_dir: str = CONFIG_DIR,
     exists: Any = os.path.isfile,
     apparmor: bool = False,
+    placed: dict[str, Any] | None = None,
 ) -> str:
-    """The whole configuration file of a container, from checked choices only. `apparmor`: LXC's
+    """The whole configuration file of a container, from checked choices only. `link`: the bridge
+    of its first network interface; `placed`: what root made for it (lxc_host): "links" of every
+    interface, its extra "disks" and "devices" (root's own copies) and its "seccomp" list. A machine
+    whose further choices were never set gets the same lines as before them. `apparmor`: LXC's
     generated profile (last, so it wins over the one nesting.conf names), with its nesting rules
     only when Docker may run inside, and otherwise the one rule that lets systemd move its mounts."""
     spec = checked_spec(spec)
+    opts = lxc_options.options_of(spec)
+    placed = placed or {}
     if not isinstance(rootfs, str) or not rootfs.startswith("/") or os.path.normpath(rootfs) != rootfs:
         raise Refused("The light machine's disk is not where Kiboto put it.")
     check_folder(rootfs)
-    if link != NAT_BRIDGE:
-        check_network(link)
+    links = list(placed.get("links") or [link])
+    for each in links:
+        if each != NAT_BRIDGE:
+            check_network(each)
+    privileged = opts["privileged"]
     lines = ["# Made by Kiboto: changes here are replaced at the next start."]
-    lines += [line("lxc.include", inc) for inc in includes(spec["distro"], spec["nesting"], config_dir, exists)]
+    found = includes(spec["distro"], spec["nesting"], config_dir, exists, privileged)
+    lines += [line("lxc.include", inc) for inc in found]
     lines += [
         line("lxc.arch", "linux64"),
-        line("lxc.uts.name", spec["name"]),
+        line("lxc.uts.name", opts["hostname"] or spec["name"]),
         line("lxc.rootfs.path", "dir:" + rootfs),
     ]
-    lines += [line("lxc.idmap", m) for m in idmap(id_base, id_index)]
-    lines += [
-        line("lxc.net.0.type", "veth"),
-        line("lxc.net.0.link", link),
-        line("lxc.net.0.flags", "up"),
-        line("lxc.net.0.hwaddr", hwaddr(spec["name"])),
-        line("lxc.cgroup2.memory.max", str(spec["memory_mb"] * 1024 * 1024)),
-        line("lxc.cgroup2.cpu.max", f"{spec['cpus'] * 100000} 100000"),
-        line("lxc.start.auto", "1" if spec["autostart"] else "0"),
-    ]
-    lines += [line("lxc.mount.entry", mount_entry(s)) for s in spec["shares"]]
+    if not privileged:
+        lines += [line("lxc.idmap", m) for m in idmap(id_base, id_index)]
+    pairs = lxc_options.nic_lines(spec, links, hwaddr) + lxc_options.size_lines(spec)
+    pairs += lxc_options.start_lines(spec)
+    pairs += [("lxc.mount.entry", mount_entry(s, privileged)) for s in spec["shares"]]
+    pairs += lxc_options.device_lines(spec, placed)
+    lines += [line(k, v) for k, v in pairs]
     if apparmor:
         lines.append(line("lxc.apparmor.profile", "generated"))
         if spec["nesting"]:
             lines.append(line("lxc.apparmor.allow_nesting", "1"))
         else:
             lines.append(line("lxc.apparmor.raw", MOVE_MOUNTS))
+        lines += [line("lxc.apparmor.raw", r) for r in lxc_options.apparmor_extra(spec)]
     return "\n".join(lines) + "\n"
 
 

@@ -57,6 +57,10 @@ const WORDS = {
   'api_token.removed': ['seclog.token_removed', '{user} removed an access token'],
   'docker.elevation_allowed': ['seclog.elevation', '{user} typed the admin password to change apps'],
   'docker.admin_password_for': ['seclog.admin_pw_for', "{user} gave an administrator's password for an app change"],
+  'lxc.settings.risky': [
+    'seclog.lxc_risky',
+    "{user} used an administrator's password to give a light machine Privileged or a device",
+  ],
   'container.terminal.allowed': [
     'seclog.terminal_allowed',
     "{user} opened a root terminal in an app, with an administrator's password",

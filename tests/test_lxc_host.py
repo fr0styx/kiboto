@@ -13,7 +13,16 @@ from types import SimpleNamespace
 import pytest
 
 from backend import fsutil, runtime
-from backend.services import host_door, lxc_host, lxc_images, lxc_machines, lxc_rules, lxc_update
+from backend.services import (
+    host_door,
+    lxc_disks,
+    lxc_host,
+    lxc_images,
+    lxc_machines,
+    lxc_options,
+    lxc_rules,
+    lxc_update,
+)
 from backend.services.lxc_rules import Refused
 
 
@@ -937,3 +946,170 @@ def test_live_cgroup_limits_and_cpu_sample_reset_on_restart(box, monkeypatch):
     run.answer(info + ["-s"], out="STOPPED")
     assert "stats" not in lxc_host.list_here()[0]
     assert not lxc_host._samples
+
+
+# ---- lxcset-1: the further settings, on root's side
+
+
+def _config_of(box, name="web-1"):
+    return (box["lxc"] / name / "config").read_text()
+
+
+def test_settings_are_written_for_the_next_start_and_a_disk_is_made_now(box, monkeypatch):
+    monkeypatch.setattr(os, "chown", lambda *a, **k: None)  # only root gives a folder to the machine's root
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    before = _config_of(box)
+    lxc_host.configure_here("web-1", {"protection": False})
+    assert _config_of(box) == before  # a default changes nothing in its file
+    got = lxc_host.configure_here(
+        "web-1",
+        {"swap_mb": 256, "start_order": 2, "disks": [{"path": "/srv/data"}], "hostname": "files"},
+    )
+    assert got["swap_mb"] == 256 and got["disks"][0]["id"] == "d1" and got["disk_backing"] == "dir"
+    text = _config_of(box)
+    assert "lxc.start.order = 2" in text and "lxc.uts.name = files" in text
+    disk = f"{box['pool']}/lxc/web-1.d1"
+    assert os.path.isdir(disk) and f"{disk} srv/data none bind,create=dir,nosuid,nodev 0 0" in text
+    record = json.loads((box["lxc"] / "web-1" / lxc_host.RECORD).read_text())
+    assert record["extra"]["d1"]["path"] == disk
+    box["run"].answer(["lxc-info"], out="RUNNING\n")
+    with pytest.raises(Refused, match="Shut"):
+        lxc_host.configure_here("web-1", {"disks": []})
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    lxc_host.configure_here("web-1", {"disks": []})
+    assert not os.path.exists(disk)
+
+
+def test_privileged_and_devices_need_roots_own_password_check(box, monkeypatch):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    monkeypatch.setattr(lxc_host, "privileged_ok", lambda: True)
+    with pytest.raises(Refused, match="password"):
+        lxc_host.configure_here("web-1", {"privileged": True})
+    from backend.services import admin_verifiers
+
+    checked = []
+
+    def check(user_id, password):
+        checked.append(user_id)
+        if password != "right":
+            raise PermissionError("The password is not right.")
+
+    monkeypatch.setattr(admin_verifiers, "check_admin_here", check)
+    with pytest.raises(PermissionError):
+        lxc_host.configure_admin_here("web-1", {"privileged": True}, "u1", "wrong")
+    assert "idmap" in _config_of(box)  # nothing changed
+    moved = []
+    monkeypatch.setattr(lxc_disks, "shift_all", lambda rec, old, new, mount_of: moved.append((old, new)))
+    got = lxc_host.configure_admin_here("web-1", {"privileged": True}, "u1", "right")
+    assert got["privileged"] is True and checked == ["u1", "u1"]
+    assert moved == [(lxc_rules.ID_FLOOR, 0)] and "lxc.idmap" not in _config_of(box)
+    box["run"].answer(["lxc-info"], out="RUNNING\n")
+    with pytest.raises(Refused, match="Shut"):
+        lxc_host.configure_here("web-1", {"privileged": False})
+
+
+def test_privileged_is_refused_where_it_cant_be_made_safe(box, monkeypatch):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    apparmor = box["tmp"] / "apparmor"
+    monkeypatch.setattr(lxc_host, "APPARMOR_ON", str(apparmor))
+    apparmor.write_text("N\n")
+    assert lxc_host.privileged_ok() is False
+    with pytest.raises(Refused, match="AppArmor"):
+        lxc_host.configure_here("web-1", {"privileged": True}, admin=True)
+    apparmor.write_text("Y\n")
+    assert lxc_host.privileged_ok() is True
+    monkeypatch.setattr(lxc_host, "companion", lambda: True)
+    assert lxc_host.privileged_ok() is False
+    with pytest.raises(Refused, match="Kiboto OS"):
+        lxc_host._risky_ok(lxc_rules.checked_spec(_spec(devices=[{"path": "/dev/ttyUSB0"}])))
+
+
+def test_a_start_writes_the_files_inside_and_sets_rate_limits(box, monkeypatch):
+    _made(box, network="br0")
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    common = box["tmp"] / "common.seccomp"
+    common.write_text("2\nblacklist\n")
+    monkeypatch.setattr(lxc_disks, "SEC_COMMON", str(common))
+    monkeypatch.setattr(lxc_host, "RATE_WAIT", 0.0)
+    nics = [{"network": "br0", "name": "eth0", "rate_mbps": 20}, {"network": "nat", "name": "eth1"}]
+    lxc_host.configure_here("web-1", {"nics": nics, "keyctl": False, "stop_timeout": 120})
+    written = []
+    monkeypatch.setattr(lxc_host.lxc_guest, "write_all", lambda rootfs, spec, owner: written.append(owner))
+    lxc_host.start_here("web-1")
+    text = _config_of(box)
+    assert "lxc.net.0.link = br0" in text and "lxc.net.1.link = lxcbr0" in text  # the private network too
+    assert f"lxc.seccomp.profile = {box['lxc']}/web-1/seccomp" in text
+    assert ["systemctl", "enable", "--now", "lxc-net.service"] in box["run"].calls
+    assert written == [lxc_rules.ID_FLOOR]
+    tc = box["run"].named("tc")
+    pair = lxc_options.pair_name("web-1", 0)
+    assert tc[0][:8] == ["tc", "qdisc", "replace", "dev", pair, "root", "tbf", "rate"] and tc[0][8] == "20mbit"
+    assert len(tc) == 3 and all(pair in c for c in tc)
+    (unit,) = box["run"].named("systemd-run")
+    assert "TimeoutStopSec=150" in unit and any(p.endswith("-t 120") for p in unit)
+    box["run"].answer(["lxc-info"], out="RUNNING\n")
+    lxc_host.stop_here("web-1", False)
+    assert box["run"].named("lxc-stop")[-1][-2:] == ["-t", "120"]
+
+
+def test_a_vlan_needs_a_bridge_that_filters_vlans(box, monkeypatch):
+    _made(box, network="br0")
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    lxc_host.configure_here("web-1", {"nics": [{"network": "br0", "name": "eth0", "vlan": 20}]})
+    with pytest.raises(Refused, match="VLAN"):
+        lxc_host.start_here("web-1")
+    assert not box["run"].named("systemd-run")
+    flag = box["tmp"] / "net" / "br0" / "bridge"
+    flag.mkdir(parents=True)
+    (flag / "vlan_filtering").write_text("1\n")
+    lxc_host.start_here("web-1")
+    assert "lxc.net.0.veth.vlan.id = 20" in _config_of(box)
+
+
+def test_a_failed_rate_limit_is_said_and_the_machine_runs(box, monkeypatch, caplog):
+    _made(box, network="br0")
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    box["run"].answer(["tc"], rc=1, out="no such device")
+    monkeypatch.setattr(lxc_host, "RATE_WAIT", 0.0)
+    lxc_host.configure_here("web-1", {"nics": [{"network": "br0", "name": "eth0", "rate_mbps": 5}]})
+    lxc_host.start_here("web-1")
+    assert len(box["run"].named("tc")) == 1 and box["run"].named("systemd-run")
+
+
+def test_a_protected_machine_is_not_deleted(box, monkeypatch):
+    monkeypatch.setattr(os, "chown", lambda *a, **k: None)
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    lxc_host.configure_here("web-1", {"protection": True})
+    with pytest.raises(Refused, match="protected"):
+        lxc_host.delete_here("web-1", False)
+    lxc_host.configure_here("web-1", {"protection": False, "disks": [{"path": "/srv/a"}]})
+    lxc_host.delete_here("web-1", False)
+    assert not os.path.exists(f"{box['pool']}/lxc/web-1.d1")
+
+
+def test_the_admin_door_op_checks_types_and_never_writes_the_password(audit, box, monkeypatch, caplog):
+    _made(box)
+    box["run"].answer(["lxc-info"], out="STOPPED\n")
+    from backend.services import admin_verifiers
+
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+
+    def check(user_id, password):
+        raise PermissionError("The password is not right.")
+
+    monkeypatch.setattr(admin_verifiers, "check_admin_here", check)
+    secret = "S3cret-pass-word!"
+    args = {"name": "web-1", "changes": {"privileged": True}, "user_id": "u1", "password": secret}
+    got = host_door.handle({"op": "lxc.configure_admin", "args": args}, 0)
+    assert got["ok"] is False
+    assert secret not in json.dumps(got) and secret not in caplog.text
+    assert secret not in Path(host_door.AUDIT).read_text()
+    for bad in ({**args, "password": 5}, {**args, "extra": 1}, {**args, "changes": "x"}):
+        assert host_door.handle({"op": "lxc.configure_admin", "args": bad}, 0)["ok"] is False
+    # without the admin op, Privileged is refused even by the plain one
+    got = host_door.handle({"op": "lxc.configure", "args": {"name": "web-1", "changes": {"privileged": True}}}, 0)
+    assert got["ok"] is False and got["kind"] == "value"

@@ -10,6 +10,7 @@ says "creating" until it ends.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from typing import Any
 from backend import door
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
-from backend.services import lxc_host, lxc_probe, lxc_rules, lxc_update, vm_household
+from backend.services import lxc_host, lxc_options, lxc_probe, lxc_rules, lxc_update, vm_household
 from backend.services.lxc_rules import Refused
 
 PATH = os.path.join(DATA_DIR, "lxc_machines.json")
@@ -105,9 +106,18 @@ def _network_view(c: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+WEB_ONLY = ("notes", "tags")  # Kiboto's own small record; never root's, never the LXC configuration
+MAX_NOTES = 8000
+TAG = re.compile(r"[a-z0-9][a-z0-9._-]{0,23}")
+
+
 def _shown(c: dict[str, Any], note: dict[str, Any]) -> dict[str, Any]:
     keep = ("name", "distro", "release", "cpus", "memory_mb", "network", "shares", "nesting", "autostart", "pool")
     out = {k: c.get(k) for k in keep}
+    out.update({k: c.get(k, v) for k, v in lxc_options.DEFAULTS.items()})
+    out["disk_backing"] = str(c.get("disk_backing") or "dir")
+    out["notes"] = str(note.get("notes") or "")
+    out["tags"] = [str(x) for x in note.get("tags") or [] if isinstance(x, str)]
     out.update(
         state=c.get("state") or "unknown",
         error="",
@@ -197,9 +207,61 @@ def one(name: str) -> dict[str, Any]:
     return found
 
 
-def configure(name: str, changes: dict[str, Any], may_use: Callable[[str], bool]) -> dict[str, Any]:
-    _givable(lxc_rules.check_shares(changes.get("shares", [])), may_use)
-    _root("lxc.configure", lxc_host.configure_here, name=lxc_rules.check_name(name), changes=changes)
+def check_web_only(changes: dict[str, Any]) -> dict[str, Any]:
+    """Notes and tags, which only the page shows: plain text, kept in Kiboto's own record."""
+    out: dict[str, Any] = {}
+    if "notes" in changes:
+        notes = changes["notes"]
+        if not isinstance(notes, str) or len(notes) > MAX_NOTES or "\x00" in notes:
+            raise Refused(f"Notes are text of up to {MAX_NOTES} characters.")
+        out["notes"] = notes
+    if "tags" in changes:
+        tags = changes["tags"]
+        if (
+            not isinstance(tags, list)
+            or len(tags) > 12
+            or not all(isinstance(x, str) and TAG.fullmatch(x) for x in tags)
+        ):
+            raise Refused("Tags are up to 12 short words: small letters, digits, dots, dashes and underscores.")
+        out["tags"] = list(dict.fromkeys(tags))
+    return out
+
+
+def risky_changes(name: str, changes: dict[str, Any]) -> list[str]:
+    """What of `changes` needs an administrator's password: Privileged turned on, or a device given."""
+    root = {k: v for k, v in changes.items() if k not in WEB_ONLY}
+    if not root:
+        return []
+    now = one(name)
+    spec = {k: now[k] for k in lxc_rules.SPEC_KEYS}
+    spec.update({k: now[k] for k in lxc_options.OPTION_KEYS})
+    return lxc_options.needs_admin(spec, lxc_rules.changed_spec(spec, root))
+
+
+def configure(
+    name: str, changes: dict[str, Any], may_use: Callable[[str], bool], admin: tuple[str, str] | None = None
+) -> dict[str, Any]:
+    """New settings: notes and tags here, the rest by root (with `admin`, the administrator's id
+    and password for Privileged or a device, which root checks again)."""
+    name = lxc_rules.check_name(name)
+    web = check_web_only(changes)
+    root = {k: v for k, v in changes.items() if k not in WEB_ONLY}
+    _givable(lxc_rules.check_shares(root.get("shares", [])), may_use)
+    if root and admin:
+        _root(
+            "lxc.configure_admin",
+            lxc_host.configure_admin_here,
+            name=name,
+            changes=root,
+            user_id=admin[0],
+            password=admin[1],
+        )
+    elif root:
+        _root("lxc.configure", lxc_host.configure_here, name=name, changes=root)
+    elif name not in {c["name"] for c in containers()}:
+        raise LookupError(f"There is no light machine named {name}.")
+    if web:
+        _note(name, **web)
     return one(name)
 
 
@@ -227,6 +289,8 @@ def delete(name: str, keep_disk: bool) -> dict[str, Any]:
         return {"deleted": True, "kept": ""}
     if note.get("state") == "creating":
         raise Refused("The light machine is still being made.")
+    if next((c for c in containers() if c["name"] == name), {}).get("protection"):
+        raise Refused("This light machine is protected: turn Protection off in its settings first.")
     done = _root("lxc.delete", lxc_host.delete_here, name=name, keep_disk=bool(keep_disk))
     _forget(name)
     return {"deleted": True, "kept": str((done or {}).get("kept") or "")}
@@ -251,12 +315,25 @@ def autostart() -> None:
     except (OSError, ValueError, RuntimeError, LookupError) as e:
         logger.warning("[Light machines] The list was not read at start: %s", e)
         return
-    for c in found:
-        if c.get("autostart") and c.get("state") == "stopped":
-            try:
-                start(c["name"])
-            except (OSError, ValueError, RuntimeError, LookupError) as e:
-                logger.warning("[Light machines] %s did not start with the NAS: %s", c["name"], e)
+    for c in start_order(found):
+        try:
+            start(c["name"])
+        except (OSError, ValueError, RuntimeError, LookupError) as e:
+            logger.warning("[Light machines] %s did not start with the NAS: %s", c["name"], e)
+            continue
+        if c.get("start_delay"):
+            _wait(int(c["start_delay"]))
+
+
+def start_order(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The machines that start with this Kiboto, in their start order (Proxmox's "order": the
+    lowest first, those without one last, by name)."""
+    due = [c for c in found if c.get("autostart") and c.get("state") == "stopped"]
+    return sorted(due, key=lambda c: (int(c.get("start_order") or 0) or 1_000_000, str(c.get("name"))))
+
+
+def _wait(seconds: int) -> None:
+    time.sleep(min(seconds, lxc_options.START_DELAY[1]))
 
 
 # --- what the page offers -----------------------------------------------------------------------
@@ -308,7 +385,48 @@ def choices(may_use: Callable[[str], bool]) -> dict[str, Any]:
         "host_threads": vm_host.host_threads(),
         "memory_mb_max": max(lxc_rules.MEMORY_MB[0], vm_host._get_host_memory_bytes() // (1024 * 1024)),
         "shares": shares(may_use),
+        "devices": devices(),
+        "privileged_ok": lxc_host.privileged_ok(),
+        "devices_ok": not lxc_host.companion(),
     }
+
+
+DEV_GLOBS = (
+    "/dev/dri/*",
+    "/dev/tty[UA]*",
+    "/dev/ttyS[0-9]",
+    "/dev/serial/by-id/*",
+    "/dev/net/tun",
+    "/dev/snd/*",
+    "/dev/video*",
+    "/dev/media*",
+    "/dev/hidraw*",
+    "/dev/bus/usb/*/*",
+    "/dev/kfd",
+    "/dev/accel/*",
+    "/dev/apex_*",
+    "/dev/i2c-*",
+    "/dev/gpiochip*",
+)
+
+
+def devices() -> list[dict[str, str]]:
+    """The character devices here that a light machine may be given (lxc_options.DEVICE), each with
+    where it leads (a /dev/serial/by-id name leads to its ttyUSB)."""
+    import glob
+    import stat
+
+    out = []
+    for pattern in DEV_GLOBS:
+        for path in sorted(glob.glob(pattern)):
+            try:
+                is_char = stat.S_ISCHR(os.stat(path).st_mode)
+            except OSError:
+                continue
+            if is_char and lxc_options.DEVICE.fullmatch(path):
+                real = os.path.realpath(path)
+                out.append({"path": path, "real": real if real != path else ""})
+    return out[:200]
 
 
 def may_use_for(principal: Any) -> Callable[[str], bool]:

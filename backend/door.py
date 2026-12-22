@@ -57,7 +57,9 @@ LONG = {  # seconds an operation may take, where the default is too short
     "kept_copies.count": 3600,  # a kept copy of a whole share counted
     "kept_copies.delete": 6 * 3600,  # and deleted
     "lxc.create": 2400,  # an image downloaded, checked and unpacked
-    "lxc.stop": 120,  # a clean shutdown gets a minute
+    "lxc.stop": 660,  # a clean shutdown gets its own time (up to 10 minutes)
+    "lxc.configure": 900,  # extra disks made or erased, a disk's owner numbers moved
+    "lxc.configure_admin": 900,
     "lxc.delete": 900,  # a container's disk removed
     "packages.netboot": 1500,  # Debian's package lists read again, then dnsmasq-base and ipxe
 }

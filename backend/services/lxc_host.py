@@ -29,7 +29,7 @@ from typing import Any
 
 from backend import runtime
 from backend.config import DATA_DIR, logger
-from backend.services import lxc_images, lxc_rules
+from backend.services import lxc_disks, lxc_guest, lxc_images, lxc_options, lxc_rules
 from backend.services.lxc_rules import Refused
 
 OS_LXCPATH = "/var/lib/kiboto-lxc"  # root's, never the web process's data folder
@@ -60,6 +60,7 @@ CGROUP = "/sys/fs/cgroup"
 MOUNTINFO = "/proc/self/mountinfo"
 NET_DIR = "/sys/class/net"
 STOP_WAIT = 60
+APPARMOR_ON = "/sys/module/apparmor/parameters/enabled"
 STATES = ("running", "stopped", "starting", "stopping", "aborting", "freezing", "frozen", "thawed")
 
 
@@ -521,18 +522,32 @@ def _bridges() -> list[str]:
     return vm_net.bridges_in(vm_net.OWN_NET_DIR)
 
 
-def config_text(rec: dict[str, Any], link: str) -> str:
+def _placed(rec: dict[str, Any], link: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What root made for the machine that its configuration names: the bridges of its interfaces
+    (the first is `link`), its extra disks (as mount lines spell them) and `extra` (devices, seccomp)."""
+    nics = lxc_options.nic_list(rec["spec"])
+    links = [link] + [lxc_rules.link_for(n["network"], _bridges())[0] for n in nics[1:]]
+    disks = {did: lxc_rules.fstab_path(p["path"]) for did, p in (rec.get("extra") or {}).items()}
+    return {"links": links, "disks": disks, **(extra or {})}
+
+
+def config_text(rec: dict[str, Any], link: str, extra: dict[str, Any] | None = None) -> str:
     """On Kiboto OS with LXC's generated AppArmor profile (lxc_rules.build_config); Companion's
     containers keep LXC's own choice: there Kiboto itself runs in a container, unconfined."""
     disk, base, index = rec["disk"], int(rec["id_base"]), int(rec["id_index"])
-    text = lxc_rules.build_config(rec["spec"], disk["rootfs"], base, index, link, apparmor=not companion())
+    placed = _placed(rec, link, extra)
+    text = lxc_rules.build_config(
+        rec["spec"], disk["rootfs"], base, index, link, apparmor=not companion(), placed=placed
+    )
     return text + COMPANION_LINES if companion() else text
 
 
-def write_config(rec: dict[str, Any], link: str) -> None:
+def write_config(rec: dict[str, Any], link: str, extra: dict[str, Any] | None = None) -> None:
     from backend.fsutil import atomic_write_text
 
-    atomic_write_text(os.path.join(_dir_of(rec["spec"]["name"]), "config"), config_text(rec, link), 0o640)
+    folder = _dir_of(rec["spec"]["name"])
+    extra = {"seccomp": lxc_disks.write_seccomp(folder, rec["spec"]), **(extra or {})}
+    atomic_write_text(os.path.join(folder, "config"), config_text(rec, link, extra), 0o640)
 
 
 _SLICES_LOCK = threading.Lock()
@@ -641,17 +656,63 @@ def _record_of(name: str) -> dict[str, Any]:
     return rec
 
 
-def configure_here(name: str, changes: dict[str, Any]) -> dict[str, Any]:
-    """New choices, kept for the next start."""
+def privileged_ok() -> bool:
+    """Whether a privileged light machine may run here at all: only on Kiboto OS with AppArmor on
+    (its root is this Kiboto's root, held in only by LXC's AppArmor profile and dropped rights).
+    Never in Companion, where Kiboto itself runs in a container without AppArmor."""
+    return not companion() and _text(APPARMOR_ON).strip() == "Y"
+
+
+def _risky_ok(spec: dict[str, Any]) -> None:
+    o = lxc_options.options_of(spec)
+    if o["privileged"] and not privileged_ok():
+        raise Refused("A privileged light machine can't be made safe here: it needs Kiboto OS with AppArmor on.")
+    if o["devices"] and companion():
+        raise Refused("Devices can be given to light machines on Kiboto OS only.")
+
+
+def configure_here(name: str, changes: dict[str, Any], admin: bool = False) -> dict[str, Any]:
+    """New choices, kept for the next start. Turning Privileged on or giving a device only with
+    `admin` (configure_admin_here: root checked an administrator's password). A disk's size
+    changes now; extra disks are made now and erased only while the machine is off; Privileged
+    moves the owner numbers of its files now, so it must be off."""
     rec = _record_of(name)
-    spec = lxc_rules.changed_spec(rec["spec"], changes)
+    old = lxc_rules.checked_spec(rec["spec"])
+    spec = lxc_rules.changed_spec(old, changes)
+    wants = lxc_options.needs_admin(old, spec)
+    if wants and not admin:
+        raise Refused("Privileged and devices need an administrator's password.")
+    _risky_ok(spec)
     if spec["nesting"]:
         lxc_rules.includes(spec["distro"], True)  # refused now when this LXC has no nesting.conf
     _shares_ok(spec)
+    running = state_of(name) != "stopped"
+    was_first = lxc_disks.first_id(rec)
+    privileged = lxc_options.options_of(spec)["privileged"]
+    if privileged != lxc_options.options_of(old)["privileged"] and running:
+        raise Refused("Shut the light machine down first to change Privileged.")
+    try:
+        lxc_disks.apply_disks(rec, old, spec, running, _run)
+    finally:
+        _write_record(rec)  # the extra disks made or erased are in root's record from now on
     rec["spec"] = spec
+    if lxc_disks.first_id(rec) != was_first:
+        lxc_disks.shift_all(rec, was_first, lxc_disks.first_id(rec), _mount_of)
     _write_record(rec)
     write_config(rec, lxc_rules.link_for(spec["network"], _bridges())[0])
+    if wants:
+        logger.warning("[Light machines] %s: %s turned on with an administrator's password", name, ", ".join(wants))
     return view(rec)
+
+
+def configure_admin_here(name: str, changes: dict[str, Any], user_id: str, password: str) -> dict[str, Any]:
+    """configure_here for Privileged and devices: on Kiboto OS root checks the administrator's
+    password itself (admin_verifiers), never on the web process's word (ADR 0006)."""
+    from backend.services import admin_verifiers
+
+    if admin_verifiers.applies():
+        admin_verifiers.check_admin_here(user_id, password)  # PermissionError: nothing changes
+    return configure_here(name, changes, admin=True)
 
 
 def state_of(name: str) -> str:
@@ -666,11 +727,16 @@ def _ips(name: str) -> list[str]:
     return [w for w in words if len(w) < 46 and all(c in "0123456789abcdef.:" for c in w.lower())][:8]
 
 
-def _start_unit(name: str) -> None:
+def stop_wait(rec: dict[str, Any]) -> int:
+    """Seconds the machine gets to shut down (Proxmox's "down"); a minute as before."""
+    return int(lxc_options.options_of(rec["spec"])["stop_timeout"])
+
+
+def _start_unit(name: str, wait: int = STOP_WAIT) -> None:
     unit = UNIT.format(name)
     _run(["systemctl", "reset-failed", unit], 15)  # the last run's end, kept by systemd
-    props = ["Delegate=yes", "KillMode=mixed", f"TimeoutStopSec={STOP_WAIT + 30}"]
-    props.append(f"ExecStop=/usr/bin/lxc-stop -n {name} -P {lxcpath()} -t {STOP_WAIT}")
+    props = ["Delegate=yes", "KillMode=mixed", f"TimeoutStopSec={wait + 30}"]
+    props.append(f"ExecStop=/usr/bin/lxc-stop -n {name} -P {lxcpath()} -t {wait}")
     cmd = ["systemd-run", "--unit", unit, "--quiet", "--collect"]
     for p in props:
         cmd += ["-p", p]
@@ -706,6 +772,41 @@ def _start_companion(name: str) -> None:
             raise
 
 
+def _vlans_ok(spec: dict[str, Any], links: list[str]) -> None:
+    """A VLAN tag needs a bridge that filters VLANs (LXC refuses the start otherwise): said first."""
+    for n, link in zip(lxc_options.nic_list(spec), links, strict=False):
+        if n.get("vlan") and _text(os.path.join(NET_DIR, link, "bridge", "vlan_filtering")).strip() != "1":
+            raise Refused(f"{link} does not filter VLANs, so VLAN tag {n['vlan']} can't be used on it.")
+
+
+RATE_WAIT = 15.0  # seconds a started machine's interface has to show up for its rate limit
+
+
+def _rate_limits(spec: dict[str, Any]) -> None:
+    """Each interface's rate limit, both ways, on its host side (tc, as Proxmox does)."""
+    for i, n in enumerate(lxc_options.nic_list(spec)):
+        if not n.get("rate_mbps"):
+            continue
+        dev = lxc_options.pair_name(spec["name"], i)
+        deadline = time.monotonic() + RATE_WAIT
+        while not os.path.isdir(os.path.join(NET_DIR, dev)) and time.monotonic() < deadline:
+            time.sleep(0.25)
+        rate = f"{n['rate_mbps']}mbit"
+        steps = [
+            ["tc", "qdisc", "replace", "dev", dev, "root", "tbf", "rate", rate, "burst", "256kb", "latency", "50ms"],
+            ["tc", "qdisc", "replace", "dev", dev, "handle", "ffff:", "ingress"],
+            ["tc", "filter", "replace", "dev", dev, "parent", "ffff:", "protocol", "all", "u32", "match", "u32"]
+            + ["0", "0", "police", "rate", rate, "burst", "256kb", "drop"],
+        ]
+        for cmd in steps:
+            done = _run(cmd, 15)
+            if done.returncode != 0:
+                logger.warning(
+                    "[Light machines] %s: the rate limit of %s was not set: %s", spec["name"], dev, done.stdout
+                )
+                break
+
+
 def start_here(name: str) -> dict[str, Any]:
     rec = _record_of(name)
     if companion() and companion_ids() != rec.get("id_base"):
@@ -717,29 +818,38 @@ def start_here(name: str) -> dict[str, Any]:
         raise lxc_rules.DiskSafety(
             f"Cannot confirm that {name} is off. Its disk was left alone.", "lxc_state", name=name
         )
-    _shares_ok(rec["spec"])  # a shared folder swapped for a link since it was chosen is not mounted
-    link, fell_back = lxc_rules.link_for(rec["spec"]["network"], _bridges())
-    if link == lxc_rules.NAT_BRIDGE:
+    spec = rec["spec"]
+    _risky_ok(spec)  # AppArmor turned off since Privileged was chosen: it does not start
+    _shares_ok(spec)  # a shared folder swapped for a link since it was chosen is not mounted
+    link, fell_back = lxc_rules.link_for(spec["network"], _bridges())
+    placed = _placed(rec, link)
+    _vlans_ok(spec, placed["links"])
+    if _uses_nat(placed["links"]):
         ensure_nat()
-    write_config(rec, link)
+    lxc_guest.write_all(rec["disk"]["rootfs"], spec, lxc_disks.first_id(rec))
+    devices = lxc_disks.place_devices(_dir_of(name), rec)
+    write_config(rec, link, {"devices": {p: (*d[:3], lxc_rules.fstab_path(d[3])) for p, d in devices.items()}})
     rec["link"], rec["fell_back"] = link, fell_back
     _write_record(rec)
     if companion():
         _start_companion(name)
     else:
-        _start_unit(name)
+        _start_unit(name, stop_wait(rec))
+    _rate_limits(spec)
     if fell_back:
-        logger.info(
-            "[Light machines] %s: %s is not here, so it joined the private network", name, rec["spec"]["network"]
-        )
+        logger.info("[Light machines] %s: %s is not here, so it joined the private network", name, spec["network"])
     return view(rec)
+
+
+def _uses_nat(links: list[str]) -> bool:
+    return lxc_rules.NAT_BRIDGE in links
 
 
 def stop_here(name: str, force: bool) -> dict[str, Any]:
     rec = _record_of(name)
     if state_of(name) != "stopped":
-        how = ["-k"] if force else ["--nokill", "-t", str(STOP_WAIT)]
-        _must(["lxc-stop", "-n", name, "-P", lxcpath(), *how], STOP_WAIT + 30, "lxc-stop")
+        how = ["-k"] if force else ["--nokill", "-t", str(stop_wait(rec))]
+        _must(["lxc-stop", "-n", name, "-P", lxcpath(), *how], stop_wait(rec) + 30, "lxc-stop")
     return view(rec)
 
 
@@ -747,10 +857,13 @@ def delete_here(name: str, keep_disk: bool) -> dict[str, Any]:
     rec = _record_of(name)
     if state_of(name) != "stopped":
         raise Refused("Shut the light machine down first.")
+    if lxc_options.options_of(rec["spec"])["protection"]:
+        raise Refused("This light machine is protected: turn Protection off in its settings first.")
     kept = ""
     if keep_disk and not companion():
         kept = str(rec["disk"]["rootfs"])
     else:
+        lxc_disks.drop_all_extra(rec, _run)
         drop_disk(rec["disk"], name)
     shutil.rmtree(_dir_of(name))
     if companion():
@@ -820,6 +933,7 @@ def view(rec: dict[str, Any], with_state: bool = False) -> dict[str, Any]:
     spec = rec["spec"]
     out = {**spec, "pool": rec.get("pool") or "", "serial": rec.get("serial") or ""}
     out.update(link=rec.get("link") or "", fell_back=bool(rec.get("fell_back")))
+    out["disk_backing"] = str((rec.get("disk") or {}).get("backing") or "dir")
     if with_state:
         out["state"] = state_of(spec["name"])
         out["ips"] = _ips(spec["name"]) if out["state"] == "running" else []

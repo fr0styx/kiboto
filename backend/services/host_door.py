@@ -2320,6 +2320,10 @@ OPERATIONS: dict[str, Operation] = {
     # image list, unprivileged, in units of their own
     "lxc.create": Operation(_lxc("create_here"), {"spec": MAP, "pool": TEXT, "serial": TEXT}, max_len=1024, at_once=2),
     "lxc.configure": Operation(_lxc("configure_here"), {"name": TEXT, "changes": MAP}, max_len=64),
+    # Privileged or a device given: only with an administrator's password, checked here (ADR 0006)
+    "lxc.configure_admin": Operation(
+        _lxc("configure_admin_here"), {"name": TEXT, "changes": MAP, "user_id": TEXT, "password": TEXT}, max_len=256
+    ),
     "lxc.start": Operation(_lxc("start_here"), {"name": TEXT}, max_len=64, at_once=4),
     "lxc.stop": Operation(_lxc("stop_here"), {"name": TEXT, "force": ON}, max_len=64, at_once=4),
     "lxc.delete": Operation(_lxc("delete_here"), {"name": TEXT, "keep_disk": ON}, max_len=64, at_once=2),
