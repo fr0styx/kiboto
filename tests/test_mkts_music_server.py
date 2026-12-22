@@ -213,10 +213,19 @@ def test_token_and_enc_sign_ins_work_with_a_phone_password_only(client, auth_hea
     enc = "enc:" + binascii.hexlify(pw.encode()).decode()
     assert _ok(_call(phone, "ping", name, enc, f="json"))
     salt = "c19b2d"
-    letters = pw.replace("-", "")
-    token = hashlib.md5((letters + salt).encode(), usedforsecurity=False).hexdigest()
-    r = phone.get("/rest/ping", params={"u": name, "t": token, "s": salt, "f": "json", "v": "1.16.1", "c": "t"})
-    assert _ok(r)
+
+    def by_token(typed, salt=salt):
+        token = hashlib.md5((typed + salt).encode(), usedforsecurity=False).hexdigest()
+        return phone.get("/rest/ping", params={"u": name, "t": token, "s": salt, "f": "json", "v": "1.16.1", "c": "t"})
+
+    # a player hashes what the person typed: the password as shown, with its dashes (most players), or its letters
+    assert _ok(by_token(pw)) and pw.count("-") == 3
+    assert _ok(by_token(pw.replace("-", "")))
+    assert _ok(by_token(pw, salt="9f8e7d6c5b"))
+    # nothing else: another case, spaces, a dash too many
+    assert pw == pw.lower()
+    for typed in (pw.upper(), pw.replace("-", " "), pw + "-", "-" + pw.replace("-", "")):
+        assert _json(by_token(typed))["error"]["code"] == 40, typed
     bad = hashlib.md5(("GoodPass123!" + salt).encode(), usedforsecurity=False).hexdigest()
     r = phone.get("/rest/ping", params={"u": name, "t": bad, "s": salt, "f": "json", "v": "1.16.1", "c": "t"})
     assert _json(r)["error"]["code"] == 40
@@ -237,6 +246,28 @@ def test_token_and_enc_sign_ins_work_with_a_phone_password_only(client, auth_hea
         if (e.get("details") or {}).get("scopes") == [music_phones.SCOPE]
     ]
     assert any(e["event_type"] == "api_token.created" for e in lines)
+
+
+def test_a_wrong_token_counts_once_toward_the_wait(client, auth_headers, music):
+    _on(client, auth_headers)
+    sam, sam_h = _person(client)
+    pw = _password(client, sam_h)
+    phone = _phone("192.0.2.23")
+    salt = "a1b2c3d4"
+    wrong = hashlib.md5(("aaaa-bbbb-cccc-dddd" + salt).encode(), usedforsecurity=False).hexdigest()
+    params = {"u": sam["username"], "t": wrong, "s": salt, "f": "json", "v": "1.16.1", "c": "t"}
+    for _ in range(9):  # FAILS is 10: two forms tried per wrong token must not make it 18
+        assert _json(phone.get("/rest/ping", params=params))["error"]["code"] == 40
+    right = hashlib.md5((pw + salt).encode(), usedforsecurity=False).hexdigest()
+    assert _ok(phone.get("/rest/ping", params={**params, "t": right}))
+    assert _json(phone.get("/rest/ping", params=params))["error"]["code"] == 40  # the tenth
+    r = phone.get("/rest/ping", params={**params, "t": right})
+    assert r.status_code == 429
+
+
+def test_the_forms_a_person_can_type():
+    assert music_phones.typed_forms("abcdefghijkmnpqr") == ("abcd-efgh-ijkm-npqr", "abcdefghijkmnpqr")
+    assert music_phones.typed_forms("abc") == ("abc",)
 
 
 def test_wrong_tries_wait_per_address_and_removed_or_changed_passwords_stop(client, auth_headers, music):
@@ -516,7 +547,8 @@ def test_stream_download_conversion_and_cover(client, auth_headers, music):
     assert Image.open(io.BytesIO(small.content)).size == (16, 16)
     other = next(s for s in _ok(call("search3", query="stop"))["searchResult3"]["song"])
     assert "coverArt" not in other
-    assert _json(call("getCoverArt", id=other["id"]))["error"]["code"] == 70
+    r = call("getCoverArt", id=other["id"])
+    assert r.status_code == 404 and r.json()["subsonic-response"]["error"]["code"] == 70
 
 
 def test_conversion_plan_and_a_busy_server_sends_the_original(music, monkeypatch):

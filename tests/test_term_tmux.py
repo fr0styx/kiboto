@@ -14,6 +14,7 @@ import pytest
 
 from backend.services import host_door, host_terminal, term_sessions, term_tmux, web_user
 from backend.services.term_sessions import Broker, TmuxHolder
+from backend.state import Z_STATE
 
 TMUX = "/usr/bin/tmux"
 
@@ -28,6 +29,7 @@ class FakeTmux:
         self.options: list[tuple[str, ...]] = []
         self.history: dict[str, str] = {}
         self.fail: set[str] = set()
+        self.dead: set[str] = set()  # sessions whose pane is dead (remain-on-exit)
         self.next_pid = 4000
 
     def up(self) -> None:
@@ -61,6 +63,11 @@ class FakeTmux:
             return 0, ""
         if verb == "capture-pane":
             return 0, self.history.get(target, "")
+        if verb == "list-panes":
+            assert args[:2] == ["-s", "-t"] and args[-2:] == ["-F", "#{pane_dead}"], args
+            if target not in self.sessions:
+                return 1, f"can't find session: {target}"
+            return 0, "1" if target in self.dead else "0"
         raise AssertionError(cmd)
 
     def verbs(self) -> list[str]:
@@ -514,6 +521,147 @@ async def test_a_kept_host_shell_in_tmux(env: dict[str, Any], monkeypatch: pytes
         await brk.end(s.id, "ended_by_owner")
     assert tmux.verbs()[-2:] == ["list-sessions", "kill-server"] and tmux.sessions == {}
     await s.holder.close()  # once
+
+
+# ---- Kiboto's own client going is not the shell ending (trialfix-2) ----
+
+
+async def _client_lost(holder: TmuxHolder) -> None:
+    """Kiboto's tmux client ends (as systemd ends it with kiboto.service); waits until the holder has looked."""
+    first = getattr(holder, "_looking", None)
+    holder.proc.kill()
+    for _ in range(300):
+        looking = getattr(holder, "_looking", None)
+        if looking is not None and looking is not first and looking.done():
+            return
+        await asyncio.sleep(0.01)
+
+
+async def test_kiboto_stopping_leaves_a_kept_shell_running_and_the_next_start_opens_it(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+):
+    tmux = env["tmux"]
+    monkeypatch.setattr(Z_STATE, "shutting_down", True)
+    brk: Broker = env["make"]()
+    s = await brk.create(owner_id="u-sam", owner_name="sam", kind="host", holder=TmuxHolder(), cols=90, rows=20)
+    assert isinstance(s.holder, TmuxHolder)
+    old = s.holder.proc
+    await _client_lost(s.holder)
+    assert brk.get(s.id) is s and s.ended == ""  # still listed, still running
+    assert list(tmux.sessions) == [f"kb-{s.id}"] and "kill-session" not in tmux.verbs()
+    assert "kill-server" not in tmux.verbs() and env["sock"].exists()
+    assert s.holder.proc is old  # Kiboto is stopping: no new client
+    assert [r["id"] for r in _meta(env)["running"]] == [s.id] and not _meta(env).get("ended")
+    # the next Kiboto (same boot) opens it again
+    monkeypatch.setattr(Z_STATE, "shutting_down", False)
+    tmux.history[f"kb-{s.id}"] = "$ make\nbuilding"
+    later: Broker = env["make"]()
+    await later.ensure_loaded()
+    try:
+        back = later.get(s.id)
+        assert back is not None and back.holder.name == "tmux" and b"building" in bytes(back.ring)
+        assert later.listing("u-sam")["sessions"][0]["id"] == s.id
+    finally:
+        await later.end_all("keeping_off")
+        await s.holder.close()
+    assert tmux.sessions == {}
+
+
+async def test_a_lost_client_is_started_again_while_kiboto_runs(env: dict[str, Any], monkeypatch: pytest.MonkeyPatch):
+    tmux = env["tmux"]
+    monkeypatch.setattr(Z_STATE, "shutting_down", False)
+    brk: Broker = env["make"]()
+    s = await brk.create(owner_id="u-sam", owner_name="sam", kind="host", holder=TmuxHolder(), cols=90, rows=20)
+    holder = s.holder
+    assert isinstance(holder, TmuxHolder)
+    try:
+        first = holder.proc
+        await _client_lost(holder)
+        assert brk.get(s.id) is s and not s.ended
+        assert holder.proc is not None and holder.proc is not first and holder.fd >= 0  # a new client
+        await holder.resize(70, 22)
+        assert holder._size == (70, 22)
+        assert await holder.write(b"after-the-new-client\n") is True
+        for _ in range(200):
+            if b"after-the-new-client" in bytes(s.ring):
+                break
+            await asyncio.sleep(0.01)
+        assert b"after-the-new-client" in bytes(s.ring)
+        for _ in range(TmuxHolder.REATTACH_MAX - 1):
+            await _client_lost(holder)
+        last = holder.proc
+        await _client_lost(holder)  # once too often in a minute: it is left running, unseen
+        assert holder.proc is last and brk.get(s.id) is s and list(tmux.sessions) == [f"kb-{s.id}"]
+    finally:
+        await brk.end(s.id, "ended_by_owner")
+    assert tmux.sessions == {}
+
+
+async def test_a_client_that_cannot_start_again_leaves_the_shell(env: dict[str, Any], monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(Z_STATE, "shutting_down", False)
+    brk: Broker = env["make"]()
+    s = await brk.create(owner_id="u-sam", owner_name="sam", kind="host", holder=TmuxHolder(), cols=90, rows=20)
+    holder = s.holder
+    assert isinstance(holder, TmuxHolder)
+
+    def broken(argv: list[str]) -> Any:
+        raise OSError("no pty")
+
+    monkeypatch.setattr(host_terminal, "spawn_program_pty", broken)
+    try:
+        await _client_lost(holder)
+        assert holder.fd == -1 and brk.get(s.id) is s and list(env["tmux"].sessions) == [f"kb-{s.id}"]
+        assert await holder.write(b"x") is False
+    finally:
+        await brk.end(s.id, "ended_by_owner")
+
+
+@pytest.mark.parametrize("how", ["gone", "dead"])
+async def test_a_shell_that_exits_still_ends_its_session(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch, how: str
+):
+    tmux = env["tmux"]
+    monkeypatch.setattr(Z_STATE, "shutting_down", True)  # even while Kiboto stops
+    brk: Broker = env["make"]()
+    s = await brk.create(owner_id="u-sam", owner_name="sam", kind="host", holder=TmuxHolder(), cols=90, rows=20)
+    assert isinstance(s.holder, TmuxHolder)
+    name = f"kb-{s.id}"
+    if how == "gone":
+        tmux.sessions.pop(name)  # the shell exited: tmux ended its session
+    else:
+        tmux.dead.add(name)  # a dead pane kept on
+    await _client_lost(s.holder)
+    for _ in range(300):
+        if s.ended:
+            break
+        await asyncio.sleep(0.01)
+    assert s.ended == "exited" and brk.get(s.id) is None
+    assert [e["reason"] for e in brk.ended] == ["exited"] and _meta(env)["running"] == []
+    assert tmux.sessions == {} and not env["sock"].exists()  # cleaned up: the server went with its last session
+
+
+def test_session_alive(tm: dict[str, Any]):
+    tmux = tm["tmux"]
+    assert term_tmux.session_alive("a") is False  # no server
+    tmux.up()
+    assert term_tmux.session_alive("a") is False
+    tmux.sessions["kb-a"] = (1, 4100)
+    assert term_tmux.session_alive("a") is True
+    tmux.dead.add("kb-a")
+    assert term_tmux.session_alive("a") is False
+    tmux.fail.add("list-panes")
+    assert term_tmux.session_alive("a") is False
+
+
+def test_the_kept_sessions_service_is_not_part_of_kibotos():
+    """kiboto.service stopping (KillMode=control-group) ends its own processes only: the tmux server runs in its own
+    transient unit, with nothing that binds it to kiboto.service."""
+    cmd = term_tmux.unit_command(TMUX, term_tmux.service_properties(True, "/var/lib/kiboto", "/var/lib/kiboto"))
+    assert cmd[:3] == ["systemd-run", "--unit", "kiboto-term"] and "--scope" not in cmd
+    props = [cmd[i + 1] for i, word in enumerate(cmd) if word == "-p"]
+    assert not [p for p in props if p.split("=")[0] in ("PartOf", "BindsTo", "Requires", "Requisite", "Slice")]
+    unit = (Path(__file__).resolve().parents[1] / "packaging" / "kiboto.service").read_text(encoding="utf-8")
+    assert "kiboto-term" not in unit and "KillMode" not in unit
 
 
 async def test_without_the_service_the_shell_is_held_in_memory(env: dict[str, Any], monkeypatch: pytest.MonkeyPatch):

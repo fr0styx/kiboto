@@ -46,6 +46,7 @@ from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
 from backend.logging_config import one_line
 from backend.services import host_terminal, term_tmux
+from backend.state import Z_STATE
 
 RING_BYTES = 1 << 20  # what a session printed last, replayed to a screen that opens it
 VIEWER_QUEUE_BYTES = 1 << 20  # a screen that falls this far behind is dropped and opens again from the ring
@@ -290,15 +291,29 @@ class TmuxHolder(PtyHolder):
     """A host shell in the tmux server of the kiboto-term service (Kiboto OS, term_tmux): it outlives Kiboto. Kiboto
     holds one tmux client per session on a pseudo-terminal of its own and treats it as a pty holder (the bytes go
     both ways as they are, however many screens show the session). Where the service can't be had, the shell is
-    held in memory as a pty holder's, as before."""
+    held in memory as a pty holder's, as before.
+
+    Kiboto's client ending is not the shell ending: the client lives in kiboto.service and goes when Kiboto stops
+    (the server lives in its own service and keeps the shell). So when the client's terminal closes, tmux is asked
+    whether the session's pane still runs: only a session that is gone has ended. While Kiboto stops nothing more
+    is done (its next start opens the session again); otherwise the client is started again, at most
+    REATTACH_MAX times in REATTACH_WINDOW_S (after that the shell runs on unseen until Kiboto's next start, or until
+    its owner ends it from the list)."""
 
     name = "tmux"
     survives_restart = True
+    REATTACH_MAX = 3
+    REATTACH_WINDOW_S = 60.0
 
     def __init__(self, session_id: str = "", pane_pid: int = 0) -> None:
         super().__init__()
         self.session_id = session_id
         self.pane_pid = pane_pid  # the shell's process id; set for a session found at Kiboto's start
+        self._size = (100, 30)
+        self._on_output: Callable[[bytes], None] = lambda _chunk: None
+        self._on_exit: Callable[[str], None] = lambda _why: None
+        self._reattached: list[float] = []
+        self._looking: asyncio.Task[None] | None = None
 
     def bind(self, session_id: str) -> None:
         self.session_id = session_id
@@ -317,19 +332,69 @@ class TmuxHolder(PtyHolder):
                 self.name, self.survives_restart = "pty", False
                 await super().start(cols, rows, on_output, on_exit)
                 return
-
-        def shown(chunk: bytes) -> None:
-            chunk = term_tmux.without_queries(chunk)
-            if chunk:
-                on_output(chunk)
-
+        self._on_output, self._on_exit = on_output, on_exit
         try:
-            argv = term_tmux.attach_argv(self.session_id)
-            self._spawn = lambda: host_terminal.spawn_program_pty(argv)
-            await super().start(cols, rows, shown, on_exit)
+            await self._attach(cols, rows)
         except OSError:
             await asyncio.to_thread(term_tmux.end_session, self.session_id)
             raise
+
+    def _shown(self, chunk: bytes) -> None:
+        chunk = term_tmux.without_queries(chunk)
+        if chunk:
+            self._on_output(chunk)
+
+    async def _attach(self, cols: int, rows: int) -> None:
+        """Kiboto's client of the session, on a new pseudo-terminal."""
+        argv = term_tmux.attach_argv(self.session_id)
+        self._spawn = lambda: host_terminal.spawn_program_pty(argv)
+        self._size = (cols, rows)
+        await PtyHolder.start(self, cols, rows, self._shown, self._client_gone)
+
+    def _client_gone(self, why: str) -> None:
+        """Kiboto's client's terminal closed (PtyHolder's end of output): ask tmux what that means."""
+        if not self._stop.is_set():
+            self._looking = asyncio.ensure_future(self._after_client(why))
+
+    async def _after_client(self, why: str) -> None:
+        if not await asyncio.to_thread(term_tmux.session_alive, self.session_id):
+            self._on_exit(why)  # the shell ended (or its server went): the session has ended
+            return
+        if self._stop.is_set() or Z_STATE.shutting_down:
+            logger.info("[Terminal] A kept host session runs on while Kiboto stops: %s", self.session_id)
+            return
+        now = time.monotonic()
+        self._reattached = [t for t in self._reattached if now - t < self.REATTACH_WINDOW_S]
+        if len(self._reattached) >= self.REATTACH_MAX:
+            logger.warning(
+                "[Terminal] Kiboto's view of a kept host session keeps ending; it runs on: %s", self.session_id
+            )
+            return
+        self._reattached.append(now)
+        await self._drop_client()
+        try:
+            await self._attach(*self._size)
+        except OSError as exc:
+            logger.warning("[Terminal] A kept host session could not be shown again: %s", one_line(exc))
+            return
+        if self._stop.is_set():  # ended while the client started again
+            await self._drop_client()
+
+    async def _drop_client(self) -> None:
+        fd, proc = self.fd, self.proc
+        self.fd, self.proc = -1, None
+        if self._loop is not None and fd >= 0:
+            with contextlib.suppress(ValueError, OSError):
+                self._loop.remove_reader(fd)
+        if proc is not None:
+            await asyncio.to_thread(host_terminal.terminate_proc, proc)
+        if fd >= 0:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+
+    async def resize(self, cols: int, rows: int) -> None:
+        self._size = (cols, rows)
+        await super().resize(cols, rows)
 
     def foreground(self) -> tuple[bool, str]:
         if self.name != "tmux":

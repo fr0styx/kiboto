@@ -233,6 +233,15 @@ def list_sessions(run: Run | None = None) -> dict[str, tuple[int, int]] | None:
     return found
 
 
+def session_alive(session_id: str, run: Run | None = None) -> bool:
+    """Whether a kept session's shell still runs: the server answers and has the session with a live pane. Kiboto's
+    own client ending (Kiboto stopping, or the client killed) leaves this True; the shell exiting makes it False."""
+    if not server_up():
+        return False
+    code, out = _tmux("list-panes", "-s", "-t", "=" + session_name(session_id), "-F", "#{pane_dead}", run=run)
+    return code == 0 and any(line.strip() == "0" for line in out.splitlines())
+
+
 def _ask_door(op: str) -> bool:
     try:
         return bool(door.call(op))

@@ -410,7 +410,7 @@ def test_extras_are_off_until_a_person_turns_them_on_and_never_for_kids(client, 
     assert _ok(call("getLyricsBySongId", id=songs["Last stop"]["id"]))["lyricsList"] == {"structuredLyrics": []}
     assert _ok(call("getLyrics", artist="The Den Trio", title="Last stop"))["lyrics"] == {}
     assert "coverArt" not in albums["Night Bus"]
-    assert _json(call("getCoverArt", id=albums["Night Bus"]["id"]))["error"]["code"] == 70
+    assert _no_cover(call("getCoverArt", id=albums["Night Bus"]["id"]))
     assert calls == []
     # a kid: not offered, refused, and ignored even when listed
     kid, kid_h = _person(client, role="kid")
@@ -513,7 +513,7 @@ def test_a_picture_outside_the_archive_or_not_a_picture_is_refused(client, auth_
     sam, sam_h, call = _ready(client, auth_headers)
     _extras(client, sam_h)
     _songs_, albums = _ids(call)
-    assert _json(call("getCoverArt", id=albums["Night Bus"]["id"]))["error"]["code"] == 70
+    assert _no_cover(call("getCoverArt", id=albums["Night Bus"]["id"]))
     assert "evil.example" not in {c.url.host for c in calls}
     assert music_extras._jpeg(b"<svg onload=alert(1)>") is None
     out = io.BytesIO()
@@ -532,7 +532,7 @@ def test_nothing_is_asked_about_a_private_music_folder(client, auth_headers, mus
     monkeypatch.setattr(music_folders, "private", lambda: {str(music): str(sam["id"])})
     assert "biography" not in _ok(call("getArtistInfo2", id=songs["Last stop"]["artistId"]))["artistInfo2"]
     assert _ok(call("getLyricsBySongId", id=songs["Last stop"]["id"]))["lyricsList"] == {"structuredLyrics": []}
-    assert _json(call("getCoverArt", id=albums["Night Bus"]["id"]))["error"]["code"] == 70
+    assert _no_cover(call("getCoverArt", id=albums["Night Bus"]["id"]))
     assert calls == []
 
 
@@ -616,3 +616,84 @@ def test_a_player_waits_only_a_little(monkeypatch):
     assert music_extras.ask("slow-1", slow) == {"mbid": "x", "bio": "late"}
     monkeypatch.setattr(music_extras, "MAX_WAITING", 0)
     assert music_extras.ask("full-1", slow, wait=0) is None
+
+
+def _no_cover(r):
+    """getCoverArt without a picture: the protocol's error 70, with HTTP 404 (trialfix-2)."""
+    return r.status_code == 404 and r.json()["subsonic-response"]["error"]["code"] == 70
+
+
+# --- trialfix-2: one question once, MusicBrainz's waits, no names in the journal ----------------------
+
+
+def test_a_cover_never_asks_musicbrainz_the_albums_question_again(monkeypatch):
+    calls = []
+
+    def nothing(request):
+        calls.append(request)
+        return httpx.Response(200, json={"release-groups": [], "artists": []})
+
+    monkeypatch.setattr(music_extras, "TRANSPORT", httpx.MockTransport(nothing))
+    assert music_extras.album_info("Ana Moss", "Harbour") is None  # nothing there: kept
+    assert music_extras.album_art("Ana Moss", "Harbour") is None
+    assert len(calls) == 1  # the cover used the kept "nothing there"
+    assert music_extras.album_art("Ana Moss", "Open Field") is None  # the cover first this time
+    assert music_extras.album_info("Ana Moss", "Open Field") is None
+    assert len(calls) == 2
+    assert {c.url.host for c in calls} == {"musicbrainz.org"}
+
+
+def test_musicbrainz_asking_to_wait_is_respected(monkeypatch):
+    calls = []
+    answers = [httpx.Response(503, headers={"Retry-After": "120"}), httpx.Response(200, json={"artists": []})]
+
+    def busy(request):
+        calls.append(request)
+        return answers.pop(0) if answers else httpx.Response(200, json={"artists": []})
+
+    monkeypatch.setattr(music_extras, "TRANSPORT", httpx.MockTransport(busy))
+    assert music_extras.artist_info("Ana Moss") is None
+    assert len(calls) == 1 and music_extras._UNTIL["at"] - time.monotonic() > 100
+    assert music_extras.artist_info("Den Trio") is None  # another artist: nothing sent while it asked to wait
+    assert music_extras.artist_info("Den Trio") is None  # and not asked again at once afterwards either
+    assert len(calls) == 1
+    assert music_extras.lyrics("Den Trio", "Last stop") is None  # LRCLIB is not MusicBrainz: asked
+    assert {c.url.host for c in calls} == {"musicbrainz.org", "lrclib.net"}
+    monkeypatch.setattr(music_extras, "_UNTIL", {"at": time.monotonic() + 0.05})  # a short wait is waited out
+    music_extras.forget()
+    assert music_extras.artist_info("Den Trio") is None
+    assert [c.url.host for c in calls].count("musicbrainz.org") == 2
+
+
+@pytest.mark.parametrize(
+    ("header", "least", "most"),
+    [
+        ({}, 25, 31),
+        ({"Retry-After": "soon"}, 25, 31),
+        ({"Retry-After": "99999"}, 3500, 3601),
+        ({"Retry-After": "0"}, 0, 2),
+    ],
+)
+def test_how_long_musicbrainz_is_left_alone(monkeypatch, header, least, most):
+    monkeypatch.setattr(music_extras, "GAP_S", 1.1)
+    music_extras._slow_down(httpx.Response(429, headers=header))
+    left = music_extras._UNTIL["at"] - time.monotonic()
+    assert least <= left <= most
+
+
+def test_the_journal_names_the_service_never_the_song(monkeypatch, caplog):
+    said = []
+    monkeypatch.setattr(music_extras.logger, "info", lambda msg, *args: said.append(msg % args))
+    monkeypatch.setattr(music_extras, "TRANSPORT", httpx.MockTransport(lambda r: httpx.Response(200, json=[])))
+    caplog.set_level("INFO", logger="httpx")
+    assert music_extras.lyrics("Ana Moss", "Harbour Song", "Open Field") is None
+    assert [r for r in caplog.records if r.name == "httpx"] == []  # httpx's own line, with the address, is left out
+    assert len(said) == 2 and all(
+        line.startswith("[Music] online extras: lrclib.net answered 200 (request ") for line in said
+    )
+    assert not any("Harbour" in line or "Ana" in line or "Open" in line for line in said)
+    other = httpx.URL("https://example.org/a?q=Harbour")
+    record = __import__("logging").LogRecord("httpx", 20, "", 0, "HTTP Request: %s %s", ("GET", other), None)
+    assert music_extras._NO_NAMES.filter(record) is True  # other services' lines stay as they were
+    record.args = ("GET", httpx.URL("https://musicbrainz.org/ws/2/artist/?query=x"))
+    assert music_extras._NO_NAMES.filter(record) is False

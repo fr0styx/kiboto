@@ -231,7 +231,9 @@ def test_stream_download_cover_scrobble_and_star_build_nothing(client, auth_head
         ("getCoverArt", {"id": song["id"]}),
         ("getCoverArt", {"id": ml.make_id("ar", "Ana Moss")}),
     ):
-        assert _json(call(method, f="json", **args))["error"]["code"] == 70
+        r = call(method, f="json", **args)
+        assert r.status_code == (404 if method == "getCoverArt" else 200)  # no picture: 404, as players read it
+        assert r.json()["subsonic-response"]["error"]["code"] == 70
     assert _ok(call("unstar", id=song["id"], f="json"))  # a song they can't hear is left as it is
     assert song["id"] in ml.stars(sam["id"])
 

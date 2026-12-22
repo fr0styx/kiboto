@@ -16,7 +16,10 @@ project page only, as MusicBrainz asks. Nothing is asked about a song, album or 
 someone's own private Music folder.
 
 Answers are kept on disk (data/cache/music-extras, shared by everyone: they say nothing about who asked),
-a found answer for 90 days, "nothing there" for 14, so each item is asked about once. One worker thread
+a found answer for 90 days, "nothing there" for 14, so each item is asked about once (an album's cover
+uses the album's kept answer, never the same MusicBrainz question again). When MusicBrainz answers 503 or
+429 (its rate limit) nothing more is sent to it for the time it asks (Retry-After, at most an hour).
+The journal names the service and a short id of each request, never the names asked about. One worker thread
 asks, one item at a time; a player waits a few seconds for an answer and gets one at its next look when
 the worker is slower. The kept answers go when the server is turned off.
 """
@@ -27,6 +30,7 @@ import contextlib
 import hashlib
 import io
 import json
+import logging
 import os
 import queue
 import re
@@ -47,7 +51,10 @@ LRCLIB = "https://lrclib.net/api"
 ART_HOSTS = ("coverartarchive.org", "archive.org")  # the Cover Art Archive answers from archive.org
 USER_AGENT = f"Kiboto/{__version__} ( https://github.com/fr0styx/kiboto )"
 TIMEOUT_S = 10.0
-GAP_S = 1.0  # MusicBrainz: at most one request a second
+GAP_S = 1.1  # MusicBrainz: at most one request a second (with a margin: it counts by its own clock)
+SLOW_DOWN_S = 30.0  # MusicBrainz said 503 or 429 without a Retry-After: nothing more to it for this long
+SLOW_DOWN_MAX_S = 3600.0
+WAIT_IN_GATE_S = 5.0  # a shorter wait it asked for is waited out; a longer one fails the item (asked again later)
 FOUND_TTL_S = 90 * 86400
 NONE_TTL_S = 14 * 86400
 FAILED_S = 600.0  # a service that did not answer is not asked about that item again for this long
@@ -66,6 +73,8 @@ TRANSPORT: httpx.BaseTransport | None = None
 
 _GATE = threading.Lock()
 _LAST = {"at": 0.0, "written": 0}
+_UNTIL = {"at": 0.0}  # MusicBrainz asked to wait until then (monotonic)
+HOSTS = ("musicbrainz.org", "coverartarchive.org", "archive.org", "lrclib.net")
 _LOCK = threading.Lock()
 _JOBS: dict[str, _Job] = {}
 _FAILED: dict[str, float] = {}
@@ -229,6 +238,31 @@ def ask(key: str, fetch: Callable[[], Any], wait: float = WAIT_S) -> Any:
 # --- the services ---------------------------------------------------------------------------------
 
 
+def _ours(host: str) -> bool:
+    host = (host or "").lower()
+    return any(host == h or host.endswith("." + h) for h in HOSTS)
+
+
+class _NoNames(logging.Filter):
+    """httpx's own line about a request names its whole address, with artist, album and song names in it: left out
+    for these services (_said writes the service and a short id instead)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args if isinstance(record.args, tuple) else ()
+        return not any(isinstance(a, httpx.URL) and _ours(a.host) for a in args)
+
+
+_NO_NAMES = _NoNames()
+logging.getLogger("httpx").addFilter(_NO_NAMES)
+
+
+def _said(url: str, status: int) -> None:
+    """The journal's line for a request: the service and a short id of the request, never what was asked."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    short = hashlib.blake2b(url.encode("utf-8", "replace"), digest_size=4).hexdigest()
+    logger.info("[Music] online extras: %s answered %s (request %s)", host, status, short)
+
+
 def _client() -> httpx.Client:
     return httpx.Client(
         transport=TRANSPORT, timeout=TIMEOUT_S, follow_redirects=False, headers={"User-Agent": USER_AGENT}
@@ -238,10 +272,23 @@ def _client() -> httpx.Client:
 def _gate() -> None:
     """MusicBrainz's rule: one request a second from this machine."""
     with _GATE:
-        left = GAP_S - (time.monotonic() - _LAST["at"])
+        told = _UNTIL["at"] - time.monotonic()
+        if told > WAIT_IN_GATE_S:
+            raise ValueError("MusicBrainz asked to wait")
+        left = max(GAP_S - (time.monotonic() - _LAST["at"]), told)
         if left > 0:
             time.sleep(left)
         _LAST["at"] = time.monotonic()
+
+
+def _slow_down(r: httpx.Response) -> None:
+    """MusicBrainz's 503 or 429: no request to it until the time it asked for (Retry-After in seconds)."""
+    try:
+        wait = float(r.headers.get("retry-after") or SLOW_DOWN_S)
+    except ValueError:
+        wait = SLOW_DOWN_S
+    with _GATE:
+        _UNTIL["at"] = max(_UNTIL["at"], time.monotonic() + min(max(wait, GAP_S), SLOW_DOWN_MAX_S))
 
 
 def _json(url: str, params: dict[str, str], gate: bool) -> Any:
@@ -250,6 +297,9 @@ def _json(url: str, params: dict[str, str], gate: bool) -> Any:
         _gate()
     with _client() as client:
         r = client.get(url, params=params, headers={"Accept": "application/json"})
+    _said(str(r.request.url), r.status_code)
+    if gate and r.status_code in (429, 503):
+        _slow_down(r)
     if r.status_code == 404:
         return None
     if r.status_code != 200 or len(r.content) > MAX_ANSWER:
@@ -353,11 +403,27 @@ def _fetch_album(artist: str, album: str, mbid: str) -> dict[str, Any] | None:
     return {"mbid": str(rg["id"]), "release": mbid, "notes": _album_text(rg)}
 
 
+def _album_key(artist: str, album: str, mbid: str) -> str:
+    return key_of("album", mbid or f"{artist}\0{album}")
+
+
+def _album_kept(artist: str, album: str, mbid: str) -> dict[str, Any] | None:
+    """The album's answer as album_info keeps it (asked and kept now when it is not kept yet): the cover never asks
+    MusicBrainz the same question again, "nothing there" included."""
+    key = _album_key(artist, album, mbid)
+    rec = _kept(key)
+    if rec is not None:
+        return rec.get("data") if rec.get("found") else None
+    found = _fetch_album(artist, album, mbid)
+    _keep(key, found)
+    return found
+
+
 def album_info(artist: str, album: str, mbid: str = "", wait: float = WAIT_S) -> dict[str, Any] | None:
     """{"mbid" (the release group), "release", "notes"} for an album, or None."""
     if not (album or mbid) or album.startswith("["):  # [Unknown Album]
         return None
-    return ask(key_of("album", mbid or f"{artist}\0{album}"), lambda: _fetch_album(artist, album, mbid), wait)
+    return ask(_album_key(artist, album, mbid), lambda: _fetch_album(artist, album, mbid), wait)
 
 
 def _picture(url: str) -> bytes | None:
@@ -370,6 +436,7 @@ def _picture(url: str) -> bytes | None:
             if parts.scheme != "https" or not any(host == h or host.endswith("." + h) for h in ART_HOSTS):
                 raise ValueError("a picture outside the Cover Art Archive")
             r = client.get(url)
+            _said(url, r.status_code)
             if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
                 url = urllib.parse.urljoin(url, r.headers["location"])
                 continue
@@ -400,7 +467,7 @@ def _fetch_art(artist: str, album: str, mbid: str) -> str | None:
     """The kept file name of the album's front cover, or None."""
     data = _picture(f"{COVER_ART}/release/{urllib.parse.quote(mbid)}/front-500") if mbid else None
     if data is None:  # no picture for that release (or no id in the tags): the album's release group
-        group = (_fetch_album(artist, album, mbid) or {}).get("mbid")
+        group = (_album_kept(artist, album, mbid) or {}).get("mbid")
         data = _picture(f"{COVER_ART}/release-group/{urllib.parse.quote(group)}/front-500") if group else None
     if not data:
         return None

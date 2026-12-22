@@ -418,6 +418,34 @@ def test_navidromes_install_binds_the_music_share_read_only(monkeypatch, tmp_pat
     assert app_catalog.media_library_bind(app_catalog.get_catalog_app("jellyfin")) == f"{media}:/media:ro"
 
 
+def test_the_music_share_wins_over_an_old_empty_music_one(monkeypatch, tmp_path):
+    """Share names tie when lower-cased: the one spelled as Kiboto names it first, then the one with files."""
+    import types
+
+    from backend.hardware import pal_storage
+    from backend.services import app_catalog
+
+    def folder(name, files=False):
+        path = tmp_path / name
+        path.mkdir()
+        if files:
+            (path / "song.flac").write_bytes(b"x")
+        return path
+
+    old, music, upper = folder("docs-music"), folder("tank-Music", True), folder("MUSIC", True)
+    shares = [types.SimpleNamespace(name="music", mountpoint=str(old))]
+    monkeypatch.setattr(pal_storage, "get_storage_platform", lambda: types.SimpleNamespace(list_shares=lambda: shares))
+    navidrome = app_catalog.get_catalog_app("navidrome")
+    assert app_catalog.media_library_bind(navidrome) == f"{old}:/music:ro"  # the only one
+    shares.append(types.SimpleNamespace(name="Music", mountpoint=str(music)))
+    assert app_catalog.media_library_bind(navidrome) == f"{music}:/music:ro"  # listed first, still not chosen
+    shares[1] = types.SimpleNamespace(name="MUSIC", mountpoint=str(upper))
+    assert app_catalog.media_library_bind(navidrome) == f"{upper}:/music:ro"  # neither spelled so: the one with files
+    shares.append(types.SimpleNamespace(name="Audio", mountpoint=str(music)))
+    assert app_catalog.media_library_bind(navidrome) == f"{upper}:/music:ro"  # a better rank still wins
+    assert app_catalog._library_pick([(0, True, str(tmp_path / "gone")), (0, True, str(old))]) == str(tmp_path / "gone")
+
+
 # --- the routes --------------------------------------------------------------------------------------
 
 

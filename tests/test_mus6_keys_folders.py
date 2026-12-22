@@ -307,7 +307,8 @@ def test_ones_own_music_is_off_until_turned_on_and_heard_only_by_them(client, au
         albums = _ok(_call(phone, "getAlbumList2", user, pw, f="json", type="alphabeticalByName"))["albumList2"]
         assert "Demos" not in str(albums)
         assert _code(_call(phone, "stream", user, pw, f="json", id=demo["id"])) == 70
-        assert _code(_call(phone, "getCoverArt", user, pw, f="json", id=demo["albumId"])) == 70
+        cover = _call(phone, "getCoverArt", user, pw, f="json", id=demo["albumId"])
+        assert cover.status_code == 404 and cover.json()["subsonic-response"]["error"]["code"] == 70
         _call(phone, "star", user, pw, f="json", id=demo["id"])
         assert _ok(_call(phone, "getStarred2", user, pw, f="json"))["starred2"].get("song", []) == []
         names = [

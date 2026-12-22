@@ -772,14 +772,16 @@ REFUSED: dict[str, Callable[[Ctx], dict]] = {
 
 def _cover(c: Ctx) -> Response:
     """A cover by its id: one album's picture for all its songs, made smaller once per size step and
-    kept (music_stream.cover); a player that has it already gets 304."""
+    kept (music_stream.cover); a player that has it already gets 304. No picture (none of its own, none online,
+    or not one the person may see) is the protocol's error 70 with HTTP 404, so a player that looks only at the
+    status, or reads any 200 as a picture, shows its own placeholder instead of keeping a broken picture."""
     source = sv.cover_source(c.need("id"), c.readable)
     has = str(c.headers.get("if-none-match") or "")
     got = music_stream.cover(source, c.number("size", 0, 0, 4000) or 0, has) if source else None
     if not got and source is None and c.extras:
         got = _online_cover(c, has)
     if not got:
-        raise Failed(NOT_FOUND, "Cover art not found")
+        raise Failed(NOT_FOUND, "Cover art not found", 404)
     data, kind, tag = got
     headers = {"Cache-Control": f"private, max-age={music_stream.COVER_MAX_AGE}", "ETag": tag}
     if data is None:

@@ -1247,19 +1247,34 @@ def media_library_bind(app: dict[str, Any]) -> str | None:
         from backend.hardware.pal_storage import get_storage_platform
 
         names = LIBRARY_NAMES.get(str(target), LIBRARY_NAMES["/media"])
-        best = None
+        found = []
         for sh in get_storage_platform().list_shares():
             rank = names.get(str(sh.name).lower())
             mp = getattr(sh, "mountpoint", "")
             if rank is None or not mp or not os.path.isdir(mp) or encrypted_places.refused_for_programs(mp):
                 continue  # an encrypted library is never given to an app
-            if best is None or rank < best[0]:
-                best = (rank, mp)
+            found.append((rank, str(sh.name) != str(sh.name).lower().capitalize(), mp))
+        best = _library_pick(found)
         if best:
-            return f"{best[1]}:{target}:ro"
+            return f"{best}:{target}:ro"
     except Exception:
         logger.debug("media library lookup failed", exc_info=True)
     return None
+
+
+def _library_pick(found: list[tuple[int, bool, str]]) -> str:
+    """The library folder of (rank, not spelled as Kiboto names it, folder) candidates: the best rank, then the name
+    spelled "Music" over "music" or "MUSIC", then of folders still tied the first with something in it (only a tie
+    is looked into)."""
+    if not found:
+        return ""
+    found = sorted(found, key=lambda f: f[:2])
+    tied = [f[2] for f in found if f[:2] == found[0][:2]]
+    for folder in tied if len(tied) > 1 else ():
+        with contextlib.suppress(OSError), os.scandir(folder) as entries:
+            if any(True for _ in entries):
+                return folder
+    return tied[0]
 
 
 def share_folder_choices(app: dict[str, Any]) -> list[dict[str, str]]:

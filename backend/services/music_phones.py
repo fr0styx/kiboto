@@ -9,7 +9,9 @@ each one made or removed written to the security log by the API. It never opens 
 one never opens /rest/; the account password opens neither.
 
 Subsonic players prove the password two ways: sent as it is (p=, or p=enc:<hex>), or as a token,
-md5(password + salt) with the salt beside it (t= and s=; the protocol's own, it can't be changed).
+md5(password + salt) with the salt beside it (t= and s=; the protocol's own, it can't be changed). A
+token is taken for the password as shown (with its dashes) and for its letters alone (typed_forms);
+a wrong one counts once toward the sign-in wait, however many forms were tried.
 A token can only be checked against the password itself, so a copy of each music phone password is
 kept sealed with Kiboto's secret key (data/music_phones.json, sealed again on a key rotation) beside
 the hash the phone-password table keeps; a copy whose password was removed is never used.
@@ -263,11 +265,21 @@ def _by_token(username: str, token: str, salt: str) -> str:
         except secret_box.SecretBoxError:
             logger.warning("[Music] a phone password's copy could not be opened (was the secret key changed?)")
             continue
-        # Subsonic's token is md5 by the protocol: a phone password opens only the music server
-        digest = hashlib.md5((letters + salt).encode("utf-8"), usedforsecurity=False).hexdigest()
-        if hmac.compare_digest(digest, token.lower()):
-            return letters
+        for typed in typed_forms(letters):
+            # Subsonic's token is md5 by the protocol: a phone password opens only the music server
+            digest = hashlib.md5((typed + salt).encode("utf-8"), usedforsecurity=False).hexdigest()
+            if hmac.compare_digest(digest, token.lower()):
+                return letters
     return ""
+
+
+def typed_forms(letters: str) -> tuple[str, ...]:
+    """What a person may type into a player for a music phone password kept as these letters: the password as My
+    account shows it (groups of four joined by dashes, calendar_devices.new_password) and the letters alone. Both
+    are lower case as shown, so no other case is tried. A player's token is md5 of what was typed."""
+    size = calendar_devices.GROUP_LEN
+    shown = "-".join(letters[i : i + size] for i in range(0, len(letters), size))
+    return (shown, letters) if shown != letters else (letters,)
 
 
 def check(username: str, given: str = "", token: str = "", salt: str = "") -> dict[str, Any] | None:

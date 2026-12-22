@@ -1656,6 +1656,7 @@ def _no_music_online(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(music_extras, "GAP_S", 0.0)
     monkeypatch.setattr(music_extras, "_JOBS", {})
     monkeypatch.setattr(music_extras, "_FAILED", {})
+    monkeypatch.setattr(music_extras, "_UNTIL", {"at": 0.0})
     monkeypatch.setattr(music_import, "_STATE", {"running": False, "error": ""})
     monkeypatch.setattr(music_import, "SOURCE", "")
     monkeypatch.setattr(music_own, "_import_soon", lambda *_a, **_k: None)

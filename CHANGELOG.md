@@ -428,6 +428,16 @@ People: a person's page shows their data under its Their data heading, instead o
 
 Photos: the map is easy to read in the light theme, with light water, tinted land and white pins, labels and buttons. The chosen place stays on top of its neighbours, and the map's buttons are big enough to tap on a phone.
 
+Terminal on Kiboto OS: a kept host shell now really runs on through a restart of Kiboto and opens again with what it printed; before, the restart ended it. A shell that exits is still cleaned up.
+
+Music server: phone players that sign in with a token (most of them, such as DSub, Symfonium and Substreamer) now accept the music password typed as Kiboto shows it, with its dashes.
+
+Navidrome from the App Center now gets the Music shared folder when an old, empty "music" folder is also there.
+
+Music server online extras: an album's cover no longer asks MusicBrainz the same question again seconds later, Kiboto waits as long as MusicBrainz asks when it is busy, and the system log no longer holds the artist, album and song names that were looked up.
+
+Music server: asking for the cover of an album that has none now answers "not found" (404), so players show their own placeholder.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
