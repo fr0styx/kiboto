@@ -2,7 +2,8 @@
 
     /sso/.well-known/openid-configuration   discovery, for the issuer recorded at this host
     /sso/jwks                               the public signing keys
-    /sso/authorize                          an app sends the person here (GET): the "Continue as" page
+    /sso/authorize                          an app sends the person here (GET, or a form POST): the
+                                            "Continue as" page
     /sso/authorize/resume                   back from Kiboto's sign-in screen with the sign-in's ticket
     /sso/authorize/continue                 the page's POST: the only place a code is made
     /sso/authorize/switch                   "Not you?": ends this device's Kiboto session, then signs in
@@ -240,7 +241,7 @@ def _decide(request: Request, client: dict[str, Any], params: dict[str, Any], ti
             return RedirectResponse(op.error_redirect(params, client, "access_denied"), status_code=303)
         return _refused_page(lang, client, params, why)
     fresh = op.needs_fresh_signin(params, sess, time.time())
-    auto = op.skips_page(user) and not fresh
+    auto = op.skips_page(user) and not fresh and not op.asks_person(params)
     if none and not auto:
         error = "login_required" if fresh else "interaction_required"
         return RedirectResponse(op.error_redirect(params, client, error), status_code=303)
@@ -275,29 +276,46 @@ def _continue_page(lang: str, client: dict[str, Any], user: dict[str, Any], para
     return _page(lang, say("title", lang, app=app), body, script=True)
 
 
-def _checked(request: Request) -> tuple[dict[str, Any], dict[str, Any]]:
+def _checked(request: Request, q: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """The checked request; for an App Center app whose sign-in came back to an address not on its
     list, its addresses are worked out again once (sso-3) and the exact match is tried again."""
     try:
-        return op.check_request(dict(request.query_params), _host(request))
+        return op.check_request(q, _host(request))
     except op.Refused as r:
-        client = sso_clients.get(str(request.query_params.get("client_id") or "")[: op.MAX_SMALL])
+        client = sso_clients.get(str(q.get("client_id") or "")[: op.MAX_SMALL])
         if r.reason != "bad_redirect" or client is None or client.get("source") != "catalog":
             raise
         from backend.services import sso_apps
 
         if not sso_apps.refresh(client):
             raise
-        return op.check_request(dict(request.query_params), _host(request))
+        return op.check_request(q, _host(request))
 
 
 @public_router.get("/authorize")
 def sso_authorize(request: Request) -> Response:
     if not _issuer(request) or not _from_home(request):
         return _not_found()
+    return _authorize(request, dict(request.query_params))
+
+
+@public_router.post("/authorize")
+async def sso_authorize_form(request: Request) -> Response:
+    """The same request sent as a form, which OpenID Connect Core 3.1.2.1 asks a provider to take too
+    (sso-5, the conformance suite). It makes no code either: that is only the Continue page's POST."""
+    if not _issuer(request) or not _from_home(request):
+        return _not_found()
+    try:
+        form = await _form(request)
+    except op.TokenError:
+        return _bad_page(_lang(request))
+    return _authorize(request, form)
+
+
+def _authorize(request: Request, q: dict[str, Any]) -> Response:
     lang = _lang(request)
     try:
-        client, params = _checked(request)
+        client, params = _checked(request, q)
     except op.Refused as r:
         if r.status == 404:
             return _not_found()

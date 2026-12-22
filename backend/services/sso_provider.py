@@ -434,7 +434,10 @@ def check_request(q: dict[str, Any], host_header: str) -> tuple[dict[str, Any], 
     for name in ("request", "request_uri"):
         if q.get(name):
             raise to_app(f"{name}_not_supported")
-    if _one(q, "response_type", 64) != "code":
+    response_type = _one(q, "response_type", 64)
+    if not response_type:
+        raise to_app("invalid_request", reason="response_type")  # RFC 6749 4.1.2.1: a missing parameter
+    if response_type != "code":
         raise to_app("unsupported_response_type")
     if _one(q, "response_mode", 64) not in ("", "query"):
         raise to_app("invalid_request", reason="response_mode")
@@ -444,9 +447,7 @@ def check_request(q: dict[str, Any], host_header: str) -> tuple[dict[str, Any], 
     params["scope"] = " ".join(s for s in SCOPES if s in scope)
     if not params["state"]:
         raise to_app("invalid_request", reason="state")
-    params["nonce"] = _one(q, "nonce", MAX_SMALL)
-    if not params["nonce"]:
-        raise to_app("invalid_request", reason="nonce")
+    params["nonce"] = _one(q, "nonce", MAX_SMALL)  # optional for the code flow (OIDC Core 3.1.2.1)
     challenge, method = _one(q, "code_challenge", 256), _one(q, "code_challenge_method", 16)
     if challenge or method:
         if method != "S256" or not CHALLENGE_RE.match(challenge):
@@ -482,6 +483,11 @@ def needs_fresh_signin(params: dict[str, Any], sess: dict[str, Any], now: float)
         return True
     age = params.get("max_age")
     return age is not None and now - float(sess.get("created_at") or 0) > int(age)
+
+
+def asks_person(params: dict[str, Any]) -> bool:
+    """prompt=consent or select_account: the page is shown even with the household switch on."""
+    return bool({"consent", "select_account"} & set(str(params.get("prompt") or "").split()))
 
 
 def skips_page(user: dict[str, Any]) -> bool:

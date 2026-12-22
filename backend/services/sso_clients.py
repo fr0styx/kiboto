@@ -253,6 +253,48 @@ def add_catalog(
     return {**entry, "client_id": _keep(app, entry)}, secret
 
 
+MOVED_EXTRA = ("placeholder_email", "refresh", "roles", "role_claim", "role_claim_list")
+
+
+def add_moved(
+    name: str,
+    app: str,
+    preset: str,
+    redirect_uris: list[str],
+    issuer: str,
+    *,
+    extra: dict[str, Any] | None = None,
+    by: str = "",
+    now: float | None = None,
+) -> tuple[dict[str, Any], str]:
+    """A client for an app moved from Pocket ID that its administrator sets up by hand (sso-5): always
+    confidential (the secret is returned this once), its addresses the ones the app had there, which
+    come from Kiboto's own presets (so the app's own mobile scheme may be one of them). `extra`: the
+    catalog block's placeholder e-mail, refresh and role claim, when Kiboto has one for the app."""
+    uris = catalog_uris(redirect_uris)
+    if not uris or not APP_RE.match(str(app or "")):
+        raise ClientError("The app has no address a sign-in can come back to.")
+    more = extra or {}
+    secret = secrets.token_urlsafe(32)
+    entry: dict[str, Any] = {
+        "name": " ".join(str(name or app).split())[:MAX_NAME],
+        "app": app,
+        "redirect_uris": uris,
+        "post_logout_uris": [],
+        "public": False,
+        "secret_sha256": hash_secret(secret),
+        "issuer": str(issuer),
+        "source": "pocket_id",
+        "preset": str(preset),
+        "made_by": str(by or ""),
+        "made_at": time.time() if now is None else now,
+    }
+    entry.update({k: more[k] for k in MOVED_EXTRA if more.get(k)})
+    entry.setdefault("placeholder_email", False)
+    entry.setdefault("refresh", False)
+    return {**entry, "client_id": _keep(app, entry)}, secret
+
+
 def set_redirects(client_id: str, redirect_uris: list[str], post_logout_uris: list[str]) -> bool:
     """A catalog client's addresses again, worked out from where its app is reached now (exact, as
     ever). False when the client is gone or is not a catalog app's."""

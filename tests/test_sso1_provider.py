@@ -419,7 +419,7 @@ def test_a_client_is_answered_only_at_its_own_issuer(shared):
         ({"request": "eyJ"}, "request_not_supported"),
         ({"request_uri": "https://x"}, "request_uri_not_supported"),
         ({"state": ""}, "invalid_request"),
-        ({"nonce": ""}, "invalid_request"),
+        ({"response_type": ""}, "invalid_request"),  # missing: RFC 6749 4.1.2.1
         ({"code_challenge": "a" * 43, "code_challenge_method": "plain"}, "invalid_request"),
         ({"code_challenge": "short", "code_challenge_method": "S256"}, "invalid_request"),
         ({"prompt": "none login"}, "invalid_request"),

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1704 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1707 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1918,10 +1918,13 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/family-signin` | `users:read` | Whether Pocket ID runs, its address, how many people it knows and which apps can sign in with it |
+| `GET` | `/api/v1/family-signin` | `users:read` | Whether Pocket ID runs, its address, how many people it knows and which apps can sign in with it (`moved`: the apps moved to Kiboto's own… |
 | `PUT` | `/api/v1/family-signin` | `users:write` | Starts Pocket ID (confirmed first: 428 until then) or stops it; its data and passkeys stay |
 | `DELETE` | `/api/v1/family-signin/apps/{app}` | `users:write` | Removes the app's client from Pocket ID; the app's own sign-in settings stay until changed there |
 | `POST` | `/api/v1/family-signin/apps/{app}` | `users:write` | Lets the family sign in to that app with Pocket ID (confirmed first): the issuer, client ID and the secret, shown this once, to paste int… |
+| `GET` | `/api/v1/family-signin/apps/{app}/move` | `system:config` | What moving the app from Pocket ID to Kiboto's own sign-in would change: who writes its settings, the issuer and return addresses, who ma… |
+| `POST` | `/api/v1/family-signin/apps/{app}/move` | `system:config` | Moves the app as the look showed it (409 `changed` otherwise) |
+| `POST` | `/api/v1/family-signin/apps/{app}/move-back` | `system:config` | Back to Pocket ID: Kiboto's client and its sign-ins end, and an app Kiboto set up gets its own sign-in settings back as they were |
 | `POST` | `/api/v1/family-signin/sync` | `users:write` | Brings Pocket ID's people in step with Kiboto's users now (it also happens on turning it on) |
 | `POST` | `/api/v1/family-signin/users/{user_id}/link` | `users:write` | A link that signs this person in to Pocket ID once (24 hours), so they can add a passkey |
 

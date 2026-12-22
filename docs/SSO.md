@@ -168,3 +168,72 @@ not through their environment.
   administrator has an address no person's can be.
 - **Phones.** `app.immich:///oauth-callback` and `audiobookshelf://oauth` are added to the client
   from the catalog only. A client added by hand still accepts only web addresses.
+
+## Moving an app from Pocket ID to Kiboto's sign-in (sso-5 as built)
+
+Pocket ID (Apps → For the family → One sign-in for the family's apps) stays. An administrator can
+move each app connected to it to Kiboto's own sign-in, one app at a time; nothing moves by itself,
+and nothing changes on an upgrade (`backend/services/sso_move.py`).
+
+- **Look first.** **Move to Kiboto's sign-in** beside a connected app shows what would change and
+  changes nothing: whether Kiboto writes the app's sign-in settings itself (an App Center app it can
+  set up, as on its Who can open it sheet; Immich and Audiobookshelf only when Kiboto made their
+  administrator) or the administrator pastes them; the issuer; the return addresses (for an app set
+  up by hand, the same ones it had at Pocket ID); who may sign in afterwards (administrators and the
+  people the app is shared with, where Pocket ID may have let in the whole family); and for each
+  person whether apps are told a confirmed e-mail address.
+- **Accounts.** They carry over only by a confirmed address (entered by an administrator or confirmed
+  with a code): Kiboto never turns on linking by e-mail or name in an app. An app that does not match
+  accounts by e-mail gives people without one a new account.
+- **Move.** The move goes ahead only as the look showed it (the look's fingerprint is sent back;
+  anything changed since answers 409 "look again"). An app set up by hand gets a client of its own
+  (its secret is in that answer only, kept as a fingerprint); Immich's client also gets its placeholder
+  address and role claim. Pocket ID's client is left in place.
+- **Move back** removes Kiboto's client and ends every sign-in it gave; an app Kiboto set up gets its
+  own sign-in settings back as they were (Pocket ID's). It needs Pocket ID's client, which stays until
+  an administrator removes it there with Disconnect.
+- Administrators only (`system:config`); each move and move back is in the security log, without a
+  secret. Routes: `GET`/`POST /api/family-signin/apps/{app}/move`, `POST .../move-back`.
+
+## The OpenID conformance suite (sso-5)
+
+Kiboto's provider is built to pass the OpenID Foundation's Basic OP and Config OP plans for the
+authorization code flow. Changes made for them: the authorization request is also taken as a form
+POST, a nonce is optional in the code flow, a missing `response_type` is `invalid_request`, and
+`prompt=consent` or `select_account` shows the Continue page even with Skip it for adults on.
+`tests/test_sso5_conformance.py` checks each of these, and what the suite checks in discovery and
+the keys, on every change.
+
+To run the suite itself, on a test machine with Docker (never a household's own box):
+
+1. Build and start the suite from its source (https://gitlab.com/openid/conformance-suite, a release
+   tag): `MAVEN_CACHE=./m2 docker compose -f builder-compose.yml run builder`, then
+   `docker compose up -d`. It answers at `https://localhost.emobix.co.uk:8443` (a name for
+   127.0.0.1).
+2. On the Kiboto under test, turn on Sign in to apps with an issuer the suite's server reaches and
+   trusts: the Tailscale or home HTTPS address (public certificates); for `<nas>.local` the suite's
+   server must trust Kiboto's certificate authority. Turn on **Skip it for adults**: the suite's
+   `prompt=none` tests expect an answer without a page.
+3. Add two apps by hand (Settings → Security → Keys for apps and scripts → Sign in to apps), each with
+   the return address `https://localhost.emobix.co.uk:8443/test/a/kiboto/callback`, and keep their
+   client IDs and secrets for the next step only.
+4. In the suite, make an *OpenID Connect Core: Basic Certification Profile* plan (server metadata
+   *discovery*, client registration *static_client*) with this configuration, then a *Config
+   Certification Profile* plan with the same one:
+
+   ```json
+   {
+     "alias": "kiboto",
+     "server": { "discoveryUrl": "https://<issuer>/.well-known/openid-configuration" },
+     "client": { "client_id": "<first app>", "client_secret": "<its secret>" },
+     "client2": { "client_id": "<second app>", "client_secret": "<its secret>" }
+   }
+   ```
+
+5. Run each test. When it waits for a browser, open the address it shows in a browser at home or in
+   the tailnet that is signed in to Kiboto as an administrator, and press Continue (sign in again for
+   `prompt=login` and `max_age`). Where a test asks for a picture of Kiboto's error page, upload one.
+6. Expected: every test passes or is *skipped* for what Kiboto leaves out on purpose (implicit and
+   hybrid flows, request objects, the claims parameter, the address and phone scopes, dynamic
+   registration); tests that ask for a picture end in *review*.
+7. Disconnect the two apps afterwards.

@@ -38,3 +38,10 @@ the client ID and the client secret, and where they go in that app's settings. T
 only then and Kiboto doesn't keep it; **New secret** makes a new client if it is lost.
 **Disconnect** removes the client from Pocket ID; the app's own sign-in settings stay until you
 change them there.
+
+## Moving an app to Kiboto's own sign-in
+
+Each connected app has **Move to Kiboto's sign-in**: Kiboto first shows what would change (who sets the
+app up, its addresses, who may sign in and whose confirmed e-mail apps are told), then moves it when
+you press Move. Pocket ID keeps its client for the app, so **Move back to Pocket ID** returns it. See
+[SSO.md](SSO.md#moving-an-app-from-pocket-id-to-kibotos-sign-in-sso-5-as-built).
