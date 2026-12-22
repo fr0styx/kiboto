@@ -171,7 +171,7 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     const rows = () =>
       [...tbody.children].map((tr) =>
         tr.classList.contains('cw-stack-head')
-          ? `# ${tr.textContent}`
+          ? `# ${tr.querySelector('.cw-stack-name')?.textContent}`
           : tr.querySelector('.btn-docker-name-link')?.textContent
       );
     // Apps decision 2: the two containers of immich are one app
@@ -189,7 +189,7 @@ describe('the Apps window: a simple view, and Docker details per person (SET-25 
     expect(rows()).toEqual(['immich', 'jellyfin']);
     localStorage.setItem('kiboto_apps_details', '1');
     renderContainersWindowTable(list);
-    expect(rows()).toEqual(['# immich', 'db', 'web', '# Other apps', 'jellyfin']);
+    expect(rows()).toEqual(['# immich', 'db', 'web', '# Standalone', 'jellyfin']);
     expect(tbody.querySelector('.cw-stack-head th')?.getAttribute('scope')).toBe('colgroup');
     localStorage.removeItem('kiboto_apps_details');
   });

@@ -907,6 +907,13 @@
           "note": "Each app is one line at any width (its state and why in words, Open, one main button and a menu), or a card with a live CPU line; the choice is kept with the account. One Tab stop per app; the arrow keys move inside the row and to the app above or below. The sentence about stopped apps opens the apps that need a look, the list sorts by state, and the details window says why an app stopped. Folders, pins and an own order (drag, or Alt and the arrow keys) are kept for each person; notes on an app for everyone who manages apps. Restore an app from its backups in Apps; an app removed without a copy takes its own folder in the apps' folder with it (never through a link, never a folder another app still uses). The stack editor asks before unsaved changes are lost and checks the file before saving."
         },
         {
+          "name": "Apps: stacks fold away in the list and the cards; every app with its own icon",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "With the Docker details, each Compose stack has a heading in the list and in the cards with its name, how many apps it has, how many run and how many need a look; its arrow folds the stack's apps away, and the apps in no stack come last under Standalone. Folds are kept for each person in their browser, the filters and search work inside the groups, and the \"···\" menu folds or unfolds every stack. Each app shows its own icon in Apps and Start: the catalog's logo for its image, the icon its label names, or a catalog logo matched by its image's or container's name; a stack's database, cache or worker wears the icon of the stack's main app. Only logos the catalog or an app's own label names are fetched, once, by Kiboto."
+        },
+        {
           "name": "Folders shared with new virtual machines over virtiofs",
           "beside": "check",
           "linux": "check",

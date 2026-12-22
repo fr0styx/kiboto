@@ -12,6 +12,7 @@ import { conditionView, statusLine } from './app-condition.js';
 import { appIconHtml, mainAction, telemetryText, weaknessBadgeHtml } from './docker-table.js';
 import { loadHistory, sparkPoints, notesKnown, notesSupported } from './app-more.js';
 import { appKey } from './apps-layout.js';
+import { foldButtonHtml } from './apps-stack-fold.js';
 
 const VIEW_KEY = 'kiboto_apps_view';
 
@@ -158,8 +159,28 @@ function updateCard(el, c, host, updateInfo, draggable) {
   patchCard(el, c);
 }
 
+/** A stack's heading across the grid (apps-stack-fold.js): its arrow folds the stack's cards away. */
+function updateGroupHead(el, head) {
+  const sig = `${head.__stack}|${head.open}|${head.count}|${head.running}|${head.look}`;
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  const focused = el.contains(document.activeElement);
+  el.innerHTML = foldButtonHtml(head);
+  if (focused) /** @type {HTMLElement | null} */ (el.querySelector('.cw-fold'))?.focus();
+}
+
+function createGroupHead(head) {
+  const el = document.createElement('div');
+  el.className = 'cw-group-head';
+  el.setAttribute('role', 'heading');
+  el.setAttribute('aria-level', '3');
+  updateGroupHead(el, head);
+  return el;
+}
+
 /**
- * Draws the cards of the shown apps, keeping the cards that are there.
+ * Draws the cards of the shown apps, keeping the cards that are there; a stack's heading item
+ * ({ __stack }) draws its heading across the grid.
  * @param {HTMLElement} grid
  * @param {any[]} rows
  * @param {{ host: string, updateInfo: (c: any) => any, draggable: boolean }} ctx
@@ -170,12 +191,13 @@ export function renderCards(grid, rows, ctx) {
     grid.innerHTML = html`<p class="cwm-muted-center">${t('mgmt.docker_no_matching', 'No apps match your search or filter.')}</p>`;
     return;
   }
+  const isHead = (c) => c.__stack !== undefined;
   reconcileKeyedTable(
     grid,
     rows,
-    (c) => c.id || c.name,
-    (c) => createCard(c, ctx.host, ctx.updateInfo(c), ctx.draggable),
-    (el, c) => updateCard(el, c, ctx.host, ctx.updateInfo(c), ctx.draggable)
+    (c) => (isHead(c) ? `__cw-group-${c.__stack}` : c.id || c.name),
+    (c) => (isHead(c) ? createGroupHead(c) : createCard(c, ctx.host, ctx.updateInfo(c), ctx.draggable)),
+    (el, c) => (isHead(c) ? updateGroupHead(el, c) : updateCard(el, c, ctx.host, ctx.updateInfo(c), ctx.draggable))
   );
 }
 

@@ -144,10 +144,12 @@ def get_catalog_logo(url: str):
     """An app's logo, fetched once by Kiboto so the browser doesn't ask a third party (SEC-38)."""
     from fastapi import Response
 
-    from backend.services import app_catalog
+    from backend.services import app_catalog, app_logos
     from backend.services.catalog_logos import from_catalog, logo
 
-    own = from_catalog(url, app_catalog.get_all_catalog_apps)  # only a logo the catalog names
+    # only a logo the catalog or an installed app's label names (the Apps window's icons), never the
+    # address as the caller wrote it
+    own = from_catalog(url, app_catalog.get_all_catalog_apps) or app_logos.labelled(url)
     found = logo(own) if own else None
     if not found:
         raise HTTPException(status_code=404, detail="No logo.")

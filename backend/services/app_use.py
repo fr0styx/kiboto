@@ -71,10 +71,11 @@ def _address(c: dict[str, Any], rec: dict[str, Any]) -> str:
     return f"{scheme}://[HOST]:{port}/"
 
 
-def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str) -> dict[str, Any]:
+def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     """What a person's list shows of an app: no container details. The logo is an address of
     Kiboto's that serves it to the people the app is shared with; category and tags (search words)
-    come from the catalog app of the same image."""
+    come from the catalog app of the same image. `rows`: every container (a stack's part wears its
+    main container's icon)."""
     from backend.services import app_logos
 
     public = ""
@@ -87,7 +88,7 @@ def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str) -> dict[str, Any]:
     return {
         "name": str(c.get("name") or ""),
         "stack": c.get("stack") or "",
-        "logo": app_logos.logo_url(c),
+        "logo": app_logos.logo_url(c, rows),
         "category": known["category"],
         "tags": known["tags"],
         "state": str(c.get("state") or ""),
@@ -145,7 +146,7 @@ def mine(user: dict[str, Any], containers: list[dict[str, Any]] | None = None) -
     out = []
     lookup: tuple[list[dict[str, Any]], dict[str, list[str]]] | None = None
     for c, rec, lvl in _visible(user, rows).values():
-        entry = _entry(c, rec, lvl)
+        entry = _entry(c, rec, lvl, rows)
         if lvl == "open" and entry["state"] != "running":
             if lookup is None:  # read the people once per list, and only when an app needs it
                 from backend.services import people_groups
@@ -164,7 +165,7 @@ def logo(user: dict[str, Any], name: str, containers: list[dict[str, Any]] | Non
 
     rows = aa._containers() if containers is None else containers
     hit = _visible(user, rows).get(name)
-    found = app_logos.logo(hit[0]) if hit else None
+    found = app_logos.logo(hit[0], rows) if hit else None
     if not found:
         raise NotYours(name)
     return found

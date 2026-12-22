@@ -216,6 +216,10 @@ Apps: on Kiboto OS an administrator can now replace an app from an off-site back
 
 Drive Health: damaged files on btrfs pools that the kernel names only by number are now listed too, with their names looked up for administrators so Put back an earlier version works for them.
 
+Apps: with the Docker details on, each Compose stack in Installed has a heading with an arrow that folds its apps away, its name, how many apps it has and how many run (and how many need a look); the apps in no stack come last under Standalone, which folds the same way. The heading's box still selects the whole stack.
+
+Apps: the cards are grouped under the same stack headings as the list, with the same arrow. What each person folds is kept in their browser, the filters and search work inside the groups (a group with nothing to show is left out), and the "···" menu has Fold all stacks / Unfold all stacks.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -395,6 +399,8 @@ Music: the music server's settings moved from Cinema settings to Settings › Ap
 Calendar: Kiboto's own event reminders are now off until each person turns them on; anyone who already chose keeps their choice.
 
 Kids' rules (Settings › People) has the new settings look: a row per kid or guest with their sign-in hours, devices, the Hide explicit songs switch and buttons, and Kib's Ask Kib and AI search switches for kids and guests.
+
+Apps and Start: every Docker app shows its own icon where one can be found: the catalog's logo for its image, the icon its label names, else a catalog logo whose name matches its image ("ghcr.io/immich-app/immich-server" is Immich) or its container's name. A stack's database, cache or worker (immich_postgres, immich_redis, paperless-db-1) wears the icon of the stack's main app instead of a letter. Only logos the catalog or an app's own label names are fetched, once, by Kiboto, so the browser still asks no other site.
 
 #### Changes
 

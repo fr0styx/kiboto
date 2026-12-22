@@ -20,7 +20,6 @@
 .cw-simple .cw-stack-note { display: block; }
 /* stack header rows in the simple view (SET-25); the per-row "In {stack}" note is then not needed */
 .cw-stack-head-cell { text-align: left; padding: 14px 10px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--kb-line-8); }
-.cw-stack-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-height: 32px; text-transform: none; letter-spacing: normal; }
 .cw-stack-select { margin: 0; cursor: pointer; accent-color: var(--brand); flex-shrink: 0; }
 .cw-simple .cw-stack-select { display: none; }
 .cw-has-heads .cw-stack-note { display: none !important; }
@@ -28,6 +27,19 @@
 /* a table cell, so its colspan holds and the stack's band runs under every column (display: block
    made it as wide as the Name column only); a block only on phones, where rows are cards */
 .docker-table tbody tr.cw-stack-head th.cw-stack-head-cell { display: table-cell; justify-content: flex-start !important; text-align: left !important; width: auto; }
+/* a stack's heading, in the list and the cards: its box, then a button with the arrow that folds the
+   stack's apps away, its name and its counts ("4 apps · 3 running"); the arrow points down while open */
+.cw-stack-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cw-fold { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-height: 36px; min-width: 0; padding: 4px 10px 4px 4px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.cw-fold:hover { background: var(--kb-shade-25); }
+.cw-fold:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.cw-fold-ic { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); transform: rotate(90deg); transition: transform 0.15s; }
+.cw-fold[aria-expanded="false"] .cw-fold-ic { transform: none; }
+.cw-fold .cw-stack-name { font-size: var(--kb-fs-sm); font-weight: 700; text-transform: none; letter-spacing: normal; }
+.cw-stack-counts { font-size: var(--kb-fs-xs); font-weight: 400; color: var(--muted); }
+.cw-group-head { grid-column: 1 / -1; display: flex; align-items: center; border-bottom: 1px solid var(--kb-line-8); padding-bottom: 2px; }
+.cw-group-head:not(:first-child) { margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .cw-fold-ic { transition: none; } }
 /* the detail tabs wrap instead of running off the dialog (SET-25, Apps finding 24) */
 .ci-nav-tabs { flex-wrap: wrap; }
 /* Apps on a phone: one short card for each app. Its name and its state on the left; Open (or Start,
@@ -138,6 +150,10 @@
   /* a stack's heading is a line of text at the cards' left edge, not an empty card */
   #containers-manager-window .docker-table tbody tr.cw-stack-head { padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   #containers-manager-window .docker-table tbody tr.cw-stack-head th.cw-stack-head-cell { display: block; padding: 8px 2px 0; border-bottom: 0; }
+  /* a stack's heading is one 44px line a thumb folds; its box gets a 44px square of its own */
+  #containers-manager-window .cw-fold { min-height: 44px; flex: 1 1 auto; }
+  #containers-manager-window .cw-fold:focus-visible { outline-offset: -2px; } /* inside the screen's edge */
+  #containers-manager-window .cw-stack-line .cw-stack-select { width: 24px; height: 24px; margin: 10px; }
   /* a card in the Cards view says its state as a card in the list does, its buttons are those of the
      list's cards (words on buttons of one width, squares for the notes and the menu), and an app that
      does not run has no empty load line with a dash */
