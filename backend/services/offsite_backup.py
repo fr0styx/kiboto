@@ -1221,7 +1221,10 @@ def _restore_all(repo: dict[str, Any], args: list[str], target: str, line: Calla
         if str(e) != "no root service here":
             logger.info("[Offsite] restore from %s by Kiboto itself: %s", repo["id"], e)
         os.makedirs(target, exist_ok=True)
-        _run(repo, args, track=line is not None, on_line=line)
+        try:
+            _run(repo, args, track=line is not None, on_line=line)
+        finally:  # as root, restic gives back owners and modes as the backup has them
+            _clear_bits(target, args[6])
         return
     except (door.DoorError, OSError) as e:
         raise ResticError(f"The restore could not be started: {e}") from None
@@ -1314,7 +1317,24 @@ def restore_contents(
     if not re.fullmatch(r"[0-9a-f]{6,64}", snapshot_id) or not folder.startswith("/") or not target.startswith("/"):
         raise ValueError("Pick a backup version and a folder in it.")
     args = ["restore", "--json", f"{snapshot_id}:{folder}", "--target", target]
-    _run(repo, args, track=True, on_line=on_line or (lambda text: None))
+    try:
+        _run(repo, args, track=True, on_line=on_line or (lambda text: None))
+    finally:
+        _clear_bits(target, None)
+
+
+def _clear_bits(target: str, inside: str | None) -> None:
+    """No set-user-ID or set-group-ID bit (nor a file's sticky bit) on what a restore Kiboto ran
+    itself wrote into `target`, whatever the backup says (restore_bits); ResticError when not all of
+    it could be looked at."""
+    from backend.services import restore_bits
+
+    try:
+        cleared = restore_bits.clear_restored_at(target, inside)
+    except OSError as e:
+        raise ResticError(f"The restored files could not all be checked: {e.strerror or e}") from None
+    if cleared:
+        logger.warning("[Offsite] restore: set-user-ID/set-group-ID bits cleared on %d restored entries", cleared)
 
 
 def start_restore(repo_id: str, snapshot_id: str, path: str, target: str, owner: str | None = None) -> dict[str, Any]:

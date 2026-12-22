@@ -357,7 +357,10 @@ def restore_with(
 ) -> dict[str, Any]:
     """The root service's operation (offsite_backup.restore_here hands it the checked restore: the
     version, the path in it and the folder to restore into): restic restore as root with only the
-    rights over files, keeping owners and modes, on a machine read-only but for that folder."""
+    rights over files, keeping owners and modes, on a machine read-only but for that folder. The
+    folder is held open from the check on and given to the unit as a mount of that very folder
+    (_bound); what restic wrote keeps no set-user-ID or set-group-ID bit (restore_bits)."""
+    from backend.services import restore_bits
     from backend.services.web_user import USER
 
     run = run or _piped
@@ -369,37 +372,114 @@ def restore_with(
     extra = [*location_args(str(repo["location"])), *limit_args(repo)]
     if not _SNAPSHOT.match(snapshot or "") or not isinstance(inside, str) or "\0" in inside or "\n" in inside:
         raise ValueError("Not restoring: that is not a version and a path in it.")
-    real = os.path.realpath(target) if target.startswith("/") and "\0" not in target else ""
-    if not real or real != os.path.normpath(target) or not in_storage(real):
-        raise ValueError("Not restoring: restore into a folder on the storage.")
-    os.makedirs(real, exist_ok=True)
-    if os.path.realpath(real) != real:
-        raise ValueError("Not restoring: restore into a folder on the storage.")
-    who = pwd.getpwnam(USER)
-    restic = shutil.which("restic") or "/usr/bin/restic"
-    env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
-    env.pop("RESTIC_CACHE_DIR", None)
-    env.update(proxy_env(repo))
-    env["RESTIC_PASSWORD"] = _read_no_link(key_file, who.pw_uid)
-    env["HOME"] = "/tmp"
-    os.makedirs(ENV_DIR, mode=0o700, exist_ok=True)
-    env_file = os.path.join(ENV_DIR, f"{repo_id}.restore.env")
-    fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(_env_text(env))
-    args = [*extra, "--no-lock", "--no-cache", "restore", "--json", f"--target={real}", f"--include={inside}", snapshot]
-    cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect", "--unit", unit(repo_id, "restore")]
-    cmd += ["--description", "Kiboto: restore from an off-site backup, keeping owners"]
-    cmd += ["-p", f"CapabilityBoundingSet={RESTORE_CAPS}", "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict"]
-    # quoted: systemd splits the value at spaces, and "/mnt/storage/P/My Files" was two paths, one of
-    # which could have been a system folder made writable for the restore. Its output goes to files
-    # the root service opened (_run_into_files), so the run folder need not be writable.
-    writable = systemd_quote(real)
-    cmd += ["-p", f"ReadWritePaths={writable}", "-p", "PrivateTmp=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
-    cmd += _hardening()
-    cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/", restic, *args]
-    _run_into_files(repo_id, cmd, env_file, (who.pw_uid, who.pw_gid), run, "restore")
+    held = _held_target(target, in_storage)
+    try:
+        who = pwd.getpwnam(USER)
+        restic = shutil.which("restic") or "/usr/bin/restic"
+        env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
+        env.pop("RESTIC_CACHE_DIR", None)
+        env.update(proxy_env(repo))
+        env["RESTIC_PASSWORD"] = _read_no_link(key_file, who.pw_uid)
+        env["HOME"] = "/tmp"
+        place = _bound(repo_id, held)
+        try:
+            os.makedirs(ENV_DIR, mode=0o700, exist_ok=True)
+            env_file = os.path.join(ENV_DIR, f"{repo_id}.restore.env")
+            fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(_env_text(env))
+            args = [*extra, "--no-lock", "--no-cache", "restore", "--json", f"--target={place}"]
+            args += [f"--include={inside}", snapshot]
+            cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect", "--unit", unit(repo_id, "restore")]
+            cmd += ["--description", "Kiboto: restore from an off-site backup, keeping owners"]
+            cmd += ["-p", f"CapabilityBoundingSet={RESTORE_CAPS}", "-p", "NoNewPrivileges=yes"]
+            # writable: only the mount of the folder held (quoted: systemd splits a value at spaces).
+            # Its output goes to files the root service opened (_run_into_files), so the run folder
+            # need not be writable.
+            cmd += ["-p", "ProtectSystem=strict", "-p", f"ReadWritePaths={systemd_quote(place)}"]
+            cmd += ["-p", "PrivateTmp=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
+            cmd += _hardening()
+            cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/", restic, *args]
+            _run_into_files(repo_id, cmd, env_file, (who.pw_uid, who.pw_gid), run, "restore")
+        finally:
+            try:
+                _clear_bits(restore_bits.clear_restored, held, inside)
+            finally:
+                _unbind(place)
+    finally:
+        os.close(held)
     return {"done": True}
+
+
+RESTORE_BINDS = "/run/kiboto-offsite-restore"  # root's alone: the folder a running restore writes into
+
+
+def _held_target(target: str, in_storage: Callable[[str], bool]) -> int:
+    """The folder to restore into, opened from / one folder at a time without following a link (any
+    made that is missing), and checked by what is held: a folder on the storage at the very
+    path that was asked. A link or a rename on the way, before or after the check, never makes the
+    restore write anywhere else: from here on only the open folder is used."""
+    from backend.services import dir_fds
+
+    norm = os.path.normpath(target) if target.startswith("/") and "\0" not in target else ""
+    if not norm or ".." in target.split("/") or os.path.realpath(norm) != norm or not in_storage(norm):
+        raise ValueError("Not restoring: restore into a folder on the storage.")
+    try:  # what is missing is made, one folder at a time, as the restore made it before
+        fd = dir_fds.open_dir_nofollow("/", norm, create=True)
+    except OSError:
+        raise ValueError("Not restoring: restore into a folder on the storage.") from None
+    now = _where(fd, norm)
+    if now != norm or not in_storage(now):
+        os.close(fd)
+        raise ValueError("Not restoring: restore into a folder on the storage.")
+    return fd
+
+
+def _where(fd: int, asked: str) -> str:
+    """Where the folder held by `fd` is now, as the kernel says (Linux); `asked` elsewhere (tests)."""
+    proc = f"/proc/self/fd/{fd}"
+    return os.readlink(proc) if os.path.islink(proc) else asked
+
+
+def _bound(repo_id: str, held: int) -> str:
+    """RESTORE_BINDS/<backup>: a mount of the folder held, which restic writes into and systemd makes
+    writable. It is that folder whatever is renamed or linked in the storage since (fd_mounts)."""
+    from backend import fd_mounts
+
+    os.makedirs(RESTORE_BINDS, mode=0o700, exist_ok=True)
+    st = os.lstat(RESTORE_BINDS)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+        raise ValueError(f"Not restoring: {RESTORE_BINDS} is not root's own folder.")
+    os.chmod(RESTORE_BINDS, 0o700)
+    place = os.path.join(RESTORE_BINDS, repo_id)
+    _unbind(place)  # left by a restore that was cut off
+    os.mkdir(place, 0o700)
+    try:
+        fd_mounts.bind_fd(held, place)
+    except OSError as e:
+        os.rmdir(place)
+        raise ValueError(f"Not restoring: the folder could not be prepared ({e.strerror}).") from None
+    return place
+
+
+def _unbind(place: str) -> None:
+    from backend import fd_mounts
+
+    if not os.path.lexists(place):
+        return
+    fd_mounts.detach(place)
+    os.rmdir(place)
+
+
+def _clear_bits(clear: Callable[[int, str | None], int], held: int, inside: str) -> None:
+    """restore_bits on what the restore wrote; RuntimeError when it could not look at all of it (the
+    restore is then told as failed, never as done)."""
+    try:
+        cleared = clear(held, inside)
+    except OSError as e:
+        raise RuntimeError(f"The restored files could not all be checked: {e.strerror or e}") from None
+    if cleared:
+        logger.warning("[Offsite] restore: set-user-ID/set-group-ID bits cleared on %d restored entries", cleared)
 
 
 # --- the web process's side ------------------------------------------------------------------------

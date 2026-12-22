@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import door
+from backend import door, fd_mounts
 from backend.services import offsite_backup as ob
 from backend.services import offsite_reader as rd
 
@@ -30,7 +30,29 @@ def box(tmp_path, monkeypatch):
 
     me = types.SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
     monkeypatch.setattr(pwd, "getpwnam", lambda name: me)
-    return types.SimpleNamespace(storage=storage, keys=keys, repo=repo, tmp=tmp_path)
+    mounts = FakeMounts()
+    monkeypatch.setattr(rd, "RESTORE_BINDS", str(tmp_path / "run binds"))  # a space: still one path
+    monkeypatch.setattr(fd_mounts, "bind_fd", mounts.bind_fd)
+    monkeypatch.setattr(fd_mounts, "detach", mounts.detach)
+    return types.SimpleNamespace(storage=storage, keys=keys, repo=repo, tmp=tmp_path, mounts=mounts)
+
+
+class FakeMounts:
+    """fd_mounts without the kernel: what each place would be a mount of (the folder held, by its
+    inode), and the folder itself through a copy of the handle while it is "mounted"."""
+
+    def __init__(self):
+        self.held = {}
+        self.inodes = {}
+
+    def bind_fd(self, fd, target):
+        self.held[target] = os.dup(fd)
+        self.inodes[target] = os.fstat(fd).st_ino
+
+    def detach(self, target):
+        fd = self.held.pop(target, None)
+        if fd is not None:
+            os.close(fd)
 
 
 def test_the_root_service_builds_the_command_with_one_extra_right(box):
@@ -230,7 +252,9 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     target = str(box.storage / "media" / "restored")
     assert _restore(box, target, run) == {"done": True}
     cmd = seen["cmd"]
-    assert "ProtectSystem=strict" in cmd and f'ReadWritePaths="{target}"' in cmd
+    place = os.path.join(rd.RESTORE_BINDS, "usb")  # a mount of the folder held, not its name
+    assert "ProtectSystem=strict" in cmd and f'ReadWritePaths="{place}"' in cmd
+    assert box.mounts.inodes[place] == os.stat(target).st_ino and not os.path.lexists(place)
     assert f"CapabilityBoundingSet={rd.RESTORE_CAPS}" in cmd and "User=kiboto" not in " ".join(cmd)
     # a backup holding a set-user-ID root program can't give one back through a root restore
     assert "RestrictSUIDSGID=yes" in cmd and "NoNewPrivileges=yes" in cmd and "ProtectKernelModules=yes" in cmd
@@ -239,7 +263,7 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
         "--no-cache",
         "restore",
         "--json",
-        f"--target={target}",
+        f"--target={place}",
         "--include=/tank/family/note.txt",
         "abc123",
     ]
@@ -252,8 +276,9 @@ def test_a_folder_with_a_space_stays_one_writable_path(box):
     target = str(box.storage / "My Files" / "restore")
     _restore(box, target, lambda cmd, timeout=0, **_kw: seen.update(cmd=cmd) or (0, ""))
     writable = next(c for c in seen["cmd"] if c.startswith("ReadWritePaths="))
-    assert writable == f'ReadWritePaths="{target}"'  # one path, not "/…/My" and "Files/restore"
-    assert os.path.isdir(target)
+    place = os.path.join(rd.RESTORE_BINDS, "usb")
+    assert writable == f'ReadWritePaths="{place}"'  # one path, not "/…/run" and "binds/usb"
+    assert os.path.isdir(target) and box.mounts.inodes[place] == os.stat(target).st_ino
     with pytest.raises(ValueError):
         rd.systemd_quote("/mnt/storage/a\nb")
 
