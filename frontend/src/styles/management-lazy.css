@@ -1728,6 +1728,14 @@ dialog.drive-guide::backdrop {
 #management-window[data-settings-at="system/updates"] #mgmt-pane-about .mgmt-detail-body > :not(#updates-card),
 #management-window[data-settings-at="system/about"] #mgmt-pane-about .mgmt-card-intro { display: none; }
 #mgmt-sec-wallpaper > .look-head { margin-bottom: 16px; }
+/* Leave room above the resize edge. Bright thumbnails should never paint over the frame
+   when the Look page is scrolled or its window is being restored. */
+@media (min-width: 861px) {
+  body:not(.mobile-mode) #management-window[data-settings-at="you/look"] .mgmt-content-pane {
+    height: auto;
+    margin-block-end: 8px;
+  }
+}
 .acc-head, .conn-head { margin-bottom: 16px; }
 
 /* Look (SettingsLook): the preview and Windows, Colours, then Wallpaper and the next page */
