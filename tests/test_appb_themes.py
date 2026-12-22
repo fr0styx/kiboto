@@ -1,4 +1,4 @@
-"""The five themes (APP-B): the generated stylesheets, their contrast and look.js's tables."""
+"""Desktop themes (APP-B): the generated stylesheets, their contrast and look.js's tables."""
 
 import json
 import os
@@ -167,7 +167,7 @@ def test_accent_fit_js_has_the_generated_limits(tmp_path, monkeypatch):
     assert themes.accent_js_wants(PAL) == (None, None)
 
 
-def test_look_preference_accepts_all_nine_themes():
+def test_look_preference_accepts_all_themes():
     from pydantic import ValidationError
 
     from backend.api.auth import LookPreference
@@ -177,3 +177,17 @@ def test_look_preference_accepts_all_nine_themes():
         assert pref.theme == theme_id
     with pytest.raises(ValidationError):
         LookPreference(theme="not-a-theme")
+
+
+def test_collections_match_the_account_and_bundled_wallpapers():
+    from typing import get_args
+
+    from backend.api.auth import LookPreference
+    from backend.services.wallpaper_choice import BUILTIN_PRESET_IDS
+
+    collections = {k for k, spec in PAL["themes"].items() if "collection" in spec}
+    assert len(collections) == 13
+    assert set(get_args(LookPreference.model_fields["theme"].annotation)) == set(PAL["themes"])
+    assert {f"scenic-collection-{k}" for k in collections} == {
+        k for k in BUILTIN_PRESET_IDS if k.startswith("scenic-collection-")
+    }

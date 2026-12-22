@@ -16,7 +16,7 @@ import { showToast, showPromptToast, showConfirmToast, showDangerConfirm } from 
 import { escapeHtml } from '../utils.js';
 import { getLanguage, t } from '../i18n.js';
 import {
-  CHOICE_KEY,
+  storeChoice,
   applyGlassSettings,
   applyWallpaperChoice,
   applyWallpaperReadability,
@@ -59,16 +59,6 @@ KibotoEventBus.on('desktop-prefs:applied', (d) => {
 
 let _wallpapersInitialized = false;
 let _view = {}; // the last list drawn: shared set, own pictures, household default, rights
-
-function storeChoice(choice) {
-  try {
-    if (choice) localStorage.setItem(CHOICE_KEY, choice);
-    else localStorage.removeItem(CHOICE_KEY);
-  } catch {
-    /* storage blocked */
-  }
-  KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account, on every browser
-}
 
 /**
  * The person's own wallpaper: '' the household default, 'none' the theme gradient, 'shared:NAME' or

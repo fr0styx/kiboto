@@ -1,3 +1,5 @@
+import { collections, collectionPicture } from './look-collections.js';
+
 /**
  * Built-in default wallpapers bundled as photographs and vector artwork in /wallpapers/.
  * Kept out of the JS bundle as static files (0 B added to first-load budget) and categorised
@@ -199,6 +201,13 @@ export const BUILTIN_WALLPAPERS = Object.freeze([
     nameKey: 'wp.preset_black_pure_oled',
     fallbackName: 'Pure OLED',
   },
+  ...collections.map(({ id, name }) => ({
+    id: collectionPicture(id),
+    category: /** @type {const} */ ('scenic'),
+    file: collectionPicture(id) + '.webp',
+    nameKey: 'look.theme_' + id,
+    fallbackName: name,
+  })),
 ]);
 
 const BY_ID = new Map(BUILTIN_WALLPAPERS.map((wp) => [wp.id, wp]));

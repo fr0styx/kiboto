@@ -1964,3 +1964,50 @@ body.phone-shell .away-cols { grid-template-columns: minmax(0, 1fr); }
 ) {
   min-height: 44px;
 }
+
+#look-picture-only {
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  text-align: start;
+  color: var(--lt-ink-brand, var(--brand));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#look-picture-only:hover {
+  text-decoration: underline;
+}
+#look-collections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
+  gap: 6px;
+  margin-block: 8px 14px;
+}
+#look-collections .look-collection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: start;
+  padding: 4px;
+  gap: 5px;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+#look-collections .look-collection span { overflow-wrap: anywhere; max-width: 100%; }
+#look-collections .look-collection img { width: 100%; aspect-ratio: 8/5; border-radius: 6px; object-fit: cover; }
+#look-collections .look-collection:hover { background: var(--kb-glaze-4); }
+#look-collections .look-collection[aria-checked="true"] {
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
+  font-weight: 700;
+}

@@ -1,5 +1,5 @@
 /**
- * The person's look (APP-B): mode (dark, light or auto), one of five themes, the tint (0 = Subtle
+ * The person's look (APP-B): mode (dark, light or auto), a palette or a coordinated collection, the tint (0 = Subtle
  * … 1 = Strong), True black (dark mode only) and an optional own accent. It is kept with the
  * person's account, so it follows them to every device, and in this browser for a fast start.
  * Choices saved before APP-B (desktop_theme: cyber, sapphire, light, oled, …) are read and
@@ -10,7 +10,10 @@ import { KibotoEventBus } from './event-bus.js';
 import { paintAccent } from './accent-fit.js';
 import themeMeta from './theme-meta.json';
 
-export const THEMES = ['lagoon', 'fjord', 'moss', 'heather', 'canyon', 'coral', 'dune', 'indigo', 'slate'];
+import { collectionFor } from './components/look-collections.js';
+
+export const THEMES = Object.keys(themeMeta.page);
+export const isCollection = (theme) => Boolean(collectionFor(theme));
 // sun (APP-D): light from sunrise to sunset where the NAS is, dark after
 export const MODES = ['dark', 'light', 'auto', 'sun'];
 /** @typedef {{ mode: string, theme: string, tint: number, trueBlack: boolean, accent: string, wallpaperAccent: boolean }} Look */
@@ -25,7 +28,30 @@ export const DEFAULT_LOOK = Object.freeze({
   wallpaperAccent: false, // APP-D: the accent follows the wallpaper
 });
 /** How far the slider raises each theme's neutral colour (scripts/themes.py: TINT_MAX). */
-const TINT_MAX = { lagoon: 3, fjord: 3, moss: 3, heather: 3, canyon: 2, coral: 2.5, dune: 2, indigo: 3, slate: 1.5 };
+const TINT_MAX = {
+  lagoon: 3,
+  fjord: 3,
+  moss: 3,
+  heather: 3,
+  canyon: 2,
+  coral: 2.5,
+  dune: 2,
+  indigo: 3,
+  slate: 1.5,
+  classic: 1.5,
+  paper: 1.5,
+  alloy: 1.5,
+  snow: 1.5,
+  bloom: 1.5,
+  tide: 1.5,
+  ember: 1.5,
+  iris: 1.5,
+  grove: 1.5,
+  eclipse: 1.5,
+  terracotta: 1.5,
+  fern: 1.5,
+  flax: 1.5,
+};
 /** The page colour per theme, for the phone's status bar (theme-color). */
 const PAGE = themeMeta.page;
 /** Each theme's main colour, dark and light (scripts/theme_palettes.json: primary). */
@@ -63,6 +89,19 @@ const SHEETS = {
   coral: () => import('./styles/themes/coral.css'),
   dune: () => import('./styles/themes/dune.css'),
   indigo: () => import('./styles/themes/indigo.css'),
+  classic: () => import('./styles/themes/classic.css'),
+  paper: () => import('./styles/themes/paper.css'),
+  alloy: () => import('./styles/themes/alloy.css'),
+  snow: () => import('./styles/themes/snow.css'),
+  bloom: () => import('./styles/themes/bloom.css'),
+  tide: () => import('./styles/themes/tide.css'),
+  ember: () => import('./styles/themes/ember.css'),
+  iris: () => import('./styles/themes/iris.css'),
+  grove: () => import('./styles/themes/grove.css'),
+  eclipse: () => import('./styles/themes/eclipse.css'),
+  terracotta: () => import('./styles/themes/terracotta.css'),
+  fern: () => import('./styles/themes/fern.css'),
+  flax: () => import('./styles/themes/flax.css'),
   slate: () => import('./styles/themes/slate.css'),
 };
 // the light look's controls and window parts (lightfix-b): loaded with the light look, not the first page
@@ -229,6 +268,8 @@ export function applyLook(
   const body = doc?.body;
   if (body) {
     for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
+    const collection = isCollection(l.theme);
+    body.classList.toggle('kb-collection', collection);
     body.classList.add(`kb-theme-${l.theme}`);
     body.classList.toggle('theme-light', !dark);
     body.classList.toggle('theme-oled', dark && l.trueBlack);
@@ -237,6 +278,7 @@ export function applyLook(
     else body.style.removeProperty('--kb-tint');
     const pending = [];
     if (l.theme !== 'lagoon' || l.tint > 0) pending.push(SHEETS[l.theme]().catch(() => null));
+    if (collection) pending.push(import('./styles/collections-lazy.css').catch(() => null));
     if (!dark) pending.push(LIGHT_SHEET().catch(() => null));
     const seq = ++_applySeq;
     const isOled = dark && l.trueBlack;
@@ -308,12 +350,15 @@ export function clearLook(doc = typeof document === 'undefined' ? null : documen
   const body = doc?.body;
   if (!body) return;
   for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
-  body.classList.remove('kb-tinted', 'theme-light', 'theme-oled');
+  body.classList.remove('kb-collection', 'kb-tinted', 'theme-light', 'theme-oled');
   body.style.removeProperty('--kb-tint');
   paintAccent('', true, doc);
 }
 
-KibotoEventBus.on?.('auth:logout', () => clearShellTokens());
+KibotoEventBus.on?.('auth:logout', () => {
+  clearShellTokens();
+  setLookOwner('');
+});
 
 // The sign-in screen in the look of the person signing in (APP-D): each person's look is kept in
 // this browser, under a hash of their name, when they sign in or change it; nothing is asked of the
@@ -360,7 +405,9 @@ export function lookFor(name, storage = _storage()) {
 
 /** Who is signed in: their look changes are kept for the sign-in screen too. */
 export function setLookOwner(name) {
-  _owner = String(name || '');
+  const next = String(name || '');
+  if (_owner !== next) cancelPendingSave();
+  _owner = next;
 }
 
 /** The sign-in screen takes the look of a name that signed in here before, as it is typed. */
@@ -383,14 +430,39 @@ export function bindSigninLook(
 }
 
 let _saveTimer = null;
-/** Saves the look on the person's account (a moment later, once the slider stops). Never throws. */
+let _pendingResolve;
+let _saving;
+let _saveEpoch = 0;
+function cancelPendingSave() {
+  _saveEpoch++;
+  clearTimeout(_saveTimer);
+  _pendingResolve?.(null);
+  _pendingResolve = null;
+  _saving = null;
+}
+
+/** Save discrete choices immediately, debounce sliders, and keep fast changes in order. */
 export function saveLookToAccount(look, delay = 400) {
   rememberLookFor(_owner, look);
   clearTimeout(_saveTimer);
+  _pendingResolve?.(null);
+  const epoch = _saveEpoch;
+  const send = () => {
+    if (epoch !== _saveEpoch) return null;
+    return api.put('/api/auth/me/preferences', { look: normalizeLook(look) }, { keepalive: true }).catch(() => null);
+  };
+  const enqueue = () => {
+    _pendingResolve = null;
+    const saved = _saving ? _saving.then(send) : send();
+    _saving = saved;
+    return saved.finally(() => {
+      if (_saving === saved) _saving = null;
+    });
+  };
+  if (!delay) return enqueue();
   return new Promise((resolve) => {
-    _saveTimer = setTimeout(() => {
-      api.put('/api/auth/me/preferences', { look: normalizeLook(look) }).then(resolve, () => resolve(null));
-    }, delay);
+    _pendingResolve = resolve;
+    _saveTimer = setTimeout(() => resolve(enqueue()), delay);
   });
 }
 
@@ -406,5 +478,5 @@ export function _resetForTests() {
   _sun = null;
   _owner = '';
   clearTimeout(_sunTimer);
-  clearTimeout(_saveTimer);
+  cancelPendingSave();
 }

@@ -3,6 +3,8 @@
  * Renders live SVG previews for all 12 styles (6 Sharp 2D + 6 Curated 3D Tactile) with
  * category filtering, seasonal outfit selector, and desktop visibility toggle synced with Kib Settings.
  */
+import { collectionFor } from './look-collections.js';
+import { loadLook } from '../look.js';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -60,7 +62,7 @@ export function currentKibLookPrefs() {
   const kib = /** @type {any} */ (globalThis).kibotoUser?.preferences?.kib || {};
   return {
     buddy: kib.buddy !== false,
-    style: normalizeKibStyle(kib.style),
+    style: normalizeKibStyle(kib.style || collectionFor(loadLook().theme)?.skin),
     season: normalizeKibSeason(kib.season),
   };
 }
@@ -278,6 +280,7 @@ export function initKibLookCard(root = document) {
     });
 
     KibotoEventBus.on?.('session:user', () => syncControls(true));
+    KibotoEventBus.on?.('desktop_theme:changed', () => syncControls(false));
     KibotoEventBus.on?.('kib:look-changed', () => syncControls(false));
   }
 

@@ -1,0 +1,336 @@
+/* Clear artwork. The two SVG strips share row numbers. Keep the original glyphs
+   for forced colours, device art and unregistered windows, machines and apps. */
+@media (forced-colors: none) {
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="fm"],
+    .phone-pin-tile[data-app-id="fm"],
+    #start-fm-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="fm"],
+    #fm-desktop-icon,
+    .phone-tab[data-phone-tab="files"],
+    .file-manager-window > .os-window-header
+  ) { --clear-row: 0; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="containers"],
+    .phone-pin-tile[data-app-id="containers"],
+    #start-containers-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="containers"],
+    #containers-desktop-icon,
+    .phone-tab[data-phone-tab="all"],
+    #containers-manager-window > .os-window-header
+  ) { --clear-row: 1; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="vm"],
+    .phone-pin-tile[data-app-id="vm"],
+    #start-vm-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="vm"],
+    #vm-desktop-icon,
+    #vm-manager-window > .os-window-header
+  ) { --clear-row: 2; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="photos"],
+    .phone-pin-tile[data-app-id="photos"],
+    #start-photos-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="photos"],
+    #photos-desktop-icon,
+    #photos-window > .os-window-header
+  ) { --clear-row: 3; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="management"],
+    .phone-pin-tile[data-app-id="management"],
+    #start-management-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="management"],
+    .phone-tab[data-phone-tab="settings"],
+    #management-window-header .mgmt-title-ic:has(> use[href="#i-management"])
+  ) { --clear-row: 4; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="backup"],
+    .phone-pin-tile[data-app-id="backup"],
+    #start-backup-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="backup"]
+  ) { --clear-row: 5; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="terminal"],
+    .phone-pin-tile[data-app-id="terminal"],
+    #start-terminal-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="terminal"],
+    #terminal-window > .os-window-header
+  ) { --clear-row: 6; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="storage"],
+    .phone-pin-tile[data-app-id="storage"],
+    #start-storage-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="storage"],
+    #storage-desktop-icon
+  ) { --clear-row: 7; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="notes"],
+    .phone-pin-tile[data-app-id="notes"],
+    #start-notes-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="notes"],
+    #notes-desktop-icon,
+    #notes-window > .os-window-header
+  ) { --clear-row: 8; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="recycle"],
+    .phone-pin-tile[data-app-id="recycle"],
+    #start-recycle-desktop-icon,
+    #start-bin-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="recycle"],
+    :is(.kb-start-tile, .phone-all-open)[data-key="bin"],
+    #rb-desktop-icon
+  ) { --clear-row: 9; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    #start-links-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="links"],
+    .dock-item:not([data-window-id]):has(> svg > use[href="#i-globe"]),
+    .phone-tab[data-phone-tab="home"]
+  ) { --clear-row: 10; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="videos"],
+    .phone-pin-tile[data-app-id="videos"],
+    #start-videos-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="videos"],
+    #videos-desktop-icon,
+    #videos-window > .os-window-header
+  ) { --clear-row: 11; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="notif"],
+    .phone-pin-tile[data-app-id="notif"],
+    #start-notif-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="notif"],
+    #notifications-desktop-icon,
+    .dock-notif-btn,
+    #notif-settings-window > .os-window-header
+  ) { --clear-row: 12; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item-start
+  ) { --clear-row: 13; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="drive-health"],
+    .phone-pin-tile[data-app-id="drive-health"],
+    #start-drive-health-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="drive-health"],
+    #dh-desktop-icon,
+    #drive-health-window > .os-window-header
+  ) { --clear-row: 14; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="editor"],
+    .phone-pin-tile[data-app-id="editor"],
+    #start-editor-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="editor"],
+    #editor-window > .os-window-header
+  ) { --clear-row: 15; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="monitor"],
+    .phone-pin-tile[data-app-id="monitor"],
+    #start-monitor-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="monitor"],
+    #activity-desktop-icon,
+    #monitor-window > .os-window-header
+  ) { --clear-row: 16; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="security-hub"],
+    .phone-pin-tile[data-app-id="security-hub"],
+    #start-security-hub-desktop-icon,
+    #settings-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="security-hub"],
+    #security-hub-window > .os-window-header
+  ) { --clear-row: 17; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="contacts"],
+    .phone-pin-tile[data-app-id="contacts"],
+    #start-contacts-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="contacts"],
+    #contacts-window > .os-window-header
+  ) { --clear-row: 18; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="papers"],
+    .phone-pin-tile[data-app-id="papers"],
+    #start-papers-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="papers"],
+    #papers-window > .os-window-header
+  ) { --clear-row: 19; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="sync"],
+    .phone-pin-tile[data-app-id="sync"],
+    #start-sync-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="sync"],
+    #sync-window > .os-window-header
+  ) { --clear-row: 20; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="docs"],
+    .phone-pin-tile[data-app-id="docs"],
+    #start-docs-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="docs"],
+    #docs-window > .os-window-header
+  ) { --clear-row: 21; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="cameras"],
+    .phone-pin-tile[data-app-id="cameras"],
+    #start-cameras-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="cameras"],
+    #cameras-window > .os-window-header
+  ) { --clear-row: 22; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="myapps"],
+    .phone-pin-tile[data-app-id="myapps"],
+    #start-myapps-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="myapps"],
+    #my-apps-window > .os-window-header
+  ) { --clear-row: 23; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="netmap"],
+    .phone-pin-tile[data-app-id="netmap"],
+    #start-netmap-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="netmap"]
+  ) { --clear-row: 24; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="netboot"],
+    .phone-pin-tile[data-app-id="netboot"],
+    #start-netboot-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="netboot"]
+  ) { --clear-row: 25; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="kib"],
+    .phone-pin-tile[data-app-id="kib"],
+    #start-kib-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="kib"],
+    .phone-tab[data-phone-tab="kib"]
+  ) { --clear-row: 26; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="calendar"],
+    .phone-pin-tile[data-app-id="calendar"],
+    #start-calendar-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="calendar"],
+    #calendar-window > .os-window-header
+  ) { --clear-row: 27; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="users"],
+    .phone-pin-tile[data-app-id="users"],
+    #start-users-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="users"]
+  ) { --clear-row: 28; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="activity"],
+    .phone-pin-tile[data-app-id="activity"],
+    #start-activity-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="activity"],
+    #activity-app-desktop-icon,
+    #activity-window > .os-window-header
+  ) { --clear-row: 29; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="jobs"],
+    .phone-pin-tile[data-app-id="jobs"],
+    #start-jobs-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="jobs"],
+    #jobs-app-window > .os-window-header
+  ) { --clear-row: 30; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="boxes"],
+    .phone-pin-tile[data-app-id="boxes"],
+    #start-boxes-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="boxes"]
+  ) { --clear-row: 31; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="console"],
+    .phone-pin-tile[data-app-id="console"],
+    #start-console-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="console"],
+    #fsapp-window > .os-window-header
+  ) { --clear-row: 32; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="transfers"],
+    .phone-pin-tile[data-app-id="transfers"],
+    #start-transfers-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="transfers"]
+  ) { --clear-row: 33; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="versions"],
+    .phone-pin-tile[data-app-id="versions"],
+    #start-versions-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="versions"]
+  ) { --clear-row: 34; --clear-original: none; --clear-size: 100%; }
+  body.kb-collection:not(.lcd-direct) :is(
+    .dock-item[data-window-id="duplicates"],
+    .phone-pin-tile[data-app-id="duplicates"],
+    #start-duplicates-desktop-icon,
+    :is(.kb-start-tile, .phone-all-open)[data-key="duplicates"]
+  ) { --clear-row: 35; --clear-original: none; --clear-size: 100%; }
+
+  /* Keep the original control, hit target, focus outline, active dot and count badges. */
+  body.kb-collection:not(.lcd-direct) :is(.dock-item, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg {
+    min-width: var(--clear-size, 0px);
+    min-height: var(--clear-size, 0px);
+    /* Position is measured against the difference in heights. Row -2 leaves
+       an unmapped original fully visible outside the strip. */
+    background: url("../icons/clear-tiles.svg") 0 calc(100% * var(--clear-row, -2) / 35) / 100% 3600% no-repeat;
+  }
+  body.kb-collection:not(.lcd-direct) :is(.dock-item, .phone-pin-ic, .kb-start-ico, .console-hero-box) > svg > use {
+    display: var(--clear-original, inline);
+  }
+  body.kb-collection:not(.lcd-direct) .dock-item {
+    padding: 2px;
+  }
+  body.kb-collection:not(.lcd-direct) .dock-item:not(:hover):not(:focus-visible) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  body.kb-collection:not(.lcd-direct) .dock-item.active-window::after {
+    background: var(--kb-text-bright);
+  }
+  body.kb-collection:not(.lcd-direct) .dock-item > svg {
+    filter: none;
+  }
+  body.kb-collection:not(.lcd-direct) .phone-pin-ic:has(> svg.ic),
+  body.kb-collection:not(.lcd-direct) :is(.kb-start-tile, .phone-all-open):not([data-key*=":"]):not([data-key^="_"]) > .kb-start-ico:has(> svg.ic) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  body.kb-collection:not(.lcd-direct) :is(
+    #fm-desktop-icon, #containers-desktop-icon, #vm-desktop-icon, #photos-desktop-icon,
+    #storage-desktop-icon, #notes-desktop-icon, #rb-desktop-icon, #videos-desktop-icon,
+    #notifications-desktop-icon, #dh-desktop-icon, #activity-desktop-icon, #activity-app-desktop-icon,
+    #settings-desktop-icon, .chassis-hero-box[id^="start-"]
+  ) > .console-hero-box:has(> svg) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    width: 54px;
+    max-width: var(--clear-stacked-size, 54px);
+    height: var(--clear-stacked-size, 54px);
+    flex-shrink: 0;
+    & > svg { filter: none; }
+  }
+  /* The stacked desktop uses a 48 by 36 holder. Constrain the tile to a square. */
+  body.kb-collection.mobile-mode:not(.lcd-direct) {
+    --clear-stacked-size: 36px;
+  }
+  @media (max-width: 768px) {
+    body.kb-collection:not(.lcd-direct) {
+      --clear-stacked-size: 36px;
+    }
+  }
+
+  /* The title mark and phone toolbar follow the foreground, including selected tabs.
+     Settings switches to a section icon below Overview. Keep that dynamic glyph. */
+  @supports (mask-image: url("")) and selector(&) {
+    body.kb-collection:not(.lcd-direct) :is(
+      :is(
+        .file-manager-window, #containers-manager-window, #vm-manager-window, #fsapp-window,
+        #my-apps-window, #jobs-app-window, #notif-settings-window, #activity-window,
+        #calendar-window, #cameras-window, #contacts-window, #docs-window, #drive-health-window,
+        #editor-window, #monitor-window, #notes-window, #papers-window, #photos-window,
+        #security-hub-window, #sync-window, #terminal-window, #videos-window
+      ) > .os-window-header > .os-window-title > svg:first-child,
+      #management-window-header .mgmt-title-ic:has(> use[href="#i-management"]),
+      .phone-tab:is([data-phone-tab="home"], [data-phone-tab="files"], [data-phone-tab="all"], [data-phone-tab="kib"], [data-phone-tab="settings"]) > .phone-tab-pill > svg
+    ) {
+      background-color: currentColor;
+      mask: url("../icons/clear-marks.svg") 0 calc(100% * var(--clear-row) / 35) / 100% 3600% no-repeat;
+      & > * { display: none; }
+    }
+  }
+}

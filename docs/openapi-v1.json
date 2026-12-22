@@ -51818,7 +51818,20 @@
        "coral",
        "dune",
        "indigo",
-       "slate"
+       "slate",
+       "classic",
+       "paper",
+       "alloy",
+       "snow",
+       "bloom",
+       "tide",
+       "ember",
+       "iris",
+       "grove",
+       "eclipse",
+       "terracotta",
+       "fern",
+       "flax"
       ],
       "title": "Theme",
       "type": "string"

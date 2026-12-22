@@ -1,0 +1,49 @@
+@import './clear-icons-lazy.css';
+
+/* Loaded only when a complete look is active. Leave the front panel and existing palettes alone. */
+body.kb-collection:not(.lcd-direct):not(.theme-oled) {
+  --collection-chrome: color-mix(in srgb, var(--card-hi) 82%, var(--card));
+  --collection-edge: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+body.kb-collection.theme-light:not(.lcd-direct) {
+  --collection-chrome: var(--role-n1);
+}
+body.kb-collection:not(.lcd-direct):not(.theme-oled) :is(.os-dock, .suite-navbar, .kib-buddy) {
+  background: var(--collection-chrome);
+  color: var(--fg);
+  border-color: var(--collection-edge);
+}
+body.kb-collection:not(.lcd-direct) :is(.os-dock, .kib-buddy) {
+  box-shadow: var(--kb-elev-3, 0 6px 24px var(--kb-shade-20)), inset 0 1px 1px var(--kb-glaze-8);
+}
+body.kb-collection:not(.lcd-direct) .os-dock {
+  border-radius: var(--collection-dock);
+}
+body.kb-collection:not(.lcd-direct):not(.theme-oled) :is(.os-window-header, .management-window-header, .smart-modal-header) {
+  background: var(--collection-chrome);
+  color: var(--fg);
+  border-color: var(--collection-edge);
+}
+body.kb-collection:not(.lcd-direct) .os-window-controls {
+  /* 12 px circles on a 24 px pitch. Respect the touch target override on phones. */
+  gap: 12px;
+}
+body.kb-collection:not(.lcd-direct) .os-window:not(.maximized):not([data-snapped]) {
+  background-clip: padding-box;
+}
+body.kb-collection:not(.lcd-direct) :is(.os-window,.management-window) .btn-pill-toggle:not(.look-collection) {
+  border-radius: var(--collection-control);
+}
+@media (min-width: 861px) and (pointer: fine) {
+  body.kb-collection:not(.lcd-direct) :is(.os-window,.management-window):not(.maximized):not([data-snapped]) {
+    border-radius: clamp(0px, calc(var(--window-radius) + var(--collection-radius) - 12px), 26px);
+  }
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    body.kb-collection:not(.lcd-direct):not(.theme-oled):not([data-performance-mode="eco"]) :is(.os-dock, .suite-navbar, .kib-buddy) {
+      background: color-mix(in srgb, var(--collection-chrome) var(--collection-density), transparent);
+      backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+    }
+  }
+}

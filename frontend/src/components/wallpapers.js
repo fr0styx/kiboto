@@ -59,6 +59,16 @@ export function syncLiveLayer(el, url, preview = false) {
   }
 }
 
+export function storeChoice(choice) {
+  try {
+    if (choice) localStorage.setItem(CHOICE_KEY, choice);
+    else localStorage.removeItem(CHOICE_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account, on every browser
+}
+
 export function readChoice() {
   try {
     return localStorage.getItem(CHOICE_KEY) || '';

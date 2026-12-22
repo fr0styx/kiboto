@@ -58,6 +58,19 @@ LOOK_SCREEN = {
     "dune": "amber",
     "indigo": "sapphire",
     "slate": "cyber",
+    "classic": "cyber",
+    "paper": "amber",
+    "alloy": "sapphire",
+    "snow": "sapphire",
+    "bloom": "crimson",
+    "tide": "cyber",
+    "ember": "amber",
+    "iris": "amethyst",
+    "grove": "emerald",
+    "eclipse": "cyber",
+    "terracotta": "amber",
+    "fern": "emerald",
+    "flax": "amber",
 }
 # each theme's main colour, dark and light (scripts/theme_palettes.json: primary; look.js PRIMARY)
 LOOK_PRIMARY = {
@@ -70,6 +83,19 @@ LOOK_PRIMARY = {
     "dune": ("#d6ac54", "#93670c"),
     "indigo": ("#99aefc", "#556ab8"),
     "slate": ("#94b9cc", "#537687"),
+    "classic": ("#69eada", "#006b67"),
+    "paper": ("#f7bc86", "#8d4521"),
+    "alloy": ("#a5c9ff", "#204da5"),
+    "snow": ("#a8d4ff", "#235db5"),
+    "bloom": ("#ffadc9", "#9d3154"),
+    "tide": ("#67ece7", "#03617b"),
+    "ember": ("#ffaf7d", "#983c22"),
+    "iris": ("#d0b7ff", "#6241ac"),
+    "grove": ("#a5dfb8", "#295e4a"),
+    "eclipse": ("#d8e0ed", "#38404b"),
+    "terracotta": ("#ffb29a", "#93402d"),
+    "fern": ("#c0dc8e", "#31562b"),
+    "flax": ("#e5cb8b", "#595728"),
 }
 LOOK_RECHECK_SECS = 30.0
 _HEX = re.compile(r"#[0-9a-f]{6}")
