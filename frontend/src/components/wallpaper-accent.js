@@ -63,13 +63,21 @@ export async function wallpaperColours(url, doc = typeof document === 'undefined
   return coloursOf(ctx.getImageData(0, 0, 64, 64).data);
 }
 
+let sampleId = 0;
+
 /** With "Match my wallpaper" on: the wallpaper's first colour becomes the accent, on every device. */
 export async function followWallpaper(url = currentWallpaperUrl(), read = wallpaperColours) {
+  const sample = ++sampleId;
+  const owner = globalThis.kibotoUser?.id;
   const look = loadLook();
   if (!look.wallpaperAccent || !url) return '';
   const [hex] = await read(url);
+  // A previous picture can finish sampling after another theme or account took its place.
+  if (sample !== sampleId || owner !== globalThis.kibotoUser?.id) return '';
+  const current = loadLook();
+  if (!current.wallpaperAccent || current.theme !== look.theme || current.accent !== look.accent) return '';
   if (!hex || hex === look.accent) return hex || '';
-  const next = normalizeLook({ ...look, accent: hex });
+  const next = normalizeLook({ ...current, accent: hex });
   storeLook(next);
   applyDesktopTheme(next.theme, hex);
   saveLookToAccount(next);

@@ -32,7 +32,7 @@ export const KIB_DEFAULTS = {
   own_files: true,
   skip: [],
   immich_search: true,
-  style: 'neo-flat',
+  // A missing skin follows the desktop collection. Only a manual selection sets style.
   season: 'auto',
 };
 
@@ -52,11 +52,11 @@ let _kibSaveQueue = Promise.resolve();
 
 /** Saves the person's settings (serialized so a stale failed PUT never overwrites a newer edit). */
 export async function saveMyKib(change) {
+  const u = /** @type {any} */ (globalThis).kibotoUser;
   const before = myKibPrefs();
   const next = { ...before, ...change };
   const token = ++_kibSaveSeq;
   // kept here at once, so a second change right after the first builds on it
-  const u = /** @type {any} */ (globalThis).kibotoUser;
   const keep = (k) => {
     if (u) u.preferences = { ...(u.preferences || {}), kib: k };
     document.getElementById('kib-window')?.classList.toggle('no-sources', k.sources === false);
@@ -65,10 +65,13 @@ export async function saveMyKib(change) {
     KibotoEventBus.emit('kib:look-changed', { style: k.style, season: k.season, buddy: k.buddy !== false });
   };
   keep(next);
+  const samePerson = () => u?.id === /** @type {any} */ (globalThis).kibotoUser?.id;
   const run = _kibSaveQueue.then(async () => {
+    if (!samePerson()) return;
     try {
       await api.put('/api/auth/me/preferences', { kib: change });
     } catch (err) {
+      if (!samePerson()) return;
       if (token === _kibSaveSeq) keep(before);
       throw err;
     }

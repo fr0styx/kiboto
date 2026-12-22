@@ -106,7 +106,7 @@ describe('per-person wallpaper', () => {
     expect(document.querySelector('.wallpaper-card-household-badge')).toBeNull();
     expect(document.getElementById('wallpaper-upload-shared-wrap')).toBeNull();
     expect(document.getElementById('wallpaper-select').value).toBe('home.png');
-    expect(document.getElementById('wallpaper-count-badge').textContent).toBe('29 backgrounds');
+    expect(document.getElementById('wallpaper-count-badge').textContent).toBe('42 backgrounds');
   });
 
   it('a guest has no upload button', () => {
@@ -231,7 +231,7 @@ describe('per-person wallpaper', () => {
   });
 
   it('resolves, picks, filters and sets built-in preset wallpapers', async () => {
-    expect(BUILTIN_WALLPAPERS).toHaveLength(24);
+    expect(BUILTIN_WALLPAPERS).toHaveLength(37);
     expect(presetWallpaperById('scenic-alpine-lake')?.category).toBe('scenic');
     expect(presetWallpaperById('nope')).toBeNull();
     expect(presetWallpaperUrl('scenic-alpine-lake')).toBe('/wallpapers/scenic-alpine-lake.webp');

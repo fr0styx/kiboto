@@ -2,6 +2,7 @@ import { cpSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, minifySync } from 'vite';
+import { collections } from './frontend/src/components/look-collections.js';
 import { iconsAtBuildTime } from './frontend/scripts/icons-build.mjs';
 import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
 import { settingsIndexPlugin } from './frontend/scripts/settings-index-build.mjs';
@@ -42,11 +43,34 @@ export const withRenderBlocking = (html) =>
     /<script type="module" crossorigin src="(\/assets\/main-[\w-]+\.js)">/,
     '<script type="module" crossorigin blocking="render" src="$1">'
   );
+// Resolve only this build's assets, never files left over from an older build.
+// The tiny map goes in the desktop head. A returning user needs just their own palette.
+export function withCollectionAssets(html, bundle) {
+  const marker = '/* @kb-collection-files */ null';
+  if (!bundle || !html.includes(marker)) return html;
+  const names = Object.keys(bundle);
+  function asset(name, ext) {
+    const file = names.find((key) => key.startsWith('assets/' + name + '-') && key.endsWith('.' + ext));
+    if (!file) throw new Error('Missing collection asset ' + name);
+    return '/' + file;
+  }
+  const files = {
+    themes: Object.fromEntries(collections.map(({ id }) => [id, asset(id, 'css')])),
+    chrome: asset('collections-lazy', 'css'),
+    light: asset('light-lazy', 'css'),
+    icons: [asset('clear-tiles', 'svg'), asset('clear-marks', 'svg')],
+  };
+  return html.replace(marker, JSON.stringify(files));
+}
+
 export const stripHtmlComments = () => ({
   name: 'kb-strip-html-comments',
   transformIndexHtml: {
     order: 'post',
-    handler: (html) => withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(html)))),
+    handler: (html, context) => {
+      const ready = withCollectionAssets(html, context?.bundle);
+      return withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(ready))));
+    },
   },
 });
 

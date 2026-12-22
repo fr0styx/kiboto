@@ -1289,7 +1289,30 @@ class LookPreference(BaseModel):
     """The person's look (APP-B): it follows their account to every device."""
 
     mode: Literal["dark", "light", "auto", "sun"] = "dark"  # sun: light from sunrise to sunset (APP-D)
-    theme: Literal["lagoon", "fjord", "moss", "heather", "canyon", "coral", "dune", "indigo", "slate"] = "lagoon"
+    theme: Literal[
+        "lagoon",
+        "fjord",
+        "moss",
+        "heather",
+        "canyon",
+        "coral",
+        "dune",
+        "indigo",
+        "slate",
+        "classic",
+        "paper",
+        "alloy",
+        "snow",
+        "bloom",
+        "tide",
+        "ember",
+        "iris",
+        "grove",
+        "eclipse",
+        "terracotta",
+        "fern",
+        "flax",
+    ] = "lagoon"
     tint: float = Field(default=0, ge=0, le=1)  # 0 = Subtle, 1 = Strong
     trueBlack: bool = False  # noqa: N815 (the browser's own name for it)
     accent: str = Field(default="", pattern=r"^(#[0-9a-fA-F]{6})?$")  # '' = the theme's own colour
@@ -1616,12 +1639,11 @@ def _merge_desktop(prefs: dict[str, Any], changes: dict[str, Any]) -> JSONRespon
 @router.put("/auth/me/preferences", response_model=None)
 def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] | JSONResponse:
     """The signed-in person's own settings (B11, UX-23); only the keys sent change."""
-    from backend.users_db import update_user_profile
+    from backend.users_db import edit_user_preferences
 
     user = _get_authenticated_user(request)
     if not user or not _is_person_session(user):
         return error_response(401, "Sign in as a person to change your settings.", error="unauthorized")
-    prefs = dict(user.get("preferences") or {})
     changes = {k: v for k, v in req.model_dump().items() if v is not None}
     if "avatar_color" in changes and user.get("role_id") == "guest":  # a guest keeps the profile it was given
         return error_response(403, "A guest account can't change its profile.", error="guest")
@@ -1630,16 +1652,23 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
 
         if changes["timezone"] != "auto" and not known_timezone(changes["timezone"]):
             return error_response(400, f"Unknown time zone: {changes['timezone']}", error="bad_timezone")
-    refused = _merge_desktop(prefs, changes)
-    if refused is not None:
-        return refused
-    if req.kib is not None:
-        raw_kib = prefs.get("kib")
-        cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
-        merged_kib = {**KibPrefs().model_dump(), **cur_kib, **req.kib.model_dump(exclude_unset=True)}
-        changes["kib"] = KibPrefs.model_validate(merged_kib).model_dump()
-    prefs.update(changes)
-    update_user_profile(user["id"], preferences=prefs)
+    # The theme, wallpaper and Kib save separately. The sign-in snapshot can predate another PUT.
+    with edit_user_preferences(user["id"]) as prefs:
+        if prefs is None:
+            return error_response(401, "Sign in as a person to change your settings.", error="unauthorized")
+        refused = _merge_desktop(prefs, changes)
+        if refused is not None:
+            return refused
+        if req.kib is not None:
+            raw_kib = prefs.get("kib")
+            cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
+            merged_kib = {**cur_kib, **req.kib.model_dump(exclude_unset=True)}
+            validated = KibPrefs.model_validate(merged_kib).model_dump()
+            # No explicit skin means follow the desktop collection. Preserve an explicit Neo-Flat.
+            if "style" not in merged_kib:
+                validated.pop("style", None)
+            changes["kib"] = validated
+        prefs.update(changes)
     if "events_seen" in changes:  # every entry marked read: a warning the front screen held lets go
         from backend.services.front_screen import mark_seen
 

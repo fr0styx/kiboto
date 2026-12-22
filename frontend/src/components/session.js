@@ -14,6 +14,8 @@ let _currentUser = null;
 
 export function setCurrentUser(user) {
   _currentUser = user;
+  // Compare the previous desktop owner before stamping this session, including on a first upgrade.
+  const changed = followAccountDesktop(user);
   if (user?.id != null) {
     try {
       localStorage.setItem('kiboto_desktop_owner', String(user.id));
@@ -22,7 +24,7 @@ export function setCurrentUser(user) {
     }
   }
   // their dock, widgets and the rest, before anything reads them for this person
-  if (followAccountDesktop(user).includes('kiboto_language')) followLanguage();
+  if (changed.includes('kiboto_language')) followLanguage();
   updateUserInterfaceElements();
   setAuthProfileReady(user ? Promise.resolve(user) : null);
   if (user) {

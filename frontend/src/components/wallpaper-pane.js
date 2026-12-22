@@ -16,7 +16,7 @@ import { showToast, showPromptToast, showConfirmToast, showDangerConfirm } from 
 import { escapeHtml } from '../utils.js';
 import { getLanguage, t } from '../i18n.js';
 import {
-  CHOICE_KEY,
+  storeChoice,
   applyGlassSettings,
   applyWallpaperChoice,
   applyWallpaperReadability,
@@ -59,16 +59,18 @@ KibotoEventBus.on('desktop-prefs:applied', (d) => {
 
 let _wallpapersInitialized = false;
 let _view = {}; // the last list drawn: shared set, own pictures, household default, rights
-
-function storeChoice(choice) {
-  try {
-    if (choice) localStorage.setItem(CHOICE_KEY, choice);
-    else localStorage.removeItem(CHOICE_KEY);
-  } catch {
-    /* storage blocked */
-  }
-  KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account, on every browser
-}
+KibotoEventBus.on('desktop-prefs:owner-changed', () => {
+  // Forget even the old list while the next account's request is pending or unavailable.
+  _view = {};
+  _drawn = '';
+  document.getElementById('wallpaper-gallery-grid')?.replaceChildren();
+  document.getElementById('wallpaper-select')?.replaceChildren();
+  const count = document.getElementById('wallpaper-count-badge');
+  if (count) count.textContent = '';
+  const shared = /** @type {HTMLInputElement|null} */ (document.getElementById('wallpaper-upload-shared'));
+  if (shared) shared.checked = false;
+  syncUploadControls({});
+});
 
 /**
  * The person's own wallpaper: '' the household default, 'none' the theme gradient, 'shared:NAME' or

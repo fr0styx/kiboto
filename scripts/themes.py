@@ -38,7 +38,30 @@ OUT_DIR = os.path.join(STYLES, "themes")
 PALETTES = os.path.join(ROOT, "scripts", "theme_palettes.json")
 LIGHT_PALETTE = os.path.join(STYLES, "58-light-palette.css")
 COMPONENTS = os.path.join(STYLES, "50-components.css")
-THEMES = ("lagoon", "fjord", "moss", "heather", "canyon", "coral", "dune", "indigo", "slate")
+THEMES = (
+    "lagoon",
+    "fjord",
+    "moss",
+    "heather",
+    "canyon",
+    "coral",
+    "dune",
+    "indigo",
+    "slate",
+    "classic",
+    "paper",
+    "alloy",
+    "snow",
+    "bloom",
+    "tide",
+    "ember",
+    "iris",
+    "grove",
+    "eclipse",
+    "terracotta",
+    "fern",
+    "flax",
+)
 STATUS = ("success", "warning", "danger", "info")
 # How far the slider can raise a theme's neutral chroma. Canyon stops at Medium: at Strong its sand
 # panels read as warning amber (prototype gate, 10 Nov 2026).
@@ -52,6 +75,19 @@ TINT_MAX = {
     "dune": 2.0,
     "indigo": 3.0,
     "slate": 1.5,
+    "classic": 1.5,
+    "paper": 1.5,
+    "alloy": 1.5,
+    "snow": 1.5,
+    "bloom": 1.5,
+    "tide": 1.5,
+    "ember": 1.5,
+    "iris": 1.5,
+    "grove": 1.5,
+    "eclipse": 1.5,
+    "terracotta": 1.5,
+    "fern": 1.5,
+    "flax": 1.5,
 }
 # Lagoon's hues (OKLCH degrees): the family a literal colour belongs to is judged against these
 LAGOON_HP, LAGOON_HN = 181.5, 217.0
@@ -616,6 +652,8 @@ def derive_light(theme: str, pal: dict) -> dict[str, str]:
         lch = to_lch(parse(recipe[k]))
         chroma = lch[1] * (pal["seeds"][theme].get("pc_light", 1.0) if k in ACCENT_ROLES else 1.0)
         p[k] = css(from_lch(lch[0], chroma, _hue_for(k, theme, pal, lch)))
+    # A collection starts with its approved paper and ink. Fit them against the same contrast matrix.
+    p.update(pal["themes"][theme].get("collection", {}).get("day", {}))
     p["border"] = p["n8"]  # darkened below until it reads at 3:1 on raised controls too
     for k in FIXED_ROLES:
         p[k] = own[k]
@@ -714,6 +752,26 @@ def render(theme: str, pal: dict) -> str:
     )
     t = f"body.kb-theme-{theme}"
     parts = [head]
+    collection = pal["themes"][theme].get("collection")
+    if collection:
+        density = {"glass": "86%", "satin": "95%", "precision": "98%"}[collection["material"]]
+        parts.append(
+            _block(
+                f"{t}:not(.lcd-direct)",
+                {
+                    "--collection-radius": f"{collection['radius']}px",
+                    "--collection-dock": f"{collection['dock']}px",
+                    "--collection-control": f"{collection['control']}px",
+                    "--collection-density": density,
+                },
+            )
+        )
+        parts.append(
+            _block(
+                f"{t}:not(.theme-light):not(.theme-oled):not(.lcd-direct)",
+                {"--win-tint": rgb_triplet(pal["themes"][theme]["dark"]["surface"])},
+            )
+        )
     if theme != "lagoon":
         g1, g2 = (move(c, theme, "dark", pal) for c in PAGE_GRADIENT["dark"])
         parts.append(

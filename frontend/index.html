@@ -136,6 +136,31 @@
       var lightFirst = lk.mode === 'light' ||
         (lk.mode === 'auto' && !!window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches) ||
         (lk.mode !== 'dark' && lk.mode !== 'auto' && painted.indexOf('light') === 0);
+      // The production build supplies hashed URLs. A safe list also keeps arbitrary
+      // local values out of network requests. Other palettes keep their usual startup.
+      var files = /* @kb-collection-files */ null;
+      if (!isLcd && files && typeof lk.theme === 'string' && Object.hasOwn(files.themes, lk.theme)) {
+        var head = document.head;
+        var sheet = function (url) {
+          var link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = url;
+          link.crossOrigin = '';
+          link.setAttribute('blocking', 'render');
+          head.appendChild(link);
+        };
+        files.icons.forEach(function (url) {
+          var icon = document.createElement('link');
+          icon.rel = 'preload';
+          icon.setAttribute('as', 'image');
+          icon.href = url;
+          head.appendChild(icon);
+        });
+        sheet(files.themes[lk.theme]);
+        sheet(files.chrome);
+        if (lightFirst) sheet(files.light);
+        document.documentElement.dataset.firstCollection = lk.theme;
+      }
       var pc = /^(light|dark) (#[0-9a-f]{6})$/.exec(painted);
       if (lightFirst) {
         document.documentElement.classList.add('kb-light-first');
@@ -273,7 +298,7 @@
 </style>
 </head>
 <body class="studio-workbench no-specular-glow">
-<script>(function(d,b){if(d.contains('kb-light-first'))b.add('theme-light');if(d.contains('kb-oled-first'))b.add('theme-oled');})(document.documentElement.classList,document.body.classList);</script>
+<script>(function(d,b){if(d.contains('kb-light-first'))b.add('theme-light');if(d.contains('kb-oled-first'))b.add('theme-oled');var theme=document.documentElement.dataset.firstCollection;if(theme){b.add('kb-collection','kb-theme-'+theme);delete document.documentElement.dataset.firstCollection;}})(document.documentElement.classList,document.body.classList);</script>
 <a class="kb-skip-link" href="#main-workspace" data-i18n="a11y.skip_to_workspace">Skip to workspace</a>
 
 <div id="desktop-wallpaper" class="desktop-wallpaper" aria-hidden="true"></div>

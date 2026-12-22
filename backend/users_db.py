@@ -1023,6 +1023,27 @@ def assert_remaining_superadmin_guard(
             raise ValueError(f"Cannot {action} the only active SuperAdmin.")
 
 
+@contextmanager
+def edit_user_preferences(user_id: str):
+    """Merge partial changes against the latest row, even when independent saves overlap."""
+    with users_db_session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT preferences_json FROM users WHERE id = ? AND status = 'active'", (user_id,)
+        ).fetchone()
+        if not row:
+            yield None
+            return
+        previous = json.loads(row["preferences_json"] or "{}") or {}
+        preferences = dict(previous)
+        yield preferences
+        if preferences != previous:
+            conn.execute(
+                "UPDATE users SET preferences_json = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(preferences), time.time(), user_id),
+            )
+
+
 def update_user_profile(
     user_id: str,
     display_name: str | None = None,

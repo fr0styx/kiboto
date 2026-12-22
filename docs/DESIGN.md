@@ -46,10 +46,14 @@ do not add web fonts to the app.
 
 Never write a colour literal in new CSS or JS. Tests count them and the count only goes down.
 
-- **Themes are generated.** Nine themes (Lagoon, Fjord, Moss, Heather, Canyon, Coral, Dune,
-  Indigo, Slate), each with dark, light and true-black looks and a tint slider, are written by
+- **Themes are generated.** Nine colour palettes and thirteen optional collections, each with dark, light and true-black looks and a tint slider, are written by
   `scripts/themes.py` from `scripts/theme_palettes.json` into `frontend/src/styles/themes/`.
   Do not edit those files by hand.
+- **Collections** preserve the approved desktop and phone layouts. Each combines a palette, a
+  window and dock finish, Clear artwork for built-in apps, and an original 3840 × 2400 wallpaper.
+  Keep thumbnails in the picker. The selected picture follows the existing per-person path.
+  Leave the logo, third-party artwork and status colours intact. Respect custom wallpaper,
+  dimming, blur, contrast, reduced transparency, Solid mode and scheduled colour modes.
 - **Use the `--kb-*` tokens** from `frontend/src/styles/50-components.css` for text, status,
   lines, glazes and shades. They work in every theme and mode. The full list is in
   [`UI_PRIMITIVES.md`](UI_PRIMITIVES.md).

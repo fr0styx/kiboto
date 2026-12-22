@@ -14,6 +14,7 @@ import {
   lookFromAccount,
   normalizeLook,
   saveLookToAccount,
+  setLookOwner,
   storeLook,
   tintFactor,
   _resetForTests,
@@ -149,6 +150,37 @@ describe('the look (APP-B)', () => {
     });
     expect(lookFromAccount({ preferences: {} })).toBeNull();
     expect(lookFromAccount(null)).toBeNull();
+  });
+
+  it('starts discrete choices immediately and finishes them in order', async () => {
+    api.put.mockClear();
+    let finish;
+    api.put.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const first = saveLookToAccount({ theme: 'alloy' }, 0);
+    const second = saveLookToAccount({ theme: 'fern' }, 0);
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(api.put.mock.calls[0][2]).toMatchObject({ keepalive: true });
+    finish({ ok: true });
+    await Promise.all([first, second]);
+    expect(api.put.mock.calls.map((call) => call[1].look.theme)).toEqual(['alloy', 'fern']);
+  });
+
+  it('drops queued and delayed changes when the person changes', async () => {
+    vi.useFakeTimers();
+    api.put.mockClear();
+    setLookOwner('one');
+    const first = saveLookToAccount({ theme: 'iris' }, 0);
+    const second = saveLookToAccount({ theme: 'fern' }, 0);
+    const slider = saveLookToAccount({ theme: 'fern', tint: 0.3 });
+    setLookOwner('two');
+    vi.advanceTimersByTime(500);
+    await Promise.all([first, second, slider]);
+    expect(api.put).toHaveBeenCalledTimes(1);
   });
 
   it('a failed save never throws', async () => {

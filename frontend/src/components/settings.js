@@ -16,7 +16,14 @@ import { t } from '../i18n.js';
 import { formatDateTime, formatFixed } from '../format.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
 import { showToast, showActionToast, showPromptToast, showConfirmToast, showDangerConfirm } from '../toast.js';
-import { applyGlassSettings, applyWallpaperReadability } from './wallpapers.js';
+import { collections, collectionPicture, collectionFor } from './look-collections.js';
+import {
+  applyGlassSettings,
+  applyWallpaperReadability,
+  applyWallpaperChoice,
+  storeChoice,
+  readChoice,
+} from './wallpapers.js';
 import { applyDockSettings } from './dock.js';
 import { initGlassTimePickers } from './time-picker.js';
 import { setIconLabel } from '../ui/primitives.js';
@@ -897,6 +904,7 @@ const THEME_NAMES = {
   dune: 'Dune',
   indigo: 'Indigo',
   slate: 'Slate',
+  ...Object.fromEntries(collections.map(({ id, name }) => [id, name])),
 };
 const MODE_NAMES = { dark: 'Dark', light: 'Light', auto: 'Auto', sun: 'By sunset' };
 
@@ -914,7 +922,7 @@ export function updateLook(patch) {
   const look = normalizeLook({ ...loadLook(), ...patch });
   storeLook(look);
   applyDesktopTheme(look.theme, look.accent);
-  saveLookToAccount(look);
+  saveLookToAccount(look, patch.theme ? 0 : 400);
   syncDesktopThemeUI();
   return look;
 }
@@ -947,6 +955,7 @@ export function syncDesktopThemeUI() {
 
   document.querySelectorAll('.desktop-theme-preset').forEach((card) => {
     const isThis = card.dataset.themeId === curTheme;
+    card.tabIndex = isThis ? 0 : -1;
     card.classList.toggle('active', isThis);
     card.setAttribute('aria-checked', isThis ? 'true' : 'false'); // a radio: aria-selected is not allowed
   });
@@ -1067,6 +1076,15 @@ function ownAccent() {
 
 let _appearanceUndoSnapshot = null;
 let _appearanceUndoTimer = null;
+let appearanceSession = 0;
+function forgetAppearanceUndo() {
+  appearanceSession++;
+  _appearanceUndoSnapshot = null;
+  const keep = /** @type {HTMLInputElement|null} */ ($('look-keep-picture'));
+  if (keep) keep.checked = false;
+}
+KibotoEventBus.on('auth:logout', forgetAppearanceUndo);
+KibotoEventBus.on('desktop-prefs:owner-changed', forgetAppearanceUndo);
 
 export function exportThemeBundle() {
   let savedBlur = 24,
@@ -1123,6 +1141,8 @@ export function exportThemeBundle() {
       glow: savedGlow,
     },
     wallpaper: {
+      // Only built-in names may travel in a theme file, never a private picture's URL.
+      preset: readChoice().startsWith('preset:scenic-collection-') ? readChoice() : undefined,
       active_file:
         (typeof localStorage !== 'undefined' ? localStorage.getItem('kiboto_active_wallpaper') : null) || null,
       dim: savedDim,
@@ -1214,6 +1234,8 @@ export function applyThemeBundle(data) {
 
     // Apply wallpaper readability
     if (data.wallpaper) {
+      const preset = data.wallpaper.preset;
+      if (collections.some(({ id }) => 'preset:' + collectionPicture(id) === preset)) usePicture(preset);
       applyWallpaperReadability(data.wallpaper.dim ?? 15, data.wallpaper.blur ?? 0, true);
     }
 
@@ -1264,7 +1286,7 @@ function takeAppearanceSnapshot() {
       wallpaperDim: localStorage.getItem('kiboto_wallpaper_dim'),
       wallpaperBlur: localStorage.getItem('kiboto_wallpaper_blur'),
       wallpaperMotion: localStorage.getItem('kiboto_wallpaper_motion'),
-      wallpaperFile: localStorage.getItem('kiboto_active_wallpaper'),
+      wallpaperChoice: readChoice(),
       dockPos: localStorage.getItem('kiboto_dock_position'),
       dockSize: localStorage.getItem('kiboto_dock_size'),
       dockMag: localStorage.getItem('kiboto_dock_magnification'),
@@ -1310,6 +1332,7 @@ export function restoreAppearanceDefaultsWithUndo() {
   // 2. Reset glass
   applyGlassSettings(24, 72, '12px', false, true);
 
+  if (readChoice().startsWith('preset:scenic-collection-')) usePicture('');
   // 3. Reset wallpaper readability & live wallpaper motion
   applyWallpaperReadability(15, 0, true);
   try {
@@ -1349,6 +1372,8 @@ export function restoreAppearanceDefaultsWithUndo() {
       const snap = _appearanceUndoSnapshot;
       if (snap.look) storeLook(snap.look);
       applyDesktopTheme(snap.theme, snap.customAccent);
+      if (!readChoice() && snap.wallpaperChoice?.startsWith('preset:scenic-collection-'))
+        usePicture(snap.wallpaperChoice);
       saveDesktopThemeToServer(snap.theme, snap.customAccent);
 
       applyGlassSettings(
@@ -1391,18 +1416,79 @@ export function restoreAppearanceDefaultsWithUndo() {
   );
 }
 
+// Use the normal per-person wallpaper path. A collection never changes the household default.
+function usePicture(choice) {
+  storeChoice(choice);
+  applyWallpaperChoice(undefined, { force: true });
+}
+
+function showCollections(container) {
+  const grid = container.querySelector('#look-collections');
+  if (!grid || grid.childElementCount) return;
+  const chosen = loadLook().theme;
+  for (const { id, name } of collections) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-pill-toggle desktop-theme-preset look-collection';
+    button.dataset.themeId = id;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(chosen === id));
+    const art = document.createElement('img');
+    art.alt = '';
+    art.src = '/wallpapers/thumbs/' + collectionPicture(id) + '.webp';
+    const text = document.createElement('span');
+    text.dataset.i18n = 'look.theme_' + id;
+    text.textContent = t(text.dataset.i18n, name);
+    button.append(art, text);
+    grid.append(button);
+  }
+}
+
+function chooseCollection(item, before) {
+  const session = appearanceSession;
+  const prev = readChoice();
+  const picture = 'preset:' + collectionPicture(item.id);
+  const keep = /** @type {HTMLInputElement|null} */ ($('look-keep-picture'))?.checked;
+  const mode = ['auto', 'sun'].includes(before.mode) ? before.mode : item.mode;
+  const applied = updateLook({ theme: item.id, mode, accent: '', wallpaperAccent: false, tint: 0 });
+  if (!keep) usePicture(picture);
+  showActionToast(
+    t('look.collection_applied', 'Applied {theme}', { theme: t('look.theme_' + item.id, item.name) }),
+    t('look.undo', 'Undo'),
+    () => {
+      const current = loadLook();
+      if (session !== appearanceSession || current.theme !== item.id) return;
+      // Only reverse fields that still have the values set by this choice.
+      const restore = Object.fromEntries(
+        Object.keys(applied)
+          .filter((key) => current[key] === applied[key])
+          .map((key) => [key, before[key]])
+      );
+      updateLook(restore);
+      if (!keep && readChoice() === picture) usePicture(prev);
+    }
+  );
+}
+
 /** Choosing a theme gives back the theme's own colour; a person's own accent comes back with Undo. */
 export function chooseTheme(themeId) {
   const before = loadLook();
+  const item = collectionFor(themeId);
+  if (item) {
+    // Clicking the checked radio must not undo a later change of wallpaper, accent or mode.
+    if (before.theme !== themeId) chooseCollection(item, before);
+    return;
+  }
   updateLook({ theme: themeId, accent: '' });
   if (before.accent) {
+    const session = appearanceSession;
     showActionToast(
       t('look.accent_reset', 'Using {theme}\u2019s own colour', {
         theme: t('look.theme_' + themeId, THEME_NAMES[themeId] || themeId),
       }),
       t('look.undo', 'Undo'),
       () => {
-        updateLook({ accent: before.accent });
+        if (session === appearanceSession) updateLook({ accent: before.accent });
       }
     );
   }
@@ -1410,10 +1496,18 @@ export function chooseTheme(themeId) {
 
 export function initDesktopThemeControls() {
   const container = $('mgmt-pane-theme');
-  if (!container) return;
-
+  if (!container || container.dataset.lookReady) return;
+  container.dataset.lookReady = '1';
+  showCollections(container);
+  $('look-picture-only')?.addEventListener('click', () => {
+    const gallery = $('mgmt-pane-wallpaper');
+    gallery?.scrollIntoView?.({ block: 'nearest' });
+    gallery?.querySelector('.wallpaper-cat-pill.active')?.focus({ preventScroll: true });
+  });
   const themePresets = Array.from(container.querySelectorAll('.desktop-theme-preset'));
+  const chosen = loadLook().theme;
   themePresets.forEach((btn, idx) => {
+    btn.tabIndex = btn.dataset.themeId === chosen ? 0 : -1;
     btn.addEventListener('click', () => {
       const themeId = btn.dataset.themeId;
       if (!themeId) return;
@@ -1716,9 +1810,11 @@ export function syncThemeSettingsUI() {
   syncLcdStyleUI();
 }
 
+// Look is also opened on phones, where desktop idle initialization never runs.
+onManagementDom(initDesktopThemeControls, 'mgmt-sec-wallpaper');
+
 export function initThemeControls() {
   initLcdThemeControls();
-  onManagementDom(initDesktopThemeControls, 'mgmt-sec-wallpaper'); // its controls are in Mission Control (FE-04)
 }
 
 export function gatherClientPreferences() {

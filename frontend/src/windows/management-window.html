@@ -424,7 +424,15 @@
               <input class="sth-switch" type="checkbox" id="look-true-black" role="switch">
             </label>
             <div class="look-label" id="look-theme-label" data-i18n="look.theme">Theme</div>
-            <div class="theme-palette-grid look-themes" role="radiogroup" aria-labelledby="look-theme-label">
+              <div class="look-desc" data-i18n="look.collection_hint">Choose a complete look with matching icons and wallpaper. Dimming and blur stay as you set them.</div>
+              <label class="look-row"><span class="look-row-text" data-i18n="look.keep_picture">Keep my wallpaper</span>
+                <input class="sth-switch" type="checkbox" id="look-keep-picture" role="switch">
+              </label>
+              <button type="button" id="look-picture-only" class="btn-text" data-i18n="look.picture_only">Change wallpaper only</button>
+            <div role="radiogroup" aria-labelledby="look-theme-label">
+              <div id="look-collections"></div>
+              <div class="look-label" data-i18n="look.colours_only">Colour only</div>
+            <div class="theme-palette-grid look-themes">
               <button class="desktop-theme-preset theme-preset-card active" data-theme-id="lagoon" role="radio" aria-checked="true">
                 <span class="theme-mini" data-theme-id="lagoon" aria-hidden="true"></span>
                 <span class="theme-preset-info">
@@ -488,6 +496,7 @@
                   <span class="theme-preset-desc" data-i18n="look.theme_slate_desc">Crisp graphite and stone</span>
                 </span>
               </button>
+            </div>
             </div>
             <div class="look-tint">
               <label class="look-label" for="look-tint" data-i18n="look.tint">Tint</label>

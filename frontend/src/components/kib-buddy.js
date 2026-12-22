@@ -6,6 +6,8 @@
  */
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { collectionFor } from './look-collections.js';
+import { loadLook } from '../look.js';
 import { bindIdleGestures } from './kib-idle.js';
 import { prefersReducedMotion } from '../motion.js';
 import {
@@ -215,11 +217,17 @@ export function initKibBuddy(doc = document) {
   };
   syncState();
 
+  // Use the collection's finish only while this person has no saved skin.
+  // Never write a theme default to the person's mascot preferences.
+  let theme = loadLook().theme;
+  let followsTheme = false;
   const applyLook = (look, persistCache = false, ownerId = '') => {
     const normalized = {
       style: normalizeKibStyle(look?.style),
       season: normalizeKibSeason(look?.season),
     };
+    followsTheme = !look?.style;
+    if (followsTheme) normalized.style = collectionFor(theme)?.skin || DEFAULT_KIB_STYLE;
     if (persistCache) writeCachedKibLook(normalized, ownerId);
     applyKibArt(btn, normalized);
   };
@@ -282,6 +290,11 @@ export function initKibBuddy(doc = document) {
   };
 
   sub('session:user', followUser);
+  sub('desktop_theme:changed', (next) => {
+    if (!next?.theme || next.theme === theme) return;
+    theme = next.theme;
+    if (followsTheme) applyLook({ season: btn.dataset.kibSeason });
+  });
   sub('kib:look-changed', (/** @type {any} */ change) => {
     if (!change || typeof change !== 'object') return;
     if (typeof change.buddy === 'boolean') {
@@ -291,7 +304,7 @@ export function initKibBuddy(doc = document) {
     if (change.style !== undefined || change.season !== undefined) {
       applyLook(
         {
-          style: change.style ?? btn.dataset.kibStyle,
+          style: 'style' in change ? change.style : followsTheme ? undefined : btn.dataset.kibStyle,
           season: change.season ?? btn.dataset.kibSeason,
         },
         true

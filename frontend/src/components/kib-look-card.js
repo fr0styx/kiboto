@@ -3,13 +3,14 @@
  * Renders live SVG previews for all 12 styles (6 Sharp 2D + 6 Curated 3D Tactile) with
  * category filtering, seasonal outfit selector, and desktop visibility toggle synced with Kib Settings.
  */
+import { collectionFor } from './look-collections.js';
+import { loadLook } from '../look.js';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import {
   DEFAULT_KIB_SEASON,
-  DEFAULT_KIB_STYLE,
   KIB_STYLES,
   normalizeKibSeason,
   normalizeKibStyle,
@@ -60,7 +61,7 @@ export function currentKibLookPrefs() {
   const kib = /** @type {any} */ (globalThis).kibotoUser?.preferences?.kib || {};
   return {
     buddy: kib.buddy !== false,
-    style: normalizeKibStyle(kib.style),
+    style: normalizeKibStyle(kib.style || collectionFor(loadLook().theme)?.skin),
     season: normalizeKibSeason(kib.season),
   };
 }
@@ -79,7 +80,6 @@ export async function saveKibLookChange(change) {
   if (change.buddy !== undefined) partial.buddy = Boolean(change.buddy);
 
   const next = {
-    style: DEFAULT_KIB_STYLE,
     season: DEFAULT_KIB_SEASON,
     buddy: true,
     ...before,
@@ -106,13 +106,15 @@ export async function saveKibLookChange(change) {
 
   applyLocal(next);
 
+  const samePerson = () => u?.id === /** @type {any} */ (globalThis).kibotoUser?.id;
   const run = _saveQueue.then(async () => {
+    if (!samePerson()) return;
     try {
       await api.put('/api/auth/me/preferences', { kib: partial });
     } catch (err) {
+      if (!samePerson()) return;
       if (token === _saveSeq) {
         applyLocal({
-          style: DEFAULT_KIB_STYLE,
           season: DEFAULT_KIB_SEASON,
           buddy: true,
           ...before,
@@ -278,6 +280,7 @@ export function initKibLookCard(root = document) {
     });
 
     KibotoEventBus.on?.('session:user', () => syncControls(true));
+    KibotoEventBus.on?.('desktop_theme:changed', () => syncControls(false));
     KibotoEventBus.on?.('kib:look-changed', () => syncControls(false));
   }
 

@@ -65,6 +65,9 @@ export const DESKTOP_KEYS = [
   'lcd_copy_cards_locked',
 ];
 /** Whose desktop this browser's storage holds now (a person's id; kept in this browser only). */
+// The sign-in marker is cleared at logout. Retain only the owner ID here so the next
+// person never adopts the desktop the previous person left in this browser.
+const PREFS_OWNER_KEY = 'kiboto_desktop_prefs_owner';
 export const OWNER_KEY = 'kiboto_desktop_owner'; // gitleaks:allow (a storage key name)
 const FM_LIVE_KEYS = new Set(['kiboto_fm_last_path', 'kiboto_fm_tabs']);
 
@@ -265,13 +268,14 @@ export function followAccountDesktop(user, store = browserStore()) {
   const pending = user.id === _person ? unsent(store) : {};
   let owner = null;
   try {
-    owner = store.getItem(OWNER_KEY);
+    owner = store.getItem(PREFS_OWNER_KEY) || store.getItem(OWNER_KEY);
   } catch {
     /* storage blocked */
   }
-  const fmOpen = !(owner && owner !== user.id) && hasOpenFileManagerWindows();
+  const userId = String(user.id);
+  const fmOpen = !(owner && owner !== userId) && hasOpenFileManagerWindows();
   const account = accountDesktop(user);
-  const plan = planDesktop(account, readDesktop(store), { owner, userId: user.id, atLoad: _atLoad, pending });
+  const plan = planDesktop(account, readDesktop(store), { owner, userId, atLoad: _atLoad, pending });
   const changed = [];
   const quarantinedFmKeys = [];
   for (const [k, v] of Object.entries(plan.put)) {
@@ -279,6 +283,7 @@ export function followAccountDesktop(user, store = browserStore()) {
     else if (write(store, k, v)) changed.push(k);
   }
   for (const k of plan.drop) if (write(store, k, null)) changed.push(k);
+  write(store, PREFS_OWNER_KEY, user.id);
   write(store, OWNER_KEY, user.id);
   _person = user.id;
   _known = account;
@@ -291,6 +296,7 @@ export function followAccountDesktop(user, store = browserStore()) {
       delete _known[k];
     }
   }
+  if (owner && owner !== userId) KibotoEventBus.emit('desktop-prefs:owner-changed', user);
   if (Object.keys(plan.send).length) send(plan.send, user.id);
   startLooking();
   if (changed.length || quarantinedFmKeys.length)

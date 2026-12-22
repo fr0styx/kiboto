@@ -434,7 +434,7 @@ def test_the_rules_of_what_goes_in(monkeypatch):
 def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
     from pathlib import Path
 
-    assert len(wallpaper_choice.BUILTIN_PRESET_IDS) == 24
+    assert len(wallpaper_choice.BUILTIN_PRESET_IDS) == 37
     assert wallpaper_choice.parse("preset:live-nordic-aurora") == ("preset", "live-nordic-aurora")
     assert wallpaper_choice.preset_url("live-alabaster-mist") == "/wallpapers/live-alabaster-mist.webp"
     assert "kiboto_wallpaper_motion" in desktop_prefs.DESKTOP_KEYS
@@ -454,8 +454,12 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
             from PIL import Image
 
             with Image.open(asset) as full, Image.open(pub_dir / "thumbs" / asset.name) as thumb:
-                assert full.size == (3840, 2160)
-                assert thumb.size == (320, 180)
+                if pid.startswith("scenic-collection-"):
+                    assert full.size == (3840, 2400)
+                    assert thumb.size in {(320, 200), (240, 150)}
+                else:
+                    assert full.size == (3840, 2160)
+                    assert thumb.size == (320, 180)
                 assert not full.getexif()
 
     alice = _sign_in(client, "preset_alice")
@@ -476,3 +480,50 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
     # Unknown preset falls back to household default
     _choose(client, alice, "preset:does-not-exist")
     assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.webp"}
+
+
+def test_independent_saves_merge_even_with_the_same_stale_profile(client, monkeypatch):
+    from backend.api import auth
+
+    auth_headers = _sign_in(client, "wallpaper_patch")
+
+    # Model two requests authenticated against the same snapshot before either PUT commits.
+    original = auth._get_authenticated_user
+    snapshots = []
+
+    def same_profile(request):
+        if not snapshots:
+            snapshots.append(original(request))
+        return snapshots[0]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(auth, "_get_authenticated_user", same_profile)
+        for payload in (
+            {"look": {"theme": "fern"}},
+            {"kib": {"style": "holo-prism"}},
+            {"desktop": {wallpaper_choice.CHOICE_KEY: "preset:scenic-collection-iris"}},
+            {"kib": {"buddy": False}},
+            {"desktop": {"kiboto_wallpaper_dim": "21"}},
+        ):
+            assert client.put("/api/auth/me/preferences", json=payload, headers=auth_headers).status_code == 200
+
+    prefs = client.get("/api/auth/me", headers=auth_headers).json()["preferences"]
+    assert prefs["look"]["theme"] == "fern"
+    assert prefs["kib"]["style"] == "holo-prism"
+    assert prefs["kib"]["buddy"] is False
+    assert prefs["desktop"][wallpaper_choice.CHOICE_KEY] == "preset:scenic-collection-iris"
+    assert prefs["desktop"]["kiboto_wallpaper_dim"] == "21"
+
+
+def test_changing_kib_outfit_keeps_theme_default_until_a_skin_is_chosen(client):
+    auth_headers = _sign_in(client, "wallpaper_outfit")
+
+    def change(**kib):
+        res = client.put("/api/auth/me/preferences", json={"kib": kib}, headers=auth_headers)
+        assert res.status_code == 200
+        return client.get("/api/auth/me", headers=auth_headers).json()["preferences"]["kib"]
+
+    assert "style" not in change(season="halloween")
+    assert "style" not in change(buddy=False)
+    assert change(style="neo-flat")["style"] == "neo-flat"
+    assert change(buddy=True)["style"] == "neo-flat"
