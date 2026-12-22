@@ -31,8 +31,8 @@ const FRONTEND_DIR = join(process.cwd(), 'frontend');
 const INDEX_HTML = readFileSync(join(FRONTEND_DIR, 'index.html'), 'utf8');
 const LIGHT_LAZY_CSS = readFileSync(join(FRONTEND_DIR, 'src', 'styles', 'light-lazy.css'), 'utf8');
 
-function extractHeadAndBodyBootScripts() {
-  const matches = [...INDEX_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+function extractHeadAndBodyBootScripts(html = INDEX_HTML) {
+  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   return { headScript: matches[0], bodyScript: matches[1] };
 }
 
@@ -681,5 +681,42 @@ describe('PR 3 — Adversarial review regression fixes', () => {
     expect(root.classList.contains('kb-win-hydrating')).toBe(false);
     expect(readBootDockHints()).toBeNull();
     expect(document.querySelector('#os-dock .dock-item[data-window-id="vm"]')).toBeNull();
+  });
+});
+
+describe('the saved collection at first paint', () => {
+  const files = {
+    themes: { fern: '/assets/fern.css', terracotta: '/assets/terracotta.css' },
+    chrome: '/assets/collections.css',
+    light: '/assets/light.css',
+    icons: ['/assets/tiles.svg', '/assets/marks.svg'],
+  };
+  function paint(theme, mode) {
+    const html = INDEX_HTML.replace('/* @kb-collection-files */ null', JSON.stringify(files));
+    const { headScript, bodyScript } = extractHeadAndBodyBootScripts(html);
+    localStorage.setItem('kiboto_look', JSON.stringify({ theme, mode }));
+    new Function(headScript)();
+    new Function(bodyScript)();
+    return Array.from(document.querySelectorAll('link[rel="stylesheet"][blocking="render"]'), (link) =>
+      link.getAttribute('href')
+    );
+  }
+  it.each(['lagoon', 'constructor', '../unknown'])('does not preload artwork for %s', (theme) => {
+    expect(paint(theme, 'light')).toEqual([]);
+    expect(document.querySelector('link[as="image"]')).toBeNull();
+    expect(document.body.classList.contains('kb-collection')).toBe(false);
+  });
+  it.each([
+    ['fern', 'dark'],
+    ['terracotta', 'light'],
+  ])('requests only the %s palette before rendering', (theme, mode) => {
+    const urls = paint(theme, mode);
+    expect(urls).toEqual([files.themes[theme], files.chrome, ...(mode === 'light' ? [files.light] : [])]);
+    expect(Array.from(document.querySelectorAll('link[as="image"]'), (link) => link.getAttribute('href'))).toEqual(
+      files.icons
+    );
+    expect(document.body.classList.contains('kb-theme-' + theme)).toBe(true);
+    expect(document.body.classList.contains('kb-collection')).toBe(true);
+    expect(root.dataset.firstCollection).toBeUndefined();
   });
 });
