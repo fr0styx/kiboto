@@ -1840,3 +1840,13 @@ def _fresh_boxes_actions(monkeypatch):
     for name in ("_requests", "_jobs", "_acts", "_refusals"):
         monkeypatch.setattr(boxes_act, name, {})
     monkeypatch.setattr(boxes_act, "_seen", OrderedDict())
+
+
+@pytest.fixture(autouse=True)
+def _fresh_header_sign_in(monkeypatch):
+    """Header sign-in (sso-7): sign-ins on their way through "Continue as" (app_gate.FLOWS) are each
+    test's own, and a test that swaps a function of app_access.SIGN_IN_KIBOTO changes its own copy."""
+    from backend.services import app_access, app_gate
+
+    monkeypatch.setattr(app_gate, "FLOWS", app_gate.Flows())
+    monkeypatch.setattr(app_access, "SIGN_IN_KIBOTO", dict(app_access.SIGN_IN_KIBOTO))

@@ -13,9 +13,10 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
-from backend.services import app_access, app_access_store, app_names, family_signin
+from backend.services import app_access, app_access_store, app_gate_sso, app_names, family_signin
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
+_ = app_gate_sso.SOURCE  # header sign-in hands its functions to app_access when it loads (sso-7)
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 
@@ -52,6 +53,10 @@ class AppAccessIn(BaseModel):
     look_after: AppTeamIn | None = None
     sign_in_only: bool | None = Field(
         default=None, description="only Kiboto's sign-in lets people in, from every network (ADR 0010)"
+    )
+    headers: bool | None = Field(
+        default=None,
+        description="header sign-in (sso-7): the app is told who signed in; only with sign_in_only",
     )
 
 
@@ -97,7 +102,7 @@ async def put_app_access(
         people = principal.has_scope("users:read")
         team = req.look_after.model_dump() if req.look_after else None
         view = await asyncio.to_thread(
-            app_access.change, name, req.mode, who, actor, None, None, people, team, req.sign_in_only
+            app_access.change, name, req.mode, who, actor, None, None, people, team, req.sign_in_only, req.headers
         )
     except app_access.AccessError as e:
         raise _refused(e) from None

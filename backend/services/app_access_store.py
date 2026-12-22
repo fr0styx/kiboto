@@ -17,7 +17,8 @@ kept a plain "admins" or "everyone" reads as that mode with nobody picked.
 
 Who may look after an app ("look_after": {"people", "groups"}) may also restart it, read its logs
 and update it. "sign_in_only": the app's own ports are closed to every network by the firewall and
-Kiboto's sign-in on "gate_port" is the only way in (app_access.py).
+Kiboto's sign-in on "gate_port" is the only way in (app_access.py). "headers" (header sign-in, sso-7,
+off until turned on, and only ever on with sign_in_only): the gate tells the app who came in.
 
 "in_start": false hides the app from the household's Start menus (an administrator's choice; the
 app stays in each person's Apps list and opens as before). "start_group" is the group of Start the
@@ -45,7 +46,7 @@ DEFAULT_MODE = "home"
 DEFAULT_WHO = "admins"
 MAX_PICKED = 200
 # what an app's record keeps when its reach (mode) changes: who may use it is not about its reach
-KEPT = ("look_after", "sign_in_only", "gate_port", "closed_ports", "web_port", "scheme", "start_group")
+KEPT = ("look_after", "sign_in_only", "headers", "gate_port", "closed_ports", "web_port", "scheme", "start_group")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 # the Start menu's groups (frontend/src/app-registry.js APP_GROUPS); a household app is in "installed"
 START_GROUPS = ("files", "installed", "vms", "tools", "storage", "system")
@@ -100,6 +101,8 @@ def _clean(entry: Any) -> dict[str, Any]:
         "who": clean_who(entry.get("who")),
         "look_after": clean_team(entry.get("look_after")),
         "sign_in_only": entry.get("sign_in_only") is True,
+        # header sign-in only counts behind "Only through Kiboto's sign-in": else anyone could name themselves
+        "headers": entry.get("headers") is True and entry.get("sign_in_only") is True,
         "gate_port": port if isinstance(port, int) and not isinstance(port, bool) else None,
     }
 
@@ -185,9 +188,18 @@ def let_installer_in(name: str, person: str, since: float) -> bool:
     return True
 
 
-def share(name: str, who: Any, look_after: Any, sign_in_only: bool, gate_port: int | None, actor: str = "") -> None:
+def share(
+    name: str,
+    who: Any,
+    look_after: Any,
+    sign_in_only: bool,
+    gate_port: int | None,
+    actor: str = "",
+    headers: bool | None = None,
+) -> None:
     """Keeps who may open and look after an app, and whether only Kiboto's sign-in lets people in,
-    without changing its reach (an app never set stays "home")."""
+    without changing its reach (an app never set stays "home"). headers: header sign-in (None keeps
+    it), never on without sign_in_only."""
     if not NAME.match(name or ""):
         raise ValueError("That is not an app name.")
     with locked_json(_path()):
@@ -195,6 +207,11 @@ def share(name: str, who: Any, look_after: Any, sign_in_only: bool, gate_port: i
         entry: dict[str, Any] = dict(data["apps"].get(name) or {"mode": DEFAULT_MODE, "since": time.time()})
         entry.update(who=clean_who(who), look_after=clean_team(look_after), shared_by=actor, shared_at=time.time())
         entry["sign_in_only"] = bool(sign_in_only)
+        tell = entry.get("headers") is True if headers is None else bool(headers)
+        if tell and sign_in_only:
+            entry["headers"] = True
+        else:
+            entry.pop("headers", None)
         if sign_in_only and gate_port:
             entry["gate_port"] = int(gate_port)
         else:

@@ -104,6 +104,8 @@ export const PARTS = {
   ssoc: ['src/components/sso-app-switch.js'],
   // moving an app from Pocket ID to Kiboto's own sign-in (sso-5): the family sign-in card's move buttons
   ssomv: ['src/components/sso-move.js'],
+  // "Tell {app} who signed in" on an app's Who can open sheet (header sign-in, sso-7)
+  aahdr: ['src/components/app-access-headers.js'],
   // Manage several boxes on Away from home (ADR 0030, multi-1): the switch and what other boxes may do here
   boxes: ['src/components/boxes-manage.js'],
   // pairing friends' boxes on Away from home (Friends' Kiboto, ADR 0028 F2): its own words

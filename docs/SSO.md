@@ -195,6 +195,55 @@ and nothing changes on an upgrade (`backend/services/sso_move.py`).
 - Administrators only (`system:config`); each move and move back is in the security log, without a
   secret. Routes: `GET`/`POST /api/family-signin/apps/{app}/move`, `POST .../move-back`.
 
+## Header sign-in for apps with no sign-in of their own (sso-7 as built)
+
+Some apps have no sign-in at all, or only trust a proxy in front of them to say who came in. For
+those, Kiboto's gate (`backend/services/app_gate.py`, the same one behind "Only through Kiboto's
+sign-in", ADR 0010) can tell the app who signed in. Off for every app; nothing changes on an upgrade.
+
+- **Turning it on.** On the app's **Who can open it** sheet an administrator turns on **Tell <app>
+  who signed in**, under **Only through Kiboto's sign-in**. It can't be on without that switch (the
+  API answers `headers_need_gate`), and turning that switch off turns it off. Who may enter is the
+  app's **Who can open it** list. Each change is in Activity (`app_access.share`, "header sign-in
+  on/off").
+- **What the app is told.** Every request and WebSocket the gate passes on carries `Remote-User`
+  (the Kiboto user name), `Remote-Name` (the display name), `Remote-Email` (only an address an
+  administrator typed or the person confirmed with a code) and `Remote-Groups` (`kiboto-admins` for
+  Kiboto administrators only, else `kiboto-adults`, `kiboto-kids` or `kiboto-guests`). Values are
+  UTF-8, at most 256 bytes, without control characters. Point the app's "trusted header" or
+  "remote user" setting at `Remote-User` and its trusted proxy at `127.0.0.1` (the gate connects from
+  there).
+- **Spoofing.** The gate drops every header a visitor sends that claims an identity, whatever the
+  app: `Remote-*`, `X-Remote-*`, `X-Forwarded-*`, `X-Auth-Request-*`, `X-Authenticated-*`,
+  `X-Webauth-*`, `X-User*`, `X-Email`, `X-Groups`, `X-Preferred-Username`, `X-Proxy-User`, the
+  identity headers of other well-known proxies, and the same names spelt with underscores (many
+  servers read `Remote_User` as `REMOTE_USER`). It does this with header sign-in off too.
+- **Where Kiboto can't close the way around it.** The firewall closes the app's published ports to
+  the network (home, tailnet, outside). It can't close them to the machine itself: other containers
+  on the app's Docker networks, apps on the host's network and anything on loopback still reach the
+  app directly and could send their own `Remote-User`. The sheet says so under the switch. Header
+  sign-in is not offered without Kiboto's firewall (Kiboto OS), or when Kiboto does not run on the
+  host's network; with the firewall turned off later the sheet shows an error that anyone at home can
+  claim to be someone.
+- **"Continue as".** At an address of the app that Kiboto knows (its home address and `.local`
+  names at the app's port, its tailnet address, its own name) a visitor without a session is sent to
+  Kiboto's sign-in for apps, the same "Continue as" page apps with OpenID Connect use, while Sign in to
+  apps with Kiboto is on and has an HTTPS address. The gate is a client of that provider (kept out of
+  the Sign in to apps list; New secret and Disconnect answer `gate_client`): confidential (nobody keeps its secret),
+  PKCE always, its return addresses `<app address>/.kiboto/back` exactly. The way back
+  is taken only by the browser that started (a `kiboto_gate_flow_<port>` cookie at `/.kiboto` holds
+  the state), only once, within ten minutes, at the same address, and goes on only to a path of that
+  address. Through a public link (Funnel), at an address Kiboto does not know, or with the provider
+  off, the gate shows its own password page as before.
+- **Sessions.** The gate's cookie is the app address's own (no `Domain`, `HttpOnly`, `SameSite=Lax`,
+  `Secure` over HTTPS) and never reaches the app. Kiboto's own cookies and API stay out of reach: the
+  gate holds no Kiboto session to lend, and `/.kiboto/…` paths are the gate's own. A sign-in through
+  "Continue as" lives as long as its refresh chain at the provider: it is checked every 30 seconds and
+  ends with Sign out everywhere, a new password, an account turned off, the app no longer shared with
+  the person, Sign out on the gate, or header sign-in turned off (its client goes with it). On an
+  address shared by several apps (an IP address and a port each) the browser sends each gate's cookie
+  to the other ports of that address too; it opens nothing there, and the app's own name avoids it.
+
 ## Conformance
 
 Kiboto's provider is built to pass the OpenID Foundation's Basic OP and Config OP plans for the

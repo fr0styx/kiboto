@@ -8,6 +8,8 @@
  * With a server that has per-person apps (ADR 0010; its answer carries look_after), the dialog
  * also sets who can open the app (they see it in their own Apps), who can look after it, and
  * "Only through Kiboto's sign-in" (off until turned on, with its warning about app clients).
+ * Under it, for administrators, "Tell {app} who signed in" (header sign-in, sso-7) comes from
+ * app-access-headers.js, with its own words.
  */
 import '../styles/app-access-lazy.css';
 import { api } from '../api.js';
@@ -152,10 +154,13 @@ function urlHtml(view) {
 }
 
 function problemsHtml(view) {
-  const list = (view.problems || []).map((p) => {
-    const extra = p.code === 'approve' ? link(p.url, t('appaccess.approve', 'Open Tailscale to allow it')) : '';
-    return `<li>${escapeHtml(problemText(p))}${extra}</li>`;
-  });
+  // header sign-in's own warning stands under its switch (app-access-headers.js)
+  const list = (view.problems || [])
+    .filter((p) => p.code !== 'headers_not_enforced')
+    .map((p) => {
+      const extra = p.code === 'approve' ? link(p.url, t('appaccess.approve', 'Open Tailscale to allow it')) : '';
+      return `<li>${escapeHtml(problemText(p))}${extra}</li>`;
+    });
   return list.length ? `<ul class="aa-problems" role="list">${list.join('')}</ul>` : '';
 }
 
@@ -214,6 +219,7 @@ export function bodyHtml(view, picked = view.mode, addr = null) {
       t('appaccess.where', 'From where')
     )}</h3>${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
     ${use ? signInOnlyHtml(view) : ''}
+    ${use && 'headers' in view ? '<div class="aa-hdr" hidden></div>' : ''}
     ${urlHtml(view)}
     ${problemsHtml(view)}
     ${addressHtml(addr)}
@@ -259,6 +265,15 @@ export async function openAppAccess(appName) {
     q('#aa-close').addEventListener('click', shut);
     const readWho = wireWho(form, view);
     const readTeam = hasUse(view) ? wireWho(form, view, 'team') : null;
+    /** @type {null | (() => boolean)} */
+    let readHeaders = null;
+    const hdrBox = q('.aa-hdr');
+    if (hdrBox)
+      import('./app-access-headers.js')
+        .then((m) => {
+          readHeaders = m.mountHeaders(hdrBox, view);
+        })
+        .catch(() => {});
     // the line about kids and guests matters only through a public link
     const outside = (mode) => form.querySelector('[data-aa-outside]')?.toggleAttribute('hidden', mode !== 'public');
     outside(view.mode);
@@ -289,6 +304,7 @@ export async function openAppAccess(appName) {
       const body = { mode, who: readWho() };
       if (readTeam) body.look_after = readTeam();
       if (hasUse(view)) body.sign_in_only = Boolean(q('#aa-only')?.checked);
+      if (readHeaders) body.headers = body.sign_in_only && readHeaders();
       q('#aa-save').disabled = true;
       q('#aa-msg').textContent = t('appaccess.saving', 'Saving…');
       try {

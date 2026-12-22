@@ -20,6 +20,12 @@ the app's own address there, so the sign-in is the only way in from any network:
 
     browser --http--> the app's address --firewall--> gate on <home gate port> --> 127.0.0.1:<its port>
 
+Header sign-in (sso-7, app_gate_sso.py): for an app with no sign-in of its own the gate also tells
+the app who came in (identity_headers: Remote-User, Remote-Name, Remote-Email, Remote-Groups), and at
+home it sends a visitor without a session to Kiboto's "Continue as" page instead of its password
+form, and takes them back at /.kiboto/back. Whatever the app, a visitor's own identity headers never
+reach it (claims_identity), however they are spelled.
+
 This module imports nothing from the rest of Kiboto: what it asks goes through Hooks
 (backend/services/app_access.py hands them over), so it is tested on its own.
 """
@@ -27,16 +33,21 @@ This module imports nothing from the rest of Kiboto: what it asks goes through H
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import errno
+import hashlib
+import hmac
 import html
 import logging
+import re
 import secrets
 import socket
 import ssl
 import threading
 import time
 import urllib.parse
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -53,6 +64,7 @@ logger = logging.getLogger("Kiboto.AppGate")
 PREFIX = "/.kiboto"
 SIGN_IN = f"{PREFIX}/sign-in"
 SIGN_OUT = f"{PREFIX}/sign-out"
+BACK = f"{PREFIX}/back"  # back from Kiboto's "Continue as" page (header sign-in)
 COOKIE_PREFIX = "kiboto_gate_"
 GATE_PORTS = {10000: 47110, 443: 47111}  # Funnel port -> the gate's loopback port
 HOME_GATE_PORTS = range(47120, 47200)  # the gates at home, one per app set to "Only through Kiboto's sign-in"
@@ -73,6 +85,29 @@ HOP_BY_HOP = {
     "host",
 }
 PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+FLOW_SECS = 600  # a sign-in on its way through the "Continue as" page
+MAX_FLOWS = 512
+MAX_HEADER = 256
+# headers that say who someone is, to apps that trust a sign-in in front of them: only the gate says
+# that, so a visitor's own never reach the app (compared with "_" read as "-": many app servers do so)
+IDENTITY_PREFIXES = (
+    "remote-",
+    "x-remote-",
+    "x-forwarded-",
+    "x-auth-request-",
+    "x-authenticated-",
+    "x-authentik-",
+    "x-webauth-",
+    "x-pomerium-",
+    "x-ms-client-principal",
+    "x-goog-authenticated-",
+    "x-proxy-user",
+    "x-user",
+    "x-email",
+    "x-preferred-username",
+    "x-groups",
+    "cf-access-",
+)
 
 
 @dataclass
@@ -94,6 +129,10 @@ class Hooks:
                      groups are read again here, so the 30-second recheck sees a removal from a group
     may_open(user, who) -> whether this person may open the app (who: {"mode", "people", "groups"})
     text(key, default, params, lang) -> a sentence in the visitor's language
+    continue_start(app, back, state, challenge) -> the address of Kiboto's "Continue as" page for this
+                     app ("" when it can't be used here: the gate shows its password form then)
+    continue_finish(app, answer, back, verifier) -> {"status": "ok", "token", "user"} | {"status":
+                     "refused", "reason"}; answer is what came back ({"code", "iss"})
     """
 
     sign_in: Callable[[dict[str, str]], dict[str, Any]]
@@ -103,6 +142,11 @@ class Hooks:
     text: Callable[[str, str, dict[str, Any], str], str]
     audit: Callable[[str, str, str], None] = lambda event, detail, actor: None
     private_cookies: tuple[str, ...] = ("kiboto_",)
+    continue_start: Callable[[str, str, str, str], str] = lambda app, back, state, challenge: ""
+    continue_finish: Callable[[str, dict[str, str], str, str], dict[str, Any]] = lambda app, answer, back, v: {
+        "status": "refused",
+        "reason": "failed",
+    }
 
 
 class Sessions:
@@ -165,8 +209,77 @@ class Sessions:
 SESSIONS = Sessions()
 
 
+class Flows:
+    """Sign-ins on their way through Kiboto's "Continue as" page, by their state, for FLOW_SECS and at
+    most MAX_FLOWS (the oldest go first): each is taken once, by the browser that started it."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._all: OrderedDict[str, dict[str, Any]] = OrderedDict()
+
+    def new(self, app: str, verifier: str, nxt: str, back: str, now: float | None = None) -> str:
+        state = secrets.token_urlsafe(24)
+        now = time.time() if now is None else now
+        with self._lock:
+            self._all[state] = {"app": app, "verifier": verifier, "next": nxt, "back": back, "until": now + FLOW_SECS}
+            while len(self._all) > MAX_FLOWS:
+                self._all.popitem(last=False)
+        return state
+
+    def take(self, state: str, app: str, now: float | None = None) -> dict[str, Any] | None:
+        now = time.time() if now is None else now
+        with self._lock:
+            flow = self._all.pop(state or "", None)
+        if not flow or flow["app"] != app or now > flow["until"]:
+            return None
+        return flow
+
+
+FLOWS = Flows()
+
+
 def cookie_name(funnel_port: int) -> str:
     return f"{COOKIE_PREFIX}{int(funnel_port)}"
+
+
+def flow_cookie(funnel_port: int) -> str:
+    """The browser's half of a sign-in through the "Continue as" page (only sent to /.kiboto)."""
+    return f"{COOKIE_PREFIX}flow_{int(funnel_port)}"
+
+
+def pkce_pair() -> tuple[str, str]:
+    """(verifier, S256 challenge) for one sign-in."""
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def claims_identity(name: str) -> bool:
+    """Whether a request header says who someone is (or where they came from), "_" read as "-"."""
+    low = name.lower().replace("_", "-")
+    return low.startswith(IDENTITY_PREFIXES)
+
+
+def _header_text(value: Any) -> str:
+    """A header value as sent on the wire: no control characters, at most MAX_HEADER characters,
+    UTF-8 (carried as latin-1 text, which is how both HTTP clients here send bytes as they are)."""
+    text = "".join(ch for ch in str(value or "") if ord(ch) >= 32 and ord(ch) != 127).strip()[:MAX_HEADER]
+    return text.encode("utf-8").decode("latin-1")
+
+
+def identity_headers(user: dict[str, Any]) -> list[tuple[str, str]]:
+    """Who signed in, for an app with header sign-in: the account's name, its display name, its e-mail
+    address only when an administrator entered it or the person confirmed it, and its one group
+    (kiboto-admins for Kiboto's administrators only, never a group of the household's own)."""
+    username = _header_text(user.get("username"))
+    if not username:
+        return []
+    out = [("Remote-User", username)]
+    for header, key in (("Remote-Name", "name"), ("Remote-Email", "email"), ("Remote-Groups", "role_group")):
+        value = _header_text(user.get(key))
+        if value:
+            out.append((header, value))
+    return out
 
 
 def _unmapped(peer: str) -> str:
@@ -199,6 +312,8 @@ def safe_next(value: str) -> str:
     value = (value or "/").strip()
     if not value.startswith("/") or value.startswith("//") or "\\" in value or value.startswith(PREFIX):
         return "/"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        return "/"  # browsers drop tabs and line breaks: "/\t/site" would become "//site"
     return value
 
 
@@ -251,6 +366,8 @@ def _page(title: str, body: str, status: int = 200, lang: str = "en") -> HTMLRes
         "button{margin-top:16px;width:100%;padding:11px;border:0;border-radius:8px;background:#2bb3a3;"
         "color:#06231f;font-size:16px;font-weight:600;cursor:pointer}"
         ".err{background:#4a1f24;border-radius:8px;padding:10px}"
+        "a.btn{display:block;box-sizing:border-box;margin-top:16px;width:100%;min-height:44px;padding:12px;border-radius:8px;"
+        "background:#2bb3a3;color:#06231f;font-size:16px;font-weight:600;text-decoration:none;text-align:center}"
         "</style></head>"
         f"<body><main>{body}</main></body></html>"
     )
@@ -274,6 +391,8 @@ class GateApp:
     sessions: Sessions = field(default_factory=lambda: SESSIONS)
     home: bool = False  # the gate at home: plain http there, https when Tailscale serves it
     by_name: bool = False  # the app's own name on Kiboto's web port (app_names.py): its scheme as reached
+    tell: Callable[[], bool] = lambda: False  # header sign-in: the app is told who came in (read each time)
+    flows: Flows = field(default_factory=lambda: FLOWS)
     _client: httpx.AsyncClient | None = None
 
     def scheme(self, request: Any) -> str:
@@ -392,7 +511,11 @@ class GateApp:
             if not same_origin(request.headers):
                 return PlainTextResponse("Refused.", status_code=403)
             self.sessions.end(request.cookies.get(cookie_name(self.funnel_port), ""), self.hooks)
-            out = self.sign_in_page(lang, "/", self.t(lang, "signed_out", "You are signed out."))
+            out = (
+                self.message_page(lang, self.t(lang, "signed_out", "You are signed out."), "", "again", "/")
+                if self.continues()
+                else self.sign_in_page(lang, "/", self.t(lang, "signed_out", "You are signed out."))
+            )
             secure = self.scheme(request) == "https"
             out.delete_cookie(cookie_name(self.funnel_port), secure=secure, httponly=True, samesite="lax")
             return out
@@ -406,11 +529,121 @@ class GateApp:
     async def gate_page(self, request: Request) -> Response:
         if request.url.path == SIGN_OUT:
             return await self.sign_out_page(request)
+        if request.url.path == BACK and request.method == "GET":
+            return await self.back(request)
         if request.url.path != SIGN_IN:
             return PlainTextResponse("Not found.", status_code=404)
         if request.method == "POST":
             return await self.post_sign_in(request)
-        return self.sign_in_page(language(request.headers), safe_next(request.query_params.get("next", "/")))
+        nxt = safe_next(request.query_params.get("next", "/"))
+        if request.query_params.get("form") != "1":
+            sent = await asyncio.to_thread(self.to_continue, request, nxt)
+            if sent is not None:
+                return sent
+        return self.sign_in_page(language(request.headers), nxt)
+
+    # --- header sign-in: Kiboto's "Continue as" page and the way back -----------------------------
+    def continues(self) -> bool:
+        """Whether a visitor without a session is sent to Kiboto's "Continue as" page: header sign-in
+        at home (in the tailnet and at the app's own name too), never through a public link."""
+        return self.home and self.tell()
+
+    def own_address(self, request: Any) -> str:
+        """Where the visitor reached the gate (scheme://host[:port]), "" for a Host header that is no
+        plain name or address: the "Continue as" page only ever sends people back to one of the app's
+        own addresses (continue_start checks this one is), and to the same one they came from."""
+        host = (request.headers.get("host") or "").strip().lower()
+        ok = re.fullmatch(r"(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?", host) is not None
+        return f"{self.scheme(request)}://{host}" if ok and host else ""
+
+    def to_continue(self, request: Request, nxt: str) -> Response | None:
+        """Sends the visitor to the "Continue as" page with a new sign-in (None: the password form)."""
+        if not self.continues():
+            return None
+        origin = self.own_address(request)
+        if not origin:
+            return None
+        back = origin + BACK
+        verifier, challenge = pkce_pair()
+        state = self.flows.new(self.app, verifier, nxt, back)
+        url = self.hooks.continue_start(self.app, back, state, challenge)
+        if not url:
+            self.flows.take(state, self.app)
+            return None
+        out = RedirectResponse(url, status_code=303, headers={"Cache-Control": "no-store"})
+        secure = origin.startswith("https://")
+        out.set_cookie(
+            flow_cookie(self.funnel_port),
+            state,
+            max_age=FLOW_SECS,
+            path=PREFIX,
+            httponly=True,
+            secure=secure,
+            samesite="lax",
+        )
+        return out
+
+    def message_page(self, lang: str, title: str, text: str, link: str, nxt: str, status: int = 200) -> Response:
+        """A short page: what happened, and one way on (sign in again, or with another account)."""
+        e = html.escape
+        q = urllib.parse.quote(nxt, safe="")
+        to, label = {
+            "again": (f"{SIGN_IN}?next={q}", self.t(lang, "sign_in_again", "Sign in again")),
+            "other": (f"{SIGN_IN}?form=1&next={q}", self.t(lang, "other_account", "Sign in with another account")),
+        }[link]
+        body = f"<h1>{e(title)}</h1>" + (f"<p>{e(text)}</p>" if text else "")
+        body += f"<p><a class='btn' href='{e(to)}'>{e(label)}</a></p>"
+        return _page(title, body, status, lang)
+
+    def not_allowed_page(self, lang: str, nxt: str) -> Response:
+        return self.message_page(
+            lang,
+            self.t(lang, "not_allowed_title", "{app} is not open to you"),
+            self.refusal(lang, "not_allowed"),
+            "other",
+            nxt,
+            403,
+        )
+
+    async def back(self, request: Request) -> Response:
+        """Back from the "Continue as" page: only the browser that started this sign-in (its cookie
+        holds the state), only at the address it started from, once."""
+        lang = language(request.headers)
+        q = request.query_params
+        state = q.get("state", "")[:128]
+        mine = request.cookies.get(flow_cookie(self.funnel_port), "")
+        same = bool(state) and bool(mine) and hmac.compare_digest(state.encode(), mine.encode())
+        flow = self.flows.take(state, self.app) if same else None
+        if flow is None or flow["back"] != self.own_address(request) + BACK:
+            return self.forget_flow(self.failed_page(lang, "/"), request)
+        if q.get("error"):
+            page = self.not_allowed_page(lang, flow["next"]) if q.get("error") == "access_denied" else None
+            return self.forget_flow(page or self.failed_page(lang, flow["next"]), request)
+        answer = {"code": q.get("code", "")[:512], "iss": q.get("iss", "")[:512]}
+        res = await asyncio.to_thread(self.hooks.continue_finish, self.app, answer, flow["back"], flow["verifier"])
+        user = res.get("user") or {}
+        if res.get("status") != "ok":
+            page = self.not_allowed_page(lang, flow["next"]) if res.get("reason") == "not_allowed" else None
+            return self.forget_flow(page or self.failed_page(lang, flow["next"]), request)
+        if not self.hooks.may_open(user, self.who()):
+            self.hooks.revoke(str(res.get("token") or ""))
+            return self.forget_flow(self.not_allowed_page(lang, flow["next"]), request)
+        token = self.sessions.new(self.app, str(res.get("token") or ""), user)
+        ip = client_ip(request.headers, request.client.host if request.client else "")
+        self.hooks.audit("app_gate.sign_in", f"{self.app} from {ip} (Continue as)", str(user.get("username") or ""))
+        out = RedirectResponse(flow["next"], status_code=303)
+        secure = flow["back"].startswith("https://")
+        out.set_cookie(
+            cookie_name(self.funnel_port), token, max_age=SESSION_SECS, httponly=True, secure=secure, samesite="lax"
+        )
+        return self.forget_flow(out, request)
+
+    def failed_page(self, lang: str, nxt: str) -> Response:
+        return self.message_page(lang, self.t(lang, "title", "Sign in to open {app}"), self.refusal(lang, "failed"), "again", nxt, 400)  # fmt: skip
+
+    def forget_flow(self, out: Response, request: Request) -> Response:
+        out.delete_cookie(flow_cookie(self.funnel_port), path=PREFIX, secure=self.scheme(request) == "https", httponly=True, samesite="lax")  # fmt: skip
+        return out
 
     # --- everything else goes to the app, once signed in -------------------------------------
     def user_of(self, cookies: Any) -> dict[str, Any] | None:
@@ -419,7 +652,8 @@ class GateApp:
     async def endpoint(self, request: Request) -> Response:
         if request.url.path == PREFIX or request.url.path.startswith(f"{PREFIX}/"):
             return await self.gate_page(request)
-        if not self.user_of(request.cookies):
+        user = self.user_of(request.cookies)
+        if not user:
             wants_page = request.method == "GET" and "text/html" in request.headers.get("accept", "")
             if wants_page:
                 nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
@@ -430,13 +664,18 @@ class GateApp:
             lang = language(request.headers)
             msg = self.t(lang, "not_running", "{app} is not running right now.")
             return _page(msg, f"<h1>{html.escape(msg)}</h1>", status=502, lang=lang)
-        return await self.forward(request, target)
+        return await self.forward(request, target, user)
 
-    def upstream_headers(self, headers: Any, peer: str, scheme: str = "https") -> list[tuple[str, str]]:
+    def upstream_headers(
+        self, headers: Any, peer: str, scheme: str = "https", user: dict[str, Any] | None = None
+    ) -> list[tuple[str, str]]:
+        """What the app is sent: the visitor's headers but the hop-by-hop ones, Kiboto's and the gate's
+        cookies and anything that says who someone is; then where the visitor came from and, with header
+        sign-in, who they are (identity_headers)."""
         out = []
         for k, v in headers.items():
             low = k.lower()
-            if low in HOP_BY_HOP or low.startswith("x-forwarded-") or low == "cookie":
+            if low in HOP_BY_HOP or low == "cookie" or claims_identity(low):
                 continue
             out.append((k, v))
         cookies = strip_cookies(headers.get("cookie", ""), self.hooks.private_cookies)
@@ -448,6 +687,8 @@ class GateApp:
             ("x-forwarded-proto", scheme),
             ("x-forwarded-host", headers.get("host", "")),
         ]
+        if user and self.tell():
+            out += identity_headers(user)
         return out
 
     def response_headers(self, resp: httpx.Response, target: Target) -> list[tuple[bytes, bytes]]:
@@ -473,17 +714,18 @@ class GateApp:
             self._client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5.0), verify=False)
         return self._client
 
-    async def forward(self, request: Request, target: Target) -> Response:
+    async def forward(self, request: Request, target: Target, user: dict[str, Any] | None = None) -> Response:
         url = f"{target.scheme}://127.0.0.1:{target.port}{raw_path(request.scope)}"
         if request.url.query:
             url += f"?{request.url.query}"
         peer = request.client.host if request.client else ""
         has_body = "content-length" in request.headers or "transfer-encoding" in request.headers
         client = self.client()
+        sent = self.upstream_headers(request.headers, peer, self.scheme(request), user)
         req = client.build_request(
             request.method,
             url,
-            headers=self.upstream_headers(request.headers, peer, self.scheme(request)),
+            headers=[(k.encode("latin-1"), v.encode("latin-1", "replace")) for k, v in sent],  # the bytes as received
             content=request.stream() if has_body else None,
         )
         try:
@@ -505,7 +747,8 @@ class GateApp:
         return out
 
     async def websocket(self, ws: WebSocket) -> None:
-        if not same_origin(ws.headers) or not self.user_of(ws.cookies):
+        user = self.user_of(ws.cookies) if same_origin(ws.headers) else None
+        if not user:
             await ws.close(code=4401)
             return
         target = self.target()
@@ -513,7 +756,7 @@ class GateApp:
             await ws.close(code=1013)
             return
         peer = ws.client.host if ws.client else ""
-        await bridge(ws, target, self.upstream_headers(ws.headers, peer, self.scheme(ws)))
+        await bridge(ws, target, self.upstream_headers(ws.headers, peer, self.scheme(ws), user))
 
     def starlette(self) -> Starlette:
         return Starlette(

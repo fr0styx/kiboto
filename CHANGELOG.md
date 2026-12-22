@@ -290,6 +290,8 @@ Machines: a light machine's terminal asks your password once and remembers it in
 
 Machines: Add a desktop installs Xfce, a screen server (TigerVNC) and Remote Desktop (xrdp) inside a running Debian or Ubuntu light machine, from its own package servers, for a user you name (never root), with its steps on the tile. Screen opens that desktop in the same viewer full machines use, through Kiboto; a light machine on the home network also shows its Remote Desktop address with Copy. Remove the desktop undoes it.
 
+Header sign-in: an app with no sign-in of its own can let in only the people it is shared with and be told who they are. On its Who can open it sheet, with Only through Kiboto's sign-in on, an administrator turns on Tell the app who signed in; people pick their account on Kiboto's Continue as page, and the app gets their user name, name, confirmed e-mail and group in Remote-User and the like, never such a header sent by a visitor.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

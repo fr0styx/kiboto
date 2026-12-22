@@ -22,6 +22,10 @@ ports to every network with Kiboto's firewall and sends its address to a gate at
 runs the firewall and it is on; apps with clients of their own (TV and phone apps, DLNA) stop
 working then, and the page says so. Kiboto's own containers are never restricted.
 
+Header sign-in (sso-7, "headers", off for every app): on top of "Only through Kiboto's sign-in", the
+gate tells the app who came in and, at home, sends people to Kiboto's "Continue as" page
+(app_gate_sso.py, which hands its functions over in SIGN_IN_KIBOTO when it loads).
+
 The choice is kept by container name (app_access_store.py), and the app's ports are read again from
 the running container every time, so an update or a recreate keeps it. An app that stays gone for
 an hour loses its choice (and its public address); until then its gate answers "not running" behind
@@ -35,6 +39,7 @@ import socket
 import sqlite3
 import ssl
 import time
+from collections.abc import Callable
 from typing import Any
 
 from backend import legacy_names
@@ -47,6 +52,11 @@ FUNNEL_PORTS = tailnet_ports.PUBLIC_APP_PORTS  # 10000, then 443 when remote acc
 MISSING_DROP_SECS = 3600
 PROBE_SECS = 1.5
 CACHE_SECS = 10.0
+# header sign-in (sso-7): app_gate_sso.py puts its functions here when it loads (ready, start, finish,
+# check, end, forget); importing it from here would close an import cycle through app_names
+SIGN_IN_KIBOTO: dict[str, Callable[..., Any]] = {}
+KIBOTO_REF = "sso:"  # a gate session's anchor that is a sign-in at Kiboto's provider, not a Kiboto session
+ROLE_GROUPS = {"superadmin": "kiboto-admins", "kid": "kiboto-kids", "guest": "kiboto-guests"}
 # ports that never carry a web page: offered for no public link even when they are an app's first port
 NOT_WEB_PORTS = frozenset(
     {21, 22, 23, 25, 53, 110, 139, 143, 445, 465, 587, 993, 995, 1194, 1883, 3306, 3389, 5432, 5900, 6379}
@@ -214,22 +224,61 @@ def sign_in(form: dict[str, str]) -> dict[str, Any]:
 
 def person(user: dict[str, Any]) -> dict[str, Any]:
     """The signed-in person as the gate keeps them: id, name, rights, and the groups they are in now
-    (read at the sign-in and at every recheck, so a removal from a group is seen within 30 s)."""
+    (read at the sign-in and at every recheck, so a removal from a group is seen within 30 s), and
+    what header sign-in tells an app (shown)."""
     from backend.services import people_groups
 
     username = str(user.get("username") or "")
-    return {
+    out = {
         "id": str(user.get("id") or user.get("user_id") or ""),
         "username": username,
         "scopes": list(user.get("scopes") or []),
         "role": str(user.get("role_id") or user.get("role") or ""),
         "groups": people_groups.groups_of(username),
     }
+    return {**out, **shown(out["id"], out["role"])}
+
+
+def role_group(role: str) -> str:
+    """The one group header sign-in tells an app: kiboto-admins for Kiboto's administrators only (as
+    Kiboto's sign-in for apps does), "" for a helper, who is never let in."""
+    from backend import helper_access
+
+    if role == helper_access.ROLE:
+        return ""
+    return ROLE_GROUPS.get(role, "kiboto-adults")
+
+
+def shown(user_id: str, role: str) -> dict[str, str]:
+    """The display name, the e-mail address only when an administrator entered it or the person
+    confirmed it with a code (the 20 Dec answer: only confirmed e-mails), and the role's group."""
+    from backend.services import sso_store
+    from backend.users_db import get_user_by_id
+
+    out = {"name": "", "email": "", "role_group": role_group(role)}
+    try:
+        full = get_user_by_id(user_id) if user_id else None
+        rec = sso_store.email_record(user_id) if full else {}
+    except (OSError, sqlite3.Error):
+        return out
+    email = str((full or {}).get("email") or "").strip().lower()
+    out["name"] = str((full or {}).get("display_name") or (full or {}).get("username") or "")
+    if email and rec.get("email") == email and rec.get("how") in ("admin", "confirmed"):
+        out["email"] = email
+    return out
+
+
+def _kiboto(name: str, default: Any, *args: Any) -> Any:
+    """Header sign-in's own function `name` (SIGN_IN_KIBOTO), or `default` before it is there."""
+    fn = SIGN_IN_KIBOTO.get(name)
+    return fn(*args) if fn else default
 
 
 def _session_user(token: str) -> dict[str, Any] | None:
     from backend.auth import get_current_session, is_person_session
 
+    if token.startswith(KIBOTO_REF):  # "Continue as": the sign-in at Kiboto's provider decides
+        return _kiboto("check", None, token)
     sess = get_current_session(token)
     if sess is None or not is_person_session(sess):  # not a token, a ticket or the system (OS9-10)
         return None
@@ -239,6 +288,9 @@ def _session_user(token: str) -> dict[str, Any] | None:
 def _revoke(token: str) -> None:
     from backend.auth import revoke_session
 
+    if token.startswith(KIBOTO_REF):
+        _kiboto("end", None, token)  # only this app's sign-in ends, never the person's Kiboto session
+        return
     revoke_session(token)
 
 
@@ -314,6 +366,10 @@ def hooks() -> app_gate.Hooks:
         text=_text,
         audit=_audit,
         private_cookies=("kiboto_", legacy_names.OLD_SESSION_COOKIE),
+        continue_start=lambda app, back, state, challenge: str(_kiboto("start", "", app, back, state, challenge)),
+        continue_finish=lambda app, answer, back, verifier: _kiboto(
+            "finish", {"status": "refused", "reason": "failed"}, app, answer, back, verifier
+        ),
     )
 
 
@@ -349,7 +405,7 @@ def who(name: str) -> dict[str, Any]:
     if hit and time.time() - hit[0] < CACHE_SECS / 2:
         return hit[1]
     rec = store.record(name)
-    value = {**rec["who"], "look_after": rec["look_after"]}
+    value = {**rec["who"], "look_after": rec["look_after"], "headers": rec["headers"]}
     _WHO[name] = (time.time(), value)
     return value
 
@@ -365,6 +421,7 @@ def gate_for(name: str, funnel_port: int, home: bool = False, by_name: bool = Fa
         hooks=hooks(),
         home=home,
         by_name=by_name,
+        tell=lambda: bool(who(name).get("headers")),  # header sign-in (sso-7)
     )
 
 
@@ -657,6 +714,14 @@ def _sign_in_only_problems(name: str, rec: dict[str, Any], fw: dict[str, bool]) 
         )
     if rec["gate_port"] and app_gate.HOME_GATES.running(int(rec["gate_port"])) != name:
         out.append({"code": "home_gate_down", "detail": "Kiboto's sign-in at home is not running for this app."})
+    if rec["headers"] and not fw["enforcing"]:
+        out.append(
+            {
+                "code": "headers_not_enforced",
+                "detail": "Kiboto's firewall is off, so anyone at home can reach the app directly and claim to be someone.",
+                "level": "error",
+            }
+        )
     return out
 
 
@@ -732,6 +797,8 @@ def view(name: str, with_people: bool = False) -> dict[str, Any]:
         "who": rec["who"],
         "look_after": rec["look_after"],
         "sign_in_only": rec["sign_in_only"],
+        "headers": rec["headers"],
+        "continue_as": bool(_kiboto("ready", False)),
         "gate_port": rec["gate_port"] if rec["sign_in_only"] else None,
         "url": urls[rec["mode"]],
         "urls": urls,
@@ -746,6 +813,8 @@ def view(name: str, with_people: bool = False) -> dict[str, Any]:
                 **(refused.params if refused else {}),
             },
             "sign_in_only": {"ok": closed is None, "why": closed.code if closed else ""},
+            # header sign-in goes with "Only through Kiboto's sign-in": offered where that is
+            "headers": {"ok": closed is None, "why": closed.code if closed else ""},
         },
         "web_port": port,
         **(candidates() if with_people else {}),
@@ -875,20 +944,24 @@ def _share(key: str, c: dict[str, Any], use: dict[str, Any], actor: str, before:
     sent stays as it was. `before`: the record before this change, for the security log."""
     rec = store.record(key)
     on = rec["sign_in_only"] if use.get("sign_in_only") is None else bool(use["sign_in_only"])
+    tell = on and (rec["headers"] if use.get("headers") is None else bool(use["headers"]))
     port = rec["gate_port"] if rec["sign_in_only"] else None
     if on and not port:
         store.share(key, rec["who"], rec["look_after"], False, None, actor)  # a record to note the ports on
         port = _close_off(key, c)
     who = use.get("who") if use.get("who") is not None else rec["who"]
     team = use.get("look_after") if use.get("look_after") is not None else rec["look_after"]
-    store.share(key, who, team, on, port, actor)
+    store.share(key, who, team, on, port, actor, headers=tell)
     if rec["sign_in_only"] and not on:
         _open_up(key, rec)
+    if before["headers"] and not tell:
+        _kiboto("forget", None, key)  # its sign-ins through "Continue as" end with it
     w, t = store.clean_who(who), store.clean_team(team)
-    if (w, t, on) != (before["who"], before["look_after"], before["sign_in_only"]):
+    if (w, t, on, tell) != (before["who"], before["look_after"], before["sign_in_only"], before["headers"]):
         detail = (
             f"{key}: open {w['mode']} people={w['people']} groups={w['groups']}; "
-            f"look after people={t['people']} groups={t['groups']}; sign-in only {'on' if on else 'off'}"
+            f"look after people={t['people']} groups={t['groups']}; sign-in only {'on' if on else 'off'}; "
+            f"header sign-in {'on' if tell else 'off'}"
         )
         _audit("app_access.share", detail, actor)
 
@@ -934,9 +1007,10 @@ def change(
     with_people: bool = False,
     look_after: Any = None,
     sign_in_only: bool | None = None,
+    headers: bool | None = None,
 ) -> dict[str, Any]:
     """PUT /api/docker/apps/{name}/access (and the "Apps from anywhere" card, with its ports).
-    look_after and sign_in_only: None keeps them as they are."""
+    look_after, sign_in_only and headers (header sign-in): None keeps them as they are."""
     if mode not in store.MODES:
         raise AccessError("Pick home, private or public.", "bad_mode")
     who = checked_who(who)
@@ -949,6 +1023,11 @@ def change(
     ensure_migrated()
     key = str(c["name"])
     old = store.record(key)
+    if headers and not (old["sign_in_only"] if sign_in_only is None else sign_in_only):
+        raise AccessError(
+            "Telling the app who signed in needs Only through Kiboto's sign-in: else anyone could claim to be someone.",
+            "headers_need_gate",
+        )
     if mode == "public":
         _go_public(key, c, who, actor, port, funnel_port)
     else:
@@ -956,8 +1035,9 @@ def change(
             funnel_off(key, int(old["funnel_port"]))
         _take_direct_off(key, actor)
         store.put(key, mode, who, actor)
-    if who is not None or look_after is not None or sign_in_only is not None:
-        _share(key, c, {"who": who, "look_after": look_after, "sign_in_only": sign_in_only}, actor, old)
+    if who is not None or look_after is not None or sign_in_only is not None or headers is not None:
+        use = {"who": who, "look_after": look_after, "sign_in_only": sign_in_only, "headers": headers}
+        _share(key, c, use, actor, old)
     _forget_cache(key)
     sync_tailnet()
     sync_firewall()
@@ -998,6 +1078,8 @@ def _forget(name: str, rec: dict[str, Any]) -> None:
         funnel_off(name, int(rec["funnel_port"]))
     if rec["gate_port"]:
         app_gate.HOME_GATES.stop(int(rec["gate_port"]))
+    if rec["headers"]:
+        _kiboto("forget", None, name)
     store.drop(name)
     _forget_cache(name)
     _audit("app_access.forgotten", f"{name} is gone: its choice ({rec['mode']}) is forgotten", "")

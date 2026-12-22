@@ -1024,6 +1024,18 @@
    },
    "AppAccessIn": {
     "properties": {
+     "headers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "header sign-in (sso-7): the app is told who signed in; only with sign_in_only",
+      "title": "Headers"
+     },
      "look_after": {
       "anyOf": [
        {
@@ -151143,7 +151155,7 @@
   },
   "/api/v1/sso-provider/clients": {
    "get": {
-    "description": "The apps that sign in with Kiboto: names, addresses and issuer; never a secret.",
+    "description": "The apps that sign in with Kiboto: names, addresses and issuer; never a secret. Kiboto's own\nsign-in in front of an app (header sign-in, sso-7) is set on that app's sheet, not here.",
     "operationId": "sso_provider_clients_api_v1_sso_provider_clients_get",
     "responses": {
      "200": {

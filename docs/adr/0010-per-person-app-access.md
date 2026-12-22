@@ -174,6 +174,11 @@ exists, Pocket ID groups M, the port switch M, UI M).
   (`system:config`). "Share with people or groups…" opens the app's own "Who can reach it" dialog
   (the same `GET/PUT /api/docker/apps/{name}/access`); "Not now" leaves it admins-only. Nothing is
   shared by itself, and an app already shared, or a server without per-person apps, is not offered.
+- **Header sign-in (sso-7, 22 Dec 2026):** with "Only through Kiboto's sign-in" on, an administrator
+  can turn on "Tell <app> who signed in" (`headers` in the app's record, `PUT .../access`): the gate
+  then tells the app who came in (`Remote-User` and the like), always drops such headers from
+  visitors, and sends people to Kiboto's "Continue as" page at the app's known addresses. What it can
+  and can't close is in docs/SSO.md, "Header sign-in".
 - **Not built yet:** Users → a person → Apps, and the Security advisor line about shared apps that
   still publish a LAN port.
 

@@ -649,8 +649,9 @@ def _client_out(client: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/clients")
 def sso_provider_clients(_p: AuthenticatedPrincipal = Depends(require_scope("system:config"))) -> dict[str, Any]:  # noqa: B008
-    """The apps that sign in with Kiboto: names, addresses and issuer; never a secret."""
-    return {"clients": [_client_out(c) for c in sso_clients.all_clients()]}
+    """The apps that sign in with Kiboto: names, addresses and issuer; never a secret. Kiboto's own
+    sign-in in front of an app (header sign-in, sso-7) is set on that app's sheet, not here."""
+    return {"clients": [_client_out(c) for c in sso_clients.all_clients() if c.get("source") != "gate"]}
 
 
 @router.post("/clients")
@@ -682,6 +683,9 @@ def sso_provider_client_add(
     return {"client": _client_out(client), "secret": secret}
 
 
+_GATE_CLIENT = "Kiboto's sign-in stands in front of this app: turn Tell the app who signed in off on its Who can open sheet."  # fmt: skip
+
+
 def _client_or_404(client_id: str) -> dict[str, Any] | None:
     return sso_clients.get(client_id)
 
@@ -700,6 +704,8 @@ def sso_provider_client_rekey(
     if client.get("source") == "catalog":
         why = "Kiboto keeps this app's secret in the app itself: turn its sign-in off and on again on its Who can open sheet."  # fmt: skip
         return error_response(409, why, error="catalog_client")
+    if client.get("source") == "gate":
+        return error_response(409, _GATE_CLIENT, error="gate_client")
     secret = sso_clients.new_secret(client_id)
     op.log("sso.client.rekeyed", "success", _actor(p), client_id=client_id, app=client.get("app"))
     return {"client": _client_out(client), "secret": secret}
@@ -714,6 +720,8 @@ def sso_provider_client_remove(
     client = _client_or_404(client_id)
     if client is None:
         return error_response(404, "No such app.", error="not_found")
+    if client.get("source") == "gate":
+        return error_response(409, _GATE_CLIENT, error="gate_client")
     if client.get("source") == "catalog":  # the app's own settings are put back too (sso-3)
         from backend.services import sso_apps
 

@@ -319,6 +319,8 @@ def test_the_gate_asks_kibotos_sign_in_and_reads_its_answer(monkeypatch):
     }
     ok = aa.read_login(200, {"status": "ok", "token": "t", "user": {"id": "u1", "username": "a", "scopes": ["x"]}})
     user = {"id": "u1", "username": "a", "scopes": ["x"], "role": "", "groups": []}
+    # what header sign-in would tell an app (sso-7): no such account here, so no name or e-mail
+    user.update(name="", email="", role_group="kiboto-adults")
     assert ok == {"status": "ok", "token": "t", "user": user}
     unfinished = aa.read_login(200, {"status": "ok", "token": "t2", "user": {}, "must_change_password": True})
     assert unfinished["reason"] == "finish_at_home" and revoked == ["t2"]

@@ -295,14 +295,40 @@ def add_moved(
     return {**entry, "client_id": _keep(app, entry)}, secret
 
 
+def add_gate(app: str, redirect_uris: list[str], issuer: str, now: float | None = None) -> dict[str, Any]:
+    """The client Kiboto's own sign-in in front of an app (header sign-in, sso-7) uses: confidential
+    with a secret nobody keeps (only Kiboto's own process exchanges its codes, with PKCE), a refresh
+    chain that is the sign-in's life, its addresses the app's own as Kiboto knows them."""
+    uris = [u for u in catalog_uris(redirect_uris) if u.startswith(("https://", "http://"))]
+    if not uris or not APP_RE.match(str(app or "")):
+        raise ClientError("The app has no address a sign-in can come back to.")
+    entry = {
+        "name": " ".join(str(app).split())[:MAX_NAME],
+        "app": app,
+        "redirect_uris": uris,
+        "post_logout_uris": [],
+        "public": False,
+        "secret_sha256": hash_secret(secrets.token_urlsafe(32)),
+        "issuer": str(issuer),
+        "placeholder_email": False,
+        "refresh": True,
+        "pkce": True,
+        "source": "gate",
+        "made_by": "",
+        "made_at": time.time() if now is None else now,
+    }
+    return {**entry, "client_id": _keep(app, entry)}
+
+
 def set_redirects(client_id: str, redirect_uris: list[str], post_logout_uris: list[str]) -> bool:
     """A catalog client's addresses again, worked out from where its app is reached now (exact, as
-    ever). False when the client is gone or is not a catalog app's."""
+    ever); the same for the client of Kiboto's sign-in in front of an app (sso-7). False when the
+    client is gone or is neither."""
     uris = catalog_uris(redirect_uris)
     with locked_json(_path()):
         clients = _read()
         c = clients.get(client_id)
-        if not c or c.get("source") != "catalog" or not uris:
+        if not c or c.get("source") not in ("catalog", "gate") or not uris:
             return False
         after = catalog_uris(post_logout_uris)
         if c.get("redirect_uris") == uris and c.get("post_logout_uris") == after:

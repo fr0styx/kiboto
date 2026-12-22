@@ -49,3 +49,13 @@ input.aa-switch[type='checkbox']:checked { background: radial-gradient(circle at
 .aa-switch:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 .aa-only-row.is-off { cursor: default; }
 .aa-addr-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+/* header sign-in (sso-7): "Tell {app} who signed in", set in under "Only through Kiboto's sign-in" */
+.aa-hdr { display: flex; flex-direction: column; gap: 4px; padding-inline-start: 14px; border-inline-start: 2px solid var(--kb-line-10); }
+.aa-hdr[hidden] { display: none; }
+.aa-hdr-lines { display: flex; flex-direction: column; gap: 4px; }
+.aa-hdr-line { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--muted); }
+.aa-hdr-line.is-why { color: var(--kb-text-strong); }
+.aa-hdr-line.is-warn { color: var(--kb-text-warn); }
+.aa-hdr-line.is-crit { color: var(--kb-text-crit); font-weight: 700; }
+@media (pointer: coarse) { .aa-only-row { min-height: 44px; } }
+.aa-hdr-row.is-off .aa-only-words { opacity: 0.65; }
