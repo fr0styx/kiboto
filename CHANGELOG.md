@@ -226,6 +226,8 @@ AI agents in the App Center: Hermes Agent, Langflow and LibreChat, each kept to 
 
 Drive Health: the replacement guide's swap step says about how long from the swap until the pool has every copy again, worked out only from the pool's own last rebuild (ZFS) or last full check (ZFS or btrfs) of the past year; with neither it says no time.
 
+Screen with sound: copy and paste text both ways with a machine that has the SPICE guest tools: Paste text or Ctrl+V (Cmd+V on a Mac) hands your text to the machine, and what it copies reaches your clipboard while the window has the focus, or with Copy to this computer; up to 256 KB at a time, never in the background, not for those who may only look.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

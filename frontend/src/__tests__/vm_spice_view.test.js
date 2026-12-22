@@ -4,9 +4,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../components/dock.js', () => ({ bringToFront: vi.fn(), makeDraggable: vi.fn() }));
+vi.mock('../utils.js', async (orig) => ({ .../** @type {any} */ (await orig()), copyText: vi.fn() }));
 
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
+import { copyText } from '../utils.js';
 import { offerRemoteDesktop } from '../components/vm/rdp-offer.js';
 import {
   LIBRARY,
@@ -36,7 +38,12 @@ function fakeLibrary() {
       this.o = o;
       this.stop = vi.fn();
       this.resize_window = vi.fn();
+      this.send_agent_message = vi.fn();
+      this.inputs = { state: 'ready', send_msg: vi.fn() };
       made.push(this);
+    }
+    process_channel_message() {
+      return 'library';
     }
   }
   return { S: { SpiceMainConn, sendCtrlAltDel: vi.fn() }, made, state };
@@ -240,5 +247,118 @@ describe("the console's button", () => {
     vi.mocked(api.get).mockRejectedValue(new Error('x'));
     await offerRemoteDesktop(rdp, 'vm1', { scopes: ['vms:manage'] }, spice);
     expect(spice.hidden).toBe(true);
+  });
+});
+
+describe('copy and paste of text (B5)', () => {
+  /** An agent message on the main channel: its header and body. */
+  function agentMsg(type, body) {
+    const a = new ArrayBuffer(20 + body.length);
+    const dv = new DataView(a);
+    dv.setUint32(0, 1, true);
+    dv.setUint32(4, type, true);
+    dv.setUint32(16, body.length, true);
+    new Uint8Array(a, 20).set(body);
+    return { type: 109, data: a };
+  }
+  const u32 = (...ns) => {
+    const out = new Uint8Array(4 * ns.length);
+    ns.forEach((n, i) => new DataView(out.buffer).setUint32(4 * i, n, true));
+    return out;
+  };
+  const withText = (text) => {
+    const t = new TextEncoder().encode(text);
+    const out = new Uint8Array(4 + t.length);
+    out.set(u32(1));
+    out.set(t, 4);
+    return out;
+  };
+  const sentTypes = (sc) => sc.send_agent_message.mock.calls.map(([type]) => type);
+  const shown = (what) => !act(what).hidden;
+
+  async function withAgent() {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:console'] };
+    const sc = await connected();
+    sc.o.onsuccess();
+    sc.process_channel_message(agentMsg(6, u32(0, 1 << 5)));
+    return sc;
+  }
+
+  it('is not there for those who may only look at the machine', async () => {
+    const sc = await connected(); // vms:read
+    expect(sc.announce_agent_capabilities).toBeUndefined();
+    expect(sc.process_channel_message(agentMsg(6, u32(0, 1 << 5)))).toBe('library');
+    expect(shown('paste')).toBe(false);
+    expect(shown('copy')).toBe(false);
+  });
+
+  it('offers Paste once the agent takes text, and hands the clipboard over on a press', async () => {
+    const readText = vi.fn(() => Promise.resolve('from here'));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, clipboard: { readText } });
+    const sc = await withAgent();
+    expect(shown('paste')).toBe(true);
+    const canvas = document.createElement('canvas');
+    canvas.tabIndex = 0;
+    win().querySelector('#vm-spice-screen').appendChild(canvas);
+    act('paste').click();
+    await vi.waitFor(() => expect(sentTypes(sc)).toContain(7));
+    expect(readText).toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.activeElement).toBe(canvas));
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/machine's clipboard/), 'success');
+    vi.unstubAllGlobals();
+  });
+
+  it("offers Copy for the machine's text, and the toolbar forgets it when the screen ends", async () => {
+    const sc = await withAgent();
+    sc.process_channel_message(agentMsg(7, u32(1)));
+    expect(sentTypes(sc)).toContain(8);
+    sc.process_channel_message(agentMsg(4, withText('from the machine')));
+    await vi.waitFor(() => expect(shown('copy')).toBe(true));
+    expect(win().querySelector('[data-spice-clip-note]').hidden).toBe(false);
+    vi.mocked(copyText).mockResolvedValue(undefined);
+    act('copy').click();
+    await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith('from the machine'));
+    await vi.waitFor(() => expect(shown('copy')).toBe(false));
+    sc.process_channel_message(agentMsg(7, u32(1)));
+    sc.process_channel_message(agentMsg(4, withText('again')));
+    await vi.waitFor(() => expect(shown('copy')).toBe(true));
+    act('end').click();
+    sc.process_channel_message(agentMsg(9, new Uint8Array(0))); // an ended connection says nothing
+    expect(act('connect')).not.toBeNull();
+  });
+
+  it('says when the machine copied too much', async () => {
+    const sc = await withAgent();
+    sc.process_channel_message(agentMsg(7, u32(1)));
+    const big = agentMsg(4, u32(1));
+    new DataView(big.data).setUint32(16, 300 * 1024, true);
+    sc.process_channel_message(big);
+    sc.process_channel_message({ type: 109, data: new ArrayBuffer(300 * 1024 - 4) });
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/more text than this window takes/), 'warn');
+  });
+
+  it("hands Ctrl+V on the screen to the machine's clipboard first", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sc = await withAgent();
+    const canvas = document.createElement('canvas');
+    win().querySelector('#vm-spice-screen').appendChild(canvas);
+    const library = vi.fn();
+    canvas.addEventListener('keydown', library);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, bubbles: true }));
+    expect(library).not.toHaveBeenCalled(); // held back until the browser's paste
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'x'.repeat(300 * 1024) } });
+    canvas.dispatchEvent(paste);
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/too much text/), 'warn');
+    canvas.dispatchEvent(new KeyboardEvent('keyup', { key: 'v', code: 'KeyV', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(library).toHaveBeenCalledTimes(1);
+    canvas.dispatchEvent(new Event('paste', { bubbles: true })); // no Ctrl+V waiting: nothing
+    const elsewhere = document.createElement('div');
+    win().querySelector('#vm-spice-screen').appendChild(elsewhere);
+    elsewhere.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, bubbles: true }));
+    elsewhere.dispatchEvent(new Event('paste', { bubbles: true })); // not the library's canvas: nothing held back
+    expect(sentTypes(sc)).not.toContain(7);
+    vi.useRealTimers();
   });
 });

@@ -3,8 +3,9 @@
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). Amends ADR 0017, whose "spice-html5
   is not chosen" no longer holds. Batch B1 built (21 Dec 2026): SPICE on a unix socket, the
   session gate, Remote Viewer through the web port with TLS, the new `.vv` file (see *B1 as
-  built*). B2 (the browser view), B3 (the SPICE guest agent's hints) and B4 (USB devices from
-  the viewer's computer, more screens) are built too. The other batches are listed at the end. Not yet tried on real hardware (OS
+  built*). B2 (the browser view), B3 (the SPICE guest agent's hints), B4 (USB devices from
+  the viewer's computer, more screens) and B5 (copy and paste of text in the browser) are built too.
+  The batches are listed at the end. Not yet tried on real hardware (OS
   qualification Q047).
 - **Date:** 2026-12-21
 - **Decides:** how a machine's SPICE is reached on every edition, how it is kept safe, and what a
@@ -162,6 +163,42 @@ authority refused, never a general proxy, the failure limit, the file's contents
   their display as it was; the dialog says why. The browser view and the console show the first
   screen, and the browser view says so for a machine with more.
 
+## B5 as built (21 Dec 2026)
+
+- Copy and paste of text in Screen with sound, Kiboto's own add-on
+  (`components/vm/spice-clipboard.js`); spice-html5's files stay unmodified (their SHA-256 list is
+  unchanged). On the one connection it is given (never the library's prototypes) it replaces
+  `announce_agent_capabilities`, so the browser announces clipboard by demand beside the library's
+  three capabilities, and puts itself in front of `process_channel_message` for the main channel's
+  agent data: GRAB, REQUEST, CLIPBOARD and RELEASE of `VD_AGENT_CLIPBOARD_UTF8_TEXT` only, put
+  together again when the agent sends them in pieces (2 KB each); the library's own agent messages
+  go on to it as before, and the rest of a long one no longer reaches it as a message. Pictures and
+  the primary selection are never asked for (no selection capability).
+- **Text only, at most 256 KB of UTF-8 each way.** An agent that can (`VD_AGENT_CAP_MAX_CLIPBOARD`)
+  is told the cap; more from the machine is dropped as it arrives and the window says so; more from
+  the browser is refused with words. Windows guests (`GUEST_LINEEND_CRLF`) get CRLF line ends and
+  give back plain ones.
+- **Browser to machine, only on a press.** The toolbar's *Paste text* (shown where the browser has
+  `navigator.clipboard.readText`, so HTTPS or the computer's own address) reads the clipboard and
+  offers it to the machine; a toast says to paste with Ctrl+V there. Ctrl+V (Ctrl+Shift+V too) on
+  the screen is held back from the library; the browser's own paste event then hands its text over
+  (also on plain HTTP), the machine takes it, and 150 ms later V goes to the machine with Ctrl still
+  held. A Mac's Cmd+V does the same with the Windows key let go and Ctrl+V pressed (the machine is a
+  PC). When the browser sends no paste event within 400 ms, the key goes on as typed and the machine
+  pastes what it has, as before.
+- **Machine to browser.** What the machine copies is fetched into the window and written to the
+  computer's clipboard only while this window has the focus and the browser grants
+  `clipboard-write` (Chrome does on HTTPS); otherwise the toolbar says the machine copied text and
+  offers *Copy to this computer* (a press, so it also works on plain HTTP). Nothing is read or
+  written in the background, and the text goes with the connection.
+- **Who:** only people with the scopes that open the screen (`vms:write`, `vms:manage`,
+  `vms:console`, `system:config`); anyone else's session never announces the clipboard, so the agent
+  sends nothing. No setting, nothing on the server: the clipboard travels inside the SPICE channel
+  the gate already pipes, and a machine without the guest agent (or one without clipboard by
+  demand) behaves as before.
+- Its words are a locale part of their own (`vmclip`). The guest agent hints now say "copy and
+  paste" without "in Remote Viewer".
+
 ## Batches
 
 | # | What | State |
@@ -170,7 +207,7 @@ authority refused, never a general proxy, the failure limit, the file's contents
 | B2 | Browser "Screen with sound": spice-html5 0.3.0 vendored, WebSocket path, window, absolute pointer, LZ | built |
 | B3 | Guest tools hints (`spice-vdagent`, Windows disc) | built |
 | B4 | USB redirect slots, more screens | built |
-| B5 | Copy and paste in the browser (Kiboto's own add-on) | later |
+| B5 | Copy and paste in the browser (Kiboto's own add-on) | built |
 
 ## Consequences
 

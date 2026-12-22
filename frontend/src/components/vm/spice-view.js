@@ -8,7 +8,8 @@
  * answer and never in an address. Sound plays from the first Connect press (the browser lets a page
  * play sound after a press). The machine's screen follows the window's size once its SPICE guest agent runs;
  * without it the screen keeps its own size and the window scrolls. One such window at a time: the
- * library names its drawing surfaces for the whole page.
+ * library names its drawing surfaces for the whole page. Copy and paste of text goes through the same
+ * guest agent (spice-clipboard.js, B5), for those who may use the machine.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -16,6 +17,17 @@ import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { bringToFront, makeDraggable } from '../dock.js';
 import { userMay } from './rdp-offer.js';
+import {
+  attachClipboard,
+  clipToolbarHtml,
+  copyToComputer,
+  mayUseClipboard,
+  mayWriteNow,
+  pasteFromComputer,
+  sayPaste,
+  sayTooBigIn,
+  showClipboard,
+} from './spice-clipboard.js';
 import { agentHintHtml, copyAgentLine, firstScreenHtml } from './spice-extras.js';
 import '../../styles/vm-lazy.css';
 // this window's words, before anything of it draws (frontend/scripts/locale-parts.mjs "vmspice")
@@ -88,6 +100,7 @@ function windowHtml() {
       </div>
     </div>
     <div class="vm-console-toolbar vm-rdp-toolbar" hidden>
+      ${clipToolbarHtml()}
       <button type="button" class="btn-console-act" data-spice="cad"><span translate="no">Ctrl+Alt+Del</span></button>
       <button type="button" class="btn-console-act" data-spice="full" ${canFullScreen() ? '' : 'hidden'}>${t('vmspice.full', 'Full screen')}</button>
       <button type="button" class="btn-console-act" data-spice="end">${t('vmspice.disconnect', 'Disconnect')}</button>
@@ -174,6 +187,7 @@ export function endConnection() {
   c.observer?.disconnect();
   clearTimeout(c.resizeTimer);
   clearTimeout(c.agentTimer);
+  c.clip?.stop();
   try {
     c.sc.stop();
   } catch (err) {
@@ -260,6 +274,18 @@ export function startConnection(win, S, res) {
       if (live === c) showProblem(win, problemWords(err));
     },
   });
+  // copy and paste of text (B5): only for those who may use the machine, through its guest agent
+  if (mayUseClipboard()) {
+    c.clip = attachClipboard(c.sc, {
+      changed: (what) => {
+        if (live !== c) return;
+        if (what === 'too_big') sayTooBigIn();
+        showClipboard(win, c.clip);
+      },
+      canWrite: () => mayWriteNow(win),
+    });
+  }
+  showClipboard(win, c.clip);
   watchSize(c, screen);
   agentHint(win, c);
   return c;
@@ -330,8 +356,27 @@ function onAction(win, e) {
   if (what === 'again') return showFor(win, view.info);
   if (!live) return;
   if (what === 'cad') lib?.then((S) => S.sendCtrlAltDel(live.sc));
+  else if (what === 'copy') copyToComputer(live.clip).then(() => showClipboard(win, live?.clip));
+  else if (what === 'paste') pasteFromComputer(live.clip).then(() => focusScreen(win));
   else if (what === 'full') win.requestFullscreen?.()?.catch?.(() => {});
   else if (what === 'end') showFor(win, view.info);
+}
+
+/** Back to the machine's screen after a toolbar press, so its keys go on to the machine. */
+function focusScreen(win) {
+  /** @type {HTMLElement|null} */ (win.querySelector(`#${SCREEN_ID} canvas`))?.focus();
+}
+
+/** Ctrl+V (Cmd+V on a Mac) on the screen hands the browser's paste to the machine first (B5). */
+function watchPaste(screen) {
+  // only keys the library would send on: those on its canvas
+  const onCanvas = (e) => e.target instanceof HTMLCanvasElement;
+  screen.addEventListener('keydown', (e) => onCanvas(e) && live?.clip?.keydown(e), true);
+  screen.addEventListener('keyup', (e) => onCanvas(e) && live?.clip?.keyup(e), true);
+  screen.addEventListener('paste', (e) => {
+    const said = live?.clip?.paste(e);
+    if (said) sayPaste(said);
+  });
 }
 
 function ensureWindow() {
@@ -345,6 +390,7 @@ function ensureWindow() {
   win.innerHTML = windowHtml();
   document.body.appendChild(win);
   win.addEventListener('click', (e) => onAction(win, e));
+  watchPaste(win.querySelector(`#${SCREEN_ID}`));
   try {
     makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   } catch (err) {

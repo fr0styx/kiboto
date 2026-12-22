@@ -42,7 +42,7 @@ export function agentHintHtml(agent) {
     return html`<p class="vmx-hint">
       ${t(
         'vmspx.agent_win',
-        "Install the SPICE guest tools in this machine for a screen that follows the window, and copy and paste in Remote Viewer: put in the guest tools disc from the machine's page and run {file}. It also brings the QXL display driver.",
+        "Install the SPICE guest tools in this machine for a screen that follows the window, and copy and paste: put in the guest tools disc from the machine's page and run {file}. It also brings the QXL display driver.",
         { file: a.exe || EXE }
       )}
     </p>`;
@@ -53,7 +53,7 @@ export function agentHintHtml(agent) {
     return html`<p class="vmx-hint">
         ${t(
           'vmspx.agent_one',
-          'Install the SPICE guest tools in this machine for a screen that follows the window, and copy and paste in Remote Viewer. Paste this line into its terminal, then sign in to its desktop again:'
+          'Install the SPICE guest tools in this machine for a screen that follows the window, and copy and paste. Paste this line into its terminal, then sign in to its desktop again:'
         )}
       </p>
       ${linesHtml(lines)}`;
@@ -61,7 +61,7 @@ export function agentHintHtml(agent) {
   return html`<p class="vmx-hint">
       ${t(
         'vmspx.agent_any',
-        'Install the SPICE guest tools in this machine for a screen that follows the window, and copy and paste in Remote Viewer. Paste the line for its system into its terminal, then sign in to its desktop again:'
+        'Install the SPICE guest tools in this machine for a screen that follows the window, and copy and paste. Paste the line for its system into its terminal, then sign in to its desktop again:'
       )}
     </p>
     <details class="vm-spice-each">
