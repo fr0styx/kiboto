@@ -17,6 +17,7 @@ import contextlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import tempfile
 
@@ -653,6 +654,89 @@ def test_the_whole_way_through_pinned_tls(boxes, run_dir, monkeypatch, caplog):
     assert call("GET", "beach.txt").status_code == 401
     assert said["secret"] not in json.dumps(fed_folders.shares()) + caplog.text + json.dumps(fed_folders._tickets)
     assert said["secret"] not in pathlib.Path(fed_folders.SHARES_FILE).read_text()
+
+
+def _rclone_takes(r, start: int, end: int, size: int) -> bool:
+    """rclone's own check of a range it asked for (lib/rest CheckContentRange, v1.76.1), with `size` the
+    file's size as rclone last listed it: a refused range is asked again for about 40 s, then the read
+    fails with Input/output error."""
+    if r.status_code != 206:
+        return False
+    found = r.headers.get("content-range")
+    if not found:
+        return True  # rclone does not check a range it is not told
+    m = re.match(r"^bytes (\d+)-(\d+)/(\d+|\*)$", found)
+    if not m:
+        return False
+    first, last, total = int(m.group(1)), int(m.group(2)), m.group(3)
+    if total != "*" and int(total) != size:
+        return False  # "does not match expected size"
+    want_end = size - 1 if end >= size else end
+    return first == start and last == want_end and int(r.headers["content-length"]) == last - first + 1
+
+
+def test_a_file_changed_there_reads_at_once_here(boxes, run_dir, monkeypatch):
+    """rclone keeps a folder's listing a few seconds; a file changed on the sharing box meanwhile must
+    read at once with the size rclone knows, never hang (trials4 D3)."""
+    sid = fed_folders.share("Holiday", B, "read", "sam")["id"]
+    call, _said = _through(boxes, run_dir, monkeypatch, sid)
+    beach = boxes.holiday / "beach.txt"
+    listed = beach.stat().st_size  # what rclone was told: "sand and sea"
+    r = call("GET", "beach.txt", headers={"Range": f"bytes=0-{listed - 1}"})
+    assert _rclone_takes(r, 0, listed - 1, listed) and r.text == "sand and sea"
+    with beach.open("a") as f:
+        f.write(" and sun\n")  # changed there after rclone listed it
+    r = call("GET", "beach.txt", headers={"Range": f"bytes=0-{listed - 1}"})
+    assert _rclone_takes(r, 0, listed - 1, listed), r.headers  # was: bytes 0-11/21, refused for 40 s
+    assert r.text == "sand and sea" and r.headers["content-range"] == f"bytes 0-{listed - 1}/*"
+    r = call("GET", "beach.txt", headers={"Range": "bytes=4-7"})
+    assert _rclone_takes(r, 4, 7, listed) and r.text == " and"
+    beach.write_text("sand")  # shrank: fewer bytes than asked, said at once (a short read), not after 40 s
+    r = call("GET", "beach.txt", headers={"Range": f"bytes=0-{listed - 1}"})
+    assert r.status_code == 206 and r.text == "sand" and "content-range" not in r.headers
+    r = call("GET", "beach.txt")  # no range: as before
+    assert r.status_code == 200 and r.text == "sand" and "content-range" not in r.headers
+
+
+def test_a_listing_rclone_asks_with_a_body_is_answered_at_once(boxes, run_dir, monkeypatch):
+    """rclone asks for a folder's listing with a PROPFIND body; only a PUT's body goes on, so the relay must
+    not say there is one (it was refused as "Too little data for declared Content-Length", the ticket
+    dropped and asked again, and the listing answered 502)."""
+    sid = fed_folders.share("Holiday", B, "read", "sam")["id"]
+    call, _said = _through(boxes, run_dir, monkeypatch, sid)
+    asked = []
+    real = fed_folders_relay.drop
+    monkeypatch.setattr(fed_folders_relay, "drop", lambda s: asked.append(s) or real(s))
+    body = b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getcontentlength/></d:prop></d:propfind>'
+    r = call("PROPFIND", "", content=body, headers={"Depth": "1", "Content-Type": "application/xml"})
+    assert r.status_code == 207 and "beach.txt" in r.text, r.headers
+    assert asked == []
+
+
+def test_the_relay_leaves_other_answers_as_they_are():
+    rd = fed_folders_relay._range_down
+    assert rd("bytes=0-9", 200, {"Content-Length": "10"}) == {"Content-Length": "10"}
+    assert rd("", 206, {"Content-Range": "bytes 0-9/20"}) == {"Content-Range": "bytes 0-9/*"}
+    assert rd("bytes=0-9", 206, {"content-range": "bytes 0-4/5"}) == {}
+    assert rd("bytes=0-9", 206, {"content-range": "nonsense"}) == {"content-range": "nonsense"}
+    assert rd("bytes=0-9", 416, {"content-range": "bytes */5"}) == {"content-range": "bytes */5"}
+
+
+def test_a_friends_folder_keeps_its_listing_a_few_seconds_only(tmp_path):
+    from backend.services import rclone_engine
+
+    assert rclone_engine.FRIEND_HOST == fed_folders_in.HOST
+    conf = tmp_path / "rclone.conf"
+    conf.write_text(
+        "[Holiday-attic]\ntype = webdav\nurl = http://kiboto-friend/abc/\nunix_socket = /run/x/relay.sock\n\n"
+        "[cloud]\ntype = webdav\nurl = http://kiboto-friend/abc/\n\n[s3]\ntype = s3\n"
+    )
+    eng = rclone_engine.RcloneEngine.__new__(rclone_engine.RcloneEngine)
+    eng.config_file = str(conf)
+    assert eng._friend_folder("Holiday-attic") and not eng._friend_folder("cloud")
+    assert not eng._friend_folder("s3") and not eng._friend_folder("missing")
+    eng.config_file = str(tmp_path / "none.conf")
+    assert not eng._friend_folder("Holiday-attic")
 
 
 def test_another_certificate_is_never_trusted(boxes, run_dir, monkeypatch):

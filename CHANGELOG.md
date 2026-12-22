@@ -442,6 +442,14 @@ Desktop refresh with Settings open: on a busy machine the page no longer opens a
 
 Desktop: the AI chips widget no longer counts as moving on a refresh when a chip's state word changes (Standby to Compute).
 
+Friends' Kiboto: giving a friend backup space on Kiboto OS no longer fails with "The backup space's password could not be written". The space's password file is now kept in a folder of Kiboto's own data and given to the backup server read only, on Kiboto OS and on the app alike; a space made by an earlier version is set up again the same way.
+
+Friends' Kiboto: Delete now on a friend's backup really deletes it, also when its backup server never started, and says so when it could not.
+
+Friends' Kiboto: a file changed on the sharing box reads at once in the friend's shared folder, instead of waiting about 40 seconds and failing with an input/output error; the friend's box sees the new size within 5 seconds. Folder listings of a shared folder no longer fail on the way through.
+
+Boxes: pairing two boxes that are already friends' boxes as boxes of one household now says so and leaves the invite unused.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

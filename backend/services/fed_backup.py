@@ -374,6 +374,8 @@ def delete_now(peer: str, actor: str = "") -> None:
     if not rec.get("ends_at"):
         raise LinkError("still_given", "Stop giving that box space first.")
     _delete(peer, rec, actor)
+    if not (given(peer) or {}).get("deleted"):  # never "done" while the backup is still there
+        raise LinkError("backup_server", "The friend's backup could not be deleted. Try again.")
 
 
 def _delete(peer: str, rec: dict[str, Any], actor: str) -> None:
@@ -384,7 +386,8 @@ def _delete(peer: str, rec: dict[str, Any], actor: str) -> None:
     server.remove(short, tidy=True)
     server.remove(short, volume=True)
     _put(peer, deleted=time.time() if gone else None, paused=True, used=0 if gone else rec.get("used"))
-    peer_link.audit("federation.backup_deleted", str(rec.get("name") or ""), actor)
+    if gone:
+        peer_link.audit("federation.backup_deleted", str(rec.get("name") or ""), actor)
 
 
 def on_unpair(peer: str) -> None:
@@ -509,7 +512,7 @@ def tidy_open(peer: str, now: float | None = None) -> dict[str, Any]:
     snap = _snapshot(rec, now)
     if not snap and not rec.get("untidy_ok"):
         raise LinkError("no_snapshot", "This box can't keep a snapshot of the backup first, so it does not open it.")
-    server.ensure(short_of(peer), rec["folder"], int(rec["quota"]), tidy=True)
+    server.ensure(short_of(peer), rec["folder"], int(rec["quota"]), _password(rec), tidy=True)
     until = now + TIDY_SECS
     _put(peer, tidy_until=until, last_tidy=now, tidy_snap=snap)
     peer_link.audit("federation.backup_tidy", f"{rec.get('name')}: open 2 hours, snapshot {snap or 'none'}", "")

@@ -9,7 +9,12 @@ Backup target app runs the same program), made only when this box gives that fri
   refuses more even where the pool keeps no folder limits.
 - Its data is the friend's own folder on a pool, `<pool>/kiboto-friend-<8 hex>` (a dataset or
   subvolume where the pool makes them, so it has its own limit and snapshots); the password file is
-  in a small volume of its own, never in that folder.
+  in a folder of its own in Kiboto's data (`federation/backup-keys/<8 hex>`), never in that folder,
+  written by Kiboto itself (never through a link, readable by Kiboto's group alone) and mounted read
+  only. The server runs as root without any capability, in Kiboto's group, so it reads that file on
+  Kiboto OS too, where Kiboto runs without root. Its Docker proxy lets that one mount of Kiboto's
+  data through for exactly this server (docker_proxy._kiboto_fed_backup); writing files into a
+  container stays refused there (SEC-25).
 - No published port and no route out: it is on Kiboto's own network kiboto-fedbk, and only the
   federation listener reaches it (fed_backup_proxy forwards /fed/v1/backup/<account>/...). Every
   capability dropped, read-only root, no new privileges, 128 MiB.
@@ -24,17 +29,17 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
-import io
 import json
+import os
 import re
-import tarfile
+import secrets
 import time
 import urllib.parse
 from typing import Any
 
-from backend import product, runtime
-from backend.config import logger
-from backend.services import docker_range
+from backend import docker_proxy, product, runtime
+from backend.config import DATA_DIR, logger
+from backend.services import dir_fds, docker_range
 from backend.services.peer_link import LinkError
 
 VERSION = "0.15.0"
@@ -42,16 +47,20 @@ VERSION = "0.15.0"
 # registry's Docker-Content-Digest of the tag 0.15.0, checked on 21 Dec 2026 against the sha256 of the
 # index itself (amd64 manifest sha256:cc52902e6d55bbb01eeb8f56b5e7f6993c474db825187c85c4e44b6a00ad4beb,
 # arm64 sha256:57ae11e3047eaa5192fffc6bda8f80a43549005af170446293d6d209cdc25fc5). This pin is the trust.
-DIGEST = "sha256:5922067eb6f1ed8a632bc56101677ab4968a3b88a28806423e95ebb5eeecdebb"
-IMAGE = f"restic/rest-server@{DIGEST}"
-PREFIX = "kiboto-fedbk-"  # each server and its password volume: kiboto-fedbk-<8 hex>[-tidy]
-NETWORK = "kiboto-fedbk"
+# The Docker proxy holds the pin (docker_proxy.FED_BACKUP_IMAGE): it lets this image alone mount a password folder.
+IMAGE = docker_proxy.FED_BACKUP_IMAGE
+DIGEST = IMAGE.partition("@")[2]
+PREFIX = "kiboto-fedbk-"  # each server (and the password volume earlier versions made): kiboto-fedbk-<8 hex>[-tidy]
+NETWORK = docker_proxy.FED_BACKUP_NETWORK
 BRIDGE = "kbfbk0"
 PART = "fed-backup"
 LABEL = "Kiboto friend backup space"
 PORT = 8000
-SECRETS = "/etc/kiboto-rest"
+SECRETS = docker_proxy.FED_BACKUP_SECRETS  # gitleaks:allow (a folder path in the container)
 PASSWORD_FILE = "htpasswd"
+# one folder per account, <8 hex>
+KEYS_DIR = os.path.join(DATA_DIR, docker_proxy.FED_BACKUP_KEYS)  # gitleaks:allow (a folder path)
+ELEVATED = {"X-Kiboto-Elevated": "1"}  # the password folder is in Kiboto's data: the proxy judges the whole body
 MEMORY = 128 * 1024 * 1024
 COPY_MEMORY = 256 * 1024 * 1024
 _SHORT = re.compile(r"^[a-f0-9]{8}$")
@@ -81,11 +90,11 @@ def password_line(user: str, password: str) -> bytes:
     return f"{user}:{{SHA}}{digest}\n".encode()
 
 
-def _docker(method: str, path: str, body: Any = None) -> tuple[int, Any]:
+def _docker(method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
     from backend.docker_client import DockerError, docker_request
 
     try:
-        return docker_request(method, path, body=body)
+        return docker_request(method, path, body=body, headers=headers)
     except (DockerError, RuntimeError):  # RuntimeError: the socket is not there
         raise LinkError("no_docker", "Docker can't be reached on this box.") from None
 
@@ -103,10 +112,12 @@ def command(quota: int, tidy: bool = False) -> list[str]:
 
 
 def create_body(short: str, folder: str, quota: int, tidy: bool = False) -> dict[str, Any]:
-    """One server, exactly as it is asked of Docker: no password in it, only its file's place."""
+    """One server, exactly as it is asked of Docker: no password in it, only its file's place. Root
+    without capabilities in Kiboto's group: it writes the friend's folder and reads the password file."""
     return {
         "Image": IMAGE,
         "Cmd": command(quota, tidy),
+        "User": f"0:{os.getegid()}",
         "Labels": {
             **product.managed_labels(),
             "app.name": LABEL,
@@ -122,7 +133,7 @@ def create_body(short: str, folder: str, quota: int, tidy: bool = False) -> dict
             "Tmpfs": {"/tmp": "rw,nosuid,nodev,size=8m"},
             "Mounts": [
                 {"Type": "bind", "Source": folder, "Target": "/data"},
-                {"Type": "volume", "Source": name(short), "Target": SECRETS, "ReadOnly": tidy},
+                {"Type": "bind", "Source": keys_on_host(short), "Target": SECRETS, "ReadOnly": True},
             ],
             "RestartPolicy": {"Name": "no" if tidy else "unless-stopped"},
             "Memory": MEMORY,
@@ -180,27 +191,108 @@ def _pull() -> None:
         raise LinkError("backup_server", "The backup server's image could not be downloaded from Docker Hub.")
 
 
-def _put_password(short: str, user: str, password: str) -> None:
-    """The password file into the server's own volume, through Docker (owner only, never a command line)."""
-    from backend.docker_client import DockerError, raw_request
+def keys_folder(short: str) -> str:
+    """The account's password folder in Kiboto's data, as Kiboto sees it."""
+    name(short)
+    return os.path.join(KEYS_DIR, short)
 
-    buf = io.BytesIO()
-    data = password_line(user, password)
-    with tarfile.open(fileobj=buf, mode="w") as tar:
-        info = tarfile.TarInfo(PASSWORD_FILE)
-        info.size, info.mode, info.mtime = len(data), 0o600, int(time.time())
-        tar.addfile(info, io.BytesIO(data))
+
+def keys_on_host(short: str) -> str:
+    """The same folder as Docker sees it: the same path where Kiboto is the machine's own program;
+    through Kiboto's own mounts where it runs in a container (the Companion app)."""
+    folder = keys_folder(short)
+    if not runtime.in_container():
+        return folder
+    from backend.services.iscsi_target import host_path
+
+    found = host_path(_me(), folder)
+    if not found:
+        raise LinkError("backup_server", "Kiboto can't tell where its data folder is on this machine.")
+    return found
+
+
+def _keys_fd(short: str) -> int:
+    """The account's password folder, opened without following a link on the way (made when missing:
+    the folder of them all for Kiboto alone, the account's for Kiboto's group to read)."""
+    keys = keys_folder(short)
+    os.makedirs(os.path.dirname(KEYS_DIR), mode=0o700, exist_ok=True)  # data/federation, as fed_backup makes it
+    every = dir_fds.open_dir_nofollow(os.path.dirname(KEYS_DIR), os.path.basename(KEYS_DIR), create=True)
     try:
-        st, _ = raw_request(
-            "PUT",
-            f"/containers/{name(short)}/archive?path={SECRETS}",
-            buf.getvalue(),
-            headers={"Content-Type": "application/x-tar"},
-        )
-    except DockerError:  # the socket is not there
-        st = 0
-    if st != 200:
-        raise LinkError("backup_server", "The backup space's password could not be written.")
+        os.fchmod(every, 0o700)
+        fd = dir_fds.open_dir_nofollow(every, os.path.basename(keys), create=True)
+    finally:
+        os.close(every)
+    os.fchmod(fd, 0o750)
+    return fd
+
+
+def _read_at(dfd: int, fname: str) -> bytes | None:
+    try:
+        fd = os.open(fname, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dfd)
+    except OSError:
+        return None
+    try:
+        return os.read(fd, 4096)
+    finally:
+        os.close(fd)
+
+
+def write_password(short: str, user: str, password: str) -> None:
+    """The password file (a hash of the password) into the account's folder: written to a new file
+    that is then put in place, never through a link, readable by Kiboto's group alone (0640)."""
+    data = password_line(user, password)
+    try:
+        dfd = _keys_fd(short)
+    except OSError as e:
+        raise LinkError("backup_server", "The backup space's password could not be written.") from e
+    part = f".{PASSWORD_FILE}.{secrets.token_hex(6)}"
+    try:
+        if _read_at(dfd, PASSWORD_FILE) == data:
+            return
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o640, dir_fd=dfd)
+        try:
+            os.fchmod(fd, 0o640)
+            os.write(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(part, PASSWORD_FILE, src_dir_fd=dfd, dst_dir_fd=dfd)
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            os.unlink(part, dir_fd=dfd)
+        raise LinkError("backup_server", "The backup space's password could not be written.") from e
+    finally:
+        os.close(dfd)
+
+
+def has_password(short: str) -> bool:
+    try:
+        dfd = dir_fds.open_dir_nofollow(KEYS_DIR, os.path.basename(keys_folder(short)))
+    except OSError:
+        return False
+    try:
+        return bool(_read_at(dfd, PASSWORD_FILE))
+    finally:
+        os.close(dfd)
+
+
+def forget_password(short: str) -> None:
+    """The account's password folder goes (its space was deleted). Never raises for what is gone."""
+    keys = keys_folder(short)
+    with contextlib.suppress(OSError):
+        every = dir_fds.open_dir_nofollow(KEYS_DIR, "")
+        try:
+            dir_fds.unlink_in_dirfd(every, os.path.basename(keys))
+        finally:
+            os.close(every)
+
+
+def _mounted_keys(info: dict[str, Any]) -> str:
+    """Where a made server reads its password from ("" for a volume, as earlier versions made them)."""
+    for m in info.get("Mounts") or []:
+        if isinstance(m, dict) and m.get("Destination") == SECRETS and m.get("Type") == "bind":
+            return str(m.get("Source") or "")
+    return ""
 
 
 def servers() -> list[dict[str, Any]]:
@@ -230,13 +322,19 @@ def _found(short: str, tidy: bool) -> dict[str, Any]:
 
 
 def ensure(short: str, folder: str, quota: int, password: str = "", tidy: bool = False) -> None:
-    """That server running with this space (made anew when its command changed, e.g. a new size). The
-    password is written when given (the first time, or the tidy server's volume is the same)."""
-    wanted = command(quota, tidy)
+    """That server running with this space (made anew when its command or its password folder changed,
+    e.g. a new size, or a server an earlier version made with a password volume). The password file is
+    written first when the password is given; without one it must be there already."""
+    if password:
+        write_password(short, user_of(short), password)
+    elif not has_password(short):
+        raise LinkError("backup_server", "The backup space's password is missing.")
+    wanted = create_body(short, folder, quota, tidy)
     found = _found(short, tidy)
     if found:
-        cmd = (_inspect(f"/containers/{name(short, tidy)}/json").get("Config") or {}).get("Cmd") or []
-        if cmd == wanted:
+        info = _inspect(f"/containers/{name(short, tidy)}/json")
+        same_keys = _mounted_keys(info) == wanted["HostConfig"]["Mounts"][1]["Source"]
+        if (info.get("Config") or {}).get("Cmd") == wanted["Cmd"] and same_keys:
             if not found["running"]:
                 _docker("POST", f"/containers/{name(short, tidy)}/start")
             _ips["at"] = 0.0
@@ -244,12 +342,10 @@ def ensure(short: str, folder: str, quota: int, password: str = "", tidy: bool =
         _docker("DELETE", f"/containers/{name(short, tidy)}?force=true")
     _pull()
     join_network()
-    st, said = _docker("POST", f"/containers/create?name={name(short, tidy)}", create_body(short, folder, quota, tidy))
+    st, said = _docker("POST", f"/containers/create?name={name(short, tidy)}", wanted, ELEVATED)
     if st != 201:
         why = str(said.get("message") if isinstance(said, dict) else said)[:200]
         raise LinkError("backup_server", f"The backup server could not be made: {why}")
-    if password and not tidy:
-        _put_password(short, user_of(short), password)
     st, _ = _docker("POST", f"/containers/{name(short, tidy)}/start")
     if st not in (204, 304):
         raise LinkError("backup_server", "The backup server did not start.")
@@ -268,7 +364,9 @@ def remove(short: str, tidy: bool = False, volume: bool = False) -> None:
     with contextlib.suppress(LinkError):  # Docker away: the hourly look tries again
         _docker("DELETE", f"/containers/{name(short, tidy)}?force=true")
         if volume:
-            _docker("DELETE", f"/volumes/{name(short)}")
+            _docker("DELETE", f"/volumes/{name(short)}")  # where earlier versions kept it
+    if volume:
+        forget_password(short)
     _ips["at"] = 0.0
 
 

@@ -21215,6 +21215,7 @@ export default {
   "boxq.e_no_invite": "那个邀请已被使用、撤回或已过期。请在另一台设备上创建新的。",
   "boxq.e_unreachable": "另一台设备没有响应：它是否已开机、在家里或在 tailnet 上？",
   "boxq.e_already": "这两台设备已经配对。",
+  "boxq.e_already_friend": "这两台设备已经作为朋友的设备配对。朋友的设备不能同时是这个家庭的设备，所以这个邀请没有被使用。",
   "boxq.e_too_many": "已配对或邀请的设备已达到一台设备可保留的数量。",
   "boxq.e_self": "这是这台设备自己的邀请：请在另一台设备上接受。",
   "boxq.e_busy": "失败次数过多。请稍后再试。",

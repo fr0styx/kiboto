@@ -30,6 +30,7 @@ boxes_pair says how this box is reached and offers it to the Boxes window."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -415,6 +416,8 @@ THEIRS_HOUSEHOLD = {
     "bad_invite": "That invite does not fit: check that all of it was copied.",
     "blocked": "The other box does not accept this box.",
     "already": "These two boxes are already paired.",
+    "already_friend": "These two boxes are already paired as friends' boxes. A friend's box can't also be a box of "
+    "this household, so the invite was not used.",
     "too_many": "The other box is paired with as many boxes as it keeps.",
     "self": "That is this box's own invite: take it on the other box.",
     "off": "Manage several boxes is off on the other box.",
@@ -550,13 +553,33 @@ def _shown(peer: str, rec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _not_me(box_id: str, box_pub: str) -> None:
+def _not_me(box_id: str, box_pub: str, kind: str = FRIEND) -> None:
     if box_id == peer_link.my_id() or box_pub == peer_link.box_public():
         raise LinkError("self", "A box cannot pair with itself.")
     if peer_link.is_blocked(box_pub):
         raise LinkError("blocked", "That box was blocked on this box.")
-    if peer_link.linked(box_id):
-        raise LinkError("already", "These two boxes are already paired.")
+    rec = peer_link.link(box_id)
+    if rec is not None:
+        raise _already(rec, kind)
+
+
+def _already(rec: dict[str, Any], kind: str) -> LinkError:
+    """Two boxes linked already (in any way, ADR 0030 M6): a friend's box never becomes a household box.
+    Said with the kind of link they have when a household pairing meets a friend's."""
+    if kind == HOME_BOX and rec.get("origin") == "friend":
+        return LinkError("already_friend", THEIRS_HOUSEHOLD["already_friend"])
+    return LinkError("already", "These two boxes are already paired.")
+
+
+def _linked_already(inv: dict[str, Any], kind: str) -> None:
+    """The box that made the invite is linked here already: said before anything is sent to it, so its
+    invite stays unused there."""
+    for peer in _links():
+        rec = peer_link.link(peer) or {}
+        pub = str(rec.get("box_pub") or "")
+        with contextlib.suppress(ValueError, TypeError):
+            if pub and hmac.compare_digest(_key_hash(pub), inv["fp"]):
+                raise _already(rec, kind)
 
 
 def answer_pair(said: Any, address: str, kind: str = FRIEND) -> dict[str, Any]:
@@ -583,10 +606,14 @@ def answer_pair(said: Any, address: str, kind: str = FRIEND) -> dict[str, Any]:
         raise
 
 
-def _spend(iid: str, guest: dict[str, str], kind: str = FRIEND) -> tuple[bytes, dict[str, Any]]:
+def _spend(
+    iid: str, guest: dict[str, str], kind: str = FRIEND, check: Callable[[], None] | None = None
+) -> tuple[bytes, dict[str, Any]]:
     """The invite's secret and kept record when the guest's proof and signature are right; LinkError
-    otherwise (a wrong one counts: after INVITE_TRIES the invite is gone). Used up when it works. An
-    invite of the other kind (a friend's at the household's door, or the other way round) is not one."""
+    otherwise (a wrong one counts: after INVITE_TRIES the invite is gone). Used up when it works, and
+    only then: `check` (the guest is not this box, not blocked, not linked already, and there is room)
+    runs once the proof is right, and its refusal leaves the invite as it was. An invite of the other
+    kind (a friend's at the household's door, or the other way round) is not one."""
     gone = LinkError("no_invite", "That invite was used, withdrawn or ran out. Ask for a new one.")
     with locked_json(PAIRING_FILE):
         data = _state()
@@ -605,6 +632,8 @@ def _spend(iid: str, guest: dict[str, str], kind: str = FRIEND) -> tuple[bytes, 
             if spent:
                 _gone_invite(inv)
             raise LinkError("bad_invite", "That invite does not fit: check that all of it was copied.")
+        if check is not None:
+            check()
         data["invites"].pop(iid)
         _save(data)
     _gone_invite(inv)
@@ -612,9 +641,11 @@ def _spend(iid: str, guest: dict[str, str], kind: str = FRIEND) -> tuple[bytes, 
 
 
 def _answer_pair(guest: dict[str, str], address: str, kind: str = FRIEND) -> dict[str, Any]:
-    secret, inv = _spend(guest["i"], guest, kind)
-    _not_me(guest["box_id"], guest["box_pub"])
-    _room(kind)
+    def check() -> None:
+        _not_me(guest["box_id"], guest["box_pub"], kind)
+        _room(kind)
+
+    secret, inv = _spend(guest["i"], guest, kind, check)
     private = X25519PrivateKey.generate()
     host = {"box_id": peer_link.my_id(), "box_pub": peer_link.box_public(), "x_pub": _x_pub(private)}
     said = transcript(guest["i"], host, guest, kind)
@@ -688,6 +719,7 @@ def _join(
 ) -> dict[str, Any]:
     _need_on(kind)
     inv = _invite_for(text, kind)
+    _linked_already(inv, kind)
     reach = TRANSPORTS.get(inv["t"])
     if reach is None:
         raise LinkError("transport", "That invite needs a newer Kiboto on this box.")
@@ -716,7 +748,7 @@ def _join(
     good = hmac.compare_digest(host["proof"], _mac(ikey, "host", said.hex()))
     if not good or not peer_link.verify(host["box_pub"], "kiboto-fed-v1-pair-answer|" + said.hex(), host["sig"]):
         raise LinkError("bad_pair", "The box that answered could not show it made the invite.")
-    _not_me(host["box_id"], host["box_pub"])
+    _not_me(host["box_id"], host["box_pub"], kind)
     key = _link_key(_exchange(private, host["x_pub"]), ikey, host["box_id"], me["box_id"])
     extra = {"fed_tunnel": iid[:8]} if inv["t"] == HEADSCALE else {}
     way = WAYS.get(inv["t"], "tailnet")

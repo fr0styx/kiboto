@@ -16,7 +16,15 @@ folder only Kiboto opens), with a password of that folder's own. For each reques
   was stopped, by the X-Kiboto-Sync its rclone sends (never passed on), and passes the file times such a
   sync sends (X-OC-Mtime) both ways.
 
-When the friend's box can't be reached the request fails at once (502), and rclone says so."""
+When the friend's box can't be reached the request fails at once (502), and rclone says so.
+
+A file changed on the friend's box while rclone still holds its old size (its folder listing is kept a
+few seconds): rclone refuses a range whose Content-Range names another complete length and asks again
+and again (about 40 s), then says Input/output error. So the relay sends the range without the complete
+length (`bytes a-b/*`, as HTTP allows): a file that grew or changed in place reads at once, as far as
+rclone knows it, and in full once its listing is fresh. A file that shrank sends fewer bytes than
+asked: the range goes without a Content-Range, so rclone sees the short read at once instead of
+retrying for 40 s (`_range_down`). Only a PUT's body goes on, so no other request says it has one."""
 
 from __future__ import annotations
 
@@ -26,6 +34,7 @@ import binascii
 import contextlib
 import hashlib
 import os
+import re
 import ssl
 import time
 import urllib.parse
@@ -80,6 +89,8 @@ PASS_DOWN = (
     "allow",
     "x-oc-mtime",
 )
+_RANGE = re.compile(r"^bytes=(\d+)-(\d+)$")
+_CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+|\*)$")
 RENEW_SECS = 300  # a ticket with less than this left is asked for again
 OPEN_SECS = 8.0
 TIMEOUT = httpx.Timeout(connect=15.0, read=120.0, write=600.0, pool=30.0)
@@ -259,6 +270,23 @@ def _person(folder: dict[str, Any], method: str, rest: str, destination: str) ->
     return person_name(found)
 
 
+def _range_down(asked: str, status: int, down: dict[str, str]) -> dict[str, str]:
+    """The headers of a range as rclone is sent it: the complete length left out (the file may have
+    changed since rclone listed it), and no Content-Range at all when the friend's box sent less than a
+    range that rclone asked up to its own idea of the end (the file shrank)."""
+    key = next((k for k in down if k.lower() == "content-range"), "")
+    got = _CONTENT_RANGE.match(down.get(key, "").strip()) if key else None
+    if status != 206 or got is None:
+        return down
+    out = dict(down)
+    want = _RANGE.match(str(asked or "").strip())
+    if want and int(got.group(2)) < int(want.group(2)):
+        out.pop(key)
+        return out
+    out[key] = f"bytes {got.group(1)}-{got.group(2)}/*"
+    return out
+
+
 def _refused(status: int, reason: str) -> Response:
     return Response(status_code=status, headers={"X-Kiboto-Refused": reason})
 
@@ -302,6 +330,8 @@ async def handle(request: Request) -> Response:
         headers["x-kiboto-person"] = who
     url = f"https://{fed_folders.TLS_NAME}/{sid}/" + urllib.parse.quote(rest, safe="/")
     body = request.stream() if method in ("PUT",) else None
+    if body is None:  # a PROPFIND's own body is not sent on (the folder server answers the same props to all)
+        headers.pop("content-length", None)
     for attempt in (1, 2):
         client = await _client(sid, kept)
         try:
@@ -328,6 +358,7 @@ async def handle(request: Request) -> Response:
             headers["authorization"] = f"Bearer {kept['secret']}"
             continue
         down = {k: v for k, v in upstream.headers.items() if k.lower() in PASS_DOWN}
+        down = _range_down(request.headers.get("range", ""), upstream.status_code, down)
         return StreamingResponse(
             upstream.aiter_raw(),
             status_code=upstream.status_code,

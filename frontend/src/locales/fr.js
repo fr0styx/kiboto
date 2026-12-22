@@ -21215,6 +21215,7 @@ export default {
   "boxq.e_no_invite": "Cette invitation a été utilisée, retirée ou a expiré. Créez-en une nouvelle sur l’autre boîtier.",
   "boxq.e_unreachable": "L’autre boîtier n’a pas répondu : est-il allumé, à la maison ou sur le tailnet ?",
   "boxq.e_already": "Ces deux boîtiers sont déjà associés.",
+  "boxq.e_already_friend": "Ces deux boîtiers sont déjà associés comme boîtiers d’amis. Le boîtier d’un ami ne peut pas être aussi un boîtier de ce foyer : l’invitation n’a donc pas été utilisée.",
   "boxq.e_too_many": "Autant de boîtiers sont déjà associés ou invités qu’un boîtier en garde.",
   "boxq.e_self": "C’est l’invitation de ce boîtier lui-même : acceptez-la sur l’autre boîtier.",
   "boxq.e_busy": "Trop d’essais échoués. Réessayez plus tard.",

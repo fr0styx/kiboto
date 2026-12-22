@@ -47,6 +47,11 @@ def _in_door() -> bool:
 
 
 VFS_CACHE_MODES = ("off", "minimal", "writes", "full")
+DIR_CACHE = "30s"  # how long a mount keeps a folder's listing
+# A friend's shared folder (F6, ADR 0028: services/fed_folders_in) changes on the other box, which tells
+# this one nothing: its listing is kept a few seconds only, so a changed file shows its new size soon.
+FRIEND_HOST = "kiboto-friend"
+FRIEND_DIR_CACHE = "5s"
 
 
 def _as_unit() -> bool:
@@ -1122,6 +1127,18 @@ class RcloneEngine:
                         os.rmdir(mount_path)  # only when empty
                 raise
 
+    def _friend_folder(self, name: str) -> bool:
+        """Whether the remote is a friend's shared folder: WebDAV through Kiboto's relay socket."""
+        cfg = configparser.RawConfigParser(strict=False)
+        try:
+            cfg.read(self.config_file, encoding="utf-8")
+        except (configparser.Error, OSError, UnicodeDecodeError):
+            return False
+        if not cfg.has_section(name) or cfg.get(name, "type", fallback="") != "webdav":
+            return False
+        url = cfg.get(name, "url", fallback="")
+        return url.startswith(f"http://{FRIEND_HOST}/") and bool(cfg.get(name, "unix_socket", fallback=""))
+
     def _mount_at(
         self, name: str, remote_path: str, vfs_cache: str, read_only: bool, mount_path: str
     ) -> dict[str, Any]:
@@ -1144,7 +1161,7 @@ class RcloneEngine:
             self.cache_dir,
             *([] if self.owner else ["--allow-other"]),  # a person's own account: Kiboto alone reads it
             "--dir-cache-time",
-            "30s",
+            FRIEND_DIR_CACHE if self._friend_folder(name) else DIR_CACHE,
             "--poll-interval",
             "1m",
             "--log-file",

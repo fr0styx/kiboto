@@ -21215,6 +21215,7 @@ export default {
   "boxq.e_no_invite": "That invite was used, withdrawn or ran out. Make a new one on the other box.",
   "boxq.e_unreachable": "The other box did not answer: is it on, at home or on the tailnet?",
   "boxq.e_already": "These two boxes are already paired.",
+  "boxq.e_already_friend": "These two boxes are already paired as friends' boxes. A friend's box can't also be a box of this household, so the invite was not used.",
   "boxq.e_too_many": "As many boxes are paired or invited as a box keeps.",
   "boxq.e_self": "That is this box's own invite: take it on the other box.",
   "boxq.e_busy": "Too many failed tries. Try again later.",

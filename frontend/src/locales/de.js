@@ -21215,6 +21215,7 @@ export default {
   "boxq.e_no_invite": "Diese Einladung wurde verwendet, zurückgezogen oder ist abgelaufen. Erstellen Sie auf der anderen Box eine neue.",
   "boxq.e_unreachable": "Die andere Box hat nicht geantwortet: Ist sie an, zu Hause oder im Tailnet?",
   "boxq.e_already": "Diese beiden Boxen sind bereits gekoppelt.",
+  "boxq.e_already_friend": "Diese beiden Boxen sind bereits als Boxen von Freunden gekoppelt. Die Box von Freunden kann nicht zugleich eine Box dieses Haushalts sein, daher wurde die Einladung nicht verbraucht.",
   "boxq.e_too_many": "Es sind bereits so viele Boxen gekoppelt oder eingeladen, wie eine Box behält.",
   "boxq.e_self": "Das ist die eigene Einladung dieser Box: Nehmen Sie sie auf der anderen Box an.",
   "boxq.e_busy": "Zu viele fehlgeschlagene Versuche. Versuchen Sie es später erneut.",

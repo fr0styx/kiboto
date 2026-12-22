@@ -142,6 +142,7 @@ _PAIR_STATUS = {
     "no_address": 409,
     "too_many": 409,
     "already": 409,
+    "already_friend": 409,
     "not_found": 404,
     "no_invite": 410,
     "expired": 410,

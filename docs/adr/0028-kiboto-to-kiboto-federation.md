@@ -499,9 +499,13 @@ transport under the same share records (each share records `via`: `kiboto` for n
   account refuses more even where no folder limit is kept; every capability dropped, read-only root,
   no new privileges, 128 MiB, on Kiboto's own Docker network `kiboto-fedbk` with no published port
   (Kiboto's container joins it on Companion). The account (`kbf<8 hex>`) has a 32-byte random
-  password, sealed in the record; the server's password file holds only its `{SHA}` hash and is
-  written into the server's own volume through Docker's archive call, never a command line or an
-  environment. The password goes to the friend's box only in the sealed answer of `fbk.open`.
+  password, sealed in the record; the server's password file holds only its `{SHA}` hash. Kiboto
+  writes it into the account's own folder in its data (`federation/backup-keys/<8 hex>`, 0640,
+  never through a link), mounted read only into the server, which runs as root without any
+  capability in Kiboto's group; never a command line or an environment. Writing into a container
+  stays refused on Kiboto OS (SEC-25); its Docker proxy lets that one mount through for exactly this
+  locked-down server (`docker_proxy._kiboto_fed_backup`, as for the app scan's Trivy run). The
+  password goes to the friend's box only in the sealed answer of `fbk.open`.
 - Reachability: no own port. The listener on 8095 forwards `/fed/v1/backup/<account>/...` to the
   account's server and `/fed/v1/tidy/<account>/...` to its tidy server, from the tailnet or a
   friend's tunnel only (the F1 rule). The path must start with the account itself; the server's own
@@ -540,7 +544,8 @@ transport under the same share records (each share records `via`: `kiboto` for n
 - The end (decision 8): unpairing, or *Stop giving space*, keeps the backup 30 days read only and
   tells the owner (the friend's box is told when it can be reached, and stops sending); blocking
   locks it at once. The administrator may *Copy to a disk* (still encrypted) or *Delete now*; after
-  30 days it is deleted and the server and its volume go. *Stop backing up* on the backing-up box
+  30 days it is deleted and the server and its password folder go. *Delete now* says so when the
+  backup could not be deleted. *Stop backing up* on the backing-up box
   forgets the backup there; its key stays here and the recovery kit opens it.
 - Not built in F4: restoring on a fresh box from the friend backup code (F5), several accounts per
   friend's box, choosing another pool for a space already given.
@@ -653,7 +658,16 @@ transport under the same share records (each share records `via`: `kiboto` for n
   heading; deletes say they go to that box's bin. Nobody may open it until an administrator picks
   people and groups (*Who can open it…* in the card, the cloud folder's access record); not mounted
   again at start. Each person gets the lower of both boxes' levels (`remote_meta.friend_level`); kids
-  read at most; guests only when named, to read. A folder given to read is mounted read only.
+  read at most; guests only when named, to read. A folder given to read is mounted read only. Its
+  mount keeps a folder's listing 5 seconds (other cloud folders 30), since the sharing box tells it
+  nothing when a file changes there.
+- A file changed on the sharing box while rclone still holds its old size: rclone refuses a range
+  whose Content-Range names another complete length, asks again for about 40 seconds and then fails
+  the read. The relay sends ranges as `bytes a-b/*`, so such a file reads at once as far as rclone
+  knows it (whole once the listing is fresh); a file that shrank comes without a Content-Range and
+  rclone sees the short read at once. Only a PUT's body goes on through the relay: rclone's PROPFIND
+  body is left out together with its Content-Length (the folder server gives every listing the same
+  properties).
 - The relay asks for tickets as needed (again before one runs out, and after the friend's box
   restarted), checks the certificate's signature against the box key pinned at pairing, and names
   the person of this box who changed a path (`path_access` notes it for 10 minutes once a write is

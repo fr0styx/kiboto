@@ -21215,6 +21215,7 @@ export default {
   "boxq.e_no_invite": "Esa invitación ya se usó, se retiró o caducó. Crea una nueva en el otro equipo.",
   "boxq.e_unreachable": "El otro equipo no respondió: ¿está encendido, en casa o en la tailnet?",
   "boxq.e_already": "Estos dos equipos ya están emparejados.",
+  "boxq.e_already_friend": "Estos dos equipos ya están emparejados como equipos de amigos. El equipo de un amigo no puede ser también un equipo de este hogar, así que la invitación no se ha usado.",
   "boxq.e_too_many": "Ya hay tantos equipos emparejados o invitados como admite un equipo.",
   "boxq.e_self": "Es la invitación de este mismo equipo: acéptala en el otro.",
   "boxq.e_busy": "Demasiados intentos fallidos. Vuelve a intentarlo más tarde.",

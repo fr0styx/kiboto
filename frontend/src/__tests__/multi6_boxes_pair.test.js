@@ -62,6 +62,7 @@ describe('the pairing page', () => {
     expect(Q.refusal({ error: 'boxes_pair_off' })).toBe('Turn on Manage several boxes first.');
     expect(Q.refusal({ error: 'boxes_pair_off' }, true)).toContain('off on the other box');
     expect(Q.refusal({ error: 'boxes_pair_friend_invite' })).toContain("friend's invite");
+    expect(Q.refusal({ error: 'boxes_pair_already_friend' })).toContain('the invite was not used');
     expect(Q.refusal({ error: 'boxes_pair_no_home' })).toContain('choose Tailscale');
     expect(Q.refusal({ error: 'boxes_superadmin_only' })).toContain('Only a SuperAdmin');
     expect(Q.refusal({ error: 'other', message: 'As the server said.' })).toBe('As the server said.');

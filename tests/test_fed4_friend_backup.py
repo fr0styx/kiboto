@@ -6,18 +6,19 @@ or before an administrator gives space; the space's server only adds (append-onl
 window, which needs a snapshot first; the listener holds to pause, block, the end of the space, the
 hours and the speed; the friend's backup is kept 30 days after unpairing and locked at once when
 blocked; the account's password is never in a command, an environment, a log, the security log, a
-notification or an answer of the API (only in the sealed answer to the box it belongs to)."""
+notification or an answer of the API (only in the sealed answer to the box it belongs to). Its file is
+written by Kiboto into a folder of its own and mounted read only, so it passes Kiboto OS's Docker proxy,
+which refuses every write into a container."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
-import io
 import json
 import logging
 import os
-import tarfile
 import time
 from types import SimpleNamespace
 
@@ -56,9 +57,11 @@ class Docker:
         self.used_kb: int | None = 0
         self.has_repo = False
         self.wiped = 0
+        self.wipe_fails = False
         self.ip = 10
+        self.headers: dict[str, dict] = {}  # container name -> the headers its create was sent with
 
-    def request(self, method, path, body=None, **_k):
+    def request(self, method, path, body=None, headers=None, **_k):
         self.calls.append((method, path, body))
         name = path.split("/")[2].split("?")[0] if path.startswith("/containers/") else ""
         if path.startswith("/networks/create"):
@@ -73,6 +76,7 @@ class Docker:
         if path.startswith("/containers/create"):
             cname = path.split("name=")[1]
             self.containers[cname] = {"body": body, "running": False, "ip": ""}
+            self.headers[cname] = dict(headers or {})
             return 201, {"Id": cname}
         if path.startswith("/containers/json"):
             rows = []
@@ -105,7 +109,15 @@ class Docker:
             return 204, None
         if path.endswith("/json"):
             state = {"Running": c["running"], "Status": "exited" if c.get("exited") else "created", "ExitCode": 0}
-            return 200, {"Config": {"Cmd": c["body"]["Cmd"], "Env": c["body"].get("Env")}, "State": state}
+            mounts = [
+                {"Type": m["Type"], "Source": m["Source"], "Destination": m["Target"]}
+                for m in c["body"]["HostConfig"].get("Mounts") or []
+            ]
+            return 200, {
+                "Config": {"Cmd": c["body"]["Cmd"], "Env": c["body"].get("Env")},
+                "State": state,
+                "Mounts": mounts,
+            }
         return 404, {}
 
     def raw(self, method, path, body=None, headers=None, **_k):
@@ -124,6 +136,8 @@ class Docker:
         if argv[0] == "test":
             return {"success": True, "exit_code": 0 if self.has_repo else 1, "output": ""}
         if argv[0] == "rm":
+            if self.wipe_fails:
+                return {"success": False, "error": "the server is not running"}
             self.wiped += 1
             return {"success": True, "exit_code": 0, "output": ""}
         return {"success": True, "exit_code": 0, "output": ""}
@@ -222,6 +236,8 @@ class Boxes:
         monkeypatch.setattr(docker_range, "with_range", lambda body, req: body)
         monkeypatch.setattr(server.runtime, "in_container", lambda: False)
         monkeypatch.setattr(server, "_ips", {"at": 0.0, "by": {}})
+        self.keys = tmp_path / "data" / "federation" / "backup-keys"  # A's: only A gives space in these tests
+        monkeypatch.setattr(server, "KEYS_DIR", str(self.keys))
         self.pal = Pal(tmp_path / "pools")
         monkeypatch.setattr(fed_backup, "_pal", lambda: self.pal)
         monkeypatch.setattr(fed_backup, "_traffic", {})
@@ -303,7 +319,8 @@ USER = "kbf" + B[:8]
 
 
 # --- the server ----------------------------------------------------------------------------------------
-def test_the_server_only_adds_and_names_no_password():
+def test_the_server_only_adds_and_names_no_password(monkeypatch):
+    monkeypatch.setattr(server.runtime, "in_container", lambda: False)
     body = server.create_body(SHORT, "/mnt/tank/kiboto-friend-x", 10 * GB)
     cmd = body["Cmd"]
     assert "--append-only" in cmd and "--private-repos" in cmd and cmd[cmd.index("--max-size") + 1] == str(10 * GB)
@@ -312,7 +329,10 @@ def test_the_server_only_adds_and_names_no_password():
     assert body["Image"].startswith("restic/rest-server@sha256:")
     tidy = server.create_body(SHORT, "/x", GB, tidy=True)
     assert "--append-only" not in tidy["Cmd"] and tidy["HostConfig"]["RestartPolicy"]["Name"] == "no"
-    assert tidy["HostConfig"]["Mounts"][1]["ReadOnly"] is True
+    for made in (body, tidy):  # the password folder: bound read only, never a volume Docker writes into
+        keys = made["HostConfig"]["Mounts"][1]
+        assert keys == {"Type": "bind", "Source": server.keys_folder(SHORT), "Target": server.SECRETS, "ReadOnly": True}
+        assert made["User"] == f"0:{os.getegid()}"  # root without capabilities, in Kiboto's group
 
 
 def test_the_password_file_holds_only_a_hash():
@@ -325,14 +345,15 @@ def test_the_password_file_holds_only_a_hash():
         server.name("../etc")
 
 
-def test_making_a_server_writes_the_password_by_archive_never_a_command(boxes):
-    server.ensure(SHORT, "/mnt/tank/f", GB, password="pw-in-archive")
-    (path, blob), *_ = boxes.docker.archives.items()
-    assert path.endswith(f"path={server.SECRETS}")
-    with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
-        member = tar.getmember(server.PASSWORD_FILE)
-        assert member.mode == 0o600 and b"pw-in-archive" not in tar.extractfile(member).read()
-    assert "pw-in-archive" not in json.dumps([c for c in boxes.docker.calls if c[2] != "<archive>"], default=str)
+def test_making_a_server_writes_the_password_into_its_folder_never_a_command(boxes):
+    server.ensure(SHORT, "/mnt/tank/f", GB, password="pw-in-a-file")
+    assert boxes.docker.archives == {}  # never written into a container (Kiboto OS's proxy refuses it)
+    held = boxes.keys / SHORT / server.PASSWORD_FILE
+    assert held.read_bytes() == server.password_line(USER, "pw-in-a-file") and b"pw-in-a-file" not in held.read_bytes()
+    assert held.stat().st_mode & 0o777 == 0o640 and (boxes.keys / SHORT).stat().st_mode & 0o777 == 0o750
+    assert boxes.keys.stat().st_mode & 0o777 == 0o700
+    assert boxes.docker.headers[server.name(SHORT)] == server.ELEVATED  # the proxy judges the mount
+    assert "pw-in-a-file" not in json.dumps(boxes.docker.calls, default=str)
     assert server.NETWORK in boxes.docker.networks and server.address(SHORT).startswith("172.30.")
     server.ensure(SHORT, "/mnt/tank/f", GB)  # the same: nothing made again
     assert sum(1 for c in boxes.docker.calls if c[1].startswith("/containers/create")) == 1
@@ -364,6 +385,68 @@ def test_the_server_refuses_when_docker_says_no(boxes, monkeypatch):
     assert e.value.key == "no_docker"
     assert server.address(SHORT) == ""
     server.remove(SHORT, volume=True)  # never raises for what is gone
+
+
+def _made_before(boxes):
+    """The server as an earlier version made it: its password in a volume of its own."""
+    c = boxes.docker.containers[server.name(SHORT)]
+    c["body"]["HostConfig"]["Mounts"][1] = {"Type": "volume", "Source": server.name(SHORT), "Target": server.SECRETS}
+    c["running"] = False
+
+
+def test_a_server_an_earlier_version_made_is_made_anew_with_its_folder(boxes):
+    server.ensure(SHORT, "/mnt/tank/f", GB, "pw")
+    _made_before(boxes)
+    server.ensure(SHORT, "/mnt/tank/f", GB, "pw")
+    made = boxes.docker.containers[server.name(SHORT)]
+    assert made["running"] and made["body"]["HostConfig"]["Mounts"][1]["Type"] == "bind"
+    assert sum(1 for c in boxes.docker.calls if c[1].startswith("/containers/create")) == 2
+    server.ensure(SHORT, "/mnt/tank/f", GB, tidy=True)  # the tidy server reads the same file
+    assert boxes.docker.containers[server.name(SHORT, tidy=True)]["body"]["HostConfig"]["Mounts"][1]["ReadOnly"]
+    server.remove(SHORT, volume=True)
+    assert (
+        not (boxes.keys / SHORT).exists() and ("DELETE", f"/volumes/{server.name(SHORT)}", None) in boxes.docker.calls
+    )
+    with pytest.raises(LinkError, match="password is missing"):
+        server.ensure(SHORT, "/mnt/tank/f", GB, tidy=True)  # never a server nobody can sign in to
+
+
+def test_the_password_file_is_never_written_through_a_link(boxes, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / server.PASSWORD_FILE).write_text("theirs\n")
+    boxes.keys.mkdir(parents=True)
+    os.symlink(outside, boxes.keys / SHORT)  # the account's folder swapped for a link
+    with pytest.raises(LinkError, match="could not be written"):
+        server.write_password(SHORT, USER, "pw")
+    assert (outside / server.PASSWORD_FILE).read_text() == "theirs\n" and not server.has_password(SHORT)
+    server.forget_password(SHORT)  # the link goes, never what it leads to
+    assert not os.path.lexists(boxes.keys / SHORT) and (outside / server.PASSWORD_FILE).exists()
+    (boxes.keys / SHORT).mkdir()
+    os.symlink(outside / server.PASSWORD_FILE, boxes.keys / SHORT / server.PASSWORD_FILE)
+    server.write_password(SHORT, USER, "pw")  # a link in its place is replaced, not followed
+    assert not os.path.islink(boxes.keys / SHORT / server.PASSWORD_FILE) and server.has_password(SHORT)
+    assert (outside / server.PASSWORD_FILE).read_text() == "theirs\n"
+    assert sorted(os.listdir(boxes.keys / SHORT)) == [server.PASSWORD_FILE]  # no part file left behind
+
+
+def test_the_password_folder_is_found_on_the_host_on_companion(boxes, monkeypatch, tmp_path):
+    monkeypatch.setattr(server.runtime, "in_container", lambda: True)
+    monkeypatch.setattr(server.runtime, "own_container_refs", lambda: ("kiboto",))
+    real = boxes.docker.request
+    mounts = [{"Destination": str(tmp_path / "data"), "Source": "/mnt/user/appdata/kiboto"}]
+
+    def me(method, path, body=None, **k):
+        if path == "/containers/kiboto/json":
+            return 200, {"Id": "abc", "Mounts": mounts, "NetworkSettings": {"Networks": {server.NETWORK: {}}}}
+        return real(method, path, body, **k)
+
+    monkeypatch.setattr(docker_client, "docker_request", me)
+    want = f"/mnt/user/appdata/kiboto/federation/backup-keys/{SHORT}"
+    assert server.create_body(SHORT, "/mnt/tank/f", GB)["HostConfig"]["Mounts"][1]["Source"] == want
+    mounts.clear()
+    with pytest.raises(LinkError, match="data folder"):
+        server.keys_on_host(SHORT)
 
 
 def test_the_server_joins_kibotos_container_on_companion(boxes, monkeypatch):
@@ -532,10 +615,87 @@ def test_stop_giving_space_tells_the_friend_and_delete_now_needs_it(boxes):
     boxes.be(A)
     fed_backup.delete_now(B, "sam")
     assert fed_backup.given(B)["deleted"] and boxes.docker.wiped == 1
+    assert not (boxes.keys / SHORT).exists() and server.name(SHORT) not in boxes.docker.containers
     with pytest.raises(LinkError):
         fed_backup.end(B)
     with pytest.raises(LinkError):
         fed_backup.delete_now(B)
+
+
+def test_delete_now_deletes_a_space_whose_server_never_started_and_says_when_it_cannot(boxes):
+    _give(boxes)
+    fed_backup.end(B, "stopped", "sam")
+    _made_before(boxes)  # as a give that stopped at the password left it: made, never started
+    boxes.docker.wipe_fails = True
+    with pytest.raises(LinkError) as e:
+        fed_backup.delete_now(B, "sam")
+    assert e.value.key == "backup_server"  # never "done" while the backup is still there
+    assert not fed_backup.given(B)["deleted"] and "federation.backup_deleted" not in [a for a, *_ in boxes.audit]
+    boxes.docker.wipe_fails = False
+    fed_backup.delete_now(B, "sam")
+    assert fed_backup.given(B)["deleted"] and boxes.docker.wiped == 1
+    assert "federation.backup_deleted" in [a for a, *_ in boxes.audit]
+
+
+def test_on_kiboto_os_giving_space_passes_the_docker_proxy(boxes, monkeypatch, tmp_path):
+    """Every Docker call of giving, tidying and deleting judged by Kiboto OS's proxy, as the web process
+    without root sends it (the elevated header gets the root service's ticket first, as docker_client
+    does): no write into a container, only the one password folder mounted."""
+    import base64 as b64
+
+    from backend import config, fsutil
+    from backend import docker_proxy as dp
+    from backend.services import elevation_grants, host_door
+
+    data = tmp_path / "data"
+    monkeypatch.setattr(config, "DATA_DIR", str(data))
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [], raising=False)
+    monkeypatch.delenv("KIBOTO_DATA_HOST_PATHS", raising=False)
+    monkeypatch.setattr(fsutil, "_PROTECTED", None)
+    monkeypatch.setattr(elevation_grants, "use", lambda digest, **_kw: "")  # no admin allowed anything
+    monkeypatch.setattr(dp, "TICKET_KEY_PATH", str(tmp_path / "none" / "docker-ticket.key"))
+    data.mkdir(exist_ok=True)
+    refused = []
+
+    def judged(raw, method, path, headers):
+        hdrs = {k.lower(): v for k, v in (headers or {}).items()}
+        if hdrs.get(dp.ELEVATED_HEADER) == "1":
+            digest = hashlib.sha256(raw or b"").hexdigest()
+            with contextlib.suppress(ValueError):
+                ticket = host_door._docker_elevation_ticket(method, path, digest, b64.b64encode(raw or b"").decode())
+                hdrs[dp.ELEVATION_TICKET_HEADER] = ticket["ticket"]
+        ok, why, _reasons, _fwd = dp.judge_request(method, path, hdrs, raw, require_ticket=True)
+        if not ok:
+            refused.append((method, path, why))
+        return ok, why
+
+    real, real_raw = boxes.docker.request, boxes.docker.raw
+
+    def request(method, path, body=None, headers=None, **k):
+        ok, why = judged(json.dumps(body).encode() if body is not None else None, method, path, headers)
+        return real(method, path, body, headers=headers, **k) if ok else (403, {"message": why})
+
+    def raw_request(method, path, body=None, headers=None, **k):
+        ok, why = judged(body, method, path, headers)
+        return (
+            real_raw(method, path, body, headers=headers, **k) if ok else (403, json.dumps({"message": why}).encode())
+        )
+
+    monkeypatch.setattr(docker_client, "docker_request", request)
+    monkeypatch.setattr(docker_client, "raw_request", raw_request)
+    g = _give(boxes)
+    assert g["quota"] == 10 * GB and boxes.docker.containers[server.name(SHORT)]["running"]
+    assert fed_backup.tidy_open(B)["path"] and boxes.docker.containers[server.name(SHORT, tidy=True)]["running"]
+    fed_backup.end(B, "stopped", "sam")
+    fed_backup.delete_now(B, "sam")
+    assert fed_backup.given(B)["deleted"] and boxes.docker.wiped == 1
+    assert refused == [] and boxes.docker.archives == {}
+    # what it does not do still is refused: a write into the server, its folder of every account
+    ok, why = judged(b"tar", "PUT", f"/containers/{server.name(SHORT)}/archive?path={server.SECRETS}", {})
+    assert not ok and "confirmation" in why
+    body = server.create_body(SHORT, str(boxes.pal.root / "tank" / f"kiboto-friend-{SHORT}"), GB)
+    body["HostConfig"]["Mounts"][1]["Source"] = str(data / "federation")
+    assert judged(json.dumps(body).encode(), "POST", "/containers/create?name=x", server.ELEVATED)[0] is False
 
 
 def test_usage_is_measured_after_writes_and_warned_once_per_crossing(boxes):

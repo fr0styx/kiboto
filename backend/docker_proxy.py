@@ -646,13 +646,18 @@ def trivy_ref() -> str:
 def _in_trivy_folder(src: str) -> bool:
     """A bind source inside <Kiboto's data folder>/trivy, by its name and by where it really leads (a
     link left inside that leads out is not in it)."""
+    return _in_data_folder(src, TRIVY_FOLDER)
+
+
+def _in_data_folder(src: str, folder: str) -> bool:
+    """A bind source inside <Kiboto's data folder>/<folder>, by its name and by where it really leads."""
     from backend import config
 
     data = str(getattr(config, "DATA_DIR", "") or "")
     if not data.startswith("/") or not src.startswith("/"):
         return False
-    real_folder = os.path.join(os.path.realpath(data), TRIVY_FOLDER)
-    names = (os.path.join(os.path.normpath(data), TRIVY_FOLDER), real_folder)
+    real_folder = os.path.join(os.path.realpath(data), folder)
+    names = (os.path.join(os.path.normpath(data), folder), real_folder)
     try:
         real = os.path.realpath(src)
     except (OSError, ValueError):
@@ -691,6 +696,56 @@ def _kiboto_trivy(path: str, parsed: dict[str, Any], never: list[str]) -> bool:
     return all(r in allowed for r in never)
 
 
+# A friend's backup space (services/fed_backup_server, ADR 0028 F4): the restic REST server's image,
+# pinned by digest in this release, its network, and the folder in Kiboto's data that holds each
+# account's password file (one folder per account, mounted read only); fed_backup_server takes them
+# from here (no upward import)
+FED_BACKUP_IMAGE = "restic/rest-server@sha256:5922067eb6f1ed8a632bc56101677ab4968a3b88a28806423e95ebb5eeecdebb"
+FED_BACKUP_NETWORK = "kiboto-fedbk"
+FED_BACKUP_KEYS = os.path.join("federation", "backup-keys")  # gitleaks:allow (a folder path)
+FED_BACKUP_SECRETS = "/etc/kiboto-rest"
+
+
+def _fed_backup_shape(parsed: dict[str, Any], hc: dict[str, Any]) -> bool:
+    """The locked-down server fed_backup_server.create_body makes, and nothing more."""
+    cmd = parsed.get("Cmd")
+    if parsed.get("Image") != FED_BACKUP_IMAGE or parsed.get("Entrypoint") is not None:
+        return False
+    if not isinstance(cmd, list) or not cmd or cmd[0] != "rest-server":
+        return False
+    if parsed.get("User") is not None and not _UID_GID.match(str(parsed.get("User"))):
+        return False
+    if hc.get("CapDrop") != ["ALL"] or hc.get("ReadonlyRootfs") is not True:
+        return False
+    if str(hc.get("NetworkMode") or "") != FED_BACKUP_NETWORK:
+        return False
+    shut = ("CapAdd", "Privileged", "Devices", "Binds", "VolumesFrom", "PidMode", "IpcMode", "UsernsMode")
+    if any(hc.get(k) for k in (*shut, "UTSMode", "CgroupnsMode", "DeviceCgroupRules")):
+        return False
+    return all(str(o).lower() in _TRIVY_SECURITY_OPTS for o in hc.get("SecurityOpt") or [])
+
+
+def _kiboto_fed_backup(path: str, parsed: dict[str, Any], never: list[str]) -> bool:
+    """A friend's backup space's server: the pinned image, locked down (_fed_backup_shape), whose only
+    mount in Kiboto's data is one account's password folder, read only, where the server reads it."""
+    hc = parsed.get("HostConfig") or {}
+    if path != "/containers/create" or not isinstance(hc, dict) or not _fed_backup_shape(parsed, hc):
+        return False
+    mounts = hc.get("Mounts") or []
+    if not isinstance(mounts, list) or not all(isinstance(m, dict) for m in mounts):
+        return False
+    keys = [m for m in mounts if m.get("Target") == FED_BACKUP_SECRETS]
+    if len(keys) != 1 or keys[0].get("Type") != "bind" or keys[0].get("ReadOnly") is not True:
+        return False
+    from backend import config
+
+    src = str(keys[0].get("Source") or "")
+    every = os.path.realpath(os.path.join(str(config.DATA_DIR), FED_BACKUP_KEYS))
+    if not _in_data_folder(src, FED_BACKUP_KEYS) or os.path.realpath(src) == every:
+        return False  # one account's folder, never the folder of them all
+    return all(r == f"mount {_risky_host_path(src)}" for r in never)
+
+
 def os_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
     """elevated_reasons, and on Kiboto OS NET_ADMIN too (decision 16): with it a container changes
     the host's firewall and routes. Elsewhere it is not one (the Companion stays as it was)."""
@@ -712,9 +767,11 @@ def reasons_here(path: str, parsed: dict[str, Any]) -> list[str]:
 def password_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
     """What in a create/exec body is the host's root or its whole network (see _never_with_ticket),
     unless it is Kiboto's own helper: on Kiboto OS such a request is signed only after an admin's
-    password. Kiboto's own helpers: the tier mover and the app image scan's Trivy run."""
+    password. Kiboto's own helpers: the tier mover, the app image scan's Trivy run and a friend's
+    backup space's server."""
     never = [r for r in os_reasons(path, parsed) if _never_with_ticket(r)]
-    if not never or _kiboto_helper(path, parsed, never) or _kiboto_trivy(path, parsed, never):
+    helpers = (_kiboto_helper, _kiboto_trivy, _kiboto_fed_backup)
+    if not never or any(helper(path, parsed, never) for helper in helpers):
         return []
     return never
 

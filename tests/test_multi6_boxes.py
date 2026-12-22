@@ -285,10 +285,21 @@ def test_a_friends_box_never_becomes_a_household_box(three, monkeypatch):
     fed_pairing.confirm(B, True, "sam")
     three.be(B)
     fed_pairing.confirm(A, True, "den")
+    text = three.invite(A)
+    asked = len(three.asked)
     with pytest.raises(LinkError) as e:  # the household pairing of a friend's box is refused
-        boxes_pair.join(three.invite(A), "den")
-    assert e.value.key == "already"
+        boxes_pair.join(text, "den")
+    assert e.value.key == "already_friend" and "already paired as friends' boxes" in str(e.value)
+    assert len(three.asked) == asked  # said here at once: nothing was sent to A
     three.be(A)
+    assert len(boxes_pair.status()["invites"]) == 1  # so A's invite is not used up
+    three.be(B)
+    peer_link.forget(A)  # B lost the link, A still has it: A refuses, and keeps its invite unused
+    with pytest.raises(LinkError) as e:
+        boxes_pair.join(text, "den")
+    assert e.value.key == "already_friend"
+    three.be(A)
+    assert len(boxes_pair.status()["invites"]) == 1 and _waiting(B) is None
     with pytest.raises(LinkError):
         boxes_pair.unpair(B, "sam")  # not a household box: unpaired in Friends' Kiboto
     with pytest.raises(LinkError):
