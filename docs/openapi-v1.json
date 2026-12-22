@@ -6720,19 +6720,6 @@
     "title": "ConfirmHostIpConfigEndpointResponse",
     "type": "object"
    },
-   "ConfirmIn": {
-    "properties": {
-     "match": {
-      "title": "Match",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "match"
-    ],
-    "title": "ConfirmIn",
-    "type": "object"
-   },
    "ConfirmationTokenRequest": {
     "properties": {
      "action": {
@@ -27370,6 +27357,17 @@
      "must_change_password": {
       "title": "Must Change Password",
       "type": "boolean"
+     },
+     "opened_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opened From"
      },
      "password_changed_at": {
       "anyOf": [
@@ -58463,6 +58461,21 @@
      "name"
     ],
     "title": "PaperViewCreate",
+    "type": "object"
+   },
+   "PassIn": {
+    "properties": {
+     "pass": {
+      "maxLength": 64,
+      "minLength": 20,
+      "title": "Pass",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pass"
+    ],
+    "title": "PassIn",
     "type": "object"
    },
    "PasskeyDeleteResponse": {
@@ -89902,6 +89915,18 @@
     "title": "NoteIn",
     "type": "object"
    },
+   "backend__api__boxes__ConfirmIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "ConfirmIn",
+    "type": "object"
+   },
    "backend__api__boxes__SwitchIn": {
     "properties": {
      "current_password": {
@@ -90048,6 +90073,19 @@
      "key"
     ],
     "title": "KeyIn",
+    "type": "object"
+   },
+   "backend__api__federation__ConfirmIn": {
+    "properties": {
+     "match": {
+      "title": "Match",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "match"
+    ],
+    "title": "ConfirmIn",
     "type": "object"
    },
    "backend__api__federation__InviteIn": {
@@ -95953,6 +95991,89 @@
     ]
    }
   },
+  "/api/v1/auth/box-pass": {
+   "post": {
+    "description": "Signs in with a pass another box of the household got for the person's linked account here\n(ADR 0030, Open Box B): the same answer and cookie as a sign-in, for a session that is not remembered,\nends within 8 hours and asks this box's password before its sensitive pages. Home network and tailnet\nonly, 10 a minute per address. 401 box_pass_second_step when the account has a second step here and\nthe person did not finish one on the other box in the last 12 hours: sign in here as usual.",
+    "operationId": "post_box_pass_api_v1_auth_box_pass_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PassIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "security": [],
+    "summary": "Post Box Pass",
+    "tags": [
+     "Boxes"
+    ],
+    "x-rate-limit": {
+     "description": "10 passes a minute per address; a used, old or refused pass counts too."
+    }
+   }
+  },
+  "/api/v1/auth/box-session/confirm": {
+   "post": {
+    "description": "A session opened from another box: the person's own password here, once, opens this box's\nsensitive pages for the rest of the session (409 until it comes, 403 when it is wrong).",
+    "operationId": "post_box_session_confirm_api_v1_auth_box_session_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__boxes__ConfirmIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Box Session Confirm Api V1 Auth Box Session Confirm Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Box Session Confirm",
+    "tags": [
+     "Boxes"
+    ]
+   }
+  },
   "/api/v1/auth/first-run": {
    "get": {
     "description": "Whether the first sign-in is still waiting, and where its password is found: so the sign-in\npage can say it. Tells nothing an attempt to sign in would not.",
@@ -99067,6 +99188,56 @@
      }
     },
     "summary": "Post Link",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}/open": {
+   "post": {
+    "description": "Open that box: {url} of that box's own page with a single-use pass (a minute) in the fragment,\nwhich signs the person in there as their linked account (not remembered, at most 8 hours). It counts\nas that box's second sign-in step only when this session finished one in the last 12 hours.\nRefused for kids, guests, helpers and API tokens, and by that box when the person is not linked there\nor it does not let this box manage it.",
+    "operationId": "post_open_api_v1_boxes__box_id__open_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Open Api V1 Boxes  Box Id  Open Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Open",
     "tags": [
      "Boxes"
     ],
@@ -115233,7 +115404,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/ConfirmIn"
+        "$ref": "#/components/schemas/backend__api__federation__ConfirmIn"
        }
       }
      },

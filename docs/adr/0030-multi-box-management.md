@@ -3,7 +3,9 @@
 - **Status:** Accepted (owner's answers of 21 Dec 2026 below). M1 built (21 Dec 2026): the
   switch, the grants with their origin checks, and the managed box's side (see *M1 as built*).
   M2 built (21 Dec 2026): the read-only Boxes window, its cache, the away alert and bell entries
-  (see *M2 as built*). The other batches are listed under *Delivery*.
+  (see *M2 as built*). M3 built (21 Dec 2026): account linking and actions (see *M3 as built*).
+  M4 built (21 Dec 2026): Open Box B and the top-bar box switcher (see *M4 as built*). The other
+  batches are listed under *Delivery*.
 - **Date:** 2026-12-21
 - **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
   may do what on the other box, what can never be done from another box, and the order of work
@@ -365,6 +367,47 @@ network once the friends' pairing ceremony exists.
   I know about this one on a drive's alert, each only when that box says it knows the action; the
   result shows under the page. Without a link it offers Link my account. The overview's machines now
   carry their id.
+
+## M4 as built
+
+- `manage.pass` (needs `manage`, not paused; `backend/services/boxes_pass.py`): the handler checks the
+  household link and the switch itself too, 10 passes a minute per box (`boxes_busy`), and that the
+  person is linked to an active account here that is not a kid, guest or helper (a removed account is
+  unlinked). The pass is `secrets.token_urlsafe(32)`; only its SHA-256 is kept, in memory, at most 64
+  at once, with the box, the person there, the account here, whether a second step was done there and
+  its end (60 s). The answer carries this box's browser addresses (as the overview gives them).
+- The console (`boxes_ask.open_box`, `POST /api/boxes/{id}/open`, `system:view`, people only, as
+  linking) sends `stepped`: the session finished a second step (code, recovery code or passkey) in
+  the last 12 hours (`sessions.stepped_at`, set at sign-in; a session opened from a box never passes
+  it on; a sign-in through an outside provider does not count). It answers `{url}` with the pass in the
+  fragment and logs `boxes.opened` (box, fingerprint, second_step, result), never the pass.
+- `POST /api/auth/box-pass` (public; `backend/api/boxes.py`): 10 a minute per address, this page only
+  (Origin or Referer), home network and tailnet only (`box_pass_outside`). The pass is used up
+  and everything is checked again (the link is the household's with `manage`, not paused, the switch
+  is on, the same person is linked to the same active account). An account here with a second step and
+  a pass without one is refused with `box_pass_second_step`: the page shows the sign-in screen with
+  why. Refusals are logged as `boxes.pass_refused` with the reason. Otherwise the answer is a sign-in's
+  (`method` `box_pass`, `from_box` and `from_fingerprint` in `auth.login.success`), for a session that
+  is not remembered and ends within 8 hours (cookie and row).
+- The session carries `sessions.from_box` (a column, so a restart keeps it). `backend/box_session.py`
+  lists what such a session may not do before this box's password: changing people, roles, groups,
+  invites, helpers, tokens and keys, sign-in steps, passkeys, directory sign-in, private folders and
+  encrypted folders, passwords for phones, TVs and calendar apps, security, remote access, outside
+  sign-in, SSH, app access, friends and boxes, pools, drives' erase, shares and snapshots, settings
+  restores, copies to other machines and off-site repositories; and any request for keys shown,
+  terminals and machine screens. `session_hold` answers those 403 `box_session_confirm`; `POST
+  /api/auth/box-session/confirm` with the person's own password here (the usual lockout) clears the
+  mark for the rest of the session and logs `boxes.session_confirmed`. Reading pages is never asked,
+  so background refreshes do not prompt. `/api/auth/me` says `opened_from` (that box's name).
+- The page: `components/boxes/box-boot.js` (loaded after the first paint) takes `#kb-box-pass=` out of
+  the address at once and hands it to `box-pass.js`, which posts it and starts the page again as that
+  account; the 403 above asks this box's password in the own-password dialog and sends the request once
+  more. The top bar's box switcher (`box-switcher.js`, words in the locale part `boxs`) loads for people
+  who may see Boxes, shows only while the switch is on with a box to list (or in a session opened from
+  a box), and offers per box Open (linked, `manage`, not paused, and that box knows `manage.pass`) or
+  its page in the Boxes window, then All boxes. A pill with this box's name and the worst light on a
+  desktop; the phone top bar's 44 px button and a bottom sheet on a phone. A box's page in Boxes has
+  Open beside "You act there as". The new tab opens at once and goes to that box when the pass comes.
 
 ## Consequences
 

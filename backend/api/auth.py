@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 import backend.config as config
-from backend import helper_access, legacy_names, page_key
+from backend import box_session, helper_access, legacy_names, page_key
 from backend.auth import (
     NON_SESSION_FLAGS,
     SESSION_COOKIE,
@@ -496,8 +496,16 @@ def _outside_signin_hours(user: dict[str, Any]) -> JSONResponse | None:
 
 
 def _build_session_response(
-    user: dict[str, Any], remember_me: bool, request: Request, method: str = "password", typed: str = ""
+    user: dict[str, Any],
+    remember_me: bool,
+    request: Request,
+    method: str = "password",
+    typed: str = "",
+    box: dict[str, str] | None = None,
 ) -> JSONResponse:
+    """The new session's answer and cookie. `box` {id, name, fingerprint}: opened from that box of the
+    household with a pass (ADR 0030): not remembered, at most box_session.SECS, marked until the password
+    here is confirmed."""
     refused = _outside_signin_hours(user)
     if refused is None:
         refused = _helper_time_over(user)
@@ -514,7 +522,11 @@ def _build_session_response(
     from backend.services import known_devices
 
     previous = known_devices.previous_signin(user["id"])  # before this one is logged
-    token = create_session(user["username"], is_remembered=remember_me, ip=ip, user_agent=ua)
+    marks: dict[str, Any] = {"stepped_at": time.time() if method in box_session.SECOND_STEPS else 0.0}
+    if box:
+        remember_me = False
+        marks.update(ttl=box_session.SECS, from_box=box["id"])
+    token = create_session(user["username"], is_remembered=remember_me, ip=ip, user_agent=ua, **marks)
     # after the session exists, so the record names it: "Sign out this device" ends that one session,
     # never every session of the same kind of device (a first run counts this device as known itself)
     known_devices.signed_in(user, ip, ua, method, session=hashlib.sha256(token.encode("utf-8")).hexdigest())
@@ -530,7 +542,11 @@ def _build_session_response(
         actor_username=user["username"],
         actor_ip=ip,
         actor_user_agent=ua,
-        details={"method": method, **({"helper": True} if helper_access.is_helper(user) else {})},
+        details={
+            "method": method,
+            **({"helper": True} if helper_access.is_helper(user) else {}),
+            **({"from_box": box["name"], "from_fingerprint": box["fingerprint"]} if box else {}),
+        },
     )
     logger.info("Successful login for '%s' from %s via %s.", user["username"], ip, method)
     if helper_access.is_helper(user):
@@ -572,7 +588,7 @@ def _build_session_response(
     }
     response = JSONResponse(content=response_data)
 
-    ttl = 30 * 86400 if remember_me else config.SESSION_TTL
+    ttl = box_session.SECS if box else 30 * 86400 if remember_me else config.SESSION_TTL
     from backend.auth import request_is_https
 
     is_https = request_is_https(request)
@@ -1692,7 +1708,19 @@ def get_current_user_profile(request: Request):
         "ai": _ai_for(user),
         "helper_ends": _helper_ends(user),
         "cameras": _cameras_for(user),
+        # opened from another box of the household, not yet confirmed with the password here (ADR 0030)
+        "opened_from": _opened_from(request),
     }
+
+
+def _opened_from(request: Request) -> str:
+    """The name of the box this session was opened from, while its sensitive pages ask the password here."""
+    box = box_session.opened_from(getattr(request.state, "session", None))
+    if not box:
+        return ""
+    from backend.services import peer_link
+
+    return str((peer_link.link(box) or {}).get("name") or "Kiboto")[:80]
 
 
 def _cameras_for(user: dict[str, Any]) -> bool:

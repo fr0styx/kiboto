@@ -23,6 +23,7 @@ from backend.services import boxes_act, peer_link
 
 _REQ = re.compile(r"^[0-9a-f]{32}$")
 LINK_FRAGMENT = "/#/boxes/link."
+PASS_FRAGMENT = "/#kb-box-pass="  # Open Box B (M4): read by that box's page, never sent to a server
 
 # the other box's refusal -> (status for the page, key)
 REFUSALS = {
@@ -151,6 +152,37 @@ def link(peer: str, actor: dict[str, str], ip: str = "") -> dict[str, Any]:
         raise AskError("boxes_refused", "That box gave no link request.", 409)
     boxes_act.audit("boxes.link_started", actor["username"], ip, box=str(rec.get("name") or ""))
     return {"url": _address(peer, rec, said) + LINK_FRAGMENT + request}
+
+
+def open_box(peer: str, actor: dict[str, str], stepped: bool, ip: str = "") -> dict[str, Any]:
+    """Open Box B (ADR 0030, M4): asks that box for a single-use pass for the person's linked account
+    there and gives back {url} of that box's own page with it in the fragment. `stepped`: the person
+    finished a second sign-in step on this box in the last 12 hours (only then does the pass count as
+    that box's second step). Logged here as boxes.opened; the pass itself is never logged."""
+    rec = _box(peer)
+    result = "opened"
+    try:
+        said = peer_link.call(peer, "manage.pass", {"actor": actor, "stepped": bool(stepped)})
+    except peer_link.LinkError as e:
+        err = _said(peer, rec, e, actor["uid"])
+        result = err.key
+        raise err from None
+    finally:
+        pub = str(rec.get("box_pub") or "")
+        boxes_act.audit(
+            "boxes.opened",
+            actor["username"],
+            ip,
+            box=str(rec.get("name") or ""),
+            fingerprint=peer_link.fingerprint(pub) if pub else "",
+            second_step=bool(stepped),
+            result=result,
+        )
+    said = said if isinstance(said, dict) else {}
+    value = str(said.get("pass") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{40,64}", value):
+        raise AskError("boxes_refused", "That box gave no pass.", 409)
+    return {"url": _address(peer, rec, said) + PASS_FRAGMENT + value}
 
 
 def unlink(peer: str, actor: dict[str, str], ip: str = "") -> dict[str, Any]:

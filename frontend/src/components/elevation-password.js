@@ -10,6 +10,10 @@ import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { showNetDialog, hideNetDialog } from './management/net-dialog.js';
 
+// The dialog's look, fetched when this module loads, long before anyone is asked; loaded this way, its
+// name stays out of the first page (many windows import this module)
+import('../styles/elevation-password-lazy.css').catch(() => {});
+
 const ID = 'elevation-password-overlay';
 export const ELEVATION_REFUSAL = 'elevation_needs_password';
 

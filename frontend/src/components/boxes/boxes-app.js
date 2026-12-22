@@ -19,7 +19,17 @@ import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { formatBytes, formatDate, formatTime, formatUptime } from '../../format.js';
 import { wireTablists } from '../tab-a11y.js';
-import { alertOps, checkOp, itemOps, meHtml, runAction, showAccept, startLink, unlink } from './boxes-act.js';
+import {
+  alertOps,
+  checkOp,
+  itemOps,
+  meHtml,
+  openThere,
+  runAction,
+  showAccept,
+  startLink,
+  unlink,
+} from './boxes-act.js';
 
 await loadTexts('boxv');
 
@@ -374,6 +384,7 @@ const FOCUS_KEYS = [
   'data-bxa-op',
   'data-bxa-link',
   'data-bxa-unlink',
+  'data-bxa-open-box',
 ];
 
 /** The control that has the focus, as a selector that finds it again after the window is drawn anew. */
@@ -452,12 +463,33 @@ async function link(on) {
   await load();
 }
 
+/** Opens the open box's own page, signed in there as the person's linked account (M4). */
+async function openBox() {
+  const card = (_data?.boxes || []).find((c) => c.id === _ui.box);
+  try {
+    await openThere(_ui.box);
+    _ui.error = '';
+    _ui.note = t(
+      'boxa.opened',
+      'Opened {name} in a new tab, signed in as {as}. It ends within 8 hours and is not remembered.',
+      {
+        name: card?.name || '',
+        as: card?.me?.linked_as || '',
+      }
+    );
+  } catch (e) {
+    _ui.error = /** @type {any} */ (e)?.message || String(e);
+  }
+  draw();
+}
+
 function onClick(e) {
   const button = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
   if (!button) return;
   const d = button.dataset;
   if (d.bxaOp) return void act(d.bxaOp, d.bxaTarget || '');
   if (d.bxaLink !== undefined || d.bxaUnlink !== undefined) return void link(d.bxaLink !== undefined);
+  if (d.bxaOpenBox !== undefined) return void openBox();
   if (d.bxvClose !== undefined) return void close();
   if (d.bxvSettings !== undefined) {
     close();
@@ -496,10 +528,11 @@ function close() {
 }
 
 /** Opens the window (a dialog over the page; a full sheet on a phone). Returns the dialog. With
- * `link` (#/boxes/link.<request>): another box's person asks to act here; the window shows that. */
-export async function openBoxes({ link: request = '' } = {}) {
+ * `link` (#/boxes/link.<request>): another box's person asks to act here; the window shows that.
+ * With `box`: that box's page (the top bar's box switcher). */
+export async function openBoxes({ link: request = '', box = '' } = {}) {
   close();
-  Object.assign(_ui, { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: Boolean(request) });
+  Object.assign(_ui, { view: 'boxes', box, tab: 'health', error: '', note: '', link: Boolean(request) });
   const dlg = document.createElement('dialog');
   dlg.id = 'boxes-dialog';
   dlg.className = 'drive-guide dt-dialog bxv-dialog';

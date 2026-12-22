@@ -109,6 +109,8 @@ export const PARTS = {
   boxa: ['src/components/boxes/boxes-act.js'],
   // Music's own settings (Settings › Apps › Music): Connect a phone with its QR code
   musset: ['src/components/music-settings.js'],
+  // opening another box from this one (ADR 0030, M4): the top bar's box switcher, and this box's side
+  boxs: ['src/components/boxes/box-switcher.js', 'src/components/boxes/box-pass.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

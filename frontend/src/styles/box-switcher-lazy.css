@@ -1,0 +1,14 @@
+/* The top bar's box switcher (ADR 0030, M4): a pill on a desktop, the phone top bar's 44 px button on a
+   phone (56-phone.css), and the app menu it opens (the same as containers-lazy.css: the menu loads with
+   whichever window or pill uses it first). Tokens only. */
+.suite-pill.bxs-pill { cursor: pointer; color: var(--kb-text-soft); }
+.suite-pill.bxs-pill:hover, .suite-pill.bxs-pill:focus-visible { border-color: var(--kb-line-12); }
+.bxs-name { white-space: nowrap; }
+body.phone-shell .phone-alerts-btn.bxs-pill .bxs-dot { position: absolute; top: 6px; right: 6px; }
+.cw-menu { position: fixed; z-index: 10060; min-width: 230px; max-width: 320px; max-height: min(70vh, 520px); overflow-y: auto; padding: 6px; border-radius: 12px; border: 1px solid var(--kb-line-12); background: var(--card); box-shadow: 0 12px 36px var(--kb-shade-40); display: flex; flex-direction: column; gap: 2px; }
+.cw-menu-head { padding: 6px 10px 8px; border-bottom: 1px solid var(--kb-line-8); margin-bottom: 4px; }
+.cw-menu-title { font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.cw-menu-sub { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
+.cw-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); text-align: left; cursor: pointer; }
+.cw-menu-item:hover, .cw-menu-item:focus-visible { background: var(--kb-glaze-10); outline: none; }
+.cw-menu-sep { height: 1px; margin: 4px 6px; background: var(--kb-line-8); }

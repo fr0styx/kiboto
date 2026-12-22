@@ -244,5 +244,10 @@
   "de-boxa": 1000,
   "zh-boxa": 900,
   "fr-boxa": 1000,
-  "es-boxa": 900
+  "es-boxa": 900,
+  "en-boxs": 150,
+  "de-boxs": 650,
+  "zh-boxs": 550,
+  "fr-boxs": 650,
+  "es-boxs": 550
 }

@@ -151,6 +151,16 @@ READ_LIKE.update(
         "/api/v1/boxes/managers/{box_id}/accounts/{uid}": "unlinks the person's own linked account; others need system:config (checked in the route)",
     }
 )
+# several boxes (ADR 0030, M4): Open Box B
+OWN_OR_SIGN_IN.update(
+    {
+        "/api/v1/auth/box-pass": "signing in with a single-use pass another household box got for the person; the pass is the credential, home network and tailnet only",
+        "/api/v1/auth/box-session/confirm": "the signed-in person's own password, for their own session opened from another box",
+    }
+)
+READ_LIKE["/api/v1/boxes/{box_id}/open"] = (
+    "opens the person's own linked account on another box (kids, guests and helpers refused); that box checks the link again"
+)
 for _p in (
     "favorites",
     "search",

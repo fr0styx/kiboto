@@ -110,6 +110,8 @@ def _refused(fn, *a):
 def test_the_registered_operations_are_the_approved_ones():
     """The whole manage.* table (ADR 0030): a new operation needs the approved table and this test
     changed deliberately. Passwords, people, keys, files and storage that can be erased are not in it."""
+    from backend.services import boxes_pass  # noqa: F401  (M4: Open Box B's pass)
+
     found = {op: need for op, (_, need) in peer_link.OPS.items() if op.startswith("manage.")}
     actions = {op: "manage" for op in boxes_act.ACTIONS}
     assert found == {
@@ -120,6 +122,7 @@ def test_the_registered_operations_are_the_approved_ones():
         "manage.link_request": "manage",
         "manage.linked": "known",
         "manage.unlink": "known",
+        "manage.pass": "manage",
         **actions,
     }
     assert set(boxes_act.ACTIONS) == {

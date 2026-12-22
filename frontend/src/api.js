@@ -227,6 +227,7 @@ export function setConfirmationHandler(fn) {
 // Another person's private folder (FM-25a): the server answers 403 "private_folder_password" until
 // an administrator gives their own password (POST /api/auth/private-folder-pass); the registered
 // handler asks for it and says whether the folder is open now, and the request is sent once more.
+// A session opened from another box (ADR 0030) is answered 403 "box_session_confirm" the same way.
 let _privateFolderHandler = null;
 
 export function setPrivateFolderHandler(fn) {
@@ -241,7 +242,7 @@ async function _privateFolderRetry(res, endpoint, options) {
   } catch (e) {
     return null;
   }
-  if (!info || info.error !== 'private_folder_password') return null;
+  if (!/^(private_folder_password|box_session_confirm)$/.test(info?.error)) return null;
   if (!(await _privateFolderHandler(info))) return null;
   return request(endpoint, { ...options, _privateRetry: true });
 }

@@ -668,6 +668,7 @@ class GetCurrentUserProfileResponse(_Doc):
     mfa_enabled: bool
     mfa_setup_required: bool | None = None
     must_change_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    opened_from: str | None = None
     password_changed_at: float | None = None  # gitleaks:allow (a field name and its type, not a secret)
     preferences: GetCurrentUserProfileResponsePreferences
     quota_enforcement: Any | None = None

@@ -198,6 +198,12 @@ Kids' rules: a Hide explicit songs switch for each kid, off until an adult turns
 
 Sign in to apps with Kiboto: an app connected to Pocket ID can move to Kiboto's own sign-in, one app at a time. Kiboto first shows what would change (who sets the app up, its addresses, who may sign in and whose confirmed e-mail apps are told), and Move back returns it to Pocket ID, whose client stays in place.
 
+Several boxes: Open box. A linked person opens another box of the household from the Boxes window or the new box switcher in the top bar and is signed in there as their linked account without typing a password. The link works once, for a minute, and only on the home network or the tailnet; that box checks the link, the person and the account again when it is used.
+
+Several boxes: a box opened from another one keeps the session for at most 8 hours and does not remember it, and asks its own password once before people, security, storage or network changes and before showing keys, terminals or machine screens. It counts as that box's second sign-in step only when one was done on the first box in the last 12 hours; otherwise the sign-in screen says so.
+
+Several boxes: the top bar shows which box this is and the worst light of the other boxes while Manage several boxes is on; on a phone it is a button that opens a sheet with each box.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

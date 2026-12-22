@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from backend import box_session, rate_limit
 from backend.auth import (
     AuthenticatedPrincipal,
     client_ip,
@@ -24,7 +26,7 @@ from backend.auth import (
 )
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
-from backend.services import boxes, boxes_act, boxes_ask, boxes_console, peer_link
+from backend.services import boxes, boxes_act, boxes_ask, boxes_console, boxes_pass, peer_link
 
 router = APIRouter(tags=["Boxes"])
 
@@ -309,6 +311,86 @@ async def delete_account(
         raise ApiError(403, "Only an administrator or that person can unlink it.", "boxes_not_yours")
     gone = await asyncio.to_thread(boxes_act.drop_mapping, box_id, uid, principal.username)
     return {"ok": gone}
+
+
+# --- M4: Open Box B ----------------------------------------------------------------------------------------
+@router.post("/boxes/{box_id}/open", dependencies=[Depends(require_scope("system:view"))])
+async def post_open(
+    box_id: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Open that box: {url} of that box's own page with a single-use pass (a minute) in the fragment,
+    which signs the person in there as their linked account (not remembered, at most 8 hours). It counts
+    as that box's second sign-in step only when this session finished one in the last 12 hours.
+    Refused for kids, guests, helpers and API tokens, and by that box when the person is not linked there
+    or it does not let this box manage it."""
+    _link_person(principal, box_id)
+    stepped = box_session.stepped(getattr(request.state, "session", None), time.time())
+    try:
+        return await asyncio.to_thread(boxes_ask.open_box, box_id, _actor(principal), stepped, client_ip(request))
+    except boxes_ask.AskError as e:
+        raise _ask_refused(e) from None
+
+
+class PassIn(BaseModel):
+    box_pass: str = Field(..., min_length=20, max_length=64, alias="pass")
+
+
+_PASS_WORDS = {
+    "second_step": "Sign in here as usual: no second sign-in step was finished on the other box in the last 12 hours.",
+    "outside": "A box can be opened from another one only on the home network or the tailnet.",
+}
+
+
+@router.post("/auth/box-pass", response_model=None)
+async def post_box_pass(body: PassIn, request: Request) -> Any:
+    """Signs in with a pass another box of the household got for the person's linked account here
+    (ADR 0030, Open Box B): the same answer and cookie as a sign-in, for a session that is not remembered,
+    ends within 8 hours and asks this box's password before its sensitive pages. Home network and tailnet
+    only, 10 a minute per address. 401 box_pass_second_step when the account has a second step here and
+    the person did not finish one on the other box in the last 12 hours: sign in here as usual."""
+    from backend.api.auth import build_session_response
+    from backend.auth import same_origin
+
+    ip = client_ip(request)
+    wait = rate_limit.hit(f"box-pass:{ip}", 10, 60.0)
+    if wait:
+        raise ApiError(429, "Too many tries: wait a minute.", "rate_limited", extra={"wait": wait})
+    if not same_origin(request):
+        raise ApiError(403, "Cross-site request blocked.", "csrf_blocked")
+    if not boxes.from_home_or_tailnet(ip):
+        boxes_act.audit("boxes.pass_refused", "", ip, reason="outside")
+        raise ApiError(403, _PASS_WORDS["outside"], "box_pass_outside")
+    try:
+        found = await asyncio.to_thread(boxes_pass.use, body.box_pass)
+    except boxes_pass.PassRefused as e:
+        boxes_act.audit("boxes.pass_refused", "", ip, reason=e.key)
+        raise ApiError(401, str(e), f"box_pass_{e.key}") from None
+    user, box = found["user"], found["box"]
+    if not found["stepped"] and await asyncio.to_thread(boxes_pass.has_second_step, user):
+        boxes_act.audit("boxes.pass_refused", user["username"], ip, str(user["id"]), reason="second_step")
+        raise ApiError(401, _PASS_WORDS["second_step"], "box_pass_second_step", extra={"box": box["name"]})
+    return await asyncio.to_thread(build_session_response, user, False, request, "box_pass", "", box)
+
+
+class ConfirmIn(BaseModel):
+    current_password: str = Field("", max_length=256)
+
+
+@router.post("/auth/box-session/confirm")
+async def post_box_session_confirm(
+    body: ConfirmIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """A session opened from another box: the person's own password here, once, opens this box's
+    sensitive pages for the rest of the session (409 until it comes, 403 when it is wrong)."""
+    sess = getattr(request.state, "session", None)
+    if not box_session.opened_from(sess):
+        return {"ok": True, "confirmed": False}
+    await asyncio.to_thread(_check_password, principal, body.current_password, False)
+    from backend.users_db import confirm_box_session
+
+    done = await asyncio.to_thread(confirm_box_session, str(getattr(request.state, "token", "") or ""))
+    boxes_act.audit("boxes.session_confirmed", principal.username, client_ip(request), principal.user_id or "")
+    return {"ok": True, "confirmed": done}
 
 
 def _vm_power(action: str) -> boxes_act.Doer:

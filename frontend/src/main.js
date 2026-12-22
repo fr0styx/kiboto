@@ -425,6 +425,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // back from an app's sign-in (sso-1): Kiboto's sign-in first, then on to the app
     if (window.location.search.includes('sso_return='))
       import('./sso-return.js').then((m) => m.initSsoReturn()).catch(() => {});
+    // the household's other boxes (ADR 0030): a pass from another box, the top bar's box switcher
+    import('./components/boxes/box-boot.js').then((m) => m.boxBoot()).catch(() => {});
   }
 
   // Optimized Direct Modes: Avoid booting desktop window manager & apps

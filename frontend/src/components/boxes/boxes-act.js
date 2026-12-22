@@ -103,6 +103,7 @@ export function meHtml(card) {
   if (!me || !card?.there?.manage) return '';
   if (me.linked_as)
     return html`<p class="bxa-me"><span class="kb-sub">${t('boxa.linked_as', 'You act there as {name}.', { name: me.linked_as })}</span>
+      ${mayOpen(card) ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxa-open-box>${t('boxa.open_box', 'Open {name}', { name: card.name || '' })}</button>` : ''}
       <button type="button" class="btn-pill-toggle is-ghost" data-bxa-unlink>${t('boxa.unlink', 'Unlink')}</button></p>`;
   if (!me.can_link) return '';
   return html`<p class="bxa-me"><span class="kb-sub">${t('boxa.link_why', 'To act on {name} from here, link your account to yours there once.', { name: card.name || '' })}</span>
@@ -164,6 +165,32 @@ export async function startLink(boxId) {
   const out = await api.post(`/api/boxes/${encodeURIComponent(boxId)}/link`, {});
   if (out?.url) window.open(out.url, '_blank', 'noopener');
   return out;
+}
+
+/** Whether that box's own page can be opened from here signed in as the person's linked account
+ * there (M4): linked, that box allows managing and is not paused, and it knows how. */
+export function mayOpen(card) {
+  return canAct(card) && knows(card, 'manage.pass');
+}
+
+/**
+ * Opens that box's own page in a new tab, signed in there as the person's linked account (ADR 0030, M4):
+ * the tab opens at once (a tab opened after waiting is blocked) and goes to that box's page with a
+ * single-use pass in the fragment. Refusals are thrown as api throws them; the empty tab closes.
+ */
+export async function openThere(boxId, open = () => window.open('', '_blank')) {
+  const tab = open();
+  if (tab) tab.opener = null;
+  try {
+    const out = await api.post(`/api/boxes/${encodeURIComponent(boxId)}/open`, {});
+    if (!out?.url) throw new Error(t('boxa.open_failed', 'That box could not be opened.'));
+    if (tab) tab.location.replace(out.url);
+    else window.location.assign(out.url); // no new tab allowed: this one goes there
+    return out;
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
 }
 
 /** Unlinks the person's account on that box. */

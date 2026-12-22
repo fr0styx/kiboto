@@ -272,7 +272,8 @@ def init_users_db(db_path: str | None = None) -> None:
                 last_active_at REAL NOT NULL,
                 ip_address TEXT DEFAULT '',
                 user_agent TEXT DEFAULT '',
-                is_remembered INTEGER DEFAULT 0, locked_at REAL DEFAULT 0
+                is_remembered INTEGER DEFAULT 0, locked_at REAL DEFAULT 0,
+                from_box TEXT DEFAULT '', stepped_at REAL DEFAULT 0
             );
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);")
@@ -1334,24 +1335,40 @@ def create_user_session(
     user_agent: str = "",
     is_remembered: bool = False,
     db_path: str | None = None,
+    ttl: float | None = None,
+    from_box: str = "",
+    stepped_at: float = 0.0,
 ) -> str:
+    """A new session. `ttl`: shorter than the usual (a session opened from another box, ADR 0030);
+    `from_box`: the box it was opened from (box_session); `stepped_at`: when a second step was finished."""
     _bump_people()  # the devices list follows (SET-19)
     raw_token = page_key.new_token()  # its cookie works only beside the page key (ADR 0025)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
     now = time.time()
-    ttl = 30 * 86400 if is_remembered else config.SESSION_TTL
-    expires_at = now + ttl
+    expires_at = now + (ttl if ttl else 30 * 86400 if is_remembered else config.SESSION_TTL)
 
     with users_db_session(db_path) as conn:
         conn.execute(
             """
             INSERT INTO sessions (
                 session_id_hash, user_id, username, created_at, expires_at,
-                last_active_at, ip_address, user_agent, is_remembered
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                last_active_at, ip_address, user_agent, is_remembered, from_box, stepped_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-            (token_hash, user_id, username, now, expires_at, now, ip, user_agent, 1 if is_remembered else 0),
+            (
+                token_hash,
+                user_id,
+                username,
+                now,
+                expires_at,
+                now,
+                ip,
+                user_agent,
+                1 if is_remembered else 0,
+                from_box,
+                float(stepped_at or 0),
+            ),
         )
 
         u_row = conn.execute(
@@ -1388,6 +1405,8 @@ def create_user_session(
         "signin_hours": _signin_hours_of(u_row) if u_row else None,
         "locked": False,
         "helper_ends": u_row["helper_ends"] if u_row else None,
+        "from_box": from_box,
+        "stepped_at": float(stepped_at or 0),
     }
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE[token_hash] = session_data
@@ -1573,6 +1592,8 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
             "signin_hours": _signin_hours_of(row),
             "locked": _locked_of(row),
             "helper_ends": row["helper_ends"],
+            "from_box": str(_column(row, "from_box", "") or ""),  # opened from another box (box_session)
+            "stepped_at": float(_column(row, "stepped_at", 0.0) or 0),
         }
 
         with _SESSION_CACHE_LOCK:
@@ -1600,6 +1621,26 @@ def set_session_locked(raw_token: str, locked: bool, db_path: str | None = None)
         if cached is not None:
             cached["locked"] = locked
     return found
+
+
+def confirm_box_session(raw_token: str, db_path: str | None = None) -> bool:
+    """A session opened from another box was confirmed with the password here (box_session): the mark
+    goes, in the table and in memory. True when the session was so marked."""
+    if not raw_token:
+        return False
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    with users_db_session(db_path) as conn:
+        done = (
+            conn.execute(
+                "UPDATE sessions SET from_box = '' WHERE session_id_hash = ? AND from_box != ''", (token_hash,)
+            ).rowcount
+            > 0
+        )
+    with _SESSION_CACHE_LOCK:
+        cached = _SESSION_CACHE.get(token_hash)
+        if cached is not None:
+            cached["from_box"] = ""
+    return done
 
 
 def end_locked_session(raw_token: str, user_id: str, db_path: str | None = None) -> bool:

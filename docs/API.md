@@ -209,6 +209,8 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/box-pass` | public ⏱ | Signs in with a pass another box of the household got for the person's linked account here (ADR 0030, Open Box B): the same answer and co… |
+| `POST` | `/api/v1/auth/box-session/confirm` | signed in | A session opened from another box: the person's own password here, once, opens this box's sensitive pages for the rest of the session (40… |
 | `GET` | `/api/v1/boxes` | `system:view` | The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked box of the household's own as last seen (… |
 | `POST` | `/api/v1/boxes/link-accept` | `system:view` | Lets that person on that box act here as the signed-in person (with this box's own rights, checked at every action) |
 | `POST` | `/api/v1/boxes/link-info` | `system:view` | Who asks to act as the signed-in person here: that box's name and fingerprint, the person's name there and this account's |
@@ -221,6 +223,7 @@ request and response schemas.
 | `GET` | `/api/v1/boxes/{box_id}/jobs/{job_id}` | `system:view` | How an action asked of that box went: {state (running, done, failed), error, text, result} |
 | `DELETE` | `/api/v1/boxes/{box_id}/link` | `system:view` | Unlinks the person's own account on that box (forgotten here even when that box does not answer) |
 | `POST` | `/api/v1/boxes/{box_id}/link` | `system:view` | Starts linking the person's own account to their account on that box: {url} of that box's own page with a single-use request in the fragm… |
+| `POST` | `/api/v1/boxes/{box_id}/open` | `system:view` | Open that box: {url} of that box's own page with a single-use pass (a minute) in the fragment, which signs the person in there as their l… |
 
 ### Calendar & Notes
 

@@ -55,13 +55,16 @@ def purge_legacy_session_files() -> None:
             logger.warning(f"[Auth] Could not remove legacy session store {path}: {e}")
 
 
-def create_session(username: str, is_remembered: bool = False, ip: str = "", user_agent: str = "") -> str:
-    """Create a session for an existing user in the SQLite user store."""
+def create_session(username: str, is_remembered: bool = False, ip: str = "", user_agent: str = "", **marks: Any) -> str:
+    """Create a session for an existing user in the SQLite user store. `marks`: create_user_session's ttl,
+    from_box and stepped_at (a session opened from another box, a second step finished)."""
     user = get_user_by_username(username)
     if not user:
         # Never fall back to another account (previously: admin).
         raise ValueError(f"Cannot create a session for unknown user '{username}'.")
-    return create_user_session(user["id"], user["username"], ip=ip, user_agent=user_agent, is_remembered=is_remembered)
+    return create_user_session(
+        user["id"], user["username"], ip=ip, user_agent=user_agent, is_remembered=is_remembered, **marks
+    )
 
 
 def revoke_session(token: str) -> None:
@@ -599,6 +602,10 @@ _PUBLIC_API_PATHS = {
     "/api/v1/ha/peer/call",
     "/api/remotes/oauth/mobile-page",
     "/api/remotes/oauth/mobile-exchange",
+    # opened from another box of the household (ADR 0030): the single-use pass is the credential, home and
+    # tailnet only (backend/api/boxes.py)
+    "/api/auth/box-pass",
+    "/api/v1/auth/box-pass",
 }
 
 
@@ -809,6 +816,10 @@ async def session_hold(
             "The desktop is locked. Unlock it with your password.",
             session_lock.LOCKED_ERROR,
         )
+    from backend import box_session
+
+    if box_session.refused(method, path, sess):  # opened from another box: this box's password first (ADR 0030)
+        return 403, box_session.CONFIRM_TEXT, box_session.CONFIRM
 
     if (
         getattr(config, "ENFORCE_PASSWORD_CHANGE", True)
