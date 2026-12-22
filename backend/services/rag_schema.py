@@ -149,6 +149,13 @@ CREATE TABLE IF NOT EXISTS folder_manifests (
     last_verified_at REAL NOT NULL
 );
 
+-- folders Kib reads whose last full pass ended with nothing to roll up (an empty folder): read through
+-- all the same, so Files' kind counts don't wait for them (kind_counts)
+CREATE TABLE IF NOT EXISTS folders_read_empty (
+    folder_path TEXT PRIMARY KEY,
+    read_at REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_manifest_parent ON folder_manifests(parent_path);
 CREATE INDEX IF NOT EXISTS idx_manifest_rbac ON folder_manifests(visibility_tier, owner_username, share_name);
 

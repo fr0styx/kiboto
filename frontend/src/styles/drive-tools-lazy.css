@@ -5,7 +5,7 @@
 .dt-dialog .drive-guide-title { margin: 0 0 6px; font-size: 18px; }
 .dt-dialog .drive-guide-who { margin: 0 0 12px; color: var(--muted); font-size: var(--kb-fs-sm); }
 .dt-dialog .drive-guide-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
-.dt-dialog .drive-guide-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.dt-dialog .drive-guide-steps, .rg-view .drive-guide-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
 .dt-dialog .dr-set { border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 6px 12px 10px; margin: 12px 0; min-width: 0; }
 .dt-dialog .dr-set legend { padding: 0 6px; color: var(--muted); font-size: var(--kb-fs-sm); }
 .bi-steps { margin: 8px 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
@@ -76,6 +76,9 @@
 .rg-out > span { flex: 1; min-width: 12em; }
 .rg-out > .btn-pill-toggle { flex-shrink: 0; min-width: 24px; }
 .rg-out-ic { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: var(--ok2); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.rg-swap-time { align-items: flex-start; }
+.rg-swap-time .rg-out-ic { margin-top: 2px; stroke: var(--kb-text-accent); }
+.rg-swap-why { display: block; margin-top: 2px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
 .rg-out-ask { margin: 12px 0 0; padding: 12px 14px; border-radius: var(--kb-radius); border: 1px solid var(--kb-text-accent); background: var(--card); }
 .rg-out-ask p { margin: 0; }
 .rg-nav-hint { flex: 1; min-width: 10em; align-self: center; margin: 0 var(--kb-space-3); }

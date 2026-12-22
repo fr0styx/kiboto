@@ -6,7 +6,8 @@ is read and no drive wakes. The rights are the search's (indexed_path_checker on
 and what a search leaves out is left out here too: hidden files and folders, app folders, cloud
 folders. A number is never made up: there is no count (None, not 0) while no index is open, while
 Kib reads no folder, or until every folder Kib reads has been read through once (its rollup in
-folder_manifests is written at the end of a full pass). Kept a minute per person.
+folder_manifests is written at the end of a full pass; an empty folder, which has nothing to roll up,
+is marked in folders_read_empty instead). Kept a minute per person.
 """
 
 from __future__ import annotations
@@ -52,10 +53,22 @@ def folders_read(cfg: dict[str, Any]) -> list[str]:
     return sorted({os.path.normpath(p) for p in cfg.get("watched_paths") or [] if p} - gone)
 
 
+def _read_empty(conn: Any, folder: str) -> bool:
+    """Whether a full pass found the folder empty (rag_engine_manifests.note_folder_read)."""
+    from backend import db_crypto
+
+    try:
+        row = conn.execute("SELECT 1 FROM folders_read_empty WHERE folder_path = ? LIMIT 1", (folder,)).fetchone()
+    except db_crypto.errors():  # an index from before the mark: its table comes at the engine's next start
+        return False
+    return row is not None
+
+
 def _all_read(conn: Any, folders: list[str]) -> bool:
-    """Whether every folder Kib reads was read through once (its rollup exists)."""
+    """Whether every folder Kib reads was read through once (its rollup exists, or it was empty)."""
     for folder in folders:
-        if conn.execute("SELECT 1 FROM folder_manifests WHERE folder_path = ? LIMIT 1", (folder,)).fetchone() is None:
+        rolled = conn.execute("SELECT 1 FROM folder_manifests WHERE folder_path = ? LIMIT 1", (folder,)).fetchone()
+        if rolled is None and not _read_empty(conn, folder):
             return False
     return True
 

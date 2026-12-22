@@ -138,6 +138,27 @@ class RagManifestMixin:
 
         return folders
 
+    def note_folder_read(self, folder_path: str) -> dict[str, Any] | None:
+        """At the end of a full pass over a folder Kib reads: its rollup (refresh_folder_manifest), or,
+        when the index holds nothing of it to roll up (an empty folder), a mark that it was read through
+        all the same, so Files' kind counts don't wait for it forever (kind_counts). Returns the rollup."""
+        norm_path = os.path.normpath(folder_path)
+        made = self.refresh_folder_manifest(norm_path)
+        conn = self._get_conn(readonly=False)
+        try:
+            if made is None:
+                conn.execute(
+                    "INSERT INTO folders_read_empty (folder_path, read_at) VALUES (?, ?) "
+                    "ON CONFLICT(folder_path) DO UPDATE SET read_at = excluded.read_at",
+                    (norm_path, time.time()),
+                )
+            else:
+                conn.execute("DELETE FROM folders_read_empty WHERE folder_path = ?", (norm_path,))
+            conn.commit()
+        finally:
+            conn.close()
+        return made
+
     def refresh_folder_manifest(self, folder_path: str) -> dict[str, Any] | None:
         """
         Calculates and persists a deterministic structural manifest rollup for folder_path

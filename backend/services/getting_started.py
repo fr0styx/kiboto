@@ -154,9 +154,15 @@ NEEDS: dict[str, tuple[str, ...] | None] = {
 }
 
 
-def checklist(username: str, is_admin: bool = False, scopes: list[str] | None = None) -> dict[str, Any]:
+def checklist(username: str, is_admin: bool = False, scopes: list[str] | None = None, role: str = "") -> dict[str, Any]:
     """Items in the order a new owner should do them. `open` is a Mission Control section key.
-    With `scopes` each item is shown to whoever can open it; without, admins see everything."""
+    With `scopes` each item is shown to whoever can open it; without, admins see everything. A helper
+    (helper_access) gets none: their own password, two-step sign-in and phone backup are refused to
+    helpers, and the rest is the household's to set up."""
+    from backend import helper_access
+
+    if role == helper_access.ROLE:
+        return {"items": [], "done": 0, "total": 0, "complete": True}
     try:
         host = _host_managed()
     except Exception:

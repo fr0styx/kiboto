@@ -25,6 +25,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
+from backend.hardware.pal.scrub_parse import parse_zpool_last_rebuild
 
 Run = Callable[..., tuple[int, str, str]]  # (cmd, feed=None): feed goes to stdin (a key, never in argv)
 REDUNDANT_ZFS = re.compile(r"^(mirror|raidz[123]?)(-\d+)?$")
@@ -565,6 +566,7 @@ def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
         code, out, err = run(["zpool", "status", "-P", name])
         if code != 0:
             return {**base, "why": "no_status"}
+        base["last_rebuild"] = parse_zpool_last_rebuild(out)  # the guide's swap time, or None
         leaves, copies = zfs_leaves(out)
         sizes = _sizes(run)  # by the name the pool knows each drive by (its by-id link)
         members = [

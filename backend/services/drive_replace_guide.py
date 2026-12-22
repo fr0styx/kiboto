@@ -268,6 +268,76 @@ def rebuild_estimate(pool: Any | None, name: str, size: int) -> dict[str, Any] |
     return {"low_s": int(amount / fast), "high_s": int(amount / slow), "bytes": amount, "basis": basis}
 
 
+# the swap time (feat-swap-time): from the pool's own last rebuild or full check, never a guess
+RECORD_SPREAD = (0.8, 1.25)  # a rebuild timed on this very pool: the box's other work moves it either way
+
+
+def _pool_record(adapter: Any, pool: Any, plan: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The pool's own last finished rebuild (ZFS shows it in the replace plan), else its last finished
+    full check (scrub_result): {kind: "rebuild" | "check", took_s, bytes (None when the tool does not
+    say), at}. Only one that took long enough to say something and is under a year old; None
+    otherwise. What ZFS and btrfs keep: no drive is read."""
+    from backend.hardware.pal.base import PlatformCapabilityError
+
+    now = time.time()
+
+    def fresh(rec: Any) -> bool:
+        took, at = float((rec or {}).get("took_s") or 0), float((rec or {}).get("finished_at") or 0)
+        return took >= TEST_RATE_MIN_SECS and 0 < now - at <= TEST_RATE_MAX_AGE
+
+    rebuilt = (plan or {}).get("last_rebuild") or {}
+    if fresh(rebuilt) and int(rebuilt.get("bytes") or 0) > 0:
+        return {
+            "kind": "rebuild",
+            "took_s": int(rebuilt["took_s"]),
+            "bytes": int(rebuilt["bytes"]),
+            "at": rebuilt["finished_at"],
+        }
+    last_check = getattr(adapter, "scrub_result", None)  # a platform that keeps no check of its own
+    if last_check is None:
+        return None
+    try:
+        scan = last_check(pool)
+    except (OSError, RuntimeError, ValueError, LookupError, PlatformCapabilityError):
+        logger.debug("[DriveGuide] the last check of %s could not be read", pool.id, exc_info=True)
+        return None
+    if not isinstance(scan, dict) or scan.get("state") != "finished" or not fresh(scan):
+        return None
+    read = int(scan.get("bytes") or 0) or None
+    return {"kind": "check", "took_s": int(scan["took_s"]), "bytes": read, "at": scan["finished_at"]}
+
+
+def swap_estimate(pool: Any | None, record: dict[str, Any] | None, size: int) -> dict[str, Any] | None:
+    """About how long from the swap until the pool has its copies again, from the pool's own record
+    (_pool_record): {low_s, high_s, bytes, basis: "pool_rebuild" | "pool_check", took_s, done_bytes,
+    at}. A rebuild: what this one copies at the speed the last one went. A full check: each drive
+    read its share of the pool in that time, and the new drive is written its share, so about that
+    long (scaled when the tool says how much it read), up to SLOWER times (writing, other work).
+    None without a copy to rebuild from or without a record: never a guess."""
+    if pool is None or record is None or can_lose(pool) == 0:
+        return None
+    amount = _rebuild_bytes(pool, size)
+    took, done = int(record["took_s"]), record.get("bytes")
+    if amount <= 0 or took <= 0:
+        return None
+    if record["kind"] == "rebuild" and done:
+        secs = amount * took / done
+        low, high, basis = secs * RECORD_SPREAD[0], secs * RECORD_SPREAD[1], "pool_rebuild"
+    else:
+        members = len(getattr(pool, "members", None) or []) or 1
+        secs = amount * members * took / done if done else float(took)  # btrfs says what it read; ZFS doesn't
+        low, high, basis = secs, secs * SLOWER, "pool_check"
+    return {
+        "low_s": int(low),
+        "high_s": int(high),
+        "bytes": amount,
+        "basis": basis,
+        "took_s": took,
+        "done_bytes": done,
+        "at": record["at"],
+    }
+
+
 def build(dev: str) -> dict[str, Any]:
     """Everything the replacement guide shows for this drive. LookupError: no such drive."""
     from backend.hardware.pal_storage import get_storage_platform
@@ -288,6 +358,7 @@ def build(dev: str) -> dict[str, Any]:
     can_replace = pool is not None and replaceable(pool, caps)
     plan = _plan(adapter, pool, can_replace)
     spares, progress, used = _spares(plan, name, size)
+    swap = swap_estimate(pool, _pool_record(adapter, pool, plan) if pool is not None else None, size)
     bay = bay_of(name)
     system = drive_check.in_use(name) == "os"
     return {
@@ -299,7 +370,9 @@ def build(dev: str) -> dict[str, Any]:
         "system": system,
         "bay": bay,
         "take_out": take_out(name, bay),
-        "rebuild": rebuild_estimate(pool, name, size),
+        # the pool's own record is the better guide; without one, the drives' speed as before
+        "rebuild": swap or rebuild_estimate(pool, name, size),
+        "swap": swap,
         "platform": caps.platform.value,
         "managed": bool(caps.can_destroy_pools and not caps.is_observer_mode),
         "pool": pool_row(pool) if pool is not None else None,

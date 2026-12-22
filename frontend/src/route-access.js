@@ -100,6 +100,29 @@ export const ROUTE_ROLES_OUT = {
   'app-list': ['kid', 'guest'], // Settings › Apps (setui-b): each row is then checked by its app's own place
 };
 
+// places a helper (mkt-g) can't use: the server refuses helpers anyone's files, photos, videos, notes,
+// calendars and contacts, Kib and the household's other boxes (backend/helper_access.py), so their
+// desktop, dock, Start and phone tabs leave them out
+export const HELPER_OUT = [
+  'files',
+  'bin',
+  'photos',
+  'videos',
+  'editor',
+  'versions',
+  'duplicates',
+  'transfers',
+  'links',
+  'drives/damaged',
+  'contacts',
+  'notes',
+  'papers',
+  'docs',
+  'calendar',
+  'ask',
+  'boxes',
+];
+
 /** The server's rule (backend/auth.py has_scope): "*", "*:read" for reads, "area:*", exact. */
 export function hasScope(scopes, need) {
   const list = scopes || [];
@@ -177,7 +200,8 @@ export function currentUser() {
 export function canOpen(route, user) {
   if (!user) return true; // not known yet: shown until the account is
   const any = (/** @type {string[] | undefined} */ need) => !need || need.some((s) => hasScope(user.scopes, s));
-  if (ROUTE_ROLES_OUT[route]?.includes(String(user.role_id || ''))) return false;
+  const role = String(user.role_id || '');
+  if (ROUTE_ROLES_OUT[route]?.includes(role) || (role === 'helper' && HELPER_OUT.includes(route))) return false;
   return any(ROUTE_SCOPES[route]) && any(ROUTE_ALSO[route]);
 }
 

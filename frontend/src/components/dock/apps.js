@@ -374,9 +374,9 @@ KibotoEventBus.on?.('session:user', (user) => {
     .catch(() => {});
 });
 
-// Photos goes in everyone's dock once (guests aside); taking it out keeps it out on this browser
+// Photos goes in everyone's dock once (guests and helpers aside); taking it out keeps it out on this browser
 KibotoEventBus.on?.('session:user', (user) => {
-  if (!user || user.role_id === 'guest') return;
+  if (!user || user.role_id === 'guest' || user.role_id === 'helper') return;
   try {
     if (localStorage.getItem('kiboto_photos_offered_v1')) return; // gitleaks:allow (a storage key name)
     localStorage.setItem('kiboto_photos_offered_v1', '1'); // gitleaks:allow (a storage key name)
@@ -390,6 +390,7 @@ KibotoEventBus.on?.('session:user', (user) => {
 const VIDEOS_OFFERED_KEY = 'kiboto_videos_offered_v1'; // gitleaks:allow (a storage key name)
 KibotoEventBus.on?.('session:user', (user) => {
   const scopes = user?.scopes || [];
+  if (user?.role_id === 'helper') return; // the server refuses helpers Videos (mkt-g)
   if (!scopes.some((s) => s === '*' || s === 'system:view' || s.startsWith('shares:') || s.startsWith('storage:')))
     return;
   try {

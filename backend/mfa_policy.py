@@ -3,7 +3,8 @@
 Someone in such a role who hasn't turned two-step sign-in on can still sign in, but until they set
 it up, the API answers only what setting it up needs; the auth middleware refuses the rest.
 Accounts that sign in through an identity provider (OpenID Connect) are left to that provider,
-which asks for its own second step.
+which asks for its own second step. A helper (helper_access) is never asked: the pages that set it up
+are refused to helpers, so the rule would lock them out; a helper's sign-in ends by itself instead.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from backend import helper_access
 from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, read_json
 
@@ -26,20 +28,22 @@ _ACCOUNTS: dict[str, tuple[float, bool]] = {}  # user id -> (when read, needs tw
 
 
 def required_roles() -> frozenset[str]:
-    """The roles whose people must use two-step sign-in."""
+    """The roles whose people must use two-step sign-in (never the helper role, even if a file says so)."""
     now = time.monotonic()
     with _LOCK:
         if now - _POLICY["at"] < CACHE_SECS:
             return _POLICY["roles"]
     data = read_json(POLICY_FILE, default={}) or {}
-    roles = frozenset(str(r) for r in data.get("required_roles") or [] if isinstance(r, str) and r)
+    roles = frozenset(str(r) for r in data.get("required_roles") or [] if isinstance(r, str) and r) - {
+        helper_access.ROLE
+    }
     with _LOCK:
         _POLICY.update(at=now, roles=roles)
     return roles
 
 
 def set_required_roles(roles: list[str]) -> list[str]:
-    clean = sorted({str(r) for r in roles if isinstance(r, str) and r})
+    clean = sorted({str(r) for r in roles if isinstance(r, str) and r} - {helper_access.ROLE})
     atomic_write_json(POLICY_FILE, {"required_roles": clean})
     with _LOCK:
         _POLICY.update(at=-1e9)

@@ -276,6 +276,9 @@ class RagIndexingMixin:
                 removed["manifests"] = conn.execute(
                     "DELETE FROM folder_manifests WHERE folder_path = ? OR substr(folder_path, 1, ?) = ?", args
                 ).rowcount
+                conn.execute(
+                    "DELETE FROM folders_read_empty WHERE folder_path = ? OR substr(folder_path, 1, ?) = ?", args
+                )
                 removed["queued"] = conn.execute(
                     "DELETE FROM rag_deferred_queue WHERE target_path = ? OR substr(target_path, 1, ?) = ?", args
                 ).rowcount
@@ -343,6 +346,7 @@ class RagIndexingMixin:
                 conn.execute("DELETE FROM document_chunks;")
                 conn.execute("DELETE FROM photo_assets;")
                 conn.execute("DELETE FROM folder_manifests;")
+                conn.execute("DELETE FROM folders_read_empty;")
                 conn.execute("DELETE FROM indexed_files;")
                 conn.execute("DELETE FROM rag_deferred_queue;")
                 # what is indexed from now on is embedded the current way (NAI-14)
@@ -1048,10 +1052,10 @@ class RagIndexingMixin:
             if not any_subpath_deferred and not stopped_early:
                 self.remove_deferred_path(norm_root)
 
-            # Roll up folder manifest for norm_root (zero disk I/O, pure SQLite)
+            # Roll up folder manifest for norm_root (zero disk I/O, pure SQLite); an empty one is marked read
             if not stopped_early and os.path.isdir(norm_root):
                 try:
-                    self.refresh_folder_manifest(norm_root)
+                    self.note_folder_read(norm_root)
                 except Exception as e:
                     logger.debug(f"[RAG] Failed updating folder manifest for {norm_root}: {e}")
 

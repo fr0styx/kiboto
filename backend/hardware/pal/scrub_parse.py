@@ -10,6 +10,44 @@ from typing import Any
 _ZPOOL_ERRORS = re.compile(r"with (\d+) errors? on (.+)$")
 
 
+# how long a finished scan took, as `zpool status` says it: "in 05:12:33", "in 1 days 02:03:04" (newer)
+# or "in 5h12m" (older ZFS)
+_TOOK = re.compile(r"\bin (?:(\d+) days? )?(\d+):(\d\d):(\d\d)\b")
+_TOOK_OLD = re.compile(r"\bin (\d+)h(\d+)m\b")
+_RESILVERED = re.compile(r"resilvered (\d+(?:\.\d+)?)([BKMGTPE]?)\b")
+_UNITS = "BKMGTPE"
+
+
+def took_secs(line: str) -> int | None:
+    """Seconds a finished scrub or resilver took, from its scan line; None when it does not say."""
+    m = _TOOK.search(line)
+    if m:
+        days = int(m.group(1) or 0)
+        return ((days * 24 + int(m.group(2))) * 60 + int(m.group(3))) * 60 + int(m.group(4))
+    m = _TOOK_OLD.search(line)
+    return (int(m.group(1)) * 60 + int(m.group(2))) * 60 if m else None
+
+
+def parse_zpool_last_rebuild(text: str) -> dict[str, Any] | None:
+    """The pool's last finished rebuild when `zpool status` shows one on its scan line ("resilvered
+    1.21T in 06:10:44 with 0 errors on ..."): {bytes, took_s, finished_at}. None for anything else
+    (a scrub, one that runs, none). ZFS counts in powers of 1024."""
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line.startswith("scan:"):
+            continue
+        size, took, end = _RESILVERED.search(line), took_secs(line), _ZPOOL_ERRORS.search(line)
+        if "in progress" in line or not (size and took and end):
+            return None
+        try:
+            at = time.mktime(time.strptime(end.group(2).strip(), "%a %b %d %H:%M:%S %Y"))
+        except ValueError:
+            return None
+        amount = float(size.group(1)) * 1024 ** _UNITS.index(size.group(2) or "B")
+        return {"bytes": int(amount), "took_s": took, "finished_at": at}
+    return None
+
+
 _DONE = re.compile(r"(\d+(?:\.\d+)?)% done")
 _TO_GO = re.compile(r"(\d+ days? )?(\d+):(\d\d):(\d\d) to go")
 
@@ -63,7 +101,7 @@ def parse_zpool_scan(text: str) -> dict[str, Any] | None:
                 at = time.mktime(time.strptime(m.group(2).strip(), "%a %b %d %H:%M:%S %Y"))
             except ValueError:
                 at = None
-            return {"state": "finished", "errors": int(m.group(1)), "finished_at": at}
+            return {"state": "finished", "errors": int(m.group(1)), "finished_at": at, "took_s": took_secs(line)}
     return None
 
 
@@ -97,6 +135,7 @@ def parse_zpool_damaged(text: str) -> dict[str, Any]:
 
 
 _BTRFS_COUNTS = ("read_errors", "csum_errors", "verify_errors", "super_errors", "uncorrectable_errors")
+_BTRFS_READ = ("data_bytes_scrubbed", "tree_bytes_scrubbed")
 
 
 def parse_btrfs_scrub(text: str) -> dict[str, Any] | None:
@@ -125,6 +164,11 @@ def parse_btrfs_scrub(text: str) -> dict[str, Any] | None:
         hours, minutes, seconds = map(int, duration.groups())
         at += (hours * 60 + minutes) * 60 + seconds
     out: dict[str, Any] = {"state": state, "errors": errors, "finished_at": at}
+    if at is not None and duration:  # how long it took and what it read (the replace guide's swap time)
+        hours, minutes, seconds = map(int, duration.groups())
+        out["took_s"] = (hours * 60 + minutes) * 60 + seconds
+        read = sum(int(m.group(1)) for k in _BTRFS_READ for m in re.finditer(rf"\b{k}:\s*(\d+)", text))
+        out["bytes"] = read or None
     if started_at is not None:
         out["started_at"] = started_at
     if state == "running":  # "Bytes scrubbed: 12.34GiB (45.67%)" in btrfs-progs 6.x

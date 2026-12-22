@@ -224,6 +224,8 @@ Sure, a personal finance app for accounts, budgets and net worth, is in the App 
 
 AI agents in the App Center: Hermes Agent, Langflow and LibreChat, each kept to its own app folder, with no control over the machine or its other apps.
 
+Drive Health: the replacement guide's swap step says about how long from the swap until the pool has every copy again, worked out only from the pool's own last rebuild (ZFS) or last full check (ZFS or btrfs) of the past year; with neither it says no time.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -347,6 +349,12 @@ A settings backup could fail on Kiboto OS once your own remote access server had
 Touch screens: tapping buttons and links shows the usual tap highlight again; only the video player keeps it off.
 
 Sign in to apps with Kiboto follows OpenID Connect more closely, for the OpenID conformance suite: apps may send the sign-in request as a form, a nonce is optional, and asking for consent always shows the Continue page.
+
+Helpers are no longer held at two-step sign-in set-up when a rule asks it of every role (a helper can't set it up), and get no Getting started list.
+
+A helper's desktop, dock, Start and phone tabs no longer show Files, the Bin, Photos, Videos, the Editor, notes, papers, docs, calendars, contacts, Kib or other boxes, which the server refuses helpers.
+
+Files Home: the Photos, Videos and Documents counts no longer stay hidden while a folder Kib reads is empty.
 
 #### Changed
 

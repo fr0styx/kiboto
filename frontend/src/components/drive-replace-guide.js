@@ -15,13 +15,15 @@
  * swapped live (the guide's take_out), else after a shutdown; never guessed. The rebuild's time is
  * a range ("about 7–12 h") from what the pool copies onto the new drive and how fast its drives
  * read in their last timed full check, else the usual speed of that kind of drive (rebuild).
+ * The swap step says how long from the swap until the pool has every copy again (swap), only
+ * from the pool's own last rebuild or full check; with neither it says nothing (feat-swap-time).
  */
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
-import { formatBytes, formatTime } from '../format.js';
+import { formatBytes, formatDate, formatTime } from '../format.js';
 import { editionLine } from '../edition-line.js';
 import { guideSteps } from './drive-guide.js';
 import { progressText } from './drive-replace.js';
@@ -358,8 +360,62 @@ export function rebuildSaid(guide) {
           'From the {size} it copies and how fast the pool’s drives read in their last full check.',
           { size }
         )
-      : t('rg.rebuild_usual', 'From the {size} it copies and the usual speed of this kind of drive.', { size });
+      : r.basis === 'pool_rebuild'
+        ? t('rg.rebuild_pool_rebuild', 'From the {size} it copies and how fast the pool’s own last rebuild went.', {
+            size,
+          })
+        : r.basis === 'pool_check'
+          ? t('rg.rebuild_pool_check', 'From the {size} it copies and how long the pool’s own last full check took.', {
+              size,
+            })
+          : t('rg.rebuild_usual', 'From the {size} it copies and the usual speed of this kind of drive.', { size });
   return `${time} ${why}`;
+}
+
+/** "6 h 10 min": how long the pool's last rebuild or full check took. */
+export function tookSaid(secs) {
+  const mins = Math.max(1, Math.round((Number(secs) || 0) / 60));
+  return t('rg.took_hm', '{h} h {m} min', { h: Math.floor(mins / 60), m: mins % 60 });
+}
+
+/** The swap time (feat-swap-time): from the swap until the pool has every copy again, worked out
+ *  from the pool's own last rebuild or full check; '' when the pool has no such record (no guess). */
+export function swapSaid(guide) {
+  const parts = swapParts(guide);
+  return parts ? `${parts.time} ${parts.why}` : '';
+}
+
+/** The swap time's two lines: how long, and what that comes from; null without a record. */
+function swapParts(guide) {
+  const r = guide && guide.swap;
+  if (!r || r.high_s == null) return null;
+  const time = t('rg.swap_time', 'From the swap until the pool has every copy again: {about}.', {
+    about: aboutRange(r.low_s, r.high_s),
+  });
+  const date = formatDate(r.at * 1000, { day: 'numeric', month: 'short' }, '');
+  const took = tookSaid(r.took_s);
+  const why =
+    r.basis === 'pool_rebuild'
+      ? t('rg.swap_by_rebuild', 'Worked out from the pool’s own last rebuild on {date}: {size} in {took}.', {
+          date,
+          size: sizeOf(r.done_bytes),
+          took,
+        })
+      : t('rg.swap_by_check', 'Worked out from the pool’s own last full check on {date}, which took {took}.', {
+          date,
+          took,
+        });
+  return { time, why };
+}
+
+/** The swap time under the take-out steps, as a card with a clock, when there is one. */
+function swapTimeHtml(guide) {
+  const parts = swapParts(guide);
+  if (!parts) return '';
+  return html`<p class="rg-out rg-swap-time" data-rg-swap-time>
+    ${raw('<svg class="rg-out-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>')}
+    <span><strong>${parts.time}</strong> <span class="rg-swap-why">${parts.why}</span></span>
+  </p>`;
 }
 
 /** How the drive comes out: while the NAS runs where the host says its port allows it, else after a shutdown. */
@@ -390,14 +446,14 @@ export function takeOutHtml(guide) {
 /** Putting the new drive in: next to the old one where there is room, else in its place. */
 function swapHtml(guide) {
   if (!guide.pool) return takeOutHtml(guide);
-  if (!guide.replaceable) return stepsHtml(guide);
+  if (!guide.replaceable) return html`${stepsHtml(guide)}${swapTimeHtml(guide)}`;
   return html`${copyHtml(guide)}<p>
       ${t(
         'rg.swap_first',
         'Put the new drive in a free bay and keep the old one in until the rebuild has finished. With no free bay, take the old one out first.'
       )}
     </p>
-    ${takeOutHtml(guide)}`;
+    ${takeOutHtml(guide)}${swapTimeHtml(guide)}`;
 }
 
 /** The steps, in order: [key, title, body]. */

@@ -27,4 +27,8 @@ class Checklist(BaseModel):
 def get_checklist(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     if not principal:
         return checklist("", False)
-    return checklist(principal.username, scopes=list(getattr(principal, "scopes", None) or []))
+    return checklist(
+        principal.username,
+        scopes=list(getattr(principal, "scopes", None) or []),
+        role=str(getattr(principal, "role_id", "") or ""),
+    )
