@@ -602,6 +602,14 @@ async function readLinks(share) {
   return groups;
 }
 
+/** The Light machines card, with "Ask my password before a light machine terminal" for an administrator (lightterm-1). */
+async function lightCardWithAsk() {
+  const { lightCard } = await import('./lxc-settings.js');
+  if (!mayChangeHost()) return lightCard;
+  const ask = await import('./lxc-term-setting.js');
+  return ask.withAsk(lightCard, await ask.readAsk());
+}
+
 async function readAll() {
   const none = Promise.resolve(null);
   const [house, desktop, share, plans, backups] = await Promise.all([
@@ -621,7 +629,7 @@ async function readAll() {
     plans,
     facts,
     links: await readLinks(share),
-    light: lightWanted(house, mayChangeHost()) ? (await import('./lxc-settings.js')).lightCard : null,
+    light: lightWanted(house, mayChangeHost()) ? await lightCardWithAsk() : null,
   };
 }
 
@@ -781,6 +789,7 @@ function bind(el) {
       draw(el, shown);
       /** @type {HTMLElement | null} */ (el.querySelector('[data-set="advanced"]'))?.focus();
     } else if (input.matches('[data-house]')) void setHouse(el, input);
+    else if (input.dataset.set === 'light-ask') void import('./lxc-term-setting.js').then((m) => m.flipAsk(input));
     else if (input.matches('input[data-set]')) void flip(el, input);
   });
 }

@@ -603,13 +603,19 @@ export function renderMemory(mem) {
   text('vm-mem-used', totalUsed);
   const split = document.getElementById('vm-mem-split');
   if (split) {
-    split.hidden = !active.length;
-    split.textContent = active.length
-      ? t('vmcv.split', 'VMs hold {vm} · Light machines use {light}', {
-          vm: gb(held.held),
-          light: complete ? formatBytes(bytes) : '—',
-        })
-      : '';
+    // "Full machines hold 4 GB · Light machines use 612 MB", leaving out a part that is zero
+    const vmPart = held.held > 0;
+    const lightPart = !complete || bytes > 0;
+    const vm = gb(held.held);
+    const light = complete ? formatBytes(bytes) : '—';
+    split.hidden = !active.length || (!vmPart && !lightPart);
+    split.textContent = !active.length
+      ? ''
+      : vmPart && lightPart
+        ? t('vmcv.split_both', 'Full machines hold {vm} · Light machines use {light}', { vm, light })
+        : vmPart
+          ? t('vmcv.split_vm', 'Full machines hold {vm}', { vm })
+          : t('vmcv.split_light', 'Light machines use {light}', { light });
   }
   text('vm-mem-back', gb(held.back));
   const backRow = document.getElementById('vm-mem-back-row');
@@ -723,9 +729,14 @@ function renderSummary(vms) {
   const mem = vmState.telemetry?.memory_budget;
   const lights = vmState.lightMachines
     .filter((c) => ['running', 'stopped', 'frozen'].includes(c.state))
-    .map((c) => ({ state: c.state === 'frozen' ? 'paused' : c.state, light: true }));
+    .map((c) => ({
+      state: c.state === 'frozen' ? 'paused' : c.state,
+      light: true,
+      failed: c.desktop?.state === 'failed',
+    }));
   const all = [...(vms || []), ...lights];
-  const parts = all.length ? summaryParts(all, (v) => !v.light && !!roomProblem(v, mem)) : [];
+  // a light machine whose desktop could not be added or removed needs a look, as the card says
+  const parts = all.length ? summaryParts(all, (v) => (v.light ? !!v.failed : !!roomProblem(v, mem))) : [];
   summary.innerHTML = String(
     html`${parts.map((p) => html`<span class="vmx-count" data-tone="${p.tone}"><i class="vmx-dot" aria-hidden="true"></i>${p.text}</span>`)}`
   );

@@ -10,6 +10,7 @@
  * imports this module when GET /api/containers answered them (vm-manager.js).
  */
 import { api } from '../../api.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
@@ -26,6 +27,17 @@ import {
   vmState,
 } from '../vm-manager.js';
 import { codeOf, memoryWords, openLightForm, openNewChoice, refusalWords, systemName } from './lxc-form.js';
+import {
+  copyRdp,
+  desktopHtml,
+  desktopItems,
+  desktopOf,
+  hasScreen,
+  openAddDesktop,
+  openScreen,
+  removeDesktop,
+  screenButtonsHtml,
+} from './lxc-desktop.js';
 import { progressHtml } from './lxc-new.js';
 import { makeAgain, openWhy, technicalOf, whyLineHtml } from './lxc-why.js';
 
@@ -85,6 +97,7 @@ export function lightItems(ct) {
     if (s === 'unknown') items.push({ cmd: 'stop', label: t('lxcm.shutdown', 'Shut down') });
     items.push({ cmd: 'force_off', label: t('lxcm.force_off', 'Turn off now'), danger: true });
   }
+  items.push(...desktopItems(ct));
   items.push({ cmd: 'settings', label: t('lxcm.settings', 'Settings…') });
   items.push(
     s === 'stopped'
@@ -113,6 +126,7 @@ export function lightMain(ct) {
   const s = String(ct?.state || '');
   if (s === 'stopped')
     return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main" data-ct-act="start">${t('vm.start', 'Start')}</button>`;
+  if (s === 'running' && ct.terminal && hasScreen(ct)) return screenButtonsHtml();
   if (s === 'running' && ct.terminal)
     return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main" data-ct-act="terminal">${t('lxcm.terminal', 'Open terminal')}</button>`;
   if (s === 'running')
@@ -144,7 +158,7 @@ export function lightCardHtml(ct, on = true) {
   const items = on ? lightItems(ct) : [];
   const line = lightLine(ct);
   const off = on && ct.state === 'stopped'; // double-click or Enter opens its settings
-  return html`<article class="vmx-card glassmorphic-card kb-box vmlx-card" data-ct="${ct.name}" data-tone="${badge.tone}" data-search="${`${ct.name} ${systemName(ct)}`.toLowerCase()}"${off ? html` data-off="1" tabindex="0" aria-keyshortcuts="Enter" title="${t('lxcm.open_settings', 'Double-click or press Enter for its settings')}"` : ''}>
+  return html`<article class="vmx-card glassmorphic-card kb-box vmlx-card" data-ct="${ct.name}" data-tone="${badge.tone}" data-desktop="${desktopOf(ct).state}" data-search="${`${ct.name} ${systemName(ct)}`.toLowerCase()}"${off ? html` data-off="1" tabindex="0" aria-keyshortcuts="Enter" title="${t('lxcm.open_settings', 'Double-click or press Enter for its settings')}"` : ''}>
     <div class="vmx-screen" data-live-screen="0" data-dim="${ct.state === 'running' ? '0' : '1'}">
       <span class="vmx-screen-mark" data-hue="${osHue(look)}" aria-hidden="true">${osLetter(look)}</span>
       <span class="vmx-pill" data-tone="${badge.tone}"><span class="vmx-dot" aria-hidden="true"></span><span class="vmx-state">${badge.text}</span></span>
@@ -161,6 +175,7 @@ export function lightCardHtml(ct, on = true) {
       ${['running', 'frozen'].includes(ct.state) ? html`<p class="vmlx-usage">${usage(ct)}</p>` : ''}
       ${noteHtml(ct, on)}
       ${ct.state === 'creating' || ct.state === 'failed' ? '' : html`<p class="vmx-line">${line}</p>`}
+      ${on && ct.state === 'running' ? desktopHtml(ct) : ''}
       <div class="vmx-actions vm-card-actions">${on ? lightMain(ct) : ''}</div>
     </div>
   </article>`;
@@ -180,6 +195,7 @@ const keyOf = (ct, on) =>
     (ct.ips || []).join(','),
     ct.distro,
     ct.release,
+    JSON.stringify(desktopOf(ct)),
     on,
   ].join('|');
 
@@ -226,7 +242,8 @@ export function drawContainers(answer) {
   syncLightMachines(list);
   clearTimeout(pollTimer);
   pollTimer = 0;
-  if (list.some((c) => c.state === 'creating')) pollTimer = Number(setTimeout(pollAgain, POLL_MS));
+  if (list.some((c) => c.state === 'creating' || ['adding', 'removing'].includes(desktopOf(c).state)))
+    pollTimer = Number(setTimeout(pollAgain, POLL_MS));
 }
 
 /** Reads the list again while the window is open; a closed window stops the reading. */
@@ -394,15 +411,13 @@ export function runLight(name, act) {
   if (!ct) return;
   if (act === 'why') return showWhy(name); // the details also while light machines are off (nothing to do then)
   if (!answerOn) return;
+  // a light machine's terminal opens in the Terminal app, as a tab of its own (kept, with its key bar)
   if (act === 'terminal' && ct.terminal && ct.state === 'running')
-    return void import('./lxc-terminal.js')
-      .then((m) => m.openLightTerminal(name))
-      .catch(() =>
-        showToast(
-          t('lxcm.term_error', 'Could not open the terminal. Check that the machine is running and try again.'),
-          'error'
-        )
-      );
+    return void KibotoEventBus.emit('app:open', { id: 'terminal', arg: { light: name } });
+  if (act === 'screen' && hasScreen(ct)) return openScreen(ct);
+  if (act === 'desktop-add' && ct.state === 'running') return openAddDesktop(ct, () => void refreshContainers());
+  if (act === 'desktop-remove') return removeDesktop(ct, () => void refreshContainers());
+  if (act === 'desktop-copy') return void copyRdp(ct);
   if (act === 'settings')
     return void import('./lxc-edit.js')
       .then((m) => m.openLightSettings({ ct, onDone: () => refreshContainers() }))

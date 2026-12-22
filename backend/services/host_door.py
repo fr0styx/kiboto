@@ -1375,6 +1375,14 @@ def _light_terminal(name: str, *, connection: socket.socket) -> None:
     lxc_terminal.serve_here(name, connection)
 
 
+def _light_desktop(name: str, step: str, user: str, secret: str) -> dict[str, Any]:
+    """Add a desktop / Remove the desktop in a light machine, one step: fixed programs inside it only (lxc_desktop
+    checks the step, the machine and the user again); the password comes only in `secret` and never leaves."""
+    from backend.services import lxc_desktop
+
+    return lxc_desktop.step_here(name, step, user, secret)
+
+
 def _lxc(name: str) -> Callable[..., Any]:
     """Light machines (LXC containers): lxc_host's own root step. lxc_host checks every argument
     again (lxc_rules: names, choices, folders; the config is written only from its own list of
@@ -2329,6 +2337,10 @@ OPERATIONS: dict[str, Operation] = {
     "lxc.delete": Operation(_lxc("delete_here"), {"name": TEXT, "keep_disk": ON}, max_len=64, at_once=2),
     "lxc.terminal": Operation(_light_terminal, {"name": TEXT}, max_len=40, at_once=4),
     "lxc.list": Operation(_lxc("list_here"), {}, at_once=4),
+    # a desktop inside a light machine (lxc_desktop; administrators only, only when pressed): one fixed step
+    "lxc.desktop": Operation(
+        _light_desktop, {"name": TEXT, "step": TEXT, "user": TEXT, "secret": TEXT}, max_len=128, at_once=2
+    ),
     # install on a PC over the network (ADR 0032; administrators only in the web process, off by default)
     "packages.netboot": Operation(_netboot("packages_here"), {}, at_once=1),
     "netboot.apply": Operation(

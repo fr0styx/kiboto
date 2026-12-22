@@ -159,6 +159,7 @@ export function sessionsButtonHtml(background, open) {
 
 /** Where a session runs: this NAS, or the app's name. */
 function whereText(row) {
+  if (row.kind === 'light') return t('tsess.where_light', 'Light machine {name}', { name: row.container_id || '' });
   return row.kind === 'host' ? t('tsess.where_host', 'This Kiboto') : row.app || row.name || '';
 }
 
@@ -249,7 +250,7 @@ function othersHtml(rows, open) {
       (row) => html`<li class="tsess-row">
         <span class="tsess-main">
           <span class="tsess-name">${row.owner}</span>
-          <span class="tsess-meta">${row.kind === 'host' ? t('tsess.where_host', 'This Kiboto') : t('tsess.where_app', 'An app')} · ${t('tsess.started_at', 'Started {time}', { time: clockText(row.started_at) })}${row.viewers ? html` · ${t('tsess.open_screens', 'Open on screens: {n}', { n: row.viewers })}` : ''}</span>
+          <span class="tsess-meta">${row.kind === 'host' ? t('tsess.where_host', 'This Kiboto') : row.kind === 'light' ? t('tsess.where_light_any', 'A light machine') : t('tsess.where_app', 'An app')} · ${t('tsess.started_at', 'Started {time}', { time: clockText(row.started_at) })}${row.viewers ? html` · ${t('tsess.open_screens', 'Open on screens: {n}', { n: row.viewers })}` : ''}</span>
         </span>
         <span class="tsess-acts">
           <button type="button" class="tm-btn is-ghost" data-tm-act="sess-end-other" data-sid="${row.id}" data-owner="${row.owner}" aria-label="${t('tsess.end_other_aria', 'End the session of {owner}', { owner: row.owner })}">${t('tsess.end', 'End')}</button>

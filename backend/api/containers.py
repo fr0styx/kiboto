@@ -11,13 +11,20 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, WebSocket
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.elevation_auth import check_person
-from backend.auth import CLIENT_IP_CTX, CLIENT_UA_CTX, AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import (
+    CLIENT_IP_CTX,
+    CLIENT_UA_CTX,
+    AuthenticatedPrincipal,
+    client_ip,
+    get_current_principal,
+    require_scope,
+)
 from backend.errors import ApiError, error_response
-from backend.services import elevation_password, lxc_machines, lxc_probe, vm_household
+from backend.services import elevation_password, lxc_desktop, lxc_machines, lxc_probe, lxc_screen, vm_household
 from backend.users_db import log_security_event
 
 router = APIRouter(prefix="/containers", tags=["Virtual Machines"])
@@ -120,6 +127,14 @@ class LightMachineChange(BaseModel):
     tags: list[str] | None = Field(None, max_length=12)
     current_password: str = Field("", max_length=1024, description="Only for Privileged or a device.")
     mfa_code: str = Field("", max_length=64)
+
+
+class LightDesktopIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user: str = Field(..., min_length=1, max_length=32, description="Signs in on Screen and over Remote Desktop.")
+    password: str = Field(
+        "", max_length=lxc_desktop.PASSWORD_MAX, description="A new user's password ('' keeps an existing user's)."
+    )
 
 
 class LightMachineStop(BaseModel):
@@ -264,6 +279,95 @@ async def restart_container(name: str) -> dict[str, Any]:
 async def delete_container(name: str, keep_disk: bool = Query(False)) -> dict[str, Any]:
     """Deletes a stopped light machine; with keep_disk its disk stays on the pool."""
     return await _do(lxc_machines.delete, _name(name), keep_disk)
+
+
+@router.post("/{name}/desktop", dependencies=ADMIN, status_code=202)
+async def add_desktop(
+    name: str, body: LightDesktopIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Add a desktop: Xfce, a screen (TigerVNC) and Remote Desktop (xrdp) installed inside the running Debian or
+    Ubuntu machine from its own package servers, as a job. The password never comes back or goes to a log."""
+    job = await _do(lxc_desktop.start_add, _name(name), body.user, body.password, principal.username)
+    await _logged(principal, "lxc.desktop.add", name, body.user)
+    return {"job_id": job}
+
+
+@router.delete("/{name}/desktop", dependencies=ADMIN, status_code=202)
+async def remove_desktop(
+    name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays)."""
+    job = await _do(lxc_desktop.start_remove, _name(name), principal.username)
+    await _logged(principal, "lxc.desktop.remove", name, "")
+    return {"job_id": job}
+
+
+async def _logged(principal: AuthenticatedPrincipal, event: str, name: str, user: str) -> None:
+    details = {"name": name, **({"user": user} if user else {})}
+    await asyncio.to_thread(
+        log_security_event,
+        event,
+        "success",
+        actor_id=principal.user_id,
+        actor_username=principal.username,
+        actor_ip=CLIENT_IP_CTX.get(),
+        details=details,
+    )
+
+
+@router.post("/{name}/screen/token", dependencies=ADMIN)
+async def screen_token(name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one."""
+    from backend.api.terminal import is_terminal_admin
+
+    if not is_terminal_admin(principal):
+        raise ApiError(403, "Only administrators can open a light machine's screen.", "lxc_refused")
+    row = await _do(lxc_machines.one, _name(name))
+    if (row.get("desktop") or {}).get("state") != "on":
+        raise ApiError(409, f"{name} has no desktop. Add one first.", "lxc_no_desktop")
+    ticket = lxc_screen.issue(principal.user_id, name)
+    return {"ticket": ticket, "ws_url": f"/api/containers/{name}/screen/ws?screen={ticket}", "expires_in": 60}
+
+
+@router.websocket("/{name}/screen/ws")
+async def screen_ws(websocket: WebSocket, name: str) -> None:
+    """The machine's screen for the console viewer (noVNC): Kiboto connects to the machine's own address and gives
+    its password there; the browser never has it. Another machine's ticket never opens this one."""
+    from backend.api.terminal import admin_websocket
+
+    who = await admin_websocket(websocket)
+    if isinstance(who, tuple):
+        await websocket.close(code=who[0], reason=who[1])
+        return
+    import re
+
+    ticket = websocket.query_params.get("screen") or ""
+    if not who or not re.fullmatch(NAME, name) or not lxc_screen.take(ticket, who.user_id, name):
+        await websocket.close(code=1008, reason="Unauthorized or expired screen ticket")
+        return
+    asked = [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
+    await websocket.accept(subprotocol="binary" if "binary" in asked else None)
+    try:
+        await asyncio.to_thread(lxc_machines.usable)
+        row = await asyncio.to_thread(lxc_machines.one, name)
+        password = await asyncio.to_thread(lxc_desktop.screen_password, name)
+    except (lxc_machines.Unavailable, LookupError, OSError, RuntimeError, ValueError):
+        await websocket.close(code=1011, reason="The light machine is not there")
+        return
+    address = next((a for a in row.get("ips") or [] if "." in str(a)), "")
+    if row.get("state") != "running" or not address or not password:
+        await websocket.close(code=1011, reason="The light machine is not running, or has no desktop")
+        return
+    await asyncio.to_thread(
+        log_security_event,
+        "lxc.screen.opened",
+        "success",
+        actor_id=who.user_id,
+        actor_username=who.username,
+        actor_ip=client_ip(websocket),
+        details={"name": name},
+    )
+    await lxc_screen.serve(websocket, address, lxc_desktop.VNC_PORT, password)
 
 
 def _name(name: str) -> str:

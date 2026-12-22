@@ -42,9 +42,11 @@ function field(labelText, input) {
  * @param {any} info the 409's body: app, reasons, code_needed, and admin_name_needed when the
  *   person is not an administrator (an administrator types their name and password on this screen)
  * @param {(creds: {current_password: string, mfa_code: string, admin_name?: string}) => Promise<any>} attempt
- * @param {{title?: string, body?: string, password?: string, allow?: string, serverBody?: boolean} | null} [words]
+ * @param {{title?: string, body?: string, password?: string, allow?: string, serverBody?: boolean, primary?: boolean,
+ *   remember?: {label: string, hint?: string, value: number, choices: {value: number, label: string}[]}} | null} [words]
  *   the dialog's own words for another question asked the same way (admin-password.js); serverBody:
- *   the server's own sentence explains what is asked
+ *   the server's own sentence explains what is asked; primary: the button is not a danger (opening
+ *   something, not allowing full control); remember: a "Remember for" choice sent as remember_seconds
  */
 export function askElevationPassword(info, attempt, words = null) {
   close();
@@ -108,9 +110,10 @@ export function askElevationPassword(info, attempt, words = null) {
     const allow = Object.assign(document.createElement('button'), {
       type: 'button',
       id: 'elevation-allow',
-      className: 'btn-pill-toggle is-danger',
+      className: words?.primary ? 'btn-pill-toggle is-primary' : 'btn-pill-toggle is-danger',
       textContent: words?.allow || t('elev.allow', 'Allow'),
     });
+    const remember = words?.remember ? rememberField(words.remember) : null;
     row.append(cancel, allow);
     const pwLabel = askName
       ? t('elev.admin_password', "The administrator's password")
@@ -120,6 +123,7 @@ export function askElevationPassword(info, attempt, words = null) {
     body.append(field(pwLabel, pw));
     if (askName) body.append(field(t('elev.admin_code', 'Their second sign-in step code, if they have one'), code));
     else if (info?.code_needed) body.append(field(t('elev.code', 'Code of your second sign-in step'), code));
+    if (remember) body.append(remember.label);
     body.append(error, row);
     win.append(head, body);
     overlay.append(win);
@@ -147,7 +151,9 @@ export function askElevationPassword(info, attempt, words = null) {
         return;
       }
       allow.disabled = true;
+      /** @type {any} */
       const creds = { current_password: pw.value, mfa_code: code.value.trim() };
+      if (remember) creds.remember_seconds = Number(remember.select.value);
       try {
         done(await attempt(askName ? { ...creds, admin_name: who.value.trim() } : creds));
       } catch (e) {
@@ -165,6 +171,20 @@ export function askElevationPassword(info, attempt, words = null) {
       }
     };
   });
+}
+
+/** The "Remember for" choice under the password, with its hint. */
+function rememberField(opts) {
+  const select = Object.assign(document.createElement('select'), { id: 'elevation-remember' });
+  for (const c of opts.choices) {
+    const o = Object.assign(document.createElement('option'), { value: String(c.value), textContent: c.label });
+    if (c.value === opts.value) o.selected = true;
+    select.append(o);
+  }
+  const label = field(opts.label, select);
+  if (opts.hint)
+    label.append(Object.assign(document.createElement('span'), { className: 'elev-hint', textContent: opts.hint }));
+  return { label, select };
 }
 
 /**

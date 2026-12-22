@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1779 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1784 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1925,6 +1925,8 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/terminal/host/permit` | `system:config` | Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit |
+| `GET` | `/api/v1/terminal/light/settings` | `system:config` | Whether a light machine's terminal asks the administrator's password (on by default) |
+| `PUT` | `/api/v1/terminal/light/settings` | `system:config` | Turns the password before a light machine terminal on or off |
 | `POST` | `/api/v1/terminal/light/{name}/permit` | `system:config` | One administrator, one light machine, one connection |
 | `GET` | `/api/v1/terminal/sessions` | `system:config` | The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions (owner, kind, started, screens… |
 | `DELETE` | `/api/v1/terminal/sessions/{session_id}` | `system:config` | Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator) |
@@ -2066,7 +2068,10 @@ request and response schemas.
 | `GET` | `/api/v1/containers/choices` | `system:config` | What a new light machine may get: the signed list's images, pools (each with its free space from the last reading, or null; a sleeping po… |
 | `DELETE` | `/api/v1/containers/{name}` | `system:config` | Deletes a stopped light machine; with keep_disk its disk stays on the pool |
 | `PATCH` | `/api/v1/containers/{name}` | `system:config` | New settings, used from the next start (a disk's size and new extra disks at once) |
+| `DELETE` | `/api/v1/containers/{name}/desktop` | `system:config` | Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays) |
+| `POST` | `/api/v1/containers/{name}/desktop` | `system:config` | Add a desktop: Xfce, a screen (TigerVNC) and Remote Desktop (xrdp) installed inside the running Debian or Ubuntu machine from its own pac… |
 | `POST` | `/api/v1/containers/{name}/restart` | `system:config` | Restart Container |
+| `POST` | `/api/v1/containers/{name}/screen/token` | `system:config` | A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one |
 | `POST` | `/api/v1/containers/{name}/start` | `system:config` | Start Container |
 | `POST` | `/api/v1/containers/{name}/stop` | `system:config` | Shuts the light machine down (a minute), or turns it off at once with force |
 | `GET` | `/api/v1/vm-desktop` | any of `vms:read`, `system:config` | Whether Remote desktop (guacd) is on and running |

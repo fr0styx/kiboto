@@ -1,0 +1,41 @@
+/* A desktop inside a light machine (lxc-desktop.js, lightterm-1): on its tile the Remote Desktop address with
+   Copy, or that Screen opens it; the steps while it is added; why it failed; the Add a desktop dialog. */
+#vm-manager-window .vmlxd-rdp { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 10px; background: var(--kb-glaze-6); }
+#vm-manager-window .vmlxd-rdp-text { flex: 1; min-width: 0; font-size: var(--kb-fs-sm); line-height: 1.3; color: var(--kb-text-soft); overflow-wrap: anywhere; }
+#vm-manager-window .vmlxd-rdp-text b { font-weight: 600; color: var(--kb-text-strong); }
+#vm-manager-window .vmlxd-nat { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.35; color: var(--kb-text-soft); }
+#vm-manager-window .vmlxd-progress { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--kb-glaze-6); }
+#vm-manager-window .vmlxd-phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+#vm-manager-window .vmlxd-bar { width: 100%; height: 8px; accent-color: var(--brand); }
+#vm-manager-window .vmlxd-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+#vm-manager-window .vmlxd-steps li { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+#vm-manager-window .vmlxd-steps li[data-state="done"] { color: var(--kb-text-soft); }
+#vm-manager-window .vmlxd-steps li[data-state="now"] { color: var(--kb-text-strong); font-weight: 700; }
+#vm-manager-window .vmlxd-dot { flex-shrink: 0; width: 18px; height: 18px; box-sizing: border-box; border-radius: 9px; border: 2px solid var(--kb-line-14); display: inline-flex; align-items: center; justify-content: center; }
+#vm-manager-window .vmlxd-steps li[data-state="done"] .vmlxd-dot { border: 0; background: var(--brand); color: var(--c-bg); }
+#vm-manager-window .vmlxd-steps li[data-state="now"] .vmlxd-dot { border-color: var(--brand); }
+#vm-manager-window .vmlxd-steps li[data-state="now"] .vmlxd-dot::after { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--brand); }
+#vm-manager-window .vmlxd-fail { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--kb-text-crit) 45%, transparent); background: color-mix(in srgb, var(--kb-text-crit) 8%, transparent); color: var(--kb-text-crit); font-size: var(--kb-fs-sm); }
+#vm-manager-window .vmlxd-fail p { margin: 0; }
+#vm-manager-window .vmlxd-retry { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+#vm-manager-window .vmlx-card .vmx-actions:has(> [data-ct-act="screen"]) { display: grid; grid-template-columns: 1fr 1fr; }
+#vmlxd-add .vmlxd-form { display: flex; flex-direction: column; gap: 10px; }
+#vmlxd-add .vmlxd-form > p { margin: 0; line-height: 1.45; }
+#vmlxd-add .vmlxd-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+#vmlxd-add .vmlxd-user { max-width: calc(50% - 5px); }
+#vmlxd-add .vmlxd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#vmlxd-add :is(.vmlxd-field, .vmlxd-pair) + .vmx-hint { margin-top: -4px; font-size: var(--kb-fs-xs); }
+#vmlxd-add .vmx-note.is-crit { color: var(--kb-text-crit); border-color: var(--kb-text-crit); }
+#vmlxd-add .vmx-note[hidden] { display: none; }
+@media (max-width: 600px) {
+  #vm-manager-window .vmlx-card .vmx-card-body > :is(.vmlxd-rdp, .vmlxd-nat, .vmlxd-progress, .vmlxd-fail) { grid-column: 1 / -1; }
+  #vm-manager-window .vmlxd-rdp .btn-pill-toggle, #vm-manager-window .vmlxd-retry { min-height: 44px; }
+  #vmlxd-add .vmx-input { min-height: 44px; font-size: 16px; }
+  #vmlxd-add .vmlxd-user { max-width: none; }
+  #vmlxd-add .vmlxd-pair { grid-template-columns: 1fr; }
+}
+/* "Open terminal" beside Screen: accent words on no fill (as the board), a soft fill on hover */
+#vm-manager-window .vmlx-card .vmx-actions > .vmx-act.is-soft:not(.vmx-main) { background: transparent; color: var(--kb-text-accent); border-color: transparent; }
+#vm-manager-window .vmlx-card .vmx-actions > .vmx-act.is-soft:not(.vmx-main):hover { background: rgba(var(--accent-rgb), 0.2); }
+/* a desktop that could not be added or removed: the card is marked, as the header's "needs a look" */
+#vm-manager-window .vmlx-card[data-desktop="failed"] { border-color: color-mix(in srgb, var(--kb-text-crit) 55%, transparent); }

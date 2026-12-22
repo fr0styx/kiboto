@@ -35,6 +35,7 @@ from backend.logging_config import one_line
 from backend.services import (
     elevation_password,
     host_terminal,
+    light_pass,
     lxc_machines,
     lxc_rules,
     lxc_terminal,
@@ -67,6 +68,13 @@ class QuickCheckItem(BaseModel):
     scope: str = "both"
 
 
+class LightMachineTarget(BaseModel):
+    name: str
+    state: str = ""
+    distro: str = ""
+    release: str = ""
+
+
 class TerminalTargetsResponse(BaseModel):
     edition: str
     host_shell_available: bool
@@ -78,6 +86,8 @@ class TerminalTargetsResponse(BaseModel):
     keep_sessions: bool = False
     background_limit_seconds: int = host_terminal.DEFAULT_KEEP_BACKGROUND
     keep_survives_restart: bool = False
+    light_machines: list[LightMachineTarget] = Field(default_factory=list)
+    light_ask_password: bool = True
 
 
 class TerminalSettingsRequest(BaseModel):
@@ -104,6 +114,28 @@ class HostPermitRequest(BaseModel):
 class HostPermitResponse(BaseModel):
     permit: str
     expires_in: int = host_terminal.PERMIT_SECONDS
+
+
+class LightPermitRequest(HostPermitRequest):
+    remember_seconds: int | None = Field(
+        default=None, description="Remember the password in this browser session: 900, 3600 or 0 (until sign-out)."
+    )
+
+
+class LightPermitResponse(HostPermitResponse):
+    asked: bool = True
+    remembered_until: float | None = None
+
+
+class LightTerminalSettings(BaseModel):
+    ask_password: bool = True
+    remember_choices: list[int] = Field(default_factory=lambda: list(light_pass.REMEMBER_CHOICES))
+
+
+class LightTerminalSettingsRequest(BaseModel):
+    ask_password: bool
+    current_password: str = ""
+    mfa_code: str = ""
 
 
 class TerminalSessionRow(BaseModel):
@@ -280,6 +312,12 @@ async def _authenticate_ws(websocket: WebSocket) -> Any:
     return await websocket_held_back(websocket, sess) or principal
 
 
+async def admin_websocket(websocket: WebSocket) -> Any:
+    """The administrator behind a WebSocket (a light machine's Screen too): a principal, a (code, reason) to close
+    with, or None."""
+    return await _authenticate_ws(websocket)
+
+
 @router.get("/terminal/targets", dependencies=[ADMIN], response_model=TerminalTargetsResponse)
 async def get_terminal_targets(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -289,6 +327,8 @@ async def get_terminal_targets(
     cfg = await asyncio.to_thread(host_terminal.load_settings)
     keep = await asyncio.to_thread(host_terminal.load_keep_settings)
     containers = await asyncio.to_thread(_list_running_containers)
+    lights = await asyncio.to_thread(_list_running_lights)
+    ask = await asyncio.to_thread(light_pass.ask_password)
     return TerminalTargetsResponse(
         edition=runtime.edition(),
         host_shell_available=True,
@@ -300,7 +340,30 @@ async def get_terminal_targets(
         keep_sessions=bool(keep["keep_sessions"]),
         background_limit_seconds=int(keep["background_limit_seconds"]),
         keep_survives_restart=term_sessions.make_host_holder().survives_restart,
+        light_machines=lights,
+        light_ask_password=ask,
     )
+
+
+def _list_running_lights() -> list[LightMachineTarget]:
+    """The running light machines a terminal can open into ([] where they are off, can't run or can't be read)."""
+    try:
+        lxc_machines.usable()
+        rows = lxc_machines.containers()
+    except (lxc_machines.Unavailable, OSError, RuntimeError, ValueError, LookupError):
+        return []
+    out = [
+        LightMachineTarget(
+            name=str(r.get("name") or ""),
+            state=str(r.get("state") or ""),
+            distro=str(r.get("distro") or ""),
+            release=str(r.get("release") or ""),
+        )
+        for r in rows
+        if r.get("state") == "running" and r.get("terminal") and lxc_rules.NAME.fullmatch(str(r.get("name") or ""))
+    ]
+    out.sort(key=lambda m: m.name)
+    return out
 
 
 @router.put("/terminal/settings", dependencies=[ADMIN], response_model=TerminalSettingsResponse)
@@ -398,11 +461,12 @@ async def post_host_terminal_permit(
     return HostPermitResponse(permit=permit, expires_in=host_terminal.PERMIT_SECONDS)
 
 
-@router.post("/terminal/light/{name}/permit", dependencies=[ADMIN], response_model=HostPermitResponse)
+@router.post("/terminal/light/{name}/permit", dependencies=[ADMIN], response_model=LightPermitResponse)
 async def post_light_permit(
-    name: str, req: HostPermitRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    name: str, req: LightPermitRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> Any:
-    """One administrator, one light machine, one connection. Never a host or Docker permit."""
+    """One administrator, one light machine, one connection. Never a host or Docker permit. Asks the password unless
+    it is remembered in this browser session (remember_seconds) or the household turned the asking off (light_pass)."""
     _require_admin(principal)
     if not lxc_rules.NAME.fullmatch(name):
         raise ApiError(400, "Invalid light machine name.", "lxc_refused")
@@ -410,15 +474,84 @@ async def post_light_permit(
         await asyncio.to_thread(lxc_machines.usable)
     except lxc_machines.Unavailable as exc:
         raise ApiError(409, str(exc), "lxc_unavailable") from None
+    if req.remember_seconds is not None and req.remember_seconds not in light_pass.REMEMBER_CHOICES:
+        raise ApiError(400, "Choose 15 minutes, 1 hour or until you sign out.", "bad_remember")
+    ask = await asyncio.to_thread(light_pass.ask_password)
+    if not ask or light_pass.has(principal):
+        return LightPermitResponse(
+            permit=terminal_gate.issue(principal.user_id, f"light/{name}"),
+            expires_in=terminal_gate.PERMIT_SECONDS,
+            asked=False,
+        )
     if not req.current_password:
         return _needs_password_response(principal, name, "Opening a light machine terminal requires your password.")
     from backend.api.elevation_auth import check_person
 
     confirmation = await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
     await asyncio.to_thread(elevation_password.used, confirmation)
-    return HostPermitResponse(
-        permit=terminal_gate.issue(principal.user_id, f"light/{name}"), expires_in=terminal_gate.PERMIT_SECONDS
+    until: float | None = None
+    if req.remember_seconds is not None:
+        try:
+            until = light_pass.grant(principal, req.remember_seconds)
+        except ValueError:
+            until = None  # an API token or a sign-in proxy: nothing to remember it in, asked again next time
+        else:
+            await asyncio.to_thread(
+                log_security_event,
+                "terminal.light.remembered",
+                "success",
+                actor_id=principal.user_id,
+                actor_username=principal.username,
+                actor_ip=CLIENT_IP_CTX.get(),
+                actor_user_agent=CLIENT_UA_CTX.get(),
+                details={"minutes": req.remember_seconds // 60, "until_sign_out": req.remember_seconds == 0},
+            )
+    return LightPermitResponse(
+        permit=terminal_gate.issue(principal.user_id, f"light/{name}"),
+        expires_in=terminal_gate.PERMIT_SECONDS,
+        remembered_until=until,
     )
+
+
+@router.get("/terminal/light/settings", dependencies=[ADMIN], response_model=LightTerminalSettings)
+async def get_light_terminal_settings(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> LightTerminalSettings:
+    """Whether a light machine's terminal asks the administrator's password (on by default)."""
+    _require_admin(principal)
+    return LightTerminalSettings(ask_password=await asyncio.to_thread(light_pass.ask_password))
+
+
+@router.put("/terminal/light/settings", dependencies=[ADMIN], response_model=LightTerminalSettings)
+async def put_light_terminal_settings(
+    req: LightTerminalSettingsRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """Turns the password before a light machine terminal on or off. Turning it off asks the administrator's
+    password; either change is written to the security log (Activity)."""
+    _require_admin(principal)
+    was = await asyncio.to_thread(light_pass.ask_password)
+    if was and not req.ask_password:
+        if not req.current_password:
+            return _needs_password_response(
+                principal, "Light machines", "Turning off the password for light machine terminals needs your password."
+            )
+        from backend.api.elevation_auth import check_person
+
+        confirmation = await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
+        await asyncio.to_thread(elevation_password.used, confirmation)
+    if was != req.ask_password:
+        await asyncio.to_thread(light_pass.set_ask_password, req.ask_password)
+        await asyncio.to_thread(
+            log_security_event,
+            "terminal.light.ask_password",
+            "success",
+            actor_id=principal.user_id,
+            actor_username=principal.username,
+            actor_ip=CLIENT_IP_CTX.get(),
+            actor_user_agent=CLIENT_UA_CTX.get(),
+            details={"ask_password": req.ask_password},
+        )
+    return LightTerminalSettings(ask_password=req.ask_password)
 
 
 @router.websocket("/terminal/light/{name}/ws")
@@ -430,6 +563,9 @@ async def websocket_light_terminal(websocket: WebSocket, name: str) -> None:
         return
     if not principal or not lxc_rules.NAME.fullmatch(name):
         await websocket.close(code=1008, reason="Unauthorized")
+        return
+    if websocket.query_params.get("keep") == "1" and await _keeping():
+        await _serve_new_kept_light(websocket, principal, name)
         return
     if not host_terminal.acquire_slot(principal.user_id):
         await _refuse(websocket, "Too many open terminals")
@@ -629,6 +765,42 @@ async def _serve_new_kept_host(websocket: WebSocket, principal: AuthenticatedPri
     await _start_and_serve(websocket, principal, kind="host", holder=term_sessions.make_host_holder(), name=name)
 
 
+def _light_room() -> str:
+    """Kept light sessions never take every one of the root service's terminal places (lxc_terminal.DOOR_SLOTS)."""
+    live = [x for x in term_sessions.broker().sessions.values() if x.kind == "light" and not x.ended]
+    if len(live) >= lxc_terminal.DOOR_SLOTS:
+        return f"{lxc_terminal.DOOR_SLOTS} light machine sessions are running. End one under Sessions first."
+    return ""
+
+
+async def _serve_new_kept_light(websocket: WebSocket, principal: AuthenticatedPrincipal, machine: str) -> None:
+    """A new light machine terminal as a kept session (keeping on): its permit as a tab's, held by the broker."""
+    name, bad = _name_param(websocket)
+    await term_sessions.broker().ensure_loaded()
+    refused = bad or _room_refusal(principal, "light", client_ip(websocket)) or _light_room()
+    if refused:
+        await _refuse(websocket, refused)
+        return
+    if not terminal_gate.take(websocket.query_params.get("permit") or "", principal.user_id, f"light/{machine}"):
+        await _refuse(websocket, "Administrator permission required")
+        return
+    await websocket.accept()
+    try:
+        await asyncio.to_thread(lxc_machines.usable)
+    except lxc_machines.Unavailable:
+        await websocket.close(code=1011, reason="Light machine unavailable")
+        return
+    await _start_and_serve(
+        websocket,
+        principal,
+        kind="light",
+        holder=lxc_terminal.LightHolder(machine),
+        name=name,
+        container_id=machine,
+        container_name=machine,
+    )
+
+
 async def kept_app_allowed(principal: AuthenticatedPrincipal) -> bool:
     """Whether an app terminal this person opens is a kept session: administrators only, with keeping on."""
     return is_terminal_admin(principal, allow_stream_ticket=True) and await _keeping()
@@ -760,7 +932,8 @@ async def _attach_via(websocket: WebSocket, principal: AuthenticatedPrincipal, s
     permit = websocket.query_params.get("permit") or ""
     if session.kind == "host":
         return "permit" if host_terminal.take_permit(permit, principal.user_id) else ""
-    from backend.services import terminal_gate
+    if session.kind == "light":  # its permit as a new tab's: asked, or remembered (post_light_permit)
+        return "permit" if terminal_gate.take(permit, principal.user_id, f"light/{session.container_id}") else ""
 
     needed, _reasons = await asyncio.to_thread(terminal_gate.needs_permit, session.container_id, principal)
     if not needed:

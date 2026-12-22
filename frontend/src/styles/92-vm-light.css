@@ -1,6 +1,8 @@
 /* Light machines (LXC containers, Kiboto OS): their tiles in the Machines library, the New machine
    choice and their form (components/vm/lxc-cards.js, lxc-form.js). Loads with the VM window. */
 #vm-manager-window .vmx-grid-wrap [data-ct][hidden] { display: none; }
+/* the Memory card's "Full machines hold … · Light machines use …": as the legend row above it */
+#vm-manager-window #vm-mem-split { font-size: var(--kb-fs-sm); font-weight: 400; color: var(--kb-text-soft); }
 .vmlx-card .vmx-card-head .vmlx-badge { flex: none; }
 .vmlx-kinds { display: grid; gap: var(--kb-space-2); }
 .vmlx-form { display: flex; flex-direction: column; gap: var(--kb-space-2); }

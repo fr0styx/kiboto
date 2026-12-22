@@ -700,8 +700,30 @@ export function vncCopied(text) {
   _clipPanel?.refresh();
 }
 
+/** A light machine's Screen shows only what its desktop has: no serial console, sharing, sound, separate window or
+ *  Remote Desktop button, no boot menu key. A full machine's console gets them back (RDP and sound: offerRemoteDesktop). */
+function lightLook(win, light) {
+  for (const sel of ['.console-mode-switch', '#btn-vnc-share', '#btn-vnc-popout', '.vnc-key-item[data-key="F12"]']) {
+    const el = /** @type {HTMLElement | null} */ (win.querySelector(sel));
+    if (el) el.style.display = light ? 'none' : '';
+  }
+  if (light)
+    for (const sel of ['#btn-vnc-rdp', '#btn-vnc-spice'])
+      /** @type {HTMLElement | null} */ (win.querySelector(sel))?.setAttribute('hidden', '');
+}
+
+/** The light machine whose Screen the console shows ('' for a full machine): lxc_screen, its own ticket and socket. */
+function lightName() {
+  return String(/** @type {any} */ (document.getElementById('vm-console-window'))?._lightName || '');
+}
+
 /** Reads the machine's clipboard channel (its desktop settings) when the Clipboard panel opens. */
 async function readClipChannel(vmId) {
+  if (lightName()) {
+    _vncClip.channel = true; // the desktop's own VNC server takes copied text both ways
+    _clipPanel?.refresh();
+    return;
+  }
   let info = null;
   try {
     info = await api.get(`/api/vms/${encodeURIComponent(vmId)}/desktop`);
@@ -768,17 +790,22 @@ async function initRealVncClient(container, vmId, vmName) {
     return;
   }
   const safeVmId = encodeURIComponent(String(vmId));
+  const light = lightName();
   try {
     let tokenRes = null;
     try {
-      tokenRes = await api.post(`/api/vms/${safeVmId}/console/token`);
+      tokenRes = await api.post(
+        light ? `/api/containers/${encodeURIComponent(light)}/screen/token` : `/api/vms/${safeVmId}/console/token`
+      );
     } catch (e) {
       console.warn('[VM Console] Ticket request failed:', e);
     }
     const ticket = tokenRes?.ticket || '';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host || '127.0.0.1:8082';
-    const wsUrl = `${protocol}//${host}/api/vms/${safeVmId}/console/ws?ticket=${encodeURIComponent(ticket)}`;
+    const wsUrl = light
+      ? `${protocol}//${host}/api/containers/${encodeURIComponent(light)}/screen/ws?screen=${encodeURIComponent(ticket)}`
+      : `${protocol}//${host}/api/vms/${safeVmId}/console/ws?ticket=${encodeURIComponent(ticket)}`;
 
     /** @type {any} */
     let RFB = null;
@@ -897,6 +924,7 @@ async function initRealVncClient(container, vmId, vmName) {
   }
 
   // the screen could not be opened: say so (it drew a made-up desktop here)
+  setConsoleStatus(document.getElementById('vm-console-status-pill'), 'disconnected');
   const canvas = container ? container.querySelector('#vm-console-canvas') : null;
   if (canvas) {
     canvas.style.display = 'block';
@@ -1002,7 +1030,14 @@ async function initRealSerialTerminal(container, vmId, vmName) {
 /**
  * Opens the dedicated glassmorphic VM Console Window (#vm-console-window)
  */
-export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'gui') {
+/**
+ * @param {string} vmId
+ * @param {string} [vmName]
+ * @param {string} [initialMode]
+ * @param {{light?: string}} [opts] light: a light machine's Screen (its desktop, lxc_screen): no serial console,
+ *   sharing, sound, separate window or Remote Desktop button
+ */
+export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'gui', opts = {}) {
   let consoleWin = document.getElementById('vm-console-window');
   if (!consoleWin) {
     const html = `
@@ -1614,10 +1649,12 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
       if (btnCli) btnCli.classList.remove('active');
       if (resStat) resStat.hidden = true; // until the screen says its size
       if (titleTxt)
-        titleTxt.textContent = t('vcon.title_mode', 'VM Console: {name} ({mode})', {
-          name: consoleWin._vmName || vmName,
-          mode: t('vm.mode_gui', 'KVM GUI'),
-        });
+        titleTxt.textContent = /** @type {any} */ (consoleWin)._lightName
+          ? t('vcon.title_light', 'Screen: {name}', { name: consoleWin._vmName || vmName })
+          : t('vcon.title_mode', 'VM Console: {name} ({mode})', {
+              name: consoleWin._vmName || vmName,
+              mode: t('vm.mode_gui', 'KVM GUI'),
+            });
 
       if (vncWrap) vncWrap.style.display = 'flex';
       if (cliWrap) cliWrap.style.display = 'none';
@@ -1670,13 +1707,17 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
   consoleWin._vmName = vmName;
   consoleWin._vmId = vmId;
   consoleWin._userClosing = false;
+  /** @type {any} */ (consoleWin)._lightName = opts?.light || '';
+  lightLook(consoleWin, Boolean(opts?.light));
   clipFor(vmId);
-  offerRemoteDesktop(
-    consoleWin.querySelector('#btn-vnc-rdp'),
-    vmId,
-    undefined,
-    consoleWin.querySelector('#btn-vnc-spice')
-  );
+  if (!opts?.light)
+    offerRemoteDesktop(
+      consoleWin.querySelector('#btn-vnc-rdp'),
+      vmId,
+      undefined,
+      consoleWin.querySelector('#btn-vnc-spice')
+    );
+
   cancelConsoleReconnect();
 
   if (window.DockManager) {
