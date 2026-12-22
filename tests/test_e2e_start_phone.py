@@ -82,12 +82,13 @@ def test_all_apps_on_a_phone():
         page.wait_for_selector(".phone-all-home .phone-all-h3", state="attached", timeout=4000)
         assert page.query_selector(".phone-all-view"), "an administrator's list has no groups switch"
 
-        for key, badge in (("vm:vm-lab", "VM"), (f"lxc:{name}", "LXC")):
+        # a light machine's chip is "Light machine" (the Machines app's word); its label says the type in words
+        for key, badge, said in (("vm:vm-lab", "VM", "VM"), (f"lxc:{name}", "Light machine", "LXC")):
             row = page.locator(f'.phone-all-home .phone-all-open[data-key="{key}"]').first
             chip = row.locator(".kb-start-name + .kb-start-chip")
             chip.wait_for(state="visible", timeout=10000)
             assert chip.inner_text() == badge
-            assert badge in (row.get_attribute("aria-label") or "")
+            assert said in (row.get_attribute("aria-label") or "")
             assert chip.evaluate("""chip => {
               const r = chip.getBoundingClientRect();
               const more = chip.closest('button').nextElementSibling.getBoundingClientRect();

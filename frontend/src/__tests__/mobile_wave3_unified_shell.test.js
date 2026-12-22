@@ -162,12 +162,12 @@ describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent
     updateStatus({
       cpu: { util: 22.4, temp: 46.2 },
       mem: { pct: 54.6 },
-      storage: { used: '3.2 TB', total: '8 TB' },
+      storage: { used: '113GB', total: '8TB' }, // as the server writes them
       net: { rx_bytes_sec: 2097152, tx_bytes_sec: 4096 },
     });
     expect(document.querySelector('[data-phone-stat="cpu"]').textContent).toBe('22% · 46°C');
     expect(document.querySelector('[data-phone-stat="ram"]').textContent).toBe('55%');
-    expect(document.querySelector('[data-phone-stat="storage"]').textContent).toBe('3.2 TB / 8 TB');
+    expect(document.querySelector('[data-phone-stat="storage"]').textContent).toBe('113 GB of 8 TB');
     expect(document.querySelector('[data-phone-stat="net"]').textContent).toContain('MB/s');
 
     // Pinned Apps card: defaults + All apps button + custom pin override + fallback when custom pins are forbidden

@@ -58,7 +58,7 @@ export function computeContainerRowSignature(c, updateInfo) {
   const info = condInfo(c);
   const condition = `${conditionOf(c)}:${info.kind}:${info.dismissed ? 1 : 0}:${c.reason || ''}:${info.exit_code ?? ''}:${info.restart_count || 0}`;
   const weak = c.weakness ? `${c.weakness.serious}:${c.weakness.look}` : '';
-  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}|${weak}|${c.kept_html || ''}`;
+  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}|${weak}|${c.kept_html || ''}|${c.label || ''}`;
 }
 
 /**
@@ -142,6 +142,8 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   const checkedAttr = isChecked ? 'checked' : '';
   const name = escapeHtml(c.name);
   const id = escapeHtml(c.id);
+  // the name in words in the household list (c.label, ui-apps-plain-app-names); the actions keep c.name
+  const shown = c.label || c.name;
 
   const hwHtml = (c.hardware_badges || [])
     .map(
@@ -182,7 +184,7 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   if (isRunning && c.webui_url) {
     const openUrl = c.webui_url.replace('[HOST]', currentHost);
     if (/^https?:\/\//i.test(openUrl)) {
-      openHtml = `<a class="btn-pill-toggle cw-open-btn" href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('apps.open_name', 'Open {name}', { name: c.name }))}">${escapeHtml(t('apps.open', 'Open'))}</a>`;
+      openHtml = `<a class="btn-pill-toggle cw-open-btn" href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('apps.open_name', 'Open {name}', { name: shown }))}">${escapeHtml(t('apps.open', 'Open'))}</a>`;
     }
   }
 
@@ -204,9 +206,12 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
     </div>
   `;
 
-  // a database's move to another major version waits for the person: the badge says so and asks
-  const updateBadge =
-    hasUpdate && updateInfo?.database_upgrade
+  // a database's move to another major version waits for the person: the badge says so and asks.
+  // A row named in words (the household view) says "Update ready" in its line instead: its badge was
+  // hidden by a class, and a phone sheet that shows every button by force drew it again.
+  const updateBadge = c.label
+    ? ''
+    : hasUpdate && updateInfo?.database_upgrade
       ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${id}" data-name="${name}" data-action="update-single" title="${escapeHtml(t('dkt.db_upgrade_title', 'A new major version of the database is waiting. Back the app up, then update it.'))}" data-i18n-title="dkt.db_upgrade_title">🗄️ ${escapeHtml(t('dkt.db_upgrade_badge', 'Database upgrade waiting'))}</button>`
       : hasUpdate
         ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${id}" data-name="${name}" data-action="update-single" title="${escapeHtml(t('dkt.click_update', 'Click to update {name} to latest image', { name: c.name }))}">⬆️ ${escapeHtml(t('dkt.update_badge', 'Update'))}</button>`
@@ -214,8 +219,8 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
 
   const main = mainAction(c);
   const mainLabel = t(main.key, main.english);
-  const mainBtn = `<button class="btn-container-act cw-main-act ${main.cls}" data-id="${id}" data-name="${name}" data-action="${main.act}" aria-label="${escapeHtml(`${mainLabel}: ${c.name}`)}" title="${escapeHtml(`${mainLabel}: ${c.name}`)}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${escapeHtml(mainLabel)}</span></button>`;
-  const moreLabel = t('apv.more_named', 'More for {name}', { name: c.name });
+  const mainBtn = `<button class="btn-container-act cw-main-act ${main.cls}" data-id="${id}" data-name="${name}" data-action="${main.act}" aria-label="${escapeHtml(`${mainLabel}: ${shown}`)}" title="${escapeHtml(`${mainLabel}: ${shown}`)}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${escapeHtml(mainLabel)}</span></button>`;
+  const moreLabel = t('apv.more_named', 'More for {name}', { name: shown });
   const moreBtn = `<button class="btn-container-act cw-more-btn" data-id="${id}" data-name="${name}" data-image="${escapeHtml(c.image || '')}" data-action="more-sheet" aria-haspopup="menu" aria-label="${escapeHtml(moreLabel)}" title="${escapeHtml(moreLabel)}">···</button>`;
 
   const tooltip = idShort ? t('apv.name_title', '{name} · ID {id}', { name: c.name, id: idShort }) : c.name;
@@ -229,11 +234,11 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   return `
     <td class="docker-name-cell">
       <div class="cw-name-line">
-        <input type="checkbox" class="docker-row-select" data-id="${id}" ${checkedAttr} aria-label="${escapeHtml(t('dkt.select', 'Select {name}', { name: c.name }))}">
+        <input type="checkbox" class="docker-row-select" data-id="${id}" ${checkedAttr} aria-label="${escapeHtml(t('dkt.select', 'Select {name}', { name: shown }))}">
         ${appIconHtml(c)}
         <div class="cw-name-col">
           <div class="cw-name-top">
-            <button class="btn-docker-name-link clickable-container-name" data-id="${id}" data-name="${name}" title="${escapeHtml(tooltip)}">${name}</button>
+            <button class="btn-docker-name-link clickable-container-name" data-id="${id}" data-name="${name}" title="${escapeHtml(tooltip)}">${escapeHtml(shown)}</button>
             ${hwHtml}
             ${updateBadge}
             ${weaknessBadgeHtml(c)}

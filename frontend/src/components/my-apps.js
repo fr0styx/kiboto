@@ -50,19 +50,29 @@ export function updateText(status) {
 }
 
 function cardHtml(app) {
-  const url = openUrl(app.url);
-  const away = /^https:\/\//i.test(app.public_url || '') ? app.public_url : '';
+  // an app that does not run has no Open: its page would not answer (ui-my-apps-open-stopped)
+  const running = app.state === 'running';
+  const url = running ? openUrl(app.url) : '';
+  const away = running && /^https:\/\//i.test(app.public_url || '') ? app.public_url : '';
   const care = (app.can || []).includes('restart');
   const name = escapeHtml(app.name);
+  // the name in words ("Home Assistant"), as Start shows it; the actions keep the app's own name
+  const shown = String(app.label || app.name || '');
+  // every button outlined, as the board: no button stands out over the others (ui-my-apps-one-primary)
   const btn = (act, words) =>
     `<button type="button" class="btn-pill-toggle" data-ma-act="${act}" data-ma-app="${name}">${escapeHtml(words)}</button>`;
+  const why =
+    !running && !care
+      ? `<p class="ma-help">${escapeHtml(t('myapps.stopped_help', 'It does not run now. The person who runs this NAS can start it.'))}</p>`
+      : '';
   return `<li class="ma-card" data-ma-card="${name}">
-    <div class="ma-head"><span class="ma-mark" aria-hidden="true">${escapeHtml(app.name.slice(0, 1).toUpperCase())}</span>
-      <span class="ma-name">${name}</span>
+    <div class="ma-head"><span class="ma-mark" aria-hidden="true">${escapeHtml(shown.slice(0, 1).toUpperCase())}</span>
+      <span class="ma-name">${escapeHtml(shown)}</span>
       <span class="ma-state" data-state="${escapeHtml(app.state)}">${escapeHtml(stateText(app.state))}</span></div>
-    ${app.sign_in ? `<p class="ma-help">${escapeHtml(t('myapps.sign_in', 'It asks for your Kiboto account first.'))}</p>` : ''}
+    ${app.sign_in && running ? `<p class="ma-help">${escapeHtml(t('myapps.sign_in', 'It asks for your Kiboto account first.'))}</p>` : ''}
+    ${why}
     <div class="ma-actions">
-      ${url ? `<a class="btn-pill-toggle is-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('myapps.open', 'Open'))}</a>` : ''}
+      ${url ? `<a class="btn-pill-toggle" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('apps.open_name', 'Open {name}', { name: shown }))}">${escapeHtml(t('myapps.open', 'Open'))}</a>` : ''}
       ${away ? `<a class="btn-pill-toggle" href="${escapeHtml(away)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('myapps.open_away', 'Open from anywhere'))}</a>` : ''}
       ${care ? btn('restart', t('myapps.restart', 'Restart')) + btn('logs', t('myapps.logs', 'Logs')) + btn('update', t('myapps.update', 'Update')) : ''}
     </div>

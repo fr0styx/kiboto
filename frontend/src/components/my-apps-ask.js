@@ -21,6 +21,18 @@ export function askState(r) {
   return t('aask.st_open', '{app}: asked, waiting for an answer', { app: r.app_name });
 }
 
+/** A request as a row (the MyApps board): the app's name, a dot in the colour of the answer and
+ *  the answer in words. */
+export function askRowHtml(r) {
+  const words =
+    r.status === 'approved'
+      ? t('aask.row_yes', 'Approved by {by}', { by: r.decided_by })
+      : r.status === 'declined'
+        ? t('aask.row_no', 'Declined by {by}', { by: r.decided_by })
+        : t('aask.row_open', 'Asked, waiting for an answer');
+  return html`<li class="ma-ask-row" data-ask-status="${r.status}"><span class="ma-ask-name">${r.app_name}</span><span class="sr-only">: </span><span class="ma-ask-said">${words}</span></li>`;
+}
+
 /** The section under the person's apps: their requests and the button that opens the list. */
 export function askSectionHtml(mine, canInstall = false) {
   return html`<section class="ma-ask" aria-labelledby="ma-ask-h">
@@ -36,7 +48,7 @@ export function askSectionHtml(mine, canInstall = false) {
             'Ask for one from the catalog. The people who look after this NAS are told and say yes or no.'
           )
     }</p>
-    ${mine.length ? html`<ul class="ma-ask-mine">${mine.map((r) => html`<li data-ask-status="${r.status}">${askState(r)}</li>`)}</ul>` : ''}
+    ${mine.length ? html`<ul class="ma-ask-mine">${mine.map(askRowHtml)}</ul>` : ''}
     <button type="button" class="btn-pill-toggle" data-ma-ask-open>${canInstall ? t('aask.search', 'Find an app') : t('aask.ask_open', 'Ask for an app')}</button>
     <div class="ma-ask-pick" data-ma-ask-pick hidden></div>
   </section>`;

@@ -373,7 +373,7 @@ describe('Installed as its board', () => {
     ]);
     const banner = $('#aps-inst-banner');
     expect(banner.hidden).toBe(false);
-    expect(banner.querySelector('strong')?.textContent).toBe('photoprism stopped by itself');
+    expect(banner.querySelector('strong')?.textContent).toBe('Photoprism stopped by itself'); // the name in words (lookfix-7);
     expect(banner.querySelector('.btn-container-act[data-action="start"]')?.textContent).toBe('Start again');
     expect($('#cw-docker-search-input').getAttribute('placeholder')).toBe('Search my apps');
     // the row says "Update ready" under the name
@@ -396,7 +396,7 @@ describe('Installed as its board', () => {
       await openInstalled();
       const banner = $('#aps-inst-banner');
       const hide = () => $('#aps-inst-banner .aps-hide-stop').click();
-      expect($('#aps-inst-banner .aps-hide-stop').getAttribute('aria-label')).toContain('tailscale');
+      expect($('#aps-inst-banner .aps-hide-stop').getAttribute('aria-label')).toContain('Tailscale');
       expect(banner.querySelector('.btn-container-act')).toBeNull();
       hide();
       await cm.loadContainersData(true);
@@ -436,9 +436,9 @@ describe('Installed as its board', () => {
     try {
       cm.initContainersManager();
       cm.openContainersManager({ view: 'installed' });
-      await vi.waitFor(() => expect($('#aps-inst-banner strong')?.textContent).toContain('db'));
+      await vi.waitFor(() => expect($('#aps-inst-banner strong')?.textContent).toContain('Db'));
       $('#aps-inst-banner .aps-hide-stop').click();
-      expect($('#aps-inst-banner strong').textContent).toContain('worker');
+      expect($('#aps-inst-banner strong').textContent).toContain('Worker');
       expect($('#aps-inst-banner').textContent).toContain('It ran out of memory.');
       expect($('#aps-inst-banner .btn-container-act').dataset.id).toBe('id-worker');
       $('#aps-inst-banner .btn-docker-name-link').click();
@@ -454,12 +454,12 @@ describe('Installed as its board', () => {
     containers = [stopped('mail'), stopped('radio')];
     await openInstalled();
     $('#aps-inst-banner .aps-hide-stop').click();
-    expect($('#aps-inst-banner strong').textContent).toContain('radio');
+    expect($('#aps-inst-banner strong').textContent).toContain('Radio');
     containers = [box('mail')];
     await cm.loadContainersData(true);
     containers = [stopped('mail')];
     await cm.loadContainersData(true);
-    expect($('#aps-inst-banner strong').textContent).toContain('mail');
+    expect($('#aps-inst-banner strong').textContent).toContain('Mail');
   });
 
   it('no banner and no counts when nothing stopped by itself or Docker is not there', async () => {

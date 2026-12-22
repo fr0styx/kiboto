@@ -22,7 +22,7 @@ import { api } from '../api.js';
 const overview = () => import('./management/overview.js');
 import { announceChange } from '../a11y.js';
 import { canOpen, currentUser, hideUnusable } from '../route-access.js';
-import { formatFixed } from '../format.js';
+import { formatFixed, formatSizeWords } from '../format.js';
 import { readHints } from '../boot-hints.js';
 import { getPhonePinnedApps, openPhoneApps, setStartPrefetcher, warmPhoneApps } from './start/start-button.js';
 import { triggerHaptic } from '../haptics.js';
@@ -852,7 +852,14 @@ export function updateStatus(stats, root = document) {
   if (stats.cpu?.util != null)
     set('cpu', `${Math.round(stats.cpu.util)}%${stats.cpu.temp ? ` · ${Math.round(stats.cpu.temp)}°C` : ''}`);
   if (stats.mem?.pct != null) set('ram', `${Math.round(stats.mem.pct)}%`);
-  if (stats.storage?.used) set('storage', `${stats.storage.used} / ${stats.storage.total}`);
+  if (stats.storage?.used)
+    set(
+      'storage',
+      t('phone.storage_of', '{used} of {total}', {
+        used: formatSizeWords(stats.storage.used),
+        total: formatSizeWords(stats.storage.total),
+      })
+    );
   if (stats.net) set('net', `↓ ${fmtRate(stats.net.rx_bytes_sec)} ↑ ${fmtRate(stats.net.tx_bytes_sec)}`);
 }
 

@@ -91,6 +91,35 @@ export function weaknessOf(parts) {
   };
 }
 
+/** A name in words: separators as spaces, each word with a capital ("home-assistant" is "Home
+ *  Assistant"); Compose's "-1" after a service's name is left out (the server's _label in app_use.py). */
+export function titleWords(raw) {
+  const words = String(raw || '')
+    .replace(/[-_]\d+$/, '')
+    .split(/[-_. ]+/)
+    .filter(Boolean);
+  return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || String(raw || '');
+}
+
+/**
+ * The name the household list shows for an app (ui-apps-plain-app-names, the rule Start follows):
+ * the catalog app's name for its image ("AdGuard Home"), else its own name in words. An app made of
+ * a stack's parts takes the catalog name of the part with the web page (or of any part), else the
+ * stack's name in words. Its key, its routes and its menus' actions stay on the container's name.
+ * @param {any} c a container, or an app row from appOf()
+ * @param {(image: string) => string} catalogName the catalog app's name for an image, '' when none
+ */
+export function friendlyName(c, catalogName = () => '') {
+  if (!c) return '';
+  if (c.__app) {
+    const parts = Array.isArray(c.parts) ? c.parts : [];
+    const withPage = parts.find((p) => p.webui_url) || null;
+    const known = [withPage, ...parts].map((p) => (p ? catalogName(String(p.image || '')) : '')).find(Boolean);
+    return known || titleWords(c.stack || c.name);
+  }
+  return catalogName(String(c.image || '')) || titleWords(c.name);
+}
+
 /** The list with each stack's containers folded into one app, in the order given; apps on their own stay. */
 export function mergeApps(list) {
   const byStack = new Map();

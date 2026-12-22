@@ -483,7 +483,7 @@ export const lxcSource = {
         keys: [distro, 'lxc', type].filter(Boolean),
         icon: '#i-vm',
         group: 'vms',
-        chip: () => 'LXC',
+        chip: () => t('stm.lxc_chip', 'Light machine'), // the Machines app's word ("Box" is another Kiboto)
         extraHtml: () => html`<span class="kb-start-sub">${stateHtml(st)}</span>`,
         label: () => `${name}, ${type}, ${st.text}`,
         open: () => openLight(name),

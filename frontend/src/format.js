@@ -156,6 +156,18 @@ export function formatBytes(bytes, { decimals = 1, si = false, fixed = false } =
 }
 
 /**
+ * A size the server already wrote in words ("113GB", "2TB": the stats' storage, whole SI units) in the
+ * shared formatter's spelling ("113 GB"); text it cannot read is given back as it is.
+ */
+export function formatSizeWords(text) {
+  const m = /^(\d+(?:\.\d+)?)\s*([KMGTPE]?B)$/i.exec(String(text ?? '').trim());
+  if (!m) return String(text ?? '');
+  const power = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'].indexOf(m[2].toUpperCase());
+  if (!Number(m[1])) return `${formatNumber(0)} ${m[2].toUpperCase()}`;
+  return formatBytes(Number(m[1]) * 1000 ** power, { si: true });
+}
+
+/**
  * How long something has run, in the reader's language: "3 d 4 h 12 min" (minutes only below a day).
  * @param {number} secs
  */

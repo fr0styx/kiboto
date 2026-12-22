@@ -133,7 +133,8 @@ body.phone-shell .phone-alerts-btn .ic {
 .phone-alerts-badge[hidden] { display: none; }
 
 
-/* Phone Home: Health Hero, 4-col Telemetry Strip, 4-col Pinned Apps Card, Tasks Card */
+/* Phone Home: Health Hero, the four readings as two rows of two (the PhoneHome board: each value
+   whole, on two lines when it must; four in a row cut them to "2.1…"), 4-col Pinned Apps Card, Tasks Card */
 .phone-health {
   margin-bottom: var(--kb-space-3);
   border-radius: 14px;
@@ -142,8 +143,8 @@ body.phone-shell .phone-alerts-btn .ic {
 .phone-health .ov-item .btn-pill-toggle { flex-shrink: 0; }
 .phone-status {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin-bottom: var(--kb-space-3);
 }
 .phone-stat {
@@ -151,26 +152,23 @@ body.phone-shell .phone-alerts-btn .ic {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 8px 8px;
+  padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--kb-line-10);
   background: var(--card);
 }
 .phone-stat-label {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .phone-stat-val {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--fg);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .phone-pinned {

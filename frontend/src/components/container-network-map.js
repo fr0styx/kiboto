@@ -8,8 +8,12 @@ import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { html } from '../html.js';
+import '../styles/netmap-lazy.css'; // the map's own sheet loads with it
 
-const NET_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#2dd4bf', '#fb923c', '#f87171'];
+// a network's colour says only which network it is: none of the colours of a state (green, amber,
+// red, orange) that the dots and warnings use (ui-app-network-colours); a network no app uses is grey
+const NET_COLORS = ['#38bdf8', '#a78bfa', '#f472b6', '#2dd4bf', '#818cf8', '#22d3ee', '#e879f9', '#93c5fd'];
+const MUTED = '#95a8ab';
 const ROW = 30;
 const PAD = 18;
 const WIDTH = 680;
@@ -47,9 +51,10 @@ export function layoutNetworkMap(topo) {
   const height = PAD * 2 + rows * ROW;
   const netStep = (height - PAD * 2) / Math.max(networks.length, 1);
 
+  let used = 0;
   const netNodes = networks.map((n, i) => ({
     ...n,
-    color: NET_COLORS[i % NET_COLORS.length],
+    color: !n.container_count ? MUTED : NET_COLORS[used++ % NET_COLORS.length],
     y: PAD + netStep * (i + 0.5),
   }));
   const netByName = new Map(netNodes.map((n) => [n.name, n]));
@@ -99,7 +104,7 @@ export function renderNetworkMapSvg(layout, highlight = null) {
     .map((e) => {
       if (e.kind === 'shares') {
         const op = highlight ? (ctrLit.has(e.container) || ctrLit.has(e.target) ? 0.9 : 0.12) : 0.8;
-        return `<path class="nm-edge nm-edge-shares" d="${edgePath(e)}" fill="none" stroke="#95a8ab" stroke-width="1.4" stroke-dasharray="4 3" opacity="${op}"><title>${escapeHtml(t('cw.netmap_shares', 'uses network of {name}', { name: e.target }))}</title></path>`;
+        return `<path class="nm-edge nm-edge-shares" d="${edgePath(e)}" fill="none" stroke="${MUTED}" stroke-width="1.4" stroke-dasharray="4 3" opacity="${op}"><title>${escapeHtml(t('cw.netmap_shares', 'uses network of {name}', { name: e.target }))}</title></path>`;
       }
       const label = e.ip
         ? `<text class="nm-ink" x="${CTR_X - 6}" y="${e.y2 - 4}" text-anchor="end" font-size="9" fill="${e.color}" opacity="${dim(e.network)}" font-family="monospace">${escapeHtml(e.ip)}</text>`
@@ -117,8 +122,8 @@ export function renderNetworkMapSvg(layout, highlight = null) {
         <title>${escapeHtml([n.name, meta, n.gateway && `gw ${n.gateway}`].filter(Boolean).join('\n'))}</title>
         <rect class="nm-box" x="${NET_X}" y="${n.y - 12}" width="${NET_W}" height="24" rx="6" fill="rgba(0,0,0,0.45)" stroke="${n.color}" stroke-width="${highlight === n.name ? 2.2 : 1.2}"/>
         <text class="nm-name" x="${NET_X + 10}" y="${n.y + 1}" font-size="11" font-weight="700" fill="#fff">${escapeHtml(trimLabel(n.name, 20))}</text>
-        <text class="nm-ink" x="${NET_X + NET_W - 8}" y="${n.y + 1}" font-size="9" text-anchor="end" fill="${n.color}">${n.container_count || escapeHtml(t('cw.netmap_unused', 'unused'))}</text>
-        <text class="nm-meta" x="${NET_X + 10}" y="${n.y + 10}" font-size="7.5" fill="#95a8ab">${escapeHtml(trimLabel(meta, 30))}</text>
+        <text class="nm-ink" x="${NET_X + NET_W - 8}" y="${n.y + 1}" font-size="9" text-anchor="end" fill="${n.container_count ? n.color : MUTED}">${escapeHtml(appsCount(n.container_count))}</text>
+        <text class="nm-meta" x="${NET_X + 10}" y="${n.y + 10}" font-size="7.5" fill="${MUTED}" font-family="monospace">${escapeHtml(trimLabel(meta, 30))}</text>
       </g>`;
     })
     .join('');
@@ -142,12 +147,58 @@ export function renderNetworkMapSvg(layout, highlight = null) {
         <rect class="nm-box" x="${CTR_X}" y="${c.y - 11}" width="${CTR_W}" height="22" rx="5" fill="rgba(19,34,37,0.85)" stroke="rgba(255,255,255,0.1)"/>
         <circle class="nm-dot${running ? ' on' : ''}" cx="${CTR_X + 10}" cy="${c.y}" r="3.5" fill="${running ? '#34d399' : '#6c8084'}"/>
         <text class="nm-name" x="${CTR_X + 20}" y="${c.y + 4}" font-size="11" fill="#e6efef">${escapeHtml(trimLabel(c.name, 24))}</text>
-        ${ports.length ? `<text class="nm-meta" x="${CTR_X + CTR_W - 7}" y="${c.y + 4}" font-size="8.5" text-anchor="end" fill="#95a8ab">${escapeHtml(trimLabel(ports[0].split('→')[0], 6))}${ports.length > 1 ? '+' : ''}</text>` : ''}
+        ${
+          !running
+            ? `<text class="nm-meta" x="${CTR_X + CTR_W - 7}" y="${c.y + 4}" font-size="8.5" text-anchor="end" fill="${MUTED}">${escapeHtml(t('cw.netmap_stopped', 'Stopped'))}</text>`
+            : ports.length
+              ? `<text class="nm-meta" x="${CTR_X + CTR_W - 7}" y="${c.y + 4}" font-size="8.5" text-anchor="end" fill="${MUTED}" font-family="monospace">:${escapeHtml(trimLabel(ports[0].split('→')[0], 6))}${ports.length > 1 ? '+' : ''}</text>`
+              : ''
+        }
       </g>`;
     })
     .join('');
 
   return `<svg class="nm-svg" viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block; min-width:520px;" role="img" aria-label="${escapeHtml(t('cw.netmap_title', 'App Network'))}" data-i18n-aria-label="cw.netmap_title" aria-describedby="nm-text-list">${edges}${nets}${ctrs}</svg>`;
+}
+
+/** "5 apps", "1 app" or "Not used": what a network carries. */
+export function appsCount(n) {
+  return n
+    ? t('cw.netmap_apps', '{count, plural, one {# app} other {# apps}}', { count: n })
+    : t('cw.netmap_unused', 'Not used');
+}
+
+/** Whether the map is drawn for a phone: as a list of the networks with their apps (the
+ *  AppsNetworkPhone board), as the picture does not fit a phone's width. */
+function phoneList() {
+  return typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
+}
+
+/** A phone's map: each network as a block in its colour with its apps (a dot for running or not, the
+ *  app's address on the network), "Not used" for a network no app uses, then the apps that use
+ *  another app's network. */
+export function networkMapPhoneHtml(layout) {
+  const byNet = new Map(layout.networks.map((n) => [n.name, []]));
+  const states = new Map(layout.containers.map((c) => [c.name, c.state === 'running']));
+  const shares = [];
+  for (const e of layout.edges) {
+    if (e.kind === 'net') byNet.get(e.network)?.push(e);
+    else shares.push(t('apv.nm_shares', '{app} uses the network of {other}', { app: e.container, other: e.target }));
+  }
+  return html`<div class="nm-phone">${layout.networks.map((n) => {
+    const apps = byNet.get(n.name) || [];
+    return html`<section class="nm-group" data-net="${n.name}" data-color="${n.color}">
+      <h3 class="nm-group-h">${n.name}</h3>
+      ${
+        apps.length
+          ? html`<ul class="nm-apps">${apps.map((e) => {
+              const on = states.get(e.container);
+              return html`<li class="nm-app"><span class="nm-app-dot${on ? ' on' : ''}" aria-hidden="true"></span><span class="nm-app-name">${e.container}${on ? '' : html`<span class="nm-app-off"> · ${t('cw.netmap_stopped', 'Stopped')}</span>`}</span><span class="nm-app-ip">${e.ip}</span></li>`;
+            })}</ul>`
+          : html`<p class="nm-unused">${appsCount(0)}</p>`
+      }
+    </section>`;
+  })}${shares.map((x) => html`<p class="nm-shares">${x}</p>`)}</div>`;
 }
 
 function ensureOverlay() {
@@ -156,34 +207,39 @@ function ensureOverlay() {
   overlay = document.createElement('div');
   overlay.id = 'netmap-overlay';
   overlay.className = 'smart-modal-backdrop';
-  overlay.style.cssText = 'display:none; z-index:10020;';
+  overlay.hidden = true;
   overlay.innerHTML = `
-    <div class="smart-modal-window" style="width:760px; max-width:95vw; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--kb-elev-3, 0 25px 70px rgba(0,0,0,0.85));">
-      <div class="smart-modal-header" style="display:flex; justify-content:space-between; align-items:center;">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:16px;">🕸️</span>
-          <span style="font-weight:700; color:var(--kb-text-strong); font-size:13.5px;" data-i18n="cw.netmap_title">App Network</span>
-          <span id="netmap-summary" style="font-size:var(--kb-fs-xs); color:var(--muted);"></span>
+    <div class="nm-phonebar">
+      <button type="button" class="nm-back" id="netmap-back-btn"><span aria-hidden="true">‹</span> ${escapeHtml(t('setup.back', 'Back'))}</button>
+      <span class="nm-phonebar-title" aria-hidden="true">${escapeHtml(t('cw.netmap_title', 'App Network'))}</span>
+    </div>
+    <div class="smart-modal-window nm-window" role="dialog" aria-labelledby="netmap-title">
+      <div class="smart-modal-header nm-head">
+        <div class="nm-title-line">
+          <svg class="ic nm-title-ic" aria-hidden="true"><use href="#i-net" /></svg>
+          <span class="nm-title" id="netmap-title" data-i18n="cw.netmap_title">${escapeHtml(t('cw.netmap_title', 'App Network'))}</span>
+          <span class="nm-summary" id="netmap-summary"></span>
         </div>
-        <div class="os-window-controls">
+        <div class="nm-controls">
           <button class="win-btn close-btn" id="netmap-close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
         </div>
       </div>
-      <div style="padding:8px 16px; font-size:var(--kb-fs-xs); color:var(--muted); border-bottom:1px solid var(--kb-line-6);" data-i18n="cw.netmap_hint">${escapeHtml(t('cw.netmap_hint', 'Click a network to highlight its containers.'))}</div>
-      <div id="netmap-body" style="flex:1; overflow:auto; padding:10px 12px;"></div>
+      <div class="nm-hint" data-i18n="cw.netmap_hint">${escapeHtml(t('cw.netmap_hint', 'Click a network to highlight its apps.'))}</div>
+      <div id="netmap-body" class="nm-body"></div>
     </div>`;
   document.body.appendChild(overlay);
 
   const close = () => {
-    overlay.style.display = 'none';
+    overlay.hidden = true;
     overlay.classList.remove('open');
   };
   overlay.querySelector('#netmap-close-btn').addEventListener('click', close);
+  overlay.querySelector('#netmap-back-btn').addEventListener('click', close);
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) close();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && overlay.style.display !== 'none') close();
+    if (e.key === 'Escape' && !overlay.hidden) close();
   });
   overlay.querySelector('#netmap-body').addEventListener('click', (e) => {
     const net = /** @type {HTMLElement} */ (e.target).closest?.('.nm-net');
@@ -199,14 +255,21 @@ function renderBody(overlay) {
   const summary = overlay.querySelector('#netmap-summary');
   const layout = layoutNetworkMap(_topology);
   if (!layout.networks.length && !layout.containers.length) {
-    body.innerHTML = `<div class="netmap-empty" style="padding:24px; text-align:center; color:var(--muted); font-size:var(--kb-fs-xs);">${escapeHtml(t('cw.netmap_empty', 'No Docker networks found.'))}</div>`;
+    body.innerHTML = `<div class="netmap-empty nm-note">${escapeHtml(t('cw.netmap_empty', 'No Docker networks found.'))}</div>`;
     summary.textContent = '';
     return;
   }
-  summary.textContent = t('cw.netmap_summary', '{networks} networks · {containers} containers', {
+  summary.textContent = t('cw.netmap_summary', '{networks} networks · {containers} apps', {
     networks: layout.networks.length,
     containers: layout.containers.length,
   });
+  if (phoneList()) {
+    body.innerHTML = String(networkMapPhoneHtml(layout));
+    // each block's colour is its network's (a custom property: the sheet draws the bar with it)
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (body.querySelectorAll('.nm-group[data-color]')))
+      el.style.setProperty('--nm-c', el.dataset.color || '');
+    return;
+  }
   body.innerHTML = renderNetworkMapSvg(layout, _highlight);
   body.insertAdjacentHTML('beforeend', String(networkMapListHtml(layout))); // the picture's words
 }
@@ -230,15 +293,15 @@ export function networkMapListHtml(layout) {
 export async function openNetworkMap() {
   const overlay = ensureOverlay();
   const body = overlay.querySelector('#netmap-body');
-  overlay.style.display = 'flex';
+  overlay.hidden = false;
   overlay.classList.add('open');
   _highlight = null;
-  body.innerHTML = `<div style="padding:24px; text-align:center; color:var(--muted); font-size:var(--kb-fs-xs);">${escapeHtml(t('cw.netmap_loading', 'Loading networks…'))}</div>`;
+  body.innerHTML = `<div class="nm-note">${escapeHtml(t('cw.netmap_loading', 'Loading networks…'))}</div>`;
   try {
     _topology = await api.get('/api/docker/networks/topology');
     renderBody(overlay);
   } catch {
     _topology = null;
-    body.innerHTML = `<div class="netmap-error" style="padding:24px; text-align:center; color:var(--kb-text-crit); font-size:var(--kb-fs-xs);">${escapeHtml(t('cw.netmap_failed', 'Could not load Docker networks.'))}</div>`;
+    body.innerHTML = `<div class="netmap-error nm-note">${escapeHtml(t('cw.netmap_failed', 'Could not load Docker networks.'))}</div>`;
   }
 }

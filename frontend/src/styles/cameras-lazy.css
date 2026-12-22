@@ -35,3 +35,29 @@
 }
 .cams-cam-set { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px 10px; margin: 0; width: 100%; box-sizing: border-box; }
 .cams-cam-set .cams-h { margin: 0; padding: 0 4px; }
+/* as the Cameras boards: the chosen view outlined in the brand's colour and the others plain words;
+   the filters as round chips, the chosen one in the brand's tint; each camera's name in bold over
+   its people; on a touch screen every tab, chip and tick row is a finger's size (44 px) */
+.cams-tabs .btn-pill-toggle { padding: 0 14px; border: 1px solid transparent; background: none; box-shadow: none; color: var(--kb-text-strong); font-weight: 600; }
+/* the light sheet boxes every pill that is not chosen: the tabs stay plain words there too */
+body.theme-light #cameras-window .cams-tabs .btn-pill-toggle:not([aria-pressed="true"]) { border-color: transparent; background: none; box-shadow: none; }
+.cams-tabs .btn-pill-toggle[aria-pressed="true"] { border-color: var(--kb-text-accent); background: rgba(var(--accent-rgb), 0.08); font-weight: 700; }
+.cams-chips .btn-pill-toggle { padding: 0 16px; border: 1px solid var(--kb-line-15); border-radius: 18px; background: none; box-shadow: none; color: var(--kb-text-strong); font-weight: 700; }
+.cams-chips .btn-pill-toggle[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.12); color: var(--kb-text-accent); }
+.cams-cam-set .cams-h { font-weight: 700; color: var(--kb-text-strong); }
+.cams-person { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
+.cams-person .cams-note { font-weight: 400; }
+.cams-person input { width: 18px; height: 18px; accent-color: var(--brand); }
+.cams-set .btn-pill-toggle:not(.is-primary) { border: 1px solid var(--kb-line-20); background: none; color: var(--kb-text-strong); font-weight: 700; }
+@media (pointer: coarse) {
+  .cams-tabs .btn-pill-toggle, .cams-chips .btn-pill-toggle, .cams-set .btn-pill-toggle { min-height: 44px; }
+  .cams-chips .btn-pill-toggle { border-radius: 22px; }
+  .cams-person { min-height: 44px; font-size: var(--kb-fs); }
+  .cams-person input { width: 24px; height: 24px; }
+}
+@media (max-width: 600px) {
+  .cams-tabs { gap: 8px; padding: 12px 16px 0; }
+  .cams-tabs .btn-pill-toggle { border-radius: 12px; font-size: var(--kb-fs); }
+  .cams-chips { gap: 8px; margin-bottom: 14px; }
+  .cams-event { gap: 14px; }
+}

@@ -18,6 +18,8 @@ import '../styles/cameras-lazy.css';
 await loadTexts('cams');
 
 const WIN_ID = 'cameras-window';
+// a video camera (the Cameras boards), from the sprite that loads on use: the shield was Security's
+const CAMS_ICON = '/zi-sprite.svg#zi-video';
 const DOCK_ID = 'cameras';
 export const LIVE_EVERY_MS = 3000;
 const LIVE_URL_SECS = 120; // a live picture's address is used at once
@@ -265,7 +267,7 @@ function ensureWindow() {
     html`<div id="${WIN_ID}" class="os-window cameras-window" role="dialog" aria-labelledby="cameras-title">
       <div class="os-window-header">
         <div class="os-window-title">
-          <svg class="ic cams-ic" aria-hidden="true"><use href="#i-shield" /></svg
+          <svg class="ic cams-ic" aria-hidden="true"><use href="${CAMS_ICON}" /></svg
           ><span id="cameras-title">${t('cams.title', 'Cameras')}</span>
         </div>
         <div class="os-window-controls">
@@ -322,7 +324,7 @@ export async function openCamerasApp() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, '#i-shield', t('cams.title', 'Cameras'));
+    if (!dm.windows?.[DOCK_ID]?.el) dm.register(DOCK_ID, win, CAMS_ICON, t('cams.title', 'Cameras'));
     dm.restore(DOCK_ID);
   }
   win.classList.remove('window-minimized');
@@ -339,8 +341,8 @@ export async function openCamerasApp() {
 setStateHooks(DOCK_ID, {
   serializeState: () => {
     const win = document.getElementById(WIN_ID);
-    const active = win?.querySelector?.('[data-cam-tab][aria-selected="true"]');
-    return { v: 1, tab: String(active?.getAttribute('data-cam-tab') || 'live') };
+    const active = win?.querySelector?.('[data-cams-tab][aria-pressed="true"]');
+    return { v: 1, tab: String(active?.getAttribute('data-cams-tab') || 'live') };
   },
   restoreState: () => {
     // Cameras restores live overview cleanly without auto-playing unrequested streams
