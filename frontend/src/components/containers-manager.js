@@ -9,6 +9,7 @@ import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.j
 import { html } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { foldAllItem, foldButtonHtml, isFolded, setFolded, withFolds } from './apps-stack-fold.js';
+import { copiesFor, keptLineHtml, onKeptAct, splitKept } from './apps-kept.js';
 import { state } from '../state.js';
 import { rememberCatalog, wireItems } from './catalog-trust.js';
 import {
@@ -151,6 +152,8 @@ let _cwUpdatesCache = null;
 let _cwUpdateRun = null;
 /** E3: the apps whose last update can be undone, fetched with the list so the menu opens at once */
 let _cwWayBack = {};
+let _cwKeepDays = 7; // how long a kept copy no way back remembers stays (App Center's Settings)
+let _cwKeptByBase = new Map(); // the old versions updates kept, by the container they were kept for
 let _cwFilter = 'all';
 let _cwSearchQuery = '';
 let _cwSortCol = null;
@@ -178,6 +181,15 @@ export function canManageApps(user = /** @type {any} */ (globalThis).kibotoUser)
 /** Whether the account may change the household's settings (system:config): the links to them. */
 function isAdmin(user = /** @type {any} */ (globalThis).kibotoUser) {
   return Boolean(user) && (user.scopes || []).some((s) => ['*', 'system:*', 'system:config'].includes(s));
+}
+
+/** The list as Installed uses it: an update's kept copies are not apps (apps-kept.js), they are
+ *  remembered under the container each was kept for. A list split already is kept as it is. */
+function setCwList(list) {
+  if (list === _cwContainersList) return;
+  const split = splitKept(Array.isArray(list) ? list : [], _cwWayBack, _cwKeepDays);
+  _cwContainersList = split.rows;
+  _cwKeptByBase = split.byBase;
 }
 
 export function initContainersManager() {
@@ -637,6 +649,7 @@ export function _resetCwAutoRefreshForTesting() {
   _cwAutoRefreshCount = 0;
   _cwLastSseAt = 0;
   _cwContainersList = [];
+  _cwKeptByBase = new Map();
   _cwUpdatesCache = null;
   if (_cwUpdateRun) _cwUpdateRun.active = false;
   _cwUpdateRun = null;
@@ -730,7 +743,7 @@ export function openContainersManager(opts = {}) {
     Array.isArray(state.latestStats?.docker) &&
     state.latestStats.docker.length > 0
   ) {
-    _cwContainersList = state.latestStats.docker;
+    setCwList(state.latestStats.docker);
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
   }
@@ -1066,11 +1079,12 @@ export async function loadContainersData(isBackground = false) {
       api.get('/api/docker/status', { ttlMs: 5000 }).catch(() => null),
       api.get('/api/docker/apps/way-back').catch(() => null),
     ]);
-    _cwContainersList = Array.isArray(list) ? list : [];
     _cwDockerState = docker && typeof docker === 'object' ? docker : null;
     if (wayBack && typeof wayBack === 'object') {
       _cwWayBack = wayBack.apps || {};
+      if (Number(wayBack.keep_days) > 0) _cwKeepDays = Number(wayBack.keep_days);
     }
+    setCwList(Array.isArray(list) ? list : []);
     recordLoad(_cwContainersList);
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
@@ -1203,9 +1217,7 @@ export function countLine(counts) {
 }
 
 export function renderContainersWindowTable(containersList = null) {
-  if (Array.isArray(containersList)) {
-    _cwContainersList = containersList;
-  }
+  if (Array.isArray(containersList)) setCwList(containersList);
   const tbody = document.getElementById('cw-docker-containers-tbody');
   if (!tbody) return;
   _cwShapeSig = cwShapeSig(_cwContainersList);
@@ -1374,7 +1386,14 @@ function cwShownRows(shownList, folders = false) {
   if (!appsDetailsOn()) rows = mergeApps(rows);
   if (!_cwSortCol && !appsDetailsOn()) rows.sort(layoutCompare(byStackThenName));
   else if (!_cwSortCol) rows = withLayoutGroups(rows);
-  return rows;
+  return rows.map(withKeptLine);
+}
+
+/** A row with the line of the old versions its updates kept (or, for a copy whose app is gone, the
+ *  line saying so), drawn under its name in the list and on its card. */
+function withKeptLine(row) {
+  const copies = row.kept_orphan ? [row.kept_orphan] : copiesFor(row, _cwKeptByBase);
+  return copies.length ? { ...row, kept_html: keptLineHtml(row, copies, canManageApps()) } : row;
 }
 
 /** With the Docker details: stacks stay together, pinned and reordered stacks first; the apps on their
@@ -1443,11 +1462,13 @@ function renderCwFolders(rows) {
 
 /** What the live numbers must not change for the fast path: the apps, their states and conditions. */
 function cwShapeSig(list) {
+  const kept = [..._cwKeptByBase.values()].flat().map((k) => `${k.id}:${k.app}:${k.until}`);
   return list
     .map((c) => {
       const info = condInfo(c);
       return `${c.id}:${c.name}:${c.state}:${c.stack || ''}:${conditionOf(c)}:${info.kind}:${info.dismissed ? 1 : 0}:${c.webui_url || ''}`;
     })
+    .concat(kept)
     .join('|');
 }
 let _cwShapeSig = '';
@@ -1456,8 +1477,9 @@ let _cwShapeSig = '';
  * A stats tick. The same apps in the same states: only the load and the state's words are patched in
  * the rows and cards on screen. Every tick re-filtered, re-sorted and redrew the whole list.
  */
-export function onCwStatsTick(list) {
-  _cwContainersList = list;
+export function onCwStatsTick(all) {
+  setCwList(all);
+  const list = _cwContainersList;
   recordLoad(list);
   renderAppsSummary(); // the sentence above the list follows the same live data (it stayed as it was)
   if (cwShapeSig(list) !== _cwShapeSig || !_cwFilteredList.length || (_cwSortCol === 'cpu' && cpuOrderMoved(list))) {
@@ -2386,6 +2408,12 @@ function bindCwListEvents(root) {
     const fold = e.target instanceof Element ? e.target.closest('.cw-fold') : null;
     if (fold) {
       toggleCwFold(fold);
+      return;
+    }
+    const kept = e.target instanceof Element ? e.target.closest('.cw-kept-act') : null;
+    if (kept) {
+      e.stopPropagation();
+      onKeptAct(/** @type {HTMLElement} */ (kept), { goBack: (app) => askGoBack(app, reloadCw), reload: reloadCw });
       return;
     }
     onCwListClick(e);

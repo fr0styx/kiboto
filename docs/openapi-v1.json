@@ -106697,7 +106697,7 @@
   },
   "/api/v1/docker/apps/way-back": {
    "get": {
-    "description": "The apps whose last update can be undone, and until when (E3).",
+    "description": "The apps whose last update can be undone, and until when (E3); keep_days says how long a kept\ncopy no way back remembers stays (the daily look removes it then).",
     "operationId": "get_docker_apps_way_back_api_v1_docker_apps_way_back_get",
     "responses": {
      "200": {

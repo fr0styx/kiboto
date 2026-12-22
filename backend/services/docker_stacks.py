@@ -708,6 +708,10 @@ def execute_stack_action(stack_name: str, action: str) -> dict[str, Any]:
 
     details = get_stack_details(stack_name)
     containers = details.get("containers", [])
+    if action != "stop":  # an update's kept copy keeps its Compose labels; started, it takes its app's ports
+        from backend.services.way_back_names import is_kept_copy
+
+        containers = [c for c in containers if not is_kept_copy(str(c.get("name") or ""))]
     location_type = details.get("location_type")
     working_dir = details.get("working_dir")
     compose_yaml = details.get("compose_yaml")

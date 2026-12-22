@@ -240,6 +240,24 @@ describe('a household app', () => {
     expect($$('.kb-start-opt .kb-start-name').map((n) => n.textContent)).toContain('gitea');
   });
 
+  it('shows the name a person knows (ui-start-stacks): the catalog app’s, kept under the container’s key', async () => {
+    replies['/api/apps/mine'] = {
+      apps: [app('immich_server', { label: 'Immich', stack: 'immich' }), app('jellyfin', { label: '' })],
+    };
+    await openStart();
+    const im = tile('docker:immich_server'); // pins and hidden marks keep matching the container
+    expect(im.querySelector('.kb-start-name').textContent).toBe('Immich');
+    expect(im.querySelector('.kb-start-letter').textContent).toBe('I');
+    expect(im.querySelector('img').getAttribute('src')).toBe('/api/apps/immich_server/logo?v=1');
+    expect(im.getAttribute('aria-label')).toBe('Immich, Docker app, Running, opens in a new tab');
+    expect(tile('docker:jellyfin').querySelector('.kb-start-name').textContent).toBe('jellyfin'); // no label
+    $('.kb-start-view').click(); // the Groups view names it the same
+    expect($('#kb-start-grp-installed')).not.toBeNull();
+    expect(tile('docker:immich_server').querySelector('.kb-start-name').textContent).toBe('Immich');
+    type('immich_server'); // still found by the name Apps lists it by
+    expect($$('.kb-start-opt .kb-start-name').map((n) => n.textContent)).toContain('Immich');
+  });
+
   it('a logo that does not load leaves the letter', async () => {
     replies['/api/apps/mine'] = { apps: [app('jellyfin')] };
     await openStart();

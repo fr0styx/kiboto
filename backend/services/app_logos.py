@@ -32,6 +32,7 @@ from backend.services import catalog_logos
 
 INDEX_SECS = 60.0  # how long the catalog's image -> facts table is kept
 MAX_TAGS = 12
+MAX_NAME = 60  # a catalog name longer than this is cut (Start shows it on one line)
 _INDEX: dict[str, Any] = {}  # {"at", "by_repo": {repo: facts}, "by_name": {name: logo}}; reset per test in conftest
 _DIGEST = re.compile(r"@sha256:[a-f0-9]+$")
 _TAG = re.compile(r":[^/:]+$")
@@ -71,6 +72,7 @@ def _facts(app: dict[str, Any]) -> dict[str, Any]:
     raw = app.get("tags")
     tags: list[Any] = raw if isinstance(raw, list) else []
     return {
+        "name": str(app.get("name") or "").strip()[:MAX_NAME],
         "logo": str(app.get("logo") or ""),
         "category": str(app.get("category") or ""),
         "tags": [str(t) for t in tags if isinstance(t, str) and t.strip()][:MAX_TAGS],
@@ -122,9 +124,10 @@ def _refresh() -> None:
 
 
 def facts(c: dict[str, Any]) -> dict[str, Any]:
-    """The catalog's logo address, category and search words for the app's container ("" and []
-    when its image is not in the catalog)."""
-    return _index().get(image_repo(str(c.get("image") or ""))) or {"logo": "", "category": "", "tags": []}
+    """The catalog app's name, logo address, category and search words for the app's container (""
+    and [] when its image is not in the catalog)."""
+    found = _index().get(image_repo(str(c.get("image") or "")))
+    return {"name": "", **found} if found else {"name": "", "logo": "", "category": "", "tags": []}
 
 
 def _usable(url: str) -> bool:

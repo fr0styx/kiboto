@@ -121,6 +121,8 @@ export const PARTS = {
   phfmap: ['src/components/photos-app/folder-map-words.js'],
   // music keys, the library's folders and one's own Music folder (music-6)
   musmore: ['src/components/music-more.js'],
+  // the old versions updates kept, as a line under their app in Installed (ui-kept-copies): words of their own
+  appkept: ['src/components/apps-kept.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

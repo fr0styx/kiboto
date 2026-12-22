@@ -948,10 +948,12 @@ async def post_docker_app_update(
 
 @router.get("/docker/apps/way-back", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
 async def get_docker_apps_way_back() -> dict[str, Any]:
-    """The apps whose last update can be undone, and until when (E3)."""
+    """The apps whose last update can be undone, and until when (E3); keep_days says how long a kept
+    copy no way back remembers stays (the daily look removes it then)."""
+    from backend.services.app_center_prefs import keep_days
     from backend.services.app_way_back import way_back
 
-    return {"apps": await asyncio.to_thread(way_back)}
+    return {"apps": await asyncio.to_thread(way_back), "keep_days": await asyncio.to_thread(keep_days)}
 
 
 @router.post("/docker/apps/{app_name}/go-back", dependencies=[Depends(require_scope("containers:manage"))])

@@ -39,6 +39,8 @@ def test_a_way_back_lasts_its_days_and_then_the_old_containers_go(files, monkeyp
             "until": 1000.0 + wb.WAY_BACK_DAYS * 86400,
             "backup_id": "abk_photos_1",
             "parts": ["photos-web"],
+            "kept": ["photos-web-old"],  # the Apps window shows the old one under its app
+            "kept_ids": ["old1"],
             "data": "backup",
         }
     }
@@ -132,7 +134,8 @@ def test_the_routes(client, auth_headers, files, monkeypatch):
 
     monkeypatch.setattr(wb, "put_back", lambda parts: [])
     wb.remember_way_back("photos", DONE, "abk_1")
-    assert list(client.get("/api/docker/apps/way-back", headers=auth_headers).json()["apps"]) == ["photos"]
+    said = client.get("/api/docker/apps/way-back", headers=auth_headers).json()
+    assert list(said["apps"]) == ["photos"] and said["keep_days"] in (1, 7, 30)
     r = client.post("/api/docker/apps/photos/go-back", headers=auth_headers)
     assert r.status_code == 200 and r.json()["stuck"] == []
     assert client.post("/api/docker/apps/photos/go-back", headers=auth_headers).status_code == 404

@@ -372,6 +372,8 @@ On phones and tablets, Away from home now shows its cards in one column instead 
 
 My account › Music: the list of music phone passwords is drawn as rows again, with a gap under the format for converted songs.
 
+Apps: an update cut off by a restart between making the new container and starting it left the app "Not started yet"; Kiboto now starts it when it comes back, if the app was running before. Starting or restarting a stack no longer starts its kept old versions.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -443,6 +445,10 @@ Sync speaks plainly: folders as Sam › Documents and Backblaze B2 › family-ph
 Sync on a phone: Sync all and Pause all at the top with Speed limit and Refresh under ···, and each conflict has a short sentence with Keep both, Compare and the two copies two by two.
 
 Docs: files are named without their file endings (Garden project) and folders in words (Sam › Documents) with Today, Yesterday or a short date, and each tile says Document, Spreadsheet or Presentation. The editor has one Heading list instead of H1 H2 H3, Save as web page instead of Export HTML, and the sidebar card says what the built-in editor and an office app do. On a phone the Docs header has a folder button and New.
+
+Apps: the old version Kiboto keeps after an update ("immich_server.backup.…") is no longer listed as an app of its own in Installed, Start or Start's search. It is one line under its app, "Old version kept until <date>", with Go back and Remove (Remove asks first). A kept copy whose app was removed still has a row of its own that says so, so it can be removed.
+
+Start: a Compose stack shows its web apps, each one entry (sonarr, radarr and prowlarr in one stack are three; Immich is one, its server); its database, cache and worker are no longer listed. Docker apps in Start, its search and on the phone are named as the catalog names them ("Immich", "Home Assistant") with the same logo as in Apps, instead of their container's name; other apps use their own name in title case. Pins and hidden apps stay as they were. A person given a stack or any part of it sees all its web apps, and a stack taken out of Start takes all its entries out.
 
 #### Changes
 

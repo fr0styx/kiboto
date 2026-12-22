@@ -319,18 +319,21 @@
 }
 
 /* a household app's "Docker app" chip after its name (APPBADGE-1), quiet like the hidden mark. In a
-   row the name gives way first: it is cut with an ellipsis and the chip keeps its whole word (the
-   row's aria-label still says the whole name). In a tile the chip goes under the two-line name. */
+   row the chip goes under the name when both do not fit ("Home Assistant" was cut to "Home Assis…"
+   beside it); only a name too long for the row on its own is cut with an ellipsis (the row's
+   aria-label still says the whole name). In a tile the chip goes under the two-line name. */
 .kb-start-nl {
   flex: 1 1 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
   max-width: 100%;
 }
 .kb-start-nl .kb-start-name {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

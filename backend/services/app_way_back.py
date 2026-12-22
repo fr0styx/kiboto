@@ -175,6 +175,9 @@ def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
             "until": r.get("until", 0),
             "backup_id": r.get("backup_id", ""),
             "parts": [p["target_name"] for p in r.get("parts", [])],
+            # the old containers kept (their names and ids): the Apps window shows them under the app
+            "kept": [str(p.get("backup_name") or "") for p in r.get("parts", []) if p.get("backup_name")],
+            "kept_ids": [str(p.get("old_id") or "") for p in r.get("parts", []) if p.get("old_id")],
             # how its folders were kept before the update: "snapshot", "backup" or "" (from before)
             "data": str((r.get("data_guard") or {}).get("kind") or ("backup" if r.get("backup_id") else "")),
         }

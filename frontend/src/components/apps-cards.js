@@ -90,6 +90,7 @@ export function cardInner(c, host, updateInfo) {
       <span class="cw-card-nums">${telem ? html`<span class="telem-cpu">${telem.cpu}</span> <span class="telem-mem">${telem.mem}</span>` : html`<span class="cw-dash">—</span>`}</span>
     </div>
     ${note ? html`<p class="cw-card-note" title="${note}">📝 ${note}</p>` : ''}
+    ${raw(c.kept_html || '')}
     <div class="cw-card-foot">
       ${url ? html`<a class="btn-pill-toggle cw-open-btn" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name: c.name })}">${t('apps.open', 'Open')}</a>` : ''}
       <button class="btn-container-act cw-main-act ${main.cls}" data-id="${c.id}" data-name="${c.name}" data-action="${main.act}" aria-label="${`${mainLabel}: ${c.name}`}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${mainLabel}</span></button>
@@ -114,6 +115,7 @@ function cardSig(c, updateInfo) {
     notesSupported() ? 1 : 0,
     c.webui_url || '',
     c.logo || '',
+    c.kept_html || '', // the line of the old versions its updates kept (apps-kept.js)
   ].join('|');
 }
 

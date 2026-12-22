@@ -103,7 +103,9 @@ export function resetSources() {
   setRoleDefaults(null);
 }
 
-const appKey = (app) => `docker:${app.name}`;
+const appKey = (app) => `docker:${app.name}`; // the container's name: pins and hidden marks keep matching
+/** The name Start shows: the catalog app's ("Immich"), else the stack's or its own in title case. */
+const shown = (app) => (typeof app.label === 'string' && app.label) || app.name;
 const sharedKeys = (list) =>
   list.filter((a) => a.level !== 'admin' && a.in_start !== false && !hiddenKeys().has(appKey(a))).map(appKey);
 
@@ -144,7 +146,7 @@ async function readApps() {
 }
 
 function logoHtml(app) {
-  const letter = (app.name.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
+  const letter = (shown(app).match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
   const src = /^\/api\/apps\/[^/]+\/logo(\?|$)/.test(app.logo || '') ? signedUrl(app.logo) : '';
   // a logo that does not load is taken away by the panel's error listener: the letter shows
   return html`<span class="kb-start-ico kb-start-logo" aria-hidden="true"
@@ -159,10 +161,10 @@ function askText(app) {
   const people = (app.ask || []).filter((p) => typeof p === 'string' && p);
   if (!people.length)
     return t('stm.ask_admin', '{name} is not running. Ask the person who runs this NAS to start it.', {
-      name: app.name,
+      name: shown(app),
     });
   const list = new Intl.ListFormat(getLanguage(), { type: 'disjunction' }).format(people);
-  return t('stm.ask', '{name} is not running. Ask {people} to start it.', { name: app.name, people: list });
+  return t('stm.ask', '{name} is not running. Ask {people} to start it.', { name: shown(app), people: list });
 }
 
 const mayStart = (app) => (app.can || []).includes('restart');
@@ -194,8 +196,8 @@ export async function startAndOpen(app, ctx) {
   if (tab) {
     try {
       tab.opener = null;
-      tab.document.title = app.name;
-      tab.document.body.textContent = t('stm.starting_tab', 'Starting {name}…', { name: app.name });
+      tab.document.title = shown(app);
+      tab.document.body.textContent = t('stm.starting_tab', 'Starting {name}…', { name: shown(app) });
     } catch {
       // a browser that keeps the new tab apart: it stays blank until the app runs
     }
@@ -214,13 +216,13 @@ export async function startAndOpen(app, ctx) {
     if (tab) tab.location.href = url;
     else
       ctx.toast?.(
-        t('stm.started', '{name} is running now. Choose it again to open it.', { name: app.name }),
+        t('stm.started', '{name} is running now. Choose it again to open it.', { name: shown(app) }),
         'success'
       );
     return true;
   } catch {
     tab?.close();
-    ctx.toast?.(t('stm.start_failed', '{name} did not start. Try again in a moment.', { name: app.name }), 'error');
+    ctx.toast?.(t('stm.start_failed', '{name} did not start. Try again in a moment.', { name: shown(app) }), 'error');
     return false;
   }
 }
@@ -234,7 +236,7 @@ export function openApp(app, ctx) {
   }
   const url = appAddress(app);
   if (!url) {
-    ctx.toast?.(t('stm.no_page', '{name} has no web page to open.', { name: app.name }), 'info');
+    ctx.toast?.(t('stm.no_page', '{name} has no web page to open.', { name: shown(app) }), 'info');
     return false;
   }
   window.open(url, '_blank', 'noopener,noreferrer');
@@ -250,8 +252,8 @@ async function showForAll(app, show, ui, ctx) {
     ui.rerender();
     ui.announce(
       show
-        ? t('stm.shown_all_one', '{name}: shown in Start for everyone', { name: app.name })
-        : t('stm.hid_all_one', '{name}: hidden from Start for everyone', { name: app.name })
+        ? t('stm.shown_all_one', '{name}: shown in Start for everyone', { name: shown(app) })
+        : t('stm.hid_all_one', '{name}: hidden from Start for everyone', { name: shown(app) })
     );
   } catch {
     ctx.toast?.(t('stm.change_failed', 'That did not save. Try again.'), 'error');
@@ -272,8 +274,8 @@ function appMenu(app, key, mine, ctx, ui) {
         ui.rerender();
         ui.announce(
           mine
-            ? t('stm.shown_one', '{name}: shown in your Start', { name: app.name })
-            : t('stm.hid_one', '{name}: hidden from your Start', { name: app.name })
+            ? t('stm.shown_one', '{name}: shown in your Start', { name: shown(app) })
+            : t('stm.hid_one', '{name}: hidden from your Start', { name: shown(app) })
         );
       },
     },
@@ -311,7 +313,7 @@ async function moveTo(app, group, ui, ctx) {
     await api.put(`/api/docker/apps/${encodeURIComponent(app.name)}/start/group`, { group });
     app.group = group;
     ui.rerender();
-    ui.announce(t('stm.moved_one', '{name}: moved to {group}', { name: app.name, group: groupLabel(group) }));
+    ui.announce(t('stm.moved_one', '{name}: moved to {group}', { name: shown(app), group: groupLabel(group) }));
   } catch {
     ctx.toast?.(t('stm.change_failed', 'That did not save. Try again.'), 'error');
   }
@@ -322,7 +324,7 @@ function groupMenu(app, ctx, ui) {
   const now = groupOf(app, ctx);
   const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return openAppMenu(back, {
-    title: t('stm.move_title', 'Move {name} to', { name: app.name }),
+    title: t('stm.move_title', 'Move {name} to', { name: shown(app) }),
     items: (ctx.groups || []).map((/** @type {string} */ g) => ({
       label: g === now ? t('stm.grp_now', '{group} (current)', { group: groupLabel(g) }) : groupLabel(g),
       onClick: () => (g === now ? back?.focus?.() : moveTo(app, g, ui, ctx)),
@@ -345,8 +347,9 @@ function appItem(app, ctx, hidden) {
   return {
     key,
     kind: 'household',
-    name: app.name,
-    keys: [app.category, ...(Array.isArray(app.tags) ? app.tags : []), app.stack].filter(
+    name: shown(app),
+    // found by its container's name too ("immich_server"), the name Apps lists it by
+    keys: [app.category, ...(Array.isArray(app.tags) ? app.tags : []), app.stack, app.name].filter(
       (w) => typeof w === 'string' && w
     ),
     group: groupOf(app, ctx),
@@ -356,7 +359,14 @@ function appItem(app, ctx, hidden) {
     extraHtml: () =>
       html`<span class="kb-start-sub">${stateHtml(st)}${isNew ? html`<span class="kb-start-new">${t('stm.new', 'New')}</span>` : ''}${mark ? html`<span class="kb-start-mark">${mark}</span>` : ''}</span>`,
     label: () =>
-      [app.name, dockerWord(), st.text, isNew ? t('stm.new', 'New') : '', mark, t('stm.new_tab', 'opens in a new tab')]
+      [
+        shown(app),
+        dockerWord(),
+        st.text,
+        isNew ? t('stm.new', 'New') : '',
+        mark,
+        t('stm.new_tab', 'opens in a new tab'),
+      ]
         .filter(Boolean)
         .join(', '),
     open: () => openApp(app, ctx),

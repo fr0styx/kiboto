@@ -128,6 +128,42 @@ def test_cut_during_the_health_wait_the_old_container_is_the_way_back(monkeypatc
     assert settle.settle() == {}  # once
 
 
+@pytest.mark.parametrize("was_running", [True, False])
+def test_cut_between_making_and_starting_the_new_one_it_starts(monkeypatch, no_drops, was_running):
+    # a new container made and never started (Docker: "created") was left "Not started yet", and the
+    # next update kept that never-run container as the app's way back
+    new_c = {"Id": "new987654321fed", "Name": "/jellyfin", "State": {"Running": False, "Status": "created"}}
+    docker = Docker(_old(), new_c)
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    journal.note("jellyfin", app="jellyfin", backup_id="old123456789abc", target_name="jellyfin",
+                 was_running=was_running, new_id="new987654321fed")  # fmt: skip
+    _other_run(monkeypatch)
+    assert settle.settle() == {"jellyfin": "way_back"}
+    assert new_c["State"]["Running"] is was_running  # a stopped app stays stopped
+    assert (("POST", "/containers/new987654321fed/start") in docker.calls) is was_running
+    assert "old123456789abc" in app_way_back.kept_old_ids() and journal.left() == {}
+
+
+def test_a_new_one_that_will_not_start_still_leaves_the_way_back(monkeypatch, no_drops, caplog):
+    new_c = {"Id": "new987654321fed", "Name": "/jellyfin", "State": {"Running": False, "Status": "created"}}
+    docker = Docker(_old(), new_c)
+
+    def refuse(method, path, body=None, timeout=15.0, headers=None):
+        if path.endswith("/start"):
+            docker.calls.append((method, path))
+            return 500, {"message": "port is already allocated"}
+        return docker(method, path, body, timeout, headers)
+
+    monkeypatch.setattr(container_mutator, "docker_request", refuse)
+    journal.note("jellyfin", app="jellyfin", backup_id="old123456789abc", target_name="jellyfin",
+                 was_running=True, new_id="new987654321fed")  # fmt: skip
+    _other_run(monkeypatch)
+    assert settle.settle() == {"jellyfin": "way_back"}
+    assert ("POST", "/containers/new987654321fed/start") in docker.calls
+    assert "did not start after a restart" in caplog.text
+    assert "old123456789abc" in app_way_back.kept_old_ids()
+
+
 def test_a_whole_app_cut_off_keeps_one_way_back_for_its_parts(monkeypatch, no_drops):
     docker = Docker(
         {"Id": "olddb0000000001", "Name": "/paper-db.backup.1800000000", "State": {"Running": False}},

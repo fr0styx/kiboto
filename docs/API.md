@@ -423,7 +423,7 @@ request and response schemas.
 | `GET` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | How this person arranges the Apps page: {folders: [{name, apps}], pinned, order} |
 | `PUT` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | Put Apps Layout |
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |
-| `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3) |
+| `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3); keep_days says how long a kept copy no way back remembers stays (the daily… |
 | `POST` | `/api/v1/docker/apps/{app_name}/go-back` | `containers:manage` | Puts an app back on the version it ran before its last update; it is then set to tell about new versions instead of installing them (E3) |
 | `GET` | `/api/v1/docker/apps/{app_name}/notes` | any of `containers:read`, `containers:manage` | The household's note on an app: {app, text, updated_at, by} |
 | `PUT` | `/api/v1/docker/apps/{app_name}/notes` | `containers:manage` | Keeps a plain-text note (at most 4 KB; empty removes it) |

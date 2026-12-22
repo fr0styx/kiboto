@@ -914,6 +914,13 @@
           "note": "With the Docker details, each Compose stack has a heading in the list and in the cards with its name, how many apps it has, how many run and how many need a look; its arrow folds the stack's apps away, and the apps in no stack come last under Standalone. Folds are kept for each person in their browser, the filters and search work inside the groups, and the \"···\" menu folds or unfolds every stack. Each app shows its own icon in Apps and Start: the catalog's logo for its image, the icon its label names, or a catalog logo matched by its image's or container's name; a stack's database, cache or worker wears the icon of the stack's main app. Only logos the catalog or an app's own label names are fetched, once, by Kiboto."
         },
         {
+          "name": "Apps: an update's kept old version stays under its app; Start lists a stack's web apps, not its other parts",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "The old version Kiboto keeps after an update (kept for the household's days to go back) is never an app of its own in Apps › Installed (list, cards, phone, filters, counts, bulk choice), in Start or in its search: it is one line under its app, \"Old version kept until <date>\", with Go back and Remove (asked in red first). A kept copy whose app is gone keeps a row of its own that says so, so it can still be removed. Starting or restarting a stack leaves its kept copies stopped. In Start, each part of a Compose stack with a web page of its own is an entry (sonarr, radarr and prowlarr in one stack are three; Immich is one, its server); its database, cache and worker are never listed, and a stack with no web page at all is one entry, its main part. Each Docker app in Start, its search, Groups and the phone's All apps shows the catalog app's name (Immich, Home Assistant) and the logo the Apps list shows; an app not from the catalog shows its own name in title case (its stack's when it is the stack's only entry), and a letter only when it has no logo. Pins and hidden apps stay as they were. A person given the stack or any part of it sees all its web apps; a stack taken out of Start takes all its entries out. An update cut off by a restart between making and starting the new container now starts it when Kiboto comes back, if the app was running before."
+        },
+        {
           "name": "Folders shared with new virtual machines over virtiofs",
           "beside": "check",
           "linux": "check",

@@ -58,7 +58,7 @@ export function computeContainerRowSignature(c, updateInfo) {
   const info = condInfo(c);
   const condition = `${conditionOf(c)}:${info.kind}:${info.dismissed ? 1 : 0}:${c.reason || ''}:${info.exit_code ?? ''}:${info.restart_count || 0}`;
   const weak = c.weakness ? `${c.weakness.serious}:${c.weakness.look}` : '';
-  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}|${weak}`;
+  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}|${weak}|${c.kept_html || ''}`;
 }
 
 /**
@@ -238,7 +238,7 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
             ${updateBadge}
             ${weaknessBadgeHtml(c)}
           </div>
-          ${sub}${image}
+          ${sub}${image}${c.kept_html || ''}
         </div>
       </div>
     </td>
@@ -247,6 +247,7 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
     <td class="docker-status-cell">${statusHtml}</td>
     <td class="docker-open-cell">${openHtml}</td>
     <td class="docker-actions-cell"><div class="docker-actions-btn-group">${mainBtn}${moreBtn}</div></td>
+    ${c.kept_html ? `<td class="docker-kept-cell">${c.kept_html}</td>` : ''}
   `;
 }
 

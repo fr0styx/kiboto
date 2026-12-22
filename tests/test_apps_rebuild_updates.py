@@ -265,6 +265,8 @@ def test_a_good_update_keeps_its_way_back_and_its_copy(one, monkeypatch):
         "until": pytest.approx(app_way_back.way_back()["kuma"]["until"]),
         "backup_id": "abk_k",
         "parts": ["kuma"],
+        "kept": ["kuma-old"],
+        "kept_ids": ["old"],
         "data": "backup",
     }
     assert one.told == [] and one.back == []

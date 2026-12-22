@@ -498,3 +498,149 @@ def test_the_start_route_is_for_administrators(client, auth_headers, box):
     assert res.status_code == 200 and res.json() == {"name": "jellyfin", "in_start": False}
     assert store.in_start(store.record("jellyfin")) is False
     assert client.put("/api/docker/apps/..bad/start", json={"show": True}, headers=auth_headers).status_code == 400
+
+
+# --- a stack's web apps, never a kept copy (ui-start-stacks, ui-kept-copies) --------------------
+
+
+@pytest.fixture
+def stack(box, monkeypatch):
+    """Immich as Compose runs it: its server (the catalog's image and its only page), its machine
+    learning part, its database and cache, and an old server an update kept."""
+    from backend.services import app_logos
+
+    monkeypatch.setattr(
+        app_logos, "_index", lambda: {"ghcr.io/immich-app/immich-server": {"logo": "", "category": "", "tags": []}}
+    )
+    parts = [
+        {**row("immich_server", 2283, "ghcr.io/immich-app/immich-server:release"), "stack": "immich"},
+        {  # its own port stays inside the stack: no page of its own
+            **row("immich_machine_learning", 3003, "ghcr.io/immich-app/immich-machine-learning"),
+            "stack": "immich",
+            "ports": [],
+            "primary_port": None,
+            "webui_url": "",
+        },
+        {**row("immich_postgres", 5432, "tensorchord/pgvecto-rs"), "stack": "immich"},
+        {**row("immich_redis", 6379, "redis"), "stack": "immich"},
+        {
+            **row("immich_server.backup.1800000000", 2283, "ghcr.io/immich-app/immich-server"),
+            "stack": "immich",
+            "state": "created",
+        },
+        row("jellyfin.backup.1800000000", 8096, state="exited"),
+    ]
+    box["rows"][:] = [r for r in box["rows"] if r.get("stack") != "immich"] + parts
+    return box
+
+
+def test_immich_is_one_entry_only_its_server_has_a_page(stack):
+    mine = app_use.mine(ADMIN, stack["rows"])
+    assert [a["name"] for a in mine] == ["immich_server", "jellyfin", "paperless"]
+    assert mine[0]["url"] == "http://[HOST]:2283/" and mine[0]["stack"] == "immich"
+
+
+@pytest.fixture
+def arr(box):
+    """Three web apps in one Compose stack with their database: Start lists the three."""
+    parts = [
+        {**row("sonarr", 8989, "lscr.io/linuxserver/sonarr"), "stack": "downloads"},
+        {**row("radarr", 7878, "lscr.io/linuxserver/radarr"), "stack": "downloads"},
+        {**row("prowlarr", 9696, "lscr.io/linuxserver/prowlarr"), "stack": "downloads"},
+        {**row("downloads-db-1", 5432, "postgres"), "stack": "downloads"},
+    ]
+    box["rows"][:] = [r for r in box["rows"] if r.get("stack") != "downloads"] + parts
+    return box
+
+
+def test_each_web_app_in_a_stack_is_an_entry_its_database_none(arr, monkeypatch):
+    from backend.services import app_logos
+
+    monkeypatch.setattr(app_logos, "_index", lambda: {})
+    mine = {a["name"]: a for a in app_use.mine(ADMIN, arr["rows"])}
+    assert {"sonarr", "radarr", "prowlarr"} <= set(mine) and "downloads-db-1" not in mine
+    # several in one stack: each by its own name, never the stack's
+    assert [mine[n]["label"] for n in ("prowlarr", "radarr", "sonarr")] == ["Prowlarr", "Radarr", "Sonarr"]
+    assert mine["radarr"]["url"] == "http://[HOST]:7878/" and mine["radarr"]["stack"] == "downloads"
+    # given only the database, a person sees all three web apps at that level
+    _share("downloads-db-1", {"mode": "some", "groups": ["family"]}, {"groups": ["family"]})
+    shown = [(a["name"], a["level"]) for a in app_use.mine(PARTNER, arr["rows"])]
+    assert shown == [("prowlarr", "look_after"), ("radarr", "look_after"), ("sonarr", "look_after")]
+    assert _names(KID, arr) == []
+    # one taken out of Start is out alone; the stack taken out takes all three
+    store.set_in_start("radarr", False, "admin")
+    shown_in = {a["name"]: a["in_start"] for a in app_use.mine(ADMIN, arr["rows"])}
+    assert [shown_in[n] for n in ("prowlarr", "radarr", "sonarr")] == [True, False, True]
+    store.set_in_start("downloads", False, "admin")
+    out = {a["name"]: a["in_start"] for a in app_use.mine(ADMIN, arr["rows"])}
+    assert [out[n] for n in ("prowlarr", "radarr", "sonarr")] == [False, False, False]
+
+
+def test_an_entry_shows_the_catalog_app_s_name_else_the_stack_s_or_its_own(stack, monkeypatch):
+    """Start shows a name a person knows (ui-start-stacks): the catalog app's for its image, else the
+    stack's (when it is the stack's only entry) or the container's in title case; the entry's key
+    stays the container's name."""
+    from backend.services import app_logos
+
+    found = {"ghcr.io/immich-app/immich-server": {"name": "Immich", "logo": "", "category": "", "tags": []}}
+    monkeypatch.setattr(app_logos, "_index", lambda: found)
+    mine = {a["name"]: a["label"] for a in app_use.mine(ADMIN, stack["rows"])}
+    assert mine == {"immich_server": "Immich", "jellyfin": "Jellyfin", "paperless": "Paperless"}
+    found.clear()  # not a catalog app: the stack's name, its only entry
+    assert app_use.mine(ADMIN, stack["rows"])[0]["label"] == "Immich"
+    assert app_use._label({"name": "home-assistant_2-1"}, "") == "Home Assistant 2"
+    alone = {"name": "web-1", "stack": "my_media-stack", "_stack_alone": True}
+    assert app_use._label(alone, "") == "My Media Stack"
+    assert app_use._label({**alone, "_stack_alone": False}, "") == "Web"
+    assert app_use._label({"name": "--"}, "") == "--"
+
+
+def test_an_update_s_kept_copy_is_never_an_app(stack):
+    _share("jellyfin.backup.1800000000", {"mode": "everyone"})  # even with a record of its own
+    assert "jellyfin.backup.1800000000" not in _names(ADMIN, stack) + _names(KID, stack)
+    with pytest.raises(app_use.NotYours):
+        app_use.logo(ADMIN, "immich_server.backup.1800000000", stack["rows"])
+    with pytest.raises(app_use.NotYours):
+        app_use.need(ADMIN, "jellyfin.backup.1800000000", "open")
+
+
+def test_a_person_given_any_part_of_a_stack_sees_the_stack(stack, monkeypatch):
+    _share("immich_machine_learning", {"mode": "some", "groups": ["family"]}, {"groups": ["family"]})
+    mine = app_use.mine(PARTNER, stack["rows"])
+    assert [(a["name"], a["level"]) for a in mine] == [("immich_server", "look_after")]
+    assert _names(KID, stack) == []
+    restarted = []
+    monkeypatch.setattr(
+        "backend.hardware.docker_stats.container_action", lambda n, a: restarted.append(n) or {"success": True}
+    )
+    app_use.restart(PARTNER, "immich_server")  # the entry's own routes let them in
+    assert restarted == ["immich_machine_learning", "immich_postgres", "immich_redis", "immich_server"]
+    with pytest.raises(app_use.NotYours):
+        app_use.restart(KID, "immich_server")
+
+
+def test_a_stack_taken_out_of_start_stays_out(stack):
+    store.set_in_start("immich_server", False, "admin")
+    assert {a["name"]: a["in_start"] for a in app_use.mine(ADMIN, stack["rows"])}["immich_server"] is False
+    store.set_in_start("immich_server", True, "admin")
+    store.set_in_start("immich", False, "admin")  # the Apps window's row for the whole stack
+    assert {a["name"]: a["in_start"] for a in app_use.mine(ADMIN, stack["rows"])}["immich_server"] is False
+
+
+def test_a_stack_with_no_page_is_one_entry_its_main_part(stack, monkeypatch):
+    from backend.services import app_logos
+
+    # nothing in the stack has a page: one entry, the catalog's image, out of Start as its parts were
+    monkeypatch.setattr(
+        app_logos, "_index", lambda: {"tensorchord/pgvecto-rs": {"logo": "", "category": "", "tags": []}}
+    )
+    rows = [
+        {**r, "ports": [], "primary_port": None, "webui_url": ""} if r.get("stack") == "immich" else r
+        for r in stack["rows"]
+    ]
+    _share("immich_redis", {"mode": "everyone"})
+    entry = {a["name"]: a for a in app_use.mine(ADMIN, rows)}["immich_postgres"]
+    assert entry["url"] == "" and entry["in_start"] is True
+    assert [a["name"] for a in app_use.mine(ADMIN, rows) if a["stack"] == "immich"] == ["immich_postgres"]
+    store.set_in_start("immich_redis", False, "admin")
+    assert {a["name"]: a for a in app_use.mine(ADMIN, rows)}["immich_postgres"]["in_start"] is False

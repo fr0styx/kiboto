@@ -48,7 +48,10 @@ function entryOf(id) {
   const view = (_ctx?.views || []).find((/** @type {any} */ v) => v.id === id);
   const home = view && (_ctx.apps || []).find((/** @type {any} */ a) => a.id === view.app);
   if (home) return { id, name: view.title(), icon: view.icon || home.icon, entry: view, home, kind: 'view' };
-  if (id.startsWith('docker:')) return { id, name: id.slice(7), kind: 'household' };
+  if (id.startsWith('docker:')) {
+    const app = _apps.find((/** @type {any} */ a) => `docker:${a.name}` === id);
+    return { id, name: app?.label || id.slice(7), kind: 'household' };
+  }
   if (id.startsWith('vm:')) return { id, name: id.slice(3), kind: 'vm' };
   return { id, name: id, kind: 'unknown' };
 }
@@ -113,7 +116,7 @@ function addOptions(pins) {
       .map((/** @type {any} */ a) => ({ id: a.id, name: a.title() }));
     const household =
       g === 'installed'
-        ? _apps.map((a) => ({ id: `docker:${a.name}`, name: a.name })).filter((a) => !pins.includes(a.id))
+        ? _apps.map((a) => ({ id: `docker:${a.name}`, name: a.label || a.name })).filter((a) => !pins.includes(a.id))
         : [];
     return [g, [...own, ...household].sort(byName)];
   });

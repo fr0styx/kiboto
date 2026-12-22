@@ -6,7 +6,10 @@ any is left):
 - it was renamed and no container has the app's name (the new one was never made): it gets its
   name back and starts again if it was running. That is the app's only container;
 - the new one is there: the old one is recorded as the app's way back (App Center's "Go back", for
-  the household's days; Docker cleanup leaves it), with the copy of the app's folders kept first;
+  the household's days; Docker cleanup leaves it), with the copy of the app's folders kept first.
+  When the cut came between making the new one and starting it (Docker says "created"), it starts
+  if the app was running: it used to stay "Not started yet", and the next update then kept that
+  never-run container as the app's way back;
 - the old one is gone: nothing is left to settle.
 
 Nothing is deleted here. When Docker does not answer, the note stays for the next look.
@@ -53,6 +56,17 @@ def _start_if(cid: str, note: dict[str, Any], info: dict[str, Any]) -> None:
             raise NoAnswer(f"start answered {st}")
 
 
+def _start_made(new: dict[str, Any], note: dict[str, Any]) -> None:
+    """The new container was made and the cut came before its start: it starts when the app ran.
+    One that will not start is only logged; the way back to the old one is recorded all the same."""
+    if not note.get("was_running") or (new.get("State") or {}).get("Status") != "created":
+        return
+    cid = str(new.get("Id") or "")
+    st = _post(f"/containers/{urllib.parse.quote(cid)}/start")
+    if st not in (204, 304):
+        logger.warning("[Apps] the new version of %s did not start after a restart: Docker answered %s", cid[:12], st)
+
+
 def _drop_guard_unused(note: dict[str, Any]) -> None:
     """The new version never ran on the app's folders: the copy made before it is not needed."""
     from backend.services.app_data_guard import drop_guard
@@ -90,6 +104,7 @@ def settle_one(name: str, note: dict[str, Any]) -> str | dict[str, str]:
         return "renamed_back"
     if any(k and (old_id.startswith(k) or k.startswith(old_id)) for k in kept_old_ids()):
         return "way_back"  # recorded already
+    _start_made(new, note)
     return {"target_name": target, "old_id": old_id, "new_id": str(new.get("Id") or ""), "backup_name": now_name}
 
 

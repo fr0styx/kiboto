@@ -271,3 +271,21 @@ def test_a_refused_start_reads_the_apps_fresh_so_a_holder_started_moments_ago_is
     assert ds.container_action("web", "start")["why"]["holder"] == "media"
     cond = cs._with_port_holder(dc.of_inspect(_inspect("created", ALLOCATED)), ("e" * 12, "web"))
     assert cond["start_error"]["holder"] == "media"
+
+
+def test_a_stack_start_leaves_an_update_s_kept_copy_stopped(sock, monkeypatch):
+    # the old version an update kept keeps its Compose labels: started, it took its app's ports
+    from backend.services import docker_stacks
+
+    parts = [{"id": "e" * 12, "name": "web"}, {"id": "f" * 12, "name": "web.backup.1800000000"}]
+    monkeypatch.setattr(docker_stacks, "get_stack_details", lambda _n, **_k: {"containers": parts, "compose_yaml": ""})
+    monkeypatch.setattr(docker_stacks, "folder_refusal", lambda cid: None)
+    calls = []
+    monkeypatch.setattr(docker_stacks, "_docker_request", lambda m, p, *a, **k: calls.append(p) or (204, b""))
+    for action in ("start", "restart", "redeploy"):
+        calls.clear()
+        assert docker_stacks.execute_stack_action("web", action)["success"] is True
+        assert calls and all("/containers/" + "e" * 12 in p for p in calls), (action, calls)
+    calls.clear()
+    docker_stacks.execute_stack_action("web", "stop")  # stopping one is harmless: both are asked
+    assert len(calls) == 2

@@ -40,6 +40,22 @@
 .cw-group-head { grid-column: 1 / -1; display: flex; align-items: center; border-bottom: 1px solid var(--kb-line-8); padding-bottom: 2px; }
 .cw-group-head:not(:first-child) { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { .cw-fold-ic { transition: none; } }
+/* the old version an update kept, one line under its app in the list and on its card (apps-kept.js):
+   until when it stays, then Go back and Remove; it wraps under the words where the line is narrow */
+.cw-kept-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.cw-kept-text { min-width: 0; }
+.cw-kept-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cw-card .cw-kept-line { margin-top: 0; }
+/* a phone's card has the buttons beside the name: the line gets a row of the card's whole width below
+   (its own cell, drawn only there; the name's copy of it is the one shown everywhere else) */
+#containers-manager-window .docker-table td.docker-kept-cell,
+#containers-manager-window.cw-simple .aps-installed .docker-table td.docker-kept-cell { display: none; }
+/* the household list puts the state over the name's column (apps-store-lazy.css): the line takes a
+   third row under the state there, from the same left edge */
+@media (min-width: 769px) {
+  #containers-manager-window.cw-simple .aps-installed .docker-table .cw-name-col > .cw-kept-line { display: none; }
+  #containers-manager-window.cw-simple .aps-installed .docker-table tbody td.docker-kept-cell { display: block; grid-column: 1; grid-row: 3; padding-left: 52px; }
+}
 /* the detail tabs wrap instead of running off the dialog (SET-25, Apps finding 24) */
 .ci-nav-tabs { flex-wrap: wrap; }
 /* Apps on a phone: one short card for each app. Its name and its state on the left; Open (or Start,
@@ -154,6 +170,11 @@
   #containers-manager-window .cw-fold { min-height: 44px; flex: 1 1 auto; }
   #containers-manager-window .cw-fold:focus-visible { outline-offset: -2px; } /* inside the screen's edge */
   #containers-manager-window .cw-stack-line .cw-stack-select { width: 24px; height: 24px; margin: 10px; }
+  /* a kept old version's Go back and Remove are a thumb's size, on a row of the card's whole width */
+  #containers-manager-window .cw-kept-act { min-height: 44px; padding: 0 14px; }
+  #containers-manager-window .docker-table .cw-name-col > .cw-kept-line { display: none; }
+  #containers-manager-window .docker-table tbody td.docker-kept-cell,
+  #containers-manager-window.cw-simple .aps-installed .docker-table tbody td.docker-kept-cell { display: block; grid-row: 4; grid-column: 1 / -1; margin-top: 8px; }
   /* a card in the Cards view says its state as a card in the list does, its buttons are those of the
      list's cards (words on buttons of one width, squares for the notes and the menu), and an app that
      does not run has no empty load line with a dash */
