@@ -666,6 +666,10 @@ CI: a push to main no longer runs again the tests its pull request already passe
 
 Machines: the Memory card's line under the legend says "Full machines hold … · Light machines use …" at the legend's size, and leaves out a part that is zero.
 
+Machines: a light machine's desktop screen now takes only Kiboto's own Screen connection; other devices on the home network can no longer reach it. Remote Desktop stays reachable at home as before. Desktops added earlier switch over by themselves at Kiboto's or the machine's next start, which restarts their desktop session once.
+
+Machines: a click or double-click anywhere on a light machine's tile opens its settings, running or off, and the pointer shows a hand over it, the same as a virtual machine's tile. The terminal opens from its own button.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

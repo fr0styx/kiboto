@@ -604,7 +604,7 @@ async def test_proxy_answers_the_servers_password_and_asks_the_browser_none():
     assert b"Ab3dEf7h" not in b"".join(browser.sent)
 
 
-async def test_proxy_relays_both_ways_until_the_browser_leaves():
+async def test_proxy_relays_both_ways_until_the_browser_leaves(monkeypatch):
     challenge = bytes(range(16))
     got = []
 
@@ -630,23 +630,18 @@ async def test_proxy_relays_both_ways_until_the_browser_leaves():
             {"type": "websocket.receive", "text": "hello"},
         ]
     )
+    monkeypatch.setattr(lxc_screen, "open_socket", lambda disk, path: asyncio.open_connection("127.0.0.1", port))
     async with server:
-        await asyncio.wait_for(lxc_screen.serve(browser, "127.0.0.1", port, "Ab3dEf7h"), 10)
+        await asyncio.wait_for(lxc_screen.serve(browser, "/disk", "/var/lib/kiboto-screen/vnc", "Ab3dEf7h"), 10)
     assert got[0] == lxc_screen.vnc_response("Ab3dEf7h", challenge)
     assert got[1] == b"\x01hello"  # ClientInit and what followed, unchanged
     assert b"SERVERINIT" in b"".join(browser.sent)
     assert b"Ab3dEf7h" not in b"".join(browser.sent)
 
 
-async def test_proxy_says_when_the_screen_does_not_answer():
-    import socket as sock
-
-    s = sock.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
+async def test_proxy_says_when_the_screen_does_not_answer(monkeypatch, tmp_path):
     browser = FakeWebSocket()
-    await lxc_screen.serve(browser, "127.0.0.1", port, "x")
+    await lxc_screen.serve(browser, str(tmp_path), "/var/lib/kiboto-screen/vnc", "x")  # no socket there
     assert browser.closed[0][0] == 1011
 
     async def not_vnc(reader, writer):
@@ -655,9 +650,11 @@ async def test_proxy_says_when_the_screen_does_not_answer():
         writer.close()
 
     server = await asyncio.start_server(not_vnc, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    monkeypatch.setattr(lxc_screen, "open_socket", lambda disk, path: asyncio.open_connection("127.0.0.1", port))
     browser = FakeWebSocket()
     async with server:
-        await lxc_screen.serve(browser, "127.0.0.1", server.sockets[0].getsockname()[1], "x")
+        await lxc_screen.serve(browser, "/disk", "/var/lib/kiboto-screen/vnc", "x")
     assert browser.closed[0] == (1011, "That is not a VNC screen.")
 
 
@@ -686,12 +683,14 @@ async def test_screen_token_and_socket_for_a_machine_with_a_desktop(monkeypatch)
     monkeypatch.setattr(term_api, "_authenticate_ws", AsyncMock(return_value=admin))
     monkeypatch.setattr(containers_api, "log_security_event", Mock())
     monkeypatch.setattr(lxc_desktop, "screen_password", lambda name: "Ab3dEf7h")
+    monkeypatch.setattr(lxc_machines, "disk_of", lambda name: "/mnt/tank/lxc/lab")
+    monkeypatch.setattr(lxc_desktop, "renew_later", Mock())
     served = AsyncMock()
     monkeypatch.setattr(lxc_screen, "serve", served)
     ws = _ScreenSocket(query_params={"screen": reply["ticket"]}, headers={"sec-websocket-protocol": "binary"})
     await containers_api.screen_ws(ws, "lab")
     assert ws.accepted and ws.subprotocol == "binary"
-    assert served.await_args.args[1:] == ("192.0.2.12", lxc_desktop.VNC_PORT, "Ab3dEf7h")
+    assert served.await_args.args[1:] == ("/mnt/tank/lxc/lab", lxc_desktop.SCREEN_SOCKET, "Ab3dEf7h")
     assert containers_api.log_security_event.call_args.args[0] == "lxc.screen.opened"
     assert "Ab3dEf7h" not in json.dumps(containers_api.log_security_event.call_args.kwargs["details"])
 

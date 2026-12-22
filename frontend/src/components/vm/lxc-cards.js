@@ -157,8 +157,12 @@ export function lightCardHtml(ct, on = true) {
   const look = { description: systemName(ct), name: ct.name };
   const items = on ? lightItems(ct) : [];
   const line = lightLine(ct);
-  const off = on && ct.state === 'stopped'; // double-click or Enter opens its settings
-  return html`<article class="vmx-card glassmorphic-card kb-box vmlx-card" data-ct="${ct.name}" data-tone="${badge.tone}" data-desktop="${desktopOf(ct).state}" data-search="${`${ct.name} ${systemName(ct)}`.toLowerCase()}"${off ? html` data-off="1" tabindex="0" aria-keyshortcuts="Enter" title="${t('lxcm.open_settings', 'Double-click or press Enter for its settings')}"` : ''}>
+  // as a virtual machine's tile opens its page: a click on the tile (or its name, by keyboard) opens its settings
+  const opens = on && !['creating', 'failed'].includes(ct.state);
+  const name = opens
+    ? html`<button type="button" class="vmx-open vmx-act" data-ct-act="settings" aria-label="${t('lxcm.open_settings', 'Open the settings of {name}', { name: ct.name })}">${ct.name}</button>`
+    : ct.name;
+  return html`<article class="vmx-card glassmorphic-card kb-box vmlx-card" data-ct="${ct.name}" data-tone="${badge.tone}" data-desktop="${desktopOf(ct).state}" data-opens="${opens ? '1' : '0'}" data-search="${`${ct.name} ${systemName(ct)}`.toLowerCase()}">
     <div class="vmx-screen" data-live-screen="0" data-dim="${ct.state === 'running' ? '0' : '1'}">
       <span class="vmx-screen-mark" data-hue="${osHue(look)}" aria-hidden="true">${osLetter(look)}</span>
       <span class="vmx-pill" data-tone="${badge.tone}"><span class="vmx-dot" aria-hidden="true"></span><span class="vmx-state">${badge.text}</span></span>
@@ -166,7 +170,7 @@ export function lightCardHtml(ct, on = true) {
     <div class="vmx-card-body">
       <header class="vmx-card-head">
         <span class="vmx-os" data-hue="${osHue(look)}" aria-hidden="true">${osLetter(look)}</span>
-        <h3 class="vmx-name">${ct.name}</h3>
+        <h3 class="vmx-name">${name}</h3>
         <span class="kb-tag kb-tag--info vmlx-badge">${t('lxcm.badge', 'Container')}</span>
         ${items.length ? menuHtml({ id: `vmlx-more-${ct.name}`, label: MORE_ICON, icon: true, items, aria: t('lxcm.more_for', 'More for {name}', { name: ct.name }) }) : ''}
       </header>
@@ -266,32 +270,22 @@ export async function refreshContainers() {
 function bindGrid(box) {
   if (box.dataset.bound) return;
   box.dataset.bound = '1';
-  box.addEventListener('dblclick', (e) => {
-    const target = /** @type {HTMLElement} */ (e.target);
-    if (target.closest('button, a, input, [role="menu"], .vmx-menu-wrap')) return;
-    const card = /** @type {HTMLElement | null} */ (target.closest('[data-ct]'));
-    if (card?.querySelector('[data-ct-act="terminal"]:enabled')) runLight(card.dataset.ct || '', 'terminal');
-    else if (card?.dataset.off === '1') runLight(card.dataset.ct || '', 'settings'); // a machine that is off: its settings
-  });
-  box.addEventListener('keydown', (e) => {
-    const card = /** @type {HTMLElement} */ (e.target);
-    if (e.key === 'Enter' && card.dataset?.off === '1' && card.matches('[data-ct]')) {
-      e.preventDefault();
-      runLight(card.dataset.ct || '', 'settings');
-    }
-  });
   box.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     const btn = /** @type {HTMLElement | null} */ (target.closest('button[data-ct-act]'));
     const card = /** @type {HTMLElement | null} */ (target.closest('[data-ct]'));
     if (!card) return;
+    const name = String(card.dataset.ct);
     if (btn) {
       e.stopPropagation();
-      return runLight(card.dataset.ct || '', btn.dataset.ctAct || '');
+      if (btn.dataset.ctAct === 'settings' && e.detail > 1) return; // a double-click on its name opens it once
+      return runLight(name, String(btn.dataset.ctAct));
     }
-    // a click elsewhere on a tile that says why (not on its menu): the details, as its red line opens them
-    if (card.querySelector('.vmlx-why') && !target.closest('button, a, input, [role="menu"]'))
-      runLight(card.dataset.ct || '', 'why');
+    if (target.closest('button, a, input, select, [role="menu"], .vmx-menu-wrap') || e.detail > 1) return;
+    // a click elsewhere on a tile that says why: the details, as its red line opens them; else, as a virtual
+    // machine's tile opens its page, its settings (running or off; the second click of a double-click opens nothing more)
+    if (card.querySelector('.vmlx-why')) runLight(name, 'why');
+    else if (card.dataset.opens === '1') runLight(name, 'settings');
   });
 }
 

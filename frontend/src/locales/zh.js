@@ -22098,7 +22098,7 @@ export default {
   "lxcs.title": "{name} 的设置",
   "lxcs.save": "保存更改",
   "lxcs.saved": "{name} 的设置已保存。",
-  "lxcm.open_settings": "双击或按 Enter 打开它的设置",
+  "lxcm.open_settings": "打开 {name} 的设置",
   "lxcm.settings_error": "无法打开设置。请重试。",
   "seclog.lxc_risky": "{user} 使用管理员密码为一台轻量机器开启了“特权”或分配了设备",
   "lxcs.badge": "容器",

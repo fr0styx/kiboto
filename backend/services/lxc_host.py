@@ -934,6 +934,7 @@ def view(rec: dict[str, Any], with_state: bool = False) -> dict[str, Any]:
     out = {**spec, "pool": rec.get("pool") or "", "serial": rec.get("serial") or ""}
     out.update(link=rec.get("link") or "", fell_back=bool(rec.get("fell_back")))
     out["disk_backing"] = str((rec.get("disk") or {}).get("backing") or "dir")
+    out["rootfs"] = str((rec.get("disk") or {}).get("rootfs") or "")  # where Screen reaches a desktop (lxc_screen)
     if with_state:
         out["state"] = state_of(spec["name"])
         out["ips"] = _ips(spec["name"]) if out["state"] == "running" else []

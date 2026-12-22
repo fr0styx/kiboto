@@ -261,7 +261,9 @@ def _log_risky(principal: AuthenticatedPrincipal, name: str, risky: list[str], s
 
 @router.post("/{name}/start", dependencies=ADMIN)
 async def start_container(name: str) -> dict[str, Any]:
-    return await _do(lxc_machines.start, _name(name))
+    out = await _do(lxc_machines.start, _name(name))
+    await asyncio.to_thread(lxc_desktop.renew_later, name)  # an older desktop's screen moves to its socket
+    return out
 
 
 @router.post("/{name}/stop", dependencies=ADMIN)
@@ -272,7 +274,9 @@ async def stop_container(name: str, body: LightMachineStop | None = None) -> dic
 
 @router.post("/{name}/restart", dependencies=ADMIN)
 async def restart_container(name: str) -> dict[str, Any]:
-    return await _do(lxc_machines.restart, _name(name))
+    out = await _do(lxc_machines.restart, _name(name))
+    await asyncio.to_thread(lxc_desktop.renew_later, name)
+    return out
 
 
 @router.delete("/{name}", dependencies=ADMIN)
@@ -331,8 +335,9 @@ async def screen_token(name: str, principal: AuthenticatedPrincipal = Depends(ge
 
 @router.websocket("/{name}/screen/ws")
 async def screen_ws(websocket: WebSocket, name: str) -> None:
-    """The machine's screen for the console viewer (noVNC): Kiboto connects to the machine's own address and gives
-    its password there; the browser never has it. Another machine's ticket never opens this one."""
+    """The machine's screen for the console viewer (noVNC): Kiboto connects to the screen's socket in the machine's
+    disk (never over the network) and gives its password there; the browser never has it. Another machine's ticket
+    never opens this one."""
     from backend.api.terminal import admin_websocket
 
     who = await admin_websocket(websocket)
@@ -351,11 +356,11 @@ async def screen_ws(websocket: WebSocket, name: str) -> None:
         await asyncio.to_thread(lxc_machines.usable)
         row = await asyncio.to_thread(lxc_machines.one, name)
         password = await asyncio.to_thread(lxc_desktop.screen_password, name)
+        disk = await asyncio.to_thread(lxc_machines.disk_of, name) if row.get("state") == "running" else ""
     except (lxc_machines.Unavailable, LookupError, OSError, RuntimeError, ValueError):
         await websocket.close(code=1011, reason="The light machine is not there")
         return
-    address = next((a for a in row.get("ips") or [] if "." in str(a)), "")
-    if row.get("state") != "running" or not address or not password:
+    if row.get("state") != "running" or not disk or not password:
         await websocket.close(code=1011, reason="The light machine is not running, or has no desktop")
         return
     await asyncio.to_thread(
@@ -367,7 +372,8 @@ async def screen_ws(websocket: WebSocket, name: str) -> None:
         actor_ip=client_ip(websocket),
         details={"name": name},
     )
-    await lxc_screen.serve(websocket, address, lxc_desktop.VNC_PORT, password)
+    await asyncio.to_thread(lxc_desktop.renew_later, name)  # an older desktop's screen moves to its socket
+    await lxc_screen.serve(websocket, disk, lxc_desktop.SCREEN_SOCKET, password)
 
 
 def _name(name: str) -> str:

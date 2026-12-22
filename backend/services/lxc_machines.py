@@ -256,6 +256,13 @@ def one(name: str) -> dict[str, Any]:
     return found
 
 
+def disk_of(name: str) -> str:
+    """The machine's own disk as this side sees it, from root's list ("" when it is not there): where Screen reaches
+    its desktop's socket (lxc_screen). Never shown on the page."""
+    found = (c for c in _root("lxc.list", lxc_host.list_here) or [] if isinstance(c, dict) and c.get("name") == name)
+    return str(next(found, {}).get("rootfs") or "")
+
+
 def check_web_only(changes: dict[str, Any]) -> dict[str, Any]:
     """Notes and tags, which only the page shows: plain text, kept in Kiboto's own record."""
     out: dict[str, Any] = {}

@@ -1,6 +1,6 @@
 /** lxcset-1: a light machine's settings, laid out as a machine's settings: the sections, what each
- *  one draws, what is sent back (only what changed), the password for Privileged and devices, and the
- *  tile of a light machine that is off opening them on a double-click or Enter. */
+ *  one draws, what is sent back (only what changed), the password for Privileged and devices, and a
+ *  light machine's tile opening them on a click, as a virtual machine's tile opens its page (lightcard-1). */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -420,25 +420,65 @@ describe('the settings window', () => {
   });
 });
 
-describe('a light machine that is off', () => {
-  it('can be focused and says how its settings open; a running one keeps its terminal', () => {
-    expect(String(lightCardHtml(OFF))).toMatch(/data-off="1" tabindex="0"/);
-    expect(String(lightCardHtml(ON))).not.toContain('data-off');
-    expect(String(lightCardHtml(OFF, false))).not.toContain('tabindex');
+describe('a light machine’s tile opens its settings as a virtual machine’s tile opens its page', () => {
+  const openSettings = () => api.get.mock.calls.filter(([url]) => url === '/api/containers/choices').length;
+  const click = (el, detail = 1) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+
+  it('names the machine with a button that opens them, running or off, and has no tile of its own to focus', () => {
+    for (const ct of [ON, OFF]) {
+      const html = String(lightCardHtml(ct));
+      expect(html).toContain('data-opens="1"');
+      expect(html).toMatch(
+        /<button type="button" class="vmx-open vmx-act" data-ct-act="settings" aria-label="Open the settings of [a-z0-9-]+">/
+      );
+      expect(html).not.toMatch(/data-off|<article[^>]*tabindex/);
+    }
+    expect(String(lightCardHtml(OFF, false))).toContain('data-opens="0"'); // light machines turned off
+    expect(String(lightCardHtml({ ...OFF, state: 'creating' }))).toContain('data-opens="0"');
+    expect(String(lightCardHtml(OFF, false))).not.toContain('vmx-open');
   });
 
-  it('opens its settings on a double-click or Enter', async () => {
+  it('opens them on a click or a double-click anywhere on the tile, running or off, once', async () => {
+    initVmManager();
+    drawContainers({ here: true, on: true, containers: [ON, OFF] });
+    for (const name of ['db', 'web-1']) {
+      const card = $(`#vm-ct-grid [data-ct="${name}"]`);
+      const before = openSettings();
+      click(card.querySelector('.vmx-screen'));
+      click(card.querySelector('.vmx-screen'), 2); // the second click of a double-click
+      card.querySelector('.vmx-card-body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await vi.waitFor(() => expect($('#modal-vm-lxc-settings')).not.toBeNull());
+      expect($('#modal-vm-lxc-settings').textContent).toContain(name);
+      expect(openSettings()).toBe(before + 1);
+      $('[data-lxs="cancel"]').click();
+    }
+  });
+
+  it('opens them from the name by keyboard, and never from the menu or another button', async () => {
     initVmManager();
     drawContainers({ here: true, on: true, containers: [ON, OFF] });
     const card = $('#vm-ct-grid [data-ct="db"]');
-    card.querySelector('.vmx-card-body')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await vi.waitFor(() => expect($('#modal-vm-lxc-settings')).not.toBeNull());
-    $('[data-lxs="cancel"]').click();
-    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await vi.waitFor(() => expect($('#modal-vm-lxc-settings')).not.toBeNull());
-    $('[data-lxs="cancel"]').click();
-    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    const before = openSettings();
+    click(card.querySelector('.vmx-menu-btn'));
+    click(card.querySelector('.vmx-menu-wrap'));
     await flush();
+    expect(openSettings()).toBe(before);
+    card.querySelector('.vmx-open').click(); // Enter on a focused button clicks it
+    click(card.querySelector('.vmx-open'), 2); // a double-click on the name: its second click opens nothing more
+    await vi.waitFor(() => expect($('#modal-vm-lxc-settings')).not.toBeNull());
+    expect(openSettings()).toBe(before + 1);
+    $('[data-lxs="cancel"]').click();
+  });
+
+  it('opens nothing on a tile being made or while light machines are off', async () => {
+    initVmManager();
+    drawContainers({ here: true, on: true, containers: [{ ...OFF, state: 'creating' }] });
+    const before = openSettings();
+    click($('#vm-ct-grid [data-ct="db"] .vmx-card-body'));
+    drawContainers({ here: true, on: false, containers: [OFF] });
+    click($('#vm-ct-grid [data-ct="db"] .vmx-card-body'));
+    await flush();
+    expect(openSettings()).toBe(before);
     expect($('#modal-vm-lxc-settings')).toBeNull();
   });
 });

@@ -592,10 +592,11 @@ def autostart_vms():
         from backend.services import vm_leftovers
 
         vm_leftovers.sweep_interrupted()  # a disk move or "Free N GB" cut off: its copies settled (A11-REL-16)
-        from backend.services import lxc_machines, vm_household
+        from backend.services import lxc_desktop, lxc_machines, vm_household
 
         if vm_household.start_none():  # "Don't start any machines": they stay off until it is turned off
             logger.info('[VM Autostart] No machine starts: "Don\'t start any machines" is on')
+            lxc_desktop.renew_all()  # running light machines' older desktops: their screen moves to its socket
             return
         vms = vms_api._load_vms()
         # "Start with this Kiboto" in its order and with its wait, and what Kiboto itself shut down: the
@@ -607,6 +608,7 @@ def autostart_vms():
             if not vm_qemu.wait_until_up(str(vm.get("id"))):
                 logger.warning("[VM Autostart] %s is not up: the machines after it start anyway", vm.get("name"))
         lxc_machines.autostart()  # light machines set to start with the NAS
+        lxc_desktop.renew_all()  # light machines' older desktops (just started or running on): screen to its socket
         for vm in (vm for vm in plan if not vm.get("starts_first")):
             _autostart_guarded(vm, vms)
     except Exception as e:

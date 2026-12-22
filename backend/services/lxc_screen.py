@@ -1,6 +1,7 @@
 """A light machine's Screen: its desktop's VNC server (lxc_desktop) in the same viewer as full machines' screens.
 
-Kiboto connects to the machine's own address (VNC_PORT) itself and answers the server's VNC password
+Kiboto connects to the screen's socket itself, through the machine's disk on this side (open_socket:
+the screen takes no connection from the network, lxc_desktop), and answers the server's VNC password
 there (VNC authentication: the challenge encrypted with DES keyed by the password), so the password
 stays sealed in Kiboto and the browser never has it. To the browser it then speaks as a VNC server that
 asks no password (RFB 3.8, security type None) and passes everything after that both ways unchanged.
@@ -12,13 +13,17 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import secrets
+import stat
 import struct
 import threading
 import time
 
 from cryptography.hazmat.primitives.ciphers import Cipher, modes
 from fastapi import WebSocket, WebSocketDisconnect
+
+from backend.services.dir_fds import open_dir_nofollow
 
 TICKET_SECONDS = 60
 VERSION = b"RFB 003.008\n"
@@ -172,11 +177,39 @@ async def relay(ws: WebSocket, reader: asyncio.StreamReader, writer: asyncio.Str
             await writer.wait_closed()
 
 
-async def serve(ws: WebSocket, address: str, port: int, password: str) -> None:
-    """An accepted WebSocket to the machine's screen at address:port, signed in with its password."""
+def socket_fd(rootfs: str, socket_path: str) -> int:
+    """The screen's socket inside the machine's disk, held by a descriptor that names only that socket. The guest's
+    root owns every folder below rootfs, so each step is taken without following a link (open_dir_nofollow) and the
+    socket itself is opened as a path only: a link or anything but a socket there is refused."""
+    folder, _, name = socket_path.strip("/").rpartition("/")
+    if not name or ".." in socket_path.split("/"):
+        raise ScreenError("That is not the screen's socket.")
+    held = open_dir_nofollow(rootfs, folder)
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(address, port), 5)
-    except (OSError, TimeoutError):
+        fd = os.open(name, getattr(os, "O_PATH", 0) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=held)
+    finally:
+        os.close(held)
+    if not stat.S_ISSOCK(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise ScreenError("The screen of this machine does not answer")
+    return fd
+
+
+async def open_socket(rootfs: str, socket_path: str) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """A connection to the screen's socket, through the descriptor socket_fd holds (Linux: /proc/self/fd/N names
+    that very socket; no path the guest could change is looked up again)."""
+    fd = socket_fd(rootfs, socket_path)
+    try:
+        return await asyncio.open_unix_connection(f"/proc/self/fd/{fd}")
+    finally:
+        os.close(fd)
+
+
+async def serve(ws: WebSocket, rootfs: str, socket_path: str, password: str) -> None:
+    """An accepted WebSocket to the machine's screen (its socket in the machine's disk), signed in with its password."""
+    try:
+        reader, writer = await asyncio.wait_for(open_socket(rootfs, socket_path), 5)
+    except (OSError, TimeoutError, ScreenError):
         await _close(ws, 1011, "The screen of this machine does not answer")
         return
     try:

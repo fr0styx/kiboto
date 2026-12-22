@@ -92,7 +92,7 @@ it('counts only confirmed states and says what full and light machines take, lea
   expect($('#vm-empty-state').hidden).toBe(false);
 });
 
-it('opens the terminal in the Terminal app on double-click or the button, never on a menu or a stopped machine', () => {
+it('opens the terminal in the Terminal app with its button, never on the tile, a menu or a stopped machine', () => {
   draw({ ...lab, state: 'stopped' });
   runLight('lab', 'terminal');
   expect($('[data-ct-act="terminal"]')).toBeNull();
@@ -102,10 +102,10 @@ it('opens the terminal in the Terminal app on double-click or the button, never 
   const twice = (selector) => $(selector).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   twice('.vmx-menu-btn');
   expect(opened).toEqual([]);
-  twice('.vmx-screen');
-  expect(opened).toEqual([{ id: 'terminal', arg: { light: 'lab' } }]);
+  twice('.vmx-screen'); // the tile opens its settings now, as a virtual machine's opens its page
+  expect(opened).toEqual([]);
   $('[data-ct-act="terminal"]').click();
-  expect(opened).toHaveLength(2);
+  expect(opened).toEqual([{ id: 'terminal', arg: { light: 'lab' } }]);
   expect(document.getElementById('vm-light-terminal')).toBeNull(); // the bare dialog is gone
   expect(api.post).not.toHaveBeenCalled();
 });

@@ -3,17 +3,24 @@
 On a running Debian or Ubuntu light machine, Add a desktop installs from the machine's OWN package
 servers, inside the machine only: Xfce (a small set), TigerVNC's server and xrdp. Nothing is added to
 this Kiboto. It makes (or uses) the user the person named, never root, sets that user's password
-(xrdp signs in with it), and starts a screen (display :1, port VNC_PORT) for that user behind a
-generated VNC password that Kiboto keeps sealed (secret_box) and never shows: Kiboto's Screen proxy
-(lxc_screen) answers the screen's password itself, so the browser never has it. Remote Desktop apps on
-the home network reach xrdp (port RDP_PORT) on a machine joined to the home network; a machine on the
-private network is reached only through Screen.
+(xrdp signs in with it), and starts a screen (display :1) for that user behind a generated VNC password
+that Kiboto keeps sealed (secret_box) and never shows: Kiboto's Screen proxy (lxc_screen) answers the
+screen's password itself, so the browser never has it. The screen takes no connection from the network:
+it listens on a local socket in the machine's own disk (SCREEN_SOCKET), which Kiboto opens from this
+side, and on the machine's own loopback (VNC_PORT); other devices at home never reach it. Remote Desktop
+apps on the home network reach xrdp (port RDP_PORT) on a machine joined to the home network; a machine on
+the private network is reached only through Screen.
 
 Each step runs as root inside the machine (lxc-attach, in the host door's lxc.desktop on Kiboto OS;
 Kiboto itself in Companion) from a FIXED list of programs and arguments: the user name is checked
 (USER) and passed as one argument, never through a shell; passwords go only on standard input, never
 in arguments, the environment, logs or errors. Remove the desktop stops both services, uninstalls the
 packages and the screen's files, and keeps the user and their files.
+
+A desktop added before the screen moved to its socket (its note has no "screen": SCREEN_FORM) is renewed
+once, with no one asked: at Kiboto's start (main.autostart_vms) for a running machine, at the machine's
+next start or restart from Machines (api/containers), or when Screen opens it. Renewing rewrites the
+screen's service and restarts it (renew step).
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ import re
 import secrets
 import string
 import threading
+import time
 from typing import Any
 
 from backend import door
@@ -42,7 +50,12 @@ PACKAGES = (
 )
 NEED_KB = 1536 * 1024  # 1.5 GB free inside the machine
 VNC_DISPLAY = ":1"
-VNC_PORT = 5901
+VNC_PORT = 5901  # inside the machine only (its loopback)
+SCREEN_STATE = "kiboto-screen"  # the service's StateDirectory: /var/lib/kiboto-screen, made by the guest's systemd
+SCREEN_SOCKET = f"/var/lib/{SCREEN_STATE}/vnc"  # where Kiboto reaches the screen, from this side, through its disk
+SCREEN_FORM = 2  # the note's "screen" once the desktop's service listens there (1: on the network, before it)
+RENEW_TRIES = 6
+RENEW_WAIT = 20.0  # seconds between tries: a machine that just started may not run its services yet
 RDP_PORT = 3389
 UNIT = "kiboto-desktop.service"
 UNIT_PATH = "/etc/systemd/system/kiboto-desktop.service"
@@ -58,10 +71,11 @@ PASSWORD_MAX = 128
 VNC_PASSWORD_LEN = 8  # the VNC password's own limit
 ADD_STEPS = ("check", "lists", "install", "user", "screen", "start")
 REMOVE_STEPS = ("stop", "purge")
-STEPS = ADD_STEPS + REMOVE_STEPS
+STEPS = (*ADD_STEPS, *REMOVE_STEPS, "renew")
 CODES = ("no_network", "disk", "distro", "not_running", "user", "failed")
 PATH_ENV = "PATH=/usr/sbin:/usr/bin:/sbin:/bin"
 TIMEOUTS = {"check": 60, "lists": 600, "install": 2400, "user": 60, "screen": 60, "start": 120, "stop": 120}
+TIMEOUTS["renew"] = 120
 TIMEOUTS["purge"] = 1200
 
 
@@ -174,7 +188,9 @@ def check_password(password: str, *, required: bool) -> str:
 
 
 def unit_text(user: str, home: str) -> str:
-    """The screen's service inside the machine: TigerVNC's own server for the user, display :1, its sealed password."""
+    """The screen's service inside the machine: TigerVNC's own server for the user, display :1, its sealed password.
+    It listens only on SCREEN_SOCKET (in a folder the guest's systemd makes for the user at each start; a socket a
+    crash left behind is removed first) and on the machine's own loopback, never on its network."""
     return (
         "[Unit]\n"
         "Description=Screen for Kiboto (TigerVNC, display :1)\n"
@@ -184,8 +200,12 @@ def unit_text(user: str, home: str) -> str:
         f"User={user}\n"
         f"WorkingDirectory={home}\n"
         f"Environment=HOME={home}\n"
+        f"StateDirectory={SCREEN_STATE}\n"
+        "StateDirectoryMode=0755\n"
         f"ExecStartPre=-/usr/bin/tigervncserver -kill {VNC_DISPLAY}\n"
-        f"ExecStart=/usr/bin/tigervncserver {VNC_DISPLAY} -fg -localhost no -SecurityTypes VncAuth "
+        f"ExecStartPre=-/usr/bin/rm -f {SCREEN_SOCKET}\n"
+        f"ExecStart=/usr/bin/tigervncserver {VNC_DISPLAY} -fg -localhost yes -rfbunixpath {SCREEN_SOCKET} "
+        "-rfbunixmode 0666 -SecurityTypes VncAuth "
         f"-PasswordFile {home}/{VNC_DIR}/passwd -geometry 1600x900 -depth 24 -xstartup /usr/bin/startxfce4\n"
         "Restart=on-failure\n"
         "RestartSec=5\n\n"
@@ -196,7 +216,7 @@ def unit_text(user: str, home: str) -> str:
 
 def step_here(name: str, step: str, user: str, secret: str) -> dict[str, Any]:
     """One step of adding or removing the desktop, as root, inside the machine. `secret` is the user's password for
-    "user", the screen's for "screen", else empty."""
+    "user", the screen's for "screen" and "renew", else empty."""
     if step not in STEPS:
         raise Refused("That is not a desktop step.")
     rec = _machine(name)
@@ -221,14 +241,20 @@ def step_here(name: str, step: str, user: str, secret: str) -> dict[str, Any]:
         _screen_here(name, user, secret)
     elif step == "start":
         _must(name, ["systemctl", "daemon-reload"], step)
-        _must(name, ["systemctl", "enable", "--now", UNIT], step)
+        _must(name, ["systemctl", "enable", UNIT], step)
+        _must(name, ["systemctl", "restart", UNIT], step)  # a service that ran before runs as now written
         _attach(name, ["adduser", "xrdp", "ssl-cert"], 30)  # Debian's advice for xrdp's key; already there is fine
         _must(name, ["systemctl", "enable", "xrdp"], step)
         _must(name, ["systemctl", "restart", "xrdp"], step)
+    elif step == "renew":  # the screen's service as now written (on its socket), its password unchanged
+        _screen_here(name, user, secret)
+        _must(name, ["systemctl", "daemon-reload"], step)
+        _must(name, ["systemctl", "restart", UNIT], step)
     elif step == "stop":
         for argv in (["systemctl", "disable", "--now", UNIT], ["systemctl", "disable", "--now", "xrdp"]):
             _attach(name, argv, TIMEOUTS[step])  # one that was never there is fine
         _attach(name, ["rm", "-f", UNIT_PATH], 30)
+        _attach(name, ["rm", "-rf", f"/var/lib/{SCREEN_STATE}"], 30)
         _attach(name, ["systemctl", "daemon-reload"], 60)
     else:  # purge
         _must(name, ["apt-get", "purge", "-y", *PACKAGES], step)
@@ -324,7 +350,16 @@ def start_add(name: str, user: str, password: str, owner: str) -> str:
     _busy(name)
     screen = new_screen_password()
     lxc_machines.note_desktop(
-        name, {"state": "adding", "user": user, "vnc": secret_box.seal(screen), "step": 0, "code": "", "error": ""}
+        name,
+        {
+            "state": "adding",
+            "user": user,
+            "vnc": secret_box.seal(screen),
+            "screen": SCREEN_FORM,
+            "step": 0,
+            "code": "",
+            "error": "",
+        },
     )
     secrets_for = {"user": password, "screen": screen}
     return _run(name, user, ADD_STEPS, secrets_for, owner, adding=True)
@@ -386,3 +421,78 @@ def screen_password(name: str) -> str:
         return secret_box.unseal(sealed)
     except secret_box.SecretBoxError:
         return ""
+
+
+# --- renewing a desktop added before the screen moved to its socket ----------------------------------------
+
+_renewing: set[str] = set()
+_renew_lock = threading.Lock()
+
+
+def needs_renew(name: str) -> bool:
+    note = lxc_machines.desktop_note(name) or {}
+    return note.get("state") == "on" and note.get("screen") != SCREEN_FORM and bool(note.get("vnc"))
+
+
+def renew(name: str, tries: int = RENEW_TRIES, wait: float = RENEW_WAIT) -> bool:
+    """Rewrites an older desktop's screen service so that it listens only where Kiboto reaches it, and restarts it
+    (its desktop session starts again, once). Tries again while the machine is still starting. True when done."""
+    from backend import secret_box
+
+    with _renew_lock:
+        if name in _renewing or not needs_renew(name):
+            return False
+        _renewing.add(name)
+    try:
+        for attempt in range(tries):
+            note = lxc_machines.desktop_note(name) or {}
+            if note.get("state") != "on" or note.get("screen") == SCREEN_FORM:
+                return False  # removed, or being changed, meanwhile
+            try:
+                screen = secret_box.unseal(str(note.get("vnc") or ""))
+                _step(name, "renew", check_user(str(note.get("user") or "")), screen)
+            except secret_box.SecretBoxError:
+                logger.warning("[Light machines] %s: the screen's password could not be read; Screen stays off", name)
+                return False
+            except (OSError, ValueError, RuntimeError, LookupError) as e:
+                logger.info("[Light machines] %s: the screen was not renewed (try %d): %s", name, attempt + 1, e)
+                if attempt + 1 < tries:
+                    time.sleep(wait)
+                continue
+            latest = lxc_machines.desktop_note(name) or {}
+            if latest.get("state") == "on":
+                lxc_machines.note_desktop(name, {**latest, "screen": SCREEN_FORM})
+            logger.info("[Light machines] %s: the screen now takes only Kiboto's own connection", name)
+            return True
+        logger.warning("[Light machines] %s: the screen was not renewed; it is tried again at the next start", name)
+        return False
+    finally:
+        with _renew_lock:
+            _renewing.discard(name)
+
+
+def renew_later(name: str) -> None:
+    """renew() in the background when the desktop needs it; nothing otherwise."""
+    if needs_renew(name):
+        threading.Thread(target=renew, args=(name,), name=f"LxcScreen-{name}", daemon=True).start()
+
+
+def renew_running() -> None:
+    """Every running light machine whose desktop needs renewing, one after another."""
+    try:
+        rows = lxc_machines.containers()
+    except (OSError, ValueError, RuntimeError, LookupError) as e:
+        logger.info("[Light machines] Older desktops were not looked at: %s", e)
+        return
+    for row in rows:
+        if row.get("state") == "running" and needs_renew(str(row.get("name") or "")):
+            renew(str(row["name"]))
+
+
+def renew_all() -> None:
+    """At Kiboto's start (light machines on): renew_running in the background."""
+    try:
+        lxc_machines.usable()
+    except lxc_machines.Unavailable:
+        return
+    threading.Thread(target=renew_running, name="LxcScreenRenew", daemon=True).start()

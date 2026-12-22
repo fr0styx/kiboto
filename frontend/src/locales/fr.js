@@ -22098,7 +22098,7 @@ export default {
   "lxcs.title": "Réglages de {name}",
   "lxcs.save": "Enregistrer les changements",
   "lxcs.saved": "Les réglages de {name} sont enregistrés.",
-  "lxcm.open_settings": "Double-cliquez ou appuyez sur Entrée pour ses réglages",
+  "lxcm.open_settings": "Ouvrir les réglages de {name}",
   "lxcm.settings_error": "Les réglages n’ont pas pu s’ouvrir. Réessayez.",
   "seclog.lxc_risky": "{user} a donné Privilégié ou un périphérique à une machine légère, avec le mot de passe d’un administrateur",
   "lxcs.badge": "Conteneur",
