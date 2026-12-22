@@ -12,6 +12,20 @@ def test_the_home_network_ports_are_found_and_the_rest_left_out():
     assert m.lan_ips(list(ips), ips.get) == ["192.168.1.5", "10.0.5.2"]  # once each, up ones only
 
 
+def test_kibotos_own_private_networks_are_not_home_ports():
+    # light machines' bridge, friends' backup and tunnel networks: the name never points at them, and
+    # one of them coming or going (a friend's backup space made) does not start the responder again
+    ips = {"enp0s5": "192.0.2.15", "lxcbr0": "10.0.3.1", "kbfbk0": "10.213.0.1", "kbfed1a2b3c4d": "10.214.0.1",
+           "wt0": "100.70.0.2"}  # fmt: skip
+    assert m.lan_ips(list(ips), ips.get) == ["192.0.2.15"]
+
+
+def test_it_leaves_out_every_port_the_firewall_does_not_take_as_home():
+    from backend.services import firewall
+
+    assert set(firewall.NOT_LAN) <= set(m.NOT_LAN)
+
+
 def test_each_other_port_gets_its_own_answerer(monkeypatch):
     started, sent = [], []
 

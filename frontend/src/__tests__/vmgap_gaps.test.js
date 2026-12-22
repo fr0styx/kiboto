@@ -8,7 +8,7 @@ import { showConfirmToast, showToast } from '../toast.js';
 import { vmState } from '../components/vm/state.js';
 import { startWarnings } from '../components/vm/words.js';
 import { connectItems, sshCommand } from '../components/vm/card.js';
-import { waysHtml } from '../components/vm/connect-modal.js';
+import { onPrivateNetwork, waysHtml } from '../components/vm/connect-modal.js';
 import { cpuLayoutHtml, cpuLayoutPayload, layoutProblem, bindCpuLayout } from '../components/vm/cpu-layout.js';
 import { pendingWords } from '../components/vm/pending.js';
 import { openVmEditModal } from '../components/vm/edit-modal.js';
@@ -300,6 +300,17 @@ describe('the SSH command', () => {
     expect(sshCommand({ ...RUNNING, ssh_command: 'ssh 192.0.2.61' })).toBe('ssh 192.0.2.61');
     expect(sshCommand(RUNNING)).toBe('ssh 192.0.2.61');
     expect(sshCommand({ ...RUNNING, state: 'stopped', ssh_command: 'ssh sam@192.0.2.61' })).toBe('');
+  });
+
+  it('is not offered in Other ways in on the private network, which nothing at home reaches', () => {
+    const vm = { ...RUNNING, ip: '10.0.2.15', ssh_command: 'ssh sam@10.0.2.15', network: { mode: 'nat' } };
+    const shown = String(waysHtml(vm));
+    expect(shown).not.toContain('10.0.2.15');
+    expect(shown).not.toContain('data-wi="rdp"');
+    expect(shown).toContain('Not from your home network: this machine is on the private network');
+    expect(shown).toContain('data-wi="gui"'); // its screen in the browser still works
+    expect(onPrivateNetwork(vm)).toBe(true);
+    expect(onPrivateNetwork(RUNNING)).toBe(false);
   });
 
   it('is what the Connect menu, Other ways in and Copy SSH command give', async () => {

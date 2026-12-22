@@ -268,8 +268,13 @@ def wait_for_ip(pause: float = 5.0, sleep: Any = time.sleep) -> str:
         sleep(pause)
 
 
-# interfaces that are not a home network: the machine itself, containers, virtual machines, VPNs
-NOT_LAN = ("lo", "docker", "br-", "veth", "virbr", "vnet", "kbt", "tap", "tun", "tailscale", "zt", "wg")
+# interfaces that are not a home network: the machine itself, containers, virtual machines, VPNs, and
+# Kiboto's own private networks (light machines' lxcbr0, friends' backups kbfbk0 and tunnels kbfed*).
+# One of those coming or going is no reason to start again, and the name never points at them.
+NOT_LAN = (
+    *("lo", "docker", "br-", "veth", "virbr", "lxcbr", "vnet", "kbt", "kbfbk", "kbfed"),
+    *("tap", "tun", "tailscale", "zt", "wg", "wt"),
+)
 SIOCGIFADDR, SIOCGIFFLAGS, IFF_UP = 0x8915, 0x8913, 0x1
 
 

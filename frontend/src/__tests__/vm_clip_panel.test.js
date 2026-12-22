@@ -114,6 +114,19 @@ describe('the panel', () => {
     expect(onOpen).toHaveBeenCalledTimes(2);
   });
 
+  it('stays inside its window: with too little room under the button it scrolls itself', () => {
+    const p = mounted(fakeSource());
+    const box = (top, bottom) => () => /** @type {DOMRect} */ ({ top, bottom });
+    p.root.getBoundingClientRect = box(0, 342);
+    p.panel.getBoundingClientRect = box(150, 600);
+    Object.defineProperty(p.panel, 'scrollHeight', { value: 450, configurable: true });
+    p.toggle.click();
+    expect(p.panel.style.maxHeight).toBe('184px'); // 342 - 150 - 8: the room the window has under it
+    p.root.getBoundingClientRect = box(0, 900); // a bigger window: it takes the height it needs
+    p.ctl.refresh();
+    expect(p.panel.style.maxHeight).toBe('');
+  });
+
   it('closes with Escape (back to its button, the window keeps it) and on a press outside', () => {
     const p = mounted(fakeSource());
     const windowKeys = vi.fn();
@@ -212,8 +225,10 @@ describe('the panel', () => {
 
   it('names what each state needs', () => {
     expect(stateWords('ready')).toBe('');
-    expect(stateWords('channel_off')).toMatch(/Install the guest tools.*clipboard channel/);
-    expect(stateWords('channel_off', true)).toMatch(/Install the guest tools.*Screen with sound/);
+    // the channel off is not "no guest tools": the console can't tell, so it says only what it knows
+    expect(stateWords('channel_off')).toMatch(/^This machine's clipboard channel is off.*Turn the channel on/);
+    expect(stateWords('channel_off', true)).toMatch(/clipboard channel is off.*Screen with sound/);
+    expect(stateWords('channel_off', true)).not.toMatch(/Install/);
     expect(stateWords('console')).toMatch(/goes to its console/);
     saySend('empty');
     expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/Paste or type/), 'info');
@@ -284,8 +299,10 @@ describe("the console's clipboard (noVNC)", () => {
     const rfb = await opened({ spice: true, clipboard: { channel: false, agent: null } });
     q('[data-clip="toggle"]').click();
     await vi.waitFor(() =>
-      expect(q('[data-clip-warn]').textContent).toMatch(/Install the guest tools.*Screen with sound/)
+      expect(q('[data-clip-warn]').textContent).toMatch(/clipboard channel is off.*Screen with sound/)
     );
+    expect(q('[data-clip-warn]').textContent).not.toMatch(/Install the guest tools/);
+    expect(q('[data-clip="send"]').title).toMatch(/clipboard channel is off/);
     expect(vncClipSource()?.send('x')).toBe('off');
     expect(rfb.clipboardPasteFrom).not.toHaveBeenCalled();
     resetConsoleForTesting();

@@ -783,8 +783,9 @@ async function initRealVncClient(container, vmId, vmName) {
     /** @type {any} */
     let RFB = null;
     try {
-      const mod = await import('@novnc/novnc');
+      const [mod, text] = await Promise.all([import('@novnc/novnc'), import('./vnc-text.js')]);
       RFB = mod.default || mod;
+      text.sendTextExactly(RFB); // text sent to the machine's clipboard ends without a NUL
     } catch (e) {
       console.warn('[VM Console] noVNC library load notice:', e);
     }

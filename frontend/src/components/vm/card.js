@@ -63,7 +63,8 @@ export function connectItems(vm) {
     items.push({ cmd: 'screen-window', label: t('vmx.c_screen_window', 'Open the screen in its own window') });
   }
   if (!isWindows(vm)) items.push({ cmd: 'serial', label: t('vmx.c_serial', 'Text console') });
-  if (ip) {
+  // on the private network nothing at home reaches its address: no web page, SSH or RDP to offer
+  if (ip && networkOf(vm).mode !== 'nat') {
     items.push({ cmd: 'web', label: t('vmx.c_web', 'Open its web page'), hint: `http://${ip}` });
     if (isWindows(vm))
       items.push({ cmd: 'rdp', label: t('vmx.c_rdp', 'Copy the remote desktop address'), hint: `${ip}:3389` });

@@ -450,6 +450,18 @@ Friends' Kiboto: a file changed on the sharing box reads at once in the friend's
 
 Boxes: pairing two boxes that are already friends' boxes as boxes of one household now says so and leaves the invite unused.
 
+Machines console: at a big browser zoom the machine's screen now gets the room under the toolbar (the row of special keys shows on touch screens only), and the Clipboard panel stays inside the window, so Full screen is pressed where it is shown.
+
+Machines: text sent to a machine from the console's Clipboard panel or Paste text now arrives exactly as typed, without an invisible character at its end.
+
+Machines: the console's Clipboard panel now says when a machine's clipboard channel is off, instead of asking to install guest tools that are already in.
+
+Machines: Screen with sound now scrolls to every edge of a machine's screen that is bigger than its window, before the guest tools are in; before, its bottom and right were cut off.
+
+Machines: a machine on the private network no longer offers an SSH command, a remote desktop file or an address to copy that can't work from the home network; Other ways in says so and how to change it.
+
+Kiboto OS: the service that answers this Kiboto's name on the home network no longer starts again each time one of Kiboto's own internal networks comes or goes, and no longer answers on them.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

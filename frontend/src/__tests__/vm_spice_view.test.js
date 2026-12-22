@@ -194,9 +194,12 @@ describe('the window', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const sc = await connected();
     sc.o.onsuccess();
+    // the part of the window it is shown in, not the screen (the library sets the screen's height)
     const screen = win().querySelector('#vm-spice-screen');
-    Object.defineProperty(screen, 'clientWidth', { value: 1030, configurable: true });
-    Object.defineProperty(screen, 'clientHeight', { value: 700, configurable: true });
+    Object.defineProperty(screen, 'clientHeight', { value: 800, configurable: true });
+    const area = win().querySelector('.vm-spice-body');
+    Object.defineProperty(area, 'clientWidth', { value: 1030, configurable: true });
+    Object.defineProperty(area, 'clientHeight', { value: 700, configurable: true });
     vi.advanceTimersByTime(10_001);
     const hint = win().querySelector('[data-spice-hint]');
     expect(hint.hidden).toBe(false);

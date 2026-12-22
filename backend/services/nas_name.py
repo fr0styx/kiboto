@@ -281,6 +281,8 @@ def service_command(cfg: dict[str, Any]) -> list[str]:
 SERVICE_LIMITS = (
     "Restart=always",
     "RestartSec=5",
+    # the responder ends with ADDRESS_CHANGED (3) to start again on a new address: not a failure
+    "SuccessExitStatus=3",
     "DynamicUser=yes",
     "ProtectSystem=strict",
     "ProtectHome=yes",

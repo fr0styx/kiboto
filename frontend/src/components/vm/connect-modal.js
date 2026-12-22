@@ -14,7 +14,7 @@ import { osHue, osLetter, sshCommand } from './card.js';
 import { kvmFix } from './host-words.js';
 import { insertDisc } from './guest-tools.js';
 import { mayManageVms } from './rights.js';
-import { mountCommand, shareTag, sharingOf, shownIp, stateBadge } from './words.js';
+import { mountCommand, networkOf, shareTag, sharingOf, shownIp, stateBadge } from './words.js';
 
 const STATE_KEYS = {
   running: 'vmm.st_running',
@@ -108,11 +108,16 @@ function part(icon, title, note, body) {
   </section>`;
 }
 
+/** Whether the machine is on the private network (chosen, or fallen back to it): nothing at home
+ *  reaches it there, so its address is no way in. */
+export function onPrivateNetwork(vm) {
+  return networkOf(vm).mode === 'nat';
+}
+
 /** Where the machine's address is, in words: "192.0.2.61 on your home network". */
 function addressWords(vm, ip) {
   if (!ip) return t('vmc.no_ip', 'No network address yet (waiting for DHCP)');
-  const nat = (vm?.network?.mode || '') === 'nat' || vm?.bridge === 'nat';
-  return nat
+  return onPrivateNetwork(vm)
     ? t('vmwi.ip_private', '{ip} on its private network', { ip })
     : t('vmwi.ip_home', '{ip} on your home network', { ip });
 }
@@ -160,6 +165,30 @@ async function discIn(vm, btn) {
   }
 }
 
+/** SSH and Remote desktop to the machine's address on the home network, each with Copy. */
+function homeWaysHtml(vm, ip, wait) {
+  return html`${part('ssh', t('vmwi.ssh', 'SSH from a terminal'), t('vmwi.ssh_d', 'Paste into a terminal, OpenSSH or PuTTY'), copyRow(sshCommand(vm), wait))}
+  ${part(
+    'rdp',
+    t('vmwi.rdp', 'Remote desktop'),
+    t('vmwi.rdp_d', 'From the Windows Remote Desktop app, or any RDP app'),
+    html`<div class="vmwi-copy-row">${copyRow(ip ? `${ip}:3389` : '', wait)}<button type="button" class="btn-pill-toggle is-small" data-wi="rdp" ${ip ? '' : html`disabled title="${wait}"`}>${t('vmwi.rdp_file', 'Download .rdp file')}</button></div>`
+  )}`;
+}
+
+/** On the private network nothing at home reaches the machine: no address to copy, and why. */
+function privateWaysHtml() {
+  return part(
+    'ssh',
+    t('vmwi.nat_ways', 'SSH and remote desktop'),
+    t(
+      'vmwi.nat_ways_d',
+      'Not from your home network: this machine is on the private network, which reaches the internet only. To use them, put it on your home network in its settings.'
+    ),
+    ''
+  );
+}
+
 /** The "Other ways in" dialog's parts. */
 export function waysHtml(vm) {
   const ip = shownIp(vm);
@@ -173,13 +202,7 @@ export function waysHtml(vm) {
     html`<div class="vmwi-acts"><button type="button" class="btn-pill-toggle is-small is-primary" data-wi="gui">${t('vmwi.open_screen', 'Open the screen')}</button>
       ${vm.os_family === 'windows' ? '' : html`<button type="button" class="btn-pill-toggle is-small" data-wi="tty">${t('vmwi.text', 'Text console')}</button>`}</div>`
   )}
-  ${part('ssh', t('vmwi.ssh', 'SSH from a terminal'), t('vmwi.ssh_d', 'Paste into a terminal, OpenSSH or PuTTY'), copyRow(sshCommand(vm), wait))}
-  ${part(
-    'rdp',
-    t('vmwi.rdp', 'Remote desktop'),
-    t('vmwi.rdp_d', 'From the Windows Remote Desktop app, or any RDP app'),
-    html`<div class="vmwi-copy-row">${copyRow(ip ? `${ip}:3389` : '', wait)}<button type="button" class="btn-pill-toggle is-small" data-wi="rdp" ${ip ? '' : html`disabled title="${wait}"`}>${t('vmwi.rdp_file', 'Download .rdp file')}</button></div>`
-  )}
+  ${onPrivateNetwork(vm) ? privateWaysHtml() : homeWaysHtml(vm, ip, wait)}
   ${shares.length ? foldersPart(vm, shares, names) : ''}
   <p class="vmwi-foot">${t('vmwi.home', 'These work from your home network. From away, turn on Away from home first.')}</p>`;
 }

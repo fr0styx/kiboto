@@ -5,7 +5,7 @@ import os
 import pytest
 
 from backend import runtime
-from backend.services import host_basics, identity, nas_name
+from backend.services import host_basics, identity, mdns_responder, nas_name
 
 HOSTS = "127.0.0.1\tlocalhost\n127.0.1.1\tdebian debian.lan\n\n# IPv6\n::1\tlocalhost ip6-localhost\n"
 
@@ -147,6 +147,8 @@ def test_a_machine_of_its_own_is_found_by_name_from_the_start(name_service):
     started = next(c for c in do.seen if c[0] == "systemd-run")
     assert started[started.index("--unit") + 1] == "kiboto-name.service"
     assert "DynamicUser=yes" in started and "ProtectSystem=strict" in started and "Restart=always" in started
+    # starting again on a new address is the responder's own choice, not a failure of the unit
+    assert f"SuccessExitStatus={mdns_responder.ADDRESS_CHANGED}" in started
     at = started.index("--names")
     assert started[at - 1].endswith("mdns_responder.py") and os.path.exists(started[at - 1])
     assert started[at:] == [

@@ -7,7 +7,8 @@
  * channel over one WebSocket address with a one-minute ticket; the password comes in the ticket's
  * answer and never in an address. Sound plays from the first Connect press (the browser lets a page
  * play sound after a press). The machine's screen follows the window's size once its SPICE guest agent runs;
- * without it the screen keeps its own size and the window scrolls. One such window at a time: the
+ * without it the screen keeps its own size, sharp and with the pointer true, and the window scrolls to
+ * every edge of it (nothing is cut off). One such window at a time: the
  * library names its drawing surfaces for the whole page. Copy and paste of text goes through the same
  * guest agent (spice-clipboard.js, B5), for those who may use the machine; the toolbar's Clipboard panel
  * (clip-panel.js) shows the machine's text with Copy and takes text to Send.
@@ -100,7 +101,7 @@ function windowHtml() {
       <button type="button" class="btn-console-act" data-spice="end">${t('vmspice.disconnect', 'Disconnect')}</button>
     </div>
     <div class="vm-spice-agent" data-spice-hint role="status" hidden></div>
-    <div class="vm-rdp-body">
+    <div class="vm-rdp-body vm-spice-body">
       <div class="vm-rdp-panel" data-spice-panel></div>
       <div class="vm-rdp-screen vm-spice-screen" id="${SCREEN_ID}" hidden aria-label="${t('vmspice.screen', "The machine's screen")}"></div>
     </div>`;
@@ -229,11 +230,18 @@ function stillShown(win, mine) {
   return view === mine && document.getElementById(WIN_ID) === win;
 }
 
+/** The part of the window the screen is shown in: it scrolls when the machine's screen is bigger
+ *  (the library sets the screen's own height to the machine's, so the screen itself is no measure). */
+function shownArea(screen) {
+  return /** @type {HTMLElement} */ (screen.closest('.vm-spice-body') || screen);
+}
+
 /** Asks the machine (through its guest agent) for a screen the size of the window. */
 export function fitToWindow(c) {
   const screen = document.getElementById(SCREEN_ID);
   if (!c?.agent || !screen) return;
-  const [w, h] = guestSize(screen.clientWidth, screen.clientHeight);
+  const area = shownArea(screen);
+  const [w, h] = guestSize(area.clientWidth, area.clientHeight);
   c.sc.resize_window(0, w, h, 32, 0, 0);
 }
 
@@ -243,7 +251,7 @@ function watchSize(c, screen) {
     clearTimeout(c.resizeTimer);
     c.resizeTimer = setTimeout(() => fitToWindow(c), RESIZE_MS);
   });
-  c.observer.observe(screen);
+  c.observer.observe(shownArea(screen));
 }
 
 /** When no SPICE guest agent answers within 10 seconds: how to put it in (the line for the machine's

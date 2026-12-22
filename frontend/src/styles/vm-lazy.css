@@ -44,8 +44,11 @@
 .vm-rdp-problem { color: var(--kb-text-warn); margin: 0; }
 .vm-rdp-screen { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; outline: none; }
 .vm-rdp-screen:focus-visible { box-shadow: inset 0 0 0 2px var(--brand); }
-/* the screen with sound (ADR 0031): a machine bigger than the window scrolls (no scaling, so the pointer lands true) */
-.vm-spice-screen { overflow: auto; align-items: flex-start; justify-content: flex-start; }
+/* the screen with sound (ADR 0031): a machine bigger than the window scrolls (no scaling, so the pointer lands true).
+   spice-html5 sets the screen's height to the machine's, so the window's body scrolls and the screen
+   is never narrower than the machine's: every edge can be reached */
+.vm-spice-body { overflow: auto; }
+.vm-spice-screen { flex: 1 0 auto; min-width: max-content; overflow: visible; align-items: flex-start; justify-content: flex-start; }
 /* how to put the SPICE guest agent in (ADR 0031 B3): a row under the toolbar, its lines with Copy */
 .vm-spice-agent { padding: 4px 12px 8px; font-size: var(--kb-fs-sm); max-height: 40%; overflow-y: auto; }
 .vm-spice-agent[hidden] { display: none; }
@@ -63,6 +66,8 @@
 .vm-clip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
 .vm-clip-wrap[hidden], .vm-clip-dot[hidden], .vm-clip-panel[hidden], .vm-clip-panel [hidden] { display: none; }
 .vm-clip-panel { position: absolute; top: 100%; right: 0; margin-top: 4px; z-index: 1010; width: min(380px, 86vw); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--c-raised); box-shadow: 0 10px 28px var(--kb-shade-40); text-align: left; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); outline: none; }
+/* never taller than the room its window has under the button: it scrolls itself (clip-panel.js fitRoom) */
+.vm-clip-panel { overflow-y: auto; overscroll-behavior: contain; }
 .vm-clip-sec { display: flex; flex-direction: column; gap: 6px; }
 .vm-clip-head, .vm-clip-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .vm-clip-panel .vmx-hint, .vm-clip-panel .vmx-label { margin: 0; }

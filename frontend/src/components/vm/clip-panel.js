@@ -10,7 +10,8 @@
  *   page while the screen is open.
  * - Only for those who may use the machine's screen: the windows mount it only for them.
  * - When the machine has no clipboard agent, the panel says so ("Install the guest tools...") and
- *   Copy and Send stay off, saying why.
+ *   Copy and Send stay off, saying why. When the console's clipboard channel is off, it says that
+ *   (and where else the clipboard works), not that the guest tools are missing.
  * - Its words are a part of their own ("vmcpan"), shared by both windows.
  */
 import { html } from '../../html.js';
@@ -88,15 +89,19 @@ export function clipPanelHtml(id) {
 /** The warning for a source's state, or '' when the clipboard works. */
 export function stateWords(state, spiceOn = false) {
   if (state === 'checking') return t('vmcpan.checking', "Waiting for the machine's guest tools…");
-  if (state === 'no_agent' || state === 'channel_off') {
+  if (state === 'no_agent') {
     const head = t('vmcpan.no_agent', 'Install the guest tools to share the clipboard.');
-    if (state === 'no_agent') return `${head} ${t('vmcpan.no_agent_how', "The machine's Overview shows how.")}`;
+    return `${head} ${t('vmcpan.no_agent_how', "The machine's Overview shows how.")}`;
+  }
+  if (state === 'channel_off') {
+    // the console can't tell whether the guest tools run: it says only what it knows, the channel is off
+    const head = t(
+      'vmcpan.chan_off',
+      "This machine's clipboard channel is off, so the console can't share the clipboard."
+    );
     const how = spiceOn
-      ? t('vmcpan.use_spice', 'Screen with sound, under More, shares it through them.')
-      : t(
-          'vmcpan.channel_off',
-          "The console also needs the clipboard channel: turn it on in the machine's settings (used from its next start)."
-        );
+      ? t('vmcpan.use_spice', 'Screen with sound, under More, shares it through the guest tools.')
+      : t('vmcpan.channel_off', "Turn the channel on in the machine's settings (used from its next start).");
     return `${head} ${how}`;
   }
   if (state === 'console') {
@@ -180,6 +185,16 @@ export function mountClipPanel(root, source, { onOpen = () => {} } = {}) {
     over.hidden = !src.over();
     setWhy(copy, text ? '' : t('vmcpan.nothing', 'Nothing copied in the machine yet.'));
     setWhy(send, whyNoSend(state, box.value));
+    if (!panel.hidden) fitRoom();
+  }
+
+  /** Keeps the open panel inside its window: with less room under the button than it needs, it
+   *  scrolls itself. Cut off by the window, its box took the focus by scrolling the whole window, and
+   *  the next press (Full screen) landed beside its button. */
+  function fitRoom() {
+    panel.style.removeProperty('max-height');
+    const room = Math.floor(root.getBoundingClientRect().bottom - panel.getBoundingClientRect().top - 8);
+    if (room > 0 && panel.scrollHeight > room) panel.style.maxHeight = `${room}px`;
   }
 
   function outside(e) {

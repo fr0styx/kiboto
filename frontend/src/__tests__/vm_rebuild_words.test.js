@@ -234,6 +234,13 @@ describe('the card and its menus (VM rebuild)', () => {
     expect(connectItems(running).find((i) => i.cmd === 'ssh').hint).toBe(sshCommand(running)); // shown = copied
   });
 
+  it('offers no address on the private network: nothing at home reaches it (trial: 10.0.2.15)', () => {
+    const nat = { ...running, ip: '10.0.2.15', network: { mode: 'nat' } };
+    expect(connectItems(nat).map((i) => i.cmd)).toEqual(['screen', 'screen-window', 'serial', 'all']);
+    const fellBack = { ...nat, network: { mode: 'bridge', bridge: 'br0', fell_back: true }, os_family: 'windows' };
+    expect(connectItems(fellBack).map((i) => i.cmd)).toEqual(['screen', 'screen-window', 'all']);
+  });
+
   it('keeps "⋯" short: power, copies and Delete; the rest is on the machine page (VM redesign)', () => {
     const on = moreItems(running, true).map((i) => i.cmd);
     expect(on).toEqual(['all', 'restart', 'stop', 'pause', 'copy-out', 'force_restart', 'force_off', 'delete-why']);

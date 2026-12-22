@@ -206,7 +206,9 @@
 #vm-vnc-container.vmx-actual { overflow: auto; align-items: flex-start; justify-content: flex-start; }
 .vmx-keybar { display: none; flex-wrap: wrap; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
 .vmx-key { flex-shrink: 0; min-width: 44px; min-height: 40px; }
-@media (max-width: 768px), (pointer: coarse) {
+/* the special keys are for touch screens, which have no Esc, Tab or arrows: a narrow or zoomed-in
+   window with a keyboard keeps that room for the machine's screen */
+@media (pointer: coarse) {
   .vmx-keybar { display: flex; }
 }
 
