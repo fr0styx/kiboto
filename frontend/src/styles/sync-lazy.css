@@ -482,7 +482,7 @@ body.theme-light .sy-sheet {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 156px;
+  width: 184px;
   flex-shrink: 0;
 }
 .sy-need-acts .sy-btn {
@@ -1327,4 +1327,167 @@ body.theme-light:is(.mobile-mode, .phone-shell) .sy-phone-webdav { background: v
   .sy-compare-grid, .sy-guide-grid, .sy-sheet-two-col { grid-template-columns: minmax(0, 1fr); }
   .sy-local-row > .kb-field { flex: 1 1 200px; }
   .sy-sheet { width: 100%; }
+}
+
+/* Board Sync (look fixes): friendly folder words, pair menus, phone header and conflict buttons */
+.sy-path-word {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-soft);
+  overflow-wrap: anywhere;
+}
+.sy-run-detail {
+  margin-left: 6px;
+}
+.sy-more-menu {
+  position: relative;
+}
+.sy-more-menu > summary {
+  list-style: none;
+}
+.sy-more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.sy-more-btn {
+  min-width: 34px;
+  padding: 0 8px;
+}
+.sy-more-btn .sy-svg,
+.sy-more-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.sy-more-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--kb-line-14);
+  border-radius: 12px;
+  background: var(--kb-menu-surface, var(--bg));
+  box-shadow: var(--kb-shadow-pop, 0 12px 32px color-mix(in srgb, var(--bg) 60%, transparent));
+}
+body.theme-light .sy-more-pop {
+  background: var(--role-n0);
+}
+.sy-menu-item {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--kb-text);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sy-menu-item:hover:not(:disabled),
+.sy-menu-item:focus-visible {
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-strong);
+}
+.sy-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sy-phone-webdav-sum svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.sy-phone-webdav[open] .sy-phone-webdav-sum svg {
+  transform: rotate(180deg);
+}
+.sy-phone-only {
+  display: none;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-phone-only {
+  display: revert;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-more-menu.sy-phone-only {
+  display: block;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-wide-only {
+  display: none;
+}
+/* phone header (board SyncPhone): Sync all wide, Pause all, then ··· for speed limit and refresh */
+:is(body.mobile-mode, body.phone-shell) .sy-top-actions {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-top-actions > .sy-btn {
+  min-height: 44px;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-top-actions > .sy-btn.is-primary {
+  order: -1;
+  flex: 1 1 auto;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-top-actions .sy-more-btn,
+:is(body.mobile-mode, body.phone-shell) .sy-pair-acts .sy-more-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-more-pop .sy-menu-item {
+  min-height: 44px;
+}
+/* phone conflict buttons: Keep both, Compare, then the two copies, two by two */
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-btn {
+  min-height: 44px;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-btn[data-sy-mode='keep_both'] {
+  order: 1;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-compare-link {
+  order: 2;
+  min-height: 44px;
+  justify-content: center;
+  border: 1px solid var(--kb-line-18);
+  border-radius: var(--kb-radius, 10px);
+  color: var(--kb-text);
+  font-weight: 700;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-btn[data-sy-mode='keep_nas'] {
+  order: 3;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-btn[data-sy-mode='keep_device'] {
+  order: 4;
+}
+@media (max-width: 768px) {
+  .sy-wide-only {
+    display: none;
+  }
+  .sy-phone-only {
+    display: revert;
+  }
+  .sy-more-menu.sy-phone-only {
+    display: block;
+  }
+}
+/* run table heads in sentence case (board SyncCloud) */
+.sy-history-wrap .kb-datatable > thead > tr > th {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* on a phone every Sync button is a full-size target (the address's Copy, a conflict's choices) */
+:is(body.mobile-mode, body.phone-shell) .sync-window .sy-btn {
+  min-height: 44px;
+}
+@media (max-width: 768px) {
+  .sync-window .sy-btn {
+    min-height: 44px;
+  }
 }

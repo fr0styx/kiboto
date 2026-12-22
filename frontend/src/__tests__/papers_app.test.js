@@ -362,6 +362,52 @@ describe('papers-app', () => {
     await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/papers/ppr-1'));
   });
 
+  it('says where a paper goes and how sure Kiboto is in plain words, with one main button and phone filters folded', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse());
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+      return Promise.resolve({ paper: SAMPLE_PAPER_2 });
+    });
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Add paper is a plain button: Accept & file is the main one
+    expect(win.querySelector('.ppr-add-btn')?.classList.contains('is-quiet')).toBe(true);
+
+    // Inbox list: Date heading, no Status column (every row would say Inbox), a meta line for phones
+    const heads = [...win.querySelectorAll('.ppr-table thead th')].map((th) => th.textContent?.trim());
+    expect(heads).toContain('Date');
+    expect(heads).not.toContain('Status');
+    expect(win.querySelector('.ppr-row-meta')?.textContent).toContain('Insurance');
+    expect(win.querySelector('.ppr-row-exp')).not.toBeNull();
+
+    // one paper expires soon: the banner names it
+    expect(win.querySelector('.ppr-expiring-banner .ppr-wide-only')?.textContent).toContain(
+      'Harbor Mutual Home Policy'
+    );
+
+    // the side panel in words
+    await vi.waitFor(() => expect(win.querySelector('.ppr-path-note')).not.toBeNull());
+    expect(win.querySelector('.ppr-path-note')?.textContent).toBe('Papers › 2026 › Insurance');
+    expect(win.querySelector('.ppr-path-note')?.getAttribute('title')).toBe('Papers/2026/Insurance/policy.pdf');
+    expect(win.textContent).toContain('Will be filed in');
+    expect(win.textContent).toContain('Kiboto is sure');
+    expect(win.querySelector('[title="92% match"]')).not.toBeNull();
+    expect(win.textContent).toContain('Details Kiboto read');
+    expect(win.textContent).toContain('Who sees it');
+    expect(win.textContent).toContain('Accept & file');
+
+    // phones fold year, tag and sender filters under one button
+    const fold = /** @type {HTMLButtonElement} */ (win.querySelector('#ppr-filter-fold'));
+    expect(fold.textContent).toContain('Filters: all years, tags and senders');
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    fold.click();
+    expect(win.classList.contains('is-filters-open')).toBe(true);
+    expect(/** @type {HTMLButtonElement} */ (win.querySelector('#ppr-filter-fold')).getAttribute('aria-expanded')).toBe(
+      'true'
+    );
+  });
+
   it('supports 3-pane layout, List/Grid toggle, category chips, expiring banner, and passes axe-core in Grid view', async () => {
     apiGet.mockImplementation((url) => {
       if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse());
@@ -395,7 +441,7 @@ describe('papers-app', () => {
 
     // List view attaches watchSideScroll to table wrapper and includes inline mobile amount metadata
     expect(win.querySelector('.ppr-table-wrap')?.getAttribute('data-side-watch')).toBe('1');
-    expect(win.querySelector('.ppr-row-inline-meta')?.textContent).toContain('USD 1245.50');
+    expect(win.querySelector('.ppr-row-inline-meta')?.textContent).toContain('$1,245.50');
 
     // Switch to Grid view (FilesHome-style tinted cards), verify .is-checked persists, and run axe-core
     /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-view="grid"]'))?.click();
@@ -762,7 +808,7 @@ describe('papers-app', () => {
 
     // Switch currency pill to EUR (strictly separate currencies)
     /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-sum-cur="EUR"]')).click();
-    expect(win.textContent).toContain('EUR 420.00');
+    expect(win.textContent).toContain('€420.00');
 
     const axeSummary = await axe.run(win);
     expect(axeSummary.violations).toEqual([]);

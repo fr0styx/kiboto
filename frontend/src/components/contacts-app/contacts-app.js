@@ -13,6 +13,7 @@ import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { watchSideScroll } from '../../side-scroll.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
+import { formatDate } from '../../format.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
@@ -253,6 +254,16 @@ function nextBirthdayIso(bday) {
     }
   }
   return '';
+}
+
+/** A birthday as people say it ("29 December 1988", "29 December" without a year); anything else as stored. */
+function birthdayText(bday) {
+  const s = String(bday || '').trim();
+  let m = /^--(\d{2})-(\d{2})$/.exec(s);
+  if (m) return formatDate(new Date(2000, Number(m[1]) - 1, Number(m[2])), { day: 'numeric', month: 'long' }, s);
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return formatDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), { dateStyle: 'long' }, s);
+  return s;
 }
 
 function initialsOf(name) {
@@ -1113,7 +1124,7 @@ function renderContactView(c) {
       html`<div class="ct-field-row">
         <span class="ct-field-label">${typeLabel(p.type)}</span>
         <span class="ct-field-val">${href ? html`<a class="ct-link" href="${href}">${p.value}</a>` : p.value}</span>
-        <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${p.value}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+        <button type="button" class="ct-btn is-sm is-quiet ct-copy-btn" data-ct-copy="${p.value}" aria-label="${t('ct.copy_value', 'Copy {value}', { value: p.value })}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
       </div>`
     );
   }
@@ -1123,7 +1134,7 @@ function renderContactView(c) {
       html`<div class="ct-field-row">
         <span class="ct-field-label">${typeLabel(em.type)}</span>
         <span class="ct-field-val">${href ? html`<a class="ct-link" href="${href}">${em.value}</a>` : em.value}</span>
-        <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${em.value}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+        <button type="button" class="ct-btn is-sm is-quiet ct-copy-btn" data-ct-copy="${em.value}" aria-label="${t('ct.copy_value', 'Copy {value}', { value: em.value })}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
       </div>`
     );
   }
@@ -1157,7 +1168,7 @@ function renderContactView(c) {
               return html`<div class="ct-field-row">
                 <span class="ct-field-label">${typeLabel(a.type)}</span>
                 <span class="ct-field-val ct-notes">${formatted}</span>
-                <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${formatted}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+                <button type="button" class="ct-btn is-sm is-quiet ct-copy-btn" data-ct-copy="${formatted}" aria-label="${t('ct.copy_address', 'Copy address')}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
               </div>`;
             })
             .join('')
@@ -1176,10 +1187,10 @@ function renderContactView(c) {
     extraRows.push(
       html`<div class="ct-field-row">
         <span class="ct-field-label">${t('ct.birthday', 'Birthday')}</span>
-        <span class="ct-field-val">${c.birthday}</span>
+        <span class="ct-field-val">${birthdayText(c.birthday)}</span>
         ${
           nextIso
-            ? html`<button type="button" class="ct-btn is-sm is-quiet" data-ct-open-cal="${nextIso}">${svgIcon('calendar', 'is-sm')}<span>${t('ct.open_in_calendar', 'Open in Calendar')}</span></button>`
+            ? html`<button type="button" class="ct-btn is-sm is-quiet ct-cal-btn" data-ct-open-cal="${nextIso}" aria-label="${t('ct.open_in_calendar', 'Open in Calendar')}">${svgIcon('calendar', 'is-sm')}<span class="ct-wide-only">${t('ct.open_in_calendar', 'Open in Calendar')}</span><span class="ct-phone-only">${t('ct.calendar_short', 'Calendar')}</span></button>`
             : raw('')
         }
       </div>`
@@ -1218,26 +1229,36 @@ function renderContactView(c) {
           <div class="ct-detail-id-text">
             <h2 class="ct-detail-name">${c.fn}</h2>
             ${subParts ? html`<p class="ct-detail-sub">${subParts}</p>` : raw('')}
-            <div class="ct-tags"><span class="ct-pill">${bookLabel(c.book)}</span></div>
+            <div class="ct-tags"><span class="ct-pill">${bookLabel(c.book)}</span>${fav ? html`<span class="ct-pill is-fav ct-phone-only">${svgIcon('star', 'is-sm is-filled')}${t('ct.favorite', 'Favorite')}</span>` : raw('')}</div>
           </div>
         </div>
         <div class="ct-detail-actions">
-          <button type="button" class="ct-btn is-primary" data-ct-act="edit" title="${canEdit ? t('ct.edit', 'Edit') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit ? raw('') : raw('disabled')}>${svgIcon('edit', 'is-sm')}<span>${t('ct.edit', 'Edit')}</span></button>
+          <button type="button" class="ct-btn is-quiet ct-edit-btn" data-ct-act="edit" title="${canEdit ? t('ct.edit', 'Edit') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit ? raw('') : raw('disabled')}>${svgIcon('edit', 'is-sm')}<span>${t('ct.edit', 'Edit')}</span></button>
           ${firstTel ? html`<a class="ct-btn is-quiet" href="${firstTel}">${svgIcon('phone', 'is-sm')}<span>${t('ct.call', 'Call')}</span></a>` : raw('')}
           ${firstMail ? html`<a class="ct-btn is-quiet" href="${firstMail}">${svgIcon('mail', 'is-sm')}<span>${t('ct.emails', 'Email')}</span></a>` : raw('')}
-          <button type="button" class="ct-btn is-quiet${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>
-          <button type="button" class="ct-btn is-quiet" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
+          <button type="button" class="ct-btn is-quiet ct-wide-only${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>
+          <button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
           ${
             canCopyOther
-              ? html`<button type="button" class="ct-btn is-quiet" data-ct-act="copy-other-book" title="${copyOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('copy', 'is-sm')}<span>${copyOtherLabel}</span></button>`
+              ? html`<button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="copy-other-book" title="${copyOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('copy', 'is-sm')}<span>${copyOtherLabel}</span></button>`
               : raw('')
           }
           ${
             canMoveOther
-              ? html`<button type="button" class="ct-btn is-quiet" data-ct-act="move-other-book" title="${moveOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('move', 'is-sm')}<span>${moveOtherLabel}</span></button>`
+              ? html`<button type="button" class="ct-btn is-quiet ct-wide-only" data-ct-act="move-other-book" title="${moveOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('move', 'is-sm')}<span>${moveOtherLabel}</span></button>`
               : raw('')
           }
-          <button type="button" class="ct-btn is-danger" data-ct-act="delete" title="${canEdit ? t('ct.delete', 'Delete') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit && !_busy ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.delete', 'Delete')}</span></button>
+          <button type="button" class="ct-btn is-danger ct-wide-only" data-ct-act="delete" title="${canEdit ? t('ct.delete', 'Delete') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit && !_busy ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.delete', 'Delete')}</span></button>
+          <details class="ct-io-menu ct-more-menu ct-phone-only" id="ct-more-menu">
+            <summary class="ct-btn is-quiet">${svgIcon('more', 'is-sm')}<span>${t('ct.more', 'More')}</span></summary>
+            <div class="ct-io-pop">
+              <button type="button" class="ct-menu-item" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}</span></button>
+              <button type="button" class="ct-menu-item" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
+              ${canCopyOther ? html`<button type="button" class="ct-menu-item" data-ct-act="copy-other-book" title="${copyOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('copy', 'is-sm')}<span>${copyOtherLabel}</span></button>` : raw('')}
+              ${canMoveOther ? html`<button type="button" class="ct-menu-item" data-ct-act="move-other-book" title="${moveOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('move', 'is-sm')}<span>${moveOtherLabel}</span></button>` : raw('')}
+              <button type="button" class="ct-menu-item is-danger" data-ct-act="delete" title="${canEdit ? t('ct.delete', 'Delete') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit && !_busy ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.delete', 'Delete')}</span></button>
+            </div>
+          </details>
         </div>
       </div>
       ${contactInfoHtml}
@@ -1926,6 +1947,11 @@ function closeIoMenu() {
   if (ioMenu) ioMenu.open = false;
 }
 
+function closeMoreMenu() {
+  const more = /** @type {HTMLDetailsElement | null} */ (document.getElementById('ct-more-menu'));
+  if (more) more.open = false;
+}
+
 function toggleCheckedKey(k, shiftKey) {
   const list = filteredContacts();
   const wantChecked = !_selectedSet.has(k);
@@ -2020,6 +2046,12 @@ function wireEvents(win) {
       if (ioMenu?.open) {
         e.preventDefault();
         ioMenu.open = false;
+        return;
+      }
+      const moreMenu = /** @type {HTMLDetailsElement | null} */ (document.getElementById('ct-more-menu'));
+      if (moreMenu?.open) {
+        e.preventDefault();
+        moreMenu.open = false;
         return;
       }
       if (_navOpen) {
@@ -2236,6 +2268,7 @@ function wireEvents(win) {
     if (!target) return;
 
     if (!target.closest('#ct-io-menu')) closeIoMenu();
+    if (!target.closest('#ct-more-menu summary')) closeMoreMenu();
 
     const winBtn = target.closest('[data-ctw]');
     if (winBtn) {

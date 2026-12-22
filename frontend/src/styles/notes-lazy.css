@@ -198,9 +198,7 @@
 }
 
 .notes-window .nt-nav-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .notes-window .nt-nav-ic {
@@ -430,14 +428,15 @@
 .notes-window .nt-filter-pills {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .notes-window .nt-filter-pill {
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 9px;
+  white-space: nowrap;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -1515,6 +1514,67 @@
   background: var(--kb-glaze-5);
 }
 
+/* the in-pane Back is for phones and narrow windows only (it came after .nt-phone-only and showed on a computer) */
+.notes-window .nt-back-btn.nt-phone-only,
+.notes-window .nt-status.nt-foot-status {
+  display: none;
+}
+
+/* Editor toolbar on two rows (board Notes): notebook and Saved with the view switch, then the note's actions with
+   the rarer ones under More and Delete last. */
+body:not(.phone-shell):not(.mobile-mode) .notes-window .nt-toolbar-right {
+  display: contents;
+}
+
+.notes-window .nt-toolbar-left {
+  flex: 1 1 auto;
+}
+
+.notes-window .nt-toolbar .nt-tool-group {
+  flex: 1 1 100%;
+  order: 2;
+  gap: 4px;
+}
+
+.notes-window .nt-more-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.notes-window .nt-more-menu > summary {
+  list-style: none;
+}
+
+.notes-window .nt-more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.notes-window .nt-more-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 25;
+  min-width: 200px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--kb-line-14);
+  border-radius: 12px;
+  background: var(--kb-menu-surface, var(--bg));
+  box-shadow: var(--kb-elev-4, 0 12px 32px var(--kb-shade-40));
+}
+
+body.theme-light .notes-window .nt-more-pop {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2, var(--kb-line-14));
+}
+
+.notes-window .nt-more-pop .nt-menu-item {
+  justify-content: flex-start;
+  width: 100%;
+}
+
 .notes-window .nt-nav-btn:focus-visible,
 .notes-window .nt-side-add:focus-visible,
 .notes-window .nt-foot-btn:focus-visible,
@@ -1697,6 +1757,10 @@ body.theme-light .notes-window .nt-banner-error {
     grid-template-columns: 204px 256px minmax(0, 1fr);
   }
 
+  .notes-window .nt-sort-btn > span {
+    display: none;
+  }
+
   .notes-window .nt-editor-head {
     padding: var(--kb-space-4) var(--kb-space-5) var(--kb-space-3);
   }
@@ -1775,12 +1839,29 @@ body.theme-light .notes-window .nt-banner-error {
 :is(body.mobile-mode, body.phone-shell) .notes-window .nt-editor-grid.is-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
 :is(body.mobile-mode, body.phone-shell) .notes-window .nt-editor-grid.is-split .nt-textarea { border-right: 0; border-bottom: 1px solid var(--kb-line-8); }
 :is(body.mobile-mode, body.phone-shell) .notes-window .nt-toolbar { padding: var(--kb-space-2) var(--kb-space-3); }
-:is(body.mobile-mode, body.phone-shell) .notes-window .nt-toolbar-right { width: 100%; justify-content: space-between; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-toolbar { flex-wrap: nowrap; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-toolbar-left { flex: 0 1 auto; flex-wrap: nowrap; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-toolbar-left .nt-status,
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-more-menu,
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-stats-text { display: none; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-toolbar-right { width: auto; margin-left: auto; justify-content: flex-end; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-crumb-select { height: 44px; max-width: 150px; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-back-btn.nt-phone-only { display: inline-flex; }
+body.phone-shell .notes-window .nt-toolbar .nt-back-btn,
+body.phone-shell .notes-window .nt-toolbar.nt-phone-only { display: none; }
+/* footer on a phone: the checklist's progress and Saved, then Uncheck all and Clear done as two big buttons */
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-footer-left { width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-check-summary { display: contents; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-prog { flex: 1 1 50%; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-status.nt-foot-status { display: inline-flex; order: 1; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-check-summary .nt-foot-act { order: 2; flex: 1 1 40%; height: auto; min-height: 44px; justify-content: center; font-size: var(--kb-fs-sm); font-weight: 700; }
 :is(body.mobile-mode, body.phone-shell) .notes-window :is(.nt-editor-head, .nt-textarea, .nt-preview, .nt-trash-pane) { padding: var(--kb-space-3) var(--kb-space-4); }
 :is(body.mobile-mode, body.phone-shell) .notes-window :is(.nt-icon-btn, .nt-side-add, .nt-search-clear, .nt-tag-rm) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 :is(body.mobile-mode, body.phone-shell) .notes-window :is(.nt-search-wrap, .nt-check-label) { min-height: 44px; align-items: center; }
 :is(body.mobile-mode, body.phone-shell) .notes-window .nt-trash-item { flex-direction: column; align-items: stretch; }
 :is(body.mobile-mode, body.phone-shell) .notes-window .nt-focus-btn { display: none; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-seg-btn { min-height: 44px; min-width: 44px; }
+:is(body.mobile-mode, body.phone-shell) .notes-window .nt-seg { padding: 0; align-items: stretch; }
 
 @media (max-width: 768px) {
   .notes-window .nt-phone-only { display: flex; }
@@ -1794,11 +1875,14 @@ body.theme-light .notes-window .nt-banner-error {
   .notes-window .nt-editor-grid.is-split .nt-textarea { border-right: 0; border-bottom: 1px solid var(--kb-line-8); }
   .notes-window .nt-toolbar { padding: var(--kb-space-2) var(--kb-space-3); }
   .notes-window .nt-toolbar-right { width: 100%; justify-content: space-between; }
+  .notes-window .nt-back-btn.nt-phone-only { display: inline-flex; }
   .notes-window :is(.nt-editor-head, .nt-textarea, .nt-preview, .nt-trash-pane) { padding: var(--kb-space-3) var(--kb-space-4); }
   .notes-window :is(.nt-icon-btn, .nt-side-add, .nt-search-clear, .nt-tag-rm) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .notes-window :is(.nt-search-wrap, .nt-check-label) { min-height: 44px; align-items: center; }
   .notes-window .nt-trash-item { flex-direction: column; align-items: stretch; }
   .notes-window .nt-focus-btn { display: none; }
+  .notes-window .nt-seg-btn { min-height: 44px; min-width: 44px; }
+  .notes-window .nt-seg { padding: 0; align-items: stretch; }
 }
 
 @media (pointer: coarse) {
@@ -1915,22 +1999,29 @@ body.theme-light .notes-window .nt-banner-error {
   gap: var(--kb-space-1);
 }
 
+/* Import and Export all share a line when they fit and each take a line when they do not */
+.notes-window .nt-side-io-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .notes-window .nt-side-io-row .nt-foot-btn {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: auto;
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 .notes-window .nt-crumb-select {
   max-width: 220px;
-  height: var(--kb-btn-h-sm);
+  height: 32px;
   padding: 0 var(--kb-space-2);
-  border-radius: var(--kb-radius-sm);
-  border: 1px solid var(--kb-line-10);
-  background: var(--kb-glaze-4);
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-18);
+  background: transparent;
   color: var(--kb-text-strong);
-  font-size: var(--kb-fs-xs);
-  font-family: var(--font-sans);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
   cursor: pointer;
 }
 

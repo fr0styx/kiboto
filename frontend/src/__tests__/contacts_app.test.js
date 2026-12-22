@@ -227,6 +227,24 @@ describe('contacts-app', () => {
     // Return to Ada Lovelace detail view
     win.querySelector('[data-ct-select="contacts:ada.vcf"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
+    // a yearless birthday reads as a day and month, not --12-28
+    expect(win.textContent).toContain('December 28');
+    // New contact is the one main button; Edit is a plain one on a computer
+    expect(win.querySelector('[data-ct-act="edit"]')?.classList.contains('is-primary')).toBe(false);
+    // the phone's More menu holds the rarer actions and closes on a click elsewhere or Escape
+    const more = /** @type {HTMLDetailsElement} */ (win.querySelector('#ct-more-menu'));
+    expect(more.querySelector('[data-ct-act="export-one"]')).toBeTruthy();
+    expect(more.querySelector('[data-ct-act="delete"]')).toBeTruthy();
+    more.open = true;
+    win.querySelector('.ct-detail, #ct-detail, main')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(/** @type {HTMLDetailsElement} */ (win.querySelector('#ct-more-menu')).open).toBe(false);
+    const more2 = /** @type {HTMLDetailsElement} */ (win.querySelector('#ct-more-menu'));
+    more2.open = true;
+    more2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(/** @type {HTMLDetailsElement} */ (win.querySelector('#ct-more-menu')).open).toBe(false);
+    // copy buttons say what they copy
+    expect(win.querySelector('.ct-copy-btn')?.getAttribute('aria-label')).toMatch(/^Copy /);
+
     // Edit contact with yearless --12-28 birthday: saving without touching date picker preserves --12-28!
     win.querySelector('[data-ct-act="edit"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(win.querySelector('[data-ct-act="clear-bday"]')).toBeTruthy();

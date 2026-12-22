@@ -522,6 +522,34 @@ describe('notes-app', () => {
     expect((await axe.run(win)).violations).toEqual([]);
   });
 
+  it('shows card snippets as plain words and keeps Template and Mirror in a More menu', async () => {
+    const mod = await import('../components/notes-app/notes-app.js');
+    expect(mod.plainExcerpt('| Phase | Owner |\n| --- | :---: |\n| Beds | Sam |')).toBe('Phase Owner Beds Sam');
+    expect(mod.plainExcerpt('**Bold** and `code` with [a link](https://example.org) and [[Page|alias]]')).toBe(
+      'Bold and code with a link and alias'
+    );
+    expect(mod.plainExcerpt('See [[Garden]]')).toBe('See Garden');
+    expect(mod.plainExcerpt('')).toBe('');
+    const ov = sampleOverview();
+    apiGet.mockResolvedValue(ov);
+    await mod.openNotesApp();
+    const win = document.getElementById(mod.WIN_ID);
+    win.querySelector('[data-nt-select="n-1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const more = /** @type {HTMLDetailsElement | null} */ (win.querySelector('#nt-more-menu'));
+    expect(more?.querySelector('[data-nt-act="open-save-tpl"]')).toBeTruthy();
+    expect(more?.querySelector('[data-nt-act="open-note-mirror"]')).toBeTruthy();
+    if (more) {
+      more.open = true;
+      win.querySelector('#nt-detail-pane')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(/** @type {HTMLDetailsElement} */ (win.querySelector('#nt-more-menu')).open).toBe(false);
+      const again = /** @type {HTMLDetailsElement} */ (win.querySelector('#nt-more-menu'));
+      again.open = true;
+      again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(/** @type {HTMLDetailsElement} */ (win.querySelector('#nt-more-menu')).open).toBe(false);
+    }
+    expect(win.textContent).toContain('All notes');
+  });
+
   it('supports 3-step phone navigation (Notebooks -> Notes list -> Note editor with Back) and passes axe-core', async () => {
     document.body.classList.add('phone-shell');
     try {
@@ -541,6 +569,8 @@ describe('notes-app', () => {
       // Step 2 -> Step 3 (tap note)
       win.querySelector('[data-nt-select="n-1"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(shell?.dataset.ntStep).toBe('detail');
+      // a phone opens a note to read first: checklists can be ticked straight away
+      expect(win.querySelector('[data-nt-view="preview"]')?.getAttribute('aria-pressed')).toBe('true');
 
       // Axe audit on phone editor step
       expect((await axe.run(win)).violations).toEqual([]);

@@ -67,7 +67,10 @@ import {
   WIN_ID,
   _resetDocsForTesting,
   closeDocsApp,
+  docFolderWords,
+  docWhen,
   isSupportedDocName,
+  plainDocName,
   extractDeckTheme,
   extractDocOutline,
   openDocsApp,
@@ -182,6 +185,25 @@ describe('docs-app markdown and slide helpers', () => {
     expect(isSupportedDocName('notes.kdoc.md')).toBe(true);
     expect(isSupportedDocName('photo.jpg')).toBe(false);
   });
+
+  it('names files and folders in plain words and says when they changed', () => {
+    expect(plainDocName('Garden project.kdoc.md')).toBe('Garden project');
+    expect(plainDocName('Budget.ksheet.json')).toBe('Budget');
+    expect(plainDocName('Trip.kdeck.md')).toBe('Trip');
+    expect(plainDocName('report.docx')).toBe('report.docx');
+    expect(plainDocName('.kdoc.md')).toBe('.kdoc.md');
+    expect(docFolderWords('/mnt/pool/homes/sam/Documents/Garden project.kdoc.md')).toBe('Sam › Documents');
+    expect(docFolderWords('/mnt/pool/Household/Kitchen/Recipes.kdoc.md')).toBe('Household › Kitchen');
+    expect(docFolderWords('/share/Plan.kdoc.md')).toBe('share');
+    expect(docFolderWords('Plan.kdoc.md')).toBe('/');
+    const now = new Date();
+    const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0).getTime() / 1000;
+    expect(docWhen(noon)).toMatch(/^Today /);
+    expect(docWhen(noon - 86400)).toBe('Yesterday');
+    expect(docWhen(noon - 3 * 86400)).not.toMatch(/^(Today|Yesterday)/);
+    expect(docWhen(noon - 400 * 86400)).toMatch(/\d{4}/);
+    expect(docWhen(0)).toBe('');
+  });
 });
 
 describe('docs-app UI modes and accessibility', () => {
@@ -257,7 +279,12 @@ describe('docs-app UI modes and accessibility', () => {
     await openDocsApp();
     const win = document.getElementById(WIN_ID);
     expect(win).not.toBeNull();
-    expect(win.textContent).toContain('Plan.kdoc.md');
+    // the name without Kiboto's own file ending; the full path stays in the tile's title
+    expect(win.textContent).toContain('Plan');
+    expect(win.textContent).not.toContain('Plan.kdoc.md');
+    expect(win.querySelector('[data-docapp-open="/share/Plan.kdoc.md"]')?.getAttribute('title')).toBe(
+      '/share/Plan.kdoc.md'
+    );
     expect(win.textContent).toContain('Collabora Online');
     expect(dockMock.register).toHaveBeenCalledWith('docs', win, '#i-docs', 'Docs', false);
 
@@ -303,6 +330,23 @@ describe('docs-app UI modes and accessibility', () => {
     // Apply formatting button
     win.querySelector('[data-docapp-fmt="bold"]').click();
     expect(win.querySelector('#docapp-doc-textarea').value).toContain('**bold text**');
+
+    // Heading levels come from one Heading list, which shows "Heading" again after use
+    const heading = /** @type {HTMLSelectElement} */ (win.querySelector('#docapp-heading-select'));
+    expect([...heading.options].map((o) => o.textContent?.trim())).toEqual([
+      'Heading',
+      'Heading 1',
+      'Heading 2',
+      'Heading 3',
+    ]);
+    heading.value = 'h2';
+    heading.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('#docapp-doc-textarea').value).toContain('## ');
+    expect(/** @type {HTMLSelectElement} */ (win.querySelector('#docapp-heading-select')).value).toBe('');
+    expect(win.querySelector('[data-docapp-act="export-html"]')?.textContent).toContain('Save as web page');
+    // the title without the file ending, the folder in words
+    expect(win.querySelector('.docapp-filename')?.textContent).toBe('Notes');
+    expect(win.querySelector('.docapp-statusbar-path')?.textContent).toBe('share');
 
     // Check earlier versions drawer uses signedUrl
     win.querySelector('[data-docapp-act="toggle-versions"]').click();
@@ -550,14 +594,24 @@ describe('docs-app UI modes and accessibility', () => {
 
     // Sidebar + quiet engine status card
     expect(win.querySelector('.docapp-sidebar')).not.toBeNull();
-    expect(win.querySelector('.docapp-engine-card').textContent).toContain('Built-in fast editor · 0 MB RAM');
-    expect(win.querySelector('.docapp-engine-card').textContent).toContain('Add Collabora in Apps');
+    expect(win.querySelector('.docapp-engine-card').textContent).toContain('Kiboto’s own editor is ready');
+    expect(win.querySelector('.docapp-engine-card').textContent).toContain('Find one in Apps');
 
     // Tinted preview tiles in Grid view (doc, sheet, deck)
     expect(win.querySelectorAll('.docapp-tile')).toHaveLength(3);
     expect(win.querySelector('.docapp-tile-preview.is-doc')).not.toBeNull();
     expect(win.querySelector('.docapp-tile-preview.is-sheet')).not.toBeNull();
     expect(win.querySelector('.docapp-tile-preview.is-deck')).not.toBeNull();
+    // each tile says its type in words, not a file ending
+    expect([...win.querySelectorAll('.docapp-tile-ext')].map((e) => e.textContent?.trim())).toEqual(
+      expect.arrayContaining(['Document', 'Spreadsheet', 'Presentation'])
+    );
+
+    // the phone's New button opens the drawer with the New menu
+    win.querySelector('[data-docapp-act="phone-new"]').click();
+    expect(win.querySelector('.docapp-new-menu')).not.toBeNull();
+    win.querySelector('[data-docapp-act="toggle-new-menu"]').click();
+    expect(win.querySelector('.docapp-new-menu')).toBeNull();
 
     // + New quick creation menu
     win.querySelector('[data-docapp-act="toggle-new-menu"]').click();
@@ -569,7 +623,7 @@ describe('docs-app UI modes and accessibility', () => {
     // Type filter chip filters tiles
     win.querySelector('.docapp-chips-row [data-docapp-filter="sheet"]').click();
     expect(win.querySelectorAll('.docapp-tile')).toHaveLength(1);
-    expect(win.querySelector('.docapp-tile-name').textContent).toBe('Budget 2027.ksheet.json');
+    expect(win.querySelector('.docapp-tile-name').textContent).toBe('Budget 2027');
 
     // Reset filter and live-search
     win.querySelector('.docapp-chips-row [data-docapp-filter="all"]').click();
@@ -577,7 +631,7 @@ describe('docs-app UI modes and accessibility', () => {
     search.value = 'lasagne';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     expect(win.querySelectorAll('.docapp-tile')).toHaveLength(1);
-    expect(win.querySelector('.docapp-tile-name').textContent).toBe('Lasagne.kdoc.md');
+    expect(win.querySelector('.docapp-tile-name').textContent).toBe('Lasagne');
     win.querySelector('#docapp-search-clear').click();
     expect(win.querySelectorAll('.docapp-tile')).toHaveLength(3);
 

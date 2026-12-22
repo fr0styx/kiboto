@@ -917,6 +917,7 @@ export default {
   "stk.risk_msg": "This Compose file came from an AI answer and asks for:\n{risks}",
   "stm.found": "{count, plural, one {# result} other {# results}}",
   "stm.hid_note": "{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}",
+  "sy.stat_cloud_sub": "{n, plural, one {# configured pair} other {# configured pairs}}",
   "sy.tb_conflicts": "{n, plural, one {# sync conflict} other {# sync conflicts}}",
   "sy.tb_syncing": "{n, plural, one {Syncing #} other {Syncing #}}",
   "sys.drives_standby": "{count, plural, one {# drive} other {# drives}} ({standby} asleep)",

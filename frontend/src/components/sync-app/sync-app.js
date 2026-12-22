@@ -8,7 +8,7 @@
 import { api } from '../../api.js';
 import { setStateHooks, applyPendingAppState } from '../dock/app-state-registry.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format.js';
+import { formatBytes, formatDateTime, formatNumber, formatPercent, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
@@ -38,6 +38,8 @@ const PATHS = {
   alert: 'M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
   close: 'M18 6L6 18 M6 6l12 12',
+  more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+  chevron: 'M6 9l6 6 6-6',
 };
 
 /** @type {ReadonlyArray<{ id: string, label: () => string, types: string[], prefix: string }>} */
@@ -53,7 +55,7 @@ const PROVIDERS = [
 const DIRECTIONS = [
   {
     id: 'two-way',
-    label: () => t('sy.dir_two_way', 'Two-way'),
+    label: () => t('sy.dir_both_ways', 'Both ways'),
     desc: () =>
       t(
         'sy.sheet_direction_note',
@@ -62,7 +64,7 @@ const DIRECTIONS = [
   },
   {
     id: 'push',
-    label: () => t('sy.dir_push', 'Push to cloud'),
+    label: () => t('sy.dir_to_cloud', 'Copy to the cloud'),
     desc: () =>
       t(
         'sy.sheet_dir_push_note',
@@ -71,7 +73,7 @@ const DIRECTIONS = [
   },
   {
     id: 'pull',
-    label: () => t('sy.dir_pull', 'Pull to NAS'),
+    label: () => t('sy.dir_to_kiboto', 'Copy to Kiboto'),
     desc: () =>
       t(
         'sy.sheet_dir_pull_note',
@@ -282,9 +284,69 @@ function statusTone(status) {
 
 /** @param {string} direction */
 function directionLabel(direction) {
-  if (direction === 'push') return t('sy.dir_push', 'Push to cloud');
-  if (direction === 'pull') return t('sy.dir_pull', 'Pull to NAS');
-  return t('sy.dir_two_way', 'Two-way');
+  if (direction === 'push') return t('sy.dir_to_cloud', 'Copy to the cloud');
+  if (direction === 'pull') return t('sy.dir_to_kiboto', 'Copy to Kiboto');
+  return t('sy.dir_both_ways', 'Both ways');
+}
+
+/**
+ * A folder on Kiboto in folder words: "/mnt/pool/Sam/Documents" -> "Sam › Documents".
+ * The full path stays in the element's title.
+ * @param {string} path
+ */
+export function friendlyLocal(path) {
+  const parts = String(path || '')
+    .split('/')
+    .filter(Boolean);
+  if (parts[0] === 'mnt' && parts.length > 2) parts.splice(0, 2);
+  return parts.join(' › ') || String(path || '');
+}
+
+/**
+ * A cloud folder by its service's name: "b2:family-photos" -> "Backblaze B2 › family-photos".
+ * @param {string} remote
+ * @param {string} provider
+ */
+export function friendlyRemote(remote, provider) {
+  const text = String(remote || '');
+  const cut = text.indexOf(':');
+  const where = cut >= 0 ? text.slice(cut + 1) : text;
+  const name = String(provider || '').trim() || (cut >= 0 ? text.slice(0, cut) : '');
+  return [name, ...where.split('/').filter(Boolean)].filter(Boolean).join(' › ');
+}
+
+/**
+ * When something happened, short: "Today 23:06", "Yesterday 23:16", else date and time.
+ * @param {number | null | undefined} ts seconds
+ */
+export function shortWhen(ts) {
+  if (!ts) return t('sy.never', 'Never');
+  const when = toDate(Number(ts) * 1000);
+  if (!when) return t('sy.never', 'Never');
+  const day = (/** @type {Date} */ d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const now = new Date();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const time = formatTime(when);
+  if (day(when) === day(now)) return t('sy.today_at', 'Today {time}', { time });
+  if (day(when) === day(yesterday)) return t('sy.yesterday_at', 'Yesterday {time}', { time });
+  return formatDateTime(when);
+}
+
+/**
+ * What a run moved, in words: "3 up · 1 down · 2 removed".
+ * @param {any} r
+ */
+export function changeWords(r) {
+  const up = Number(r?.to_remote || 0);
+  const down = Number(r?.to_local || 0);
+  const del = Number(r?.delete_remote || 0) + Number(r?.delete_local || 0);
+  const conf = Number(r?.conflicts || 0);
+  const parts = [];
+  if (up) parts.push(t('sy.changes_up', '{n} up', { n: formatNumber(up) }));
+  if (down) parts.push(t('sy.changes_down', '{n} down', { n: formatNumber(down) }));
+  if (del) parts.push(t('sy.changes_removed', '{n} removed', { n: formatNumber(del) }));
+  if (conf) parts.push(t('sy.changes_conflicts', '{n} to check', { n: formatNumber(conf) }));
+  return parts.join(' · ') || t('sy.changes_none', 'No changes');
 }
 
 /** @param {string} direction */
@@ -315,6 +377,18 @@ function deviceTone(state) {
   if (state === 'up_to_date') return 'is-ok';
   if (state === 'error') return 'is-crit';
   return 'is-muted';
+}
+
+/**
+ * A computer's folders by their names (a folder id is swapped for its label when Kiboto knows it).
+ * @param {any} c
+ */
+function computerFolders(c) {
+  const known = Array.isArray(_overview?.devices?.syncthing?.folders) ? _overview.devices.syncthing.folders : [];
+  const list = Array.isArray(c?.folders) ? c.folders : [];
+  return list
+    .map((/** @type {string} */ name) => known.find((/** @type {any} */ f) => f.id === name)?.label || name)
+    .join(', ');
 }
 
 /** @param {number | null | undefined} ts */
@@ -361,6 +435,15 @@ function renderConflictCard(c, withCompare) {
   const nas = c.nas_version || {};
   const other = c.other_version || {};
   const sourceLabel = String(c.source_label || t('sy.other_version', 'Device / Cloud version'));
+  const keepOther =
+    c.source === 'device'
+      ? t('sy.keep_device_copy', 'Keep the computer’s copy')
+      : t('sy.keep_source_copy', 'Keep {source}’s copy', { source: sourceLabel });
+  const keepOtherShort =
+    c.source === 'device'
+      ? t('sy.keep_device_short', 'Keep the computer’s')
+      : t('sy.keep_source_short', 'Keep {source}’s', { source: sourceLabel });
+  const folderWords = friendlyLocal(String(c.path || '').replace(/\/[^/]*$/, ''));
 
   return html`<article class="sy-need is-warn" data-conflict-id="${cid}">
     <div class="sy-need-top">
@@ -368,9 +451,10 @@ function renderConflictCard(c, withCompare) {
       <div class="sy-need-text">
         <span class="sy-need-tag">${t('sy.conflict_tag', 'Conflict · {source}', { source: sourceLabel })}</span>
         <h3 class="sy-need-title">${c.filename}</h3>
-        <p class="sy-need-sub">${c.pair_name} · <code class="sy-code">${c.path}</code></p>
-        <p><b>${t('sy.why_label', 'Why:')}</b> ${t('sy.conflict_why', 'This file was edited on both your NAS and {source} since the last sync.', { source: sourceLabel })}</p>
-        <p><b>${t('sy.todo_label', 'What to do:')}</b> ${t('sy.conflict_todo', 'Choose which copy to keep, or keep both side by side. Kiboto never silently overwrites your files.')}</p>
+        <p class="sy-need-sub" title="${c.path}">${c.pair_name} · ${folderWords}</p>
+        <p class="sy-wide-only"><b>${t('sy.why_label', 'Why:')}</b> ${t('sy.conflict_why_plain', 'It was changed on Kiboto and on {source} since the last sync.', { source: sourceLabel })}</p>
+        <p class="sy-wide-only"><b>${t('sy.todo_label', 'What to do:')}</b> ${t('sy.conflict_todo_plain', 'Pick the copy to keep, or keep both side by side. Kiboto never overwrites one silently.')}</p>
+        <p class="sy-phone-only">${t('sy.conflict_short', 'Changed on Kiboto and on {source} since the last sync. Pick a copy, or keep both.', { source: sourceLabel })}</p>
       </div>
       ${
         withCompare
@@ -378,36 +462,39 @@ function renderConflictCard(c, withCompare) {
           : html`<div class="sy-need-acts">
               <button
                 type="button"
-                class="sy-btn is-primary"
+                class="sy-btn"
                 data-sy-resolve="${cid}"
                 data-sy-mode="keep_both"
                 title="${tip || t('sy.keep_both_tip', 'Keep both files side by side with a timestamped copy name')}"
                 ${disabled ? raw('disabled') : raw('')}
               >
-                ${t('sy.keep_both', 'Keep Both')}
+                ${t('sy.keep_both', 'Keep both')}
               </button>
               <button
                 type="button"
                 class="sy-btn"
                 data-sy-resolve="${cid}"
                 data-sy-mode="keep_nas"
-                title="${tip || t('sy.keep_nas_tip', 'Keep the NAS version and discard the remote conflict copy')}"
+                title="${tip || t('sy.keep_kiboto_tip', 'Keep the copy on Kiboto and remove the other copy')}"
                 ${disabled ? raw('disabled') : raw('')}
               >
-                ${t('sy.keep_nas', 'Keep NAS')}
+                <span class="sy-wide-only">${t('sy.keep_kiboto_copy', 'Keep Kiboto’s copy')}</span>
+                <span class="sy-phone-only">${t('sy.keep_kiboto_short', 'Keep Kiboto’s')}</span>
               </button>
               <button
                 type="button"
                 class="sy-btn"
                 data-sy-resolve="${cid}"
                 data-sy-mode="keep_device"
-                title="${tip || t('sy.keep_device_tip', 'Replace the NAS file with the device or cloud copy')}"
+                title="${tip || t('sy.keep_other_tip', 'Replace the copy on Kiboto with the other copy')}"
                 ${disabled ? raw('disabled') : raw('')}
               >
-                ${t('sy.keep_device', 'Keep Device')}
+                <span class="sy-wide-only">${keepOther}</span>
+                <span class="sy-phone-only">${keepOtherShort}</span>
               </button>
-              <button type="button" class="sy-link" data-sy-goto="conflicts">
-                ${t('sy.compare_copies', 'Compare copies')} ›
+              <button type="button" class="sy-link sy-compare-link" data-sy-goto="conflicts">
+                <span class="sy-wide-only">${t('sy.compare_copies', 'Compare copies')} ›</span>
+                <span class="sy-phone-only">${t('sy.compare', 'Compare')}</span>
               </button>
             </div>`
       }
@@ -418,8 +505,7 @@ function renderConflictCard(c, withCompare) {
         ? html`<div class="sy-compare-grid">
               <div class="sy-version-box">
                 <div class="sy-version-head">
-                  <strong>${t('sy.nas_version', 'NAS version')}</strong>
-                  <span class="sy-dir-tag">${nas.label || 'NAS'}</span>
+                  <strong>${t('sy.kiboto_copy', 'Kiboto’s copy')}</strong>
                 </div>
                 <dl class="sy-dl">
                   <dt>${t('sy.col_size', 'Size')}</dt>
@@ -427,14 +513,13 @@ function renderConflictCard(c, withCompare) {
                   <dt>${t('sy.col_modified', 'Modified')}</dt>
                   <dd>${fmtTimestamp(nas.mtime)}</dd>
                   <dt>${t('sy.col_path', 'Path')}</dt>
-                  <dd><code class="sy-code">${nas.path || c.path}</code></dd>
+                  <dd title="${nas.path || c.path}">${friendlyLocal(nas.path || c.path)}</dd>
                 </dl>
               </div>
 
               <div class="sy-version-box">
                 <div class="sy-version-head">
-                  <strong>${t('sy.other_version', 'Device / Cloud version')}</strong>
-                  <span class="sy-dir-tag">${other.label || sourceLabel}</span>
+                  <strong>${t('sy.source_copy', '{source}’s copy', { source: c.source_label ? sourceLabel : other.label || sourceLabel })}</strong>
                 </div>
                 <dl class="sy-dl">
                   <dt>${t('sy.col_size', 'Size')}</dt>
@@ -442,7 +527,11 @@ function renderConflictCard(c, withCompare) {
                   <dt>${t('sy.col_modified', 'Modified')}</dt>
                   <dd>${fmtTimestamp(other.mtime)}</dd>
                   <dt>${t('sy.col_path', 'Path')}</dt>
-                  <dd><code class="sy-code">${other.path || c.path}</code></dd>
+                  ${
+                    String(other.path || c.path || '').startsWith('/')
+                      ? html`<dd title="${other.path || c.path}">${friendlyLocal(other.path || c.path)}</dd>`
+                      : html`<dd><code class="sy-code">${other.path || c.path}</code></dd>`
+                  }
                 </dl>
               </div>
             </div>
@@ -450,33 +539,35 @@ function renderConflictCard(c, withCompare) {
             <div class="sy-need-acts-row">
               <button
                 type="button"
-                class="sy-btn is-primary"
+                class="sy-btn"
                 data-sy-resolve="${cid}"
                 data-sy-mode="keep_both"
                 title="${tip || t('sy.keep_both_tip', 'Keep both files side by side with a timestamped copy name')}"
                 ${disabled ? raw('disabled') : raw('')}
               >
-                ${t('sy.keep_both', 'Keep Both')}
+                ${t('sy.keep_both', 'Keep both')}
               </button>
               <button
                 type="button"
                 class="sy-btn"
                 data-sy-resolve="${cid}"
                 data-sy-mode="keep_nas"
-                title="${tip || t('sy.keep_nas_tip', 'Keep the NAS version and discard the remote conflict copy')}"
+                title="${tip || t('sy.keep_kiboto_tip', 'Keep the copy on Kiboto and remove the other copy')}"
                 ${disabled ? raw('disabled') : raw('')}
               >
-                ${t('sy.keep_nas', 'Keep NAS')}
+                <span class="sy-wide-only">${t('sy.keep_kiboto_copy', 'Keep Kiboto’s copy')}</span>
+                <span class="sy-phone-only">${t('sy.keep_kiboto_short', 'Keep Kiboto’s')}</span>
               </button>
               <button
                 type="button"
                 class="sy-btn"
                 data-sy-resolve="${cid}"
                 data-sy-mode="keep_device"
-                title="${tip || t('sy.keep_device_tip', 'Replace the NAS file with the device or cloud copy')}"
+                title="${tip || t('sy.keep_other_tip', 'Replace the copy on Kiboto with the other copy')}"
                 ${disabled ? raw('disabled') : raw('')}
               >
-                ${t('sy.keep_device', 'Keep Device')}
+                <span class="sy-wide-only">${keepOther}</span>
+                <span class="sy-phone-only">${keepOtherShort}</span>
               </button>
             </div>`
         : ''
@@ -606,7 +697,7 @@ function renderPairRow(pair, showFilters) {
   const schedule = t('sy.schedule_hours', '{n, plural, one {Every # hour} other {Every # hours}}', {
     n: Number(pair.every_hours || 6),
   });
-  const lastWhen = t('sy.last_sync', 'Last sync: {when}', { when: fmtTimestamp(pair.last_sync) });
+  const lastWhen = t('sy.last_sync_short', 'Last sync {when}', { when: shortWhen(pair.last_sync) });
 
   return html`<li class="sy-pair-row ${tone}" data-pair-id="${id}">
     <span class="sy-dot-ic ${pair.paused ? 'is-muted' : ''}">${svgIcon(directionIcon(pair.direction))}</span>
@@ -618,9 +709,9 @@ function renderPairRow(pair, showFilters) {
         ${isRunning ? html`<span class="sy-pct">${pct !== null ? formatPercent(pct) : t('sy.status_syncing', 'Syncing')}</span>` : ''}
       </div>
       <p class="sy-path-line">
-        <code class="sy-code">${pair.local_path}</code>
+        <span class="sy-path-word" title="${pair.local_path}">${friendlyLocal(pair.local_path)}</span>
         <span class="sy-arrow" aria-hidden="true">${directionArrow(pair.direction)}</span>
-        <code class="sy-code">${pair.remote_path}</code>
+        <span class="sy-path-word" title="${pair.remote_path}">${friendlyRemote(pair.remote_path, pair.provider)}</span>
       </p>
       ${
         isRunning
@@ -652,7 +743,7 @@ function renderPairRow(pair, showFilters) {
       ${
         showFilters && filters.length
           ? html`<div class="sy-filters" aria-label="${t('sy.ignore_filters', 'Selective sync ignore filters')}">
-              <span class="sy-filter-label">${t('sy.ignoring', 'Ignoring:')}</span>
+              <span class="sy-filter-label">${t('sy.skips', 'Skips:')}</span>
               ${visibleFilters.map((/** @type {string} */ f) => html`<code class="sy-filter-chip">${f}</code>`)}
               ${
                 hiddenFilters.length
@@ -681,19 +772,6 @@ function renderPairRow(pair, showFilters) {
             </button>`
           : ''
       }
-      ${
-        canManage
-          ? html`<button
-              type="button"
-              class="sy-btn"
-              data-sy-preview="${id}"
-              title="${previewTip}"
-              ${previewDisabled ? raw('disabled') : raw('')}
-            >
-              ${isPreviewing ? t('sy.previewing', 'Previewing…') : t('sy.preview', 'Preview')}
-            </button>`
-          : ''
-      }
       <button
         type="button"
         class="sy-btn"
@@ -713,16 +791,40 @@ function renderPairRow(pair, showFilters) {
       >
         ${pair.paused ? t('sy.resume', 'Resume') : t('sy.pause', 'Pause')}
       </button>
-      <button type="button" class="sy-btn is-ghost" data-sy-history="${id}">
-        ${t('sy.history_btn', 'History')}
-      </button>
-      ${
-        canManage
-          ? html`<button type="button" class="sy-btn is-ghost" data-sy-edit-pair="${id}">
-              ${t('sy.edit_pair', 'Edit')}
-            </button>`
-          : ''
-      }
+      <details class="sy-more-menu">
+        <summary
+          class="sy-btn sy-more-btn"
+          title="${t('sy.more_for', 'More for {name}', { name: pair.name })}"
+          aria-label="${t('sy.more_for', 'More for {name}', { name: pair.name })}"
+        >
+          ${svgIcon('more')}
+        </summary>
+        <div class="sy-more-pop">
+          ${
+            canManage
+              ? html`<button
+                  type="button"
+                  class="sy-menu-item"
+                  data-sy-preview="${id}"
+                  title="${previewTip}"
+                  ${previewDisabled ? raw('disabled') : raw('')}
+                >
+                  ${isPreviewing ? t('sy.previewing', 'Previewing…') : t('sy.preview', 'Preview')}
+                </button>`
+              : ''
+          }
+          <button type="button" class="sy-menu-item" data-sy-history="${id}">
+            ${t('sy.history_btn', 'History')}
+          </button>
+          ${
+            canManage
+              ? html`<button type="button" class="sy-menu-item" data-sy-edit-pair="${id}">
+                  ${t('sy.edit_pair', 'Edit')}
+                </button>`
+              : ''
+          }
+        </div>
+      </details>
     </div>
   </li>`;
 }
@@ -812,46 +914,33 @@ function renderHistoryCard() {
                 <thead>
                   <tr>
                     <th>${t('sy.history_col_pair', 'Pair')}</th>
-                    <th>${t('sy.history_col_type', 'Type')}</th>
-                    <th>${t('sy.history_col_status', 'Status')}</th>
+                    <th>${t('sy.history_col_result', 'Result')}</th>
                     <th>${t('sy.history_col_changes', 'Changes')}</th>
-                    <th>${t('sy.history_col_transferred', 'Transferred')}</th>
-                    <th>${t('sy.history_col_when', 'When')}</th>
-                    <th class="is-end">${t('sy.history_col_details', 'Details')}</th>
+                    <th class="is-end">${t('sy.history_col_moved', 'Moved')}</th>
+                    <th class="is-end">${t('sy.history_col_when', 'When')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${runs.map((/** @type {any} */ r) => {
                     const rid = String(r.id || '');
-                    const up = Number(r.to_remote || 0);
-                    const down = Number(r.to_local || 0);
-                    const del = Number(r.delete_remote || 0) + Number(r.delete_local || 0);
-                    const conf = Number(r.conflicts || 0);
                     const hasFiles = r.files && typeof r.files === 'object' && Object.keys(r.files).length > 0;
                     const hasDetail = Boolean(r.error || hasFiles);
                     const isExpanded = hasDetail && _expandedRuns.has(rid);
                     return html`<tr>
-                        <td class="is-strong">${r.pair_name || r.pair_id}</td>
-                        <td>
-                          <span class="sy-dir-tag">
-                            ${r.kind === 'preview' ? t('sy.history_kind_preview', 'Preview') : t('sy.history_kind_run', 'Sync')}
-                          </span>
+                        <td class="is-strong">
+                          ${r.pair_name || r.pair_id}
+                          ${r.kind === 'preview' ? html` <span class="sy-dir-tag">${t('sy.history_kind_preview', 'Preview')}</span>` : ''}
                         </td>
                         <td>
                           <span class="sy-status-line ${historyStatusTone(r.status)}">
                             <span class="sy-status-dot" aria-hidden="true"></span>
                             <span class="sy-status-words">${historyStatusLabel(r.status)}</span>
                           </span>
-                        </td>
-                        <td class="is-mono">↑${formatNumber(up)} ↓${formatNumber(down)} ✕${formatNumber(del)}${conf > 0 ? ` ⚠${formatNumber(conf)}` : ''}</td>
-                        <td>${formatBytes(Number(r.bytes_transferred || 0))}</td>
-                        <td class="is-dim">${fmtTimestamp(r.finished_at || r.started_at)}</td>
-                        <td class="is-end">
                           ${
                             hasDetail
                               ? html`<button
                                   type="button"
-                                  class="sy-link"
+                                  class="sy-link sy-run-detail"
                                   data-sy-run-detail="${rid}"
                                   aria-expanded="${isExpanded ? 'true' : 'false'}"
                                 >
@@ -860,11 +949,14 @@ function renderHistoryCard() {
                               : ''
                           }
                         </td>
+                        <td class="is-mono">${changeWords(r)}</td>
+                        <td class="is-mono is-end">${formatBytes(Number(r.bytes_transferred || 0))}</td>
+                        <td class="is-dim is-end">${shortWhen(r.finished_at || r.started_at)}</td>
                       </tr>
                       ${
                         isExpanded
                           ? html`<tr class="sy-hist-detail-row">
-                              <td colspan="7">
+                              <td colspan="5">
                                 <div class="sy-hist-detail">
                                   ${r.error ? html`<p class="sy-inline-warn">${r.error}</p>` : ''}
                                   ${hasFiles ? renderSampleFiles(r.files) : ''}
@@ -884,7 +976,7 @@ function renderHistoryCard() {
 function renderSpindownNote() {
   return html`<aside class="sy-know">
     ${svgIcon('moon')}
-    <p>${t('sy.spindown_note', 'Spindown-safe: Sync jobs that need a sleeping drive wait for it. Kiboto never wakes sleeping disks in the background.')}</p>
+    <p>${t('sy.sleep_note', 'A sync that needs a sleeping drive waits for it. Kiboto never wakes a drive just to sync.')}</p>
   </aside>`;
 }
 
@@ -902,16 +994,16 @@ function renderRail(mode) {
           </button>
         </div>
         <p class="sy-muted">
-          ${t('sy.stat_cloud_sub', '{n, plural, one {# configured pair} other {# configured pairs}}', { n: pairs.length })}
+          ${t('sy.stat_pairs_sub', '{n, plural, one {# sync pair} other {# sync pairs}}', { n: pairs.length })}
         </p>
         ${
           remotes.length
             ? html`<ul class="sy-list">
                 ${remotes.map(
                   (/** @type {any} */ r) => html`<li class="sy-row">
-                    <div class="sy-row-main">
-                      <span class="sy-row-title">${r.name}</span>
-                      <span class="sy-row-sub">${r.provider}${r.owner ? ` · ${r.owner}` : ''}</span>
+                    <div class="sy-row-main" title="${r.name}">
+                      <span class="sy-row-title">${r.provider || r.name}</span>
+                      <span class="sy-row-sub">${r.owner || r.name}</span>
                     </div>
                     <span class="sy-status-line ${r.is_mounted ? 'is-ok' : 'is-muted'}">
                       <span class="sy-status-dot" aria-hidden="true"></span>
@@ -935,7 +1027,7 @@ function renderRail(mode) {
   return html`<aside class="sy-rail">
     <section class="sy-rail-card">
       <div class="sy-rail-head">
-        <h2>${t('sy.rail_devices_title', 'Connected devices & quick setup')}</h2>
+        <h2>${t('sy.rail_computers_title', 'Computers that sync')}</h2>
         <button type="button" class="sy-link" data-sy-goto="devices">
           ${t('sy.rail_manage_devices', 'Devices')} ›
         </button>
@@ -948,7 +1040,7 @@ function renderRail(mode) {
                   <div class="sy-row-main">
                     <span class="sy-row-title">${c.name}</span>
                     <span class="sy-row-sub">
-                      ${Array.isArray(c.folders) && c.folders.length ? c.folders.join(', ') : t('sy.no_shared_folders', 'No folders assigned')}
+                      ${computerFolders(c) || t('sy.no_folders_yet', 'No folders yet')}
                     </span>
                   </div>
                   <span class="sy-status-line ${deviceTone(c.state)}">
@@ -965,11 +1057,11 @@ function renderRail(mode) {
       }
 
       <div class="sy-rail-webdav">
-        <span class="sy-muted">${t('sy.rail_webdav_hint', 'Mount folders from Finder, Explorer, or mobile Files:')}</span>
+        <span class="sy-muted">${t('sy.open_folders_hint', 'Open your folders in Finder, File Explorer or a phone’s Files app with this address:')}</span>
         <div class="sy-rail-copy">
           <code class="sy-code" title="${webdavUrl}">${webdavUrl}</code>
           <button type="button" class="sy-btn" data-sy-copy="${webdavUrl}">
-            ${t('sy.copy_url', 'Copy URL')}
+            ${t('sy.copy', 'Copy')}
           </button>
         </div>
       </div>
@@ -987,15 +1079,15 @@ function renderOverviewTab() {
     <div class="sy-main">
       <details class="sy-phone-webdav">
         <summary class="sy-phone-webdav-sum">
-          <span>${t('sy.webdav_title', 'Phones & native file apps (WebDAV)')}</span>
-          <span class="sy-muted">${t('sy.copy_url', 'Copy URL')}</span>
+          <span>${t('sy.open_folders_phone', 'Open folders in a phone’s Files app')}</span>
+          ${svgIcon('chevron')}
         </summary>
         <div class="sy-phone-webdav-body">
-          <span class="sy-muted">${t('sy.rail_webdav_hint', 'Mount folders from Finder, Explorer, or mobile Files:')}</span>
+          <span class="sy-muted">${t('sy.open_folders_hint', 'Open your folders in Finder, File Explorer or a phone’s Files app with this address:')}</span>
           <div class="sy-rail-copy">
             <code class="sy-code" title="${webdavUrl}">${webdavUrl}</code>
             <button type="button" class="sy-btn" data-sy-copy="${webdavUrl}">
-              ${t('sy.copy_url', 'Copy URL')}
+              ${t('sy.copy', 'Copy')}
             </button>
           </div>
         </div>
@@ -1055,9 +1147,9 @@ function renderCloudTab() {
             ? html`<ul class="sy-list">
                 ${remotes.map(
                   (/** @type {any} */ r) => html`<li class="sy-row">
-                    <div class="sy-row-main">
-                      <span class="sy-row-title">${r.name}</span>
-                      <span class="sy-row-sub">${r.provider}${r.owner ? ` · ${r.owner}` : ''}</span>
+                    <div class="sy-row-main" title="${r.name}">
+                      <span class="sy-row-title">${r.provider || r.name}</span>
+                      <span class="sy-row-sub">${r.owner || r.name}</span>
                     </div>
                     <span class="sy-status-line ${r.is_mounted ? 'is-ok' : 'is-muted'}">
                       <span class="sy-status-dot" aria-hidden="true"></span>
@@ -1096,8 +1188,8 @@ function renderDevicesTab() {
       <section class="sy-card sy-card--padded">
         <div class="sy-card-head">
           <div>
-            <h2>${t('sy.syncthing_title', 'Laptop & desktop sync (Syncthing)')}</h2>
-            <p class="sy-muted">${t('sy.syncthing_desc', 'Keep folders continuously synchronized with macOS, Windows, and Linux computers.')}</p>
+            <h2>${t('sy.computers_title', 'Laptop & desktop sync')}</h2>
+            <p class="sy-muted">${t('sy.computers_desc', 'Keeps folders the same on Kiboto and on Mac, Windows and Linux computers. Uses Syncthing on each computer.')}</p>
           </div>
           <div class="sy-card-head-acts">
             <span class="sy-status-line ${stTone}">
@@ -1107,7 +1199,7 @@ function renderDevicesTab() {
             ${
               canPair
                 ? html`<button type="button" class="sy-btn is-primary" data-sy-act="open-pair-device-sheet">
-                    ${t('sy.pair_device_btn', '+ Pair device')}
+                    ${t('sy.pair_computer_btn', 'Pair a computer')}
                   </button>`
                 : ''
             }
@@ -1122,14 +1214,14 @@ function renderDevicesTab() {
         ${
           st.device_id
             ? html`<div class="sy-copy-row">
-                <span class="sy-copy-label">${t('sy.nas_device_id', 'This NAS device ID')}</span>
+                <span class="sy-copy-label">${t('sy.kiboto_id', 'This Kiboto’s ID')}</span>
                 <code class="sy-code sy-code--wide">${st.device_id}</code>
                 <button type="button" class="sy-btn" data-sy-copy="${st.device_id}">${t('sy.copy', 'Copy')}</button>
               </div>`
             : ''
         }
 
-        <h3 class="sy-sub-heading">${t('sy.paired_devices', 'Paired devices')}</h3>
+        <h3 class="sy-sub-heading">${t('sy.paired_computers', 'Paired computers')}</h3>
         ${
           computers.length
             ? html`<ul class="sy-list">
@@ -1140,8 +1232,7 @@ function renderDevicesTab() {
                     <div class="sy-row-main">
                       <span class="sy-row-title">${c.name}</span>
                       <span class="sy-row-sub">
-                        ${Array.isArray(c.folders) && c.folders.length ? c.folders.join(', ') : t('sy.no_shared_folders', 'No folders assigned')}
-                        ${c.owner ? ` · ${c.owner}` : ''}
+                        ${[c.owner, computerFolders(c) || t('sy.no_shared_folders', 'No folders assigned')].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                     <div class="sy-row-end">
@@ -1178,7 +1269,7 @@ function renderDevicesTab() {
                     (/** @type {any} */ f) => html`<li class="sy-row">
                       <div class="sy-row-main">
                         <span class="sy-row-title">${f.label}</span>
-                        <span class="sy-row-sub"><code class="sy-code">${f.path}</code></span>
+                        <span class="sy-row-sub" title="${f.path}">${friendlyLocal(f.path)}</span>
                       </div>
                       <span class="sy-status-line ${deviceTone(f.state)}">
                         <span class="sy-status-dot" aria-hidden="true"></span>
@@ -1195,7 +1286,7 @@ function renderDevicesTab() {
         <div class="sy-card-head">
           <div>
             <h2>${t('sy.webdav_title', 'Phones & native file apps (WebDAV)')}</h2>
-            <p class="sy-muted">${t('sy.webdav_desc', 'Mount your NAS folders directly in macOS Finder, Windows Explorer, iOS Files, or Android WebDAV apps.')}</p>
+            <p class="sy-muted">${t('sy.webdav_desc_plain', 'Open your Kiboto folders in Finder on a Mac, File Explorer on Windows, or the Files app on a phone.')}</p>
           </div>
           <span class="sy-status-line ${dav.enabled || dav.running ? 'is-ok' : 'is-muted'}">
             <span class="sy-status-dot" aria-hidden="true"></span>
@@ -1208,7 +1299,7 @@ function renderDevicesTab() {
         <div class="sy-copy-row">
           <span class="sy-copy-label">${t('sy.webdav_url_label', 'WebDAV URL')}</span>
           <code class="sy-code sy-code--wide">${webdavUrl}</code>
-          <button type="button" class="sy-btn" data-sy-copy="${webdavUrl}">${t('sy.copy_url', 'Copy URL')}</button>
+          <button type="button" class="sy-btn" data-sy-copy="${webdavUrl}">${t('sy.copy', 'Copy')}</button>
         </div>
 
         <div class="sy-guide-grid">
@@ -1244,14 +1335,14 @@ function renderConflictsTab() {
         !conflicts.length
           ? html`<section class="sy-empty">
               <h2 class="sy-empty-title">${t('sy.no_conflicts_title', 'No sync conflicts')}</h2>
-              <p class="sy-muted">${t('sy.no_conflicts_desc', 'When a file is edited on both your NAS and a cloud or paired device at the same time, it will appear here for side-by-side resolution.')}</p>
+              <p class="sy-muted">${t('sy.no_conflicts_plain', 'When a file is changed on Kiboto and somewhere else before they sync, it shows here so you can pick a copy.')}</p>
             </section>`
           : html`<section class="sy-needs-group">
               <div class="sy-needs-head">
                 <h2>${t('sy.conflicts_heading', 'Pending sync conflicts')}</h2>
                 <span class="sy-count">${formatNumber(conflicts.length)}</span>
               </div>
-              <p class="sy-muted">${t('sy.conflicts_desc', 'Review each version’s size and last-modified timestamp, then choose whether to keep the NAS file, the device/cloud copy, or both.')}</p>
+              <p class="sy-muted">${t('sy.conflicts_plain', 'Look at each copy’s size and when it was changed, then keep one of them or both.')}</p>
               ${conflicts.map((/** @type {any} */ c) => renderConflictCard(c, true))}
             </section>`
       }
@@ -1319,8 +1410,8 @@ function renderHeaderActions() {
     );
   } else if (_activeTab === 'devices') {
     primaryBtn = String(
-      html`<button type="button" class="sy-btn is-primary" data-sy-copy="${webdavUrl}">
-        ${t('sy.copy_url', 'Copy URL')}
+      html`<button type="button" class="sy-btn" data-sy-copy="${webdavUrl}">
+        ${t('sy.copy_address', 'Copy address')}
       </button>`
     );
   }
@@ -1341,7 +1432,7 @@ function renderHeaderActions() {
     }
     <button
       type="button"
-      class="sy-btn ${hasBwLimit ? 'is-accent' : ''}"
+      class="sy-btn sy-wide-only ${hasBwLimit ? 'is-accent' : ''}"
       data-sy-act="open-bw-sheet"
       title="${bwTip}"
       ${bwDisabled ? raw('disabled') : raw('')}
@@ -1359,7 +1450,7 @@ function renderHeaderActions() {
     </button>
     <button
       type="button"
-      class="sy-btn"
+      class="sy-btn sy-wide-only"
       data-sy-act="refresh"
       title="${t('sy.refresh_tip', 'Refresh sync status')}"
       ${_loading ? raw('disabled') : raw('')}
@@ -1367,6 +1458,19 @@ function renderHeaderActions() {
       ${t('sy.refresh', 'Refresh')}
     </button>
     ${raw(primaryBtn)}
+    <details class="sy-more-menu sy-phone-only">
+      <summary class="sy-btn sy-more-btn" title="${t('sy.more', 'More')}" aria-label="${t('sy.more', 'More')}">
+        ${svgIcon('more')}
+      </summary>
+      <div class="sy-more-pop">
+        <button type="button" class="sy-menu-item" data-sy-act="open-bw-sheet" title="${bwTip}" ${bwDisabled ? raw('disabled') : raw('')}>
+          ${bandwidthButtonLabel(bw)}
+        </button>
+        <button type="button" class="sy-menu-item" data-sy-act="refresh" title="${t('sy.refresh_tip', 'Refresh sync status')}" ${_loading ? raw('disabled') : raw('')}>
+          ${t('sy.refresh', 'Refresh')}
+        </button>
+      </div>
+    </details>
   `;
 }
 
@@ -1918,7 +2022,7 @@ function renderDeviceSheetContent(s) {
         ${
           s.nasDeviceId
             ? html`<div class="sy-copy-row">
-                <span class="sy-copy-label">${t('sy.nas_device_id', 'This NAS device ID')}</span>
+                <span class="sy-copy-label">${t('sy.kiboto_id', 'This Kiboto’s ID')}</span>
                 <code class="sy-code sy-code--wide">${s.nasDeviceId}</code>
                 <button type="button" class="sy-btn" data-sy-copy="${s.nasDeviceId}">${t('sy.copy', 'Copy')}</button>
               </div>`
@@ -2822,13 +2926,16 @@ function confirmAndResolve(conflictId, resolution) {
   }
   const title =
     resolution === 'keep_nas'
-      ? t('sy.confirm_nas_title', 'Keep NAS version?')
-      : t('sy.confirm_dev_title', 'Keep Device / Cloud version?');
+      ? t('sy.confirm_kiboto_title', 'Keep Kiboto’s copy?')
+      : t('sy.confirm_other_title', 'Keep the other copy?');
   const msg =
     resolution === 'keep_nas'
-      ? t('sy.confirm_nas_msg', 'The NAS copy will stay and the conflicting remote copy will be removed.')
-      : t('sy.confirm_dev_msg', 'The NAS copy will be replaced with the device or cloud copy.');
-  const confirmText = resolution === 'keep_nas' ? t('sy.keep_nas', 'Keep NAS') : t('sy.keep_device', 'Keep Device');
+      ? t('sy.confirm_kiboto_msg', 'The copy on Kiboto stays and the other copy is removed.')
+      : t('sy.confirm_other_msg', 'The copy on Kiboto is replaced with the other copy.');
+  const confirmText =
+    resolution === 'keep_nas'
+      ? t('sy.keep_kiboto_copy', 'Keep Kiboto’s copy')
+      : t('sy.keep_other_copy', 'Keep the other copy');
   showDangerConfirm(
     title,
     msg,
@@ -2883,6 +2990,16 @@ export function closeSyncApp() {
 /** @param {HTMLElement} win */
 function wireEvents(win) {
   win.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const open = /** @type {HTMLDetailsElement | null} */ (win.querySelector('.sy-more-menu[open]'));
+      if (open) {
+        e.preventDefault();
+        e.stopPropagation();
+        open.open = false;
+        /** @type {HTMLElement | null} */ (open.querySelector('summary'))?.focus();
+        return;
+      }
+    }
     const tabBtn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target)?.closest?.('[role="tab"]'));
     if (!tabBtn) return;
     const idx = TABS.indexOf(/** @type {SyncTab} */ (tabBtn.getAttribute('data-sy-tab') || 'overview'));
@@ -2956,6 +3073,10 @@ function wireEvents(win) {
   win.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
     if (!target) return;
+    const ownMenu = target.closest('.sy-more-menu > summary')?.parentElement || null;
+    win.querySelectorAll('.sy-more-menu[open]').forEach((menu) => {
+      if (menu !== ownMenu) /** @type {HTMLDetailsElement} */ (menu).open = false;
+    });
 
     if (target.id === 'sy-sheet-host' && _sheet) {
       closeSheet();

@@ -114,6 +114,19 @@ body.theme-light [data-ppr-tint='violet'] { --ppr-ink: var(--kb-text-ai); }
   cursor: not-allowed;
 }
 
+/* one main button per view (board Papers): Accept & file is it, so Add paper is a plain one */
+.ppr-add-btn.is-quiet {
+  border-color: var(--kb-line-18);
+  background: transparent;
+  color: var(--kb-text-strong);
+}
+
+.ppr-add-btn.is-quiet:hover:not(:disabled) {
+  opacity: 1;
+  border-color: var(--brand);
+  background: var(--kb-glaze-4);
+}
+
 .ppr-nav-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -668,8 +681,113 @@ body.theme-light [data-ppr-tint='violet'] { --ppr-ink: var(--kb-text-ai); }
   accent-color: var(--brand);
 }
 
-.ppr-row-inline-meta {
+.ppr-row-inline-meta,
+.ppr-row-meta {
   display: none;
+}
+
+.ppr-row-exp.is-warn {
+  color: var(--kb-text-warn);
+}
+
+.ppr-row-exp.is-crit {
+  color: var(--kb-text-crit);
+}
+
+@media (min-width: 769px) {
+  body:not(.mobile-mode):not(.phone-shell) .ppr-phone-only {
+    display: none;
+  }
+}
+
+/* column heads in sentence case like the other redesigned tables */
+.kb-datatable.ppr-table > thead > tr > th {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Head (board Papers): the view's name and count with its tools on one line, search across the width below */
+.ppr-head {
+  flex-wrap: wrap;
+  row-gap: var(--kb-space-2);
+}
+
+.ppr-head .ppr-head-tools {
+  margin-left: auto;
+}
+
+.ppr-head .ppr-search-wrap {
+  order: 3;
+  flex: 1 0 100%;
+  max-width: none;
+  margin-left: 0;
+}
+
+.ppr-head .ppr-head-count {
+  font-family: inherit;
+  font-size: var(--kb-fs-sm);
+}
+
+/* the category chips say they scroll on a computer too (61-touch.css draws the same badge on touch screens) */
+.papers-window .ppr-chips-row[data-more='end']::after,
+.papers-window .ppr-chips-row[data-more='both']::after {
+  content: '\203A';
+  position: sticky;
+  right: 2px;
+  z-index: 2;
+  flex: 0 0 30px;
+  align-self: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  margin-left: -30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--kb-line-20);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--kb-text-strong);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.papers-window .ppr-chips-row[data-more='end'] {
+  -webkit-mask-origin: content-box;
+  mask-origin: content-box;
+  -webkit-mask-image: radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to left, transparent 34px, currentColor 64px);
+  mask-image: radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to left, transparent 34px, currentColor 64px);
+}
+
+/* the year, tag, sender and order filters fold under one button on a phone */
+.ppr-filter-fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--kb-space-2);
+  padding: 0 14px;
+  border: 1px solid var(--kb-line-18);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--kb-text-strong);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ppr-filter-fold-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.papers-window.is-filters-open .ppr-filter-fold .ppr-svg:last-child {
+  transform: rotate(180deg);
 }
 
 .ppr-row-btn {
@@ -1054,8 +1172,8 @@ body.theme-light [data-ppr-tint='violet'] { --ppr-ink: var(--kb-text-ai); }
 
 .ppr-path-note {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--kb-fs-xs);
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
   color: var(--kb-text-strong);
   overflow-wrap: anywhere;
 }
@@ -1135,6 +1253,19 @@ body.theme-light [data-ppr-tint='violet'] { --ppr-ink: var(--kb-text-ai); }
   gap: var(--kb-space-2);
   flex-wrap: wrap;
   padding-top: var(--kb-space-1);
+}
+
+/* Save changes and Accept & file stay at the foot of the side panel while the details scroll (board Papers) */
+.ppr-inspector .ppr-form-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--kb-space-4));
+  z-index: 3;
+  margin: 0 calc(-1 * var(--kb-space-3)) calc(-1 * var(--kb-space-3));
+  padding: var(--kb-space-3);
+  border-top: 1px solid var(--kb-line-8);
+  border-radius: 0 0 12px 12px;
+  /* solid, so the fields scrolling under it do not show through */
+  background: var(--card);
 }
 
 /* Inline PDF Tools inside Side Sheet (no stacked dialogs) */
@@ -1489,10 +1620,26 @@ body.theme-light .ppr-expiring-banner {
 :is(body.mobile-mode, body.phone-shell) .papers-window.is-inspector-open .ppr-main { display: none; }
 :is(body.mobile-mode, body.phone-shell) .papers-window.is-inspector-open .ppr-inspector { display: flex; }
 :is(body.mobile-mode, body.phone-shell) .ppr-sheet-back { display: inline-flex; }
-:is(body.mobile-mode, body.phone-shell) :is(.ppr-col-cat, .ppr-col-date, .ppr-col-amount) { display: none; }
+:is(body.mobile-mode, body.phone-shell) :is(.ppr-col-cat, .ppr-col-date) { display: none; }
 :is(body.mobile-mode, body.phone-shell) .ppr-col-check { width: 44px; }
 :is(body.mobile-mode, body.phone-shell) .kb-datatable.ppr-table > :is(thead, tbody) > tr > :is(th, td) { padding: 6px; }
-:is(body.mobile-mode, body.phone-shell) .ppr-row-inline-meta { display: inline; font-family: var(--font-mono); font-weight: 600; color: var(--kb-text-soft); }
+/* compact rows on a phone (board PapersPhone): a file tile, the title, sender and who sees it, category, date
+   and expiry under them, the amount on the right; the column heads, ticks and status stay on a computer */
+:is(body.mobile-mode, body.phone-shell) .ppr-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(body.mobile-mode, body.phone-shell) .ppr-table :is(.ppr-col-check, .ppr-col-status, .ppr-status-cell) { display: none; }
+:is(body.mobile-mode, body.phone-shell) .ppr-table-wrap { border: 0; background: transparent; }
+:is(body.mobile-mode, body.phone-shell) .kb-datatable.ppr-table > tbody > tr > td { padding: 10px 0; }
+:is(body.mobile-mode, body.phone-shell) .kb-datatable.ppr-table > tbody > tr > td.ppr-amount-cell { padding-left: 8px; vertical-align: top; padding-top: 22px; font-size: var(--kb-fs); }
+:is(body.mobile-mode, body.phone-shell) .ppr-doc-icon { width: 40px; height: 40px; flex-basis: 40px; border-radius: 10px; }
+:is(body.mobile-mode, body.phone-shell) .ppr-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+:is(body.mobile-mode, body.phone-shell) .ppr-wide-only,
+:is(body.mobile-mode, body.phone-shell) .ppr-view-seg,
+:is(body.mobile-mode, body.phone-shell) .papers-window:not(.is-filters-open) .ppr-filter-strip { display: none; }
+:is(body.mobile-mode, body.phone-shell) .ppr-row-exp { flex-basis: 100%; }
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-filters-open .ppr-filter-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; -webkit-mask-image: none; mask-image: none; }
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-filters-open .ppr-filter-strip::before,
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-filters-open .ppr-filter-strip::after { content: none; }
+:is(body.mobile-mode, body.phone-shell) .papers-window.is-filters-open .ppr-filter-strip > * { max-width: none; min-width: 0; min-height: 44px; }
 :is(body.mobile-mode, body.phone-shell) .ppr-status-cell { white-space: normal; }
 :is(body.mobile-mode, body.phone-shell) .ppr-status-cell .ppr-badge { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(body.mobile-mode, body.phone-shell) .ppr-grid-check-wrap { width: 44px; height: 44px; top: 4px; left: 4px; opacity: 1; }
@@ -1509,9 +1656,17 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
   .ppr-subbar, .ppr-banner-slot { padding-inline: 14px; }
   .ppr-list-wrap { padding: var(--kb-space-2) 14px var(--kb-space-4); }
   .kb-datatable.ppr-table > :is(thead, tbody) > tr > :is(th, td) { padding: 6px; }
-  .ppr-col-cat, .ppr-col-date, .ppr-col-amount { display: none; }
+  .ppr-col-cat, .ppr-col-date { display: none; }
   .ppr-col-check { width: 44px; }
-  .ppr-row-inline-meta { display: inline; font-family: var(--font-mono); font-weight: 600; color: var(--kb-text-soft); }
+  .ppr-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ppr-table :is(.ppr-col-check, .ppr-col-status, .ppr-status-cell) { display: none; }
+  .ppr-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+  .ppr-wide-only, .ppr-view-seg, .papers-window:not(.is-filters-open) .ppr-filter-strip { display: none; }
+  .ppr-row-exp { flex-basis: 100%; }
+  .papers-window.is-filters-open .ppr-filter-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .papers-window.is-filters-open .ppr-filter-strip::before,
+  .papers-window.is-filters-open .ppr-filter-strip::after { content: none; }
+  .papers-window.is-filters-open .ppr-filter-strip > * { max-width: none; min-width: 0; min-height: 44px; }
   .ppr-status-cell { white-space: normal; }
   .ppr-status-cell .ppr-badge { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ppr-form-grid, .ppr-summary-metrics, .ppr-summary-grid { grid-template-columns: 1fr; }
@@ -2005,4 +2160,9 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* light theme: the search box is one white field on a phone too (the input inside is white) */
+body.theme-light .papers-window .ppr-head .ppr-search-wrap {
+  background-color: var(--role-n0);
 }

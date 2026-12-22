@@ -699,6 +699,8 @@
   align-items: center;
   gap: 8px;
   padding: 0 20px 12px;
+  /* the first chip's snap point is the row's start, so a phone does not open the row scrolled past All */
+  scroll-padding-inline: 20px;
   border-bottom: 1px solid var(--kb-line-8);
   overflow-x: auto;
   scrollbar-width: none;
@@ -887,13 +889,12 @@
 .docapp-tile-ext {
   position: absolute;
   top: 8px;
-  right: 8px;
-  padding: 2px 7px;
+  left: 8px;
+  padding: 2px 8px;
   border-radius: 6px;
   background: var(--kb-shade-25);
   color: var(--kb-text-strong);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
 }
 
@@ -972,7 +973,6 @@
 .docapp-recent-path {
   font-size: var(--kb-fs-xs);
   color: var(--kb-text-muted);
-  font-family: var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1861,7 +1861,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono);
 }
 
 .docapp-sr-only {
@@ -2206,7 +2205,7 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
   .docapp-mobile-nav-btn { display: inline-grid; }
   .docapp-lib-head { flex-wrap: wrap; gap: 10px; padding: 12px 14px 10px; }
   .docapp-search-wrap { order: 3; flex: 1 0 100%; max-width: none; min-height: 44px; margin-left: 0; }
-  .docapp-chips-row { padding: 0 14px 10px; }
+  .docapp-chips-row { padding: 0 14px 10px; scroll-padding-inline: 14px; }
   .docapp-lib-scroll { padding: 12px 14px 20px; }
   .docapp-tile-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .docapp-doc-canvas { padding: 12px 12px 20px; }
@@ -2869,4 +2868,123 @@ body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
     background: Canvas;
     color: CanvasText;
   }
+}
+
+/* Board Docs (look fixes): Heading list, phone header with New, a desktop scroll cue for the chips */
+.docapp-tool-sep {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 6px 6px;
+  background: var(--kb-line-12);
+}
+
+.docapp-heading-select {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--kb-text-strong);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.docapp-heading-select:hover:not(:disabled),
+.docapp-heading-select:focus-visible {
+  border-color: var(--kb-line-18);
+  background: var(--kb-glaze-6);
+}
+
+.docapp-heading-select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.docapp-heading-select option {
+  background: var(--kb-menu-surface, var(--bg));
+  color: var(--kb-text-strong);
+}
+
+body.theme-light .docapp-heading-select option {
+  background: var(--role-n0);
+}
+
+.docapp-phone-new {
+  display: none;
+}
+
+.docapp-studio-actions [data-docapp-act='toggle-versions'] {
+  gap: 6px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .docapp-lib-head .docapp-h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:is(body.mobile-mode, body.phone-shell) .docapp-lib-head .docapp-seg {
+  order: 4;
+}
+:is(body.mobile-mode, body.phone-shell) .docapp-lib-head .docapp-seg-btn {
+  min-width: 44px;
+}
+/* a narrow tile shows its date and folder on two lines rather than cutting the folder off */
+:is(body.mobile-mode, body.phone-shell) .docapp-tile-sub {
+  white-space: normal;
+}
+:is(body.mobile-mode, body.phone-shell) .docapp-lib-head .docapp-search-wrap {
+  flex: 1 1 0;
+}
+:is(body.mobile-mode, body.phone-shell) .docapp-open-files-btn {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+:is(body.mobile-mode, body.phone-shell) .docapp-open-files-btn > span {
+  display: none;
+}
+:is(body.mobile-mode, body.phone-shell) .docapp-phone-new {
+  display: inline-flex;
+  min-height: 44px;
+  padding: 0 16px;
+}
+@media (max-width: 768px) {
+  .docapp-lib-head .docapp-h1 {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .docapp-lib-head .docapp-seg {
+    order: 4;
+  }
+  .docapp-lib-head .docapp-seg-btn {
+    min-width: 44px;
+  }
+  .docapp-tile-sub {
+    white-space: normal;
+  }
+  .docapp-lib-head .docapp-search-wrap {
+    flex: 1 1 0;
+  }
+  .docapp-open-files-btn {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .docapp-open-files-btn > span {
+    display: none;
+  }
+  .docapp-phone-new {
+    display: inline-flex;
+    min-height: 44px;
+    padding: 0 16px;
+  }
+}
+
+/* light theme: the search box is one white field on a phone too (the input inside is white) */
+body.theme-light .docapp-lib-head .docapp-search-wrap {
+  background-color: var(--role-n0);
 }

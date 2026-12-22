@@ -430,6 +430,20 @@ Kids' rules (Settings › People) has the new settings look: a row per kid or gu
 
 Apps and Start: every Docker app shows its own icon where one can be found: the catalog's logo for its image, the icon its label names, else a catalog logo whose name matches its image ("ghcr.io/immich-app/immich-server" is Immich) or its container's name. A stack's database, cache or worker (immich_postgres, immich_redis, paperless-db-1) wears the icon of the stack's main app instead of a letter. Only logos the catalog or an app's own label names are fetched, once, by Kiboto, so the browser still asks no other site.
 
+Contacts: New contact is the one main button on a computer. On a phone an open contact shows Edit, Call, Email and More (favourite, export, copy, move, delete), the favourite as a tag, copy buttons as icons, and birthdays as a day and month instead of --12-28. Long group names in the sidebar wrap instead of being cut off.
+
+Notes: the toolbar is two tidy rows on a computer, with Template and Mirror under More, and sidebar labels say Import, Export all, All notes and Recently deleted in full. Card snippets show plain words instead of table pipes and Markdown marks. On a phone a note opens to read first, so checklists can be ticked straight away (a new note still opens to write).
+
+Papers: Accept & file is the one main button and the side panel stays readable: Kiboto is sure / fairly sure / not sure, Will be filed in Papers › 2026 › Insurance, Details Kiboto read, Expires or renews, Who sees it. Amounts show with their currency sign, the Inbox list drops its Status column, and a single paper that expires soon is named in the banner. The category chips show a scroll arrow on a computer too.
+
+Papers on a phone: compact rows with category, date and expiry under the title and the amount on the right, and the year, tag and sender filters folded under one Filters button.
+
+Sync speaks plainly: folders as Sam › Documents and Backblaze B2 › family-photos instead of system paths, Both ways / Copy to the cloud / Copy to Kiboto, Keep both / Keep Kiboto's copy / Keep OneDrive's copy, and cloud accounts by their service and owner. Recent runs show Pair, Result, Changes (3 up · 1 down), Moved and When (Today 23:06). Preview, History and Edit sit under a pair's ··· button, and each view has one main button.
+
+Sync on a phone: Sync all and Pause all at the top with Speed limit and Refresh under ···, and each conflict has a short sentence with Keep both, Compare and the two copies two by two.
+
+Docs: files are named without their file endings (Garden project) and folders in words (Sam › Documents) with Today, Yesterday or a short date, and each tile says Document, Spreadsheet or Presentation. The editor has one Heading list instead of H1 H2 H3, Save as web page instead of Export HTML, and the sidebar card says what the built-in editor and an office app do. On a phone the Docs header has a folder button and New.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

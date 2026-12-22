@@ -59,6 +59,7 @@ const ICON_PATHS = {
   focus: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   template: 'M4 4h16v16H4zM4 9h16M9 9v11',
   diff: 'M9 6h6M12 3v6M9 18h6M4 12h16',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 };
 
 /**
@@ -222,6 +223,25 @@ function linkTargetsList() {
  * Escapes raw search snippet text first, then turns non-HTML \x02/\x03 sentinels into <mark class="nt-hl">.
  * @param {string} snippet
  */
+/**
+ * A note's preview line as plain words: a Markdown table's pipes and --- rows, ** and ` marks and link targets left out.
+ * @param {string} text
+ */
+export function plainExcerpt(text) {
+  return (
+    String(text || '')
+      // a wiki link shows its own words (the alias when it has one) before table pipes are taken out
+      .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, target, alias) => alias || target)
+      .split('|')
+      .filter((cell) => !/^\s*:?-{2,}:?\s*$/.test(cell))
+      .join(' ')
+      .replace(/\*\*|__|`/g, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+  );
+}
+
 export function renderHighlightedSnippet(snippet) {
   const escaped = escText(snippet || '');
   return escaped.replace(/\u0002([\s\S]*?)\u0003/g, '<mark class="nt-hl">$1</mark>').replace(/[\u0002\u0003]/g, '');
@@ -600,12 +620,12 @@ function targetCreateNotebook() {
 }
 
 function currentSectionLabel() {
-  if (_navMode === 'deleted') return t('nt.recently_deleted', 'Recently Deleted');
+  if (_navMode === 'deleted') return t('nt.recently_deleted', 'Recently deleted');
   if (_navMode === 'pinned') return t('nt.pinned', 'Pinned');
   if (_navMode === 'tag' && _activeTag) return `#${_activeTag}`;
   const nb = activeNotebook();
   if (nb) return nb.name;
-  return t('nt.all_notes', 'All Notes');
+  return t('nt.all_notes', 'All notes');
 }
 
 function syncDraftFromNote(note) {
@@ -888,6 +908,7 @@ async function createNoteWithContent({ title = '', body = '', tags = [] }) {
       syncDraftFromNote(created);
     }
     createdOk = true;
+    if (isPhoneMode() && _viewMode === 'preview') _viewMode = 'edit';
     setPhoneStep('detail');
     await loadOverview();
   } catch (err) {
@@ -1620,6 +1641,7 @@ function renderStatusText() {
   const el = document.getElementById('nt-save-status');
   if (!el || !_draft) return;
   el.innerHTML = renderStatusHtml();
+  for (const copy of document.querySelectorAll(`#${WIN_ID} [data-nt-status-copy]`)) copy.innerHTML = el.innerHTML;
 }
 
 function renderPreviewOnly() {
@@ -1663,11 +1685,15 @@ function renderFooterMarkup() {
       : '';
   return html`
     <div class="nt-footer-left">
-      <span class="nt-stats-text">${t('nt.words_count', '{words} w · {chars} c · {mins} min', {
-        words: formatNumber(st.words),
-        chars: formatNumber(st.chars),
-        mins: formatNumber(st.mins),
-      })}</span>
+      <span class="nt-stats-text">${t(
+        'nt.words_read',
+        '{words, plural, one {# word} other {# words}} · {mins} min read',
+        {
+          words: st.words,
+          mins: formatNumber(st.mins),
+        }
+      )}</span>
+      <span class="nt-status nt-foot-status nt-phone-only" data-nt-status-copy="1">${renderStatusHtml()}</span>
       ${
         st.total > 0
           ? html`<div class="nt-check-summary">
@@ -2128,7 +2154,7 @@ function renderSidebar() {
       >
         <span class="nt-nav-label">
           ${ntIcon('note', 'nt-svg-s nt-nav-ic')}
-          <span class="nt-nav-name">${t('nt.all_notes', 'All Notes')}</span>
+          <span class="nt-nav-name">${t('nt.all_notes', 'All notes')}</span>
         </span>
         <span class="nt-nav-count">${formatNumber(counts.all || 0)}</span>
       </button>
@@ -2228,7 +2254,7 @@ function renderSidebar() {
           title="${canCreate ? t('nt.import_md', 'Import .md') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
         >
           ${ntIcon('upload', 'nt-svg-xs')}
-          <span>${t('nt.import_md', 'Import .md')}</span>
+          <span>${t('nt.import_short', 'Import')}</span>
         </button>
         <button
           type="button"
@@ -2237,7 +2263,7 @@ function renderSidebar() {
           title="${t('nt.export_all_zip', 'Export all (.zip)')}"
         >
           ${ntIcon('download', 'nt-svg-xs')}
-          <span>${t('nt.export_zip', 'Export .zip')}</span>
+          <span>${t('nt.export_all_short', 'Export all')}</span>
         </button>
       </div>
       <button
@@ -2245,11 +2271,11 @@ function renderSidebar() {
         class="nt-nav-btn ${_navMode === 'deleted' ? 'is-active' : ''}"
         data-nt-nav="deleted"
         aria-current="${_navMode === 'deleted' ? 'page' : 'false'}"
+        title="${t('nt.deleted_sub', 'Deleted notes stay recoverable here for 30 days.')}"
       >
         <span class="nt-nav-label">
           ${ntIcon('trash', 'nt-svg-s nt-nav-ic')}
-          <span class="nt-nav-name">${t('nt.recently_deleted', 'Recently Deleted')}</span>
-          <span class="nt-trash-badge">${t('nt.retention_badge', '30d')}</span>
+          <span class="nt-nav-name">${t('nt.recently_deleted', 'Recently deleted')}</span>
         </span>
         <span class="nt-nav-count">${formatNumber(counts.deleted || 0)}</span>
       </button>
@@ -2423,7 +2449,7 @@ function renderList() {
                 <div class="nt-card-excerpt">${
                   _search.trim() && n.match_snippet
                     ? raw(renderHighlightedSnippet(n.match_snippet))
-                    : n.excerpt || t('nt.no_excerpt', 'No additional text')
+                    : plainExcerpt(n.excerpt) || t('nt.no_excerpt', 'No additional text')
                 }</div>
                 <div class="nt-card-meta">
                   <span class="nt-card-date">${formatNoteDate(n.updated_at)}</span>
@@ -2677,7 +2703,7 @@ function renderTrashPane() {
           <span>${t('nt.back_notebooks', 'Notebooks')}</span>
         </button>
         <div>
-          <h2 class="nt-trash-title">${t('nt.recently_deleted', 'Recently Deleted')}</h2>
+          <h2 class="nt-trash-title">${t('nt.recently_deleted', 'Recently deleted')}</h2>
           <p class="nt-help">${t('nt.deleted_sub', 'Deleted notes stay recoverable here for 30 days.')}</p>
         </div>
       </div>
@@ -2901,38 +2927,46 @@ function renderDetail() {
           </button>
           <button
             type="button"
-            class="nt-ghost-btn ${_saveTplForm ? 'is-active' : ''}"
-            data-nt-act="open-save-tpl"
-            data-mobile-overflow="1"
-            aria-pressed="${_saveTplForm ? 'true' : 'false'}"
-            ${_busy ? raw('disabled') : raw('')}
-            title="${t('nt.tpl_save', 'Save as template')}"
-          >
-            ${ntIcon('template', 'nt-svg-xs')}
-            <span>${t('nt.tpl_save_short', 'Template')}</span>
-          </button>
-          <button
-            type="button"
-            class="nt-ghost-btn ${_drawer === 'mirror' || mirrorOn ? 'is-active' : ''}"
-            data-nt-act="open-note-mirror"
-            data-mobile-overflow="1"
-            aria-pressed="${_drawer === 'mirror' ? 'true' : 'false'}"
-            ${!canEdit ? raw('disabled') : raw('')}
-            title="${canEdit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.read_only', 'Read-only')}"
-          >
-            ${mirrorOn ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
-            <span>${t('nt.mirror_short', 'Mirror')}</span>
-          </button>
-          <button
-            type="button"
             class="nt-ghost-btn"
             data-nt-act="export-md"
             data-mobile-overflow="1"
             title="${t('nt.export_md', 'Export as .md')}"
           >
             ${ntIcon('download', 'nt-svg-xs')}
-            <span>${t('nt.export_short', 'Export .md')}</span>
+            <span>${t('nt.export_plain', 'Export')}</span>
           </button>
+          <details class="nt-more-menu" id="nt-more-menu">
+            <summary class="nt-ghost-btn" title="${t('nt.more_actions', 'More')}">
+              ${ntIcon('more', 'nt-svg-xs')}
+              <span>${t('nt.more_actions', 'More')}</span>
+            </summary>
+            <div class="nt-more-pop">
+              <button
+                type="button"
+                class="nt-ghost-btn nt-menu-item ${_saveTplForm ? 'is-active' : ''}"
+                data-nt-act="open-save-tpl"
+                data-mobile-overflow="1"
+                aria-pressed="${_saveTplForm ? 'true' : 'false'}"
+                ${_busy ? raw('disabled') : raw('')}
+                title="${t('nt.tpl_save', 'Save as template')}"
+              >
+                ${ntIcon('template', 'nt-svg-xs')}
+                <span>${t('nt.tpl_save_short', 'Template')}</span>
+              </button>
+              <button
+                type="button"
+                class="nt-ghost-btn nt-menu-item ${_drawer === 'mirror' || mirrorOn ? 'is-active' : ''}"
+                data-nt-act="open-note-mirror"
+                data-mobile-overflow="1"
+                aria-pressed="${_drawer === 'mirror' ? 'true' : 'false'}"
+                ${!canEdit ? raw('disabled') : raw('')}
+                title="${canEdit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.read_only', 'Read-only')}"
+              >
+                ${mirrorOn ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
+                <span>${t('nt.mirror_short', 'Mirror')}</span>
+              </button>
+            </div>
+          </details>
           <button
             type="button"
             class="nt-ghost-btn is-danger"
@@ -3278,6 +3312,13 @@ function bindWindowEvents(win) {
       handleBodyKeydown(e, target);
       if (e.defaultPrevented) return;
     }
+    const openMore = /** @type {HTMLDetailsElement | null} */ (win.querySelector('#nt-more-menu[open]'));
+    if (e.key === 'Escape' && openMore) {
+      e.preventDefault();
+      openMore.open = false;
+      openMore.querySelector('summary')?.focus();
+      return;
+    }
     if (e.key === 'Escape' && _focusMode) {
       e.preventDefault();
       _focusMode = false;
@@ -3343,6 +3384,9 @@ function bindWindowEvents(win) {
   win.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;
+
+    const moreMenu = /** @type {HTMLDetailsElement | null} */ (win.querySelector('#nt-more-menu'));
+    if (moreMenu?.open && !target.closest('#nt-more-menu summary')) moreMenu.open = false;
 
     const wbtn = target.closest('[data-ntw]')?.getAttribute('data-ntw');
     if (wbtn === 'close') {
@@ -3904,7 +3948,7 @@ export async function openNotesApp() {
   const user = currentUser();
   if (!user || !canOpen('notes', user)) return;
   _phoneStep = isPhoneMode() ? 'nav' : 'list';
-  _viewMode = isPhoneMode() ? 'edit' : 'split';
+  _viewMode = isPhoneMode() ? 'preview' : 'split';
   showWindow();
   const shell = document.getElementById('nt-shell');
   if (shell && !_masterDetail) {

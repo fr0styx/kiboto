@@ -230,7 +230,7 @@ describe('sync-app', () => {
     // Opening does NOT call restoreWindowSnap unconditionally
     expect(restoreWindowSnap).not.toHaveBeenCalled();
 
-    expect(win.textContent).toContain('Spindown-safe');
+    expect(win.textContent).toContain('Kiboto never wakes a drive just to sync');
     expect(win.textContent).toContain('Documents');
 
     let results = await axe.run(win);
@@ -256,9 +256,8 @@ describe('sync-app', () => {
     win.querySelector('#sy-tab-devices').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     expect(win.querySelector('#sy-tab-conflicts')?.getAttribute('aria-selected')).toBe('true');
     expect(win.textContent).toContain('report.md');
-    expect(win.textContent).toContain('Keep NAS');
-    expect(win.textContent).toContain('Keep Device');
-    expect(win.textContent).toContain('Keep Both');
+    expect(win.textContent).toContain('Keep Kiboto’s copy');
+    expect(win.textContent).toContain('Keep both');
     results = await axe.run(win);
     expect(results.violations).toEqual([]);
 
@@ -473,14 +472,21 @@ describe('sync-app', () => {
     // Asymmetric 2-column canvas: main column + contextual right rail
     expect(win.querySelector('.sy-canvas .sy-main')).toBeTruthy();
     expect(win.querySelector('.sy-canvas .sy-rail .sy-rail-card')).toBeTruthy();
-    expect(win.querySelector('.sy-canvas .sy-rail .sy-know')?.textContent).toContain('never wakes sleeping disks');
+    expect(win.querySelector('.sy-canvas .sy-rail .sy-know')?.textContent).toContain(
+      'never wakes a drive just to sync'
+    );
 
-    // Needs-attention conflict card on Overview with Why / What to do & primary Keep Both
+    // Needs-attention conflict card on Overview with Why / What to do; one main button per view, so Keep both is a plain one
     const conflictCard = win.querySelector('.sy-need[data-conflict-id="conf-1"]');
     expect(conflictCard).toBeTruthy();
     expect(conflictCard.textContent).toContain('Why:');
     expect(conflictCard.textContent).toContain('What to do:');
-    expect(conflictCard.querySelector('[data-sy-mode="keep_both"]')?.classList.contains('is-primary')).toBe(true);
+    expect(conflictCard.querySelector('[data-sy-mode="keep_both"]')?.classList.contains('is-primary')).toBe(false);
+    expect(conflictCard.textContent).toContain('Keep Kiboto’s copy');
+    // folders in folder words, the full path in the title
+    expect(conflictCard.querySelector('.sy-need-sub')?.getAttribute('title')).toBe('/mnt/storage/Documents/report.md');
+    expect(conflictCard.querySelector('.sy-need-sub')?.textContent).toContain('Documents');
+    expect(conflictCard.querySelector('.sy-need-sub')?.textContent).not.toContain('/mnt/');
 
     // Running pair renders native <progress> with mono percentage (zero inline styles)
     const prog = win.querySelector('progress.sy-progress');
@@ -495,6 +501,102 @@ describe('sync-app', () => {
     await vi.waitFor(() => {
       expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/pairs/docs-drive/run', {});
     });
+  });
+
+  it('says folders, accounts, runs and times in plain words and keeps rarer pair actions in a ··· menu', async () => {
+    const mod = await import('../components/sync-app/sync-app.js');
+    expect(mod.friendlyLocal('/mnt/pool/Sam/Documents')).toBe('Sam › Documents');
+    expect(mod.friendlyLocal('/srv/x')).toBe('srv › x');
+    expect(mod.friendlyLocal('')).toBe('');
+    expect(mod.friendlyRemote('b2:family-photos', 'Backblaze B2')).toBe('Backblaze B2 › family-photos');
+    expect(mod.friendlyRemote('gdrive:School/Year 2', '')).toBe('gdrive › School › Year 2');
+    expect(mod.friendlyRemote('/plain/path', 'WebDAV')).toBe('WebDAV › plain › path');
+    expect(mod.changeWords({ to_remote: 3, to_local: 1 })).toBe('3 up · 1 down');
+    expect(mod.changeWords({ delete_local: 2, conflicts: 1 })).toBe('2 removed · 1 to check');
+    expect(mod.changeWords({})).toBe('No changes');
+    const now = new Date();
+    const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 5).getTime() / 1000;
+    expect(mod.shortWhen(noon)).toMatch(/^Today /);
+    expect(mod.shortWhen(noon - 86400)).toMatch(/^Yesterday /);
+    expect(mod.shortWhen(noon - 10 * 86400)).not.toMatch(/^(Today|Yesterday)/);
+    expect(mod.shortWhen(0)).toBe('Never');
+
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/sync-hub/history')) {
+        return Promise.resolve({
+          total: 1,
+          runs: [
+            {
+              id: 'run-2',
+              pair_id: 'docs-drive',
+              pair_name: 'Documents',
+              kind: 'preview',
+              status: 'ok',
+              started_at: 1700000000,
+              finished_at: 1700000010,
+              to_remote: 3,
+              to_local: 1,
+              bytes_transferred: 2048,
+            },
+          ],
+        });
+      }
+      return Promise.resolve(SAMPLE_OVERVIEW);
+    });
+    await openSyncApp({ tab: 'cloud' });
+    const win = document.getElementById(WIN_ID);
+
+    // folders and cloud folders by name, the full path in the title
+    const path = win.querySelector('[data-pair-id="docs-drive"] .sy-path-line');
+    expect(path?.textContent).toContain('Documents');
+    expect(path?.textContent).not.toContain('/mnt/');
+    expect(path?.textContent).toContain('Google Drive › Docs');
+    expect(path?.querySelector('[title="gdrive:Docs"]')).toBeTruthy();
+    expect(win.querySelector('[data-pair-id="docs-drive"]')?.textContent).toContain('Both ways');
+    expect(win.querySelector('[data-pair-id="photos-od"]')?.textContent).toContain('Copy to the cloud');
+
+    // Preview, History and Edit sit in the pair's ··· menu; one open menu at a time; Escape closes it
+    const menu = /** @type {HTMLDetailsElement} */ (win.querySelector('[data-pair-id="docs-drive"] .sy-more-menu'));
+    expect(menu.querySelector('[data-sy-preview="docs-drive"]')).toBeTruthy();
+    expect(menu.querySelector('[data-sy-history="docs-drive"]')).toBeTruthy();
+    expect(menu.querySelector('[data-sy-edit-pair="docs-drive"]')).toBeTruthy();
+    menu.open = true;
+    win.querySelector('[data-sy-tab="cloud"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(menu.open).toBe(false);
+    const again = /** @type {HTMLDetailsElement} */ (win.querySelector('[data-pair-id="docs-drive"] .sy-more-menu'));
+    again.open = true;
+    again.querySelector('summary')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(again.open).toBe(false);
+
+    // the cloud account says its service, its owner under it
+    const remote = win.querySelector('.sy-main .sy-list .sy-row-main[title="gdrive"]');
+    expect(remote?.querySelector('.sy-row-title')?.textContent).toContain('Google Drive');
+
+    // runs: Pair, Result, Changes, Moved, When; changes in words
+    await vi.waitFor(() => {
+      expect(win.querySelector('#sy-history-section table.kb-datatable')).toBeTruthy();
+    });
+    const heads = [...win.querySelectorAll('#sy-history-section th')].map((th) => th.textContent?.trim());
+    expect(heads).toEqual(['Pair', 'Result', 'Changes', 'Moved', 'When']);
+    const row = win.querySelector('#sy-history-section tbody tr');
+    expect(row?.textContent).toContain('3 up · 1 down');
+    expect(row?.textContent).toContain('Preview');
+
+    // Devices: Pair a computer is the main button; the header copies the address as a plain button
+    win.querySelector('[data-sy-tab="devices"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-sy-act="open-pair-device-sheet"]')).toBeTruthy());
+    expect(win.querySelector('[data-sy-act="open-pair-device-sheet"]')?.textContent).toContain('Pair a computer');
+    expect(win.querySelectorAll('.sy-top-actions .sy-btn.is-primary')).toHaveLength(0);
+    expect(win.querySelector('.sy-top-actions [data-sy-copy]')?.textContent).toContain('Copy address');
+    expect(win.textContent).toContain('This Kiboto’s ID');
+    expect(win.textContent).toContain('Paired computers');
+    // a computer's folders by their names
+    expect(win.querySelector('.sy-main .sy-row-sub')?.textContent).toContain('Work');
+
+    // phone header: speed limit and refresh move into ···
+    const phoneMenu = /** @type {HTMLDetailsElement} */ (win.querySelector('.sy-top-actions .sy-more-menu'));
+    expect(phoneMenu.querySelector('[data-sy-act="open-bw-sheet"]')).toBeTruthy();
+    expect(phoneMenu.querySelector('[data-sy-act="refresh"]')).toBeTruthy();
   });
 
   it('opens Add/Edit Cloud Pair side sheet with uiField, preserves focus/custom schedules, submits PUT /api/sync/pairs, and passes axe-core', async () => {

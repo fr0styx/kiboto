@@ -208,9 +208,7 @@ body.theme-light .ct-sidebar {
 }
 
 .ct-nav-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .ct-nav-sub {
@@ -524,6 +522,18 @@ body.theme-light .ct-io-pop {
   background: var(--kb-glaze-6);
 }
 
+.ct-menu-item.is-danger {
+  color: var(--kb-text-crit, var(--crit));
+}
+
+.ct-more-menu > summary {
+  list-style: none;
+}
+
+.ct-more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
 .ct-menu-item:disabled {
   opacity: 0.48;
   cursor: not-allowed;
@@ -740,6 +750,15 @@ body.theme-light .ct-btn.is-fav .ct-svg {
   background: var(--kb-glaze-6);
   color: var(--kb-text-soft);
   border: 0;
+}
+
+.ct-pill.is-fav {
+  background: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  color: var(--kb-text-strong);
+}
+
+.ct-pill.is-fav .ct-svg {
+  color: var(--c-accent);
 }
 
 .ct-pill.is-brand {
@@ -1085,12 +1104,6 @@ body.theme-light .ct-dup-person {
 body.theme-light .ct-btn.is-quiet {
   background: var(--role-n0);
   border-color: var(--kb-stroke-2, var(--kb-line-12));
-}
-
-.ct-btn.is-fav {
-  border-color: color-mix(in srgb, var(--c-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--c-accent) 14%, transparent);
-  color: var(--kb-text-strong);
 }
 
 .ct-btn.is-fav .ct-svg {
@@ -1638,6 +1651,26 @@ body.phone-shell .ct-detail-back { display: none; }
   .ct-row { min-height: 58px; }
   .ct-search-wrap { min-height: 44px; }
   .ct-az-rail { min-width: 36px; padding-inline: 4px; touch-action: none; }
+}
+
+/* A contact on a phone (board ContactsPhone): Edit, Call, Email and More in a two-by-two grid, the rest in More;
+   each value under its label with a 44px copy button beside it. */
+@media (min-width: 769px) {
+  body:not(.mobile-mode):not(.phone-shell) .ct-phone-only { display: none; }
+}
+:is(body.mobile-mode, body.phone-shell) .ct-wide-only { display: none; }
+:is(body.mobile-mode, body.phone-shell) .ct-detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kb-space-2); }
+:is(body.mobile-mode, body.phone-shell) .ct-detail-actions :is(.ct-btn, .ct-more-menu > summary) { width: 100%; min-height: 44px; box-sizing: border-box; }
+:is(body.mobile-mode, body.phone-shell) .ct-detail-actions .ct-edit-btn { background: var(--brand); border-color: var(--brand); color: var(--accent-contrast-fg); }
+:is(body.mobile-mode, body.phone-shell) .ct-more-menu .ct-io-pop { min-width: 220px; }
+:is(body.mobile-mode, body.phone-shell) .ct-more-menu .ct-menu-item { min-height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .ct-field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--kb-space-3); row-gap: 2px; align-items: center; }
+:is(body.mobile-mode, body.phone-shell) .ct-field-row > :is(.ct-field-label, .ct-field-val) { grid-column: 1; min-width: 0; }
+:is(body.mobile-mode, body.phone-shell) .ct-field-row > .ct-btn { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .ct-copy-btn { width: 44px; padding: 0; }
+:is(body.mobile-mode, body.phone-shell) .ct-copy-btn > span { display: none; }
+@media (max-width: 768px) {
+  .ct-wide-only { display: none; }
 }
 
 @media (pointer: coarse) {

@@ -8,7 +8,7 @@
 import { ApiError, api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { setStateHooks, peekPendingAppState, applyPendingAppState } from '../dock/app-state-registry.js';
-import { formatBytes, formatDate, formatDateTime, formatNumber } from '../../format.js';
+import { formatBytes, formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
@@ -775,13 +775,48 @@ function parentFolderLabel(path) {
   return clean.slice(0, idx);
 }
 
-function extBadge(name) {
-  const low = String(name || '').toLowerCase();
-  if (low.endsWith('.kdoc.md')) return '.kdoc';
-  if (low.endsWith('.ksheet.json')) return '.ksheet';
-  if (low.endsWith('.kdeck.md')) return '.kdeck';
-  const dot = low.lastIndexOf('.');
-  return dot > 0 ? low.slice(dot) : '';
+/** A file's name without Kiboto's own file endings: "Garden project.kdoc.md" -> "Garden project". */
+export function plainDocName(name) {
+  const text = String(name || '');
+  const own = text.replace(/\.(kdoc\.md|ksheet\.json|kdeck\.md)$/i, '');
+  return own || text;
+}
+
+/**
+ * The folder a file is in, in folder words: "/mnt/pool/homes/sam/Documents/x.kdoc.md" -> "Sam › Documents".
+ * The full path stays in the element's title.
+ */
+export function docFolderWords(path) {
+  const parts = String(path || '')
+    .split('/')
+    .filter(Boolean);
+  parts.pop();
+  if ((parts[0] === 'mnt' || parts[0] === 'tmp') && parts.length > 2) parts.splice(0, 2);
+  if (parts[0] === 'homes' && parts.length > 1) {
+    parts.shift();
+    parts[0] = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+  }
+  return parts.join(' › ') || '/';
+}
+
+/** When a file changed, short: "Today 23:16", "Yesterday", a weekday this week, else "12 Dec". */
+export function docWhen(seconds) {
+  const when = seconds ? toDate(Number(seconds) * 1000) : null;
+  if (!when) return '';
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86400000;
+  const at = when.getTime();
+  if (at >= start) return t('docapp.today_at', 'Today {time}', { time: formatTime(when) });
+  if (at >= start - dayMs) return t('docapp.yesterday', 'Yesterday');
+  if (at >= start - 6 * dayMs) return formatDate(when, { weekday: 'short' }, '');
+  return formatDate(
+    when,
+    when.getFullYear() === now.getFullYear()
+      ? { day: 'numeric', month: 'short' }
+      : { day: 'numeric', month: 'short', year: 'numeric' },
+    ''
+  );
 }
 
 function isNumericDisplay(val) {
@@ -2458,9 +2493,9 @@ function renderEngineCard() {
   const eng = _engine;
   const name = eng?.label || eng?.engine || '';
   let dotClass = '';
-  let statusLine = t('docapp.engine_none', 'Optional Collabora / OnlyOffice: Not installed');
+  let statusLine = t('docapp.engine_none_plain', 'To edit Word, Excel and PowerPoint files, add an office app.');
   let detailLine = '';
-  let actionLabel = `${t('docapp.engine_add_apps', 'Add Collabora in Apps')} ›`;
+  let actionLabel = `${t('docapp.engine_find_apps', 'Find one in Apps')} ›`;
   let actionTitle = t('docapp.engine_install', 'Install in App Center');
 
   if (eng?.installed) {
@@ -2480,7 +2515,7 @@ function renderEngineCard() {
     <div class="docapp-engine-card">
       <div class="docapp-engine-row">
         <span class="docapp-engine-dot is-fast" aria-hidden="true"></span>
-        <span>${t('docapp.builtin_engine', 'Built-in fast editor · 0 MB RAM')}</span>
+        <span>${t('docapp.builtin_ready', 'Kiboto’s own editor is ready. It uses no memory while closed.')}</span>
       </div>
       <div class="docapp-engine-sub">
         <div class="docapp-engine-badge">
@@ -2626,7 +2661,7 @@ function renderSidebar() {
                 data-docapp-act="open-picker"
               >
                 ${svgIcon('folder')}
-                <span class="docapp-nav-text">${t('docapp.browse_folders_hint', 'Browse shares and folders')}</span>
+                <span class="docapp-nav-text">${t('docapp.browse_folders_short', 'Browse folders')}</span>
               </button>
             `
         }
@@ -2904,15 +2939,13 @@ function renderLibraryItems() {
                 <span class="docapp-kind-icon is-${item.kind}" aria-hidden="true">
                   ${svgIcon(item.kind, 'docapp-svg-sm')}
                 </span>
-                <span class="docapp-recent-main">
-                  <span class="docapp-recent-name">${item.name}</span>
-                  <span class="docapp-recent-path">${item.path}</span>
+                <span class="docapp-recent-main" title="${item.path}">
+                  <span class="docapp-recent-name">${plainDocName(item.name)}</span>
+                  <span class="docapp-recent-path">${docFolderWords(item.path)}</span>
                 </span>
                 <span class="docapp-badge">${kindLabel(item.kind)}</span>
                 <span class="docapp-recent-meta">${formatBytes(item.size || 0)}</span>
-                <span class="docapp-recent-meta">
-                  ${item.updated_at ? formatDate(item.updated_at * 1000) : ''}
-                </span>
+                <span class="docapp-recent-meta">${docWhen(item.updated_at)}</span>
               </button>
               <button
                 type="button"
@@ -2933,19 +2966,18 @@ function renderLibraryItems() {
   return html`
     <div class="docapp-tile-grid">
       ${items.map((item) => {
-        const ext = extBadge(item.name);
-        const folder = parentFolderLabel(item.path);
-        const dateStr = item.updated_at ? formatDate(item.updated_at * 1000) : formatBytes(item.size || 0);
+        const folder = docFolderWords(item.path);
+        const dateStr = item.updated_at ? docWhen(item.updated_at) : formatBytes(item.size || 0);
         const sub = [dateStr, folder].filter(Boolean).join(' · ');
         return html`
           <div class="docapp-tile-card">
-            <button type="button" class="docapp-tile" data-docapp-open="${item.path}">
+            <button type="button" class="docapp-tile" data-docapp-open="${item.path}" title="${item.path}">
               <span class="docapp-tile-preview is-${item.kind}" aria-hidden="true">
                 ${tileWireframe(item.kind)}
-                ${ext ? html`<span class="docapp-tile-ext">${ext}</span>` : raw('')}
+                <span class="docapp-tile-ext">${kindLabel(item.kind)}</span>
               </span>
               <span class="docapp-tile-meta">
-                <span class="docapp-tile-name">${item.name}</span>
+                <span class="docapp-tile-name">${plainDocName(item.name)}</span>
                 <span class="docapp-tile-sub">${sub}</span>
               </span>
             </button>
@@ -3030,9 +3062,18 @@ function renderHome() {
           ${svgIcon('list', 'docapp-svg-sm')}
         </button>
       </div>
-      <button type="button" class="docapp-btn" data-docapp-act="open-picker">
+      <button
+        type="button"
+        class="docapp-btn docapp-open-files-btn"
+        data-docapp-act="open-picker"
+        aria-label="${t('docapp.open_from_files', 'Open from Files')}"
+      >
         ${svgIcon('folder', 'docapp-svg-sm')}
         <span>${t('docapp.open_from_files', 'Open from Files')}</span>
+      </button>
+      <button type="button" class="docapp-btn is-primary docapp-phone-new" data-docapp-act="phone-new">
+        ${svgIcon('plus', 'docapp-svg-sm')}
+        <span>${t('docapp.new_short', 'New')}</span>
       </button>
     </header>
 
@@ -3242,7 +3283,7 @@ function renderStudioBar() {
         <span class="docapp-kind-icon is-${_doc.kind}" aria-hidden="true">
           ${svgIcon(_doc.kind, 'docapp-svg-sm')}
         </span>
-        <h1 class="docapp-filename" title="${_doc.path}">${_doc.name}</h1>
+        <h1 class="docapp-filename" title="${_doc.path}">${plainDocName(_doc.name)}</h1>
         <span
           id="docapp-unsaved-badge"
           class="docapp-pill is-dirty"
@@ -3298,11 +3339,12 @@ function renderStudioBar() {
       <div class="docapp-studio-actions">
         <button
           type="button"
-          class="docapp-btn is-ghost"
+          class="docapp-btn"
           data-docapp-act="toggle-versions"
           data-mobile-overflow="1"
           aria-pressed="${_versionsOpen ? 'true' : 'false'}"
         >
+          ${svgIcon('clock', 'docapp-svg-sm')}
           ${t('docapp.versions_btn', 'Earlier versions')}${_doc.versions_count ? ` (${formatNumber(_doc.versions_count)})` : ''}
         </button>
 
@@ -3610,10 +3652,12 @@ function formatDocCountsText(content) {
 function renderDocWorkspace() {
   if (!_doc) return raw('');
   const ro = !_doc.writable;
+  const headings = [
+    ['h1', t('docapp.fmt_heading_n', 'Heading {n}', { n: formatNumber(1) })],
+    ['h2', t('docapp.fmt_heading_n', 'Heading {n}', { n: formatNumber(2) })],
+    ['h3', t('docapp.fmt_heading_n', 'Heading {n}', { n: formatNumber(3) })],
+  ];
   const fmtBtns = [
-    ['h1', t('docapp.fmt_h1', 'H1')],
-    ['h2', t('docapp.fmt_h2', 'H2')],
-    ['h3', t('docapp.fmt_h3', 'H3')],
     ['bold', t('docapp.fmt_bold', 'Bold')],
     ['italic', t('docapp.fmt_italic', 'Italic')],
     ['list', t('docapp.fmt_list', 'List')],
@@ -3627,6 +3671,17 @@ function renderDocWorkspace() {
   return html`
     <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.doc_toolbar', 'Document formatting')}">
       ${renderUndoRedoButtons(ro)}
+      <span class="docapp-tool-sep" aria-hidden="true"></span>
+      <select
+        id="docapp-heading-select"
+        class="docapp-heading-select"
+        aria-label="${t('docapp.fmt_heading', 'Heading')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.fmt_heading', 'Heading')}"
+        ${ro ? raw('disabled') : raw('')}
+      >
+        <option value="" selected>${t('docapp.fmt_heading', 'Heading')}</option>
+        ${headings.map(([code, label]) => html`<option value="${code}">${label}</option>`)}
+      </select>
       ${fmtBtns.map(
         ([code, label]) => html`
           <button
@@ -3661,7 +3716,7 @@ function renderDocWorkspace() {
         ${t('docapp.print_pdf', 'Print / PDF')}
       </button>
       <button type="button" class="docapp-btn" data-docapp-act="export-html">
-        ${t('docapp.export_html', 'Export HTML')}
+        ${t('docapp.save_web_page', 'Save as web page')}
       </button>
     </div>
 
@@ -3699,7 +3754,7 @@ function renderDocWorkspace() {
 
     <div class="docapp-statusbar">
       <span id="docapp-doc-counts">${formatDocCountsText(_doc.content)}</span>
-      <span class="docapp-statusbar-path">${_doc.path}</span>
+      <span class="docapp-statusbar-path" title="${_doc.path}">${docFolderWords(_doc.path)}</span>
     </div>
   `;
 }
@@ -4017,7 +4072,7 @@ function renderSheetWorkspace() {
 
     <div class="docapp-statusbar">
       <span>${t('docapp.sheet_dims', '{rows, plural, one {# row} other {# rows}} × {cols, plural, one {# column} other {# columns}}', { rows: rows.length, cols: colCount })}</span>
-      <span class="docapp-statusbar-path">${_doc.path}</span>
+      <span class="docapp-statusbar-path" title="${_doc.path}">${docFolderWords(_doc.path)}</span>
     </div>
   `;
 }
@@ -4183,7 +4238,7 @@ function renderDeckWorkspace() {
 
     <div class="docapp-statusbar">
       <span>${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}</span>
-      <span class="docapp-statusbar-path">${_doc.path}</span>
+      <span class="docapp-statusbar-path" title="${_doc.path}">${docFolderWords(_doc.path)}</span>
     </div>
   `;
 }
@@ -4307,7 +4362,7 @@ function renderAll() {
 
   const titleEl = document.getElementById('docapp-win-title');
   if (titleEl) {
-    titleEl.textContent = _view === 'editor' && _doc ? `${_doc.name} — ${appTitle()}` : appTitle();
+    titleEl.textContent = _view === 'editor' && _doc ? `${plainDocName(_doc.name)} — ${appTitle()}` : appTitle();
   }
 
   const banners = html`
@@ -5054,6 +5109,11 @@ function bindEvents(win) {
     } else if (act === 'toggle-new-menu') {
       _newMenuOpen = !_newMenuOpen;
       renderAll();
+    } else if (act === 'phone-new') {
+      // a phone keeps the New menu in the drawer: open both
+      _drawerOpen = true;
+      _newMenuOpen = true;
+      renderAll();
     } else if (act === 'toggle-sidebar') {
       _sidebarCollapsed = !_sidebarCollapsed;
       renderAll();
@@ -5208,6 +5268,13 @@ function bindEvents(win) {
     if (el.hasAttribute('data-docapp-task-line')) {
       const lineIdx = parseInt(el.getAttribute('data-docapp-task-line') || '-1', 10);
       if (lineIdx >= 0) toggleTaskLine(lineIdx);
+      return;
+    }
+    if (el.id === 'docapp-heading-select') {
+      // the Heading list is a menu: apply the level, then show "Heading" again
+      const level = el.value;
+      el.value = '';
+      if (level) applyDocFormat(level);
       return;
     }
     if (el.id === 'docapp-new-format' && _createForm) {

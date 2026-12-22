@@ -114,6 +114,7 @@ const SVG_PATHS = {
   trash:
     '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   arrowUp: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
@@ -191,6 +192,8 @@ let _uploading = false;
 let _dragOver = false;
 let _busy = false;
 let _sidebarOpen = false;
+/** a phone folds the year, tag, sender and order filters under one button (board PapersPhone) */
+let _filtersOpen = false;
 let _inspectorOpen = false;
 let _errorMsg = '';
 let _reqSeq = 0;
@@ -214,14 +217,47 @@ function isOpen() {
 
 function catLabel(cat) {
   const key = CAT_KEY_MAP[cat];
-  return key ? t(key, cat) : String(cat || '');
+  if (key) return t(key, cat);
+  const own = String(cat || '');
+  return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
 function formatAmount(amount, currency) {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return '';
   const num = formatFixed(Number(amount), 2);
   const cur = String(currency || '').trim();
+  if (/^[A-Za-z]{3}$/.test(cur)) {
+    try {
+      return formatNumber(Number(amount), { style: 'currency', currency: cur.toUpperCase() });
+    } catch {
+      /* not a currency the browser knows: say its code */
+    }
+  }
   return cur ? `${cur} ${num}` : num;
+}
+
+/** Where a paper goes, in folder words: "Papers › 2026 › Insurance" (no file name, categories by their names). */
+function friendlyPath(path) {
+  const parts = String(path || '')
+    .split('/')
+    .filter(Boolean);
+  if (parts.length > 1 && /\.[A-Za-z0-9]{1,5}$/.test(parts[parts.length - 1])) parts.pop();
+  // a category's folder ("insurance") reads as the category's name
+  const known = Object.keys(CAT_KEY_MAP);
+  return parts
+    .map((part) => {
+      const cat = known.find((name) => name.toLowerCase() === part.toLowerCase());
+      return cat ? catLabel(cat) : part;
+    })
+    .join(' › ');
+}
+
+/** How sure the reader was, in words (the number stays in the badge's title). */
+function sureWords(confidence) {
+  const c = Number(confidence || 0);
+  if (c >= 0.9) return t('ppr.sure_high', 'Kiboto is sure');
+  if (c >= 0.6) return t('ppr.sure_mid', 'Kiboto is fairly sure');
+  return t('ppr.sure_low', 'Kiboto is not sure');
 }
 
 function currencyLabel(cur) {
@@ -328,6 +364,7 @@ function syncWindowClasses() {
   if (!win) return;
   win.classList.toggle('is-sidebar-open', _sidebarOpen);
   win.classList.toggle('is-inspector-open', _inspectorOpen);
+  win.classList.toggle('is-filters-open', _filtersOpen);
 }
 
 async function loadList({ preserveSelectedId = '' } = {}) {
@@ -1227,7 +1264,7 @@ function renderSidebar() {
   el.innerHTML = html`<div class="ppr-sidebar-top">
       <button
         type="button"
-        class="ppr-add-btn"
+        class="ppr-add-btn is-quiet"
         data-ppr-act="pick-upload"
         title="${_uploading ? t('ppr.uploading', 'Scanning and extracting…') : t('ppr.upload_hint', 'Drop PDF, image, or text files here, or choose files to scan and file.')}"
         ${_uploading ? raw('disabled') : raw('')}
@@ -1356,7 +1393,7 @@ function renderSidebar() {
         </button>
       </div>
       <label class="ppr-autofile" for="ppr-autofile-cb">
-        <span>${t('ppr.auto_file_label', 'Auto-file high confidence')}</span>
+        <span>${t('ppr.auto_file_plain', 'File sure matches by themselves')}</span>
         <input
           type="checkbox"
           id="ppr-autofile-cb"
@@ -1366,7 +1403,7 @@ function renderSidebar() {
         />
       </label>
       <p class="ppr-autofile-hint">
-        ${t('ppr.auto_file_short', 'High-confidence uploads file themselves automatically when turned on.')}
+        ${t('ppr.auto_file_plain_hint', 'When Kiboto is sure what a new paper is, it files it without asking.')}
       </p>
     </div>`;
 }
@@ -1408,6 +1445,7 @@ function renderHeader() {
           class="ppr-seg-btn ${_viewMode === 'list' ? 'is-active' : ''}"
           aria-pressed="${_viewMode === 'list' ? 'true' : 'false'}"
           data-ppr-view="list"
+          data-mobile-overflow="1"
         >
           ${iconSvg('list')}
           <span>${t('ppr.view_list', 'List')}</span>
@@ -1417,6 +1455,7 @@ function renderHeader() {
           class="ppr-seg-btn ${_viewMode === 'grid' ? 'is-active' : ''}"
           aria-pressed="${_viewMode === 'grid' ? 'true' : 'false'}"
           data-ppr-view="grid"
+          data-mobile-overflow="1"
         >
           ${iconSvg('grid')}
           <span>${t('ppr.view_grid', 'Grid')}</span>
@@ -1455,7 +1494,23 @@ function renderChips() {
     )}`;
 }
 
+function renderFilterFold() {
+  const fold = document.getElementById('ppr-filter-fold');
+  if (!fold) return;
+  const on = [_year, _tag, _sender, _duplicatesOnly].filter(Boolean).length;
+  fold.hidden = _tab === 'summary' || _tab === 'rules';
+  fold.setAttribute('aria-expanded', _filtersOpen ? 'true' : 'false');
+  fold.innerHTML = html`${iconSvg('filter')}
+    <span class="ppr-filter-fold-text">${
+      on
+        ? t('ppr.filters_on', 'Filters ({count})', { count: formatNumber(on) })
+        : t('ppr.filters_none', 'Filters: all years, tags and senders')
+    }</span>
+    ${iconSvg('chevron')}`;
+}
+
 function renderFilterStrip() {
+  renderFilterFold();
   const strip = document.getElementById('ppr-filter-strip');
   if (!strip) return;
   const hide = _tab === 'summary' || _tab === 'rules';
@@ -1559,6 +1614,13 @@ function renderBanners() {
   if (!el) return;
   const expCount = Number(_counts.expiring || 0);
   const showExpiring = expCount > 0 && _tab !== 'expiring' && _tab !== 'summary' && _tab !== 'rules';
+  const soonList =
+    expCount === 1
+      ? _papers.filter(
+          (p) => p.expiry_date && Number.isFinite(Number(p.days_until_expiry)) && Number(p.days_until_expiry) <= 90
+        )
+      : [];
+  const soonest = soonList.length === 1 ? soonList[0] : null;
   const showDrop = _uploading || _dragOver;
   const dup = _dupConflict;
   el.innerHTML = html`${_errorMsg ? html`<div class="ppr-banner is-err" role="alert">${_errorMsg}</div>` : ''}
@@ -1609,9 +1671,24 @@ function renderBanners() {
         ? html`<div class="ppr-expiring-banner" role="status">
             <span class="ppr-expiring-ic" aria-hidden="true">${iconSvg('clock')}</span>
             <p class="ppr-expiring-text">
-              ${t('ppr.expiring_banner', '{count, plural, one {# paper expires soon} other {# papers expire soon}}', {
-                count: expCount,
-              })}
+              ${
+                soonest
+                  ? html`<span class="ppr-wide-only">${t(
+                      'ppr.expiring_one',
+                      '1 paper expires soon: {title}, on {date}',
+                      {
+                        title: soonest.title,
+                        date: formatDate(soonest.expiry_date, { day: 'numeric', month: 'long' }, ''),
+                      }
+                    )}</span><span class="ppr-phone-only">${t('ppr.expiring_banner', '{count, plural, one {# paper expires soon} other {# papers expire soon}}', { count: expCount })}</span>`
+                  : t(
+                      'ppr.expiring_banner',
+                      '{count, plural, one {# paper expires soon} other {# papers expire soon}}',
+                      {
+                        count: expCount,
+                      }
+                    )
+              }
             </p>
             <button type="button" class="ppr-btn is-sm" data-ppr-tab="expiring">
               ${t('ppr.view_expiring', 'Review')}
@@ -2128,6 +2205,8 @@ function renderList() {
   }
 
   const allSelected = _papers.length > 0 && _papers.every((p) => _mergeIds.has(p.id));
+  // every paper in the Inbox is in the Inbox: the column would say so on each row
+  const showStatus = _tab !== 'inbox';
   listEl.innerHTML = html`<div class="ppr-table-wrap" data-side-scroll="1">
     <table class="kb-datatable ppr-table">
       <thead>
@@ -2145,9 +2224,9 @@ function renderList() {
           </th>
           <th scope="col">${t('ppr.col_document', 'Document')}</th>
           <th scope="col" class="ppr-col-cat">${t('ppr.field_category', 'Category')}</th>
-          <th scope="col" class="ppr-col-date">${t('ppr.field_date', 'Document date')}</th>
+          <th scope="col" class="ppr-col-date">${t('ppr.col_date', 'Date')}</th>
           <th scope="col" class="ppr-col-amount is-end">${t('ppr.field_amount', 'Amount')}</th>
-          <th scope="col">${t('ppr.col_status', 'Status')}</th>
+          ${showStatus ? html`<th scope="col" class="ppr-col-status">${t('ppr.col_status', 'Status')}</th>` : ''}
         </tr>
       </thead>
       <tbody>
@@ -2160,6 +2239,8 @@ function renderList() {
             p.scope === 'household' ? t('ppr.scope_household', 'Household') : t('ppr.scope_mine', 'My papers');
           const subParts = [p.sender, scopeText].filter(Boolean);
           const inlineParts = [amt, dateStr].filter(Boolean);
+          const shortDate = p.doc_date ? formatDate(p.doc_date, { day: 'numeric', month: 'short' }, '') : '';
+          const rowExp = expiryBadge(p);
           return html`<tr class="${active ? 'is-active' : ''}">
             <td class="ppr-col-check">
               <label class="ppr-check-hit">
@@ -2196,6 +2277,11 @@ function renderList() {
                         </span>`
                       : ''
                   }
+                  <span class="ppr-row-meta">
+                    <span class="ppr-dot" data-ppr-tint="${tint}" aria-hidden="true"></span>
+                    <span>${[catLabel(p.category), shortDate].filter(Boolean).join(' · ')}</span>
+                    ${rowExp && Number(p.days_until_expiry) <= 90 ? html`<span class="ppr-row-exp ${rowExp.cls || 'is-warn'}">${rowExp.text}</span>` : ''}
+                  </span>
                 </span>
               </button>
             </td>
@@ -2207,7 +2293,7 @@ function renderList() {
             </td>
             <td class="ppr-col-date ppr-date-cell">${dateStr || '—'}</td>
             <td class="ppr-col-amount ppr-amount-cell is-end is-mono">${amt || '—'}</td>
-            <td class="ppr-status-cell">${renderStatusBadge(p)}</td>
+            ${showStatus ? html`<td class="ppr-status-cell">${renderStatusBadge(p)}</td>` : ''}
           </tr>`;
         })}
       </tbody>
@@ -2486,8 +2572,8 @@ function renderDetail() {
           ${p.asn != null ? html`<span class="ppr-asn-badge">ASN-${p.asn}</span>` : ''}
           ${
             p.status === 'inbox'
-              ? html`<span class="ppr-badge is-brand">
-                  ${t('ppr.confidence_badge', '{pct}% match', { pct: formatNumber(pct) })}
+              ? html`<span class="ppr-badge" title="${t('ppr.confidence_badge', '{pct}% match', { pct: formatNumber(pct) })}">
+                  ${sureWords(p.confidence)}
                 </span>`
               : ''
           }
@@ -2545,14 +2631,14 @@ function renderDetail() {
     <div class="ppr-dest-box">
       <div class="ppr-dest-top">
         <span class="ppr-dest-label">
-          ${p.status === 'inbox' ? t('ppr.suggested_path', 'Filing path') : t('ppr.stored_path', 'Archived path')}
+          ${p.status === 'inbox' ? t('ppr.will_file_in', 'Will be filed in') : t('ppr.filed_in', 'Filed in')}
         </span>
       </div>
-      <p class="ppr-path-note">${p.status === 'filed' ? p.display_path : p.suggested_path}</p>
+      <p class="ppr-path-note" title="${p.status === 'filed' ? p.display_path : p.suggested_path}">${friendlyPath(p.status === 'filed' ? p.display_path : p.suggested_path)}</p>
     </div>
 
     <form class="ppr-card" id="ppr-meta-form">
-      <h3 class="ppr-card-title">${t('ppr.details_heading', 'Extracted details')}</h3>
+      <h3 class="ppr-card-title">${t('ppr.details_read', 'Details Kiboto read')}</h3>
       <div class="ppr-form-grid">
         <div class="ppr-field is-full">
           <label class="ppr-label" for="ppr-f-title">${t('ppr.field_title', 'Title')}</label>
@@ -2594,7 +2680,7 @@ function renderDetail() {
           />
         </div>
         <div class="ppr-field">
-          <label class="ppr-label" for="ppr-f-expiry">${t('ppr.field_expiry', 'Expiry / renewal date')}</label>
+          <label class="ppr-label" for="ppr-f-expiry">${t('ppr.field_expiry_plain', 'Expires or renews')}</label>
           <input
             id="ppr-f-expiry"
             class="ppr-input"
@@ -2626,7 +2712,7 @@ function renderDetail() {
           />
         </div>
         <div class="ppr-field">
-          <label class="ppr-label" for="ppr-f-scope">${t('ppr.field_scope', 'Scope')}</label>
+          <label class="ppr-label" for="ppr-f-scope">${t('ppr.field_scope_plain', 'Who sees it')}</label>
           <select id="ppr-f-scope" class="ppr-select" ${editBlocked ? raw('disabled') : raw('')}>
             <option value="personal" ${p.scope === 'personal' ? raw('selected') : raw('')}>
               ${t('ppr.scope_mine', 'My papers')}
@@ -2641,7 +2727,7 @@ function renderDetail() {
           </select>
         </div>
         <div class="ppr-field">
-          <label class="ppr-label" for="ppr-f-asn">${t('ppr.field_asn', 'Archive number (ASN)')}</label>
+          <label class="ppr-label" for="ppr-f-asn">${t('ppr.field_asn_plain', 'Archive number')}</label>
           <div class="ppr-asn-row">
             <input
               id="ppr-f-asn"
@@ -2758,7 +2844,7 @@ function renderDetail() {
                   title="${editReason || t('ppr.accept_file_title', 'Save metadata and archive this document to its folder')}"
                   ${editBlocked ? raw('disabled') : raw('')}
                 >
-                  ${t('ppr.accept_file_btn', 'Accept & File')}
+                  ${t('ppr.accept_file_btn', 'Accept & file')}
                 </button>`
             : html`<button
                 type="submit"
@@ -3057,6 +3143,10 @@ function wireEvents(win) {
     } else if (act === 'toggle-sidebar') {
       _sidebarOpen = !_sidebarOpen;
       syncWindowClasses();
+    } else if (act === 'toggle-filters') {
+      _filtersOpen = !_filtersOpen;
+      syncWindowClasses();
+      renderFilterFold();
     } else if (act === 'close-sidebar') {
       _sidebarOpen = false;
       syncWindowClasses();
@@ -3424,6 +3514,14 @@ function ensureWindow() {
               role="group"
               aria-label="${t('ppr.category_filter', 'Filter by category')}"
             ></div>
+            <button
+              type="button"
+              class="ppr-filter-fold ppr-phone-only"
+              id="ppr-filter-fold"
+              data-ppr-act="toggle-filters"
+              aria-controls="ppr-filter-strip"
+              aria-expanded="false"
+            ></button>
             <div
               class="ppr-filter-strip"
               id="ppr-filter-strip"
@@ -3463,7 +3561,8 @@ function ensureWindow() {
   const headTools = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-head-tools'));
   if (headTools) _overflowBar = attachMobileOverflowBar(headTools);
   const mainEl = /** @type {HTMLElement | null} */ (win.querySelector('.ppr-main'));
-  if (mainEl) _stopCardTables = attachMobileCardTables(mainEl, 'table.kb-datatable');
+  // the papers list is its own compact rows on a phone (board PapersPhone); other tables become cards
+  if (mainEl) _stopCardTables = attachMobileCardTables(mainEl, 'table.kb-datatable:not(.ppr-table)');
   wireEvents(win);
   return win;
 }

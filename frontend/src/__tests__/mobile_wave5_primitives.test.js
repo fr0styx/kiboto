@@ -379,7 +379,7 @@ describe('Wave 5 App Rollout & Existing Built-in Apps Audit', () => {
     vi.restoreAllMocks();
   });
 
-  it('Notes defaults to edit mode (not split) on phone, wires overflow bar & master-detail', async () => {
+  it('Notes opens a note to read (Preview, not split) on phone, wires overflow bar & master-detail', async () => {
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (String(url).includes('/api/notes/overview')) {
         return {
@@ -412,9 +412,11 @@ describe('Wave 5 App Rollout & Existing Built-in Apps Audit', () => {
     expect(document.getElementById('nt-detail-pane')?.getAttribute('data-phone-pane')).toBe('detail');
 
     const editBtn = document.querySelector('[data-nt-view="edit"]');
+    const previewBtn = document.querySelector('[data-nt-view="preview"]');
     const splitBtn = document.querySelector('[data-nt-view="split"]');
     if (editBtn) {
-      expect(editBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(previewBtn?.getAttribute('aria-pressed')).toBe('true');
+      expect(editBtn.getAttribute('aria-pressed')).toBe('false');
       expect(splitBtn?.getAttribute('aria-pressed')).toBe('false');
       expect(splitBtn?.hasAttribute('data-mobile-overflow')).toBe(true);
       expect(document.querySelector('.nt-toolbar-right.mobile-app-bar .mp-overflow-trigger')).toBeTruthy();
