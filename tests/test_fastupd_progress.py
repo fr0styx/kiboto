@@ -214,7 +214,18 @@ def test_the_meter_starts_only_when_an_archive_is_written(monkeypatch):
 
 def test_a_whole_app_update_moves_its_bar_forward_only(seen, monkeypatch, tmp_path):
     monkeypatch.setattr(app_way_back, "WAY_BACK_FILE", str(tmp_path / "wb.json"))
-    monkeypatch.setattr(whole_app, "_inspects", lambda parts: [{"Name": f"/{p}"} for p in parts])
+    monkeypatch.setattr(
+        safe_update,
+        "inspect",
+        lambda n: {
+            "Id": n,
+            "Name": "/" + n,
+            "Config": {"Image": "demo:1"},
+            "State": {"Running": True, "Health": {"Status": "healthy"}},
+        },
+    )
+    monkeypatch.setattr(docker_updates, "pull_container_image", lambda *a, **k: True)
+    monkeypatch.setattr(docker_updates, "_pulled_id", lambda img: "downloaded")
 
     def guard(app, inspects, stack="", progress=None, **_kw):
         progress._measure = lambda folders: (GB, "")
@@ -229,7 +240,6 @@ def test_a_whole_app_update_moves_its_bar_forward_only(seen, monkeypatch, tmp_pa
         "update_single_container",
         lambda name, keep_backup=True, **_kw: {"target_name": name, "new_id": f"n-{name}", "was_running": True},
     )
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
     monkeypatch.setattr("backend.state.add_event", lambda *a, **k: None)
     out = whole_app.run_app_update("job:1", "shop", ["db", "web"])
     assert out["outcome"] == "updated"
@@ -273,7 +283,7 @@ def test_one_containers_job_says_its_steps(seen, monkeypatch, tmp_path):
         "update_single_container",
         lambda name, keep, reauth, *c: {"target_name": name, "new_id": "new", "was_running": True},
     )
-    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, progress=None: (True, ""))
+    monkeypatch.setattr(safe_update, "wait_healthy", lambda cid, **kw: (True, ""))
     safe_update.update_container_safely("kuma", bar=_bar().part(0))
     assert [ln["detail_id"] for ln in seen] == ["jobs.d.app_copy_first", "jobs.d.app_updating", "jobs.d.app_checking"]
     assert _percents(seen) == [0.0, 0.0, 80.0]

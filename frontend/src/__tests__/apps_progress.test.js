@@ -116,3 +116,88 @@ it('matches the active project in a batch and preserves separate outcomes', asyn
   expect(run.items.get('web').text).toContain('port in use');
   expect(run.items.get('other').status).toBe('skipped');
 });
+
+it('uses the right download bytes for each row and waits for the stack verdict', async () => {
+  const rows = [{ name: 'api', stack: 'shop' }, { name: 'db', stack: 'shop' }, { name: 'solo' }];
+  const run = new AppUpdateRun(rows, vi.fn());
+  run.id = 'job';
+  const read = vi.spyOn(api, 'get');
+  const sample = async (detail_id, first, second, extra = {}) => {
+    read.mockResolvedValueOnce({
+      active: [
+        {
+          id: 'job',
+          detail_id,
+          detail_params: {
+            update_app: 'shop',
+            update_parts: { api: first, db: second },
+            ...extra,
+          },
+        },
+      ],
+    });
+    await run.sample(true);
+  };
+  await sample('jobs.d.apply_getting', { state: 'pulling', bytes: 2048 }, { state: 'waiting' });
+  expect(run.items.get('api').note).toBe('2 KB downloaded');
+  expect(run.items.get('db').text).toBe('Waiting to download…');
+  await sample('jobs.d.apply_getting', { state: 'ready' }, { state: 'pulling', bytes: 4096 });
+  expect(run.items.get('api').fraction).toBe(1);
+  expect(run.items.get('api').text).toContain('Downloaded');
+  expect(run.items.get('db').note).toBe('4 KB downloaded');
+  await sample('appact.restart_doing', { state: 'started' }, { state: 'restarting' });
+  expect(run.items.get('api').text).toContain('Waiting for checks');
+  expect(run.items.get('db').text).toContain('Applying');
+  await sample('jobs.d.app_checking', { state: 'checked' }, { state: 'checking' }, { duration: 60, elapsed: 17 });
+  expect(run.items.get('api').text).toContain('Waiting for the rest');
+  expect(run.items.get('api').status).toBe('running');
+  expect(run.items.get('db').note).toContain('17 of 60');
+  await sample('jobs.d.app_checking', { state: 'checking', duration: 60, elapsed: 24 }, { state: 'checking' });
+  expect(run.items.get('api').note).toContain('24 of 60');
+  expect(run.items.get('db').note).toContain('health check');
+  await sample('jobs.d.app_going_back', undefined, undefined, { update_parts: undefined });
+  expect(run.items.get('api').text).toContain('Restoring');
+  expect(run.items.get('db').text).toContain('Restoring');
+  expect(run.items.get('solo').status).toBe('waiting');
+});
+
+it('also tracks measured bytes for a standalone update without inventing a total', async () => {
+  const run = start();
+  vi.spyOn(api, 'get').mockResolvedValue({
+    active: [
+      {
+        id: 'standalone',
+        kind: 'app_update',
+        title_params: { name: 'alpha' },
+        detail_id: 'jobs.d.apply_getting',
+        detail_params: { update_parts: { alpha: { state: 'pulling', bytes: 3072 } } },
+      },
+    ],
+  });
+  await run.sample();
+  expect(run.items.get('alpha').note).toBe('3 KB downloaded');
+  expect(run.items.get('alpha').fraction).toBeUndefined();
+});
+
+it('keeps a grouped row distinct from a component with the same name', async () => {
+  const run = new AppUpdateRun([{ name: 'shop', __app: true, stack: 'shop' }], vi.fn());
+  run.id = 'group';
+  const data = {
+    id: 'group',
+    detail_id: 'jobs.d.apply_getting',
+    detail_params: {
+      update_parts: {
+        shop: { state: 'ready' },
+        cache: { state: 'pulling', bytes: 1024 },
+      },
+    },
+  };
+  const read = vi.spyOn(api, 'get').mockResolvedValue({ active: [data] });
+  await run.sample();
+  expect(run.items.get('shop').note).toBe('1 of 2 downloaded');
+  read.mockResolvedValue({
+    active: [{ ...data, detail_params: { update_parts: { cache: { state: 'pulling', bytes: 1024 } } } }],
+  });
+  await run.sample();
+  expect(run.items.get('shop').note).toBe('1 KB downloaded');
+});

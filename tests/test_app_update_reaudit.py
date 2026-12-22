@@ -53,7 +53,13 @@ def test_a_whole_app_update_needing_an_admin_ends_and_goes_back(monkeypatch, tmp
         app_backup, "create_stack_backup", lambda stack, reason="", data_only=False, **_kw: {"id": "abk_shop_1"}
     )
 
-    def update(name, keep_backup=False):
+    monkeypatch.setattr(
+        "backend.services.safe_update.inspect", lambda n: {"Id": n, "Name": "/" + n, "Config": {"Image": "test:1"}}
+    )
+    monkeypatch.setattr(docker_updates, "pull_container_image", lambda *a, **k: True)
+    monkeypatch.setattr(docker_updates, "_pulled_id", lambda img: "downloaded")
+
+    def update(name, keep_backup=False, **kw):
         if name == "shop-web-1":
             raise elevation_password.PasswordNeeded(["the Docker socket"])
         return {"target_name": name, "old_id": f"old-{name}", "new_id": f"new-{name}"}
@@ -82,6 +88,9 @@ def test_the_update_button_asks_for_a_password_and_passes_it_on(client, auth_hea
     from backend.api import elevation_auth
 
     seen = []
+
+    monkeypatch.setattr("backend.services.safe_update.inspect", lambda n: {"Id": "old", "Name": "/portainer"})
+    monkeypatch.setattr("backend.services.safe_update.guard_data", lambda *a, **k: {"kind": "none"})
 
     def update(cid, keep_backup=False, reauth=None):
         seen.append(reauth)

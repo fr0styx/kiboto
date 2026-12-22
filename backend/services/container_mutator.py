@@ -12,6 +12,7 @@ import os
 import socket
 import time
 import urllib.parse
+from collections.abc import Callable
 from typing import Any, Optional
 
 from backend import legacy_names, product, runtime
@@ -190,7 +191,41 @@ def update_container_resources(
         raise RuntimeError(f"Docker API resource update failed: {err_msg}")
 
 
-def pull_container_image(image: str, timeout: float = 180.0) -> bool:
+def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
+    """Docker can return a registry error inside a successful HTTP response. Count only
+    actual download bytes, once per layer. Extraction is a different unit of work."""
+    layers: dict[str, int] = {}
+    total = 0
+    last = -1.0
+    complete = False
+    while chunk := res.readline():
+        if not chunk.strip():
+            continue
+        event = json.loads(chunk)
+        if not isinstance(event, dict) or "error" in event or "errorDetail" in event:
+            raise RuntimeError("Docker reported an error while downloading the image.")
+        # A layer finishing, or even every layer being cached, does not mean
+        # the daemon has installed the image. Read through any trailing error.
+        status = event.get("status")
+        if isinstance(status, str):
+            complete = status.startswith(("Status: Downloaded newer image for ", "Status: Image is up to date for "))
+        if progress is None or status != "Downloading":
+            continue
+        layer = event.get("id")
+        current = (event.get("progressDetail") or {}).get("current")
+        if not isinstance(layer, str) or not isinstance(current, int) or current <= layers.get(layer, 0):
+            continue
+        total += current - layers.get(layer, 0)
+        layers[layer] = current
+        now = time.monotonic()
+        if now - last >= 0.5:
+            progress(total)
+            last = now
+    if not complete:
+        raise RuntimeError("Docker closed the download without confirming the image was ready.")
+
+
+def pull_container_image(image: str, timeout: float = 180.0, *, progress: Callable[[int], None] | None = None) -> bool:
     """
     Pulls a Docker image using Docker Engine Unix socket API:
     POST /images/create?fromImage={repo}&tag={tag}.
@@ -214,10 +249,7 @@ def pull_container_image(image: str, timeout: float = 180.0) -> bool:
             logger.error(f"[Docker Pull] Pull failed for '{image}' (HTTP {res.status}): {raw}")
             raise RuntimeError(f"Docker API pull failed for '{image}': {raw[:200]}")
 
-        while True:
-            chunk = res.readline()
-            if not chunk:
-                break
+        _read_pull(res, progress)
         logger.info(f"[Docker Pull] Successfully pulled image '{image}'")
         return True
     except Exception as exc:
@@ -459,7 +491,7 @@ def _verify_live(
                 raise RuntimeError(
                     f"Container '{target_name}' failed liveness check: OOMKilled={live_state.get('OOMKilled')}, Dead={live_state.get('Dead')}"
                 )
-            restart_count = live_state.get("RestartCount", 0)
+            restart_count = inspect_live.get("RestartCount", 0)
             if restart_count > 0:
                 raise RuntimeError(
                     f"Container '{target_name}' crashed and restarted {restart_count} times during grace period"

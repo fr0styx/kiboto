@@ -1,5 +1,5 @@
 /** Apps → Updates follows the same jobs as Tasks. Never turn the job's weighted
- * percent into download bytes or a time estimate. Only the copy has byte counts. */
+ * percent into download bytes or a time estimate. Byte counts come from the copy or Docker. */
 import { api } from '../api.js';
 import { formatBytes } from '../format.js';
 import { t } from '../i18n.js';
@@ -8,8 +8,45 @@ import { updateLineText } from './app-more.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function updateStage(job) {
+/** A stack has one result, but each row has its own download and restart.
+ * The server may still roll back a verified part until the whole app passes. */
+function partStage(part) {
+  switch (part?.state) {
+    case 'waiting':
+      return { phase: 2, text: t('uf.wait_pull', 'Waiting to download…'), fraction: 0 };
+    case 'pulling':
+      return {
+        phase: 2,
+        text: t('uf.download', 'Downloading the update…'),
+        note: part.bytes > 0 ? t('uf.downloaded', '{size} downloaded', { size: formatBytes(part.bytes) }) : '',
+      };
+    case 'ready':
+      return { phase: 2, text: t('uf.ready', 'Downloaded. Waiting to apply…'), fraction: 1 };
+    case 'started':
+      return { phase: 3, text: t('uf.started', 'Started. Waiting for checks…'), fraction: 1 };
+    case 'checked':
+      return { phase: 4, text: t('uf.other', 'Waiting for the rest of the app…'), fraction: 1 };
+    default:
+      return null; // the current restart or health check has the job's own detail
+  }
+}
+
+export function updateStage(job, name = '', grouped = false) {
   const p = job.detail_params || {};
+  const parts = grouped ? Object.values(p.update_parts || {}) : [];
+  // A project can share its name with one of its containers. Its summary covers all of them.
+  if (parts.length > 1 && job.detail_id === 'jobs.d.apply_getting') {
+    return {
+      phase: 2,
+      text: t('uf.download', 'Downloading the update…'),
+      note: t('uf.parts_ready', '{n} of {total} downloaded', {
+        n: parts.filter((part) => part.state === 'ready').length,
+        total: parts.length,
+      }),
+    };
+  }
+  const part = partStage(grouped ? (parts.length === 1 ? parts[0] : null) : p.update_parts?.[name]);
+  if (part) return part;
   const slow = p.slow_id ? t(p.slow_id, p.slow || '') : '';
   switch (job.detail_id) {
     case 'jobs.d.app_copy_first':
@@ -37,18 +74,21 @@ export function updateStage(job) {
         text: t('uf.apply', 'Applying the update…'),
         note: t('uf.brief', 'The app may be unavailable briefly.'),
       };
-    case 'jobs.d.app_checking':
+    case 'jobs.d.app_checking': {
+      // A slow health probe and a timed restart watch may run side by side.
+      const watch = !grouped && p.update_parts?.[name]?.duration ? p.update_parts[name] : p;
       return {
         phase: 4,
         text: t('uf.verify', 'Checking that the app stays running…'),
         note:
-          p.duration > 0
+          watch.duration > 0
             ? t('uf.watch', 'Watching for restarts · {elapsed} of {duration} s', {
-                elapsed: p.elapsed,
-                duration: p.duration,
+                elapsed: watch.elapsed,
+                duration: watch.duration,
               })
             : t('uf.health', 'Waiting for the app’s health check.'),
       };
+    }
     case 'jobs.d.app_going_back':
     case 'jobs.d.app_restoring':
       return { phase: 0, text: t('jobs.d.app_restoring', 'Restoring the previous version') };
@@ -72,6 +112,7 @@ export class AppUpdateRun {
   constructor(rows, redraw) {
     this.rows = rows;
     this.order = rows.map((c) => c.name);
+    this.grouped = new Set(rows.filter((c) => c.__app).map((c) => c.name));
     this.redraw = redraw;
     this.active = true;
     this.items = new Map(rows.map((c) => [c.name, result('waiting', t('uf.queued', 'Queued'))]));
@@ -138,7 +179,8 @@ export class AppUpdateRun {
     const names = batch ? this.names(job.detail_params?.update_app) : [row.name];
     for (const name of names) {
       const state = this.items.get(name)?.status;
-      if (state === 'waiting' || state === 'running') this.set(name, { status: 'running', ...updateStage(job) });
+      if (state === 'waiting' || state === 'running')
+        this.set(name, { status: 'running', ...updateStage(job, name, this.grouped.has(name)) });
     }
     return job;
   }
