@@ -296,6 +296,17 @@ describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent
     generic.setAttribute('aria-label', 'Backup Vault');
     expect(pageTitleFor(generic)).toBe('Backup Vault');
 
+    // a film's window keeps its facts beside the name; the phone's bar shows the name alone
+    const film = document.createElement('div');
+    film.className = 'os-window';
+    film.innerHTML =
+      '<div class="os-window-title"><span class="os-window-title-text">Night Train.webm</span><span class="os-window-title-meta">Video • 149 KB</span></div>';
+    expect(pageTitleFor(film)).toBe('Night Train.webm');
+    const plain = document.createElement('div');
+    plain.className = 'os-window';
+    plain.innerHTML = '<div class="os-window-title"><span>Tasks</span></div>';
+    expect(pageTitleFor(plain)).toBe('Tasks');
+
     // Mount open Settings window with Overview + Network sub-page
     const mgmt = document.createElement('div');
     mgmt.id = 'management-window';

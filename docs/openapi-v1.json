@@ -5426,6 +5426,32 @@
     "title": "CastControl",
     "type": "object"
    },
+   "CastLink": {
+    "properties": {
+     "check": {
+      "default": false,
+      "title": "Check",
+      "type": "boolean"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "picker": {
+      "pattern": "^(airplay|remote)$",
+      "title": "Picker",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "picker"
+    ],
+    "title": "CastLink",
+    "type": "object"
+   },
    "CastPairPin": {
     "properties": {
      "pin": {
@@ -102893,6 +102919,54 @@
     ]
    }
   },
+  "/api/v1/cast/link": {
+   "post": {
+    "description": "A short-lived address of a film the person may open, for the browser's own picker (picker:\nairplay in Safari, remote for Remote Playback): {id, url, mode, mime}. The device fetches it\nfrom the home network only, while the link lasts; DELETE /cast/sessions/{id} ends it. With check,\nonly {mode}: whether one would be given. Casting must be on, and the browser at home.",
+    "operationId": "post_cast_link_api_v1_cast_link_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CastLink"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Link Api V1 Cast Link Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Link",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/cast/paired": {
    "get": {
     "description": "{available, paired: [{id, name, model, paired_at}]}: the Apple TVs paired with Kiboto (never\ntheir credentials), and whether pairing can be offered here (its library is installed).",
@@ -123453,6 +123527,70 @@
      }
     },
     "summary": "Fs Subtitle Font",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/subtitles/picture": {
+   "get": {
+    "description": "A picture subtitle file beside the video `path` (file = its path, as /fs/media/info lists it)\nas Blu-ray PGS, for the page to draw: a .sup as it is, a DVD .idx (with its .sub) made PGS here\n(track = which of its languages). Only a file that belongs to the video and that the person may\nopen is given.",
+    "operationId": "fs_subtitles_picture_api_v1_fs_subtitles_picture_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "file",
+      "required": true,
+      "schema": {
+       "title": "File",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "track",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Track",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Subtitles Picture",
     "tags": [
      "File System & Shares"
     ],

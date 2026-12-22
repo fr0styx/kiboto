@@ -85,8 +85,24 @@ export function sidecarsFromNames(names, videoPath) {
 /** A subtitle file's choice: one saved from OpenSubtitles into Kiboto's data folder has the video's
  *  path and its own saved name. */
 export function sidecarChoice(s) {
-  const id = s.saved ? `saved:${s.saved}` : `side:${s.path}`;
+  const id = s.saved ? `saved:${s.saved}` : s.picture ? `pic:${s.path}#${s.track || 0}` : `side:${s.path}`;
   return { id, kind: 'side', ...s, language: s.language || '' };
+}
+
+/** A picture subtitle file beside the video (.sup, .idx+.sub): the page draws it (picture-subs.js). */
+export function isPictureFile(c) {
+  return Boolean(c && c.kind === 'side' && c.picture === true);
+}
+
+/** The address the NAS gives a picture subtitle file's pictures at, as PGS ('' for anything else). */
+export function pictureUrl(c) {
+  const u = isPictureFile(c) ? c.picture_url : '';
+  return typeof u === 'string' && u.startsWith('/api/fs/subtitles/picture?') ? u : '';
+}
+
+/** The choices whose words can be shown as text (files and tracks of words, not of pictures). */
+export function textChoices(choices) {
+  return choices.filter((c) => (c.kind === 'side' && !isPictureFile(c)) || c.kind === 'text');
 }
 
 /** Every subtitle choice, 'off' first. */
@@ -106,7 +122,9 @@ export function choiceLabel(c) {
   if (c.kind === 'off') return t('player.subs_off', 'Off');
   const name = langName(c.language) || c.label || '';
   const extra = c.title || c.label || '';
-  const parts = [name, extra && extra !== name ? extra : ''].filter(Boolean);
+  const code = String(c.language || '').toLowerCase();
+  // a file named Film.en.srt has the label "en": the language's name already says it
+  const parts = [name, extra && extra !== name && extra.toLowerCase() !== code ? extra : ''].filter(Boolean);
   let label = parts.join(' · ') || t('player.subs_track', 'Track {n}', { n: (c.index ?? 0) + 1 });
   if (c.forced) label += ` (${t('player.forced', 'forced')})`;
   if (c.kind === 'side') label += ` · ${t('player.subs_file', 'file')}`;
@@ -119,11 +137,11 @@ export function styledUrl(c) {
   return typeof u === 'string' && u.startsWith('/api/fs/subtitles?') ? u : '';
 }
 
-/** What a choice is made of: 'styled' (ASS/SSA), 'picture' (PGS, VobSub: the NAS draws them in),
- *  'text' (SRT, WebVTT, words only) or '' for off. */
+/** What a choice is made of: 'styled' (ASS/SSA), 'picture' (PGS, VobSub: a track the NAS draws in, or
+ *  a file the page draws), 'text' (SRT, WebVTT, words only) or '' for off. */
 export function subtitleKind(c) {
   if (!c || c.kind === 'off') return '';
-  if (c.kind === 'image') return 'picture';
+  if (c.kind === 'image' || isPictureFile(c)) return 'picture';
   const fmt = String(c.format || c.codec || '').toLowerCase();
   return styledUrl(c) || fmt === 'ass' || fmt === 'ssa' ? 'styled' : 'text';
 }
@@ -151,9 +169,10 @@ function sameLang(c, lang) {
 }
 
 /** Which choice to show first: the person's pick for this sound language, their last pick, a forced
- *  track, a default-flagged track, a file next to the video, else off. Picture tracks never start on their own. */
+ *  track, a default-flagged track, a file next to the video, else off. Picture tracks and picture files
+ *  never start on their own. */
 export function pickInitial(choices, prefs, audioLang) {
-  const text = choices.filter((c) => c.kind === 'side' || c.kind === 'text');
+  const text = textChoices(choices);
   const byAudio = prefs && prefs.subsByAudio ? prefs.subsByAudio[normLang(audioLang) || '*'] : undefined;
   const wanted = byAudio !== undefined ? byAudio : prefs && prefs.subsLang;
   if (wanted === 'off') return 'off';

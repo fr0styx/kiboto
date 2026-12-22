@@ -161,6 +161,14 @@ def _sidecars(target: str, username: str) -> list[dict[str, Any]]:
         if s["format"] in ("ass", "ssa"):
             entry["raw_url"] = url("/fs/subtitles", path=s["path"], raw=1)
         out.append(entry)
+    for s in media_sidecars.picture_subtitles(target):  # drawn in the page (libpgs); VobSub made PGS first
+        out.append(
+            {
+                **s,
+                "picture": True,
+                "picture_url": url("/fs/subtitles/picture", path=target, file=s["path"], track=s["track"]),
+            }
+        )
     found = [(n, True) for n in opensubtitles.saved_for(username, target)]
     found += [(n, False) for n in opensubtitles.shared_for(target) if (n, True) not in found]
     for name, _own in found:
@@ -335,6 +343,39 @@ def fs_subtitles(
             raise HTTPException(status_code=404, detail="No such saved subtitle")
         return _from_file(os.path.join(folder, saved), offset, False)
     return _from_file(target, offset, bool(raw))
+
+
+@router.get("/fs/subtitles/picture", dependencies=[READ])
+def fs_subtitles_picture(
+    path: str, file: str, track: int = 0, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Response:
+    """A picture subtitle file beside the video `path` (file = its path, as /fs/media/info lists it)
+    as Blu-ray PGS, for the page to draw: a .sup as it is, a DVD .idx (with its .sub) made PGS here
+    (track = which of its languages). Only a file that belongs to the video and that the person may
+    open is given."""
+    from backend.services import picture_subs
+
+    video = readable_file(path, principal)
+    wanted = os.path.realpath(str(file))  # as readable_file gives the video: links resolved
+    entry = next(
+        (
+            s
+            for s in media_sidecars.picture_subtitles(video)
+            if os.path.realpath(s["path"]) == wanted and s["track"] == track
+        ),
+        None,
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="No such subtitle file beside this video")
+    target = readable_file(entry["path"], principal)
+    headers = {"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"}
+    if entry["format"] == "pgs":
+        return FileResponse(target, media_type="application/octet-stream", headers=headers)
+    try:
+        data = picture_subs.vobsub_to_pgs(target, track)
+    except picture_subs.Unreadable as e:
+        raise HTTPException(status_code=415, detail="These DVD subtitles can't be read") from e
+    return Response(content=data, media_type="application/octet-stream", headers=headers)
 
 
 MAX_FONT_BYTES = 32 * 1024 * 1024  # one font; CJK fonts reach 20 MB

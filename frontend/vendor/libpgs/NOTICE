@@ -1,0 +1,10 @@
+libpgs-js 0.9.0 (https://github.com/Arcus92/libpgs-js, npm package "libpgs")
+Copyright (c) 2024 David Schulte
+MIT licence, in LICENSE.
+
+libpgs.js and libpgs.worker.js in this folder are npm libpgs 0.9.0, dist/libpgs.js and
+dist/libpgs.worker.js, unchanged. Both have core-js 3.50.0 built in, as published:
+Copyright (c) 2013-2025 Denis Pushkarev (zloirock.ru), 2025-2026 CoreJS Company (core-js.io),
+MIT licence (https://github.com/zloirock/core-js/blob/v3.50.0/LICENSE).
+
+libpgs.d.ts is Kiboto's own: type declarations for the type check.

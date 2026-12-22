@@ -46,6 +46,15 @@ export const PI = {
     '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/>',
     16
   ),
+  // the browser's own pickers (cast-pickers.js): AirPlay's screen and triangle, and a screen being sent to
+  airplay: svg(
+    '<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7z"/>',
+    16
+  ),
+  remote: svg(
+    '<path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"/><path d="M8 21h8M12 17v4"/><path d="m17 8 5-5M17 3h5v5"/>',
+    16
+  ),
 };
 
 export const btn = (id, cls, label, icon, extra = '') =>
