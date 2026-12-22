@@ -29,9 +29,137 @@ env:
   OLD_IMAGE: ghcr.io/fr0styx/zettnas-toolkit
 
 jobs:
+  # What this run must test (22 Dec 2026). A pull request's run is the one full test run:
+  # - tested: a push to main of a commit whose pull request run of this workflow already passed
+  #   (ships fast-forward main to the pull request's own commit, so the sha is the same). The test
+  #   jobs then skip; the image is still built, checked and published. Tags, direct pushes and pull
+  #   requests always run every test, and any doubt (an API error) runs them too.
+  # - os: run the Kiboto OS checks (os-install, os-upgrade, os-secure-boot), which install Kiboto OS
+  #   in a virtual machine. Always on a version tag or stable; on main only when the push changes a
+  #   file in OS_PATHS below (or the change cannot be read). .github/workflows/os-nightly.yml runs
+  #   them every night on the newest main build. The same list is in AGENTS.md ("Where tests run").
+  # A failed plan job skips everything after it, so nothing is published (it fails closed).
+  plan:
+    name: What this run tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
+    permissions:
+      contents: read # the files this push changes
+      actions: read # the pull request runs of this workflow
+    outputs:
+      tested: ${{ steps.plan.outputs.tested }}
+      os: ${{ steps.plan.outputs.os }}
+    steps:
+      - name: Tests its pull request passed, and Kiboto OS files changed
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+          REPO: ${{ github.repository }}
+          # Kiboto OS files: the installer, image and systemd units (packaging), the start and the
+          # first run, the host door and the operations the checks use (people, pools on the machine's
+          # own disks, services), the update and boot code, the OS check itself and these workflows.
+          # Shell patterns; * also crosses /. Keep AGENTS.md ("Where tests run") the same.
+          OS_PATHS: >-
+            packaging/*
+            Dockerfile
+            .dockerignore
+            requirements*.lock
+            scripts/os_install_check.sh
+            scripts/os_upgrade_data.py
+            scripts/os_people_trials.py
+            scripts/update_start.py
+            scripts/native_bundle.sh
+            scripts/stamp_installer.sh
+            scripts/ci_wait_build.sh
+            app.py
+            backend/runtime.py
+            backend/door.py
+            backend/door_places.py
+            backend/first_run.py
+            backend/hardware/pal_storage.py
+            backend/hardware/pal/base.py
+            backend/hardware/pal/detect.py
+            backend/hardware/pal/generic_linux.py
+            backend/hardware/pal/pool_rules.py
+            backend/hardware/pal/system_disk.py
+            backend/services/host_services.py
+            backend/services/install_defaults.py
+            backend/services/*door*.py
+            backend/services/native_update.py
+            backend/services/native_bundle.py
+            backend/services/self_updater.py
+            backend/services/safe_update.py
+            backend/services/update_*.py
+            backend/services/package_work.py
+            backend/services/release_floor.py
+            backend/services/image_signature.py
+            backend/services/boot_*.py
+            backend/services/host_boot.py
+            backend/services/secure_boot.py
+            backend/services/pools_at_boot.py
+            backend/services/web_user.py
+            backend/services/debian_updates.py
+            .github/workflows/ci.yml
+            .github/workflows/os-install.yml
+            .github/workflows/os-nightly.yml
+        run: |
+          set -u
+          set -f  # the patterns stay patterns
+          os_file() {  # prints the first of the files read that is a Kiboto OS file
+            while IFS= read -r f; do
+              for p in $OS_PATHS; do
+                # shellcheck disable=SC2254  # $p is a pattern on purpose
+                case "$f" in $p) echo "$f"; return 0 ;; esac
+              done
+            done
+          }
+          tested=false
+          os=false
+          if [ "$EVENT" = push ]; then
+            case "$REF" in
+              refs/tags/v*|refs/tags/stable) os=true ;;
+              refs/heads/main)
+                n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=pull_request&status=success&per_page=1" --jq '.total_count' 2>/dev/null) || n=0
+                case "$n" in ''|*[!0-9]*) n=0 ;; esac
+                if [ "$n" -gt 0 ]; then
+                  tested=true
+                  echo "The pull request run of $SHA passed every test: the test jobs skip." >> "$GITHUB_STEP_SUMMARY"
+                fi
+                os=true
+                case "${BEFORE:-}" in
+                  ''|0000000000000000000000000000000000000000) ;;
+                  *)
+                    # GitHub lists at most 300 changed files: more, or a push that is not ahead, runs the checks
+                    if files=$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.status, (.files | length), .files[].filename' 2>/dev/null) \
+                      && [ "$(printf '%s\n' "$files" | sed -n 1p)" = ahead ] \
+                      && [ "$(printf '%s\n' "$files" | sed -n 2p)" -lt 300 ] 2>/dev/null; then
+                      os=false
+                      hit=$(printf '%s\n' "$files" | sed 1,2d | os_file)
+                      if [ -n "$hit" ]; then
+                        os=true
+                        echo "This push changes $hit: the Kiboto OS checks run." >> "$GITHUB_STEP_SUMMARY"
+                      else
+                        echo "This push changes no Kiboto OS file: the Kiboto OS checks run tonight (os-nightly.yml)." >> "$GITHUB_STEP_SUMMARY"
+                      fi
+                    fi
+                    ;;
+                esac
+                ;;
+            esac
+          fi
+          echo "tested=$tested os=$os"
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+
   # The lint, type and supply-chain checks run beside the unit tests, not before them (CI speed-up)
   lint:
     name: Python lint, types & supply chain
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
@@ -106,90 +234,94 @@ jobs:
           cat /tmp/check-pyright.log
           exit "$rc"
 
-  # Python unit tests in four balanced shards side by side (scripts/pytest_shard.py); the merge job
-  # below combines their coverage, enforces the floor, times search speed and checks diff coverage.
-  unit-tests:
-    name: Pytest Unit Suite (${{ matrix.shard }}/4)
+  # The Python unit suite runs once, on the Python Kiboto ships (22 Dec 2026). Kiboto OS does not
+  # run the image's Python: it makes its own environment from Debian 13's python3 (3.13) on the
+  # machine, and the image is Debian 13 too. So the suite runs in a Debian 13 container, in four
+  # balanced shards side by side (scripts/pytest_shard.py), with coverage; the merge job below
+  # combines the coverage, enforces the floor, times search speed and checks diff coverage.
+  unit-debian13:
+    name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/4)
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
+    container: mirror.gcr.io/library/debian:13
     timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
+      - name: Install Python and git from Debian
+        id: debpy
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git gpgv libjxl0.11 restic curl unzip jq acl
+          # gpgv: Debian 13's, the one the image's rclone stage checks the makers' signature with;
+          # libjxl0.11: the JPEG XL decoder the image and Kiboto OS have (backend/services/jxl_image.py);
+          # restic: Debian 13's, the one the image ships; curl and unzip fetch Kiboto's own rclone;
+          # jq and acl (setfacl): tests that skip without them ran on the Ubuntu runner before
+          echo "ver=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")')" >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Set up Python 3.12
-        id: py
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-
-      - name: Restore Python virtualenv
+      - name: Restore Debian 13 virtualenv
         id: venv
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/kb-venv
-          key: py-venv-${{ runner.os }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.lock', 'requirements-dev.lock') }}
+          path: ~/.cache/kb-deb13-venv
+          key: deb13-venv-${{ steps.debpy.outputs.ver }}-${{ hashFiles('requirements.lock', 'requirements-dev.lock') }}
 
-      - name: Restore restic and rclone binaries
-        id: bins
+      - name: Restore Kiboto's own rclone
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/kb-ci-bins
-          key: ci-bins-${{ runner.os }}-restic0.18.1-${{ hashFiles('packaging/rclone/pin.env') }}
+          key: ci-bins-deb13-${{ hashFiles('packaging/rclone/pin.env') }}
 
       - name: Install dependencies
         env:
           VENV_HIT: ${{ steps.venv.outputs.cache-hit }}
-          BINS_HIT: ${{ steps.bins.outputs.cache-hit }}
         run: |
-          if [ "$VENV_HIT" != "true" ] || [ ! -x "$HOME/.cache/kb-venv/bin/python" ]; then
-            python -m venv "$HOME/.cache/kb-venv"
-            PATH="$HOME/.cache/kb-venv/bin:$PATH" pip install --require-hashes -r requirements.lock
-            PATH="$HOME/.cache/kb-venv/bin:$PATH" pip install --require-hashes -r requirements-dev.lock
+          python3 --version
+          VENV="$HOME/.cache/kb-deb13-venv"
+          if [ "$VENV_HIT" != "true" ] || [ ! -x "$VENV/bin/python" ]; then
+            python3 -m venv "$VENV"
+            # the same hash-checked set Kiboto OS installs (packaging/install.sh), then the test tools
+            PATH="$VENV/bin:$PATH" pip install --require-hashes -r requirements.lock
+            PATH="$VENV/bin:$PATH" pip install --require-hashes -r requirements-dev.lock
           fi
-          echo "$HOME/.cache/kb-venv/bin" >> "$GITHUB_PATH"
-          echo "VIRTUAL_ENV=$HOME/.cache/kb-venv" >> "$GITHUB_ENV"
           mkdir -p "$HOME/.cache/kb-ci-bins" packaging/bin
-          if [ ! -x "$HOME/.cache/kb-ci-bins/restic" ]; then
-            if ! (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 restic && cp "$(command -v restic)" "$HOME/.cache/kb-ci-bins/restic"); then
-              echo "::warning::Ubuntu's package server did not answer: restic comes from its release"
-              (
-                set -e
-                cd /tmp
-                curl -fsSL --retry 3 -O https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
-                curl -fsSL --retry 3 -o restic.sums https://github.com/restic/restic/releases/download/v0.18.1/SHA256SUMS
-                grep " restic_0.18.1_linux_amd64.bz2$" restic.sums | sha256sum -c -
-                bunzip2 -f restic_0.18.1_linux_amd64.bz2
-                install -m 755 restic_0.18.1_linux_amd64 "$HOME/.cache/kb-ci-bins/restic"
-              )
-            fi
-          fi
-          sudo install -m 755 "$HOME/.cache/kb-ci-bins/restic" /usr/local/bin/restic
           if [ ! -x "$HOME/.cache/kb-ci-bins/rclone" ]; then
             sh packaging/rclone/fetch.sh amd64 "$HOME/.cache/kb-ci-bins"
           fi
           install -m 755 "$HOME/.cache/kb-ci-bins/rclone" packaging/bin/rclone
           packaging/bin/rclone version | head -1
-          "$HOME/.cache/kb-venv/bin/python" scripts/check_lock_versions.py
+          restic version
+          "$VENV/bin/python" scripts/check_lock_versions.py  # the test tools changed nothing the image ships (ARCH-13)
 
       - name: Run Pytest Shard with Coverage
+        # The end-to-end tests need a browser and run in their own job. The search speed test is
+        # left out: it must run alone to be timed fairly, which the merge job does in a step of its
+        # own (coverage would keep it out of the parallel run anyway).
+        shell: bash
         env:
+          TESTING: "1"
+          KIBOTO_NEEDS_GPGV: "1"  # the rclone signature test may not skip here
+          KIBOTO_NEEDS_LIBJXL: "1"  # nor the JPEG XL decoding tests
+          KIBOTO_OWN_RCLONE_IN_CI: "1"  # nor the tests of Kiboto's own rclone
           COVERAGE_CORE: sysmon
           COVERAGE_FILE: cov-shards/shard-${{ matrix.shard }}.coverage
-          KIBOTO_OWN_RCLONE_IN_CI: "1"
           KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/4
           PYTHONPATH: .
         run: |
           set -o pipefail
           mkdir -p cov-shards
-          if ! pytest -p scripts.pytest_shard -n 4 --dist loadgroup --cov=backend --cov=app --cov-report= -q -rfEs 2>&1 | tee /tmp/kb-unit.log; then
-            body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Unit tests (${{ matrix.shard }}/4)::$body"
+          VENV="$HOME/.cache/kb-deb13-venv"
+          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfEs -o addopts= -o faulthandler_timeout=300 --cov=backend --cov=app --cov-report= --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
+            body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/4)::$body"
             exit 1
           fi
 
@@ -201,44 +333,50 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # On the same Debian 13 Python that measured it (the coverage files hold paths relative to the
+  # checkout: pyproject [tool.coverage.run] relative_files)
   lint-and-test:
     name: Pytest Unit Suite
-    needs: [unit-tests]
+    needs: [unit-debian13]
     runs-on: ubuntu-latest
+    container: mirror.gcr.io/library/debian:13
     timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
+      - name: Install Python and git from Debian
+        id: debpy
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git
+          echo "ver=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")')" >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0 # the changed-lines check compares with the previous commit
 
-      - name: Set up Python 3.12
-        id: py
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-
-      - name: Restore Python virtualenv
+      - name: Restore Debian 13 virtualenv
         id: venv
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/kb-venv
-          key: py-venv-${{ runner.os }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.lock', 'requirements-dev.lock') }}
+          path: ~/.cache/kb-deb13-venv
+          key: deb13-venv-${{ steps.debpy.outputs.ver }}-${{ hashFiles('requirements.lock', 'requirements-dev.lock') }}
 
       - name: Install dependencies
         env:
           VENV_HIT: ${{ steps.venv.outputs.cache-hit }}
         run: |
-          if [ "$VENV_HIT" != "true" ] || [ ! -x "$HOME/.cache/kb-venv/bin/python" ]; then
-            python -m venv "$HOME/.cache/kb-venv"
+          VENV="$HOME/.cache/kb-deb13-venv"
+          if [ "$VENV_HIT" != "true" ] || [ ! -x "$VENV/bin/python" ]; then
+            python3 -m venv "$VENV"
             # The exact, hash-checked set the image ships, then the test tools (ARCH-13)
-            PATH="$HOME/.cache/kb-venv/bin:$PATH" pip install --require-hashes -r requirements.lock
-            PATH="$HOME/.cache/kb-venv/bin:$PATH" pip install --require-hashes -r requirements-dev.lock
+            PATH="$VENV/bin:$PATH" pip install --require-hashes -r requirements.lock
+            PATH="$VENV/bin:$PATH" pip install --require-hashes -r requirements-dev.lock
           fi
-          echo "$HOME/.cache/kb-venv/bin" >> "$GITHUB_PATH"
-          echo "VIRTUAL_ENV=$HOME/.cache/kb-venv" >> "$GITHUB_ENV"
-          "$HOME/.cache/kb-venv/bin/python" scripts/check_lock_versions.py
+          echo "$VENV/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$VENV" >> "$GITHUB_ENV"
+          # the checkout belongs to the runner's user, not this container's root: git (diff-cover) refuses it otherwise
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Download shard coverage files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -282,76 +420,10 @@ jobs:
             exit 1
           fi
 
-  # Kiboto OS does not run the image's Python: it makes its own environment from Debian 13's
-  # python3 (3.13) on the machine. The same unit suite runs on that Python here, in two balanced
-  # shards side by side, so what only breaks there is seen at the push and not on a machine.
-  unit-debian13:
-    name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/2)
-    runs-on: ubuntu-latest
-    container: mirror.gcr.io/library/debian:13
-    timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - name: Install Python and git from Debian
-        id: debpy
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends -o Acquire::Retries=3 python3 python3-venv ca-certificates git gpgv libjxl0.11
-          # gpgv: Debian 13's, the one the image's rclone stage checks the makers' signature with;
-          # libjxl0.11: the JPEG XL decoder the image and Kiboto OS have (backend/services/jxl_image.py)
-          echo "ver=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")')" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Restore Debian 13 virtualenv
-        id: venv
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/kb-deb13-venv
-          key: deb13-venv-${{ steps.debpy.outputs.ver }}-${{ hashFiles('requirements.lock', 'requirements-dev.lock') }}
-
-      - name: Install dependencies
-        env:
-          VENV_HIT: ${{ steps.venv.outputs.cache-hit }}
-        run: |
-          python3 --version
-          VENV="$HOME/.cache/kb-deb13-venv"
-          if [ "$VENV_HIT" != "true" ] || [ ! -x "$VENV/bin/python" ]; then
-            python3 -m venv "$VENV"
-            # the same hash-checked set Kiboto OS installs (packaging/install.sh), then the test tools
-            PATH="$VENV/bin:$PATH" pip install --require-hashes -r requirements.lock
-            PATH="$VENV/bin:$PATH" pip install --require-hashes -r requirements-dev.lock
-          fi
-
-      - name: Run Pytest Suite
-        # No coverage here: the Python 3.12 job measures it. The end-to-end tests need a browser and
-        # run in their own job. The search speed test is left out: it must run alone to be timed
-        # fairly, which the Python 3.12 job does in a step of its own (there coverage keeps it out
-        # of the parallel run; here nothing would).
-        shell: bash
-        env:
-          TESTING: "1"
-          KIBOTO_NEEDS_GPGV: "1"  # the rclone signature test may not skip here
-          KIBOTO_NEEDS_LIBJXL: "1"  # nor the JPEG XL decoding tests
-          KIBOTO_PYTEST_SHARD: ${{ matrix.shard }}/2
-          PYTHONPATH: .
-        run: |
-          set -o pipefail
-          VENV="$HOME/.cache/kb-deb13-venv"
-          if ! "$VENV/bin/python" -m pytest -p scripts.pytest_shard -n 4 --dist loadgroup -p no:cacheprovider -q -rfE -o addopts= -o faulthandler_timeout=300 --deselect tests/test_rag_eval_baseline.py::test_search_stays_fast 2>&1 | tee /tmp/kb-unit-debian.log; then
-            body=$( (grep -E '^(FAILED|ERROR)|^E  ' /tmp/kb-unit-debian.log | tail -n 40) | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Unit tests on Debian 13's Python (${{ matrix.shard }}/2)::$body"
-            exit 1
-          fi
-
   storage-real:
     name: Real storage tools (ZFS, btrfs, ext4)
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
     # Every other storage test hands the adapter a pretend command runner. This one makes real pools
     # of each kind on loop devices over files, in a runner that is thrown away afterwards.
     runs-on: ubuntu-latest
@@ -402,6 +474,8 @@ jobs:
   # (tests/test_ci_release_gates.py and frontend/src/__tests__/ci_test_shards.test.js check the split)
   frontend-tests:
     name: Frontend tests (${{ matrix.shard }}/3)
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     strategy:
@@ -519,6 +593,8 @@ jobs:
   # immediately instead of waiting behind ESLint, TypeScript and translation lints.
   frontend-build:
     name: Frontend build & size budget
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
@@ -554,6 +630,8 @@ jobs:
   # Frontend lints run concurrently beside the build and tests.
   frontend-checks:
     name: Frontend lints
+    needs: [plan]
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     steps:
@@ -852,10 +930,16 @@ jobs:
 
   # After the tests pass: is this commit still the tip of main? If not, a newer commit will
   # publish the images, so this one skips publishing (skipped, not failed).
+  # The test jobs may be skipped only because its pull request already passed them (plan); a
+  # failed or cancelled one, or one skipped for any other reason, stops it and so publishing.
   still-latest:
     name: Still the latest commit?
-    needs: [lint, unit-tests, lint-and-test, unit-debian13, frontend-tests, frontend, frontend-build, frontend-checks, e2e-integration]
-    if: github.event_name == 'push'
+    needs: [plan, lint, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-build, frontend-checks, e2e-integration]
+    if: >-
+      !cancelled() && github.event_name == 'push'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.plan.result == 'success'
+      && (needs.plan.outputs.tested == 'true' || !contains(needs.*.result, 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 5  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     outputs:
@@ -1363,12 +1447,16 @@ jobs:
   # (.github/workflows/os-install.yml, scripts/os_install_check.sh). The other tests about Kiboto OS
   # read its scripts as text, and a change that broke every fresh install passed them on
   # 25 November 2026. A build Kiboto OS cannot be installed from is not signed, tagged or deployed.
-  # It starts with the run rather than after the build: the virtual machine boots with the QEMU of
-  # the last :main build while this run's image is made, then the check waits for that digest
-  # (early). About a minute of every push's path to deploy was runner start, image pull and boot.
+  # On main it runs only for a push that changes a Kiboto OS file (plan, 22 Dec 2026); the others
+  # are installed each night (os-nightly.yml) and every version tag runs it. It starts with the run
+  # rather than after the build: the virtual machine boots with the QEMU of the last :main build
+  # while this run's image is made, then the check waits for that digest (early). About a minute
+  # of every push's path to deploy was runner start, image pull and boot.
   os-install:
     name: Kiboto OS
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable')
+    # main: only when the push changes a Kiboto OS file (plan); version tags and stable: always
+    needs: [plan]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable' || (github.ref == 'refs/heads/main' && needs.plan.outputs.os == 'true'))
     permissions:
       contents: read
       packages: read # the image is pulled by its digest
@@ -1381,10 +1469,12 @@ jobs:
       fast: ${{ github.ref == 'refs/heads/main' }}
 
   # Refreshes the prepared Debian 13 disk cache on main without blocking publish/deploy on a cache miss
-  # (on a cache hit this exits in ~8 s).
+  # (on a cache hit this exits in ~8 s); on main only beside the Kiboto OS checks, and each night
+  # in os-nightly.yml.
   os-prepare-disk:
     name: Kiboto OS prepared disk cache
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.os == 'true'
     permissions:
       contents: read
       packages: read
@@ -1401,7 +1491,9 @@ jobs:
   # reports beside the publish (a red one makes main red); a version tag's release waits for it.
   os-upgrade:
     name: Kiboto OS update
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable')
+    # main: only when the push changes a Kiboto OS file (plan); version tags and stable: always
+    needs: [plan]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable' || (github.ref == 'refs/heads/main' && needs.plan.outputs.os == 'true'))
     permissions:
       contents: read
       packages: read # the images are pulled by their digests
@@ -1418,7 +1510,9 @@ jobs:
   # Reports on main like the update check; a version tag's release waits for it.
   os-secure-boot:
     name: Kiboto OS Secure Boot
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable')
+    # main: only when the push changes a Kiboto OS file (plan); version tags and stable: always
+    needs: [plan]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable' || (github.ref == 'refs/heads/main' && needs.plan.outputs.os == 'true'))
     permissions:
       contents: read
       packages: read # the image is pulled by its digest
@@ -1432,9 +1526,12 @@ jobs:
   # main (and the stable tag): signed and tagged once the tests, the image checks and the install
   # check passed. The update and Secure Boot checks report beside it (a red one makes main red), so a
   # push deploys as fast as before: machines on Kiboto OS take only version tags, never a main build.
+  # Skipped on purpose is fine (plan): the tests its pull request passed (still-latest checks those),
+  # and the install check of a push that changes no Kiboto OS file. Every image check must pass, and
+  # nothing that failed or was cancelled lets it run.
   publish:
     name: Sign & publish image tags (${{ matrix.variant }})
-    needs: [lint, unit-tests, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-build, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install]
+    needs: [plan, lint, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-build, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install]
     strategy: &publish-matrix
       fail-fast: false
       matrix:
@@ -1443,7 +1540,13 @@ jobs:
             suffix: ""
           - variant: core
             suffix: "-core"
-    if: github.event_name == 'push' && needs.still-latest.outputs.latest == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/stable')
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.plan.result == 'success' && needs.still-latest.result == 'success'
+      && needs.build-image.result == 'success' && needs.check-image.result == 'success'
+      && needs.update-test.result == 'success' && needs.smoke-arm64.result == 'success'
+      && (needs.os-install.result == 'success' || (needs.os-install.result == 'skipped' && needs.plan.outputs.os != 'true'))
+      && github.event_name == 'push' && needs.still-latest.outputs.latest == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/tags/stable')
     runs-on: ubuntu-latest
     timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     permissions: &publish-permissions
@@ -1533,7 +1636,7 @@ jobs:
   # signatures, so a push to main alone cannot sign what they install.
   publish-release:
     name: Sign & publish release image tags (${{ matrix.variant }})
-    needs: [lint, unit-tests, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-build, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install, os-upgrade, os-secure-boot]
+    needs: [plan, lint, lint-and-test, unit-debian13, storage-real, frontend-tests, frontend, frontend-build, frontend-checks, e2e-integration, still-latest, build-image, check-image, update-test, smoke-arm64, os-install, os-upgrade, os-secure-boot]
     strategy: *publish-matrix
     if: github.event_name == 'push' && needs.still-latest.outputs.latest == 'true' && startsWith(github.ref, 'refs/tags/v')
     environment: release

@@ -648,6 +648,8 @@ Kiboto calls itself Kiboto: about 500 sentences that still said "the NAS" or "th
 
 Widgets: the built-in widgets' names (in the move buttons and the size pickers) come in every language Kiboto speaks, and an app widget's title follows your language when its catalog entry gives it in that language (an optional "titles" field beside "title").
 
+CI: a push to main no longer runs again the tests its pull request already passed; it builds, checks and publishes the image. The Python unit tests run once, on Debian 13's Python (the one Kiboto OS runs), with coverage. The Kiboto OS install, update and Secure Boot checks run on main only when a push changes the installer, the host door, updates or the boot code, every night on the newest main build, and before every release.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

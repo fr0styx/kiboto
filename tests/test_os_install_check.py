@@ -116,8 +116,13 @@ def test_no_build_is_signed_or_tagged_unless_kiboto_os_installs_from_it():
         jobs = yaml.safe_load(f)["jobs"]
     job = jobs["os-install"]
     assert job["uses"] == "./.github/workflows/os-install.yml"
-    # it starts with the run (early) and so runs exactly when the image is built
-    assert "needs" not in job and job["if"] == jobs["build-image"]["if"]
+    # it starts with the run (early), after only the short plan job: on every version tag and stable,
+    # and on main when the push changes a Kiboto OS file (os-nightly.yml installs the rest each night)
+    assert job["needs"] == ["plan"]
+    assert job["if"] == (
+        "github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable'"
+        " || (github.ref == 'refs/heads/main' && needs.plan.outputs.os == 'true'))"
+    )
     assert job["with"]["early"] is True and "continue-on-error" not in str(job)
     assert "image" not in job.get("with", {})  # no build named: it installs the one this run built
     assert job["permissions"] == {"contents": "read", "packages": "read", "actions": "read"}

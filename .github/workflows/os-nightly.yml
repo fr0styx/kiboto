@@ -1,0 +1,140 @@
+name: Kiboto OS nightly
+
+# The Kiboto OS checks install Kiboto OS for real in virtual machines (.github/workflows/os-install.yml):
+# a fresh install, the update from the last release, and Secure Boot. On a push to main they run only
+# when the push changes a Kiboto OS file (ci.yml, job plan, OS_PATHS); here they run every night on the
+# newest main build, so a change outside that list is still installed within a day. A version tag
+# always runs all three before anything is signed (ci.yml). A failure is a red run of this workflow.
+# The newest main commit is checked once: a night after a successful run on the same commit skips.
+on:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch: # runs the checks on the newest main build, also when they passed on it already
+
+permissions:
+  contents: read
+
+concurrency:
+  group: os-nightly
+  cancel-in-progress: false
+
+jobs:
+  pick:
+    name: The newest main build
+    if: github.repository == 'fr0styx/kiboto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50  # ARC-26; it may wait up to 40 minutes for the newest commit's build
+    permissions:
+      contents: read
+      packages: read # the build is looked up by its tag
+      actions: read # this workflow's earlier runs, and the newest commit's CI run
+    outputs:
+      image: ${{ steps.pick.outputs.image }}
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: The build of the newest main commit
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -u
+          if [ "$EVENT" = schedule ]; then
+            # a successful run on this commit means the checks passed on it (a run without a build is red)
+            last=$(gh api "repos/$REPO/actions/workflows/os-nightly.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null) || last=""
+            if [ "$last" = "$SHA" ]; then
+              echo "main has not changed since the last successful run (${SHA:0:7}): nothing to check." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          # CI publishes each main build as sha-<7 characters> once its checks pass
+          tag="ghcr.io/fr0styx/kiboto:sha-${SHA:0:7}"
+          end=$(( $(date +%s) + 40 * 60 ))
+          while :; do
+            digest=$(docker buildx imagetools inspect "$tag" 2>/dev/null | awk '/^Digest:/ {print $2; exit}')
+            case "$digest" in sha256:*) break ;; esac
+            ci=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=1" --jq '.workflow_runs[0] | "\(.status // "none") \(.conclusion // "")"' 2>/dev/null) || ci=unknown
+            case "$ci" in
+              "completed success")
+                # a green run publishes only while its commit is still main's newest (ci.yml, still-latest)
+                if docker buildx imagetools inspect "$tag" >/dev/null 2>&1; then continue; fi
+                head=$(gh api "repos/$REPO/commits/main" --jq .sha 2>/dev/null) || head=""
+                if [ -n "$head" ] && [ "$head" != "$SHA" ]; then
+                  echo "main's commit ${SHA:0:7} was not published: ${head:0:7} came after it. The next night checks that one." | tee -a "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                fi
+                ;;
+            esac
+            if [ "${ci%% *}" = completed ] || [ "$(date +%s)" -ge "$end" ]; then
+              echo "::error title=No build to install::main's newest commit ${SHA:0:7} has no published build (its CI run: $ci). Kiboto OS was not checked."
+              exit 1
+            fi
+            sleep 60
+          done
+          echo "Kiboto OS checks on main ${SHA:0:7}: ghcr.io/fr0styx/kiboto@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "image=ghcr.io/fr0styx/kiboto@$digest" >> "$GITHUB_OUTPUT"
+
+  # The same three checks and inputs as on main in ci.yml, on that build by its digest
+  os-install:
+    name: Kiboto OS
+    needs: [pick]
+    if: needs.pick.outputs.image != ''
+    permissions:
+      contents: read
+      packages: read # the image is pulled by its digest
+      actions: read
+    uses: ./.github/workflows/os-install.yml
+    with:
+      image: ${{ needs.pick.outputs.image }}
+      fast: true
+
+  os-upgrade:
+    name: Kiboto OS update
+    needs: [pick]
+    if: needs.pick.outputs.image != ''
+    permissions:
+      contents: read
+      packages: read # the images are pulled by their digests
+      actions: read
+    uses: ./.github/workflows/os-install.yml
+    with:
+      image: ${{ needs.pick.outputs.image }}
+      fast: true
+      from_last_release: true
+
+  os-secure-boot:
+    name: Kiboto OS Secure Boot
+    needs: [pick]
+    if: needs.pick.outputs.image != ''
+    permissions:
+      contents: read
+      packages: read # the image is pulled by its digest
+      actions: read
+    uses: ./.github/workflows/os-install.yml
+    with:
+      image: ${{ needs.pick.outputs.image }}
+      fast: true
+      secure_boot: true
+
+  # Keeps the prepared Debian 13 disk fresh for the next checks (on a cache hit this exits in seconds)
+  os-prepare-disk:
+    name: Kiboto OS prepared disk cache
+    needs: [pick]
+    if: needs.pick.outputs.image != ''
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+    uses: ./.github/workflows/os-install.yml
+    with:
+      image: ${{ needs.pick.outputs.image }}
+      fast: true
+      prepare_only: true

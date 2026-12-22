@@ -169,7 +169,8 @@ def test_changed_backend_lines_must_be_tested():
         job = yaml.safe_load(f)["jobs"]["lint-and-test"]
     run = "\n".join(s.get("run", "") for s in job["steps"])
     assert "diff-cover coverage.xml" in run and "--fail-under=80" in run
-    assert job["steps"][0]["with"]["fetch-depth"] == 0
+    checkout = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout"))
+    assert checkout["with"]["fetch-depth"] == 0
     with open(os.path.join(root, "requirements-dev.txt"), encoding="utf-8") as f:
         assert "diff-cover==" in f.read()
 
@@ -190,6 +191,279 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
     assert "--deselect tests/test_rag_eval_baseline.py::test_search_stays_fast" in steps
     other = "\n".join(str(step.get("run", "")) for step in jobs["lint-and-test"]["steps"])
     assert "tests/test_rag_eval_baseline.py::test_search_stays_fast" in other
+
+
+def test_the_unit_suite_runs_once_with_coverage_on_debian_13s_python():
+    """One Python unit suite (22 Dec 2026): Debian 13's Python, four parts with coverage, combined and
+    checked by a merge job on the same Python. The floor and the changed-lines rule stay."""
+    jobs = _jobs()
+    job, merge = jobs["unit-debian13"], jobs["lint-and-test"]
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3, 4] and job["name"].endswith("/4)")
+    run = next(s for s in job["steps"] if "-m pytest" in str(s.get("run", "")))
+    assert "--cov=backend --cov=app --cov-report=" in run["run"]
+    assert run["env"]["COVERAGE_FILE"] == "cov-shards/shard-${{ matrix.shard }}.coverage"
+    assert run["env"]["KIBOTO_PYTEST_SHARD"] == "${{ matrix.shard }}/4"
+    assert run["env"]["KIBOTO_OWN_RCLONE_IN_CI"] == "1"  # restic and Kiboto's own rclone are there
+    setup = "\n".join(str(s.get("run", "")) for s in job["steps"])
+    assert " restic " in setup and "packaging/rclone/fetch.sh amd64" in setup and "gpgv libjxl0.11" in setup
+    assert " jq acl" in setup  # the jq and setfacl tests still run (they did on the Ubuntu runner)
+    assert '"$VENV/bin/python" scripts/check_lock_versions.py' in setup  # the test tools moved nothing the image ships
+    upload = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+    assert upload["with"]["name"] == "coverage-shard-${{ matrix.shard }}"
+    # no other job runs the unit suite: nothing installs another Python for it
+    for name, other in jobs.items():
+        if name in ("unit-debian13", "lint-and-test"):
+            continue
+        for s in other.get("steps", []):
+            assert "--cov=backend" not in str(s.get("run", "")), name
+    # the merge job reads the coverage on the Python that measured it, with paths relative to the
+    # checkout (the shards ran in other containers)
+    assert merge["needs"] == ["unit-debian13"] and merge["container"] == job["container"]
+    assert "setup-python" not in str(merge["steps"])
+    steps = "\n".join(str(s.get("run", "")) for s in merge["steps"])
+    assert "-eq 4" in steps and "--fail-under=81" in steps and "--fail-under=80" in steps
+    assert 'safe.directory "$GITHUB_WORKSPACE"' in steps  # git refuses a checkout another user owns
+    root = os.path.dirname(os.path.dirname(__file__))
+    import tomllib
+
+    with open(os.path.join(root, "pyproject.toml"), "rb") as f:
+        assert tomllib.load(f)["tool"]["coverage"]["run"]["relative_files"] is True
+
+
+# the jobs that only test, and skip on main when the pull request run of the same commit passed them
+TEST_JOBS = {"lint", "unit-debian13", "storage-real", "frontend-tests", "frontend-build", "frontend-checks"}
+# and the ones that wait for those (skipped with them)
+AFTER_TESTS = {"lint-and-test": "unit-debian13", "frontend": "frontend-tests", "e2e-integration": "frontend-build"}
+
+
+def test_main_does_not_repeat_the_tests_its_pull_request_passed():
+    jobs = _jobs()
+    plan = jobs["plan"]
+    assert "needs" not in plan and "if" not in plan
+    assert plan["permissions"] == {"contents": "read", "actions": "read"}
+    assert set(plan["outputs"]) == {"tested", "os"}
+    for name in TEST_JOBS:
+        assert jobs[name]["needs"] == ["plan"], name
+        assert jobs[name]["if"] == "needs.plan.outputs.tested != 'true'", name
+    for name, first in AFTER_TESTS.items():
+        assert jobs[name]["needs"] == [first] and "if" not in jobs[name], name
+    # building, checking and publishing the image never depend on it
+    for name in ("build-arch", "build-image", "native-bundle", "check-image", "update-test", "smoke-arm64"):
+        assert "plan" not in jobs[name].get("needs", []) and "tested" not in str(jobs[name].get("if")), name
+    # every test job is checked by still-latest: skipped only because the pull request passed it,
+    # never failed or cancelled; publishing needs still-latest and every image check to succeed
+    latest = jobs["still-latest"]
+    assert TEST_JOBS | set(AFTER_TESTS) | {"plan"} <= set(latest["needs"])
+    for words in (
+        "!cancelled()",
+        "!contains(needs.*.result, 'failure')",
+        "!contains(needs.*.result, 'cancelled')",
+        "needs.plan.result == 'success'",
+        "(needs.plan.outputs.tested == 'true' || !contains(needs.*.result, 'skipped'))",
+    ):
+        assert words in latest["if"], words
+    publish = jobs["publish"]
+    assert TEST_JOBS | set(AFTER_TESTS) | {"plan", "still-latest"} <= set(publish["needs"])
+    for words in (
+        "!cancelled()",
+        "!contains(needs.*.result, 'failure')",
+        "!contains(needs.*.result, 'cancelled')",
+        "needs.still-latest.result == 'success'",
+        "needs.still-latest.outputs.latest == 'true'",
+    ):
+        assert words in publish["if"], words
+    for name in ("build-image", "check-image", "update-test", "smoke-arm64"):
+        assert f"needs.{name}.result == 'success'" in publish["if"], name
+    # the install check may be skipped only when plan did not ask for it
+    assert (
+        "(needs.os-install.result == 'success' || (needs.os-install.result == 'skipped' && needs.plan.outputs.os != 'true'))"
+        in publish["if"]
+    )
+
+
+def _plan(tmp_path, env, runs="0", compare=None):
+    """Runs the plan job's script with a stand-in for gh: runs answers the pull request query,
+    compare the list of changed files (None: the API fails)."""
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    if not bash:
+        import pytest
+
+        pytest.skip("needs bash")
+    step = _jobs()["plan"]["steps"][0]
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    answer = "" if compare is None else "\n".join(["ahead", str(len(compare)), *compare])
+    (tmp_path / "compare.txt").write_text(answer + "\n" if answer else "")
+    (fake / "gh").write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f"  *actions/workflows/ci.yml/runs*head_sha=abc*event=pull_request*status=success*) echo {runs} ;;\n"
+        f"  *compare/before...abc*) [ -s {tmp_path}/compare.txt ] || exit 1; cat {tmp_path}/compare.txt ;;\n"
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    (fake / "gh").chmod(0o755)
+    out = tmp_path / "out"
+    out.write_text("")
+    full = {
+        "PATH": f"{fake}:/usr/bin:/bin",
+        "GITHUB_OUTPUT": str(out),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+        "OS_PATHS": step["env"]["OS_PATHS"],
+        "REPO": "o/r",
+        "SHA": "abc",
+        "BEFORE": "before",
+        **env,
+    }
+    done = subprocess.run([bash, "-e", "-c", step["run"]], env=full, capture_output=True, text=True, check=False)  # noqa: S603
+    assert done.returncode == 0, done.stderr
+    return dict(line.split("=", 1) for line in out.read_text().split())
+
+
+def test_the_plan_tests_and_installs_whenever_in_doubt(tmp_path):
+    main = {"EVENT": "push", "REF": "refs/heads/main"}
+    # a pull request always tests everything; the Kiboto OS checks never run there
+    assert _plan(tmp_path, {"EVENT": "pull_request", "REF": "refs/pull/1/merge"}, runs="1") == {
+        "tested": "false",
+        "os": "false",
+    }
+    # a version tag and stable: every test and every Kiboto OS check
+    for ref in ("refs/tags/v2.1.6", "refs/tags/stable"):
+        assert _plan(tmp_path, {"EVENT": "push", "REF": ref}, runs="1") == {"tested": "false", "os": "true"}
+    # main, its pull request passed, nothing of Kiboto OS changed
+    assert _plan(tmp_path, main, runs="1", compare=["frontend/src/app.js", "backend/services/files.py"]) == {
+        "tested": "true",
+        "os": "false",
+    }
+    # main without a passed pull request run (a direct push, or another way of merging)
+    assert _plan(tmp_path, main, runs="0", compare=["README.md"])["tested"] == "false"
+    # a Kiboto OS file anywhere in the push
+    for f in (
+        "packaging/image/menu.cfg",
+        "backend/services/host_door.py",
+        "backend/hardware/pal/pool_rules.py",
+        "Dockerfile",
+        "requirements.lock",
+    ):
+        assert _plan(tmp_path, main, runs="1", compare=["docs/a.md", f])["os"] == "true", f
+    # the API failing, an unknown previous commit, 300 files or more: everything runs
+    assert _plan(tmp_path, main, runs="x", compare=None) == {"tested": "false", "os": "true"}
+    assert _plan(tmp_path, {**main, "BEFORE": "0" * 40}, runs="1", compare=["README.md"])["os"] == "true"
+    assert _plan(tmp_path, main, runs="1", compare=[f"docs/{i}.md" for i in range(300)])["os"] == "true"
+    # another branch (nothing pushes one; it would only test)
+    assert _plan(tmp_path, {"EVENT": "push", "REF": "refs/heads/x"}, runs="1") == {"tested": "false", "os": "false"}
+
+
+def _os_paths():
+    return _jobs()["plan"]["steps"][0]["env"]["OS_PATHS"].split()
+
+
+def test_the_kiboto_os_files_cover_the_installer_door_and_updates():
+    paths = _os_paths()
+    for p in ("packaging/*", "Dockerfile", "requirements*.lock", "scripts/os_install_check.sh", "backend/door.py"):
+        assert p in paths, p
+    for p in ("backend/services/*door*.py", "backend/services/native_update.py", "backend/services/boot_*.py"):
+        assert p in paths, p
+    for p in (".github/workflows/ci.yml", ".github/workflows/os-install.yml", ".github/workflows/os-nightly.yml"):
+        assert p in paths, p
+    # every pattern names something that is there
+    import glob
+
+    root = os.path.dirname(os.path.dirname(__file__))
+    for p in paths:
+        assert glob.glob(os.path.join(root, p)) or glob.glob(os.path.join(root, p, "**"), recursive=True), p
+    # and every agent reads the same list (AGENTS.md, "Where tests run")
+    with open(os.path.join(root, "AGENTS.md"), encoding="utf-8") as f:
+        agents = f.read()
+    section = agents[agents.index("### 4.0 Where tests run") : agents.index("### 4.1 ")]
+    for p in paths:
+        assert f"`{p}`" in section, p
+
+
+def test_the_kiboto_os_checks_run_each_night_on_the_newest_main_build():
+    root = os.path.dirname(os.path.dirname(__file__))
+    with open(os.path.join(root, ".github", "workflows", "os-nightly.yml"), encoding="utf-8") as f:
+        wf = yaml.safe_load(f)
+    on = wf.get("on") or wf.get(True)
+    assert len(on["schedule"]) == 1 and "workflow_dispatch" in on
+    jobs, ci = wf["jobs"], _jobs()
+    pick = jobs["pick"]
+    run = next(s for s in pick["steps"] if s.get("id") == "pick")["run"]
+    assert 'tag="ghcr.io/fr0styx/kiboto:sha-${SHA:0:7}"' in run  # the build CI published for that commit
+    assert "exit 1" in run and "::error title=No build to install::" in run  # no build: a red run
+    assert "os-nightly.yml/runs?status=success" in run  # the same commit is checked once
+    # a green CI run without a build is let go only when main has moved on (only the newest is published)
+    assert "repos/$REPO/commits/main" in run and '[ "$head" != "$SHA" ]' in run
+    # the same checks with the same choices as on main, on that build by its digest
+    for name in ("os-install", "os-upgrade", "os-secure-boot", "os-prepare-disk"):
+        job = jobs[name]
+        assert job["uses"] == "./.github/workflows/os-install.yml" and job["needs"] == ["pick"], name
+        assert job["with"]["image"] == "${{ needs.pick.outputs.image }}", name
+        mains = {k: v for k, v in ci[name]["with"].items() if k != "early"}
+        mains["fast"] = True  # main's own runs start from a prepared disk too
+        assert {k: v for k, v in job["with"].items() if k != "image"} == mains, name
+        assert job["permissions"] == ci[name]["permissions"], name
+    # version tags still run all three before anything is signed
+    release = ci["publish-release"]
+    assert {"os-install", "os-upgrade", "os-secure-boot"} <= set(release["needs"])
+    assert ci["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot", "native-bundle"]
+
+
+def _pick(tmp_path, event="schedule", last="", tag=False, ci="completed success", head="abc1234567"):
+    """Runs os-nightly's pick step with stand-ins for gh and docker."""
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    if not bash:
+        import pytest
+
+        pytest.skip("needs bash")
+    with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".github", "workflows", "os-nightly.yml")) as f:
+        step = next(s for s in yaml.safe_load(f)["jobs"]["pick"]["steps"] if s.get("id") == "pick")
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    status, _, conclusion = ci.partition(" ")
+    (fake / "gh").write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f'  *os-nightly.yml/runs*) echo "{last}" ;;\n'
+        f'  *ci.yml/runs*head_sha=abc1234567*) echo "{status} {conclusion}" ;;\n'
+        f'  *commits/main*) echo "{head}" ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    digest = "sha256:" + "1" * 64
+    (fake / "docker").write_text("#!/bin/sh\n" + (f'echo "Name: x"; echo "Digest: {digest}"\n' if tag else "exit 1\n"))
+    for f in ("gh", "docker"):
+        (fake / f).chmod(0o755)
+    out = tmp_path / "out"
+    out.write_text("")
+    env = {
+        "PATH": f"{fake}:/usr/bin:/bin",
+        "GITHUB_OUTPUT": str(out),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+        "REPO": "o/r",
+        "SHA": "abc1234567",
+        "EVENT": event,
+    }
+    done = subprocess.run([bash, "-e", "-c", step["run"]], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+    return done.returncode, out.read_text().strip()
+
+
+def test_the_nightly_installs_the_newest_main_build_once(tmp_path):
+    image = "image=ghcr.io/fr0styx/kiboto@sha256:" + "1" * 64
+    assert _pick(tmp_path, tag=True) == (0, image)  # main's newest build, by its digest
+    assert _pick(tmp_path, tag=True, last="abc1234567") == (0, "")  # checked already: nothing to do
+    assert _pick(tmp_path, event="workflow_dispatch", tag=True, last="abc1234567") == (0, image)  # by hand: again
+    # no build: a newer commit came after it (only the newest is published) -> the next night checks that
+    assert _pick(tmp_path, head="def") == (0, "")
+    # no build and main has not moved, or its CI failed: a red run
+    assert _pick(tmp_path)[0] != 0
+    assert _pick(tmp_path, ci="completed failure", head="def")[0] != 0
 
 
 def test_every_browser_test_runs_in_exactly_one_part():

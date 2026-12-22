@@ -20,7 +20,8 @@ The frontend is plain JavaScript modules bundled by Vite (`npm run dev` for hot 
 
 ## Checks
 
-Pull requests run the same checks as CI. Locally:
+A pull request's CI runs every check and every test suite; it is the gate. On your machine, run the
+lints and the tests tied to your change (AGENTS.md, "Where tests run"). The commands:
 
 ```bash
 # Backend tests in the test container (tests are not shipped in the image)

@@ -138,9 +138,9 @@ kiboto/
 
 ### 3.3 The Frontend Build & Deploy Lifecycle
 Whenever you modify files in `frontend/src/` or `frontend/index.html`:
-1. **Run Vitest tests**:
+1. **Run the Vitest tests tied to your change** (the pull request's CI runs them all, §4.0):
    ```bash
-   npm test
+   node ./node_modules/vitest/dist/cli.js related <changed files> --run
    ```
 2. **Compile the production bundle**:
    ```bash
@@ -159,15 +159,49 @@ Whenever you modify files in `frontend/src/` or `frontend/index.html`:
 
 ## 4. Testing & Verification Gates
 
+### 4.0 Where tests run
+Every agent (Claude, Codex, Gemini/Antigravity, people) works the same way:
+- **On your machine, before you open a pull request**: the lint and type checks (§4.2 Step 1, the frontend
+  lints and `npm run lint:types`, `python scripts/pyright_ratchet.py`) and **only the tests tied to your change**:
+  `node ./node_modules/vitest/dist/cli.js related <changed files> --run`, the pytest files of the modules you
+  changed, and new tests that fail on the old code. Do not run the whole frontend or backend suite locally.
+- **The pull request's CI is the one full run and the gate**: every unit test with the coverage floors and the
+  changed-lines rules, the frontend tests in parts, and the browser tests in six parts (accessibility
+  included). A push to `main` of a commit whose pull request run passed does not repeat those tests (the `plan`
+  job in `.github/workflows/ci.yml`); it builds, checks and publishes the image. Version tags and direct pushes
+  run everything.
+- **One Python unit suite**, on Debian 13's Python (the Python Kiboto OS and the image run), in a Debian 13
+  container with coverage.
+- **The Kiboto OS checks** (a real install, the update from the last release and Secure Boot, in virtual machines;
+  `.github/workflows/os-install.yml`) run on every version tag, every night on the newest `main` build
+  (`.github/workflows/os-nightly.yml`), and on a push to `main` only when it changes a Kiboto OS file (or when the
+  change cannot be read): `packaging/*`, `Dockerfile`, `.dockerignore`, `requirements*.lock`,
+  `scripts/os_install_check.sh`, `scripts/os_upgrade_data.py`, `scripts/os_people_trials.py`,
+  `scripts/update_start.py`, `scripts/native_bundle.sh`, `scripts/stamp_installer.sh`, `scripts/ci_wait_build.sh`,
+  `app.py`, `backend/runtime.py`, `backend/door.py`, `backend/door_places.py`, `backend/first_run.py`,
+  `backend/hardware/pal_storage.py`, `backend/hardware/pal/base.py`, `backend/hardware/pal/detect.py`,
+  `backend/hardware/pal/generic_linux.py`, `backend/hardware/pal/pool_rules.py`,
+  `backend/hardware/pal/system_disk.py`, `backend/services/host_services.py`,
+  `backend/services/install_defaults.py`, `backend/services/*door*.py`, `backend/services/native_update.py`,
+  `backend/services/native_bundle.py`, `backend/services/self_updater.py`, `backend/services/safe_update.py`,
+  `backend/services/update_*.py`, `backend/services/package_work.py`, `backend/services/release_floor.py`,
+  `backend/services/image_signature.py`, `backend/services/boot_*.py`, `backend/services/host_boot.py`,
+  `backend/services/secure_boot.py`, `backend/services/pools_at_boot.py`, `backend/services/web_user.py`,
+  `backend/services/debian_updates.py`, `.github/workflows/ci.yml`, `.github/workflows/os-install.yml`,
+  `.github/workflows/os-nightly.yml`. Keep this list and `OS_PATHS` in `ci.yml` the same
+  (`tests/test_ci_release_gates.py` checks it).
+- **Behaviour that needs a real machine** (host door operations, storage, virtual machines, updates) gets a trial
+  on a test machine or virtual machine, not a run of the browser suite.
+
 ### 4.1 The Zero-Broken-Tests & Lint Invariant
-Before committing any changes or concluding a task, you **must** verify that all linting and test suites pass with 100% success rate. CI (`.github/workflows/ci.yml`) checks, and so should you:
+Before committing any changes or concluding a task, the lints below must pass on your machine and every suite must pass in the pull request's CI (§4.0). CI (`.github/workflows/ci.yml`) checks:
 - **Python**: `ruff check` and `ruff format --check`; `python scripts/pyright_ratchet.py` (no file may get worse); `python scripts/silent_except.py` (silent `except: pass` may not grow).
-- **Backend tests**: pytest with coverage (floor 81 %), and **80 % of the backend lines a change touches must be covered** (diff coverage; 60 % for changed frontend lines). A mechanical rewrite of untested lines fails this: prefer a change that leaves those lines alone.
-- **Frontend**: `npm run lint:js`, `npm run format:check` (oxfmt; `npm run format` fixes it), `npm run lint:i18n`, `npm run lint:types`, `npm run lint:css`, `npm test`, `npm run build` (the first page load must stay under 221 kB, `npm run budget`).
+- **Backend tests**: pytest with coverage on Debian 13's Python (floor 81 %), and **80 % of the backend lines a change touches must be covered** (diff coverage; 60 % for changed frontend lines). A mechanical rewrite of untested lines fails this: prefer a change that leaves those lines alone.
+- **Frontend**: `npm run lint:js`, `npm run format:check` (oxfmt; `npm run format` fixes it), `npm run lint:i18n`, `npm run lint:types`, `npm run lint:css`, the Vitest suite (`npm test`, in CI), `npm run build` (the first page load must stay under 221 kB, `npm run budget`).
 - **Ratchets that only go down** (each test names the script that updates its baseline): hard-coded colours (`tests/test_light_theme.py`), inline styles and class-less buttons per file (`tests/test_ui_ratchets.py`), import cycles including imports inside functions (`tests/test_arch6_import_cycles.py`), places that ignore errors (`tests/test_arc4_ignored_errors.py`), text below 13 px (`tests/test_type_scale.py`).
 - **API contract**: `/api/v1` is published from `docs/openapi-v1.json`; `tests/test_arc7_openapi_snapshot.py` fails on any change until you run `python scripts/openapi_snapshot.py --update` (removed operations break API clients: say so in the release notes). Response fields every recorded response had are required in `backend/models/responses.py` (regenerate with `scripts/gen_response_models.py`).
 - **End-to-end**: Playwright journeys, axe accessibility checks (wizard, Settings, drawer), a German keyboard journey and the keyboard journeys of `tests/test_e2e_journeys.py` (add a person, recovery sign-in, Files, delete and restore; German at 820 and 390 px) run in CI.
-- **Nightly**: the unit suite runs in random order (`.github/workflows/nightly.yml`); reproduce a failure with `pytest --random-order=<seed>`. The hardware budgets run on a self-hosted runner (docs/HARDWARE_RUNNER.md).
+- **Nightly**: the Kiboto OS checks run on the newest `main` build (`.github/workflows/os-nightly.yml`); the unit suite runs in random order (`.github/workflows/nightly.yml`); reproduce a failure with `pytest --random-order=<seed>`. The hardware budgets run on a self-hosted runner (docs/HARDWARE_RUNNER.md).
 
 ### 4.2 Running Verification & Tests
 All commands run from the repository root on the host (see §3.1).
@@ -181,15 +215,18 @@ To auto-fix any formatting issues automatically:
 npm run format:py
 ```
 
-#### Step 2: Run Full Frontend Test Suite:
+#### Step 2: Run the Frontend Tests Tied to Your Change:
 ```bash
-npm test
+node ./node_modules/vitest/dist/cli.js related <changed files> --run
 ```
+The whole suite (`npm test`) runs in the pull request's CI (§4.0); run it locally only when you change shared
+test setup (configs, package files, test helpers).
 
-#### Step 3: Run Backend Pytest Suite:
+#### Step 3: Run the Backend Tests Tied to Your Change:
 ```bash
-docker exec -i kiboto python3 -m pytest -q /app/tests
+docker exec -i kiboto python3 -m pytest -q /app/tests/test_<module>.py
 ```
+The whole suite (`python3 -m pytest -q /app/tests`) runs in the pull request's CI.
 
 #### Run Specific Frontend Test:
 ```bash

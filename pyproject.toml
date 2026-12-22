@@ -73,3 +73,5 @@ known-first-party = ["backend", "app"]
 [tool.coverage.run]
 # the generated response models are declarations that importing covers, not code (NARC-4)
 omit = ["backend/models/responses.py"]
+# paths relative to the checkout: CI measures in a Debian 13 container and combines the shards in another job
+relative_files = true
