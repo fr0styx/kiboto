@@ -285,7 +285,8 @@ def bring_back(
 def _run(rid: str, sid: str, folders: list[str], target: str, job_id: str) -> None:
     from backend.services.jobs import job_manager
 
-    skipped: list[str] = []
+    # The jobs list reads each left-out item as {path, error} (jobscv-b), like a copy's or a backup's.
+    skipped: list[dict[str, str]] = []
     try:
         with offsite_backup.held(rid):
             for folder in folders:
@@ -293,7 +294,7 @@ def _run(rid: str, sid: str, folders: list[str], target: str, job_id: str) -> No
                 if target:
                     offsite_backup.restore(rid, sid, folder, target)
                 elif _back(rid, sid, folder, job_id) is False:
-                    skipped.append(folder)
+                    skipped.append({"path": folder, "error": "Files already there were kept; the rest came back."})
     except (offsite_backup.ResticError, offsite_backup.BusyError, OSError, ValueError, KeyError) as e:
         job_manager.finish(job_id, "error", error=str(e)[:300])
         return

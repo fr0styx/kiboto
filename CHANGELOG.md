@@ -388,6 +388,8 @@ My account › Music: the list of music phone passwords is drawn as rows again, 
 
 Apps: an update cut off by a restart between making the new container and starting it left the app "Not started yet"; Kiboto now starts it when it comes back, if the app was running before. Starting or restarting a stack no longer starts its kept old versions.
 
+Friends' Kiboto: after a restore "back where they were" left some folders out, the Jobs list could not be opened. The left-out folders now show in the job like any other left-out items.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

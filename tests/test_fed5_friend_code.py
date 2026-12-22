@@ -616,7 +616,10 @@ def test_files_go_back_where_they_were_only_beside_what_is_there(found):
     assert args[:3] == ["restore", "--json", f"{sid}:{family}"] and args[-2:] == ["--overwrite", "never"]
     assert args[args.index("--target") + 1] == family
     done = job_manager.finished(out["job"])
-    assert done["status"] == "done" and done.get("skipped") == [gone]
+    assert done["status"] == "done" and [r["path"] for r in done.get("skipped") or []] == [gone]
+    from backend.api.jobs import JobOut
+
+    JobOut.model_validate(done)  # the jobs list must still read the finished job (it once broke /api/jobs)
 
 
 def test_bringing_back_refuses_what_it_cannot_do(found, monkeypatch):
