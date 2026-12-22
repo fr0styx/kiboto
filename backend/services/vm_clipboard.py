@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import socket
 import struct
+from collections.abc import Callable
 from typing import Any
 
 MAX_TEXT = 64 * 1024
+CHANNEL_LABEL = "vdagent0"  # the clipboard channel's chardev (vm_qemu._extra_channels)
 
 
 class ClipboardError(RuntimeError):
@@ -54,6 +56,20 @@ def _hello(sock: socket.socket) -> None:
     _read(sock, 16)
     (name_len,) = struct.unpack(">I", _read(sock, 4))
     _read(sock, name_len)
+
+
+def running_channel(qmp: Callable[[str], Any]) -> dict[str, bool | None]:
+    """The running machine's clipboard channel as QEMU has it (vmclip-1): `channel` (it started
+    with one) and `agent` (a guest agent, spice-vdagent or the Windows guest tools, has it open:
+    the chardev's frontend-open). Both None when QEMU does not answer."""
+    reply = qmp("query-chardev")
+    found = reply.get("return") if isinstance(reply, dict) else None
+    if not isinstance(found, list):
+        return {"channel": None, "agent": None}
+    for dev in found:
+        if isinstance(dev, dict) and dev.get("label") == CHANNEL_LABEL:
+            return {"channel": True, "agent": bool(dev.get("frontend-open"))}
+    return {"channel": False, "agent": False}
 
 
 def cut_text_message(text: str) -> bytes:

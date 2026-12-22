@@ -11,6 +11,7 @@ import './state.js';
 import { isCompact, isTouch } from '../../device.js';
 import { setIconLabel } from '../../ui/primitives.js';
 import { offerRemoteDesktop } from './rdp-offer.js';
+import { CLIP_MAX, clipPanelHtml, mayUseClipboard, mountClipPanel, utf8Bytes } from './clip-panel.js';
 import { usKeyEvents } from './us-keys.js';
 
 // An icon next to translated words: screen readers skip it (UX-35)
@@ -161,6 +162,11 @@ export function failedNote(canvas, vmName, mode, reason = '') {
 }
 
 export let _activeRfb = null;
+/** The console's clipboard (vmclip-1): what the machine copied last on its screen (noVNC's cut text,
+ *  through the machine's clipboard channel), and that channel as the machine's desktop settings say. */
+const _vncClip = { vmId: '', latest: '', over: false, fresh: false, channel: null, agent: null, spice: false };
+/** The toolbar's Clipboard panel. */
+let _clipPanel = null;
 export let _activeSerialWs = null;
 export let _reconnectTimer = null;
 
@@ -174,6 +180,16 @@ export function resetConsoleForTesting() {
   } catch (_) {}
   _activeRfb = null;
   _activeSerialWs = null;
+  _clipPanel = null;
+  Object.assign(_vncClip, {
+    vmId: '',
+    latest: '',
+    over: false,
+    fresh: false,
+    channel: null,
+    agent: null,
+    spice: false,
+  });
 }
 export const _serialBuffers = new Map(); // keyed by VM id; a Map, so an id can't reach Object's own properties
 let _serialView = null;
@@ -676,6 +692,66 @@ export async function pasteTextToGuestConsole(text) {
   }
 }
 
+/** Text the machine copied on its screen: kept for the Clipboard panel, at most CLIP_MAX bytes. */
+export function vncCopied(text) {
+  const s = String(text ?? '');
+  if (utf8Bytes(s) > CLIP_MAX) _vncClip.over = true;
+  else Object.assign(_vncClip, { latest: s, over: false, fresh: !!s, agent: true });
+  _clipPanel?.refresh();
+}
+
+/** Reads the machine's clipboard channel (its desktop settings) when the Clipboard panel opens. */
+async function readClipChannel(vmId) {
+  let info = null;
+  try {
+    info = await api.get(`/api/vms/${encodeURIComponent(vmId)}/desktop`);
+  } catch (err) {
+    console.debug('[VM Console] desktop settings not read', err);
+  }
+  if (_vncClip.vmId !== vmId) return;
+  const c = info?.clipboard;
+  _vncClip.channel = c ? !!c.channel : true; // not known: let it try
+  if (!_vncClip.latest) _vncClip.agent = c ? c.agent : null;
+  _vncClip.spice = !!info?.spice;
+  _clipPanel?.refresh();
+}
+
+/** What the Clipboard panel reads for the console (null in the text console, or without the right). */
+export function vncClipSource() {
+  const win = /** @type {any} */ (document.getElementById('vm-console-window'));
+  if (!win || (win._activeMode || 'gui') !== 'gui' || !mayUseClipboard()) return null;
+  const rfb = _activeRfb;
+  const state = () => {
+    if (!rfb || rfb._rfbConnectionState !== 'connected' || _vncClip.channel === null) return 'checking';
+    if (!_vncClip.channel) return 'channel_off';
+    return _vncClip.agent === false ? 'no_agent' : 'ready';
+  };
+  return {
+    state,
+    latest: () => _vncClip.latest,
+    over: () => _vncClip.over,
+    fresh: () => _vncClip.fresh,
+    spiceOn: _vncClip.spice,
+    send: (text) => {
+      if (state() !== 'ready') return 'off';
+      if (!text) return 'empty';
+      rfb.clipboardPasteFrom(String(text));
+      return 'sent';
+    },
+    copied: () => {
+      _vncClip.fresh = false;
+    },
+  };
+}
+
+/** A console opened for a machine: its clipboard starts empty (another machine's text never shows). */
+function clipFor(vmId) {
+  if (_vncClip.vmId !== vmId) {
+    Object.assign(_vncClip, { vmId, latest: '', over: false, fresh: false, channel: null, agent: null, spice: false });
+  }
+  _clipPanel?.refresh();
+}
+
 async function initRealVncClient(container, vmId, vmName) {
   cancelConsoleReconnect();
   if (_activeRfb) {
@@ -745,6 +821,7 @@ async function initRealVncClient(container, vmId, vmName) {
 
       rfb.addEventListener('connect', () => {
         setConsoleStatus(statusPill, 'live');
+        _clipPanel?.refresh();
         // the screen's real size, read from the machine: never a made-up figure (vmui-b)
         const resStat = document.getElementById('vm-console-resolution-stat');
         if (resStat && rfb._fbWidth) {
@@ -783,6 +860,7 @@ async function initRealVncClient(container, vmId, vmName) {
       });
 
       rfb.addEventListener('disconnect', (e) => {
+        _clipPanel?.refresh();
         if (closeReason === NOT_RUNNING_REASON) return machineNotRunning(vmName, 'gui');
         setConsoleStatus(statusPill, 'disconnected');
         if (e && e.detail && !e.detail.clean) {
@@ -798,6 +876,8 @@ async function initRealVncClient(container, vmId, vmName) {
           _scheduleConsoleReconnect(container, vmId, vmName, 'gui');
         }
       });
+
+      rfb.addEventListener('clipboard', (e) => vncCopied(/** @type {CustomEvent} */ (e).detail?.text));
 
       rfb.addEventListener('securityfailure', (e) => {
         showToast(
@@ -958,7 +1038,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
           <div class="console-toolbar-right">
             <div class="dropdown-sendkey-wrap">
               <button class="btn-console-act" id="btn-vnc-keys" aria-haspopup="true" aria-expanded="false" aria-controls="menu-vnc-keys" title="${t('vcon.shortcuts_title', 'Send a key or shortcut to the machine')}" data-i18n-title="vcon.shortcuts_title">
-                <span>${t('vcon.shortcuts', 'Keyboard shortcuts')} ${ico('▾')}</span>
+                <span>${t('vcon.shortcuts', 'Keyboard shortcuts')}</span><span class="vmx-caret" aria-hidden="true"></span>
               </button>
               <div id="menu-vnc-keys" class="vnc-keys-menu" style="display: none;">
                 <button class="vnc-key-item" id="btn-vnc-cad" translate="no">Ctrl+Alt+Del</button>
@@ -969,6 +1049,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
                 <button class="vnc-key-item" data-key="F12">${t('vcon.f12', 'F12 (boot menu)')}</button>
               </div>
             </div>
+            ${clipPanelHtml('vm-console-clip')}
             <button class="btn-console-act" id="btn-vnc-clipboard" title="${t('ui.paste_text_to_guest', 'Paste text to guest')}" data-i18n-title="ui.paste_text_to_guest">
               <span>${ico('📋')} ${t('vcon.paste', 'Paste text')}</span>
             </button>
@@ -1022,6 +1103,10 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
     `;
     document.body.insertAdjacentHTML('beforeend', html);
     consoleWin = document.getElementById('vm-console-window');
+    // copy and paste of text with the machine (vmclip-1): the channel is read when the panel opens
+    _clipPanel = mountClipPanel(consoleWin, vncClipSource, {
+      onOpen: () => readClipChannel(consoleWin._vmId || vmId),
+    });
 
     // Register with DockManager
     if (window.DockManager) {
@@ -1036,7 +1121,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
       if (
         ['button', 'input', 'select', 'textarea'].includes(tag) ||
         /** @type {HTMLElement} */ (e.target)?.closest?.(
-          'button, input, select, textarea, .dropdown-sendkey-wrap, .os-window-controls'
+          'button, input, select, textarea, .dropdown-sendkey-wrap, .os-window-controls, .vm-clip-wrap'
         )
       ) {
         return;
@@ -1512,6 +1597,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
 
   function setConsoleMode(mode) {
     consoleWin._activeMode = mode;
+    _clipPanel?.refresh(); // the clipboard is the screen's, not the text console's
     const btnGui = consoleWin.querySelector('#btn-console-mode-gui');
     const btnCli = consoleWin.querySelector('#btn-console-mode-cli');
     const resStat = /** @type {HTMLElement | null} */ (consoleWin.querySelector('#vm-console-resolution-stat'));
@@ -1583,6 +1669,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
   consoleWin._vmName = vmName;
   consoleWin._vmId = vmId;
   consoleWin._userClosing = false;
+  clipFor(vmId);
   offerRemoteDesktop(
     consoleWin.querySelector('#btn-vnc-rdp'),
     vmId,

@@ -67,6 +67,8 @@ export const PARTS = {
   vmspx: ['src/components/vm/spice-extras.js'],
   // copy and paste of text in Screen with sound (spice-5): words of their own
   vmclip: ['src/components/vm/spice-clipboard.js'],
+  // the Clipboard panel of a machine's screen (vmclip-1): shared by the console and Screen with sound
+  vmcpan: ['src/components/vm/clip-panel.js'],
   // an encrypted shared folder's people and own passwords, and Files' lock strip (fextras-1): words of their own
   encx: ['src/components/encshare-extras.js'],
   // encrypting a shared folder that has files, by copying, and Open at start (fconv-1): opened from a share card

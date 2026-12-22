@@ -274,7 +274,11 @@ describe('copy and paste of text (B5)', () => {
     return out;
   };
   const sentTypes = (sc) => sc.send_agent_message.mock.calls.map(([type]) => type);
-  const shown = (what) => !act(what).hidden;
+  const clip = (what) => /** @type {any} */ (win().querySelector(`[data-clip="${what}"]`));
+  const clipShown = () => !(/** @type {HTMLElement} */ (win().querySelector('[data-clip-wrap]')).hidden);
+  const fromMachine = () => /** @type {HTMLTextAreaElement} */ (win().querySelector('#vm-spice-clip-in'));
+  const toMachine = () => /** @type {HTMLTextAreaElement} */ (win().querySelector('#vm-spice-clip-out'));
+  const warning = () => /** @type {HTMLElement} */ (win().querySelector('[data-clip-warn]'));
 
   async function withAgent() {
     /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:console'] };
@@ -288,41 +292,63 @@ describe('copy and paste of text (B5)', () => {
     const sc = await connected(); // vms:read
     expect(sc.announce_agent_capabilities).toBeUndefined();
     expect(sc.process_channel_message(agentMsg(6, u32(0, 1 << 5)))).toBe('library');
-    expect(shown('paste')).toBe(false);
-    expect(shown('copy')).toBe(false);
+    expect(clipShown()).toBe(false);
   });
 
-  it('offers Paste once the agent takes text, and hands the clipboard over on a press', async () => {
-    const readText = vi.fn(() => Promise.resolve('from here'));
-    vi.stubGlobal('navigator', { ...globalThis.navigator, clipboard: { readText } });
-    const sc = await withAgent();
-    expect(shown('paste')).toBe(true);
-    const canvas = document.createElement('canvas');
-    canvas.tabIndex = 0;
-    win().querySelector('#vm-spice-screen').appendChild(canvas);
-    act('paste').click();
-    await vi.waitFor(() => expect(sentTypes(sc)).toContain(7));
-    expect(readText).toHaveBeenCalled();
-    await vi.waitFor(() => expect(document.activeElement).toBe(canvas));
+  it('says to install the guest tools until the agent takes text, then Sends what is pasted in the panel', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:console'] };
+    const sc = await connected();
+    sc.o.onsuccess();
+    expect(clipShown()).toBe(true);
+    clip('toggle').click();
+    expect(clip('toggle').getAttribute('aria-expanded')).toBe('true');
+    expect(warning().textContent).toMatch(/Waiting for the machine's guest tools/);
+    vi.advanceTimersByTime(10000); // no agent answered
+    expect(warning().textContent).toMatch(/Install the guest tools to share the clipboard/);
+    expect(warning().classList.contains('is-warn')).toBe(true);
+    expect(clip('send').disabled).toBe(true);
+    sc.process_channel_message(agentMsg(6, u32(0, 1 << 5)));
+    expect(warning().hidden).toBe(true);
+    toMachine().value = 'from here';
+    toMachine().dispatchEvent(new Event('input'));
+    expect(clip('send').disabled).toBe(false);
+    clip('send').click();
+    expect(sentTypes(sc)).toContain(7);
+    expect(toMachine().value).toBe('');
     expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/machine's clipboard/), 'success');
-    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
-  it("offers Copy for the machine's text, and the toolbar forgets it when the screen ends", async () => {
+  it("says the clipboard goes to the console when the machine's clipboard channel is on", async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:console'] };
+    vi.mocked(api.get).mockResolvedValue({ ...ON, clipboard: { channel: true, agent: true } });
+    vi.mocked(api.post).mockResolvedValue({ ws_path: '/x', password: 'pw' });
+    await openSpiceView(VM);
+    act('connect').click();
+    await vi.waitFor(() => expect(lib.made.length).toBeGreaterThan(0));
+    clip('toggle').click();
+    expect(warning().textContent).toMatch(/goes to its console/);
+    expect(clip('send').disabled).toBe(true);
+  });
+
+  it("shows the machine's text in the panel with Copy, and forgets it when the screen ends", async () => {
     const sc = await withAgent();
+    expect(clip('copy').disabled).toBe(true);
     sc.process_channel_message(agentMsg(7, u32(1)));
     expect(sentTypes(sc)).toContain(8);
     sc.process_channel_message(agentMsg(4, withText('from the machine')));
-    await vi.waitFor(() => expect(shown('copy')).toBe(true));
-    expect(win().querySelector('[data-spice-clip-note]').hidden).toBe(false);
+    await vi.waitFor(() => expect(fromMachine().value).toBe('from the machine'));
+    expect(win().querySelector('[data-clip-dot]').hidden).toBe(false);
+    expect(clip('toggle').getAttribute('aria-label')).toMatch(/the machine copied text/);
     vi.mocked(copyText).mockResolvedValue(undefined);
-    act('copy').click();
+    clip('toggle').click();
+    clip('copy').click();
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith('from the machine'));
-    await vi.waitFor(() => expect(shown('copy')).toBe(false));
-    sc.process_channel_message(agentMsg(7, u32(1)));
-    sc.process_channel_message(agentMsg(4, withText('again')));
-    await vi.waitFor(() => expect(shown('copy')).toBe(true));
+    await vi.waitFor(() => expect(win().querySelector('[data-clip-dot]').hidden).toBe(true));
+    expect(fromMachine().value).toBe('from the machine'); // still shown
     act('end').click();
+    expect(clipShown()).toBe(false);
     sc.process_channel_message(agentMsg(9, new Uint8Array(0))); // an ended connection says nothing
     expect(act('connect')).not.toBeNull();
   });

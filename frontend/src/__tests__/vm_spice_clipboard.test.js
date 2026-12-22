@@ -1,12 +1,12 @@
 /** Copy and paste of text in "Screen with sound" (ADR 0031 B5): the SPICE guest agent's clipboard
- *  messages on a stand-in for one spice-html5 connection, the keys, and the toolbar's words. */
+ *  messages on a stand-in for one spice-html5 connection, the keys, and what they say (the toolbar's
+ *  Clipboard panel is vm_clip_panel.test.js). */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../utils.js', async (orig) => ({ .../** @type {any} */ (await orig()), copyText: vi.fn() }));
 
 import { showToast } from '../toast.js';
-import { copyText } from '../utils.js';
 import {
   CLIP_MAX,
   OUR_CAPS,
@@ -14,17 +14,12 @@ import {
   SETTLE_MS,
   agentBody,
   attachClipboard,
-  canReadClipboard,
-  clipToolbarHtml,
-  copyToComputer,
   mayUseClipboard,
   mayWriteNow,
-  pasteFromComputer,
   pasteKeys,
   pasteKind,
   sayPaste,
   sayTooBigIn,
-  showClipboard,
 } from '../components/vm/spice-clipboard.js';
 
 const VD = { CLIPBOARD: 4, ANNOUNCE: 6, GRAB: 7, REQUEST: 8, RELEASE: 9, MAX: 14, FILE_STATUS: 11 };
@@ -419,43 +414,6 @@ describe('Ctrl+V on the screen', () => {
 });
 
 describe("the window's side", () => {
-  function toolbar() {
-    const win = document.createElement('div');
-    win.innerHTML = String(clipToolbarHtml());
-    document.body.appendChild(win);
-    const part = (sel) => /** @type {HTMLElement} */ (win.querySelector(sel));
-    return {
-      win,
-      note: part('[data-spice-clip-note]'),
-      copy: part('[data-spice="copy"]'),
-      paste: part('[data-spice="paste"]'),
-    };
-  }
-
-  it('shows Paste where the browser reads its clipboard, and Copy while the machine text waits', () => {
-    const { win, note, copy, paste } = toolbar();
-    expect([note.hidden, copy.hidden, paste.hidden]).toEqual([true, true, true]);
-    vi.stubGlobal('navigator', { clipboard: { readText: vi.fn() } });
-    showClipboard(win, { ready: true, waiting: '' });
-    expect([note.hidden, copy.hidden, paste.hidden]).toEqual([true, true, false]);
-    showClipboard(win, { ready: true, waiting: 'x' });
-    expect([note.hidden, copy.hidden]).toEqual([false, false]);
-    expect(note.getAttribute('role')).toBe('status');
-    showClipboard(win, null);
-    expect([note.hidden, copy.hidden, paste.hidden]).toEqual([true, true, true]);
-    vi.stubGlobal('navigator', {}); // plain HTTP: no Paste button, Ctrl+V still works
-    showClipboard(win, { ready: true, waiting: '' });
-    expect(paste.hidden).toBe(true);
-    showClipboard(document.createElement('div'), { ready: true }); // a window without them: nothing breaks
-    vi.unstubAllGlobals();
-  });
-
-  it('knows whether this browser reads its clipboard on a press', () => {
-    expect(canReadClipboard({ clipboard: { readText() {} } })).toBe(true);
-    expect(canReadClipboard({})).toBe(false);
-    expect(canReadClipboard(undefined)).toBe(false);
-  });
-
   it('writes without a press only with the focus here and the browser granting it', async () => {
     const win = document.createElement('div');
     const canvas = document.createElement('canvas');
@@ -487,45 +445,15 @@ describe("the window's side", () => {
     vi.unstubAllGlobals();
   });
 
-  it('says what became of a paste', () => {
+  it('says what became of a Ctrl+V: only a refusal', () => {
     sayPaste('too_big');
     expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/too much text.*256/), 'warn');
     sayPaste('empty');
     sayPaste('sent');
-    sayPaste('off', true);
+    sayPaste('off');
     expect(showToast).toHaveBeenCalledTimes(1); // after Ctrl+V the key shows the rest
-    sayPaste('empty', true);
-    expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/no text/), 'info');
-    sayPaste('sent', true);
-    expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/Ctrl\+V/), 'success');
     sayTooBigIn();
     expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/more text than this window takes/), 'warn');
-  });
-
-  it('pastes what the browser reads, or says it was refused', async () => {
-    const clip = { offer: vi.fn(() => 'sent') };
-    const ok = { clipboard: { readText: () => Promise.resolve('text') } };
-    expect(await pasteFromComputer(clip, ok)).toBe('sent');
-    expect(clip.offer).toHaveBeenCalledWith('text');
-    expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/machine's clipboard/), 'success');
-    const no = { clipboard: { readText: () => Promise.reject(new Error('denied')) } };
-    expect(await pasteFromComputer(clip, no)).toBe('refused');
-    expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/did not let Kiboto/), 'warn');
-    expect(clip.offer).toHaveBeenCalledTimes(1);
-  });
-
-  it('copies the waiting text with a press, also where the browser hides its clipboard', async () => {
-    const clip = { waiting: 'from the machine', taken: vi.fn() };
-    vi.mocked(copyText).mockResolvedValue(undefined);
-    expect(await copyToComputer(clip)).toBe(true);
-    expect(copyText).toHaveBeenCalledWith('from the machine');
-    expect(clip.taken).toHaveBeenCalled();
-    expect(showToast).toHaveBeenLastCalledWith('Copied to this computer.', 'success');
-    vi.mocked(copyText).mockRejectedValue(new Error('Copy failed'));
-    expect(await copyToComputer({ waiting: 'x', taken: vi.fn() })).toBe(false);
-    expect(showToast).toHaveBeenLastCalledWith(expect.stringMatching(/could not be copied/), 'error');
-    expect(await copyToComputer({ waiting: '' })).toBe(false);
-    expect(await copyToComputer(null)).toBe(false);
   });
 
   it('marks a taken text as gone', async () => {
@@ -535,6 +463,28 @@ describe("the window's side", () => {
     await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('waiting'));
     clip.taken();
     expect(clip.waiting).toBe('');
+    expect(clip.latest).toBe('t'); // the Clipboard panel still shows it
+  });
+
+  it("keeps the machine's last text and whether its last copy was too big, until the screen ends", async () => {
+    const { sc, clip, changed } = ready();
+    expect([clip.latest, clip.over]).toEqual(['', false]);
+    sc.process_channel_message(agentMsg(VD.GRAB, u32(1)));
+    sc.process_channel_message(agentMsg(VD.CLIPBOARD, cat(u32(1), enc('first'))));
+    await vi.waitFor(() => expect(clip.latest).toBe('first'));
+    sc.process_channel_message(agentMsg(VD.GRAB, u32(1)));
+    const big = agentMsg(VD.CLIPBOARD, u32(1));
+    new DataView(big.data).setUint32(16, CLIP_MAX + 100, true);
+    sc.process_channel_message(big);
+    sc.process_channel_message({ type: 109, data: new ArrayBuffer(CLIP_MAX + 96) });
+    expect(changed).toHaveBeenCalledWith('too_big');
+    expect([clip.latest, clip.over]).toEqual(['first', true]);
+    sc.process_channel_message(agentMsg(VD.GRAB, u32(1)));
+    sc.process_channel_message(agentMsg(VD.CLIPBOARD, cat(u32(1), enc('next'))));
+    await vi.waitFor(() => expect(clip.latest).toBe('next'));
+    expect(clip.over).toBe(false);
+    clip.stop();
+    expect([clip.latest, clip.over]).toEqual(['', false]);
   });
 
   it('writes message bodies where the library puts them', () => {

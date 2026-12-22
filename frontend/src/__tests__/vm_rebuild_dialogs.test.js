@@ -585,17 +585,16 @@ describe('the console extras (VM rebuild)', () => {
     vmState.list = [{ id: 'v1', name: 'web', state: 'running', agent: { connected: false } }];
   });
 
-  it('offers the clipboard only while the guest tools run, and keys on phones', () => {
-    expect(extraItems(false).map((i) => i.cmd)).toEqual(['type', 'scale-actual']);
-    expect(extraItems(true, false).map((i) => i.cmd)).toEqual(['type', 'clip-get', 'clip-send', 'scale-fit']);
+  it('offers typing and scaling once, and keys on phones', () => {
+    expect(extraItems().map((i) => i.cmd)).toEqual(['type', 'scale-actual']);
+    expect(extraItems(false).map((i) => i.cmd)).toEqual(['type', 'scale-fit']);
     const win = document.getElementById('cw');
     mountConsoleExtras(win, 'v1');
-    expect(win.querySelector('[data-cmd="clip-get"]')).toBeNull();
     expect(win.querySelectorAll('.vmx-keybar .vmx-key').length).toBeGreaterThan(6);
     vmState.list[0].agent.connected = true;
     mountConsoleExtras(win, 'v1');
     expect(win.querySelectorAll('.vmx-con-extras')).toHaveLength(1);
-    expect(win.querySelector('[data-cmd="clip-get"]')).not.toBeNull();
+    expect(win.querySelector('[data-cmd^="clip-"]')).toBeNull(); // the toolbar's Clipboard panel has it
     expect(win.querySelectorAll('.vmx-keybar')).toHaveLength(1);
   });
 

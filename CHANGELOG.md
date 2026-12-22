@@ -256,6 +256,8 @@ Several boxes: a guide for owners (docs/BOXES.md) on pairing, what another box m
 
 Friends' Kiboto: share a shared folder live with a friend's box, to read or to read and change; their administrator picks who there may open it, deletes go to your Recycle Bin and your activity record says who did it. Off until you share a folder.
 
+Machines: a Clipboard button in the console and in Screen with sound shows the text the machine copied, with Copy, and sends text you paste to the machine; the console now shares the clipboard both ways too.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

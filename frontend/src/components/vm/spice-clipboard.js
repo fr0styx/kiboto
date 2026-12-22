@@ -7,24 +7,23 @@
  *
  * - The machine's side needs the SPICE guest agent (spice-vdagent, or the Windows guest tools); an agent
  *   without "clipboard by demand" gets nothing new.
- * - From the browser: only on a press (the Paste button reads the clipboard, Ctrl+V or Cmd+V on the
- *   screen takes the browser's paste event), at most CLIP_MAX bytes of UTF-8.
+ * - From the browser: only on a press (Send in the toolbar's Clipboard panel, clip-panel.js; Ctrl+V or
+ *   Cmd+V on the screen takes the browser's paste event), at most CLIP_MAX bytes of UTF-8.
  * - From the machine: what it copies is fetched (at most CLIP_MAX) and written to this computer's
- *   clipboard only while this window has the focus and the browser grants writing; otherwise the
- *   window offers it with a Copy button. Nothing is ever read or written in the background.
+ *   clipboard only while this window has the focus and the browser grants writing; the Clipboard panel
+ *   shows it with a Copy button either way. Nothing is ever read or written in the background.
  * - Only for those who may use the machine's screen (the ticket's scopes): anyone else's session never
  *   announces the clipboard to the agent, so the agent sends nothing.
  */
-import { html } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
-import { copyText, formatBytes } from '../../utils.js';
-import { userMay } from './rdp-offer.js';
+import { formatBytes } from '../../utils.js';
+import { CLIP_MAX, mayUseClipboard } from './clip-panel.js';
 // this module's words, before anything of it draws (frontend/scripts/locale-parts.mjs "vmclip")
 await loadTexts('vmclip');
 
-/** The most text that goes either way at once, in bytes of UTF-8. */
-export const CLIP_MAX = 256 * 1024;
+/** The most text that goes either way at once, in bytes of UTF-8 (the Clipboard panel's). */
+export { CLIP_MAX };
 /** How long Ctrl+V waits for the browser's paste event before the key goes to the machine as it is. */
 export const PASTE_WAIT_MS = 400;
 /** How long the machine gets to take the text before the paste key follows it. */
@@ -47,10 +46,8 @@ const CTRL = 0x1d;
 const V = 0x2f;
 const LEFT_WIN = 0x5be0;
 
-/** Whether this account may use a machine's clipboard: the same scopes that open its screen. */
-export function mayUseClipboard(user = /** @type {any} */ (globalThis).kibotoUser) {
-  return ['vms:write', 'vms:manage', 'vms:console', 'system:config'].some((s) => userMay(s, user));
-}
+/** Whether this account may use a machine's clipboard (the Clipboard panel's rule). */
+export { mayUseClipboard };
 
 function words(...ns) {
   const out = new Uint8Array(4 * ns.length);
@@ -147,6 +144,9 @@ export function attachClipboard(sc, { changed = (_what) => {}, canWrite = async 
     ours: /** @type {Uint8Array|null} */ (null),
     /** the machine's text not yet on this computer */
     waiting: '',
+    /** the text the machine copied last, and whether its last copy was too big (the Clipboard panel) */
+    latest: '',
+    over: false,
     asked: false,
     /** an agent message still coming in pieces: { type, left, parts, over } */
     part: /** @type {any} */ (null),
@@ -179,6 +179,8 @@ export function attachClipboard(sc, { changed = (_what) => {}, canWrite = async 
 
   async function arrived(text) {
     st.waiting = text;
+    st.latest = text;
+    st.over = false;
     let wrote = false;
     try {
       if (await canWrite()) {
@@ -207,7 +209,10 @@ export function attachClipboard(sc, { changed = (_what) => {}, canWrite = async 
     } else if (type === VD.CLIPBOARD) {
       if (!st.asked) return;
       st.asked = false;
-      if (over) return changed('too_big');
+      if (over) {
+        st.over = true;
+        return changed('too_big');
+      }
       if (!data || data.length < 4 || wordAt(data, 0) !== UTF8_TEXT) return;
       const text = decode(data.subarray(4));
       arrived(st.crlf ? text.replace(/\r\n/g, '\n') : text);
@@ -312,6 +317,12 @@ export function attachClipboard(sc, { changed = (_what) => {}, canWrite = async 
     get waiting() {
       return st.waiting;
     },
+    get latest() {
+      return st.latest;
+    },
+    get over() {
+      return st.over;
+    },
     /** The text waiting for Copy was copied by hand. */
     taken() {
       st.waiting = '';
@@ -347,37 +358,12 @@ export function attachClipboard(sc, { changed = (_what) => {}, canWrite = async 
       st.stopped = true;
       for (const id of st.timers) clearTimeout(id);
       st.timers.clear();
-      Object.assign(st, { ours: null, waiting: '', pending: null, part: null });
+      Object.assign(st, { ours: null, waiting: '', latest: '', over: false, pending: null, part: null });
     },
   };
 }
 
-// ---- the window's side: the toolbar's Copy and Paste, and what they say ----
-
-/** The toolbar's clipboard parts, before Ctrl+Alt+Del: a note and Copy for the machine's text, Paste. */
-export function clipToolbarHtml() {
-  return html`<span class="vm-rdp-hint" data-spice-clip-note role="status" hidden>
-      ${t('vmclip.waiting', 'The machine copied text.')}
-    </span>
-    <button type="button" class="btn-console-act" data-spice="copy" hidden>${t('vmclip.copy', 'Copy to this computer')}</button>
-    <button type="button" class="btn-console-act" data-spice="paste" hidden>${t('vmclip.paste', 'Paste text')}</button>`;
-}
-
-/** Whether this browser lets a press read its clipboard (HTTPS or this computer's own address). */
-export function canReadClipboard(nav = /** @type {any} */ (globalThis.navigator)) {
-  return typeof nav?.clipboard?.readText === 'function';
-}
-
-/** Shows the toolbar's clipboard parts for the connection's clipboard (none: all hidden). */
-export function showClipboard(win, clip) {
-  const waiting = !!(clip?.ready && clip.waiting);
-  const note = /** @type {HTMLElement|null} */ (win.querySelector('[data-spice-clip-note]'));
-  const copy = /** @type {HTMLElement|null} */ (win.querySelector('[data-spice="copy"]'));
-  const paste = /** @type {HTMLElement|null} */ (win.querySelector('[data-spice="paste"]'));
-  if (note) note.hidden = !waiting;
-  if (copy) copy.hidden = !waiting;
-  if (paste) paste.hidden = !(clip?.ready && canReadClipboard());
-}
+// ---- the window's side: what Ctrl+V and the machine's copies say ----
 
 /** Whether the machine's text may go onto this computer's clipboard without a press: only while this
  *  window has the focus and the browser grants writing (Chrome does; Safari and Firefox ask for a press). */
@@ -392,21 +378,15 @@ export async function mayWriteNow(win, nav = /** @type {any} */ (globalThis.navi
   }
 }
 
-/** Says what became of a paste ('sent', 'empty', 'too_big'); after Ctrl+V only a refusal (the key
- *  itself shows the rest). */
-export function sayPaste(said, pressed = false) {
-  if (said === 'too_big') {
-    showToast(
-      t('vmclip.too_big', 'That is too much text for the machine: up to {size} at a time.', {
-        size: formatBytes(CLIP_MAX, 0),
-      }),
-      'warn'
-    );
-  } else if (said === 'empty' && pressed) {
-    showToast(t('vmclip.empty', 'The clipboard on this computer has no text.'), 'info');
-  } else if (said === 'sent' && pressed) {
-    showToast(t('vmclip.sent', "The text is on the machine's clipboard. Paste it there with Ctrl+V."), 'success');
-  }
+/** Says what became of a Ctrl+V on the screen: only a refusal (the key itself shows the rest). */
+export function sayPaste(said) {
+  if (said !== 'too_big') return;
+  showToast(
+    t('vmclip.too_big', 'That is too much text for the machine: up to {size} at a time.', {
+      size: formatBytes(CLIP_MAX, 0),
+    }),
+    'warn'
+  );
 }
 
 /** Says the machine copied more text than goes over (CLIP_MAX). */
@@ -417,40 +397,4 @@ export function sayTooBigIn() {
     }),
     'warn'
   );
-}
-
-/** Paste: reads this computer's clipboard (the browser may ask first) and offers it to the machine. */
-export async function pasteFromComputer(clip, nav = /** @type {any} */ (globalThis.navigator)) {
-  let text;
-  try {
-    text = await nav.clipboard.readText();
-  } catch (err) {
-    console.debug('[spice] clipboard not read', err);
-    showToast(
-      t(
-        'vmclip.read_failed',
-        "The browser did not let Kiboto read the clipboard. Press Ctrl+V on the machine's screen instead."
-      ),
-      'warn'
-    );
-    return 'refused';
-  }
-  const said = clip.offer(text);
-  sayPaste(said, true);
-  return said;
-}
-
-/** Copy: puts the machine's waiting text on this computer's clipboard (a press, so also on plain HTTP). */
-export async function copyToComputer(clip) {
-  const text = clip?.waiting;
-  if (!text) return false;
-  try {
-    await copyText(text);
-  } catch {
-    showToast(t('vmclip.copy_failed', 'The text could not be copied to this computer.'), 'error');
-    return false;
-  }
-  clip.taken();
-  showToast(t('vmclip.copied', 'Copied to this computer.'), 'success');
-  return true;
 }
