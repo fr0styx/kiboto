@@ -180,9 +180,10 @@
 }
 /* A badge or reading at the right end grows to the left when its words change, so its place is
    measured from its right edge (direction), and the words still run in their own direction
-   (plaintext): the widget does not move when the first readings come in (instant refresh) */
+   (plaintext): the widget does not move when the first readings come in (instant refresh). The AI
+   chips' state pills are not among them: each hangs from its left edge under the chip name, and a
+   right-to-left pill there counts as moved each time its word changes width ("Standby", "Compute") */
 .widget-badge,
-.ai-metric-pill,
 #w-storage-val,
 #w-cpu-val,
 #w-ram-val,

@@ -438,6 +438,10 @@ Music server online extras: an album's cover no longer asks MusicBrainz the same
 
 Music server: asking for the cover of an album that has none now answers "not found" (404), so players show their own placeholder.
 
+Desktop refresh with Settings open: on a busy machine the page no longer opens a second time half drawn and then jumps into place.
+
+Desktop: the AI chips widget no longer counts as moving on a refresh when a chip's state word changes (Standby to Compute).
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

@@ -266,6 +266,32 @@ describe('PR 4: Initial-boot arbitration vs live hashchange / popstate & Tab A -
     expect(openMgmt).toHaveBeenCalledWith('settings/storage');
   });
 
+  it('counts a window the refresh is still bringing back as open: its own address does not open it twice', () => {
+    // a slow machine: the restore's wait ended with Settings still loading (held, not yet in the dock's
+    // windows); the address it left (#/settings/you/look) opened Look a second time, half drawn, under it
+    const openMgmt = vi.fn();
+    const openApps = vi.fn();
+    /** @type {any} */ (window).openManagementSection = openMgmt;
+    /** @type {any} */ (window).openContainersManager = openApps;
+    mirrorRouteHash('management', '#/settings/you/look');
+    const restoring = new Set(['management']);
+    /** @type {any} */ (window).DockManager = {
+      windows: {},
+      windowSession: { isRestoring: (id) => restoring.has(id) },
+    };
+    expect(arbitrateInitialRoute('#/settings/you/look')).toBe(false);
+    expect(openMgmt).not.toHaveBeenCalled();
+
+    // another place in the address still opens beside it
+    expect(arbitrateInitialRoute('#/apps/updates')).toBe(true);
+    expect(openApps).toHaveBeenCalledWith({ view: 'updates' });
+
+    // once nothing brings it back (it opened and was closed, or never was there), the address opens it
+    restoring.clear();
+    expect(arbitrateInitialRoute('#/settings/you/look')).toBe(true);
+    expect(openMgmt).toHaveBeenCalledWith('settings/you/look');
+  });
+
   it('Tab A -> Tab B copy-paste URL treats pasted URL as explicit deep-link (Tier-1-only)', () => {
     const openMgmt = vi.fn();
     /** @type {any} */ (window).openManagementSection = openMgmt;

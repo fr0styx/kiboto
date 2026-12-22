@@ -195,15 +195,22 @@ function readTabMirrors() {
 /** Initial-boot arbitration: suppresses mirrored hashes of already-open windows, opens explicit deep links additively. */
 export function arbitrateInitialRoute(hash, openWinIds = null) {
   if (!hash || typeof hash !== 'string') return false;
+  const dm = /** @type {any} */ (window).DockManager;
+  const m = readTabMirrors();
   const open =
     openWinIds != null
       ? [...openWinIds]
-      : Object.entries(/** @type {any} */ (window).DockManager?.windows || {})
-          .filter(([, w]) => w && !w.minimized && !w.closed)
-          .map(([id]) => id);
+      : [
+          ...Object.entries(dm?.windows || {})
+            .filter(([, w]) => w && !w.minimized && !w.closed)
+            .map(([id]) => id),
+          // a window the refresh is still bringing back (its code on its way after the restore's wait, its
+          // shell in its place) opens on its own page: the address it left must not open that page a second
+          // time, half drawn, under it (Settings at Look on a slow machine: drawn twice, everything moved)
+          ...Object.keys(m).filter((id) => Boolean(dm?.windowSession?.isRestoring?.(id))),
+        ];
   if (open.length) {
     const norm = hash.replace(/\/$/, '');
-    const m = readTabMirrors();
     if (open.some((id) => typeof m[id] === 'string' && m[id].replace(/\/$/, '') === norm)) return false;
   }
   return openRoute(hash);

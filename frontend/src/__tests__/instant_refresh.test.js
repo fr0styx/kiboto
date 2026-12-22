@@ -350,6 +350,13 @@ describe('hardware readings at start-up', () => {
     expect(declared(css, '.ai-gauge-column')['min-width']).toBe('0');
   });
 
+  it('keeps the state pills left to right: they hang from their left edge, so a new word only grows them', () => {
+    // a browser places a right-to-left box by its right edge: a pill aligned left whose word went from
+    // "Standby" to "Compute" counted as a layout shift on every refresh that caught the chip changing
+    expect(declared(css, '.ai-gauge-label')['align-items']).toBe('flex-start');
+    expect(declared(css, '.ai-metric-pill').direction || 'ltr').toBe('ltr');
+  });
+
   it("keeps the room of the UPS charge in the top bar, so the pills beside it don't move", () => {
     const ups = declared(css, '#topbar-ups-text');
     expect(ups.display).toBe('inline-block');
