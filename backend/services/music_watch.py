@@ -452,6 +452,15 @@ def scan_and_watch() -> None:
     WATCH.start(music_library.music_roots(), music_library.kept_folders())
 
 
+def folders_changed(new: list[str] | tuple[str, ...] = ()) -> None:
+    """music-6: a folder was added to or removed from the library (or a person's own Music folder turned
+    on or off): its songs taken out or the new folder scanned, then the watch brought in line."""
+    from backend.services import music_library
+
+    music_library.sync_roots(new)
+    WATCH.start(music_library.music_roots(), music_library.kept_folders())
+
+
 def stop() -> None:
     WATCH.stop()
 

@@ -9,14 +9,16 @@ createPlaylist, updatePlaylist, deletePlaylist; and since music-1 the calls olde
 make: getUser, getUsers (the person themselves only), getGenres, getSongsByGenre, getAlbumList,
 search, search2, getStarred, setRating, getPlayQueue, savePlayQueue (and ByIndex: OpenSubsonic's
 indexBasedQueue), getScanStatus, startScan (administrators), getBookmarks, createBookmark,
-deleteBookmark, getAvatar (one's own). Podcasts, shares, videos, the jukebox, chat and accounts
-answer empty or "not allowed" (REFUSED), so no player breaks on them. Answers are XML, or JSON with
+deleteBookmark, getAvatar (one's own); since music-6 tokenInfo. Podcasts, shares, videos, the jukebox,
+chat and accounts answer empty or "not allowed" (REFUSED), so no player breaks on them. Answers are XML, or JSON with
 f=json.
 
 Before anything else: while the household switch is off every address here answers 404; it answers
 over HTTPS only, and only to the home network and Tailscale (403 otherwise), as /dav/ does. A player
 signs in with the user name and a music phone password (u= with p= or t= and s=;
-services/music_phones.py), never the account password; wrong tries count per address
+services/music_phones.py), never the account password, or (music-6, OpenSubsonic's
+apiKeyAuthentication) with a music key alone (apiKey=; with u, p, t or s too it is error 43, a wrong
+key error 44; tokenInfo names the key's person); wrong tries count per address
 (FAILS in FAIL_WINDOW) and never lock the account. Each person hears the songs of the Music folders
 their folder rights open, and keeps their own stars, play counts and playlists.
 
@@ -56,8 +58,10 @@ MAX_LIST = 500
 MAX_FORM = 256 * 1024
 METHOD_RE = re.compile(r"^[A-Za-z0-9]{1,40}$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
-# Subsonic's error codes
+# Subsonic's error codes, and OpenSubsonic's for apiKey (music-6): this way of signing in is not the one
+# (tokenInfo after a password), two ways at once, a wrong key
 MISSING, WRONG_SIGN_IN, NOT_ALLOWED, NOT_FOUND, GENERIC = 10, 40, 50, 70, 0
+NOT_THIS_WAY, TWO_WAYS, WRONG_KEY = 42, 43, 44
 
 
 class Failed(Exception):
@@ -768,6 +772,13 @@ def _download(c: Ctx) -> Response:
     return _file(c, _found(sv.one_song(c.need("id"), c.readable), "Song"), attachment=True)
 
 
+def _token_info(c: Ctx) -> dict:
+    """OpenSubsonic's tokenInfo: whose music key signed this player in (a password sign-in has none)."""
+    if not c.person.get("by_key"):
+        raise Failed(NOT_THIS_WAY, "Sign in with an API key to ask about it")
+    return {"tokenInfo": {"username": str(c.person.get("username") or "")}}
+
+
 METHODS: dict[str, Callable[[Ctx], Any]] = {
     "ping": lambda c: {},
     "getLicense": lambda c: {"license": {"valid": True}},
@@ -814,6 +825,8 @@ METHODS: dict[str, Callable[[Ctx], Any]] = {
     "getBookmarks": _bookmarks,
     "createBookmark": _create_bookmark,
     "deleteBookmark": _delete_bookmark,
+    # music-6
+    "tokenInfo": _token_info,
     **REFUSED,
 }
 # what getOpenSubsonicExtensions says this server does beyond Subsonic 1.16.1
@@ -821,6 +834,7 @@ EXTENSIONS = [
     {"name": "formPost", "versions": [1]},
     {"name": "indexBasedQueue", "versions": [1]},
     {"name": "transcodeOffset", "versions": [1]},  # music-4: stream's timeOffset
+    {"name": "apiKeyAuthentication", "versions": [1]},  # music-6: apiKey=, tokenInfo, errors 42-44
 ]
 # methods that need no sign-in, as the protocol has it
 OPEN = ("getOpenSubsonicExtensions",)
@@ -853,17 +867,33 @@ def _sign_in(request: Request, args: dict[str, list[str]]) -> dict[str, Any]:
     if wait:
         raise Failed(WRONG_SIGN_IN, f"Too many wrong sign-ins. Try again in {wait} s.", 429)
     first = {k: (v[0] if v else "") for k, v in args.items()}
-    user = first.get("u", "")
-    if not user or not (first.get("p") or first.get("t")):
-        raise Failed(MISSING, "Required parameter is missing: u, and p or t and s")
-    person = music_phones.check(user, first.get("p", ""), first.get("t", ""), first.get("s", ""))
-    if person is None:
-        rate_limit.hit(key, FAILS, FAIL_WINDOW)
-        logger.info("[Music] a wrong phone password from %s", ip)
-        raise Failed(WRONG_SIGN_IN, "Wrong username or password.")
+    if "apiKey" in first:
+        person = _by_key(first, key, ip)
+    else:
+        user = first.get("u", "")
+        if not user or not (first.get("p") or first.get("t")):
+            raise Failed(MISSING, "Required parameter is missing: u, and p or t and s")
+        person = music_phones.check(user, first.get("p", ""), first.get("t", ""), first.get("s", ""))
+        if person is None:
+            rate_limit.hit(key, FAILS, FAIL_WINDOW)
+            logger.info("[Music] a wrong phone password from %s", ip)
+            raise Failed(WRONG_SIGN_IN, "Wrong username or password.")
     note_token_use(person["token_id"], ip)
     renew_token_if_due(person)
     return person
+
+
+def _by_key(first: dict[str, str], key: str, ip: str) -> dict[str, Any]:
+    """music-6: the person a music key signs in (OpenSubsonic apiKeyAuthentication). A user name or a
+    password beside it is two ways at once (43, as the extension asks); a wrong key counts as a wrong try."""
+    if any(first.get(k) for k in ("u", "p", "t", "s")):
+        raise Failed(TWO_WAYS, "Multiple conflicting authentication mechanisms provided")
+    person = music_phones.check_key(first.get("apiKey", ""))
+    if person is None:
+        rate_limit.hit(key, FAILS, FAIL_WINDOW)
+        logger.info("[Music] a wrong music key from %s", ip)
+        raise Failed(WRONG_KEY, "Invalid API key")
+    return {**person, "by_key": True}
 
 
 @router.api_route("/rest/{method}", methods=["GET", "POST"])

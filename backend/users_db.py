@@ -867,7 +867,7 @@ def update_user_password(
 ) -> bool:
     """Sets a new password and ends the user's sessions (except `keep_token`, the caller's own).
 
-    A new password also removes the person's phone passwords (calendar sync and music players): their
+    A new password also removes the person's phone passwords (calendar sync and music players) and music keys: their
     phones ask again, so a phone set up by whoever knew the old password stops at once (secfix1).
     `same_password` is only the same password stored with a newer hash (at sign-in): that keeps them.
     `revoke_tokens` also deletes the user's API tokens: an admin resetting someone's password
@@ -888,9 +888,10 @@ def update_user_password(
         if revoke_tokens:
             conn.execute("DELETE FROM api_tokens WHERE user_id = ?", (user_id,))
         elif not same_password:
-            music = json.dumps([MUSIC_PHONE_SCOPE])
+            music, keys = json.dumps([MUSIC_PHONE_SCOPE]), json.dumps([MUSIC_KEY_SCOPE])
             conn.execute(
-                "DELETE FROM api_tokens WHERE user_id = ? AND scopes_json IN (?, ?)", (user_id, PHONE_SCOPES, music)
+                "DELETE FROM api_tokens WHERE user_id = ? AND scopes_json IN (?, ?, ?)",
+                (user_id, PHONE_SCOPES, music, keys),
             )
     # Clear in-memory cache
     with _SESSION_CACHE_LOCK:
@@ -1876,6 +1877,8 @@ PHONE_SCOPE = "calendar:dav"
 PHONE_SCOPES = json.dumps([PHONE_SCOPE])
 # a music player's phone password: Kiboto's own music server only (services/music_phones.py, mkt-s)
 MUSIC_PHONE_SCOPE = "music:subsonic"
+# a music player's key (OpenSubsonic apiKeyAuthentication, music-6): the same server only
+MUSIC_KEY_SCOPE = "music:apikey"
 TOKEN_DEFAULT_DAYS = 90
 _DAY = 86400.0
 

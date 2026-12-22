@@ -6,6 +6,8 @@
 //   removable) and what to type into the player.
 // Both leave a spot for converted songs (music-4, music-conv.js, loaded with its words by fillConv), and
 // the settings card one for how the library keeps up with the folders (music-5, music-watch.js, by fillWatch).
+// music-6 (music-more.js, by fillMore): the settings card's Music folders (administrators), and My account's
+// music keys and the person's own Music folder.
 // GET/PUT /api/music/own and its routes (backend/api/music_own.py). Loaded only with those places.
 import { api } from '../api.js';
 import { formatDateTime, formatNumber } from '../format.js';
@@ -36,7 +38,7 @@ export function ownCardHtml(o) {
   const note = o.admin
     ? t(
         'mown.note',
-        'Phone players sign in to Kiboto itself, with nothing to install. They play the shared folders called Music, as each person’s folder rights allow.'
+        'Phone players sign in to Kiboto itself, with nothing to install. They play the shared folders called Music and any folders an administrator adds, as each person’s folder rights allow.'
       )
     : o.on
       ? t('mown.on', 'On. Make a music phone password in My account › Music.')
@@ -73,7 +75,7 @@ export function ownCardHtml(o) {
   return html`<section class="mus-sec" aria-labelledby="mus-own-h">
     <h3 class="mus-sec-h" id="mus-own-h">${label}</h3>
     <div class="mus-group">${rows}</div>
-  </section>`;
+  </section>${o.on && o.admin ? html`<div class="mus-spot" data-mfold></div>` : ''}`;
 }
 
 /**
@@ -106,6 +108,7 @@ export function myOwnHtml(o, origin = window.location.origin) {
       <div class="jtv-acts"><button type="submit" class="btn-pill-toggle">${t('mown.make', 'Make a music phone password')}</button></div>
     </form>
     <p class="jtv-said" role="status" aria-live="polite" data-mown-made></p>
+    <div class="mus-spot" data-mmine></div>
     <div data-mconv="mine"></div>`;
 }
 
@@ -115,6 +118,7 @@ export function myOwnHtml(o, origin = window.location.origin) {
  */
 export function fillConv(root, o, http = api, onState = undefined) {
   fillWatch(root, o);
+  fillMore(root, o, http, onState);
   if (!root || !o || !o.on || !root.querySelector('[data-mconv]')) return Promise.resolve(false);
   return import('./music-conv.js')
     .then((m) => {
@@ -133,6 +137,21 @@ export function fillWatch(root, o) {
   return import('./music-watch.js')
     .then((m) => {
       m.fill(root, o);
+      return true;
+    })
+    .catch(() => false);
+}
+
+/**
+ * Draws the music-6 spots inside root (music-more.js and its words load only when there is one): the
+ * settings card's Music folders (administrators) and My account's music keys and own Music folder.
+ * Resolves to whether anything was drawn.
+ */
+export function fillMore(root, o, http = api, onState = undefined) {
+  if (!root || !o || !o.on || !root.querySelector('[data-mfold],[data-mmine]')) return Promise.resolve(false);
+  return import('./music-more.js')
+    .then((m) => {
+      m.fill(root, o, http, onState);
       return true;
     })
     .catch(() => false);

@@ -14,11 +14,16 @@ A token can only be checked against the password itself, so a copy of each music
 kept sealed with Kiboto's secret key (data/music_phones.json, sealed again on a key rotation) beside
 the hash the phone-password table keeps; a copy whose password was removed is never used.
 
-Who may use it: an active person of the household with a phone password, never a guest or a helper;
-a kid only within their sign-in hours (signin_hours.network_open, as for the network shares). What a
-person hears is what their folder rights let them open in the Music folders (readable). A kid whose
-"Hide explicit" switch is on (Settings › People › Kids' rules, off by default) hears no song tagged
-explicit.
+Music keys (music-6): a player that speaks OpenSubsonic's apiKeyAuthentication signs in with a music key
+alone (apiKey=, no user name). Each phone gets its own, made and removed in My account › Music beside
+the phone passwords, shown once; only its hash is kept (no sealed copy: no token is ever checked against
+it). They go with the phone passwords: a new account password and "Lost phone" take them too.
+
+Who may use it: an active person of the household with a phone password or key, never a guest or a
+helper; a kid only within their sign-in hours (signin_hours.network_open, as for the network shares).
+What a person hears is what their folder rights let them open in the library's folders (readable),
+and never a song of someone else's own Music folder (music_folders.heard_by). A kid whose "Hide
+explicit" switch is on (Settings › People › Kids' rules, off by default) hears no song tagged explicit.
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ from backend.fsutil import atomic_write_json, json_locked, read_json
 from backend.services import calendar_devices
 
 SCOPE = calendar_devices.MUSIC_SCOPE
+KEY_SCOPE = calendar_devices.KEY_SCOPE  # gitleaks:allow (a scope name, not a key)
 NOT_USERS = ("guest", "helper")
 
 
@@ -170,6 +176,19 @@ def remove(user_id: str, token_id: str) -> bool:
     return went
 
 
+def make_key(user_id: str, name: str) -> tuple[str, dict[str, Any]]:
+    """A new music key for one player, shown this once (only its hash is kept)."""
+    return calendar_devices.make_key(user_id, name)
+
+
+def keys(user_id: str) -> list[dict[str, Any]]:
+    return calendar_devices.listing(user_id, scope=KEY_SCOPE)
+
+
+def remove_key(user_id: str, token_id: str) -> bool:
+    return calendar_devices.remove(user_id, token_id, scope=KEY_SCOPE)
+
+
 def _plain(given: str) -> str:
     """p= as sent: the password, or enc: and its bytes in hex."""
     if given[:4].lower() != "enc:":
@@ -208,7 +227,15 @@ def check(username: str, given: str = "", token: str = "", salt: str = "") -> di
     """The person a player signs in as, or None: a guest, a helper, a kid outside their hours, an
     account password, a calendar phone password or a removed one all get None."""
     words = _by_token(username, token, salt) if token else _plain(given)
-    person = calendar_devices.check(username, words, scope=SCOPE) if words else None
+    return _allowed(calendar_devices.check(username, words, scope=SCOPE) if words else None)
+
+
+def check_key(key: str) -> dict[str, Any] | None:
+    """The person a player signs in as with a music key (OpenSubsonic apiKey), or None, as check."""
+    return _allowed(calendar_devices.check_key(key))
+
+
+def _allowed(person: dict[str, Any] | None) -> dict[str, Any] | None:
     if person is None or not may_use(str(person.get("role_id") or "")):
         return None
     from backend.signin_hours import network_open
@@ -235,12 +262,18 @@ def principal(person: dict[str, Any]) -> Any:
 
 
 def readable(person: dict[str, Any]) -> Callable[[str], bool]:
-    """Whether the person may open a path: their folder rights, from the path's words (no disk is read).
+    """Whether the person may open a path: their folder rights, from the path's words (no disk is read),
+    and never a song of someone else's own Music folder (music-6).
     For a kid with Hide explicit on, a song tagged explicit is never one they may open (stream,
     download, cover, star, scrobble, bookmarks, playlists)."""
-    from backend.services import calendar_files
+    from backend.services import calendar_files, music_folders
 
-    rights = calendar_files.readable_by(principal(person))
+    folder_rights = calendar_files.readable_by(principal(person))
+    own = music_folders.heard_by(person)  # music-6: someone else's own Music folder never
+
+    def rights(path: str) -> bool:
+        return own(path) and folder_rights(path)
+
     if not hides_explicit(person):
         return rights
     from backend.services import music_library

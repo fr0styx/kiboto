@@ -1,0 +1,18 @@
+/* music-6 (music-more.js): music keys and one's own Music folder in My account › Music, and the library's
+   folders in Settings › Apps › Music. The rows reuse the dialog's and My account's own classes; this sheet
+   only spaces the account part like the rest of its section, lets a new key wrap, and colours what went
+   wrong. Tokens only. */
+[data-mmine] { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+[data-mmine]:empty { display: none; }
+.mmore-key { overflow-wrap: anywhere; }
+:is(.jtv-said, .mus-row-n).is-err { color: var(--kb-text-crit); }
+/* My account › Music: the music phone passwords and music keys as rows (their list's own look lives in
+   Videos' sheet, which My account does not load), and a gap under the format for converted songs */
+#account-music-mount .jtv-person .vset-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 6px 12px; box-sizing: border-box; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); background: var(--kb-glaze-3); }
+#account-music-mount .jtv-person .vset-l { flex: 1 1 10em; min-width: 0; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+#account-music-mount .jtv-person .vset-val { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+#account-music-mount [data-mconv="mine"] { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+/* the switch keeps its drawn size; a finger gets 44px around it */
+@media (pointer: coarse) {
+  [data-mhome]::before { content: ''; position: absolute; inset: -10px -4px; }
+}

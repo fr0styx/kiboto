@@ -53831,6 +53831,29 @@
     "title": "MusicOwnDoneOut",
     "type": "object"
    },
+   "MusicOwnFolderIn": {
+    "properties": {
+     "action": {
+      "description": "add or remove",
+      "pattern": "^(add|remove)$",
+      "title": "Action",
+      "type": "string"
+     },
+     "path": {
+      "description": "The folder, as the folder browser gives it",
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action",
+     "path"
+    ],
+    "title": "MusicOwnFolderIn",
+    "type": "object"
+   },
    "MusicOwnFormatIn": {
     "properties": {
      "format": {
@@ -53842,6 +53865,40 @@
      }
     },
     "title": "MusicOwnFormatIn",
+    "type": "object"
+   },
+   "MusicOwnHomeIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "MusicOwnHomeIn",
+    "type": "object"
+   },
+   "MusicOwnKeyMadeOut": {
+    "additionalProperties": true,
+    "properties": {
+     "item": {
+      "additionalProperties": true,
+      "title": "Item",
+      "type": "object"
+     },
+     "key": {
+      "description": "The music key, shown this once",
+      "title": "Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "item"
+    ],
+    "title": "MusicOwnKeyMadeOut",
     "type": "object"
    },
    "MusicOwnOut": {
@@ -53906,6 +53963,33 @@
        "type": "string"
       },
       "title": "Formats",
+      "type": "array"
+     },
+     "home": {
+      "additionalProperties": true,
+      "default": {},
+      "description": "The person's own Music folder: whether it is in the library and its songs (music-6)",
+      "title": "Home",
+      "type": "object"
+     },
+     "keys": {
+      "default": [],
+      "description": "The person's music keys (never the key itself; music-6)",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Keys",
+      "type": "array"
+     },
+     "library_folders": {
+      "default": [],
+      "description": "The library's shared folders: name, path, place (share, folders), kind, songs (administrators)",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Library Folders",
       "type": "array"
      },
      "may_use": {
@@ -130010,6 +130094,50 @@
     ]
    }
   },
+  "/api/v1/music/own/folders": {
+   "post": {
+    "description": "Adds a shared folder, or a folder inside one, to the library (never a private folder, a link, the\nsystem's folders or one already in it), or removes an added one: its songs leave the library.\nEach person hears what their folder rights open there.",
+    "operationId": "music_own_folders_api_v1_music_own_folders_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnFolderIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Folders",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/music/own/format": {
    "put": {
     "description": "The person's own format for converted songs, used when a player asks for a lower bit rate but\nnames no format: MP3 (empty, every player plays it), Opus (smaller; Android and computer players),\nAAC or M4A (iPhone players).",
@@ -130046,6 +130174,148 @@
      }
     },
     "summary": "Music Own Format",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/home": {
+   "put": {
+    "description": "The person's own Music folder (a folder named Music in their private folder) in their library, or\nnot (off for everyone until they turn it on). Only they ever hear its songs.",
+    "operationId": "music_own_home_api_v1_music_own_home_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnHomeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Home",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/keys": {
+   "post": {
+    "description": "A music key for one player that signs in with an API key (OpenSubsonic): the key alone opens the\nsongs the person may hear, at /rest/ and nothing else. Shown this once; made only from a person's\nown sign-in, while the server is on.",
+    "operationId": "music_own_key_api_v1_music_own_keys_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnPhoneIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnKeyMadeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Key",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/keys/{token_id}": {
+   "delete": {
+    "description": "Removes one of the person's music keys: that player stops at its next try.",
+    "operationId": "music_own_key_remove_api_v1_music_own_keys__token_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token_id",
+      "required": true,
+      "schema": {
+       "title": "Token Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnDoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Key Remove",
     "tags": [
      "Music"
     ],

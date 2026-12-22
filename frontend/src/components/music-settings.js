@@ -47,7 +47,7 @@ export function connectHtml(o, loc = window.location) {
         <div class="mus-qrbox"><span class="mus-qr" role="img" aria-label="${t('musset.qr', 'QR code with the music server’s address')}" data-i18n-aria-label="musset.qr" data-mus-qr="${address}"></span></div>
       </div>
       <div class="mus-row"><span class="mus-row-text"><span class="mus-row-l">${t('musset.make', 'Make a music phone password')}</span>
-        <span class="mus-row-n">${t('musset.where', 'Music phone passwords are made and removed in My account › Music.')}</span></span>
+        <span class="mus-row-n">${t('musset.where', 'Music phone passwords and music keys are made and removed in My account › Music.')}</span></span>
         <button type="button" class="vset-btn is-primary" data-mus="passwords">${t('musset.open_account', 'Open My account')}</button></div>
     </div>
   </section>`;

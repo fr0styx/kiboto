@@ -232,6 +232,12 @@ Your own remote access server (Beta): once this NAS is on its own server, its ca
 
 Friends' Kiboto: give a friend's box space for its encrypted backups (size, pool, hours, speed, pause), and back this box up to a friend's box; a monthly tidy after a snapshot, warnings when space runs low or a backup is late, a first copy on a USB disk, and 30 days to fetch a backup after unpairing. Off until both owners turn it on.
 
+Music: players that sign in with an API key (OpenSubsonic) can use a music key instead of a user name and password. Each person makes one per phone in My account › Music, beside the music phone passwords: it is shown once, kept only as a hash, listed with when it was last used and removable; a password change or Lost phone removes it too. Players that use a password sign in as before.
+
+Music: administrators add any shared folder, or a folder inside one, to the music library in Settings › Apps › Music, and remove it again (its songs leave the library). The shared folders called Music stay in it as before, and each person still hears only what their folder rights open.
+
+Music: each person can add the Music folder in their own folder to their music in My account › Music. It is off until they turn it on, and only they hear it: it is never in anyone else's search, lists, playlists, covers or streams, an administrator's included.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -363,6 +369,8 @@ A helper's desktop, dock, Start and phone tabs no longer show Files, the Bin, Ph
 Files Home: the Photos, Videos and Documents counts no longer stay hidden while a folder Kib reads is empty.
 
 On phones and tablets, Away from home now shows its cards in one column instead of squeezing them into two.
+
+My account › Music: the list of music phone passwords is drawn as rows again, with a gap under the format for converted songs.
 
 #### Changed
 

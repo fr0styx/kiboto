@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1727 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1731 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -938,7 +938,11 @@ request and response schemas.
 | `GET` | `/api/v1/music/own` | any of `shares:read`, `storage:read`, `system:view` | Kiboto's own music server: whether it is on, what a player is given, and the person's own music phone passwords (names, when and from whe… |
 | `PUT` | `/api/v1/music/own` | `system:config` | Turns the household's own music server on (it then looks through the Music folders) or off (/rest/ answers 404; the phone passwords stay… |
 | `PUT` | `/api/v1/music/own/conversions` | `system:config` | How much of the converted songs Kiboto keeps on the system disk (2 GB unless an administrator chooses less); the least recently played go… |
+| `POST` | `/api/v1/music/own/folders` | `system:config` | Adds a shared folder, or a folder inside one, to the library (never a private folder, a link, the system's folders or one already in it),… |
 | `PUT` | `/api/v1/music/own/format` | any of `shares:read`, `storage:read`, `system:view` | The person's own format for converted songs, used when a player asks for a lower bit rate but names no format: MP3 (empty, every player p… |
+| `PUT` | `/api/v1/music/own/home` | any of `shares:read`, `storage:read`, `system:view` | The person's own Music folder (a folder named Music in their private folder) in their library, or not (off for everyone until they turn i… |
+| `POST` | `/api/v1/music/own/keys` | any of `shares:read`, `storage:read`, `system:view` | A music key for one player that signs in with an API key (OpenSubsonic): the key alone opens the songs the person may hear, at /rest/ and… |
+| `DELETE` | `/api/v1/music/own/keys/{token_id}` | any of `shares:read`, `storage:read`, `system:view` | Removes one of the person's music keys: that player stops at its next try |
 | `GET` | `/api/v1/music/own/kids` | `users:write` | Which kids hear no song tagged explicit (off for each kid until an adult turns it on) |
 | `PUT` | `/api/v1/music/own/kids/{user_id}` | `users:write` | Turns a kid's Hide explicit on or off: on, their library, search, lists and players' answers leave out every song tagged explicit, and su… |
 | `POST` | `/api/v1/music/own/passwords` | any of `shares:read`, `storage:read`, `system:view` | A music phone password for one player: it opens the songs of the Music folders the person may open, at /rest/ and nothing else |

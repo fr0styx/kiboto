@@ -1587,6 +1587,7 @@ def _fresh_music_server(monkeypatch, tmp_path_factory):
     from backend.services import music_library, music_phones, music_stream, subsonic_view
 
     monkeypatch.setattr(music_own, "_scan_soon", lambda *_a, **_k: None)
+    monkeypatch.setattr(music_own, "_sync_soon", lambda *_a, **_k: None)  # music-6: folders added or removed
     monkeypatch.setattr(subsonic, "_scan_soon", lambda *_a, **_k: None)  # music-1: a player's startScan
     monkeypatch.setattr(music_stream, "start_conversion", lambda *_a, **_k: None)
 

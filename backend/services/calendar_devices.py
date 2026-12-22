@@ -9,13 +9,18 @@ sign-out (lost_device.carry_out): the person's phones ask again.
 
 Music players get phone passwords of their own, made the same way with the one scope "music:subsonic"
 (MUSIC_SCOPE, services/music_phones.py): each function takes the scope it works on, calendars by
-default, and never touches the other kind.
+default, and never touches the other kind. Since music-6 a music player that speaks OpenSubsonic's
+apiKeyAuthentication gets a music key instead (MUSIC_KEY_SCOPE "music:apikey"): a long random key
+("kbm_" and 43 characters, pasted or scanned, never typed), signed in with alone (no user name), kept
+only as a hash like the others, listed, removable and gone with them (make_key, check_key).
 
     make(user_id, name)          -> (password shown once, its row)
     listing(user_id)             -> the person's phone passwords, newest first (no secret)
     remove(user_id, token_id)    -> whether one of theirs went
     remove_all(user_id)          -> the names of the ones that went
     check(username, password)    -> who signs in, or None
+    make_key(user_id, name)      -> (music key shown once, its row)
+    check_key(key)               -> who signs in with a music key, or None
 """
 
 from __future__ import annotations
@@ -28,10 +33,13 @@ import time
 import uuid
 from typing import Any
 
-from backend.users_db import MUSIC_PHONE_SCOPE, PHONE_SCOPE, TOKEN_MAX_DAYS, users_db_session
+from backend.users_db import MUSIC_KEY_SCOPE, MUSIC_PHONE_SCOPE, PHONE_SCOPE, TOKEN_MAX_DAYS, users_db_session
 
 SCOPE = PHONE_SCOPE
 MUSIC_SCOPE = MUSIC_PHONE_SCOPE
+KEY_SCOPE = MUSIC_KEY_SCOPE
+KEY_START = "kbm_"  # a music key's first letters: never an API token's "zat_", so it opens nothing else
+KEY_LEN = 4 + 43  # KEY_START and 32 random bytes in URL-safe base64
 LETTERS = "abcdefghijkmnpqrstuvwxyz"  # no l or o: they read as 1 and 0 on a phone's keyboard
 GROUPS, GROUP_LEN = 4, 4
 MAX_PER_PERSON = 20
@@ -66,19 +74,36 @@ def _is_device(scopes_json: Any, scope: str = SCOPE) -> bool:
         return False
 
 
+def _key_hash(key: str) -> str:
+    return hashlib.sha256(("kiboto-music-key:" + key).encode("utf-8")).hexdigest()
+
+
 def make(user_id: str, name: str, db_path: str | None = None, scope: str = SCOPE) -> tuple[str, dict[str, Any]]:
     """A new phone password for the person, shown this once. At most MAX_PER_PERSON each."""
+    password = new_password()
+    row = _add(user_id, name, _hash(_canonical(password)), password[:4] + "-…-" + password[-4:], db_path, scope)
+    return password, row
+
+
+def make_key(user_id: str, name: str, db_path: str | None = None) -> tuple[str, dict[str, Any]]:
+    """A new music key for one player (OpenSubsonic apiKeyAuthentication), shown this once; only its
+    hash is kept. At most MAX_PER_PERSON each."""
+    key = KEY_START + secrets.token_urlsafe(32)
+    row = _add(user_id, name, _key_hash(key), key[:8] + "…" + key[-4:], db_path, KEY_SCOPE)
+    return key, row
+
+
+def _add(user_id: str, name: str, digest: str, masked: str, db_path: str | None, scope: str) -> dict[str, Any]:
     name = " ".join(str(name or "").split())[:64]
     if not name:
         raise ValueError("Give the phone a name.")
     if len(listing(user_id, db_path, scope)) >= MAX_PER_PERSON:
         raise ValueError(f"At most {MAX_PER_PERSON} phone passwords each. Remove one you no longer use first.")
-    password = new_password()
     now = time.time()
     row = {
         "token_id": str(uuid.uuid4()),
         "name": name,
-        "masked_token": password[:4] + "-…-" + password[-4:],
+        "masked_token": masked,
         "created_at": now,
         "expires_at": now + TOKEN_MAX_DAYS * _DAY,
     }
@@ -94,7 +119,7 @@ def make(user_id: str, name: str, db_path: str | None = None, scope: str = SCOPE
                 row["token_id"],
                 user_id,
                 name,
-                _hash(_canonical(password)),
+                digest,
                 row["masked_token"],
                 json.dumps([scope]),
                 now,
@@ -102,7 +127,7 @@ def make(user_id: str, name: str, db_path: str | None = None, scope: str = SCOPE
                 TOKEN_MAX_DAYS,
             ),
         )
-    return password, row
+    return row
 
 
 def listing(user_id: str, db_path: str | None = None, scope: str = SCOPE) -> list[dict[str, Any]]:
@@ -151,6 +176,23 @@ def check(
     canonical = _canonical(password)
     if not username or not _well_formed(canonical):
         return None
+    person = _by_hash(_hash(canonical), scope, db_path, now)
+    if person is None or str(person["username"]).casefold() != str(username).strip().casefold():
+        return None
+    return person
+
+
+def check_key(key: str, db_path: str | None = None, now: float | None = None) -> dict[str, Any] | None:
+    """The person a player signs in as with a music key alone: one of their music keys that has not
+    ended, from an active account that is no guest. None for anything else (a phone password, an API
+    token, a removed or ended key)."""
+    key = str(key or "")
+    if len(key) != KEY_LEN or not key.startswith(KEY_START):
+        return None
+    return _by_hash(_key_hash(key), KEY_SCOPE, db_path, now)
+
+
+def _by_hash(digest: str, scope: str, db_path: str | None, now: float | None) -> dict[str, Any] | None:
     now = time.time() if now is None else now
     try:
         with users_db_session(db_path, readonly=True) as conn:
@@ -163,13 +205,11 @@ def check(
                 LEFT JOIN roles r ON u.role_id = r.id
                 WHERE t.token_hash = ?
                 """,
-                (_hash(canonical),),
+                (digest,),
             ).fetchone()
     except sqlite3.Error:
         return None
     if not row or not _is_device(row["scopes_json"], scope) or row["status"] != "active" or row["role_id"] == "guest":
-        return None
-    if str(row["username"]).casefold() != str(username).strip().casefold():
         return None
     if row["expires_at"] and float(row["expires_at"]) <= now:
         return None

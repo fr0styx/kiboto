@@ -10,9 +10,13 @@
     DELETE /music/own/passwords/{id}    removes one of them
     PUT    /music/own/format            the person's own format for converted songs (music-4)
     PUT    /music/own/conversions       how much of the converted songs is kept (administrators)
+    POST   /music/own/keys              a new music key for a player that signs in with one (music-6)
+    DELETE /music/own/keys/{id}         removes one of them
+    POST   /music/own/folders           adds or removes a folder of the library (administrators; music-6)
+    PUT    /music/own/home              the person's own Music folder in the library, or not (music-6)
 
-Players themselves sign in at /rest/ (backend/api/subsonic.py) with a music phone password, never the
-account password. Navidrome (navidrome_phone.py) is a separate, optional catalog app.
+Players themselves sign in at /rest/ (backend/api/subsonic.py) with a music phone password or a music
+key, never the account password. Navidrome (navidrome_phone.py) is a separate, optional catalog app.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.services import music_library, music_phones, music_stream, music_watch, subsonic_view
+from backend.services import music_folders, music_library, music_phones, music_stream, music_watch, subsonic_view
 
 router = APIRouter(prefix="/music/own", tags=["Music"])
 READ = [Depends(require_scope("shares:read", "storage:read", "system:view"))]
@@ -61,6 +65,28 @@ class MusicOwnOut(BaseModel):
     watch: dict[str, Any] = Field(
         {}, description="Whether changes are watched, how many folders, or why the walk looks instead (administrators)"
     )
+    keys: list[dict[str, Any]] = Field([], description="The person's music keys (never the key itself; music-6)")
+    home: dict[str, Any] = Field(
+        {}, description="The person's own Music folder: whether it is in the library and its songs (music-6)"
+    )
+    library_folders: list[dict[str, Any]] = Field(
+        [], description="The library's shared folders: name, path, place (share, folders), kind, songs (administrators)"
+    )
+
+
+class MusicOwnFolderIn(BaseModel):
+    action: str = Field(..., pattern="^(add|remove)$", description="add or remove")
+    path: str = Field(..., min_length=1, max_length=4096, description="The folder, as the folder browser gives it")
+
+
+class MusicOwnHomeIn(BaseModel):
+    on: bool
+
+
+class MusicOwnKeyMadeOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    key: str = Field(description="The music key, shown this once")
+    item: dict[str, Any]
 
 
 class MusicOwnSwitchIn(BaseModel):
@@ -114,9 +140,15 @@ def _state(principal: AuthenticatedPrincipal) -> dict[str, Any]:
         "passwords": music_phones.listing(principal.user_id) if principal.user_id else [],
         "format": music_phones.preferred_format(principal.user_id),
         "formats": [f for f in music_phones.FORMATS if music_stream.usable(f)],
+        "keys": music_phones.keys(principal.user_id) if principal.user_id else [],
     }
+    counts = music_library.root_counts()
+    own = dict(music_folders.homes_of(principal.user_id)) if principal.user_id else {}
+    folder = music_folders.home_folder(principal.user_id) if principal.user_id else ""
+    out["home"] = {"on": bool(folder), "folder": folder, "songs": sum(counts.get(p, 0) for p in own.values())}
     if out["admin"]:
-        out["folders"] = [name for name, _ in music_library.music_roots()]
+        out["library_folders"] = _library_folders(counts)
+        out["folders"] = [f["name"] for f in out["library_folders"]]
         out.update(music_library.summary())
         out["conv_bytes"] = music_stream.conv_bytes()
         out["conv_cap_mb"] = music_stream.conv_cap() // (1024 * 1024)
@@ -125,6 +157,29 @@ def _state(principal: AuthenticatedPrincipal) -> dict[str, Any]:
         out["missing_formats"] = music_stream.missing_formats()
         out["watch"] = music_watch.status()
     return out
+
+
+def _library_folders(counts: dict[str, int]) -> list[dict[str, Any]]:
+    """The library's shared folders for administrators (people's own Music folders are not listed)."""
+    private = music_folders.private()
+    added = set(music_folders.added())
+    return [
+        {
+            "name": name,
+            "path": path,
+            "place": music_folders.place(path),
+            "kind": "added" if path in added else "named",
+            "songs": counts.get(path, 0),
+        }
+        for name, path in music_library.music_roots()
+        if path not in private
+    ]
+
+
+def _sync_soon(new: list[str]) -> None:
+    """music-6: the library follows its folders (songs of a folder that went out, a new one scanned),
+    then the change watch, in its own thread."""
+    threading.Thread(target=music_watch.folders_changed, args=(new,), name="music-folders", daemon=True).start()
 
 
 def _scan_soon() -> None:
@@ -229,6 +284,88 @@ async def music_own_conversions(
     except ValueError as e:
         raise ApiError(422, str(e), "bad_request") from e
     await asyncio.to_thread(music_stream.trim_conversions)
+    return await asyncio.to_thread(_state, principal)
+
+
+# --- music keys, the library's folders, one's own Music folder (music-6) ---------------------------
+
+
+@router.post("/keys", response_model=MusicOwnKeyMadeOut, dependencies=READ)
+async def music_own_key(body: MusicOwnPhoneIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """A music key for one player that signs in with an API key (OpenSubsonic): the key alone opens the
+    songs the person may hear, at /rest/ and nothing else. Shown this once; made only from a person's
+    own sign-in, while the server is on."""
+    refuse_unless_person(principal)
+    if not music_phones.may_use(principal.role_id):
+        raise ApiError(403, "Guests and helpers don't use the music server.", "music_not_for_you")
+    if not await asyncio.to_thread(music_phones.is_on):
+        raise ApiError(409, OFF, "music_server_off")
+    if not body.name.strip():
+        raise ApiError(422, "Give the phone a name.", "bad_request")
+    try:
+        key, item = await asyncio.to_thread(music_phones.make_key, principal.user_id, body.name)
+    except ValueError as e:
+        raise ApiError(409, "At most 20 music keys each. Remove one you no longer use first.", "music_keys_full") from e
+    _log("api_token.created", principal, {"name": item["name"], "scopes": [music_phones.KEY_SCOPE]})
+    return {"key": key, "item": item}
+
+
+@router.delete("/keys/{token_id}", response_model=MusicOwnDoneOut, dependencies=READ)
+async def music_own_key_remove(token_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Removes one of the person's music keys: that player stops at its next try."""
+    refuse_unless_person(principal)
+    mine = await asyncio.to_thread(music_phones.keys, principal.user_id)
+    name = next((str(p["name"]) for p in mine if p["token_id"] == token_id), "")
+    if not await asyncio.to_thread(music_phones.remove_key, principal.user_id, token_id):
+        raise ApiError(404, "No such music key.", "not_found")
+    _log("api_token.removed", principal, {"name": name, "scopes": [music_phones.KEY_SCOPE]})
+    return {"status": "ok"}
+
+
+@router.post("/folders", response_model=MusicOwnOut, dependencies=ADMIN)
+async def music_own_folders(body: MusicOwnFolderIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Adds a shared folder, or a folder inside one, to the library (never a private folder, a link, the
+    system's folders or one already in it), or removes an added one: its songs leave the library.
+    Each person hears what their folder rights open there."""
+    refuse_unless_person(principal)
+    if body.action == "add":
+        try:
+            path = await asyncio.to_thread(music_folders.add, body.path)
+        except music_folders.Refused as e:
+            raise ApiError(422, str(e), e.code, extra={"params": e.params}) from e
+        _log("music.folder.added", principal, {"folder": path})
+        new = [path]
+    else:
+        path = body.path
+        if not await asyncio.to_thread(music_folders.remove, path):
+            raise ApiError(404, "That folder was not added to the library.", "not_found")
+        _log("music.folder.removed", principal, {"folder": path})
+        new = []
+    if await asyncio.to_thread(music_phones.is_on):
+        _sync_soon(new)
+    return await asyncio.to_thread(_state, principal)
+
+
+@router.put("/home", response_model=MusicOwnOut, dependencies=READ)
+async def music_own_home(body: MusicOwnHomeIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's own Music folder (a folder named Music in their private folder) in their library, or
+    not (off for everyone until they turn it on). Only they ever hear its songs."""
+    refuse_unless_person(principal)
+    if not music_phones.may_use(principal.role_id):
+        raise ApiError(403, "Guests and helpers don't use the music server.", "music_not_for_you")
+    folder = ""
+    if body.on:
+        folder = await asyncio.to_thread(music_folders.own_folder, principal.username)
+        if not folder:
+            raise ApiError(
+                409,
+                "There is no folder named Music in your own folder yet. Make one in Files, then turn this on.",
+                "music_no_own_folder",
+            )
+    await asyncio.to_thread(music_folders.set_home, principal.user_id, folder)
+    if await asyncio.to_thread(music_phones.is_on):
+        new = [p for p in dict(await asyncio.to_thread(music_folders.homes_of, principal.user_id)).values()]
+        _sync_soon(new)
     return await asyncio.to_thread(_state, principal)
 
 

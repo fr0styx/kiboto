@@ -2,7 +2,9 @@
 person keeps there (stars, play counts, playlists).
 
 Music folders: every shared folder named "Music" (any case; the folder the catalog's music apps are
-given). A scan walks them (never following links, at most MAX_DEPTH folders down, hidden folders left
+given), and since music-6 the folders administrators add and each person's own Music folder they turned
+on (music_folders.py; a person's own is heard only by them, and its albums are never grouped with
+anyone else's songs). A scan walks them (never following links, at most MAX_DEPTH folders down, hidden folders left
 out), reads each new or changed song's tags with tinytag (the reader Kiboto has; no new library) and
 notes the picture of its folder (cover.jpg, folder.jpg, ...). A folder whose drive sleeps is left for
 a later scan (sleep_wait.path_asleep, asked without waking it) and keeps what it had. The scan runs
@@ -233,15 +235,11 @@ def make_id(kind: str, *words: str) -> str:
 
 
 def music_roots() -> list[tuple[str, str]]:
-    """[(name, path)] of every shared folder named Music (any case), by name."""
-    from backend.services.share_access import known_shares
+    """[(name, path)] of the library's folders: every shared folder named Music (any case), by name, then
+    (music-6) the folders administrators added and people's own Music folders (music_folders.roots)."""
+    from backend.services import music_folders
 
-    found = {}
-    for share in known_shares():
-        name, path = str(share.get("name") or ""), str(share.get("path") or "")
-        if name.casefold() == "music" and path.startswith("/"):
-            found[name] = os.path.normpath(path)
-    return sorted(found.items())
+    return music_folders.roots()
 
 
 def within(path: str, roots: list[str]) -> str:
@@ -838,11 +836,14 @@ def _album_artist(row: Any, various: set[tuple[str, str]]) -> tuple[str, list[st
     return artist, [artist]
 
 
-def group_albums(rows: list[Any]) -> dict[str, dict[str, Any]]:
+def group_albums(rows: list[Any], private: Iterable[str] = ()) -> dict[str, dict[str, Any]]:
     """{album key: {name, artist, artists, compilation, folder_id, songs: [rows]}}. The key is the
     MusicBrainz album id, else (album name, album artist, album folder): two "Greatest Hits" in two
     folders stay two, the discs of one album in CD1/CD2 folders are one, and a folder holding one album
-    name by several artists with no album artist (or tagged a compilation) is "Various Artists"."""
+    name by several artists with no album artist (or tagged a compilation) is "Various Artists".
+    music-6: a song of a person's own Music folder (`private`: those folders) is never on an album with
+    songs from elsewhere, even with the same MusicBrainz id: its key also holds its folder."""
+    own = set(private)
     artists_in: dict[tuple[str, str], set[str]] = {}
     for r in rows:
         tag = r["album_artist_tag"] if r["tags_v"] else r["album_artist"]
@@ -855,6 +856,8 @@ def group_albums(rows: list[Any]) -> dict[str, dict[str, Any]]:
         name = r["album"] or UNKNOWN_ALBUM
         mbid = r["mb_album"] if r["tags_v"] else ""
         key = "mb:" + mbid if mbid else "\0".join((name.casefold(), shown.casefold(), album_folder(r["path"])))
+        if mbid and own and r["root"] in own:
+            key += "\0" + r["root"]
         al = albums.setdefault(
             key,
             {
@@ -944,11 +947,13 @@ def _derive(conn: sqlite3.Connection, now: float, new: set[str]) -> int:
     album ids that went, and writes the albums. `new`: ids of songs that had no album before (a v1 song
     had the one v1 gave it). How many albums."""
     rows = conn.execute(
-        """SELECT id, path, title, artist, artists, album, album_artist, album_artist_tag, album_artists, compilation,
-           mb_album, folder_id, tags_v, album_id, album_key, disc, track, art, cover, pic_hash FROM songs
+        """SELECT id, path, root, title, artist, artists, album, album_artist, album_artist_tag, album_artists,
+           compilation, mb_album, folder_id, tags_v, album_id, album_key, disc, track, art, cover, pic_hash FROM songs
            ORDER BY disc, track, path"""
     ).fetchall()
-    albums = group_albums(rows)
+    from backend.services import music_folders
+
+    albums = group_albums(rows, music_folders.private())
     stored = {r["key"]: r["id"] for r in conn.execute("SELECT key, id FROM albums")}
     before = {r["id"]: r["album_id"] or ("" if r["id"] in new else v1_album_id(r)) for r in rows}
     ids = _album_ids(albums, stored, before)
@@ -1041,6 +1046,42 @@ def scan(now: float | None = None) -> dict[str, Any]:
         _STATE["scanning"] = False
         _SCAN.release()
     return {"scanned": done, "asleep": asleep, "busy": False}
+
+
+def sync_roots(new: Iterable[str] = (), now: float | None = None, wait: float = 900.0) -> dict[str, Any]:
+    """music-6: a folder was added or removed, or a person turned their own Music folder on or off. Waits
+    for a scan that runs (up to `wait` seconds), then takes out the songs of folders no longer in the
+    library and scans the new ones whole (those on sleeping drives wait for the walk)."""
+    if not _SCAN.acquire(timeout=wait):
+        return {"busy": True, "changed": False, "dirs": {}, "asleep": []}
+    now = time.time() if now is None else now
+    _STATE["scanning"] = True
+    try:
+        roots = music_roots()
+        paths = [p for _, p in roots]
+        with db(write=True) as conn:
+            gone = [r[0] for r in conn.execute("SELECT DISTINCT root FROM songs") if r[0] not in paths]
+            for root in gone:
+                conn.execute("DELETE FROM songs WHERE root = ?", (root,))
+            for (root,) in conn.execute("SELECT DISTINCT root FROM dirs").fetchall():
+                if root not in paths:
+                    conn.execute("DELETE FROM dirs WHERE root = ?", (root,))
+            if gone:
+                _derive(conn, now, set())
+        if gone:
+            _STATE["generation"] += 1
+        out = _by_folders([p for p in sorted(set(new)) if p in paths], now, roots)
+        out["removed"] = len(gone)
+        return out
+    finally:
+        _STATE["scanning"] = False
+        _SCAN.release()
+
+
+def root_counts() -> dict[str, int]:
+    """music-6: {library folder: how many songs it has}, for the settings card."""
+    with db() as conn:
+        return {r[0]: int(r[1]) for r in conn.execute("SELECT root, COUNT(*) FROM songs GROUP BY root")}
 
 
 def _root_of(folder: str, paths: list[str]) -> str:
