@@ -8,6 +8,8 @@ Names are matched without regard to case. Listings are kept for a minute per fol
 
 - Subtitles: name.srt, name.en.srt, name.English.forced.ass, Subs/name.*.srt, Subs/name/2_English.srt,
   and every file in Subs/ when the folder holds only this one video.
+- Picture subtitles (picture_subtitles), found the same way: name.sup (Blu-ray PGS) and name.idx with
+  its name.sub beside it (DVD VobSub; one entry per language the .idx lists).
 - Art: name-poster.jpg, poster.jpg, folder.jpg, cover.jpg; name-fanart.jpg, fanart.jpg, backdrop.jpg;
   for an episode also the show's poster and fan art one folder up.
 - Details: title, year, plot, season and episode from name.nfo / movie.nfo (tvshow.nfo above for the
@@ -182,21 +184,23 @@ def _tokens(stem: str) -> list[str]:
     return [t for t in re.split(r"[._\s\-\[\]()]+", stem) if t]
 
 
-def sidecar_subtitles(video: str) -> list[dict[str, Any]]:
+def _beside(video: str, exts: Any) -> list[tuple[str, str, list[str]]]:
+    """(folder, name, tokens) of each file with one of `exts` that belongs to the video: next to it
+    and named after it, or in a Subs/ folder (every file there when the folder holds only this video)."""
     folder, name = os.path.split(video)
     base = os.path.splitext(name)[0].lower()
-    found: list[dict[str, Any]] = []
+    found: list[tuple[str, str, list[str]]] = []
 
     def take(where: str, every: bool) -> None:
         for n in sorted(_files(where), key=str.lower):
             stem, ext = os.path.splitext(n)
-            if ext.lower() not in subtitles.FORMATS:
+            if ext.lower() not in exts:
                 continue
             low = stem.lower()
             if low == base or low.startswith(base + "."):
-                found.append(_sidecar(where, n, _tokens(stem[len(base) :])))
+                found.append((where, n, _tokens(stem[len(base) :])))
             elif every:
-                found.append(_sidecar(where, n, _tokens(stem)))
+                found.append((where, n, _tokens(stem)))
 
     take(folder, False)
     only_video = len(_videos(folder)) == 1
@@ -209,6 +213,65 @@ def sidecar_subtitles(video: str) -> list[dict[str, Any]]:
             if deeper.lower() == base:
                 take(os.path.join(inner, deeper), True)
     return found
+
+
+def sidecar_subtitles(video: str) -> list[dict[str, Any]]:
+    return [_sidecar(where, n, tokens) for where, n, tokens in _beside(video, subtitles.FORMATS)]
+
+
+# --- picture subtitles in files ---------------------------------------------------------------
+
+PICTURE_FORMATS = {".sup": "pgs", ".idx": "vobsub"}
+MAX_IDX_BYTES = 1024 * 1024  # an .idx is a short text: its header and one line per subtitle
+_IDX_ID = re.compile(r"^id:\s*([A-Za-z]{2,3})?\s*,\s*index:\s*(\d+)", re.I)
+
+
+def idx_tracks(path: str) -> list[tuple[int, str]]:
+    """(stream, language) of each track of a VobSub .idx that holds subtitles: FFmpeg makes a stream
+    of every "id:" line, in order, also of one without subtitles ("" for a track without a language);
+    [] when the file can't be read."""
+    try:
+        with open(path, "rb") as f:
+            text = f.read(MAX_IDX_BYTES).decode("latin-1")
+    except OSError:
+        logger.debug("Unreadable .idx %s", one_line(path), exc_info=True)
+        return []
+    tracks: list[tuple[str, int]] = []  # (language, subtitles)
+    for line in text.splitlines():
+        m = _IDX_ID.match(line.strip())
+        if m:
+            tracks.append(((m.group(1) or "").lower(), 0))
+        elif tracks and line.startswith("timestamp:"):
+            tracks[-1] = (tracks[-1][0], tracks[-1][1] + 1)
+    return [(n, lang) for n, (lang, count) in enumerate(tracks) if count]
+
+
+def picture_subtitles(video: str) -> list[dict[str, Any]]:
+    """Picture subtitle files that belong to the video: {path, language, label, format (pgs or vobsub),
+    forced, track}. A .idx counts only with its .sub beside it; each of its languages is an entry."""
+    out: list[dict[str, Any]] = []
+    for where, n, tokens in _beside(video, PICTURE_FORMATS):
+        stem, ext = os.path.splitext(n)
+        fmt = PICTURE_FORMATS[ext.lower()]
+        lang, label = _language_and_label(tokens)
+        entry = {
+            "path": os.path.join(where, n),
+            "language": lang,
+            "label": label,
+            "format": fmt,
+            "forced": any(t.lower() == "forced" for t in tokens),
+            "track": 0,
+        }
+        if fmt == "pgs":
+            out.append(entry)
+            continue
+        if (stem + ".sub").lower() not in {f.lower() for f in _files(where)}:
+            continue  # the pictures are in the .sub; an .idx alone shows nothing
+        for track, own in idx_tracks(entry["path"]):
+            code = LANG_NAMES.get(own, own) if own else ""
+            # the .idx says each track's language; the file name only when it says none
+            out.append({**entry, "track": track, "language": code or lang, "label": label})
+    return out
 
 
 # --- art and .nfo -----------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 /**
- * Places in the player's controls that other modules fill: "together" (Watch together) and "cast"
- * (Cast to a TV). The player leaves an empty, hidden slot for each; a module that offers the feature
- * registers a filler, which gets the slot and the player's small API when a player opens (or at once,
- * for players already open). Without a filler the slot stays hidden, so the player looks as before.
+ * Places in the player's controls that other modules fill: "together" (Watch together), "cast"
+ * (Cast to a TV) and "pickers" (the browser's own AirPlay or Remote Playback). The player leaves an
+ * empty, hidden slot for each; a module that offers the feature registers a filler, which gets the
+ * slot and the player's small API when a player opens (or at once, for players already open). Without a filler the slot stays hidden, so the player looks as before.
  *
  *   import { registerPlayerSlot } from './player/slots.js';
  *   registerPlayerSlot('cast', (slot, player) => {
@@ -10,9 +10,10 @@
  *     return () => {};                       // optional: undone when the player closes
  *   });
  *
- * player: {path, name, kind, media, root, now(), duration(), seekTo(s), playing(), play(), pause(), announce(text)}
+ * player: {path, name, kind, media, root, now(), duration(), seekTo(s), playing(), play(), pause(), announce(text),
+ *          useSource(url|null, at)}
  */
-export const SLOTS = ['together', 'cast'];
+export const SLOTS = ['together', 'cast', 'pickers'];
 
 /** @type {Map<string, (slot: HTMLElement, player: any) => (void | (() => void))>} */
 const _fillers = new Map();

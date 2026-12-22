@@ -35,6 +35,12 @@ class CastStart(BaseModel):
     start: float = Field(default=0.0, ge=0, le=7 * 24 * 3600)
 
 
+class CastLink(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+    picker: str = Field(pattern="^(airplay|remote)$")
+    check: bool = False
+
+
 class CastControl(BaseModel):
     action: str = Field(pattern="^(play|pause|seek|volume|mute)$")
     value: float | bool | None = None
@@ -98,6 +104,26 @@ async def post_cast_session(
     try:
         return await asyncio.to_thread(
             cast_session.start, body.device, target, name, principal.username, body.start, body.path
+        )
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.post("/cast/link", dependencies=[READ])
+async def post_cast_link(
+    body: CastLink, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """A short-lived address of a film the person may open, for the browser's own picker (picker:
+    airplay in Safari, remote for Remote Playback): {id, url, mode, mime}. The device fetches it
+    from the home network only, while the link lasts; DELETE /cast/sessions/{id} ends it. With check,
+    only {mode}: whether one would be given. Casting must be on, and the browser at home."""
+    if not from_home(request):  # the player shows no picker button then
+        raise HTTPException(status_code=409, detail="Sending from the browser works on the home network only.")
+    target = await asyncio.to_thread(readable_file, body.path, principal)
+    name = body.path.rsplit("/", 1)[-1]
+    try:
+        return await asyncio.to_thread(
+            cast_session.browser_link, body.picker, target, name, principal.username, body.path, body.check
         )
     except SaidError as e:
         raise _refused(e) from None

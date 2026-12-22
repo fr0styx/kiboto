@@ -10,6 +10,12 @@ a converted copy Kiboto already keeps, or a live conversion from video_compat (c
 AAC; full: H.264 and AAC up to 1080p), which a seek starts again at the new place.
 
 Who may control a cast: the person who started it and administrators.
+
+The browser's own pickers (AirPlay in Safari, Remote Playback in Chrome on Android) get the same kind
+of address (browser_link): the person's player plays it while the browser sends it to the device the
+person picked there. Kiboto does not talk to that device, so such a link serves only what needs no
+conversion (the file as it is, or a converted copy Kiboto already keeps), one per person at a time,
+and is not listed among the casts.
 """
 
 from __future__ import annotations
@@ -203,6 +209,52 @@ def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path
     return view(c)
 
 
+BROWSER = "browser"
+PICKERS = ("airplay", "remote")
+
+
+def _picker_mode(picker: str, info: dict[str, Any], name: str) -> str | None:
+    """What the device behind a browser's picker plays: AirPlay as an Apple TV, Remote Playback (a
+    Chromecast or Google TV picked in Chrome) as the plainest Chromecast."""
+    if picker == "airplay":
+        return cast_plan.airplay(info, name)
+    return cast_plan.chromecast("", True, info, name)
+
+
+def browser_link(picker: str, target: str, name: str, owner: str, path: str = "", check: bool = False):
+    """A short-lived address of the film for the browser's own picker ({id, url, mode, mime}); with
+    `check`, only whether there would be one ({mode}). The person's earlier link ends."""
+    cast.require_on()
+    if picker not in PICKERS:
+        raise SaidError("Unknown picker.", "cast_bad_action")
+    info = media_info.probe(target) or {}
+    mode = _picker_mode(picker, info, name) if info else None
+    if not mode:
+        raise SaidError("This TV or speaker can't play this file.", "cast_cant_play")
+    dev = {"id": f"{BROWSER}:{owner}", "name": "", "kind": BROWSER, "picker": picker}
+    length = float(info.get("duration") or 0) or None
+    c = Cast(secrets.token_hex(8), secrets.token_urlsafe(24), dev, target, name, owner, mode, length, path=path)
+    if mode != cast_plan.DIRECT:
+        c.kept = video_compat.cached(target, options(c))
+    if c.live:  # a live conversion needs Kiboto to restart it at each seek: Play on a TV or speaker does that
+        raise SaidError("This TV or speaker can't play this file.", "cast_cant_play")
+    if check:
+        return {"mode": mode}
+    old = _make_room(dev["id"])
+    try:
+        for o in old:
+            _forget(o)
+        with _lock:
+            _sessions[c.id] = c
+    finally:
+        with _lock:
+            _starting.discard(dev["id"])
+    c.last = {"state": "playing", "position": 0.0}
+    logger.info("[Cast] %s made a link for the browser's %s picker (%s)", owner, picker, mode)
+    ext = ".mp4" if c.mode != cast_plan.DIRECT else os.path.splitext(c.name)[1].lower()
+    return {"id": c.id, "url": f"/api/cast/media/{c.token}/{quote('film' + ext)}", "mode": mode, "mime": mime(c)}
+
+
 def _make_room(dev_id: str) -> list[Cast]:
     """One cast per device (a new film replaces the old), and at most MAX_SESSIONS. The device is
     reserved until start() keeps the cast or gives up, so two films sent at once can't both stay.
@@ -268,7 +320,7 @@ def mine(user: str, admin: bool) -> list[dict[str, Any]]:
     _purge()
     with _lock:
         every = list(_sessions.values())
-    return [view(c) for c in every if c.owner == user or admin]
+    return [view(c) for c in every if (c.owner == user or admin) and c.device["kind"] != BROWSER]
 
 
 def status(sid: str, user: str, admin: bool) -> dict[str, Any]:

@@ -5,6 +5,9 @@
 .kbp-slot { display: inline-flex; align-items: center; gap: 4px; }
 /* no blue tap flash over the whole player on phones (Chrome/Android); keyboard focus keeps its ring */
 .kbp-player { isolation: isolate; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* a film sits on black in every theme: the light look turned the space around it white (a phone shows it above and
+   below), so the player's black takes its dark value back, as the front screen's pictures do (58-light-lcd-reset.css) */
+body.theme-light .kbp-player[data-kind="video"] { --lt-b-000000ff: initial; }
 .kbp-player:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
 
 /* art: a blurred backdrop behind the picture until it plays */
@@ -17,6 +20,9 @@
 .kbp-player .quicklook-video-element { position: relative; z-index: 1; }
 /* styled subtitles (player/styled-subs.js): JASSUB's canvas over the picture, under the controls */
 .kbp-player canvas.JASSUB { z-index: 1; }
+/* picture subtitles (player/picture-subs.js): libpgs's canvas over the picture, its shape kept like the video's */
+.kbp-player canvas.kbp-pictures { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 1; }
+.kbp-player canvas.kbp-pictures.is-fill { inset: auto; left: var(--kbp-pic-x); top: var(--kbp-pic-y); width: var(--kbp-pic-w); height: var(--kbp-pic-h); object-fit: fill; }
 .kbp-player .quicklook-video-center-btn,
 .kbp-player .quicklook-video-badge { z-index: 13; }
 
@@ -136,11 +142,11 @@
 .kbp-pl-item.is-current { color: var(--kb-text-accent); font-weight: 700; background: rgba(var(--c-primary-rgb), 0.14); }
 
 @media (max-width: 600px) {
-  /* the controls take two rows on a phone: everything else sits above them */
-  .kbp-skip, .kbp-next { bottom: 196px; right: 12px; }
+  /* the controls take two rows on a phone (three with the browser's own cast picker): everything else sits above them */
+  .kbp-skip, .kbp-next { bottom: var(--kbp-hud-h, 196px); right: 12px; }
   .kbp-next { left: 12px; width: auto; }
-  .kbp-menu { right: 8px; left: 8px; bottom: 196px; min-width: 0; max-width: none; max-height: calc(100% - 210px); }
-  .kbp-info { left: 12px; width: auto; bottom: 196px; }
+  .kbp-menu { right: 8px; left: 8px; bottom: var(--kbp-hud-h, 196px); min-width: 0; max-width: none; max-height: calc(100% - var(--kbp-hud-h, 196px) - 14px); }
+  .kbp-info { left: 12px; width: auto; bottom: var(--kbp-hud-h, 196px); }
   .kbp-audio-main { padding-bottom: 200px; }
   .kbp-audio #ql-video-skip-back, .kbp-audio #ql-video-skip-forward { display: none; }
   .quicklook-body:has(.kbp-audio) .quicklook-nav-btn { display: none; }
@@ -153,7 +159,14 @@
 .kbp-player video::-webkit-media-text-track-container { transition: transform 0.25s ease; }
 .kbp-player[data-kind="video"]:not(.hud-hidden) video::-webkit-media-text-track-container { transform: translateY(-96px); }
 @media (max-width: 600px) {
-  .kbp-player[data-kind="video"]:not(.hud-hidden) video::-webkit-media-text-track-container { transform: translateY(-176px); }
+  .kbp-player[data-kind="video"]:not(.hud-hidden) video::-webkit-media-text-track-container { transform: translateY(calc(20px - var(--kbp-hud-h, 196px))); }
+}
+/* picture subtitle files too, in every browser (a rule of its own: Firefox drops a list with -webkit- in it); they
+   are drawn inside the picture, which an upright phone shows well above the controls, so they stay put there */
+.kbp-player canvas.kbp-pictures { transition: transform 0.25s ease; }
+.kbp-player[data-kind="video"]:not(.hud-hidden) canvas.kbp-pictures { transform: translateY(-96px); }
+@media (max-width: 600px) {
+  .kbp-player[data-kind="video"]:not(.hud-hidden) canvas.kbp-pictures { transform: none; }
 }
 
 /* Cast: the panel that controls a film playing on a TV or speaker (player/cast.js) */
@@ -162,7 +175,7 @@
 .kbp-cast-pos { flex: 1; min-width: 0; }
 .kbp-cast-vol { flex: 1; min-width: 0; max-width: 160px; }
 @media (max-width: 600px) {
-  .kbp-cast { left: 12px; right: 12px; width: auto; bottom: 196px; }
+  .kbp-cast { left: 12px; right: 12px; width: auto; bottom: var(--kbp-hud-h, 196px); }
 }
 
 /* Wave 5: Compact single-row landscape player HUD (<= 88 px) on short landscape phones */
@@ -185,4 +198,14 @@
   .kbp-player[data-kind="video"]:not(.hud-hidden) video::-webkit-media-text-track-container {
     transform: translateY(-84px);
   }
+  .kbp-player[data-kind="video"]:not(.hud-hidden) canvas.kbp-pictures { transform: translateY(-84px); }
+}
+
+/* a phone's right-hand controls wrap rather than run past the bar when the browser's own picker joins them,
+   and what sits above the controls moves up by that row */
+@media (pointer: coarse) {
+  .kbp-player .quicklook-video-controls-row > .quicklook-video-ctrl-group:last-child { flex-wrap: wrap; justify-content: flex-end; row-gap: 2px; }
+}
+@media (pointer: coarse) and (max-width: 600px) {
+  .kbp-player:has(#kbp-airplay-btn:not([hidden]), #kbp-remote-btn:not([hidden])) { --kbp-hud-h: 242px; }
 }

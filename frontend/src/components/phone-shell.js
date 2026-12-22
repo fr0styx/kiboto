@@ -296,7 +296,9 @@ export function pageTitleFor(page) {
   if (page.id === 'phone-alerts-page') {
     return page.querySelector('#phone-alerts-title')?.textContent?.trim() || t('phone.attention', 'Needs attention');
   }
-  const winTitle = page.querySelector('.os-window-title')?.textContent?.trim();
+  // a window whose title carries facts beside the name (a film's "Video • 149 KB…") shows the name alone
+  const titleBox = page.querySelector('.os-window-title');
+  const winTitle = (titleBox?.querySelector('.os-window-title-text') || titleBox)?.textContent?.trim();
   if (winTitle) return winTitle;
   const labelledBy = page.getAttribute('aria-labelledby');
   if (labelledBy) {

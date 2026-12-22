@@ -198,7 +198,7 @@ def allows_title(username: str, tid: str) -> bool:
     return _fits(lim, video_meta.certs_by_id(tid))
 
 
-SIDECAR_EXTS = (".srt", ".vtt", ".ass", ".ssa", ".sub", ".nfo")  # a video's subtitles and details
+SIDECAR_EXTS = (".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".nfo")  # a video's subtitles and details
 
 
 def videos_by_folder() -> dict[str, list[str]]:

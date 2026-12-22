@@ -38,6 +38,13 @@ import { PI, audioMarkup, nextCard, resumeCard, unplayable, videoMarkup } from '
 
 const HUD_TOUCH_MS = 5000;
 
+// the browser's own cast pickers fill the "pickers" slot: their module only where the browser has one
+if (
+  typeof HTMLMediaElement !== 'undefined' &&
+  ('webkitShowPlaybackTargetPicker' in HTMLMediaElement.prototype || 'remote' in HTMLMediaElement.prototype)
+)
+  import('./cast-pickers.js').catch((err) => console.warn('The cast pickers could not be added:', err));
+
 const AUDIO_EXT = /\.(mp3|wav|ogg|oga|flac|aac|m4a|opus|alac|aiff?|wma)$/i;
 export const isAudioName = (n) => AUDIO_EXT.test(n || '');
 const SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -395,7 +402,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       startHls(p, at);
     } else {
       S.restarting = false;
-      media.src = signedUrl(p.src);
+      media.src = p.kind === 'cast' ? p.src : signedUrl(p.src); // a cast link is its own credential
       S.pendingSeek = at > 0.5 ? at : 0;
       if (play) playMedia();
     }
@@ -437,6 +444,10 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     if (S.destroyed || !media.getAttribute('src')) return;
     const k = S.plan.kind;
     if (k === 'direct' && fallback()) return;
+    if (k === 'cast') {
+      applyPlan(plan(), now(), S.wantPlay); // the link for the browser's picker failed: play here as before
+      return;
+    }
     if (k === 'hls') {
       if (S.hlsJs?.recover()) return; // hls.js tries a picture it couldn't decode once more
       hlsFailed();
@@ -1279,6 +1290,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       play: playMedia,
       pause: pauseMedia,
       announce,
+      // the browser's cast pickers (cast-pickers.js): play a link the device fetches, or this film's own way again
+      useSource: (src, at) => applyPlan(src ? { kind: 'cast', src, reasons: [] } : plan(), at, S.wantPlay),
     })
   );
   updateButtons();

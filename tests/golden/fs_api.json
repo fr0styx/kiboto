@@ -933,6 +933,24 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_subtitles_picture",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "file",
+    "path",
+    "principal",
+    "track"
+   ],
+   "path": "/fs/subtitles/picture",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_subtitle_font",
    "methods": [
     "GET"

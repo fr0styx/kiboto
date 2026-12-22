@@ -4,6 +4,8 @@
  * Cues sit on the media element's clock: file time + sync - where a converted stream started.
  * Styled tracks (ASS/SSA) are drawn with their own fonts and places by JASSUB (styled-subs.js), so
  * the look settings don't apply to them; where JASSUB can't run, their words show like any track.
+ * Picture subtitle files beside the film (.sup, .idx+.sub) are drawn by libpgs-js (picture-subs.js,
+ * loaded when one is chosen); they keep their own look too, and never start on their own.
  */
 import { api, pageHeaders } from '../../api.js';
 import { html } from '../../html.js';
@@ -20,11 +22,13 @@ import {
   normLang,
   parseVtt,
   pickInitial,
+  pictureUrl,
   sidecarChoice,
   sidecarsFromNames,
   styledUrl,
   subtitleChoices,
   subtitleUrl,
+  textChoices,
 } from './subtitles.js';
 
 const SIZE_NAMES = () => ({
@@ -87,6 +91,8 @@ export function createSubtitles(P) {
     raw: new Map(), // ASS/SSA text by choice
     /** @type {{setOffset: (s: number) => void, destroy: () => void} | null} */
     styled: null, // JASSUB drawing the current choice
+    /** @type {{setOffset: (s: number) => void, destroy: () => void} | null} */
+    pictures: null, // libpgs drawing the current choice (a picture subtitle file)
     seq: 0, // counts selections: a styled start that finishes after another choice is dropped
     over: false,
   };
@@ -104,6 +110,7 @@ export function createSubtitles(P) {
 
   function refresh() {
     if (st.styled) st.styled.setOffset(-shift());
+    if (st.pictures) st.pictures.setOffset(-shift());
     const track = st.tracks.get(st.current);
     const cues = st.cues.get(st.current);
     if (track && cues) fillTrack(track, cues, shift(), P.prefs.subPos);
@@ -112,6 +119,28 @@ export function createSubtitles(P) {
   function stopStyled() {
     st.styled?.destroy();
     st.styled = null;
+    st.pictures?.destroy();
+    st.pictures = null;
+  }
+
+  /** Draws the picture subtitle file `c` (libpgs, loaded now); false when it can't be shown. */
+  async function showPictures(c, seq, quiet) {
+    try {
+      const { startPictures } = await import('./picture-subs.js');
+      if (seq !== st.seq || st.over) return true;
+      const ctl = await startPictures(/** @type {HTMLVideoElement} */ (P.media), pictureUrl(c), {
+        offset: -shift(),
+        fill: c.format === 'vobsub', // a DVD's subtitles take the film's shape (picture-subs.js)
+      });
+      if (seq !== st.seq || st.over) ctl.destroy();
+      else st.pictures = ctl;
+      return true;
+    } catch (err) {
+      console.warn('Picture subtitles unavailable:', err);
+      if (!quiet && seq === st.seq)
+        P.announce(err?.message || t('player.subs_failed', "These subtitles couldn't be loaded."));
+      return false;
+    }
   }
 
   /** Draws choice `c` with its styles; false when that can't be done here (then its words show). */
@@ -206,7 +235,11 @@ export function createSubtitles(P) {
         );
     } else {
       if (wasBurn) P.replan({ burn: null });
-      if (c.kind !== 'off') {
+      if (pictureUrl(c)) {
+        st.lastOn = id;
+        const shown = await showPictures(c, seq, quiet);
+        if (seq !== st.seq || !shown) return;
+      } else if (c.kind !== 'off') {
         st.lastOn = id;
         const styled = await showStyled(c, seq);
         if (seq !== st.seq) return;
@@ -246,7 +279,7 @@ export function createSubtitles(P) {
 
   /** True when the film has subtitles that are text (files next to it or tracks inside). */
   function hasText() {
-    return st.choices.some((c) => c.kind === 'side' || c.kind === 'text');
+    return textChoices(st.choices).length > 0;
   }
 
   function addExtra(extra) {
@@ -257,7 +290,7 @@ export function createSubtitles(P) {
   function toggle() {
     if (st.choices.length < 2) return;
     if (st.current !== 'off') return select('off');
-    const text = st.choices.filter((c) => c.kind === 'side' || c.kind === 'text');
+    const text = textChoices(st.choices);
     const next = st.lastOn || pickInitial(st.choices, { subsLang: P.prefs.subsLang }, P.audioLang());
     return select(next !== 'off' ? next : (text[0] || st.choices[1]).id);
   }
@@ -366,7 +399,7 @@ export function createSubtitles(P) {
           : []),
       ],
     };
-    return st.styled ? [list, timing] : [list, look, timing]; // a styled track keeps its own look
+    return st.styled || st.pictures ? [list, timing] : [list, look, timing]; // styled and picture subtitles keep their own look
   }
 
   function menu(btn, focusKey = null) {

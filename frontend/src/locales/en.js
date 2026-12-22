@@ -21636,4 +21636,9 @@ export default {
   "vmcpan.nothing": "Nothing copied in the machine yet.",
   "vmcpan.copy_failed": "The text could not be copied to this computer.",
   "vmcpan.copied": "Copied to this computer.",
+  "vidpick.cant_draw": "This browser can't draw picture subtitles.",
+  "vidpick.airplay": "Send with AirPlay",
+  "vidpick.remote": "Cast from this browser",
+  "vidpick.failed": "The film could not be sent from this browser.",
+  "vidpick.here_again": "Playing here again",
 };

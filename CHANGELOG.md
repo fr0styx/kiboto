@@ -258,6 +258,10 @@ Friends' Kiboto: share a shared folder live with a friend's box, to read or to r
 
 Machines: a Clipboard button in the console and in Screen with sound shows the text the machine copied, with Copy, and sends text you paste to the machine; the console now shares the clipboard both ways too.
 
+Video player: picture subtitle files beside a film (a Blu-ray .sup, a DVD .idx with its .sub, also in a Subs folder) are listed in the subtitles menu with their language and drawn over the film in the browser, without converting it. They never start on their own.
+
+Video player: while casting is on, Safari shows Send with AirPlay and Chrome shows Cast from this browser beside the Cast button when a device is near; the browser sends the film, and stopping there plays it here again from the same second.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -403,6 +407,8 @@ Security hardening from code review.
 Remote access server: a device sync on your own server keeps Friends' Kiboto access. A friend's box on another network no longer loses its way in at each 15-minute sync of people's devices; a friend that was removed stays removed.
 
 Fans: an acoustic sweep stopped right after it started now stops at once, instead of running all its steps.
+
+Video player: a subtitle file named like Film.en.srt reads "English · file" in the subtitles menu, not "English · en · file".
 
 #### Changed
 

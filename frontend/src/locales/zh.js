@@ -21636,4 +21636,9 @@ export default {
   "vmcpan.nothing": "机器中还没有复制任何内容。",
   "vmcpan.copy_failed": "文本无法复制到这台电脑。",
   "vmcpan.copied": "已复制到这台电脑。",
+  "vidpick.cant_draw": "此浏览器无法显示图像字幕。",
+  "vidpick.airplay": "用 AirPlay 发送",
+  "vidpick.remote": "从此浏览器投放",
+  "vidpick.failed": "无法从此浏览器发送这部影片。",
+  "vidpick.here_again": "已在这里继续播放",
 };

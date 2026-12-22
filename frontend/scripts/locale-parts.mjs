@@ -135,6 +135,8 @@ export const PARTS = {
   appkept: ['src/components/apps-kept.js'],
   // shared household playlists (music-7)
   musplist: ['src/components/music-share.js'],
+  // the video player's picture subtitle files and the browser's own cast pickers (video-1): loaded only when used
+  vidpick: ['src/components/player/picture-subs.js', 'src/components/player/cast-pickers.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

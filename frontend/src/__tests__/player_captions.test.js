@@ -161,10 +161,10 @@ describe('player slots', () => {
   });
 
   it('a filler fills open and new players, shows the slot and is undone when the player closes', () => {
-    expect(slots.SLOTS).toEqual(['together', 'cast']);
+    expect(slots.SLOTS).toEqual(['together', 'cast', 'pickers']);
     const root = document.createElement('div');
     root.innerHTML = slots.slotMarkup();
-    expect(root.querySelectorAll('.kbp-slot[hidden]').length).toBe(2);
+    expect(root.querySelectorAll('.kbp-slot[hidden]').length).toBe(3);
     const detach = slots.attachSlots(root, { path: '/a.mkv' });
     const undo = vi.fn();
     const filler = vi.fn((slot, player) => {
