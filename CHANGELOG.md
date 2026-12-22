@@ -284,6 +284,12 @@ Machines: light machines get many more settings: swap, CPU limit and weight, a s
 
 Machines: a light machine's Advanced section offers FUSE, keyctl, NFS and SMB mounts, device nodes, devices (like a graphics card or a Zigbee stick) and Privileged, all off and each saying what it weakens. Privileged and devices ask an administrator's password and are recorded in Activity.
 
+Machines: a light machine's terminal now opens in the Terminal app, as a tab of its own with the key bar, copy and paste, font and theme, History recording and, when keeping is on, a session that keeps running after the tab closes. The Terminal app lists running light machines under Light machines, for administrators.
+
+Machines: a light machine's terminal asks your password once and remembers it in that browser for 15 minutes, 1 hour or until you sign out. An administrator can turn the asking off in Machines › Settings; that asks their password and is recorded in Activity. The host shell still asks every time.
+
+Machines: Add a desktop installs Xfce, a screen server (TigerVNC) and Remote Desktop (xrdp) inside a running Debian or Ubuntu light machine, from its own package servers, for a user you name (never root), with its steps on the tile. Screen opens that desktop in the same viewer full machines use, through Kiboto; a light machine on the home network also shows its Remote Desktop address with Copy. Remove the desktop undoes it.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -482,6 +488,8 @@ Widgets: an app widget whose page follows Kiboto's light or dark is drawn on the
 
 Widgets: the network dial no longer shows an empty dash chip when the port speed is unknown.
 
+Machines: closing a light machine's terminal now ends its shell inside the machine and waits for it, so no dead shell is left behind; such a shell kept the machine from stopping and held back Kiboto's update. Stopping a light machine ends its open terminals first.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -655,6 +663,8 @@ Kiboto calls itself Kiboto: about 500 sentences that still said "the NAS" or "th
 Widgets: the built-in widgets' names (in the move buttons and the size pickers) come in every language Kiboto speaks, and an app widget's title follows your language when its catalog entry gives it in that language (an optional "titles" field beside "title").
 
 CI: a push to main no longer runs again the tests its pull request already passed; it builds, checks and publishes the image. The Python unit tests run once, on Debian 13's Python (the one Kiboto OS runs), with coverage. The Kiboto OS install, update and Secure Boot checks run on main only when a push changes the installer, the host door, updates or the boot code, every night on the newest main build, and before every release.
+
+Machines: the Memory card's line under the legend says "Full machines hold … · Light machines use …" at the legend's size, and leaves out a part that is zero.
 
 #### Changes
 

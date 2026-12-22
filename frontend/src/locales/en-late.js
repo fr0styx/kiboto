@@ -906,6 +906,8 @@ export default {
   "jobs.t.friend_album_add": "Send photos to {album} on {box}",
   "jobs.t.iso": "Downloading {name}",
   "jobs.t.kept_copy": "Delete the kept copy {path}",
+  "jobs.t.light_desktop_add": "Add a desktop to {name}",
+  "jobs.t.light_desktop_remove": "Remove the desktop from {name}",
   "jobs.t.media_diff": "Looking for changed files in {pool}",
   "jobs.t.media_fix": "Rebuilding a drive of {pool}",
   "jobs.t.media_import": "Import from the SD card / USB drive",

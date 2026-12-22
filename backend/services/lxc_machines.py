@@ -127,8 +127,57 @@ def _shown(c: dict[str, Any], note: dict[str, Any]) -> dict[str, Any]:
         network_view=_network_view(c),
         created_by=str(note.get("created_by") or ""),
         created_at=float(note.get("created_at") or 0),
+        desktop=_desktop_view(c, note),
     )
     return out
+
+
+DESKTOP_DISTROS = ("debian", "ubuntu")  # lxc_desktop.DISTROS (that module reads this one)
+DESKTOP_STEPS = {"adding": 6, "removing": 2}  # lxc_desktop.ADD_STEPS and REMOVE_STEPS
+
+
+def _desktop_view(c: dict[str, Any], note: dict[str, Any]) -> dict[str, Any]:
+    """A light machine's desktop as the page shows it (lxc_desktop): its state, the user, a step while it changes,
+    why it failed, and the Remote Desktop address on a machine joined to the home network. Never its password."""
+    raw = note.get("desktop")
+    d: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    state = str(d.get("state") or "none")
+    can = str(c.get("distro") or "") in DESKTOP_DISTROS
+    view = _network_view(c)
+    ip = next((a for a in c.get("ips") or [] if "." in str(a)), "")
+    rdp = f"{ip}:3389" if state == "on" and c.get("state") == "running" and view["mode"] == "bridge" and ip else ""
+    return {
+        "state": state,
+        "user": str(d.get("user") or ""),
+        "step": int(d.get("step") or 0),
+        "steps": DESKTOP_STEPS.get(state, 0),
+        "code": str(d.get("code") or ""),
+        "error": str(d.get("error") or ""),
+        "was": str(d.get("was") or ""),
+        "can": can,
+        "rdp": rdp,
+    }
+
+
+def desktop_note(name: str) -> dict[str, Any] | None:
+    """Kiboto's own note of a machine's desktop (lxc_desktop), its sealed screen password included."""
+    d = _notes().get(name, {}).get("desktop")
+    return dict(d) if isinstance(d, dict) else None
+
+
+def note_desktop(name: str, desktop: dict[str, Any] | None) -> None:
+    with locked_json(PATH):
+        notes = _notes()
+        mine = notes.get(name, {})
+        if desktop is None:
+            mine.pop("desktop", None)
+        else:
+            mine["desktop"] = desktop
+        if mine:
+            notes[name] = mine
+        else:
+            notes.pop(name, None)
+        atomic_write_json(PATH, notes)
 
 
 def containers() -> list[dict[str, Any]]:
@@ -271,6 +320,10 @@ def start(name: str) -> dict[str, Any]:
 
 
 def stop(name: str, force: bool) -> dict[str, Any]:
+    from backend.services import lxc_terminal
+
+    # its open terminals end first: a shell left behind would hold the stop (lxc_terminal)
+    lxc_terminal.end_all(lxc_rules.check_name(name))
     _root("lxc.stop", lxc_host.stop_here, name=lxc_rules.check_name(name), force=bool(force))
     return one(name)
 

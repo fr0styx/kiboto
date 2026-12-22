@@ -671,6 +671,30 @@ def _fresh_activity_unlocks(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_light_terminals(monkeypatch, tmp_path):
+    """No light machine terminal or remembered password of one test is still there for the next (lxc_terminal,
+    light_pass)."""
+    from backend.services import light_pass, lxc_screen, lxc_terminal
+
+    monkeypatch.setattr(lxc_terminal, "_sessions", {})
+    monkeypatch.setattr(lxc_screen, "_tickets", {})
+    monkeypatch.setattr(light_pass, "_passes", {})
+    monkeypatch.setattr(light_pass, "PATH", str(tmp_path / "light_terminal.json"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_light_desktop(monkeypatch):
+    """lxc_desktop runs Add/Remove a desktop in a background thread: in tests a step never reaches a real light
+    machine (a test that wants the steps replaces _step and threading.Thread itself)."""
+    from backend.services import lxc_desktop
+
+    def refuse(name, step, user, secret):
+        raise RuntimeError("tests never change a real light machine")
+
+    monkeypatch.setattr(lxc_desktop, "_step", refuse)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_app_image_cleanup(monkeypatch, tmp_path):
     """No scheduled cleanup of unused images one test ran counts as today's in the next (scheduler._APP_IMAGES),
     and no App Center choice one test saved is the next one's (app_center_prefs.PREFS_FILE)."""

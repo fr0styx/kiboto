@@ -134,7 +134,7 @@ const TOUCH_KEYS = [
 /**
  * @typedef {{
  *   id: string,
- *   kind: 'host' | 'container',
+ *   kind: 'host' | 'container' | 'light',
  *   label: string,
  *   containerId: string,
  *   shell: string,
@@ -917,6 +917,49 @@ async function requestHostPermit() {
   }
 }
 
+/** How long a light machine's password is remembered in this browser session (post_light_permit). */
+const LIGHT_REMEMBER = [
+  { value: 900, label: () => t('term.lt_rem_15', '15 minutes') },
+  { value: 3600, label: () => t('term.lt_rem_60', '1 hour') },
+  { value: 0, label: () => t('term.lt_rem_out', 'Until I sign out') },
+];
+
+/** A light machine's permit: asked with the password unless it is remembered here or the asking is off. */
+async function requestLightPermit(name) {
+  const url = `/api/terminal/light/${encodeURIComponent(name)}/permit`;
+  try {
+    const res = await api.post(url, {});
+    return res?.permit || '';
+  } catch (err) {
+    if (!needsPassword(err)) {
+      _errorMsg = (err && err.message) || t('term.permit_failed', 'Could not authorize terminal session.');
+      renderChrome();
+      return '';
+    }
+    const body = err instanceof ApiError ? err.body : err;
+    try {
+      const ans = await askElevationPassword(body, (creds) => api.post(url, creds), {
+        title: t('term.lt_title', 'Open a terminal in {name}?', { name }),
+        body: t('term.lt_body', 'Enter your password to open a root shell inside {name}.', { name }),
+        password: t('term.lt_password', "Your password (an admin's)"),
+        allow: t('term.lt_allow', 'Open terminal'),
+        primary: true,
+        remember: {
+          label: t('term.lt_remember', 'Remember for'),
+          hint: t('term.lt_remember_hint', 'Only in this browser. Asked again after that.'),
+          value: 900,
+          choices: LIGHT_REMEMBER.map((c) => ({ value: c.value, label: c.label() })),
+        },
+      });
+      return ans?.permit || '';
+    } catch (elevErr) {
+      _errorMsg = (elevErr && elevErr.message) || t('term.permit_failed', 'Could not authorize terminal session.');
+      renderChrome();
+      return '';
+    }
+  }
+}
+
 async function requestContainerPermit(cid, name) {
   const url = `/api/docker/containers/${encodeURIComponent(cid)}/terminal/permit`;
   try {
@@ -1026,7 +1069,12 @@ async function connectTab(tab) {
   tab.resume = '';
   let permit = '';
   if (!resume)
-    permit = tab.kind === 'host' ? await requestHostPermit() : await requestContainerPermit(tab.containerId, tab.label);
+    permit =
+      tab.kind === 'host'
+        ? await requestHostPermit()
+        : tab.kind === 'light'
+          ? await requestLightPermit(tab.containerId)
+          : await requestContainerPermit(tab.containerId, tab.label);
   if (tab.connectSeq !== seq || !_tabs.includes(tab)) return;
   if (!permit && !resume) {
     tab.status = 'closed';
@@ -1051,6 +1099,8 @@ async function connectTab(tab) {
     wsPath = `/api/terminal/sessions/${encodeURIComponent(tab.sid)}/ws?${qs.toString()}`;
   } else if (tab.kind === 'host') {
     wsPath = `/api/terminal/host/ws?${qs.toString()}`;
+  } else if (tab.kind === 'light') {
+    wsPath = `/api/terminal/light/${encodeURIComponent(tab.containerId)}/ws?${qs.toString()}`;
   } else {
     qs.set('shell', tab.shell || '/bin/sh');
     if (tab.user) qs.set('user', tab.user);
@@ -1173,14 +1223,15 @@ export async function openSessionTab(spec, opts = {}) {
   const stage = document.getElementById('tm-stage');
   if (!stage) return null;
   const isHost = spec.kind === 'host';
-  const rawUser = isHost ? '' : String(spec.user ?? _userChoice ?? '').trim();
+  const isLight = spec.kind === 'light';
+  const rawUser = isHost || isLight ? '' : String(spec.user ?? _userChoice ?? '').trim();
   if (rawUser && !CONTAINER_USER_RE.test(rawUser)) {
     _errorMsg = t('term.invalid_user', 'User may only contain letters, numbers, and . _ : -');
     renderBanner();
     return null;
   }
-  const rawShell = isHost ? '' : String(spec.shell || _shellChoice || '/bin/sh');
-  const safeShell = isHost ? '' : ALLOWED_SHELLS.includes(rawShell) ? rawShell : '/bin/sh';
+  const rawShell = isHost || isLight ? '' : String(spec.shell || _shellChoice || '/bin/sh');
+  const safeShell = isHost || isLight ? '' : ALLOWED_SHELLS.includes(rawShell) ? rawShell : '/bin/sh';
 
   const id = `tm-tab-${_nextSeq++}`;
   const label = spec.sid
@@ -1196,7 +1247,7 @@ export async function openSessionTab(spec, opts = {}) {
   /** @type {TermTab} */
   const tab = {
     id,
-    kind: isHost ? 'host' : 'container',
+    kind: isHost ? 'host' : isLight ? 'light' : 'container',
     label,
     containerId: isHost ? '' : String(spec.containerId || ''),
     shell: safeShell,
@@ -1439,7 +1490,12 @@ function renderPasteGuard() {
 function exportSessionLog(tab) {
   if (!tab) return;
   const stamp = new Date().toISOString();
-  const targetLine = tab.kind === 'host' ? 'Host shell' : `${tab.label} (${tab.containerId})`;
+  const targetLine =
+    tab.kind === 'host'
+      ? 'Host shell'
+      : tab.kind === 'light'
+        ? `Light machine ${tab.containerId}`
+        : `${tab.label} (${tab.containerId})`;
   const headerLines = ['# Kiboto Terminal Session Log', `# Target: ${targetLine}`];
   if (tab.kind === 'container') {
     const userPart = tab.user ? ` (user: ${tab.user})` : '';
@@ -1482,11 +1538,57 @@ function sidebarStateKey() {
   const activeKey = active ? `${active.kind}:${active.containerId}:${active.status}` : 'none';
   const counts = {};
   for (const tb of _tabs) {
-    const k = tb.kind === 'host' ? 'host' : tb.containerId;
+    const k = tb.kind === 'host' ? 'host' : tb.kind === 'light' ? `light:${tb.containerId}` : tb.containerId;
     counts[k] = (counts[k] || 0) + 1;
   }
   const cKey = containers.map((c) => `${c.id}:${c.name}:${c.state || ''}:${counts[c.id] || 0}`).join(',');
-  return `${_launcherOpen ? 1 : 0}|${hostOn ? 1 : 0}|${_hostNeedsAuth ? 1 : 0}|${_shellChoice}|${_tabs.length}|${counts.host || 0}|${activeKey}|${cKey}`;
+  const lKey = lightMachines()
+    .map((m) => `${m.name}:${m.distro}:${m.release}:${counts[`light:${m.name}`] || 0}`)
+    .join(',');
+  return `${lKey}|${_launcherOpen ? 1 : 0}|${hostOn ? 1 : 0}|${_hostNeedsAuth ? 1 : 0}|${_shellChoice}|${_tabs.length}|${counts.host || 0}|${activeKey}|${cKey}`;
+}
+
+/** The running light machines this administrator may open (none for anyone else: the server sends none). */
+function lightMachines() {
+  return Array.isArray(_targets?.light_machines) ? _targets.light_machines : [];
+}
+
+const DISTRO_NAMES = {
+  debian: 'Debian',
+  ubuntu: 'Ubuntu',
+  alpine: 'Alpine',
+  fedora: 'Fedora',
+  archlinux: 'Arch Linux',
+};
+
+/** "Debian 13 · Running" */
+function lightLine(m) {
+  const distro = DISTRO_NAMES[m.distro] || m.distro || '';
+  const os = [distro, m.release].filter(Boolean).join(' ');
+  return [os, t('term.lt_running', 'Running')].filter(Boolean).join(' · ');
+}
+
+function lightGroupHtml(active) {
+  const lights = lightMachines();
+  if (!lights.length) return raw('');
+  const rows = lights
+    .map((m) => {
+      const isSelected = active?.kind === 'light' && active.containerId === m.name;
+      const count = _tabs.filter((x) => x.kind === 'light' && x.containerId === m.name).length;
+      return html`<button type="button" class="tm-target-row tm-light-row${isSelected ? ' is-active' : ''}" data-tm-open-light="${m.name}">
+        <span class="tm-status-dot is-ok" aria-hidden="true"></span>
+        <span class="tm-light-text"><span class="tm-target-name">${m.name}</span><span class="tm-light-sub">${lightLine(m)}</span></span>
+        ${count > 0 ? html`<span class="tm-count-badge">${count}</span>` : raw('')}
+      </button>`;
+    })
+    .join('');
+  return html`<div class="tm-side-group">
+    <div class="tm-side-heading-row">
+      <span class="tm-side-heading">${t('term.lt_group', 'Light machines')}</span>
+      <span class="tm-side-count">${lights.length}</span>
+    </div>
+    <div class="tm-target-list">${raw(rows)}</div>
+  </div>`;
 }
 
 function renderSidebar() {
@@ -1586,6 +1688,7 @@ function renderSidebar() {
         </div>
         <div class="tm-target-list">${raw(containerRows)}</div>
       </div>
+      ${lightGroupHtml(active)}
     </div>
     <div class="tm-side-foot">
       <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-shield"/></svg>
@@ -1810,7 +1913,9 @@ function renderStatusBar() {
     ? t('term.idle', 'No session')
     : tab.kind === 'host'
       ? tab.label || t('term.host_shell', 'Host shell')
-      : `${tab.label} · ${tab.shell || '/bin/sh'}${tab.user ? ` · ${tab.user}` : ''}`;
+      : tab.kind === 'light'
+        ? t('term.lt_status', 'Light machine · {name}', { name: tab.containerId })
+        : `${tab.label} · ${tab.shell || '/bin/sh'}${tab.user ? ` · ${tab.user}` : ''}`;
   const dims = tab && tab.cols > 0 && tab.rows > 0 ? `${tab.cols} × ${tab.rows}` : '';
   const screens = tab?.keep && tab.status === 'open' ? sess.screensText(tab.viewers) : '';
   el.innerHTML = html`
@@ -2031,7 +2136,7 @@ function renderQuickDrawer() {
   if (!_quickOpen) return;
   const tab = activeTab();
   const ready = Boolean(tab && tab.status === 'open');
-  const isContainer = tab?.kind === 'container';
+  const isContainer = tab?.kind === 'container' || tab?.kind === 'light';
 
   let bodyHtml;
   let subText;
@@ -2318,6 +2423,12 @@ function wireEvents(win) {
       _drawerTab = nextTab;
       renderQuickDrawer();
       if (nextTab === 'snippets' && !_snippetsLoaded) await fetchSnippets();
+      return;
+    }
+    const lightBtn = target.closest('[data-tm-open-light]');
+    if (lightBtn) {
+      const name = lightBtn.getAttribute('data-tm-open-light') || '';
+      await openSessionTab({ kind: 'light', containerId: name, name });
       return;
     }
     const cidBtn = target.closest('[data-tm-open-cid]');
@@ -2646,12 +2757,16 @@ function wireEvents(win) {
   });
 }
 
+const LIGHT_NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+
 export async function openTerminalApp(opts = {}) {
   const user = currentUser();
   if (user && !canOpen('terminal', user)) return;
   showWindow();
   await fetchTargets();
-  if (opts?.containerId) {
+  if (opts?.light && LIGHT_NAME_RE.test(String(opts.light))) {
+    await openSessionTab({ kind: 'light', containerId: String(opts.light), name: String(opts.light) });
+  } else if (opts?.containerId) {
     await openSessionTab({
       kind: 'container',
       containerId: opts.containerId,
@@ -2671,8 +2786,8 @@ export default { openTerminalApp, closeTerminalApp, openSessionTab };
 setStateHooks(DOCK_ID, {
   serializeState: () => {
     const tabs = _tabs.slice(0, 8).map((tb) => ({
-      kind: tb.kind === 'container' ? 'container' : 'host',
-      cid: tb.kind === 'container' ? String(tb.containerId || '') : '',
+      kind: tb.kind === 'container' || tb.kind === 'light' ? tb.kind : 'host',
+      cid: tb.kind === 'container' || tb.kind === 'light' ? String(tb.containerId || '') : '',
       name: String(tb.label || '').slice(0, 80),
       label: String(tb.label || '').slice(0, 80),
       shell: tb.kind === 'container' ? String(tb.shell || '') : '',
@@ -2691,26 +2806,30 @@ setStateHooks(DOCK_ID, {
     const created = [];
     for (const desc of snap.tabs.slice(0, 8)) {
       if (!desc || typeof desc !== 'object') continue;
-      const isHost = desc.kind !== 'container';
+      const isLight = desc.kind === 'light';
+      const isHost = desc.kind !== 'container' && !isLight;
+      if (isLight && !LIGHT_NAME_RE.test(String(desc.cid || ''))) continue;
       const sid = typeof desc.sid === 'string' && SID_RE.test(desc.sid) ? desc.sid : '';
       if (!isHost && !desc.cid && !sid) continue;
       const tab = await openSessionTab(
         sid
           ? {
-              kind: isHost ? 'host' : 'container',
+              kind: isHost ? 'host' : isLight ? 'light' : 'container',
               sid,
               name: String(desc.label || desc.name || ''),
               containerId: String(desc.cid || ''),
             }
           : isHost
             ? { kind: 'host' }
-            : {
-                kind: 'container',
-                containerId: String(desc.cid),
-                name: String(desc.name || desc.label || desc.cid),
-                shell: String(desc.shell || ''),
-                user: String(desc.user || ''),
-              },
+            : isLight
+              ? { kind: 'light', containerId: String(desc.cid), name: String(desc.cid) }
+              : {
+                  kind: 'container',
+                  containerId: String(desc.cid),
+                  name: String(desc.name || desc.label || desc.cid),
+                  shell: String(desc.shell || ''),
+                  user: String(desc.user || ''),
+                },
         { connect: false }
       );
       if (tab) {

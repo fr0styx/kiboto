@@ -510,9 +510,9 @@ describe('a light machine’s tile', () => {
     );
   });
 
-  it('offers what its state allows: no screen, snapshots or backups', () => {
+  it('offers what its state allows: no snapshots or backups, a desktop only when added', () => {
     const cmds = (ct) => lightItems(ct).map((i) => i.cmd);
-    expect(cmds(WEB)).toEqual(['restart', 'force_off', 'settings', 'delete-why']);
+    expect(cmds(WEB)).toEqual(['restart', 'force_off', 'desktop-add', 'settings', 'delete-why']);
     expect(cmds(OFF)).toEqual(['settings', 'delete']);
     expect(cmds(NEW)).toEqual([]);
     expect(cmds(BAD)).toEqual(['delete']);

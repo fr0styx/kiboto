@@ -33,7 +33,7 @@ def env(monkeypatch, tmp_path):
 
 
 async def test_password_and_second_factor_and_person_required(env):
-    req = terminal.HostPermitRequest()
+    req = terminal.LightPermitRequest()
     for user in [_principal("system:config", role="helper"), _principal("*", is_api_token=True)]:
         with pytest.raises((HTTPException, ApiError)):
             await terminal.post_light_permit("lab", req, user)
@@ -48,7 +48,7 @@ async def test_password_and_second_factor_and_person_required(env):
     lxc_machines.usable.side_effect = None
     elevation_auth.check_person.side_effect = ApiError(403, "Denied", "reauth_failed")
     with pytest.raises(ApiError):
-        await terminal.post_light_permit("lab", terminal.HostPermitRequest(current_password="wrong"), env)
+        await terminal.post_light_permit("lab", terminal.LightPermitRequest(current_password="wrong"), env)
     assert not terminal_gate._permits
 
 
@@ -60,7 +60,7 @@ async def test_permit_binds_one_user_and_one_guest_once(env, monkeypatch):
     monkeypatch.setattr(lxc_terminal, "stream", stream)
 
     async def permit():
-        req = terminal.HostPermitRequest(current_password="password", mfa_code="code")
+        req = terminal.LightPermitRequest(current_password="password", mfa_code="code")
         reply = await terminal.post_light_permit("lab", req, env)
         elevation_auth.check_person.assert_called_with(env, "password", "code")
         return reply.permit
@@ -116,7 +116,7 @@ def test_only_fixed_unprivileged_attach_for_running_managed_record(env, monkeypa
         with pytest.raises(ValueError):
             lxc_terminal._open(name)
     monkeypatch.setattr(lxc_host, "state_of", lambda name: "running")
-    proc = object()
+    proc = Mock(pid=0)
     monkeypatch.setattr(host_terminal, "terminate_proc", Mock())
     fd = os.open(os.devnull, os.O_RDONLY)
     monkeypatch.setattr(host_terminal, "spawn_program_pty", Mock(return_value=(fd, proc)))
@@ -142,6 +142,7 @@ def test_only_fixed_unprivileged_attach_for_running_managed_record(env, monkeypa
     host_terminal.terminate_proc.assert_called_once_with(proc)
 
 
+@pytest.mark.skipif(not hasattr(socket, "SO_PEERCRED"), reason="the door reads peer credentials (Linux only)")
 def test_os_door_checks_arguments_passes_only_pty_and_reclaims_it(env, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "test_mode", lambda: False)
     monkeypatch.setattr(lxc_host, "companion", lambda: False)
@@ -151,7 +152,7 @@ def test_os_door_checks_arguments_passes_only_pty_and_reclaims_it(env, tmp_path,
     with pytest.raises(OSError):
         lxc_terminal._open("lab")
     fd = os.open(os.devnull, os.O_RDONLY)
-    proc = Mock()
+    proc = Mock(pid=0)  # closing reads the attach's pid to end its shell first (no process 0 to find)
     start = Mock(return_value=lxc_terminal.Session(fd, proc))
     monkeypatch.setattr(lxc_terminal, "_start_here", start)
     monkeypatch.setattr(host_terminal, "terminate_proc", Mock())

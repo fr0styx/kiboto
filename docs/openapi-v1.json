@@ -46307,6 +46307,30 @@
     "title": "LeftOutUpdate",
     "type": "object"
    },
+   "LightDesktopIn": {
+    "additionalProperties": false,
+    "properties": {
+     "password": {
+      "default": "",
+      "description": "A new user's password ('' keeps an existing user's).",
+      "maxLength": 128,
+      "title": "Password",
+      "type": "string"
+     },
+     "user": {
+      "description": "Signs in on Screen and over Remote Desktop.",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "User",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user"
+    ],
+    "title": "LightDesktopIn",
+    "type": "object"
+   },
    "LightMachineChange": {
     "additionalProperties": false,
     "description": "Every setting may be left out (unchanged). Privileged turned on or a device given needs the\nadministrator's password (current_password, mfa_code), which root checks again.",
@@ -47039,6 +47063,137 @@
      }
     },
     "title": "LightMachineStop",
+    "type": "object"
+   },
+   "LightMachineTarget": {
+    "properties": {
+     "distro": {
+      "default": "",
+      "title": "Distro",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "release": {
+      "default": "",
+      "title": "Release",
+      "type": "string"
+     },
+     "state": {
+      "default": "",
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "LightMachineTarget",
+    "type": "object"
+   },
+   "LightPermitRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "title": "Mfa Code",
+      "type": "string"
+     },
+     "remember_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Remember the password in this browser session: 900, 3600 or 0 (until sign-out).",
+      "title": "Remember Seconds"
+     }
+    },
+    "title": "LightPermitRequest",
+    "type": "object"
+   },
+   "LightPermitResponse": {
+    "properties": {
+     "asked": {
+      "default": true,
+      "title": "Asked",
+      "type": "boolean"
+     },
+     "expires_in": {
+      "default": 60,
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "permit": {
+      "title": "Permit",
+      "type": "string"
+     },
+     "remembered_until": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remembered Until"
+     }
+    },
+    "required": [
+     "permit"
+    ],
+    "title": "LightPermitResponse",
+    "type": "object"
+   },
+   "LightTerminalSettings": {
+    "properties": {
+     "ask_password": {
+      "default": true,
+      "title": "Ask Password",
+      "type": "boolean"
+     },
+     "remember_choices": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Remember Choices",
+      "type": "array"
+     }
+    },
+    "title": "LightTerminalSettings",
+    "type": "object"
+   },
+   "LightTerminalSettingsRequest": {
+    "properties": {
+     "ask_password": {
+      "title": "Ask Password",
+      "type": "boolean"
+     },
+     "current_password": {
+      "default": "",
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ask_password"
+    ],
+    "title": "LightTerminalSettingsRequest",
     "type": "object"
    },
    "LikeFolderRequest": {
@@ -83912,6 +84067,18 @@
       "title": "Keep Survives Restart",
       "type": "boolean"
      },
+     "light_ask_password": {
+      "default": true,
+      "title": "Light Ask Password",
+      "type": "boolean"
+     },
+     "light_machines": {
+      "items": {
+       "$ref": "#/components/schemas/LightMachineTarget"
+      },
+      "title": "Light Machines",
+      "type": "array"
+     },
      "max_tabs": {
       "title": "Max Tabs",
       "type": "integer"
@@ -106660,6 +106827,114 @@
     ]
    }
   },
+  "/api/v1/containers/{name}/desktop": {
+   "delete": {
+    "description": "Remove the desktop: its services stopped and its packages uninstalled inside the machine (the user stays).",
+    "operationId": "remove_desktop_api_v1_containers__name__desktop_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Remove Desktop Api V1 Containers  Name  Desktop Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Desktop",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Add a desktop: Xfce, a screen (TigerVNC) and Remote Desktop (xrdp) installed inside the running Debian or\nUbuntu machine from its own package servers, as a job. The password never comes back or goes to a log.",
+    "operationId": "add_desktop_api_v1_containers__name__desktop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LightDesktopIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Desktop Api V1 Containers  Name  Desktop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Add Desktop",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/containers/{name}/restart": {
    "post": {
     "operationId": "restart_container_api_v1_containers__name__restart_post",
@@ -106701,6 +106976,56 @@
      }
     },
     "summary": "Restart Container",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/containers/{name}/screen/token": {
+   "post": {
+    "description": "A single-use ticket (a minute) that opens this machine's Screen for this administrator, and only this one.",
+    "operationId": "screen_token_api_v1_containers__name__screen_token_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Screen Token Api V1 Containers  Name  Screen Token Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Screen Token",
     "tags": [
      "Virtual Machines"
     ],
@@ -162742,9 +163067,82 @@
     ]
    }
   },
+  "/api/v1/terminal/light/settings": {
+   "get": {
+    "description": "Whether a light machine's terminal asks the administrator's password (on by default).",
+    "operationId": "get_light_terminal_settings_api_v1_terminal_light_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LightTerminalSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Light Terminal Settings",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Turns the password before a light machine terminal on or off. Turning it off asks the administrator's\npassword; either change is written to the security log (Activity).",
+    "operationId": "put_light_terminal_settings_api_v1_terminal_light_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LightTerminalSettingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LightTerminalSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Light Terminal Settings",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/terminal/light/{name}/permit": {
    "post": {
-    "description": "One administrator, one light machine, one connection. Never a host or Docker permit.",
+    "description": "One administrator, one light machine, one connection. Never a host or Docker permit. Asks the password unless\nit is remembered in this browser session (remember_seconds) or the household turned the asking off (light_pass).",
     "operationId": "post_light_permit_api_v1_terminal_light__name__permit_post",
     "parameters": [
      {
@@ -162761,7 +163159,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/HostPermitRequest"
+        "$ref": "#/components/schemas/LightPermitRequest"
        }
       }
      },
@@ -162772,7 +163170,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/HostPermitResponse"
+         "$ref": "#/components/schemas/LightPermitResponse"
         }
        }
       },

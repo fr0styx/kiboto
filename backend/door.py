@@ -61,6 +61,7 @@ LONG = {  # seconds an operation may take, where the default is too short
     "lxc.configure": 900,  # extra disks made or erased, a disk's owner numbers moved
     "lxc.configure_admin": 900,
     "lxc.delete": 900,  # a container's disk removed
+    "lxc.desktop": 2500,  # Add a desktop's install step: Xfce, TigerVNC and xrdp from the machine's own servers
     "packages.netboot": 1500,  # Debian's package lists read again, then dnsmasq-base and ipxe
 }
 
