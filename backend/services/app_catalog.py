@@ -896,9 +896,10 @@ def _companion_services(
 
 
 def _compose_with_companions(
-    compose_dict: Any, extra_services: Any, storage_root: Any, storage_slug: Any, yaml_lines: Any
+    compose_dict: Any, extra_services: Any, storage_root: Any, storage_slug: Any, yaml_lines: Any, app_vols: Any = None
 ) -> Any:
-    """generate_compose_for_app: the compose file with the companion services added."""
+    """generate_compose_for_app: the compose file with the companion services added; `app_vols`:
+    the app's own folders, the only ones a companion's `app_volumes` may name."""
     for s_name, s_def in extra_services.items():
         clean_s_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", s_name)
         s_image = s_def.get("image", f"{clean_s_name}:latest")
@@ -910,7 +911,10 @@ def _compose_with_companions(
             for vk, vt in s_vols.items():
                 s_vol_list.append(f"{storage_root.rstrip('/')}/{storage_slug}/{clean_s_name}_{vk}:{vt}")
         elif isinstance(s_vols, list):
-            s_vol_list = s_vols
+            s_vol_list = list(s_vols)
+        for vk, vt in (s_def.get("app_volumes") or {}).items():
+            if vk in (app_vols or {}):
+                s_vol_list.append(f"{storage_root.rstrip('/')}/{storage_slug}/{vk}:{vt}")
         s_ports = s_def.get("ports", [])
 
         compose_dict["services"][clean_s_name] = {
@@ -924,6 +928,10 @@ def _compose_with_companions(
             compose_dict["services"][clean_s_name]["environment"] = s_env_list
         if s_vol_list:
             compose_dict["services"][clean_s_name]["volumes"] = s_vol_list
+        if isinstance(s_def.get("command"), list):
+            compose_dict["services"][clean_s_name]["command"] = [str(c) for c in s_def["command"]]
+        if s_def.get("healthcheck"):
+            compose_dict["services"][clean_s_name]["healthcheck"] = {"test": list(s_def["healthcheck"]["test"])}
 
         yaml_lines.extend(
             [
@@ -945,6 +953,10 @@ def _compose_with_companions(
             yaml_lines.append("    volumes:")
             for v in s_vol_list:
                 yaml_lines.append(f"      - {v}")
+        if isinstance(s_def.get("command"), list):
+            yaml_lines.append(f"    command: {json.dumps([str(c) for c in s_def['command']])}")
+        if s_def.get("healthcheck"):
+            yaml_lines.append(f"    healthcheck:\n      test: {json.dumps(list(s_def['healthcheck']['test']))}")
 
 
 def generate_compose_for_app(
@@ -1043,7 +1055,7 @@ def generate_compose_for_app(
         app, environment_list, image_name, ports_mapped, service_name, stack_services, volumes_list
     )
 
-    _compose_with_companions(compose_dict, extra_services, storage_root, storage_slug, yaml_lines)
+    _compose_with_companions(compose_dict, extra_services, storage_root, storage_slug, yaml_lines, app_volumes)
 
     return {
         "app_id": app_id,
@@ -1612,6 +1624,7 @@ def _deploy_companions(
             host = os.path.join(app_dir, f"{clean}_{vk}")
             os.makedirs(host, exist_ok=True)
             binds.append(f"{host}:{vt}:rw")
+        binds += _shared_app_binds(app, s_def, app_dir)
         host_cfg: dict[str, Any] = {"Binds": binds, "RestartPolicy": {"Name": "unless-stopped"}, "NetworkMode": network}
         if s_def.get("shm_size"):
             host_cfg["ShmSize"] = int(s_def["shm_size"])
@@ -1634,6 +1647,8 @@ def _deploy_companions(
             body["Labels"].update(product.follow_tag_labels())
         if host_cfg_cmd:
             body["Cmd"] = host_cfg_cmd
+        if s_def.get("healthcheck"):
+            body["Healthcheck"] = _docker_healthcheck(s_def["healthcheck"])
         st, resp = _docker_request("POST", f"/containers/create?name={cname}", body=body)
         if st != 201:
             yield {"error": f"Could not create {cname}: {resp}"}
@@ -1645,8 +1660,61 @@ def _deploy_companions(
             "message": f"Started {s_name}.",
             "done": False,
         }
+    for s_name, s_def in companions.items():
+        if s_def.get("healthcheck"):
+            yield {"step": "create", "percent": 56, "message": f"Waiting for {s_name} to be ready...", "done": False}
+            cname = f"{service_name}_{re.sub(r'[^a-zA-Z0-9_.-]+', '_', s_name)}"
+            if not _wait_healthy(cname, COMPANION_READY_SECONDS):
+                logger.warning("app_catalog: %s was not ready in time; the app starts anyway", cname)
     _save_stack_secrets(app_dir, secrets_map)
     yield {"network": network}
+
+
+# how long an install waits for a companion with a health check (a database) to answer, as
+# Compose's `condition: service_healthy` does; the app is started anyway after that
+COMPANION_READY_SECONDS = 120
+
+
+def _docker_healthcheck(hc: dict[str, Any]) -> dict[str, Any]:
+    """A template's companion `healthcheck` ({test, interval, timeout, retries}, in seconds) as
+    the Docker API takes it (durations in nanoseconds)."""
+    out: dict[str, Any] = {"Test": [str(t) for t in hc["test"]]}
+    for key, api in (("interval", "Interval"), ("timeout", "Timeout"), ("start_period", "StartPeriod")):
+        if hc.get(key):
+            out[api] = int(hc[key]) * 1_000_000_000
+    if hc.get("retries"):
+        out["Retries"] = int(hc["retries"])
+    return out
+
+
+def _wait_healthy(cname: str, seconds: float) -> bool:
+    """Waits until Docker reports the container healthy. True also when Docker reports no health
+    at all (nothing to wait for); False when it stopped, turned unhealthy or the time ran out."""
+    end = time.monotonic() + seconds
+    while True:
+        st, info = _docker_request("GET", f"/containers/{cname}/json")
+        if st != 200:
+            return False
+        state = (info or {}).get("State") or {}
+        health = str((state.get("Health") or {}).get("Status") or "")
+        if health in ("", "healthy"):
+            return True
+        if health == "unhealthy" or not state.get("Running") or time.monotonic() >= end:
+            return False
+        time.sleep(2)
+
+
+def _shared_app_binds(app: dict[str, Any], s_def: dict[str, Any], app_dir: str) -> list[str]:
+    """A companion's `app_volumes`: folders of the app itself it uses too (a background worker of
+    the same image reading the app's uploads). Only the app's own folders under app_dir."""
+    binds = []
+    for vk, vt in (s_def.get("app_volumes") or {}).items():
+        if vk not in (app.get("volumes") or {}):
+            continue
+        host = os.path.join(app_dir, vk)
+        os.makedirs(host, exist_ok=True)
+        binds.append(f"{host}:{vt}:rw")
+    return binds
 
 
 def _port_bindings(app: dict[str, Any], port: int) -> tuple[dict[str, Any], dict[str, list[dict[str, str]]]]:

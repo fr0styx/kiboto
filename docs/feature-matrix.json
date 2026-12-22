@@ -1207,6 +1207,14 @@
           "note": "For the catalog's Frigate app, whose install may now put the recordings on a shared folder. A Cameras app (in Start once Frigate is installed, only for people who may see a camera) shows each camera's newest picture, asked again every few seconds while the window is in view, and Seen lately: the people and cars Frigate found, with their pictures, filtered to people or cars. Kiboto finds Frigate's container and reads its API on the network the two share; that API is never published and the page never reaches Frigate: every picture and list goes through Kiboto, which checks who asks, camera by camera. Administrators see every camera; anyone else only the cameras an administrator picks for them in the app's Settings (nobody by default; kids and guests only when picked); helpers never. Kiboto keeps only those picks, no password and no picture. Alerts of what Frigate sees stay off until turned on, and go only to people who may see that camera (their own Notifications choices and phones), never to the household's shared channels; where they were on before this version, the upgrade turns on the Cameras row of each active administrator's own Notifications once and says so in History. Frigate's own settings decide what it records and looks for (the AI chip included). Tried in tests against a stand-in Frigate, not yet with a real one."
         },
         {
+          "id": "sure_finance",
+          "name": "Personal finance with Sure",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Sure, the community fork of Maybe, in Apps' catalog: accounts, budgets, transactions and net worth. Its install brings its background worker, a PostgreSQL database and Redis; it waits until the database answers before starting the app. Its secret key, which also protects the data it encrypts, and its database password are made by Kiboto and kept when it is installed again. The first person to sign up becomes its administrator. Its AI features stay off until they are set up in its own settings; signing in with Kiboto is not offered for it yet. Tried in tests and installed once on a real Docker host by the catalog check, not yet on a virtual machine."
+        },
+        {
           "id": "offsite_presets",
           "name": "Off-site backup: ready-made places with a monthly cost estimate",
           "beside": "check",

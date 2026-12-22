@@ -220,6 +220,8 @@ Apps: with the Docker details on, each Compose stack in Installed has a heading 
 
 Apps: the cards are grouped under the same stack headings as the list, with the same arrow. What each person folds is kept in their browser, the filters and search work inside the groups (a group with nothing to show is left out), and the "···" menu has Fold all stacks / Unfold all stacks.
 
+Sure, a personal finance app for accounts, budgets and net worth, is in the App Center; its database is ready before the app starts.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

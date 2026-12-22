@@ -65,6 +65,7 @@ WAIT_SECONDS = {
     "mattermost": 300,
     "ghostfolio": 300,
     "wekan": 300,
+    "sure": 300,
 }
 
 

@@ -8,7 +8,10 @@ Each template is deployed by backend/services/app_catalog.py through the Docker 
   ports             extra "host:container[/proto]" mappings
   webui_path        path of the web UI; webui_scheme "https" when the app only serves HTTPS
   env, volumes      environment and named folders (created under appdata/<app>)
-  stack_services    companion containers on a private network (database, cache, …)
+  stack_services    companion containers on a private network (database, cache, …); each may
+                    have `healthcheck` ({test, interval, timeout, retries} in seconds: the install
+                    waits until it reports healthy) and `app_volumes` (folders of the app itself it
+                    uses too, such as a background worker reading the app's uploads)
   command           list: overrides the image's command
   cap_add, sysctls  extra capabilities / kernel settings the app needs
   devices           host devices passed through when the host has them (e.g. /dev/dri)
@@ -41,6 +44,21 @@ from typing import Any
 GATUS_CONFIG = 'endpoints:\n  - name: Gatus itself\n    url: http://localhost:8080/health\n    interval: 5m\n    conditions:\n      - "[STATUS] == 200"\n'
 
 PUID = {"PUID": "1000", "PGID": "100", "TZ": "UTC"}
+
+# Sure's web app and its worker share these settings; its secret key also derives the keys that
+# encrypt its data, so it is made once and kept across reinstalls (like every {{secret:...}})
+SURE_ENV = {
+    "SECRET_KEY_BASE": "{{secret:secret_key_base_hex}}",
+    "SELF_HOSTED": "true",
+    "RAILS_FORCE_SSL": "false",
+    "RAILS_ASSUME_SSL": "false",
+    "DB_HOST": "db",
+    "DB_PORT": "5432",
+    "POSTGRES_USER": "sure",
+    "POSTGRES_PASSWORD": "{{secret:db_password}}",
+    "POSTGRES_DB": "sure",
+    "REDIS_URL": "redis://redis:6379/1",
+}
 
 CADDYFILE = """\
 # Caddy reverse proxy (https://caddyserver.com/docs/caddyfile)
@@ -2802,6 +2820,48 @@ MORE_APPS: list[dict[str, Any]] = [
         },
         "tags": ["finance", "investments"],
         "logo": "ghostfolio",
+    },
+    {
+        # Sure (we-promise/sure, AGPL-3.0): the community fork of Maybe, set up as its compose.example.yml
+        # does, without its public DNS servers and with AI left off (it can be added in its settings)
+        "id": "sure",
+        "name": "Sure",
+        "category": "productivity",
+        "description": "Personal finance: accounts, budgets, transactions and net worth in one place. "
+        "The first person to sign up becomes its administrator.",
+        "image": "ghcr.io/we-promise/sure:stable",
+        "default_port": 3000,
+        "webui_path": "/",
+        "env": {**SURE_ENV},
+        "volume_owner": "1000:1000",
+        "volumes": {"storage": "/rails/storage"},
+        "stack_services": {
+            # its background jobs (imports, syncs, scheduled tasks): the same image, settings and uploads
+            "worker": {
+                "image": "ghcr.io/we-promise/sure:stable",
+                "command": ["bundle", "exec", "sidekiq"],
+                "env": {**SURE_ENV},
+                "app_volumes": {"storage": "/rails/storage"},
+            },
+            "db": {
+                "image": "postgres:18",
+                "env": {"POSTGRES_USER": "sure", "POSTGRES_PASSWORD": "{{secret:db_password}}", "POSTGRES_DB": "sure"},
+                "volumes": {"pgdata": "/var/lib/postgresql"},
+                "healthcheck": {
+                    "test": ["CMD-SHELL", "pg_isready -U sure -d sure"],
+                    "interval": 5,
+                    "timeout": 5,
+                    "retries": 5,
+                },
+            },
+            "redis": {
+                "image": "redis:7.2-alpine",
+                "volumes": {"redis": "/data"},
+                "healthcheck": {"test": ["CMD", "redis-cli", "ping"], "interval": 5, "timeout": 5, "retries": 5},
+            },
+        },
+        "tags": ["finance", "budget"],
+        "logo": "sure",
     },
     {
         "id": "mattermost",

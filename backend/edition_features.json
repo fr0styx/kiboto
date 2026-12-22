@@ -711,6 +711,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "sure_finance": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "sync_app": {
    "beside": "yes",
    "linux": "yes",

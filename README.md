@@ -35,7 +35,7 @@ written down and tested ([safe AI](docs/SAFE_AI.md)).
 - **Files**: windows with share links, "send me files" links and Trash; a picture
   viewer for HEIC and camera RAW with lossless turns and marks kept in XMP files; a video player with every
   sound track and subtitle, and "Continue watching".
-- **Apps**: 186 tested one-click apps, Docker Compose stacks, safe updates that go back on their own, and
+- **Apps**: 187 tested one-click apps, Docker Compose stacks, safe updates that go back on their own, and
   per-app access: home only, your private network, or a public link behind Kiboto's sign-in.
 - **Storage and Drive Health**: ZFS, Btrfs, mdadm and Unraid arrays; a 0–100 score and risk for each drive,
   a full check for new drives, and sleeping drives stay asleep.
