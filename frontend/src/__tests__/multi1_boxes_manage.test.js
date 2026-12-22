@@ -69,21 +69,46 @@ describe('Manage several boxes (ADR 0030)', () => {
     await renderBoxesManageCard(m);
     expect(m.hidden).toBe(false);
     expect(m.querySelector('#boxm-none')).not.toBeNull();
-    const toggle = /** @type {HTMLButtonElement} */ (m.querySelector('#boxm-toggle'));
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    const toggle = /** @type {HTMLInputElement} */ (m.querySelector('#boxm-toggle'));
+    // a switch, as the other Settings switches, named by the card's title (boxlook-1)
+    expect(toggle.type).toBe('checkbox');
+    expect(toggle.getAttribute('role')).toBe('switch');
+    expect(toggle.classList.contains('sth-switch')).toBe(true);
+    expect(toggle.getAttribute('aria-labelledby')).toBe('boxm-title');
+    expect(toggle.checked).toBe(false);
     toggle.click();
-    await waitFor(() => expect(m.querySelector('#boxm-toggle')?.getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(/** @type {HTMLInputElement} */ (m.querySelector('#boxm-toggle'))?.checked).toBe(true));
     expect(postWithOwnPassword).toHaveBeenCalledWith('/api/boxes/switch', { enabled: true });
+  });
+
+  it('puts the switch back when the password is cancelled', async () => {
+    const m = mount();
+    vi.spyOn(api, 'get').mockResolvedValue({ ...OFF });
+    vi.mocked(postWithOwnPassword).mockRejectedValueOnce(Object.assign(new Error('cancelled'), { error: 'cancelled' }));
+    await renderBoxesManageCard(m);
+    const toggle = /** @type {HTMLInputElement} */ (m.querySelector('#boxm-toggle'));
+    toggle.click();
+    await waitFor(() => expect(postWithOwnPassword).toHaveBeenCalled());
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    expect(/** @type {HTMLElement} */ (m.querySelector('#boxm-error')).hidden).toBe(true);
   });
 
   it('shows its icon: the server sign of the icon set, which the sprite draws', async () => {
     const m = mount();
     vi.spyOn(api, 'get').mockResolvedValue({ ...OFF });
     await renderBoxesManageCard(m);
+    expect(m.querySelector('.boxm-tile > svg.boxm-icon')).not.toBeNull(); // in its icon tile
     const use = m.querySelector('svg.boxm-icon use');
     expect(use?.getAttribute('href')).toBe('/zi-sprite.svg#zi-server');
     const sprite = fs.readFileSync(path.resolve(__dirname, '../../public/zi-sprite.svg'), 'utf8');
     expect(sprite).toContain('id="zi-server"');
+  });
+
+  it('the tailnet devices card on the same page points at the same server sign (boxlook-1)', () => {
+    const page = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
+    const card = page.slice(page.indexOf('id="tailscale-peers-card"'), page.indexOf('net.tailscale_peers_title'));
+    expect(card).toContain('<use href="/zi-sprite.svg#zi-server">');
+    expect(page).not.toContain('#i-server'); // a symbol no sprite has
   });
 
   it('turns off at once without a password', async () => {
@@ -95,7 +120,7 @@ describe('Manage several boxes (ADR 0030)', () => {
       return st;
     });
     await renderBoxesManageCard(m);
-    /** @type {HTMLButtonElement} */ (m.querySelector('#boxm-toggle')).click();
+    /** @type {HTMLInputElement} */ (m.querySelector('#boxm-toggle')).click();
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/boxes/switch', { enabled: false }));
     expect(postWithOwnPassword).not.toHaveBeenCalled();
   });
@@ -170,7 +195,7 @@ describe('Manage several boxes (ADR 0030)', () => {
     vi.spyOn(api, 'get').mockResolvedValue({ ...ON });
     vi.spyOn(api, 'post').mockRejectedValue(new Error('no'));
     await renderBoxesManageCard(m);
-    /** @type {HTMLButtonElement} */ (m.querySelector('#boxm-toggle')).click();
+    /** @type {HTMLInputElement} */ (m.querySelector('#boxm-toggle')).click();
     await waitFor(() => expect(m.querySelector('#boxm-error')?.textContent).toBe('no'));
   });
 });

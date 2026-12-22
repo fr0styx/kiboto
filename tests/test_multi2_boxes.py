@@ -392,6 +392,51 @@ def test_a_box_that_does_not_let_this_one_watch_shows_only_its_state(two, said):
     assert said == []
 
 
+def test_watch_given_just_after_a_look_shows_at_once(two, said, monkeypatch):
+    """A box that said "not watched" is asked again the next time its page asks, not 30 seconds later:
+    the person who just gave watch there sees the health here at once (boxlook-1)."""
+    two.link()
+    two.be(A)
+    assert boxes_console.look(B, now=1000.0)["state"] == "not_watched"
+    two.give(watch=True)
+    two.be(A)
+    entry = boxes_console.look(B, now=1005.0)
+    assert entry["state"] == "ok" and entry["overview"]["name"] == "cellar"
+    # an answer that lets this box watch is kept for FRESH_SECS as before
+    asked_ops = []
+    real = peer_link.call
+    monkeypatch.setattr(peer_link, "call", lambda *a, **k: asked_ops.append(a[1]) or real(*a, **k))
+    boxes_console.look(B, now=1010.0)
+    assert not asked_ops
+    # and a watch taken back there shows here once the kept answer is old, then is asked each time
+    monkeypatch.setattr(peer_link, "call", real)
+    two.give(watch=False)
+    two.be(A)
+    assert boxes_console.look(B, now=1020.0)["state"] == "ok"
+    assert boxes_console.look(B, now=1036.0)["state"] == "not_watched"
+    monkeypatch.setattr(peer_link, "call", lambda *a, **k: asked_ops.append(a[1]) or real(*a, **k))
+    boxes_console.look(B, now=1037.0)
+    assert asked_ops == ["manage.caps"]
+    # the box's page (GET /api/boxes/{id}) asks the same way
+    monkeypatch.setattr(peer_link, "call", real)
+    two.give(watch=True)
+    two.be(A)
+    assert boxes_console.detail(B)["state"] == "ok"
+
+
+def test_a_box_with_its_switch_off_is_asked_again_each_time(two, said, monkeypatch):
+    two.link()
+    two.give(watch=True)
+    two.be(B)
+    boxes.set_enabled(False, "sam")
+    two.be(A)
+    assert boxes_console.look(B, now=1000.0)["state"] == "off"
+    two.be(B)
+    boxes.set_enabled(True, "sam")
+    two.be(A)
+    assert boxes_console.look(B, now=1001.0)["state"] in ("ok", "not_watched")
+
+
 def test_an_older_box_is_named_old(two, monkeypatch):
     """A box from before M2 does not know manage.caps: the card says to update it."""
     two.link()

@@ -90,15 +90,15 @@ function markup(st) {
   return html`
     <div class="nsv-row-3">
       <div class="nsv-row-4">
-        <svg class="zi boxm-icon" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-server"></use></svg>
+        <span class="boxm-tile" aria-hidden="true"><svg class="zi boxm-icon" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-server"></use></svg></span>
         <div>
           <div class="nsv-fs13-bold-strong" id="boxm-title">${t('boxm.title', 'Manage several boxes')}</div>
           <div class="nsv-xs-muted" id="boxm-status" aria-live="polite">${boxesStatus(st)}</div>
         </div>
       </div>
-      <button type="button" class="btn-pill-toggle" id="boxm-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="boxm-title boxm-toggle">${
-        st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off')
-      }</button>
+      <label class="boxm-sw"><input type="checkbox" role="switch" class="sth-switch" id="boxm-toggle" aria-labelledby="boxm-title" aria-describedby="boxm-status"${
+        st.enabled ? html` checked` : ''
+      } /></label>
     </div>
     <div class="nsv-xs-muted-2">${t(
       'boxm.help',
@@ -154,12 +154,14 @@ export async function renderBoxesManageCard(mount = document.getElementById('box
     err.textContent = e instanceof Error ? e.message : String(e);
     err.hidden = false;
   };
-  mount.querySelector('#boxm-toggle')?.addEventListener('click', async () => {
+  const toggle = /** @type {HTMLInputElement | null} */ (mount.querySelector('#boxm-toggle'));
+  toggle?.addEventListener('change', async () => {
     try {
       if (st.enabled) await api.post('/api/boxes/switch', { enabled: false });
       else await postWithOwnPassword('/api/boxes/switch', { enabled: true });
       await again();
     } catch (e) {
+      toggle.checked = Boolean(st.enabled); // cancelled or refused: the switch shows what holds
       fail(e);
     }
   });

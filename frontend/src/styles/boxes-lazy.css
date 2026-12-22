@@ -9,7 +9,10 @@
 .boxm-check:has(input:disabled) { cursor: default; color: var(--muted); }
 .boxm-more { margin-top: 8px; font-size: var(--kb-fs-xs); }
 .boxm-more summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--kb-text-strong); }
-.boxm-icon { width: 18px; height: 18px; flex: none; color: var(--kb-text-soft); }
+.boxm-tile { display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; margin-right: 4px; border-radius: 9px; background: var(--kb-glaze-6); }
+.boxm-icon { width: 18px; height: 18px; flex: none; color: var(--kb-text-accent); }
+.boxm-sw { display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer; }
+:root body.phone-shell .boxm-sw { min-width: 44px; min-height: 44px; }
 /* multi-3: the people linked from a box and what they did here (components/boxes/boxes-act.js) */
 .bxa-managed { margin-top: 6px; }
 .bxa-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

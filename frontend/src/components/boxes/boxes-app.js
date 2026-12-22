@@ -102,6 +102,17 @@ export function room(overview) {
   return { used, size };
 }
 
+/** Storage this full shows its bar in the warning colour (the shared "storage full" mark:
+ * status_summary.STORAGE_FULL_PCT, the dashboard's 90 %). */
+export const FULL_SHARE = 0.9;
+
+/** The storage bar of a box's card: green, or the warning colour when it is nearly full. */
+export function roomHtml(used, size) {
+  const full = size > 0 && used / size >= FULL_SHARE;
+  return html`<span class="bxv-room"><meter class="bxv-meter${full ? ' is-full' : ''}" min="0" max="${size}" value="${used}"></meter>
+    <span class="kb-sub">${t('boxv.storage', '{used} of {size} used', { used: formatBytes(used), size: formatBytes(size) })}</span></span>`;
+}
+
 /** An app's or machine's state in words. */
 export function stateWord(state) {
   const s = String(state || '');
@@ -157,12 +168,7 @@ export function cardHtml(card, here = false) {
       ${lightHtml(card)}
       <span class="kb-sub">${version ? t('boxv.version', 'Kiboto {version}', { version }) : ''}</span>
       ${ov.kiboto_update?.waiting ? tag('info', t('boxv.update_waiting', 'Update waiting')) : ''}
-      ${
-        size
-          ? html`<span class="bxv-room"><meter min="0" max="${size}" value="${used}"></meter>
-              <span class="kb-sub">${t('boxv.storage', '{used} of {size} used', { used: formatBytes(used), size: formatBytes(size) })}</span></span>`
-          : ''
-      }
+      ${size ? roomHtml(used, size) : ''}
       ${n ? html`<span class="kb-sub">${t('boxv.alerts_n', '{count, plural, one {# alert} other {# alerts}}', { count: n })}</span>` : ''}
     </button>
   </li>`;
@@ -331,6 +337,8 @@ export function tabsOf(card) {
   );
 }
 
+const BACK_ICON = html`<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>`;
+
 /** One box's page: its light, when it was last seen, and its tabs. */
 export function pageHtml(card, tab = 'health') {
   const ov = card?.overview;
@@ -350,7 +358,7 @@ export function pageHtml(card, tab = 'health') {
   else if (on === 'updates') body = updatesHtml(card);
   else if (on === 'alerts') body = alertsHtml(card);
   else body = healthHtml(card);
-  return html`<button type="button" class="btn-pill-toggle is-ghost" data-bxv-back>${t('boxv.back', 'All boxes')}</button>
+  return html`<button type="button" class="btn-pill-toggle is-ghost bxv-back" data-bxv-back>${BACK_ICON}${t('boxv.back', 'All boxes')}</button>
     <h3 class="bxv-page-name" translate="no">${card?.name || ov?.name || ''}</h3>
     <p class="bxv-page-meta">${lightHtml(card)} <span class="kb-sub">${seen}</span></p>
     ${meHtml(card)}
@@ -388,7 +396,7 @@ export function bodyHtml(
   else if (data && ui.pair) main = html`<div class="bxq-page" data-bxq-mount></div>`;
   else if (data && card) main = pageHtml(card, ui.tab);
   else if (data)
-    main = html`<div class="bxv-tabs" role="tablist" aria-label="${t('boxes.title', 'Boxes')}">${VIEWS.map(
+    main = html`<div class="bxv-tabs bxv-views" role="tablist" aria-label="${t('boxes.title', 'Boxes')}">${VIEWS.map(
       (id) =>
         html`<button type="button" role="tab" class="btn-pill-toggle is-ghost" aria-selected="${String(id === ui.view)}" data-bxv-view="${id}">${VIEW_WORDS[id]()}</button>`
     )}</div>
@@ -401,10 +409,11 @@ export function bodyHtml(
     ${ui.link ? '' : footHtml(data, card, ui)}`;
 }
 
-/** The window's last row: Pair a box (for a SuperAdmin on the list) and Close. A link request's page has
- * its own (acceptHtml), so Close and Link stand side by side there. */
+/** The window's last row: Pair a box (for a SuperAdmin on the list) and Close; on a phone a bar pinned to
+ * the bottom of the sheet. A link request's page has its own (acceptHtml), so Close and Link stand side by
+ * side there. */
 function footHtml(data, card, ui) {
-  return html`<div class="drive-guide-actions">${
+  return html`<div class="drive-guide-actions bxv-foot">${
     data?.enabled && data?.can_pair && !card && !ui.pair
       ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxv-pair>${t('boxq.pair', 'Pair a box')}</button>`
       : ''

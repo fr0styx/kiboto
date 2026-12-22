@@ -416,6 +416,8 @@ Video player: a subtitle file named like Film.en.srt reads "English · file" in 
 
 Sign-in page: on a busy machine, the focus no longer jumps to the name field while you type your password, so the rest of the password no longer lands there in plain sight.
 
+Another box's page shows its health at once after watch is given there, instead of up to 30 seconds later.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -571,6 +573,10 @@ Backup: Are your files safe? opens with the status, its folders are rows with a 
 Backup of computers says plainly that UrBackup is not installed yet, without the Docker error; Copies elsewhere puts the bucket lock under Lock each copy in the bucket (for experts) and shows the USB disk choices as switches in their own card.
 
 Home network: the three services are cards with switches under Found at home, the address card no longer shows a question mark when the address is unknown, and TVs and consoles at home (DLNA) shows its folders only while it is on.
+
+Boxes on a phone: the tabs fill the row, Pair a box and Close stay at the bottom, and a box's storage bar turns to the warning colour only when it is nearly full.
+
+Away from home: Manage several boxes has a switch like the other settings, and the tailnet devices card shows its icon again.
 
 #### Changes
 

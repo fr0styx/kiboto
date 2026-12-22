@@ -66,6 +66,9 @@ OVERVIEW_KEYS = (
     "at",
 )
 CAPS_KEYS = ("manage_v", "ops", "name", "edition", "kiboto_version", "features", "given", "wake")
+# what the other box said that a person there can change at any moment (give watch, turn its switch on):
+# never kept as fresh, so the box's page shows the change at once instead of up to FRESH_SECS later
+_ASK_AGAIN = ("not_watched", "off")
 HOLD_SECS = 1800.0  # after an update or a restart asked from here, no away alert for this long (M5)
 HELD_OPS = {
     "manage.update.apply": "updating",
@@ -273,7 +276,8 @@ def _ask(peer: str, entry: dict[str, Any], now: float, fresh_caps: bool = False)
 
 
 def look(peer: str, now: float | None = None, force: bool = False, fresh_caps: bool = False) -> dict[str, Any] | None:
-    """That box's entry, asked again when it is older than FRESH_SECS (or `force`); `fresh_caps` asks
+    """That box's entry, asked again when it is older than FRESH_SECS (or `force`, or when that box said
+    it does not let this one watch it or has Manage several boxes off: _ASK_AGAIN); `fresh_caps` asks
     what it can do again too (after an update). None for a box that is not a linked box of the
     household's own, or while Manage several boxes is off here."""
     rec = peer_link.link(peer)
@@ -283,7 +287,8 @@ def look(peer: str, now: float | None = None, force: bool = False, fresh_caps: b
         now = time.time() if now is None else now
         entry = dict(_load().get(peer) or {})
         checked = entry.get("checked_at")
-        if not force and isinstance(checked, (int, float)) and now - checked < FRESH_SECS:
+        fresh = isinstance(checked, (int, float)) and now - checked < FRESH_SECS
+        if not force and fresh and entry.get("state") not in _ASK_AGAIN:
             return entry
         name = str(rec.get("name") or "Kiboto")[:80]
         try:

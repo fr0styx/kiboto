@@ -130,6 +130,24 @@ describe('the window', () => {
     expect(api.get).toHaveBeenCalledWith('/api/boxes');
   });
 
+  it('draws the storage bar green until the box is nearly full, the views as one row and a footer bar', async () => {
+    // boxlook-1: the warning colour from 90 % on, the shared "storage full" mark
+    expect(String(X.roomHtml(1000, 4000))).not.toContain('is-full');
+    expect(String(X.roomHtml(3599, 4000))).not.toContain('is-full');
+    expect(String(X.roomHtml(3600, 4000))).toContain('bxv-meter is-full');
+    expect(String(X.roomHtml(0, 0))).not.toContain('is-full');
+    api.get.mockImplementation((url) => Promise.resolve(url === '/api/boxes' ? LIST : CELLAR));
+    const dlg = await X.openBoxes();
+    expect(dlg.querySelectorAll('.bxv-views [role="tab"]').length).toBe(3);
+    expect(dlg.querySelector('.bxv-foot [data-bxv-close]')).not.toBeNull();
+    /** @type {HTMLButtonElement} */ (dlg.querySelector(`[data-bxv-open="${CELLAR.id}"]`)).click();
+    await flush();
+    const back = dlg.querySelector('[data-bxv-back]');
+    expect(back?.classList.contains('is-ghost')).toBe(true);
+    expect(back?.querySelector('svg[aria-hidden="true"] path')).not.toBeNull(); // the chevron
+    expect(back?.textContent?.trim()).toBe('All boxes');
+  });
+
   it('opens a box on its Health page and moves through its tabs, asking only GETs', async () => {
     api.get.mockImplementation((url) => Promise.resolve(url === '/api/boxes' ? LIST : CELLAR));
     const dlg = await X.openBoxes();
