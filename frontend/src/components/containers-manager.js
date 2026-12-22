@@ -8,8 +8,8 @@ import { api } from '../api.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { html } from '../html.js';
 import { iconSvg } from './apps-icons.js';
+import { foldAllItem, foldButtonHtml, isFolded, setFolded, withFolds } from './apps-stack-fold.js';
 import { state } from '../state.js';
-import { imageRepo, logoSrc } from './catalog-view.js';
 import { rememberCatalog, wireItems } from './catalog-trust.js';
 import {
   bindDiscover,
@@ -807,9 +807,7 @@ function confirmUpdateAll(btn) {
 
 /** The apps Updates lists: the counted apps with a new version. */
 function cwUpdateRows() {
-  return cwCountedList()
-    .map(withCatalogLogo)
-    .filter((c) => Boolean(cwUpdateInfo(c)?.has_update));
+  return cwCountedList().filter((c) => Boolean(cwUpdateInfo(c)?.has_update));
 }
 
 /** Draws Updates (its own place, appcv-a). */
@@ -959,7 +957,7 @@ async function removeSideloaded(id) {
   }
 }
 
-/** The catalog in the background, once: the apps' logos in the list and the wiring questions. */
+/** The catalog in the background, once: the wiring questions (each app's icon comes with the list, app_logos). */
 async function prefetchCwCatalog() {
   if (_cwCatalogApps.length) return;
   try {
@@ -967,26 +965,10 @@ async function prefetchCwCatalog() {
     const apps = res?.templates || res?.apps || (Array.isArray(res) ? res : []);
     if (!_cwCatalogApps.length) _cwCatalogApps = apps;
     rememberCatalog(_cwCatalogApps);
-    _cwLogoByRepo = null;
     renderContainersWindowTable();
   } catch {
-    // no catalog: letters stand in for the logos
+    // no catalog: the wiring questions are not asked
   }
-}
-
-let _cwLogoByRepo = null;
-/** Each app's logo from the catalog, where an installed image matches one. */
-function withCatalogLogo(c) {
-  if (!c || c.logo || !_cwCatalogApps.length) return c;
-  if (!_cwLogoByRepo) {
-    _cwLogoByRepo = new Map();
-    for (const app of _cwCatalogApps) {
-      const repo = imageRepo(app.image);
-      if (repo && app.logo && !_cwLogoByRepo.has(repo)) _cwLogoByRepo.set(repo, logoSrc(app.logo));
-    }
-  }
-  const logo = _cwLogoByRepo.get(imageRepo(c.image));
-  return logo ? { ...c, logo } : c;
 }
 
 /** Opens the catalog with this search typed in (the HTTPS guide asks for "reverse proxy"). */
@@ -1142,7 +1124,6 @@ async function fetchCwCatalog() {
     const res = await api.get('/api/docker/catalog');
     _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
     rememberCatalog(_cwCatalogApps); // the install dialog's trust labels and wiring questions
-    _cwLogoByRepo = null;
     renderCwCatalogGrid(true);
   } catch (err) {
     results.replaceChildren(
@@ -1287,7 +1268,7 @@ export function renderContainersWindowTable(containersList = null) {
     if (grid) {
       bindCwListEvents(grid);
       bindCwReorder(grid);
-      renderCards(grid, filtered, cwCardsCtx());
+      renderCards(grid, cwItemsOf(filtered), cwCardsCtx()); // grouped by stack, like the list
       bindRoving(grid, '.cw-card');
       rovingRows(grid, '.cw-card'); // one Tab stop per app, the arrows inside (Apps 22)
     }
@@ -1373,7 +1354,7 @@ function cwSortValue(c, col) {
  * `folders`: every app of the filter and search, whatever folder is chosen (for the folder counts).
  */
 function cwShownRows(shownList, folders = false) {
-  let rows = shownList.filter((c) => cwMatchesFilter(c) && cwMatchesSearch(c)).map(withCatalogLogo);
+  let rows = shownList.filter((c) => cwMatchesFilter(c) && cwMatchesSearch(c));
   if (!folders) rows = rows.filter(inActiveFolder);
   if (_cwSortCol) {
     const col = _cwSortCol;
@@ -1397,7 +1378,7 @@ function cwShownRows(shownList, folders = false) {
 }
 
 /** With the Docker details: stacks stay together, pinned and reordered stacks first; the apps on their
- *  own are one group ("Other apps") at the end, in the person's order. Each heading shows once. */
+ *  own are one group ("Standalone") at the end, in the person's order. Each heading shows once. */
 function withLayoutGroups(rows) {
   const groups = new Map();
   const alone = [];
@@ -1664,45 +1645,38 @@ function cwVirtualRange(items, tbody) {
   return { start, end, top, bottom };
 }
 
-/** The list with a header item before each stack's apps (the list comes sorted by stack, then name);
- *  unchanged when no app is in a stack. Apps without a stack come last, under "Other apps". */
-export function withStackHeads(list) {
-  if (!list.some((c) => c && c.stack)) return list;
-  const out = [];
-  let last = null;
-  for (const c of list) {
-    const s = c.stack || '';
-    if (s !== last) {
-      out.push({ __stack: s });
-      last = s;
-    }
-    out.push(c);
-  }
-  return out;
-}
+/** The list with a heading item before each stack's apps (the list comes sorted by stack, then name),
+ *  a folded stack's apps left out (apps-stack-fold.js); unchanged when no app is in a stack. Apps
+ *  without a stack come last, under "Standalone". */
+export const withStackHeads = (list) => withFolds(list);
 
+/** A stack's heading row: its box (selects the whole stack, folded or not) and the fold button. */
 function updateCwStackHead(tr, item) {
   const th = tr.firstElementChild;
   if (!th) return;
-  const name = item.__stack || t('apps.other_apps', 'Other apps');
-  let box = /** @type {HTMLInputElement|null} */ (th.querySelector('.cw-stack-select'));
-  if (!box) {
-    th.textContent = '';
-    const label = document.createElement('label');
-    label.className = 'cw-stack-label';
-    box = document.createElement('input');
-    box.type = 'checkbox';
-    box.className = 'cw-stack-select';
-    const span = document.createElement('span');
-    span.className = 'cw-stack-name';
-    label.append(box, span);
-    th.append(label);
+  const sig = `${item.__stack}|${item.open}|${item.count}|${item.running}|${item.look}`;
+  if (th.dataset.sig !== sig) {
+    th.dataset.sig = sig;
+    const focused = th.contains(document.activeElement) && document.activeElement?.classList.contains('cw-fold');
+    const name = item.__stack || t('mgmt.docker_filter_standalone', 'Standalone');
+    th.innerHTML = html`<div class="cw-stack-line">
+      <input type="checkbox" class="cw-stack-select" data-stack="${item.__stack}" aria-label="${t('apps.select_stack', 'Select everything in {stack}', { stack: name })}" />${foldButtonHtml(item)}
+    </div>`;
+    if (focused) /** @type {HTMLElement | null} */ (th.querySelector('.cw-fold'))?.focus();
   }
-  box.dataset.stack = item.__stack || '';
-  box.setAttribute('aria-label', t('apps.select_stack', 'Select everything in {stack}', { stack: name }));
-  const span = th.querySelector('.cw-stack-name');
-  if (span) span.textContent = name;
-  syncCwStackBox(box);
+  const box = /** @type {HTMLInputElement | null} */ (th.querySelector('.cw-stack-select'));
+  if (box) syncCwStackBox(box);
+}
+
+/** Folds or unfolds a stack from its heading (list or cards), its button keeping the focus. */
+function toggleCwFold(btn) {
+  const stack = btn.dataset.stack || '';
+  // the list's rows stay drawn while the cards show: the focus goes back to the one clicked
+  const root = btn.closest('#cw-cards-grid, #cw-docker-containers-tbody');
+  setFolded(stack, !isFolded(stack));
+  renderContainersWindowTable();
+  const again = [...(root?.querySelectorAll('.cw-fold') || [])].find((b) => b.dataset.stack === stack);
+  /** @type {HTMLElement | undefined} */ (again)?.focus();
 }
 
 /** The ids of the shown containers in one stack ('' = the apps in no stack). */
@@ -1999,7 +1973,7 @@ function openCwAppSettings(row, box = null) {
     state: view.word,
     why: view.why || statusLine(row),
     look: view.look,
-    logo: appIconHtml(withCatalogLogo(row)),
+    logo: appIconHtml(row),
     // as the page's Overview its Open, Restart and Stop are the page's own (only an update waiting shows)
     top: appPanelTopHtml(row, {
       canManage: canManageApps(),
@@ -2023,7 +1997,7 @@ function cwPageCtx(row) {
   const m = pageModule();
   return {
     canManage: canManageApps(),
-    logo: appIconHtml(withCatalogLogo(row)),
+    logo: appIconHtml(row),
     top: appPanelTopHtml(row, { canManage: canManageApps(), host: window.location.hostname, update: null }),
     look: view.look,
     word: view.word,
@@ -2408,7 +2382,14 @@ function bindCwListEvents(root) {
       updateCwBulkBar();
     }
   });
-  root.addEventListener('click', onCwListClick);
+  root.addEventListener('click', (e) => {
+    const fold = e.target instanceof Element ? e.target.closest('.cw-fold') : null;
+    if (fold) {
+      toggleCwFold(fold);
+      return;
+    }
+    onCwListClick(e);
+  });
 }
 
 export function updateCwBulkBar() {
@@ -2514,12 +2495,22 @@ function goSettings() {
   onTabShown('settings');
 }
 
+/** The groups shown with headings ('' = Standalone): none without the Docker details or under a column sort. */
+function cwShownStacks() {
+  return cwItemsOf(_cwFilteredList)
+    .filter((c) => c.__stack !== undefined)
+    .map((c) => c.__stack);
+}
+
 /** The "⋯" beside the main action: what the header held before, short and grouped (Apps 1, 10, 12).
  *  Clean up and Compose stacks only with the Docker details, never in the household view. */
 export function cwMoreItems() {
   const manage = canManageApps();
   const details = appsDetailsOn();
   const items = [];
+  // fold or unfold every stack shown (with the Docker details, where stacks have headings)
+  const stacks = cwShownStacks();
+  if (stacks.length) items.push(foldAllItem(stacks, () => renderContainersWindowTable()));
   if (manage)
     items.push({
       icon: '↩',

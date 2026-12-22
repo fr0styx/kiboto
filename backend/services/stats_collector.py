@@ -68,7 +68,7 @@ from backend.hardware.storage import (
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
-from backend.services import front_screen, listing_cache, memory_watch
+from backend.services import app_logos, front_screen, listing_cache, memory_watch
 from backend.services.alert_rules import evaluate_system_alerts
 from backend.services.broadcaster import broadcaster
 from backend.services.copy_engine import check_media_slot_transitions, read_media_slots
@@ -413,6 +413,16 @@ IDLE_FULL_POLL_SECS = 30.0
 _IDLE_POLL_STATE = {"last_full": 0.0}
 
 
+def _with_icons(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each app with its icon (app_logos: the catalog's table is read once a minute, not per tick); an
+    icon that can't be worked out never stops the tick, the apps show their letters."""
+    try:
+        return app_logos.annotate(rows)
+    except Exception:  # noqa: BLE001 - the live view goes on without icons
+        ignored("stats_collector.app_icons")
+        return rows
+
+
 def _collect_ui_telemetry() -> tuple[dict[str, Any], bool, dict[str, Any], dict[str, Any]]:
     """Gather dashboard-only telemetry, reusing cached values for 30 s when 0 clients and LCD inactive."""
     hw_features = ChassisEngine.detect_hardware_features()
@@ -429,7 +439,7 @@ def _collect_ui_telemetry() -> tuple[dict[str, Any], bool, dict[str, Any], dict[
         _IDLE_POLL_STATE["last_full"] = now_mono
     vals = {
         "events": prev.get("events", []) if idle_reuse else events_snapshot(),
-        "docker": prev.get("docker", []) if idle_reuse else read_docker_containers(),
+        "docker": prev.get("docker", []) if idle_reuse else _with_icons(read_docker_containers()),
         "cpu": get_cpu_telemetry(),
         "dmi": prev.get("motherboard") if idle_reuse and prev.get("motherboard") else get_dmi_telemetry(),
         "os": prev.get("system") if idle_reuse and prev.get("system") else get_os_telemetry(),
