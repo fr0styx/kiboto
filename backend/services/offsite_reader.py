@@ -36,6 +36,35 @@ RESTORE_CAPS = "CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FS
 ENV_KEYS = ("RESTIC_REPOSITORY", "RCLONE_CONFIG", "RESTIC_CACHE_DIR", "RESTIC_PROGRESS_FPS")
 SECRET_KEYS = ("RESTIC_REST_USERNAME", "RESTIC_REST_PASSWORD")
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")  # offsite_backup's names for a backup
+PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")  # a friend's box reached through its tunnel (F4)
+_PROXY = re.compile(r"^http://(\d{1,3}\.){3}\d{1,3}:\d{1,5}$")
+MAX_KIB = 10**7
+
+
+def proxy_env(repo: dict[str, Any]) -> dict[str, str]:
+    """A friend's box on another network (Friends' Kiboto F4): restic reaches it only through the
+    tunnel's own address on this machine, kept in the backup's record; {} for every other backup."""
+    proxy = str(repo.get("http_proxy") or "")
+    if not proxy:
+        return {}
+    if not _PROXY.match(proxy):
+        raise ValueError("Not here: that backup's way out is not a tunnel on this machine.")
+    return {"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "NO_PROXY": ""}
+
+
+def limit_args(repo: dict[str, Any]) -> list[str]:
+    """restic's speed limits (KiB/s) a backup has (a friend's box, F4): whole numbers only."""
+    found = repo.get("limits")
+    limits: dict[str, Any] = found if isinstance(found, dict) else {}
+    out: list[str] = []
+    for key, flag in (("up_kib", "--limit-upload"), ("down_kib", "--limit-download")):
+        try:
+            value = int(limits.get(key) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        if 0 < value <= MAX_KIB:
+            out += [flag, str(value)]
+    return out
 
 
 class NotHere(RuntimeError):
@@ -140,11 +169,12 @@ def read_with(
     location = str(repo["location"])
     if location.startswith("rclone:"):
         raise ValueError("Not reading here: rclone locations are backed up by Kiboto itself.")
-    extra = location_args(location)
+    extra = [*location_args(location), *limit_args(repo)]
     paths = _inside_storage(repo.get("paths"))
     who = pwd.getpwnam(USER)
     restic = shutil.which("restic") or "/usr/bin/restic"
     env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
+    env.update(proxy_env(repo))
     env["RESTIC_PASSWORD"] = _read_no_link(key_file, who.pw_uid)
     env["HOME"] = DATA_DIR
     os.makedirs(ENV_DIR, mode=0o700, exist_ok=True)
@@ -336,7 +366,7 @@ def restore_with(
     snapshot, inside, target = restore
     if not _ID.match(repo_id or "") or str(repo["location"]).startswith("rclone:"):
         raise ValueError("Not restoring here: Kiboto restores this backup itself.")
-    extra = location_args(str(repo["location"]))
+    extra = [*location_args(str(repo["location"])), *limit_args(repo)]
     if not _SNAPSHOT.match(snapshot or "") or not isinstance(inside, str) or "\0" in inside or "\n" in inside:
         raise ValueError("Not restoring: that is not a version and a path in it.")
     real = os.path.realpath(target) if target.startswith("/") and "\0" not in target else ""
@@ -349,6 +379,7 @@ def restore_with(
     restic = shutil.which("restic") or "/usr/bin/restic"
     env = {k: v for k, v in restic_env.items() if k in ENV_KEYS or k in SECRET_KEYS}
     env.pop("RESTIC_CACHE_DIR", None)
+    env.update(proxy_env(repo))
     env["RESTIC_PASSWORD"] = _read_no_link(key_file, who.pw_uid)
     env["HOME"] = "/tmp"
     os.makedirs(ENV_DIR, mode=0o700, exist_ok=True)

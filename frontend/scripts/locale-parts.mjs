@@ -101,6 +101,8 @@ export const PARTS = {
   friends: ['src/components/friends-kiboto.js'],
   // friends on another network through Headscale (ADR 0028 F3): the invite's way, nodes and tunnels
   fedtun: ['src/components/friends-tunnel.js'],
+  // friends' backups on Away from home (ADR 0028 F4): space given, backups on friends' boxes
+  fedbk: ['src/components/friends-backup.js'],
   // Terminal sessions that keep running after their tab closes (term-1): the Sessions list and its settings
   tsess: ['src/components/terminal-app/term-sessions.js'],
   // the music server's converted songs (music-4): a person's format and the administrators' cap

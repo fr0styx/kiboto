@@ -118,6 +118,7 @@ export function cardHtml(st) {
         : html`<div class="nsv-xs-muted">${t('friends.none', "No friend's box is paired with this one yet.")}</div>`
     }
     <div id="friends-tunnel" hidden></div>
+    <div class="nsv-col-box" id="friends-backup" hidden></div>
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle is-primary" id="friends-invite">${t('friends.invite', "Invite a friend's box")}</button>
       <button type="button" class="btn-pill-toggle" id="friends-newkey">${t('friends.new_key', 'Make a new box key')}</button>
@@ -312,6 +313,7 @@ export async function renderFriendsCard(mount = document.getElementById('friends
     )
   );
   if (st.enabled) await renderTunnels(mount, fail);
+  if (st.enabled) await import('./friends-backup.js').then((m) => m.renderBackups(mount, fail)).catch(fail); // F4
   mount.querySelectorAll('[data-friends-grant]').forEach((box) =>
     box.addEventListener('change', async () => {
       const id = /** @type {HTMLElement} */ (box).dataset.friend || '';

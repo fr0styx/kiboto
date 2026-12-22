@@ -16786,6 +16786,178 @@
     "title": "FreeSpaceReply",
     "type": "object"
    },
+   "FriendBackupDiskIn": {
+    "properties": {
+     "path": {
+      "description": "A USB disk under /mnt/disks",
+      "maxLength": 1024,
+      "minLength": 11,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "FriendBackupDiskIn",
+    "type": "object"
+   },
+   "FriendBackupGiveIn": {
+    "properties": {
+     "gb": {
+      "description": "The space given, in GB",
+      "maximum": 1048576.0,
+      "minimum": 1.0,
+      "title": "Gb",
+      "type": "integer"
+     },
+     "mbit": {
+      "default": 0,
+      "description": "At most this speed; 0: no limit",
+      "maximum": 100000.0,
+      "minimum": 0.0,
+      "title": "Mbit",
+      "type": "integer"
+     },
+     "pool": {
+      "default": "",
+      "description": "The pool (only when giving the first time)",
+      "maxLength": 128,
+      "title": "Pool",
+      "type": "string"
+     },
+     "untidy_ok": {
+      "default": false,
+      "description": "Open the tidy window on a pool that keeps no snapshots",
+      "title": "Untidy Ok",
+      "type": "boolean"
+     },
+     "window": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FriendBackupHours"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The hours backups are taken in; none: any time"
+     }
+    },
+    "required": [
+     "gb"
+    ],
+    "title": "FriendBackupGiveIn",
+    "type": "object"
+   },
+   "FriendBackupHours": {
+    "properties": {
+     "from": {
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "From",
+      "type": "integer"
+     },
+     "to": {
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "To",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ],
+    "title": "FriendBackupHours",
+    "type": "object"
+   },
+   "FriendBackupPauseIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "FriendBackupPauseIn",
+    "type": "object"
+   },
+   "FriendBackupSnapshotIn": {
+    "properties": {
+     "snapshot": {
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "snapshot"
+    ],
+    "title": "FriendBackupSnapshotIn",
+    "type": "object"
+   },
+   "FriendBackupStartIn": {
+    "properties": {
+     "apps": {
+      "default": false,
+      "title": "Apps",
+      "type": "boolean"
+     },
+     "keep": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "integer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep"
+     },
+     "mbit": {
+      "default": 0,
+      "maximum": 100000.0,
+      "minimum": 0.0,
+      "title": "Mbit",
+      "type": "integer"
+     },
+     "paths": {
+      "description": "Folders on the storage",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Paths",
+      "type": "array"
+     },
+     "seed_disk": {
+      "default": "",
+      "description": "A USB disk for the first copy",
+      "maxLength": 1024,
+      "title": "Seed Disk",
+      "type": "string"
+     },
+     "window": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FriendBackupHours"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "FriendBackupStartIn",
+    "type": "object"
+   },
    "FriendsOut": {
     "additionalProperties": true,
     "properties": {
@@ -114932,6 +115104,702 @@
      }
     },
     "summary": "Put Federation",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups": {
+   "get": {
+    "description": "The friends' boxes, the space given to each, this box's backups on theirs, the pools a space may\ngo on and the USB disks plugged in (for a first copy or a copy out).",
+    "operationId": "friends_backups_api_v1_federation_backups_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Friends Backups",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}": {
+   "delete": {
+    "description": "Stops giving that box space: its backup is kept 30 days, read only, then deleted.",
+    "operationId": "friends_backups_end_api_v1_federation_backups_given__peer__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups End",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Gives a friend's box space here, or changes its size, hours, speed and tidying. 409 fed_no_trust\nwhen this box does not allow that box to keep backups here.",
+    "operationId": "friends_backups_give_api_v1_federation_backups_given__peer__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendBackupGiveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Give",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}/copy-out": {
+   "post": {
+    "description": "Copies that box's backup (still encrypted) to a USB disk, to hand over, in a job.",
+    "operationId": "friends_backups_copy_out_api_v1_federation_backups_given__peer__copy_out_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendBackupDiskIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Copy Out",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}/delete": {
+   "post": {
+    "description": "Deletes a friend's kept backup now (only after its space ended).",
+    "operationId": "friends_backups_delete_api_v1_federation_backups_given__peer__delete_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Delete",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}/pause": {
+   "post": {
+    "description": "Pauses (the server stops) or resumes a friend's space.",
+    "operationId": "friends_backups_pause_api_v1_federation_backups_given__peer__pause_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendBackupPauseIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Pause",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}/put-back": {
+   "post": {
+    "description": "Puts that box's backup back as it was in one of its snapshots, in a job.",
+    "operationId": "friends_backups_put_back_api_v1_federation_backups_given__peer__put_back_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendBackupSnapshotIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Put Back",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}/snapshots": {
+   "get": {
+    "description": "The snapshots of that box's folder this box keeps (taken before each tidy, kept 30 days).",
+    "operationId": "friends_backups_snapshots_api_v1_federation_backups_given__peer__snapshots_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Snapshots",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/given/{peer}/take-in": {
+   "post": {
+    "description": "Takes in the first copy the friend made on a USB disk (only before its first backup), in a job.",
+    "operationId": "friends_backups_take_in_api_v1_federation_backups_given__peer__take_in_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendBackupDiskIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Take In",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/to/{peer}": {
+   "delete": {
+    "description": "Stops backing up to that box (what it keeps stays until its owner ends the space).",
+    "operationId": "friends_backups_stop_api_v1_federation_backups_to__peer__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Stop",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Starts (or changes) this box's backup on a friend's box; with seed_disk the first copy goes to\nthat USB disk. 404 fed_not_given when the friend's box gave no space.",
+    "operationId": "friends_backups_start_api_v1_federation_backups_to__peer__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendBackupStartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Start",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/to/{peer}/now": {
+   "post": {
+    "description": "Starts a backup to that box now (outside its hours it stops at once and goes on in the next).",
+    "operationId": "friends_backups_now_api_v1_federation_backups_to__peer__now_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Now",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/to/{peer}/seeded": {
+   "post": {
+    "description": "The friend's box took in the first copy: the backup moves there and sends only changes.",
+    "operationId": "friends_backups_seeded_api_v1_federation_backups_to__peer__seeded_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Seeded",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/backups/to/{peer}/tidy": {
+   "post": {
+    "description": "Asks the friend's box for its tidy window and drops old versions there by this backup's rules.\n409 fed_not_due when the friend's box says it is not time yet.",
+    "operationId": "friends_backups_tidy_api_v1_federation_backups_to__peer__tidy_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Backups Tidy",
     "tags": [
      "Federation"
     ],

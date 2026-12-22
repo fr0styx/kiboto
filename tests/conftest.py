@@ -930,6 +930,11 @@ def _no_background_threads_of_their_own(monkeypatch):
     from backend.services import netboot
 
     monkeypatch.setattr(netboot, "_spawn", lambda target, name: None)
+    # fed-4: a friend's backup put back, a disk copy followed and the weekly check never run in a real thread
+    from backend.services import fed_backup, fed_backup_guest
+
+    monkeypatch.setattr(fed_backup, "_spawn", lambda target, name, *args: None)
+    monkeypatch.setattr(fed_backup_guest, "_spawn", lambda target, name, *args: None)
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so

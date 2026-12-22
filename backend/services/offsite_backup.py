@@ -26,7 +26,7 @@ from typing import Any
 from backend import config, legacy_names
 from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
 from backend.fsutil import atomic_write_json, atomic_write_text, read_json, resolve_within
-from backend.services import object_lock
+from backend.services import object_lock, offsite_reader
 
 REPOS_FILE = os.path.join(DATA_DIR, "offsite_repos.json")
 KEY_DIR = os.path.join(DATA_DIR, "offsite_keys")
@@ -44,6 +44,10 @@ FILE_TAG = "kiboto"  # restic's tag on every off-site file backup
 FILE_TAGS = ["--tag", FILE_TAG, "--tag", legacy_names.OLD_BACKUP_TAG]
 # rest:http(s)://host[:port][/path]; user and password go in their own fields, never the address
 _REST = re.compile(r"^rest:https?://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~\-/]*)?$")
+# A backup to a friend's box (Friends' Kiboto F4, fed_backup_guest) also carries: the friend's box, the
+# hours it may run in, its speed limits (KiB/s), the friend's tunnel as its way out, the share of the data
+# the weekly check reads. save_repo keeps them; only set_friend_fields sets them.
+FRIEND_FIELDS = ("friend", "window", "limits", "http_proxy", "check_percent")
 
 
 class ResticError(RuntimeError):
@@ -348,10 +352,62 @@ def save_repo(
             "apps_offered": bool(old.get("apps_offered")) or apps is not None,
             "apps_seen": old.get("apps_seen", 0),
             "apps_outside": old.get("apps_outside", []),
+            **{k: old[k] for k in FRIEND_FIELDS if k in old},
         }
         _clear_stale_results(old, repos[repo_id])
         _save(repos)
     return _public(repos[repo_id])
+
+
+def set_friend_fields(repo_id: str, **fields: Any) -> dict[str, Any]:
+    """A backup to a friend's box (fed_backup_guest): sets FRIEND_FIELDS, None takes one away. The
+    backup as the interface sees it."""
+    unknown = set(fields) - set(FRIEND_FIELDS)
+    if unknown:
+        raise ValueError(f"Not a field of a friend's backup: {', '.join(sorted(unknown))}")
+    with _LOCK:
+        repos = _repos()
+        if repo_id not in repos:
+            raise KeyError("No such backup.")
+        row = repos[repo_id]
+        for key, value in fields.items():
+            if value is None:
+                row.pop(key, None)
+            else:
+                row[key] = value
+        _save(repos)
+    return _public(repos[repo_id])
+
+
+def move_repo(repo_id: str, location: str, rest_user: str = "", rest_password: str = "") -> dict[str, Any]:
+    """The same repository at a new address, its versions and results kept (a first copy made on a
+    disk at home, carried to the friend's box and taken in there: Friends' Kiboto F4)."""
+    _check_location(location or "")
+    with _LOCK:
+        repos = _repos()
+        if repo_id not in repos:
+            raise KeyError("No such backup.")
+        old = repos[repo_id]
+        row = {**old, "location": location, **_access_fields(location, old, rest_user, rest_password)}
+        if not location.startswith("rest:"):
+            row.pop("rest_user", None)
+            row.pop("rest_password", None)
+        row["append_only"] = False  # asked again at the new address
+        repos[repo_id] = row
+        _save(repos)
+    return _public(repos[repo_id])
+
+
+def in_window(window: Any, now: float) -> bool:
+    """Whether the local hour of `now` is inside a window {"from": h, "to": h} (to may be past midnight;
+    from == to: all day). No window: always."""
+    if not isinstance(window, dict):
+        return True
+    start, end = int(window.get("from") or 0) % 24, int(window.get("to") or 0) % 24
+    hour = time.localtime(now).tm_hour
+    if start == end:
+        return True
+    return start <= hour < end if start < end else (hour >= start or hour < end)
 
 
 def set_apps(repo_id: str, on: bool) -> dict[str, Any]:
@@ -409,6 +465,7 @@ def _env(repo: dict[str, Any]) -> dict[str, str]:
     env.pop("RESTIC_PASSWORD", None)
     for name in ("RESTIC_REST_USERNAME", "RESTIC_REST_PASSWORD"):
         env.pop(name, None)
+    env.update(offsite_reader.proxy_env(repo))  # a friend's box on another network: through its tunnel (F4)
     if repo["location"].startswith("rest:"):
         from backend import secret_box
 
@@ -474,7 +531,7 @@ def _run_full(
     """Runs restic; returns its exit code (one of `ok`), output and error output."""
     if not restic_available():
         raise ResticError("restic is not installed in this image.")
-    cmd = ["restic", *args]
+    cmd = ["restic", *offsite_reader.limit_args(repo), *args]
     proc = subprocess.Popen(cmd, env=_env(repo), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if track:
         _RUNNING[repo["id"]] = proc
@@ -944,6 +1001,23 @@ def _retain(repo: dict[str, Any], pair: dict[str, Any]) -> None:
             _invalidate_pair(current)
 
 
+def prune_at(repo_id: str, location: str) -> bool:
+    """A backup on a server that only adds (a friend's box, Friends' Kiboto F4): its retention rules
+    applied through another address of the same repository that may delete for a while (the friend's
+    tidy window), with the same key and sign-in. Only after a verified complete backup and not while
+    pruning is held. True when it ran."""
+    repo = get_repo(repo_id)
+    _check_location(location or "")
+    pair = repo.get("complete_pair")
+    if not pair or _pruning_held():
+        return False
+    at = {**repo, "location": location}
+    if _pair_state(at, pair) == "unverified":
+        return False
+    _run_full(at, _forget_args(repo["keep"], int(repo.get("lock_days") or 0)))
+    return True
+
+
 def _invalidate_pair(repo: dict[str, Any]) -> None:
     with _LOCK:
         repos = _repos()
@@ -1020,6 +1094,11 @@ def start_backup(repo_id: str, owner: str | None = None) -> dict[str, Any]:
         job_manager.finish(job.id, "cancelled")
         raise
     return {"status": "started", "job": job.id}
+
+
+def busy(repo_id: str) -> bool:
+    """Whether a backup, restore or check of this repository runs now."""
+    return repo_id in _RUNNING or repo_id in _BUSY
 
 
 def cancel(repo_id: str) -> bool:
@@ -1261,10 +1340,11 @@ def start_restore(repo_id: str, snapshot_id: str, path: str, target: str, owner:
     return {"status": "started", "job": job.id, "restored_to": restored_to}
 
 
-def check(repo_id: str, read_percent: int = 5) -> dict[str, Any]:
-    """Verifies the repository's structure and reads back a sample of the data."""
+def check(repo_id: str, read_percent: int = 0) -> dict[str, Any]:
+    """Verifies the repository's structure and reads back a sample of the data (0: the backup's own
+    share, 5 % unless it says another: a friend's box reads 2 %)."""
     repo = get_repo(repo_id)
-    pct = max(1, min(int(read_percent), 100))
+    pct = max(1, min(int(read_percent or repo.get("check_percent") or 5), 100))
     try:
         _unlock(repo)
         run_restic(repo, ["check", f"--read-data-subset={pct}%"])
@@ -1474,6 +1554,10 @@ def run_due(now: float | None = None) -> list[str]:
     t = time.localtime(now)
     started = []
     for repo in list_repos():
+        if repo.get("window") and not in_window(repo["window"], now):
+            if cancel(repo["id"]):  # a friend's box: restic stops at the window's end, goes on the next night
+                logger.info("[Offsite] %s: its hours ended; it goes on in the next window", repo.get("name"))
+            continue
         if repo.get("hour") is None or repo["id"] in _RUNNING or repo["id"] in _BUSY:
             continue
         # each through _start: the repository is marked busy for the whole run (the prune after

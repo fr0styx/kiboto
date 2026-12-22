@@ -609,6 +609,22 @@
 .ddns-field input, .ddns-field select { min-height: 36px; }
 .ddns-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ddns-error { color: var(--kb-text-crit); font-size: var(--kb-fs-xs); }
+/* Friends' backups (ADR 0028 F4): the space used, a line that needs a look, a row of fields */
+.fedbk-bar { display: block; width: 100%; height: 8px; border: 0; border-radius: 4px; background: var(--kb-line-8); appearance: none; overflow: hidden; }
+.fedbk-bar::-webkit-progress-bar { background: var(--kb-line-8); }
+.fedbk-bar::-webkit-progress-value { background: var(--brand); }
+.fedbk-bar::-moz-progress-bar { background: var(--brand); }
+.fedbk-bar.is-warn::-webkit-progress-value { background: var(--warn); }
+.fedbk-bar.is-warn::-moz-progress-bar { background: var(--warn); }
+.fedbk-warn { color: var(--kb-text-warn); font-size: var(--kb-fs-xs); }
+.fedbk-sub { font-weight: 700; font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 4px; }
+.fedbk-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.fedbk-head { flex-wrap: wrap; gap: 2px 12px; }
+.fedbk-checks { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fedbk-legend { margin-bottom: 3px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.fedbk-check { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--kb-fs-xs); color: var(--fg); }
+.fedbk-check input { margin: 0; }
+@media (pointer: coarse) { .fedbk-check { min-height: 44px; } }
 /* Firewall card (audit A13) */
 .fw-card { margin-top: 12px; }
 /* Wake-on-LAN on the Power page: one line per wired port, its switch, state and address */

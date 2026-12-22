@@ -230,6 +230,8 @@ Screen with sound: copy and paste text both ways with a machine that has the SPI
 
 Your own remote access server (Beta): once this NAS is on its own server, its card in Away from home lists the names devices have there and two switches for administrators, both off until an administrator turns one on. Your home network lets administrators' phones and laptops reach the other things at home (the printer, the router's page) through this NAS when away; your home internet lets them send all their traffic through it, for example on hotel Wi-Fi. Adults, kids and guests get neither, and turning a switch or the server off takes it away again.
 
+Friends' Kiboto: give a friend's box space for its encrypted backups (size, pool, hours, speed, pause), and back this box up to a friend's box; a monthly tidy after a snapshot, warnings when space runs low or a backup is late, a first copy on a USB disk, and 30 days to fetch a backup after unpairing. Off until both owners turn it on.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

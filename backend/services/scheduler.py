@@ -820,11 +820,13 @@ def _maybe_rekey_friends(now: float) -> None:
 
 
 def _friends_hourly(now: float) -> None:
-    """The day keys, then friends' tunnels and Headscale tags nothing holds any more (F3)."""
+    """The day keys, then friends' tunnels and Headscale tags nothing holds any more (F3), then friends'
+    backups (F4)."""
     from backend.services import federation, peer_link
 
     peer_link.hourly(now)
     federation.tidy()
+    federation.backups_hourly(now)
 
 
 KEPT_COPIES_EVERY_SECS = 86400

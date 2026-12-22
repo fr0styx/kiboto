@@ -12,7 +12,15 @@ from __future__ import annotations
 from typing import Any
 
 from backend.config import logger
-from backend.services import fed_headscale, fed_pairing, fed_tunnel, peer_link, peer_listener
+from backend.services import (
+    fed_backup,
+    fed_backup_guest,
+    fed_headscale,
+    fed_pairing,
+    fed_tunnel,
+    peer_link,
+    peer_listener,
+)
 
 
 def status() -> dict[str, Any]:
@@ -36,6 +44,7 @@ def set_enabled(on: bool, actor: str = "") -> dict[str, Any]:
     _firewall_follows()
     if on != was:
         fed_tunnel.follow_switch(on)
+        fed_backup.follow_switch(on)
     return status()
 
 
@@ -57,6 +66,7 @@ def start_at_boot() -> None:
         logger.warning("[Federation] The listener could not start: %s", e)
     if peer_link.friends_enabled():
         fed_tunnel.follow_switch(True)  # Kiboto's container may be new: it joins the tunnels' networks again
+        fed_backup.follow_switch(True)
 
 
 def tidy() -> int:
@@ -65,6 +75,14 @@ def tidy() -> int:
     if not peer_link.friends_enabled():
         return 0
     return fed_tunnel.tidy() + fed_headscale.tidy()
+
+
+def backups_hourly(now: float) -> int:
+    """The hourly look at friends' backups (F4): the space this box gives, then its backups on friends'
+    boxes. Nothing while Friends' Kiboto is off. How many were looked at."""
+    if not peer_link.friends_enabled():
+        return 0
+    return fed_backup.hourly(now) + fed_backup_guest.hourly(now)
 
 
 def health() -> dict[str, Any]:

@@ -116,17 +116,28 @@ async def _pair(request: Request) -> Response:
     return await _answer(request, MAX_PAIR_BODY, fed_pairing.answer_pair)
 
 
+async def _guarded(request: Request, handler: Any) -> Response:
+    """A friend's backup (F4, fed_backup_proxy): from the tailnet or a friend's tunnel here only."""
+    host = request.client.host if request.client else ""
+    if not await asyncio.to_thread(lambda: from_tailnet(host) or from_tunnel(host)):
+        return JSONResponse({"error": "fed_not_tailnet", "detail": "Only the tailnet."}, status_code=403)
+    return await handler(request)
+
+
 async def _nothing(_request: Request) -> Response:
     return PlainTextResponse("Not found.", status_code=404)
 
 
 def app() -> Starlette:
-    """Only POST /fed/v1/call and /fed/v1/pair; everything else is 404 (or 405 for those paths
-    with another method)."""
+    """Only POST /fed/v1/call and /fed/v1/pair, and friends' backups (/fed/v1/backup/..., F4);
+    everything else is 404 (or 405 for those paths with another method)."""
+    from backend.services import fed_backup_proxy
+
     return Starlette(
         routes=[
             Route(peer_link.CALL_PATH, _call, methods=["POST"]),
             Route(fed_pairing.PAIR_PATH, _pair, methods=["POST"]),
+            *fed_backup_proxy.routes(_guarded),
             Route("/{rest:path}", _nothing, methods=ALL_METHODS),
         ]
     )

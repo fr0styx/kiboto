@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1713 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1727 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -567,6 +567,20 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/federation` | `system:view` | Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095, each linked box (name, origin, what it may do here, its… |
 | `PUT` | `/api/v1/federation` | `system:config` | Turns Friends' Kiboto on or off |
+| `GET` | `/api/v1/federation/backups` | `system:view` | The friends' boxes, the space given to each, this box's backups on theirs, the pools a space may go on and the USB disks plugged in (for… |
+| `DELETE` | `/api/v1/federation/backups/given/{peer}` | `system:config` | Stops giving that box space: its backup is kept 30 days, read only, then deleted |
+| `PUT` | `/api/v1/federation/backups/given/{peer}` | `system:config` | Gives a friend's box space here, or changes its size, hours, speed and tidying |
+| `POST` | `/api/v1/federation/backups/given/{peer}/copy-out` | `system:config` | Copies that box's backup (still encrypted) to a USB disk, to hand over, in a job |
+| `POST` | `/api/v1/federation/backups/given/{peer}/delete` | `system:config` | Deletes a friend's kept backup now (only after its space ended) |
+| `POST` | `/api/v1/federation/backups/given/{peer}/pause` | `system:config` | Pauses (the server stops) or resumes a friend's space |
+| `POST` | `/api/v1/federation/backups/given/{peer}/put-back` | `system:config` | Puts that box's backup back as it was in one of its snapshots, in a job |
+| `GET` | `/api/v1/federation/backups/given/{peer}/snapshots` | `system:view` | The snapshots of that box's folder this box keeps (taken before each tidy, kept 30 days) |
+| `POST` | `/api/v1/federation/backups/given/{peer}/take-in` | `system:config` | Takes in the first copy the friend made on a USB disk (only before its first backup), in a job |
+| `DELETE` | `/api/v1/federation/backups/to/{peer}` | `system:config` | Stops backing up to that box (what it keeps stays until its owner ends the space) |
+| `PUT` | `/api/v1/federation/backups/to/{peer}` | `system:config` | Starts (or changes) this box's backup on a friend's box; with seed_disk the first copy goes to that USB disk |
+| `POST` | `/api/v1/federation/backups/to/{peer}/now` | `system:config` | Starts a backup to that box now (outside its hours it stops at once and goes on in the next) |
+| `POST` | `/api/v1/federation/backups/to/{peer}/seeded` | `system:config` | The friend's box took in the first copy: the backup moves there and sends only changes |
+| `POST` | `/api/v1/federation/backups/to/{peer}/tidy` | `system:config` | Asks the friend's box for its tidy window and drops old versions there by this backup's rules |
 | `POST` | `/api/v1/federation/box-key` | `system:config` ⏱ | Makes a new box key (a superadmin's password): every linked box is told, signed by the old key; those away are told when they are back (t… |
 | `DELETE` | `/api/v1/federation/friends/{peer}` | `system:config` | Unpairs a friend's box; it is told when it can be reached ("told": false when it could not) |
 | `POST` | `/api/v1/federation/friends/{peer}/block` | `system:config` | Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can never pair with this box again |

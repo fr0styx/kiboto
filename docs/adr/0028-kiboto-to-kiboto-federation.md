@@ -6,7 +6,8 @@
   pairing ceremony and the Friends' Kiboto card (see *F2 as built*). F3 built (21 Dec 2026):
   friends on another network through the host's own Headscale (see *F3 as built*). F8 built (21 Dec
   2026): calendars shared with friends' boxes, busy only or full details, to look at or to change
-  (see *F8 as built*). The other batches are listed at the end.
+  (see *F8 as built*). F4 built (22 Dec 2026): friend backups with a quota (see *F4 as built*).
+  The other batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -474,6 +475,72 @@ transport under the same share records (each share records `via`: `kiboto` for n
 - Not built in F8: answering invitations from the friend's box (its people are not invitees on the
   sharing box), tasks and day notes in a friend's calendar, moving an event between a box's own
   calendar and a friend's one.
+
+## F4 as built
+
+- `services/fed_backup.py` (the box that gives space), `fed_backup_server.py` (its REST servers),
+  `fed_backup_proxy.py` (the listener's way to them), `fed_backup_guest.py` (the box that backs up),
+  routes under `/api/federation/backups` (`api/fed_backup.py`), a *Friends' backups* section in the
+  Friends' Kiboto card. Nothing runs while Friends' Kiboto is off; nothing is given until an
+  administrator gives a friend's box space, and the friend's box must have the trust *Keep backups*
+  (F2). Records: `data/federation/backups_given.json` and `backups_to.json`, not in settings backups.
+- The friend's folder is `<pool>/kiboto-friend-<8 hex>` at the top of the pool, not
+  `<pool>/kiboto-friends/<guest>`: the existing host operations take a snapshot of, and roll back,
+  only a folder at the top of a pool, so the top keeps F4 inside the existing operations (no new
+  one). It is made with the existing shared-folder operation (`storage.share_folder`: a dataset or
+  subvolume where the pool makes them, never on the system disk) with the size as its folder limit
+  where the filesystem keeps one (`storage.share_limit` for a new size).
+- The server is the official `restic/rest-server` image, version 0.15.0, pinned by the digest of its
+  image index (the image the ADR names; no new download source). One container per friend's box,
+  made only when space is given: `--append-only --private-repos --max-size <size>`, so a full
+  account refuses more even where no folder limit is kept; every capability dropped, read-only root,
+  no new privileges, 128 MiB, on Kiboto's own Docker network `kiboto-fedbk` with no published port
+  (Kiboto's container joins it on Companion). The account (`kbf<8 hex>`) has a 32-byte random
+  password, sealed in the record; the server's password file holds only its `{SHA}` hash and is
+  written into the server's own volume through Docker's archive call, never a command line or an
+  environment. The password goes to the friend's box only in the sealed answer of `fbk.open`.
+- Reachability: no own port. The listener on 8095 forwards `/fed/v1/backup/<account>/...` to the
+  account's server and `/fed/v1/tidy/<account>/...` to its tidy server, from the tailnet or a
+  friend's tunnel only (the F1 rule). The path must start with the account itself; the server's own
+  password check stays. The listener also refuses: everything while the switch is off or the
+  account is locked (blocked), everything while paused, writes after the space ended or the trust
+  was taken back (reads stay, so the friend can fetch it), writes outside *Accept between*, and more
+  than 512 MiB in one request; it paces each account to *At most N Mbit/s*. The friend's box uses
+  `rest:http://<friend>:8095/fed/v1/backup/<account>/`; across two Headscale servers restic goes out
+  only through the F3 tunnel's proxy (kept in the backup's record; the root service's backup run
+  takes it, and the speed limits, from the same record: no new argument).
+- The link: `fbk.open` (place, account, password, terms), `fbk.state` (terms, no password),
+  `fbk.tidy`, `fbk.tidy_done` (all need *Keep backups*), and `fbk.ended` (the giving box tells the
+  other its space ended; needs nothing more than the link). Terms: size, used, hours, speed, paused,
+  last tidy, whether snapshots are kept, the end.
+- Cooperative limits: the backing-up box's own hours and speed meet the friend's: the lower speed
+  (restic `--limit-upload/--limit-download`) and the longest run of hours both allow (the friend's
+  when they do not meet). `offsite_backup.run_due` starts such a backup only inside its hours and
+  stops a running one at their end; it goes on the next night. The weekly check reads 2 %.
+- Used and warnings: the giving box measures the account (inside its server) at the first look and
+  after the listener saw writes, never by waking drives on a timer; administrators are told once at
+  80 % and once at 95 %, and the friend's box sees the same through `fbk.state`.
+- Tidy (decision 4): the backing-up box asks once a month or at 90 % full. The giving box takes a
+  snapshot of the folder first, held 30 days (governance), then starts a second server for that
+  account without `--append-only`, closed after two hours or when told done. A pool that keeps no
+  snapshots refuses unless its administrator ticked *Allow tidying without a snapshot*. The
+  backing-up box prunes with its own rules, only after a verified complete backup and not while
+  pruning is held (ST-8). *Put back as it was on ...* rolls the folder back to such a snapshot
+  (`snapshots.rollback`) in a job, with the servers stopped.
+- Watching (the backing-up box, hourly): no backup in 3 days, the friend's box away 7 days, the
+  weekly check failed, the newest version it remembers missing there, the space nearly full, the
+  space ended; each told once until it clears (event kinds `backup_friend_*`, on the Backup page).
+- Seeding by disk: the first copy goes to `/mnt/disks/<disk>/kiboto-friend-seed-<8 hex>` with the
+  same key; on the giving box *Take in a disk* copies it into the account (only while it holds no
+  backup) with a short-lived container of the same image, no network; then the backing-up box moves
+  the backup to the friend's address by itself (or with *It was taken in*).
+- The end (decision 8): unpairing, or *Stop giving space*, keeps the backup 30 days read only and
+  tells the owner (the friend's box is told when it can be reached, and stops sending); blocking
+  locks it at once. The administrator may *Copy to a disk* (still encrypted) or *Delete now*; after
+  30 days it is deleted and the server and its volume go. *Stop backing up* on the backing-up box
+  forgets the backup there; its key stays here and the recovery kit opens it.
+- Not built in F4: restoring on a fresh box from the friend backup code (F5), several accounts per
+  friend's box, choosing another pool for a space already given.
 
 ## Consequences
 
