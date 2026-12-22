@@ -32,7 +32,17 @@ from backend.auth import (
 from backend.config import logger
 from backend.errors import ApiError, error_response
 from backend.logging_config import one_line
-from backend.services import elevation_password, host_terminal, term_sessions, term_tmux, terminal_snippets
+from backend.services import (
+    elevation_password,
+    host_terminal,
+    lxc_machines,
+    lxc_rules,
+    lxc_terminal,
+    term_sessions,
+    term_tmux,
+    terminal_gate,
+    terminal_snippets,
+)
 from backend.services.operator_mounts import is_admin
 from backend.users_db import log_security_event
 
@@ -170,7 +180,7 @@ class TerminalSnippetDeleteResponse(BaseModel):
     id: str
 
 
-def _is_terminal_admin(principal: AuthenticatedPrincipal | None, *, allow_stream_ticket: bool = False) -> bool:
+def is_terminal_admin(principal: AuthenticatedPrincipal | None, *, allow_stream_ticket: bool = False) -> bool:
     if not principal:
         return False
     raw = getattr(principal, "raw_data", None) or {}
@@ -192,7 +202,7 @@ def _is_terminal_admin(principal: AuthenticatedPrincipal | None, *, allow_stream
 
 def _require_admin(principal: AuthenticatedPrincipal) -> None:
     refuse_unless_person(principal)
-    if not _is_terminal_admin(principal):
+    if not is_terminal_admin(principal):
         raise HTTPException(status_code=403, detail="Only administrators can open Terminal.")
 
 
@@ -265,7 +275,7 @@ async def _authenticate_ws(websocket: WebSocket) -> Any:
     if not sess:
         return None
     principal = AuthenticatedPrincipal(sess)
-    if not _is_terminal_admin(principal, allow_stream_ticket=True):
+    if not is_terminal_admin(principal, allow_stream_ticket=True):
         return None
     return await websocket_held_back(websocket, sess) or principal
 
@@ -386,6 +396,70 @@ async def post_host_terminal_permit(
         details={"edition": runtime.edition()},
     )
     return HostPermitResponse(permit=permit, expires_in=host_terminal.PERMIT_SECONDS)
+
+
+@router.post("/terminal/light/{name}/permit", dependencies=[ADMIN], response_model=HostPermitResponse)
+async def post_light_permit(
+    name: str, req: HostPermitRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """One administrator, one light machine, one connection. Never a host or Docker permit."""
+    _require_admin(principal)
+    if not lxc_rules.NAME.fullmatch(name):
+        raise ApiError(400, "Invalid light machine name.", "lxc_refused")
+    try:
+        await asyncio.to_thread(lxc_machines.usable)
+    except lxc_machines.Unavailable as exc:
+        raise ApiError(409, str(exc), "lxc_unavailable") from None
+    if not req.current_password:
+        return _needs_password_response(principal, name, "Opening a light machine terminal requires your password.")
+    from backend.api.elevation_auth import check_person
+
+    confirmation = await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
+    await asyncio.to_thread(elevation_password.used, confirmation)
+    return HostPermitResponse(
+        permit=terminal_gate.issue(principal.user_id, f"light/{name}"), expires_in=terminal_gate.PERMIT_SECONDS
+    )
+
+
+@router.websocket("/terminal/light/{name}/ws")
+async def websocket_light_terminal(websocket: WebSocket, name: str) -> None:
+    """Ephemeral, administrator-only terminal. The root service checks the live record at attach."""
+    principal = await _authenticate_ws(websocket)
+    if isinstance(principal, tuple):
+        await websocket.close(code=principal[0], reason=principal[1])
+        return
+    if not principal or not lxc_rules.NAME.fullmatch(name):
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
+    if not host_terminal.acquire_slot(principal.user_id):
+        await _refuse(websocket, "Too many open terminals")
+        return
+    opened = False
+    actor = dict(actor_id=principal.user_id, actor_username=principal.username, actor_ip=client_ip(websocket))
+
+    async def record_open() -> None:
+        nonlocal opened
+        await asyncio.to_thread(log_security_event, "terminal.light.opened", "success", **actor, details={"name": name})
+        opened = True
+
+    try:
+        if not terminal_gate.take(websocket.query_params.get("permit") or "", principal.user_id, f"light/{name}"):
+            await _refuse(websocket, "Administrator permission required")
+            return
+        await websocket.accept()
+        try:
+            await asyncio.to_thread(lxc_machines.usable)
+            cfg = await asyncio.to_thread(host_terminal.load_settings)
+            await lxc_terminal.stream(websocket, name, int(cfg["idle_timeout_seconds"]), on_ready=record_open)
+        except (OSError, ValueError, RuntimeError) as exc:
+            logger.warning("[Terminal] Light machine %s unavailable: %s", name, one_line(exc))
+            await websocket.close(code=1011, reason="Light machine unavailable")
+    finally:
+        host_terminal.release_slot(principal.user_id)
+        if opened:
+            await asyncio.to_thread(
+                log_security_event, "terminal.light.closed", "success", **actor, details={"name": name}
+            )
 
 
 @router.websocket("/terminal/host/ws")
@@ -557,7 +631,7 @@ async def _serve_new_kept_host(websocket: WebSocket, principal: AuthenticatedPri
 
 async def kept_app_allowed(principal: AuthenticatedPrincipal) -> bool:
     """Whether an app terminal this person opens is a kept session: administrators only, with keeping on."""
-    return _is_terminal_admin(principal, allow_stream_ticket=True) and await _keeping()
+    return is_terminal_admin(principal, allow_stream_ticket=True) and await _keeping()
 
 
 def kept_app_refusal(websocket: WebSocket, principal: AuthenticatedPrincipal) -> str:

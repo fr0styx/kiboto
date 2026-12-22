@@ -905,3 +905,35 @@ def test_restore_range_rejects_a_different_allocation_and_invalid_end():
         lxc_rules.restore_range(f"kiboto-lxc:{lxc_rules.ID_FLOOR + count}:{count}", lxc_rules.ID_FLOOR)
     with pytest.raises(Refused):
         lxc_rules.restore_range("", (1 << 32) - count)
+
+
+def test_live_cgroup_limits_and_cpu_sample_reset_on_restart(box, monkeypatch):
+    _made(box)
+    run = box["run"]
+    monkeypatch.setattr(lxc_host, "_samples", {})
+    clock = iter([1, 3, 3.2, 4, 5])
+    monkeypatch.setattr(lxc_host, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    info = ["lxc-info", "-n", "web-1", "-P", str(box["lxc"])]
+    group = ["lxc-cgroup", "-n", "web-1", "-P", str(box["lxc"])]
+    run.answer(info + ["-s"], out="RUNNING")
+    run.answer(info + ["-p"], out="23")
+    run.answer(group + ["memory.current"], out="67108864")
+    run.answer(group + ["memory.max"], out="536870912")
+    run.answer(group + ["cpu.max"], out="200000 100000")
+    run.answer(group + ["cpu.stat"], out="usage_usec 2000000\nuser_usec 12")
+    first = lxc_machines._shown(lxc_host.list_here()[0], {})
+    assert first["stats"] == {"memory_bytes": 67108864, "limit_bytes": 536870912, "cpus": 2, "cpu_pct": None}
+    run.answer(group + ["cpu.stat"], out="usage_usec 3000000")
+    assert lxc_host.list_here()[0]["stats"]["cpu_pct"] == 25
+    assert lxc_host.list_here()[0]["stats"]["cpu_pct"] == 25
+    run.answer(info + ["-p"], out="24")
+    assert lxc_host.list_here()[0]["stats"]["cpu_pct"] is None
+    run.answer(group + ["cpu.stat"], out="usage_usec 10")
+    assert lxc_host.list_here()[0]["stats"]["cpu_pct"] is None
+    run.answer(group + ["cpu.max"], out="max 100000")
+    run.answer(group + ["memory.current"], rc=1)
+    run.answer(group + ["memory.max"], out="bad")
+    assert lxc_host.list_here()[0]["stats"] == {}
+    run.answer(info + ["-s"], out="STOPPED")
+    assert "stats" not in lxc_host.list_here()[0]
+    assert not lxc_host._samples

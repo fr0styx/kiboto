@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1760 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1761 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1907,6 +1907,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/terminal/host/permit` | `system:config` | Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit |
+| `POST` | `/api/v1/terminal/light/{name}/permit` | `system:config` | One administrator, one light machine, one connection |
 | `GET` | `/api/v1/terminal/sessions` | `system:config` | The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions (owner, kind, started, screens… |
 | `DELETE` | `/api/v1/terminal/sessions/{session_id}` | `system:config` | Ends a kept session: the owner's own, or any administrator's (logged as ended by that administrator) |
 | `PATCH` | `/api/v1/terminal/sessions/{session_id}` | `system:config` | Renames one of the administrator's own kept sessions |

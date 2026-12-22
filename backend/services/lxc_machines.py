@@ -112,6 +112,8 @@ def _shown(c: dict[str, Any], note: dict[str, Any]) -> dict[str, Any]:
         state=c.get("state") or "unknown",
         error="",
         ips=list(c.get("ips") or []),
+        stats=c.get("stats") or {},
+        terminal=bool(c.get("terminal")) and c.get("state") == "running",
         network_view=_network_view(c),
         created_by=str(note.get("created_by") or ""),
         created_at=float(note.get("created_at") or 0),

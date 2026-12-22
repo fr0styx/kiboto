@@ -759,6 +759,63 @@ def delete_here(name: str, keep_disk: bool) -> dict[str, Any]:
     return {"deleted": True, "kept": kept}
 
 
+# Reads happen only as part of the existing Machines refresh. Ask LXC for the live cgroup,
+# independent of systemd unit names, nested cgroup paths and settings edited for the next boot.
+_cpu_lock = threading.Lock()
+_samples: dict[str, tuple[str, float, int, float | None]] = {}
+
+
+def _cpu_percent(name: str, pid: str, usage: int, cpus: float) -> float | None:
+    """Percent of this guest's actual CPU quota across two readings. Never sleep in a request."""
+    with _cpu_lock:
+        now = time.monotonic()
+        previous = _samples.get(name)
+        pct = None
+        if previous and previous[0] == pid and previous[2] <= usage:
+            elapsed = now - previous[1]
+            if elapsed < 0.5:
+                return previous[3]
+            if elapsed <= 60:
+                pct = min(100.0, round((usage - previous[2]) / (elapsed * 10000 * cpus), 1))
+        _samples[name] = (pid, now, usage, pct)
+        return pct
+
+
+def _stats(name: str) -> dict[str, Any]:
+    """No guesses for missing readings. An unavailable controller must not hide a running guest."""
+
+    def read(prop: str) -> str:
+        try:
+            result = _run(["lxc-cgroup", "-n", name, "-P", lxcpath(), prop], 2)
+        except (OSError, RuntimeError):
+            return ""
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    stats: dict[str, Any] = {}
+    for field, key in (("memory.current", "memory_bytes"), ("memory.max", "limit_bytes")):
+        value = read(field)
+        if value.isdecimal() and len(value) <= 20:
+            stats[key] = int(value)
+
+    quota = read("cpu.max").split()
+    if len(quota) == 2 and all(x.isdecimal() and len(x) <= 16 and int(x) > 0 for x in quota):
+        cpus = int(quota[0]) / int(quota[1])
+        stats["cpus"] = cpus
+        cpu = read("cpu.stat")
+        for line in cpu.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0] == "usage_usec" and parts[1].isdecimal() and len(parts[1]) <= 20:
+                try:
+                    result = _run(["lxc-info", "-n", name, "-P", lxcpath(), "-p", "-H"], 2)
+                except (OSError, RuntimeError):
+                    return stats
+                pid = result.stdout.strip()
+                if result.returncode == 0 and pid.isdecimal():
+                    stats["cpu_pct"] = _cpu_percent(name, pid, int(parts[1]), cpus)
+                break
+    return stats
+
+
 def view(rec: dict[str, Any], with_state: bool = False) -> dict[str, Any]:
     spec = rec["spec"]
     out = {**spec, "pool": rec.get("pool") or "", "serial": rec.get("serial") or ""}
@@ -766,8 +823,16 @@ def view(rec: dict[str, Any], with_state: bool = False) -> dict[str, Any]:
     if with_state:
         out["state"] = state_of(spec["name"])
         out["ips"] = _ips(spec["name"]) if out["state"] == "running" else []
+        if out["state"] in ("running", "frozen"):
+            out["stats"] = _stats(spec["name"])
+            out["terminal"] = out["state"] == "running" and os.access("/usr/bin/lxc-attach", os.X_OK)
     return out
 
 
 def list_here() -> list[dict[str, Any]]:
-    return [view(r, with_state=True) for r in records()]
+    rows = [view(r, with_state=True) for r in records()]
+    active = {r["name"] for r in rows if r["state"] == "running"}
+    with _cpu_lock:
+        for name in _samples.keys() - active:
+            del _samples[name]
+    return rows

@@ -51,7 +51,7 @@ export const PARTS = {
   videos: ['src/components/videos/videos-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
   // light machines (LXC containers): their tiles and form, and the Machines settings' Light machines card
-  lxc: ['src/components/vm/lxc-cards.js', 'src/components/vm/lxc-settings.js'],
+  lxc: ['src/components/vm/lxc-terminal.js', 'src/components/vm/lxc-cards.js', 'src/components/vm/lxc-settings.js'],
   // the new light machine's tiles, cards, sliders and progress (lxcui-1), and why one failed: words of their own
   lxcnew: ['src/components/vm/lxc-new.js'],
   lxcwhy: ['src/components/vm/lxc-why.js'],

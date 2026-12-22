@@ -25,6 +25,8 @@ export const vmState = {
   lxc: null,
   /** @type {string[]} the light machines' names, so a new one gets a free name */
   lxcNames: [],
+  /** @type {any[]} Visible light machines only. Keep them out of VM-specific actions and backups. */
+  lightMachines: [],
   loaded: false, // the first read of the list has answered (the library shows tiles, not placeholders)
 };
 

@@ -1,7 +1,7 @@
 /**
- * Light machines (LXC system containers, Kiboto OS only) in the Machines library: a tile for each,
+ * Light machines (LXC system containers, Kiboto OS and Companion) in the Machines library: a tile for each,
  * drawn like a virtual machine's with a "Container" badge, after the virtual machines. Its state,
- * size and network; one main button (Start, Shut down, or Delete when making it failed); the "⋯"
+ * size and network; one main button (Start, Open terminal, or Delete when making it failed); the "⋯"
  * menu with Restart, Turn off now, Settings and Delete ("Keep its disk"). A light machine being made
  * shows its steps (download, signature check, unpack: lxc-new.js), and the list is read again every
  * few seconds until it is ready. One whose making failed, or that did not start, has a red line in
@@ -10,11 +10,21 @@
  * imports this module when GET /api/containers answered them (vm-manager.js).
  */
 import { api } from '../../api.js';
+import { formatBytes, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { showConfirmToast, showToast } from '../../toast.js';
 // the machines' helpers come through the Machines window's first module, so that their words stay in its part
-import { askPower, bindMenu, menuHtml, networkChoiceWords, osHue, osLetter, vmState } from '../vm-manager.js';
+import {
+  askPower,
+  bindMenu,
+  menuHtml,
+  networkChoiceWords,
+  osHue,
+  osLetter,
+  syncLightMachines,
+  vmState,
+} from '../vm-manager.js';
 import { codeOf, memoryWords, openLightForm, openNewChoice, refusalWords, systemName } from './lxc-form.js';
 import { progressHtml } from './lxc-new.js';
 import { makeAgain, openWhy, technicalOf, whyLineHtml } from './lxc-why.js';
@@ -41,6 +51,7 @@ const grid = () => /** @type {HTMLElement | null} */ (document.getElementById('v
 export function lightBadge(ct) {
   const s = String(ct?.state || 'unknown');
   if (s === 'running') return { text: t('lxcm.st_running', 'Running'), tone: 'ok' };
+  if (s === 'frozen') return { text: t('lxcm.paused', 'Paused'), tone: 'warn' };
   if (s === 'stopped') return { text: t('lxcm.st_off', 'Off'), tone: 'plain' };
   if (s === 'creating') return { text: t('lxcm.st_creating', 'Being made'), tone: 'warn' };
   if (s === 'failed') return { text: t('lxcm.st_failed', 'Could not be made'), tone: 'crit' };
@@ -67,9 +78,10 @@ export function lightItems(ct) {
   if (s === 'creating') return [];
   if (s === 'failed') return [{ cmd: 'delete', label: t('vm.delete', 'Delete'), danger: true }];
   const items = [];
+  if (ct.terminal && s === 'running') items.push({ cmd: 'stop', label: t('lxcm.shutdown', 'Shut down') });
   if (s === 'running') items.push({ cmd: 'restart', label: t('vmm.restart', 'Restart') });
   if (s === 'unknown') items.push({ cmd: 'start', label: t('vm.start', 'Start') });
-  if (s === 'running' || s === 'unknown') {
+  if (s === 'running' || s === 'unknown' || s === 'frozen') {
     if (s === 'unknown') items.push({ cmd: 'stop', label: t('lxcm.shutdown', 'Shut down') });
     items.push({ cmd: 'force_off', label: t('lxcm.force_off', 'Turn off now'), danger: true });
   }
@@ -87,11 +99,22 @@ export function lightItems(ct) {
   return items;
 }
 
-/** The one main button: Start when off, Shut down while it runs, Delete when making it failed. */
+/** The live quota may differ from Settings until the next start. */
+function usage(ct) {
+  const stats = ct.stats || {};
+  const cpu = Number.isFinite(stats.cpu_pct) ? `${formatNumber(stats.cpu_pct)}%` : '—';
+  const used = Number.isFinite(stats.memory_bytes) ? formatBytes(stats.memory_bytes) : '—';
+  const limit = Number.isFinite(stats.limit_bytes) ? formatBytes(stats.limit_bytes) : '—';
+  return t('lxcm.usage', 'CPU {cpu} · RAM {used} of {limit}', { cpu, used, limit });
+}
+
+/** The one main button. Older servers have only power controls. */
 export function lightMain(ct) {
   const s = String(ct?.state || '');
   if (s === 'stopped')
     return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main" data-ct-act="start">${t('vm.start', 'Start')}</button>`;
+  if (s === 'running' && ct.terminal)
+    return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main" data-ct-act="terminal">${t('lxcm.terminal', 'Open terminal')}</button>`;
   if (s === 'running')
     return html`<button type="button" class="btn-pill-toggle is-small is-soft vmx-act vmx-main" data-ct-act="stop">${t('lxcm.shutdown', 'Shut down')}</button>`;
   if (s === 'failed')
@@ -134,6 +157,7 @@ export function lightCardHtml(ct, on = true) {
       </header>
       <p class="vmx-ph-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i><span>${badge.text}</span></p>
       <p class="vmx-sub"><span class="vmx-desc">${systemName(ct) || t('lxcm.badge', 'Container')}</span><span class="vmx-size">${t('lxcm.size', '{cpus} CPU · {memory}', { cpus: Number(ct.cpus) || 1, memory: memoryWords(ct.memory_mb) })}</span></p>
+      ${['running', 'frozen'].includes(ct.state) ? html`<p class="vmlx-usage">${usage(ct)}</p>` : ''}
       ${noteHtml(ct, on)}
       ${ct.state === 'creating' || ct.state === 'failed' ? '' : html`<p class="vmx-line">${line}</p>`}
       <div class="vmx-actions vm-card-actions">${on ? lightMain(ct) : ''}</div>
@@ -147,6 +171,7 @@ const keyOf = (ct, on) =>
     ct.state,
     ct.error,
     ct.stage,
+    ct.terminal,
     startFailed.get(ct.name) || '',
     ct.cpus,
     ct.memory_mb,
@@ -179,7 +204,11 @@ export function drawContainers(answer) {
     const key = keyOf(ct, on);
     const old = /** @type {HTMLElement | undefined} */ (keep.get(ct.name));
     const menuOpen = !!old?.querySelector('.vmx-menu-btn[aria-expanded="true"]');
-    if (old && (old.dataset.key === key || menuOpen)) return old;
+    if (old && (old.dataset.key === key || menuOpen)) {
+      const reading = old.querySelector('.vmlx-usage');
+      if (reading) reading.textContent = usage(ct);
+      return old;
+    }
     const tpl = document.createElement('template');
     tpl.innerHTML = String(lightCardHtml(ct, on)).trim();
     const card = /** @type {HTMLElement} */ (tpl.content.firstElementChild);
@@ -193,6 +222,7 @@ export function drawContainers(answer) {
   if (nodes.length !== box.children.length || nodes.some((n, i) => box.children[i] !== n))
     box.replaceChildren(...nodes);
   box.hidden = !nodes.length;
+  syncLightMachines(list);
   clearTimeout(pollTimer);
   pollTimer = 0;
   if (list.some((c) => c.state === 'creating')) pollTimer = Number(setTimeout(pollAgain, POLL_MS));
@@ -218,6 +248,12 @@ export async function refreshContainers() {
 function bindGrid(box) {
   if (box.dataset.bound) return;
   box.dataset.bound = '1';
+  box.addEventListener('dblclick', (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    if (target.closest('button, a, input, [role="menu"], .vmx-menu-wrap')) return;
+    const card = /** @type {HTMLElement | null} */ (target.closest('[data-ct]'));
+    if (card?.querySelector('[data-ct-act="terminal"]:enabled')) runLight(card.dataset.ct || '', 'terminal');
+  });
   box.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     const btn = /** @type {HTMLElement | null} */ (target.closest('button[data-ct-act]'));
@@ -349,6 +385,15 @@ export function runLight(name, act) {
   if (!ct) return;
   if (act === 'why') return showWhy(name); // the details also while light machines are off (nothing to do then)
   if (!answerOn) return;
+  if (act === 'terminal' && ct.terminal && ct.state === 'running')
+    return void import('./lxc-terminal.js')
+      .then((m) => m.openLightTerminal(name))
+      .catch(() =>
+        showToast(
+          t('lxcm.term_error', 'Could not open the terminal. Check that the machine is running and try again.'),
+          'error'
+        )
+      );
   if (act === 'settings') return void openLightForm({ ct, onDone: () => refreshContainers() });
   if (act === 'delete') return deleteLight(ct);
   if (act === 'start') return void power(ct, 'start');

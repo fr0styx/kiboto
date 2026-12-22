@@ -85,7 +85,7 @@ async def _do(fn: Any, *args: Any) -> Any:
 
 
 @router.get("", dependencies=ADMIN)
-async def list_containers() -> dict[str, Any]:
+async def list_containers(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """The light machines, and whether they can run here (here, why) and are turned on (on). One
     being made says how far it is (stage: "download" while the image is fetched and its signature
     checked, then "unpack"); one whose making failed says why (error, root's own words)."""
@@ -95,6 +95,11 @@ async def list_containers() -> dict[str, Any]:
     if st["here"] and on:
         try:
             found = await asyncio.to_thread(lxc_machines.containers)
+            from backend.api.terminal import is_terminal_admin
+
+            if not is_terminal_admin(principal):
+                for row in found:
+                    row["terminal"] = False
         except (OSError, RuntimeError, ValueError) as e:
             raise ApiError(502, str(e)[-300:], "lxc_failed") from None
     return {"here": st["here"], "on": on, "why": st["why"], "edition": st["edition"], "containers": found}
