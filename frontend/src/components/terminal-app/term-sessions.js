@@ -304,10 +304,10 @@ export function emptySessionsHtml(rows) {
   if (!rows.length) return raw('');
   return html`<div class="tsess-empty">
     <h4 class="tsess-sub">${t('tsess.empty_title', 'Still running in the background')}</h4>
-    <ul class="tsess-list">${rows.map(
+    <ul class="tsess-list is-kept">${rows.map(
       (row) => html`<li class="tsess-row">
         <span class="tsess-main">
-          <span class="tsess-name">${row.name}</span>
+          <span class="tsess-name" title="${row.name}">${row.name}</span>
           <span class="tsess-meta">${whereText(row)} · ${statusText(row)}</span>
         </span>
         <span class="tsess-acts">

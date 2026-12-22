@@ -57,20 +57,18 @@ function waitingHtml(w) {
 function friendHtml(f) {
   const boxes = GRANTS.map(
     (g) =>
-      html`<label class="nsv-xs-muted"><input type="checkbox" data-friends-grant="${g}" data-friend="${f.id}"${
+      html`<label class="fedbk-check fedk-grant"><input type="checkbox" data-friends-grant="${g}" data-friend="${f.id}"${
         (f.grants || []).includes(g) ? html` checked` : ''
       }> ${grantLabel(g)}</label>`
   );
   return html`<div class="nsv-col-box" data-friends-friend="${f.id}">
-    <div class="nsv-row-3">
-      <div>
-        <div class="nsv-fs13-bold-strong">${f.name}</div>
-        <div class="nsv-xs-muted">${f.fingerprint}</div>
-      </div>
+    <div class="fedk-friend-head">
+      <span class="nsv-fs13-bold-strong">${f.name}</span>
+      <code class="fedk-fp">${f.fingerprint}</code>
+      <span class="nsv-xs-muted fedk-line">${friendLine(f)}</span>
     </div>
-    <div class="nsv-xs-muted-2">${friendLine(f)}</div>
     <div class="nsv-xs-muted">${t('friends.may', 'It may see that this box is online. It may also:')}</div>
-    ${boxes}
+    <div class="fedbk-checks">${boxes}</div>
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle is-small" data-friends-renew="${f.id}">${t('friends.renew', 'Renew the link')}</button>
       <button type="button" class="btn-pill-toggle is-small is-danger" data-friends-unpair="${f.id}">${t('friends.unpair', 'Unpair this box')}</button>
@@ -90,19 +88,25 @@ function invitesHtml(st) {
     )}`;
 }
 
+/** "This box: <fingerprint>" under the card's name, the fingerprint in mono wherever the words put it. */
+function fingerprintLine(fp) {
+  const [before, after = ''] = t('friends.my_key', 'This box: {fp}', { fp: '\u0001' }).split('\u0001');
+  return html`<div class="nsv-xs-muted">${before}<code class="fedk-fp">${fp}</code>${after}</div>`;
+}
+
 /** The card's body for the status the server gave. */
 export function cardHtml(st) {
   const on = !!st.enabled;
-  const head = html`<div class="nsv-row-3">
+  const fp = on && st.fingerprint ? fingerprintLine(st.fingerprint) : '';
+  const head = html`<div class="nsv-row-3 fedk-head">
       <div class="nsv-row-4">
+        <span class="fedk-tile" aria-hidden="true"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-users"></use></svg></span>
         <div>
-          <div class="nsv-fs13-bold-strong" id="friends-title">${t('friends.title', "Friends' Kiboto")}</div>
-          <div class="nsv-xs-muted">${t('friends.preview', 'Preview')}</div>
+          <div class="nsv-fs13-bold-strong" id="friends-title">${t('friends.title', "Friends' Kiboto")} <span class="kb-tag kb-tag--info">${t('friends.preview', 'Preview')}</span></div>
+          ${fp}
         </div>
       </div>
-      <button type="button" class="btn-pill-toggle" id="friends-toggle" aria-pressed="${on ? 'true' : 'false'}" aria-labelledby="friends-title friends-toggle">${
-        on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off')
-      }</button>
+      <input type="checkbox" role="switch" class="sth-switch" id="friends-toggle" aria-label="${t('friends.title', "Friends' Kiboto")}"${on ? html` checked` : ''}>
     </div>
     <div class="nsv-xs-muted-2">${t(
       'friends.desc',
@@ -111,7 +115,6 @@ export function cardHtml(st) {
   if (!on) return html`${head}<div class="ddns-error" id="friends-error" role="alert" hidden></div>`;
   const friends = st.friends || [];
   return html`${head}
-    <div class="nsv-xs-muted">${t('friends.my_key', 'This box: {fp}', { fp: st.fingerprint || '' })}</div>
     ${(st.waiting || []).map(waitingHtml)}
     ${
       friends.length
@@ -122,7 +125,7 @@ export function cardHtml(st) {
     <div class="nsv-col-box" id="friends-backup" hidden></div>
     <div class="nsv-col-box" id="friends-folders" hidden></div>
     <div class="ddns-actions">
-      <button type="button" class="btn-pill-toggle is-primary" id="friends-invite">${t('friends.invite', "Invite a friend's box")}</button>
+      <button type="button" class="btn-pill-toggle${(st.waiting || []).length ? '' : ' is-primary'}" id="friends-invite">${t('friends.invite', "Invite a friend's box")}</button>
       <button type="button" class="btn-pill-toggle" id="friends-newkey">${t('friends.new_key', 'Make a new box key')}</button>
     </div>
     <div id="friends-made" hidden></div>
@@ -257,7 +260,16 @@ export async function renderFriendsCard(mount = document.getElementById('friends
     mount
       .querySelectorAll(sel)
       .forEach((b) => b.addEventListener('click', (e) => fn(/** @type {HTMLElement} */ (e.currentTarget))));
-  on('#friends-toggle', () => run(() => api.put(BASE, { enabled: !st.enabled })));
+  const sw = /** @type {HTMLInputElement | null} */ (mount.querySelector('#friends-toggle'));
+  sw?.addEventListener('change', async () => {
+    try {
+      await api.put(BASE, { enabled: !st.enabled });
+      await again();
+    } catch (e) {
+      sw.checked = !!st.enabled; // the switch shows what is still true
+      fail(e);
+    }
+  });
   on('#friends-invite', async () => {
     const pw = await askPassword(t('friends.invite', "Invite a friend's box"));
     if (pw === null) return;

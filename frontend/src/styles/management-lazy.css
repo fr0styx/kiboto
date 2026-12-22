@@ -1876,6 +1876,33 @@ body.phone-shell #away-cards-grid input.sth-switch:checked::after { transform: t
 body.phone-shell #away-cards-grid > .nsv-col-box > :not(.nsv-row-3) { margin-inline-start: 0; }
 body.phone-shell #away-cards-grid .btn-pill-toggle { min-height: 44px; }
 body.phone-shell .away-cols { grid-template-columns: minmax(0, 1fr); }
+/* lookfix-11 (SettingsAway, SettingsAwayFriends boards): Friends' Kiboto is a card of its own under the rows, drawn
+   like them: the icon tile, its name with a Preview tag and this box's key under it, a switch at the right; each
+   friend's box one line of name, key and state, and the three things it may do as small checkboxes */
+#mgmt-pane-network-wireguard #friends-card { gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-10); border-radius: 14px; background: var(--kb-line-5); }
+#friends-card > .fedk-head { align-items: center; gap: 12px; }
+#friends-card > .fedk-head > .nsv-row-4 { flex: 1; align-items: center; gap: 12px; min-width: 0; }
+#friends-card > .fedk-head > .nsv-row-4 > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#friends-card > .fedk-head .nsv-fs13-bold-strong { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--kb-fs); }
+#friends-card > .fedk-head > .sth-switch { flex: none; }
+.fedk-tile { box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.fedk-tile > .zi { width: 18px; height: 18px; }
+.fedk-fp { font-family: var(--font-mono); font-size: var(--kb-fs-xs); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.fedk-friend-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.fedk-friend-head > .fedk-line { margin-inline-start: auto; }
+.fedk-grant { cursor: pointer; }
+@media (pointer: fine) { .fedk-grant > input[type="checkbox"] { flex: none; width: 16px; height: 16px; accent-color: var(--brand); } }
+body.phone-shell #friends-card > .fedk-head > input.sth-switch { width: 48px; height: 28px; border-radius: 14px; margin-block: 8px; }
+body.phone-shell #friends-card > .fedk-head > input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }
+body.phone-shell #friends-card > .fedk-head > input.sth-switch:checked::after { transform: translateX(20px); }
+/* the way a friend's box comes in: the question beside its choice (on a phone above it), the health of friends on
+   another network as lines in the card, not a second frame */
+#friends-card > #friends-tunnel:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+#friends-tunnel > label[for="fedtun-way"] { flex: 1 1 12rem; }
+#friends-tunnel > #fedtun-way { flex: 0 1 auto; width: auto; max-width: 100%; }
+#friends-tunnel > [data-fedtun-why], #friends-tunnel > [data-fedtun-health] { flex: 1 1 100%; }
+#mgmt-pane-network-wireguard #friends-tunnel > [data-fedtun-health] { gap: 4px; padding: 0; border: 0; background: none; box-shadow: none; }
+body.phone-shell #friends-tunnel > #fedtun-way { flex: 1 1 100%; }
 /* the own server's card once this NAS is on its network (hs-6, SettingsAwayOwnServer): names, two switches */
 .hso { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
 .hso-names { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 2px 0 0; padding: 0; list-style: none; }

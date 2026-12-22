@@ -783,6 +783,39 @@
   text-align: start;
 }
 
+/* the empty screen's "still running" rows (lookfix-11, TerminalEmpty boards): Open stays at the right of its row at
+   every width; a long name ends in an ellipsis (the whole name is its tooltip), the status line wraps under it */
+.tsess-list.is-kept .tsess-row {
+  flex-wrap: nowrap;
+}
+
+.tsess-list.is-kept .tsess-main {
+  flex: 1 1 auto;
+}
+
+.tsess-list.is-kept .tsess-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsess-list.is-kept .tsess-meta {
+  overflow-wrap: anywhere;
+}
+
+.tsess-list.is-kept .tsess-acts {
+  flex: none;
+}
+
+/* on a phone the empty screen fills the terminal's frame: its card draws no second frame inside it */
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-empty-card {
+  max-width: none;
+  padding: var(--kb-space-3) var(--kb-space-1);
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
 .tsess-screens {
   color: var(--kb-text-strong);
 }

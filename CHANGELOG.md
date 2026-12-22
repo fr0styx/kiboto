@@ -492,6 +492,8 @@ Machines: closing a light machine's terminal now ends its shell inside the machi
 
 Sign in to apps with Kiboto: when an app asks for a fresh sign-in (prompt=login or a short max_age), signing in again now carries on to the app instead of asking once more after every sign-in.
 
+Terminal: on a phone, each session still running in the background keeps its Open button at the right of its row; a long name ends in an ellipsis, and the empty screen no longer draws a second frame inside the first.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -677,6 +679,8 @@ Updates: the Beta channel is now Preview. Once a day it offers the newest change
 Updates: Kiboto OS installs only released versions, so its Updates page offers Stable only and says why; a Kiboto OS server set to Beta follows Stable.
 
 Sign in to apps with Kiboto: the OpenID Foundation conformance suite's Basic and Config OP plans were run against Kiboto's provider with no failures; the results and an updated recipe for running it are in docs/SSO.md.
+
+Away from home: Friends' Kiboto looks like the rows above it, with an icon, a Preview tag, this box's key and an on/off switch; a friend's box shows its name, key and state on one line, its three choices as small checkboxes, and the card has one filled button at a time.
 
 #### Changes
 

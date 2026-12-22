@@ -63,7 +63,8 @@ describe("Friends' Kiboto card", () => {
   it('shows only the switch and what it is while off', () => {
     const box = document.createElement('div');
     box.innerHTML = cardHtml({ enabled: false });
-    expect(box.querySelector('#friends-toggle')?.getAttribute('aria-pressed')).toBe('false');
+    const sw = /** @type {HTMLInputElement} */ (box.querySelector('#friends-toggle'));
+    expect([sw.getAttribute('role'), sw.checked]).toEqual(['switch', false]);
     expect(box.querySelector('#friends-invite')).toBeNull();
     expect(box.textContent).toContain("Friends' Kiboto");
   });
