@@ -494,6 +494,22 @@ Photos: the Look-alikes title is the same size as the other Photos page titles, 
 
 Notifications: while their settings are open the dock shows one bell, marked as open, instead of two. Notifications on this device has a phone icon, the same size as the other labels, and its button sits under the words. On a phone the table of what reaches you where keeps the app names readable and each tick is easy to tap.
 
+Machines: the Disc images button is as tall as the buttons beside it, the search box shows one focus ring, and a new machine's steps are a round mark per step with a tick for the ones done and a line between them. The details step has room between its parts: a router's two sides and a Gaming PC's graphics cards are cards, and each step of a Windows or pfSense guide is a numbered row with its button at the end. Choosing a new machine's kind shows its title and a close button, as the board does.
+
+Machines: Other ways in has a full-size header with the machine's picture and name, and on a phone each light machine shows its Start or Shut down button as a full-width button under its name, and Disc images has one Back (the phone's own).
+
+Install on a PC: the Name and MAC address fields look like Kiboto's other fields, the MAC address in a fixed-width font, and a PC's status line is the size of the text around it.
+
+Files says Trash everywhere: Move to Trash, Search Trash, Empty Trash and Trash is empty, also in Free up space and Photos.
+
+Files: in a narrower window the search box keeps room for its word; a locked encrypted folder shows a lock, its name and that its files stay encrypted until it is unlocked, and the status bar says nothing shows while it is locked; its strip has a line lock with Unlock and My password at its end.
+
+Files on a phone: the page bar shows the folder's name without a dash, a folder's header is two tidy rows (menu, search and details, then where the folder is with its menu), and Pinned says to pin a folder with its ··· button instead of a right-click.
+
+Calendar opens inside the screen, the event editor and the file picker in it are solid, and the line above an event's name is in plain sentence case.
+
+History on a phone: Household's search takes its own row, Download is a round button, and the filter row fades at its edge instead of an arrow covering the Who choice.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

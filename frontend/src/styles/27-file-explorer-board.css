@@ -259,12 +259,18 @@
 body.mobile-mode .fm-main-pane > .fm-home, body.phone-shell .fm-main-pane > .fm-home { display: flex; flex-direction: column; padding: 12px; }
 body.mobile-mode .fm-home .fm-home-pinned .fm-home-row, body.phone-shell .fm-home .fm-home-pinned .fm-home-row { display: flex; overflow-x: auto; }
 
+/* a window under 1100px has no room for the who-can-open chip beside the name (squeezed, it showed only its
+   edge): the list's Who can open column says the same; the search box keeps room for its word */
+@container fmwin (max-width: 1100px) {
+  .fm-head .fm-who-chip:not([hidden]) { display: none; }
+  .fm-head .fm-search-wrap { min-width: 150px; }
+}
 /* a phone or a narrow window: one row, nothing wraps; the chips only while searching */
 @container fmwin (max-width: 760px) {
   .fm-toolbar.fm-head { flex-wrap: nowrap; padding: 8px 10px; gap: 4px; }
   .fm-head .fm-path-container { order: 0; flex: 0 1 auto; max-width: 40%; }
   .fm-head .fm-who-chip, .fm-head .fm-search-key, .fm-head .fm-word { display: none; }
-  .fm-head .fm-search-wrap { margin-left: 4px; min-width: 0; }
+  .fm-head .fm-search-wrap { margin-left: 4px; min-width: 96px; }
   .fm-head .fm-word-btn { padding: 0 9px; }
   .fm-body > .fm-sidebar-tree { width: min(270px, 82%); max-width: none; }
 }
@@ -283,9 +289,15 @@ body.phone-shell .fm-head .fm-folder-menu-btn {
   order: 11; flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px;
 }
 body.phone-shell .fm-head .fm-details-btn {
-  order: 12; flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px; min-height: 44px; height: 44px;
+  order: 1; flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px; min-height: 44px; height: 44px;
   padding: 0; justify-content: center;
 }
+/* a folder on a phone: two tidy rows, the menu, the search and the details; under them where the folder
+   is, with its menu. The phone's own Back goes back a folder, + adds files and folders, and the
+   sidebar holds the places, so their copies stay off the phone's header */
+body.phone-shell .fm-head .fm-nav-btn-group > :is(.fm-back-btn, .fm-fwd-btn, .fm-locations-btn),
+body.phone-shell .fm-head > :is(.fm-who-chip, .fm-menu-new, .fm-upload-btn) { display: none; }
+body.phone-shell .fm-head .fm-search-wrap { flex: 1 1 auto; max-width: none; }
 body.mobile-mode .fm-subbar, body.phone-shell .fm-subbar { flex: 0 0 auto; height: auto; min-height: 0; }
 body.mobile-mode .fm-find-row:not(.is-active), body.phone-shell .fm-find-row:not(.is-active) { display: none; }
 
@@ -675,3 +687,17 @@ body.mobile-mode .fmbin-body, body.phone-shell .fmbin-body {
 
 /* Light mode (lightfix-a): Files' cards are white content with one .10 stroke */
 body.theme-light :where(.fm-cfg-card, .fmbin-card) { background: var(--role-n0); border-color: var(--kb-stroke-2); }
+
+/* lookfix-5: a locked encrypted folder as the FilesEncryptedLocked board draws it. The strip: a line
+   lock, the words taking the row, its buttons at the end; the list: a lock, the folder's name, why. */
+.fm-strip.fm-enc-bar { justify-content: flex-start; gap: 10px; min-height: 46px; margin: 8px 12px; padding: 6px 8px 6px 14px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); font-size: var(--kb-fs-sm); }
+.fm-enc-bar > .fm-part-note { flex: 1 1 auto; min-width: 0; }
+.fm-enc-bar > .fm-enc-ico { display: inline-flex; flex: none; color: var(--kb-text-accent); }
+.fm-enc-bar[data-enc-state="locked"] > .fm-enc-ico { color: var(--kb-text-warn); }
+.fm-state-locked { gap: 8px; padding: 64px 16px; }
+.fm-state-locked > .fm-state-lock { display: inline-flex; color: var(--kb-text-muted); }
+.fm-state-locked > .fm-state-title { margin: 0; color: var(--kb-text-strong); font-size: var(--kb-fs); font-weight: 700; }
+.fm-state-locked > .fm-state-text { max-width: 360px; }
+@media (max-width: 600px) {
+  .fm-strip.fm-enc-bar { flex-wrap: wrap; }
+}

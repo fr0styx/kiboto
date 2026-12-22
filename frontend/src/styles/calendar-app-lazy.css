@@ -1,7 +1,7 @@
 /* Calendar (calcv-a): loads with frontend/src/components/calendar-app/calendar-app.js. The window is a plain
    .os-window (the shared title bar, glass and edge), shown and hidden by inline display. Tokens only: each
    calendar's colour is a theme colour (.calc-<name> sets --cal), events are that colour over the surface. */
-.calendar-window { width: 1280px; height: 820px; min-width: 360px; min-height: 420px; max-width: 100vw; max-height: calc(100dvh - 110px); resize: both; flex-direction: column; overflow: hidden; }
+.calendar-window { width: 1280px; height: 820px; min-width: 360px; min-height: 420px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 120px); resize: both; flex-direction: column; overflow: hidden; }
 .calx-wic { width: 16px; height: 16px; color: var(--lt-ink-brand, var(--brand)); }
 .calx-svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .calx-svg-s { width: 12px; height: 12px; }
@@ -193,13 +193,12 @@ span.calx-chip { cursor: default; }
 .calx-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
 .calx-layer.is-open > * { pointer-events: auto; }
 .calx-scrim { position: absolute; inset: 0; background: rgba(var(--kb-scrim-rgb), 0.55); }
-.calx-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(580px, 100%); display: flex; flex-direction: column; border-left: 1px solid var(--kb-line-14); background: var(--kb-menu-surface, var(--bg)); box-shadow: -16px 0 40px var(--kb-shade-40); }
+.calx-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(580px, 100%); display: flex; flex-direction: column; border-left: 1px solid var(--kb-line-14); background: var(--card); box-shadow: -16px 0 40px var(--kb-shade-40); }
 .calx-drawer.is-narrow { width: min(420px, 100%); }
 .calx-dhd { position: relative; padding: 18px 64px 8px 20px; }
 .calx-dclose { position: absolute; top: 16px; right: 18px; }
 .calx-dtitle { margin: 6px 0; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
-.calx-kicker { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: var(--kb-fs-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--cal) 75%, var(--kb-text-strong)); }
-body.theme-light .calx-kicker { color: color-mix(in srgb, var(--cal) 45%, var(--kb-text-strong)); } /* readable on white (A11-UX-14) */
+.calx-kicker { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-soft); } /* a plain line, as the CalendarEvent board: the dot carries the colour */
 .calx-title-in { width: 100%; box-sizing: border-box; padding: 2px 0 6px; border: 0; border-bottom: 2px solid var(--brand); background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-display); font-weight: 800; outline: none; }
 .calx-dbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 20px 12px; }
 .calx-erow { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--kb-line-6); }
@@ -329,6 +328,11 @@ body.theme-light .calx-kicker { color: color-mix(in srgb, var(--cal) 45%, var(--
   .calx-aside { grid-column: 1; grid-row: 2; border-left: 0; border-right: 1px solid var(--kb-line-8); border-top: 1px solid var(--kb-line-8); }
   .calx-asfoot { display: none; }
   .calx-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* the window fits the screen (lookfix-5): a little narrower than its 1280 px, the search gives up room
+   so the bar stays one row */
+@container (max-width: 1270px) {
+  .calx-findwrap { width: 160px; }
 }
 @container (max-width: 800px) {
   .calx-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 38%); }

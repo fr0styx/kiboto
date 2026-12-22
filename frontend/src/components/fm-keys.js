@@ -57,7 +57,7 @@ const COLUMNS = [
         ['fm.ctx_paste', 'Paste', [['Mod', 'V']]],
         ['fmkeys.duplicate', 'Make a copy here', [['Mod', 'D']]],
         ['fmkeys.rename', 'Rename', [['F2']]],
-        ['fmkeys.bin', 'Move to the bin', [['Delete']], [['Mod', 'Bksp']]],
+        ['fmkeys.bin', 'Move to Trash', [['Delete']], [['Mod', 'Bksp']]],
         ['fmkeys.undo', 'Undo the last move, rename or delete', [['Mod', 'Z']]],
       ],
     ],

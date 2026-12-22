@@ -86,7 +86,7 @@ describe("Files' keyboard shortcuts panel (fm-keys.js)", () => {
         ['Paste', ['Ctrl V']],
         ['Make a copy here', ['Ctrl D']],
         ['Rename', ['F2']],
-        ['Move to the bin', ['Delete']],
+        ['Move to Trash', ['Delete']],
         ['Undo the last move, rename or delete', ['Ctrl Z']],
       ],
     });
@@ -129,7 +129,7 @@ describe("Files' keyboard shortcuts panel (fm-keys.js)", () => {
     q('#fm-cfg-keys-btn').click();
     const all = rows();
     expect(all['Edit files'][0]).toEqual(['Copy', ['⌘ C']]);
-    expect(all['Edit files'][5]).toEqual(['Move to the bin', ['⌘ ⌫']]); // the Mac's delete key with ⌘
+    expect(all['Edit files'][5]).toEqual(['Move to Trash', ['⌘ ⌫']]); // the Mac's delete key with ⌘
     expect(all['Move around']).toEqual([
       ['Back', ['⌥ ←']],
       ['Forward', ['⌥ →']],

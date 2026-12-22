@@ -471,6 +471,7 @@ export function openNewChoice(open) {
   const { modal, close } = openVmDialog({
     id: 'modal-vm-kind',
     title: t('lxcm.new_machine', 'New machine'),
+    plain: true,
     body: html`<div class="vmlx-kinds" role="group" aria-label="${t('lxcm.kind', 'Which kind of machine')}" data-i18n-aria-label="lxcm.kind">
       <button type="button" class="vm-preset" data-kind="vm"><strong>${t('lxcm.vm_kind', 'Virtual machine')}</strong>
         <span>${t('lxcm.kind_vm', 'A whole computer of its own: Windows, Home Assistant or any Linux. Uses more memory.')}</span></button>

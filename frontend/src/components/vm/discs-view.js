@@ -279,7 +279,7 @@ export function pageHtml(st) {
   return html`<div class="vmdi-top">
       <button type="button" class="btn-pill-toggle is-small vmset-back" data-di="back" aria-label="${t('vmhs.back', 'Back to Machines')}" data-i18n-aria-label="vmhs.back" title="${t('vmhs.back', 'Back to Machines')}" data-i18n-title="vmhs.back">${icon('back')}<span class="vmdi-back-word">${t('vmcv.title', 'Machines')}</span></button>
       <div class="vmdi-title">
-        <h3 id="vmdi-title">${t('vmcv.discs', 'Disc images')}</h3>
+        <h3 id="vmdi-title" tabindex="-1">${t('vmcv.discs', 'Disc images')}</h3>
         <p class="vmdi-sub">${t('vmdi.sub', 'Installers and ready-made disks for new machines')}<span class="vmdi-sub-more"> · ${t('vmdi.count', '{n} here, {size} · kept in {where}', { n: (st.list || []).length, size: formatBytes(total), where: st.where })}</span></p>
       </div>
       <label class="vmx-search vmdi-search">${icon('search', 15)}<input type="search" data-di="search" value="${st.query || ''}" placeholder="${t('vmdi.search', 'Search disc images')}" aria-label="${t('vmdi.search', 'Search disc images')}" data-i18n-aria-label="vmdi.search" /></label>

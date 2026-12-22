@@ -75,7 +75,7 @@ export function gamingHtml(s) {
     body = html`${list.map(
       (g) => html`<label class="vmx-radio">
         <input type="radio" name="vmx-gpu" value="${g.slot}" ${g.slot === s.gpuSlot && g.ok ? 'checked' : ''} ${g.ok ? '' : 'disabled'} />
-        <span><strong>${g.name}</strong> <span class="vmx-muted" translate="no">${g.slot}</span>
+        <span><span class="vmgpu-name"><strong>${g.name}</strong> <span class="vmx-muted" translate="no">${g.slot}</span></span>
           ${g.why ? html`<span class="vmx-hint">${g.why}</span>` : ''}
           ${g.notes.map((n) => html`<span class="vmx-hint">${n}</span>`)}</span>
       </label>`

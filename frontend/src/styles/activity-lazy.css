@@ -301,6 +301,14 @@ body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); }
   .actapp-ibtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--kb-glaze-8); color: var(--kb-text); cursor: pointer; }
   .actapp-tools[data-actapp-tools="mine"] .actlog-search, .actapp-tools [data-download-mine] { display: none; }
   .actapp-tools.is-searching { order: 3; flex: 1 0 100%; }
+  /* Household's head (the ActivityPhone board's row): the search takes the row, Download is a round
+     icon with its menu; its words stay for screen readers */
+  .actapp-tools[data-actapp-tools="all"] { order: 1; flex: 1 1 100%; flex-wrap: wrap; min-width: 0; margin-left: 0; gap: 8px; }
+  .actapp-tools[data-actapp-tools="all"] > .actapp-pill { flex: 1 1 100%; min-height: 0; padding-block: 6px; border-radius: 12px; }
+  .actapp-tools[data-actapp-tools="all"] .actlog-search { flex: 1 1 auto; width: auto; min-width: 0; }
+  .actapp-tools[data-actapp-tools="all"] .actlog-dl { flex: none; }
+  .actapp-tools[data-actapp-tools="all"] .actlog-dl > summary { gap: 2px; min-width: 44px; padding-inline: 10px; border-radius: 999px; }
+  .actapp-tools[data-actapp-tools="all"] [data-dl-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .actapp-tools.is-searching .actlog-search { display: flex; flex: 1 1 auto; }
   .actapp-tools.is-searching [data-filter-open] { display: none; }
   .actapp-gear { display: none; }
@@ -353,4 +361,22 @@ body.phone-shell .actapp-ptitle { display: none; }
 :is(body.phone-shell, body.mobile-mode) .actlog-fphone > * { flex: 0 0 auto; scroll-snap-align: start; }
 @media (pointer: coarse) {
   .actlog-fx { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+}
+
+/* Household's filter row on a phone fades where it scrolls on, with no round arrow laid over the
+   Who pill (the same as the phone tab strips of Monitor, Security, Terminal and Editor) */
+:is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more]::before,
+:is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more]::after { content: none; }
+:is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more] { -webkit-mask-origin: border-box; mask-origin: border-box; }
+:is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more='end'] {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+  mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+}
+:is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more='start'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+}
+:is(body.phone-shell, body.mobile-mode) .actlog-filters[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
 }

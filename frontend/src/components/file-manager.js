@@ -2264,7 +2264,7 @@ export class FileManagerWindow {
     // a share link is for one item, where the person may write (the server asks for that); kids and guests make none
     if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count < 1 || readOnly || !canMakeLinks();
     if (this.bulkDeleteBtn) {
-      const del = inBin ? t('fm.delete_for_good', 'Delete for good') : t('fmmenu.to_bin', 'Move to bin');
+      const del = inBin ? t('fm.delete_for_good', 'Delete for good') : t('fmmenu.to_bin', 'Move to Trash');
       const word = this.bulkDeleteBtn.querySelector('.fm-sel-label');
       if (word) word.textContent = del;
       const short = this.bulkDeleteBtn.querySelector('.fm-sel-short');

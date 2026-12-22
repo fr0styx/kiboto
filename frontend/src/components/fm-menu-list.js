@@ -104,7 +104,7 @@ function iconRow(c, one, item) {
     count > 1 && may && c.canMany && entry('rename-many', '✏️', t('fmren.ctx', 'Rename several…'), { key: 'F2' }),
     count > 0 &&
       may &&
-      entry('trash', '🗑️', t('fmmenu.to_bin', 'Move to bin'), { key: t('fm.kbd_delete', 'Delete'), danger: true }),
+      entry('trash', '🗑️', t('fmmenu.to_bin', 'Move to Trash'), { key: t('fm.kbd_delete', 'Delete'), danger: true }),
   ].filter(Boolean);
 }
 

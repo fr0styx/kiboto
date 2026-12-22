@@ -120,7 +120,7 @@ export function barHtml(/** @type {number} */ n, /** @type {any} */ ov) {
       ${guest ? '' : act('fav', 'star', t('phb.sel_fav', 'Favourite'), none)}
       ${ov?.can_link ? act('link', 'link', t('phb.sel_link', 'Share link'), none || one) : ''}
       ${act('download', 'download', t('phb.sel_download', 'Download'), none)}
-      ${guest ? '' : act('bin', 'trash-2', t('phb.sel_bin', 'Move to bin'), none)}
+      ${guest ? '' : act('bin', 'trash-2', t('phb.sel_bin', 'Move to Trash'), none)}
     </div>
     <div class="pa-sel-menu" role="menu" data-sel-menu hidden></div>
     <button type="button" class="pa-icon-btn pa-sel-close" data-sel-close data-i18n-title="phb.sel_leave" data-i18n-aria-label="phb.sel_leave" title="${t('phb.sel_leave', 'Leave selection')}"

@@ -286,7 +286,7 @@ function picturesCard(c) {
 /** For me › Safety: the bin question, the ending warning, a taken name, a drag onto another drive. */
 function safetyCard(c) {
   const L = {
-    bin: t('fmcfg.ask_bin', 'Ask before moving to the bin'),
+    bin: t('fmcfg.ask_bin', 'Ask before moving to Trash'),
     ending: t('fmcfg.warn_ending', 'Warn before changing a name ending'),
     clash: t('fmcfg.clash', 'When a name is taken'),
     drag: t('fmcfg.drag_other', 'Dragging to another drive'),
@@ -295,7 +295,7 @@ function safetyCard(c) {
     row(
       L.bin,
       check('ask_bin', c.ask_bin, L.bin),
-      t('fmcfg.ask_bin_note', 'Off: you get Undo for 10 seconds instead. Emptying the bin always asks.')
+      t('fmcfg.ask_bin_note', 'Off: you get Undo for 10 seconds instead. Emptying Trash always asks.')
     ),
     row(L.ending, check('warn_ending', c.warn_ending, L.ending), t('fmcfg.warn_ending_note', 'Like .jpg to .png')),
     row(
@@ -558,14 +558,14 @@ export async function binLowerOk(path, value, input) {
     };
     const dlg = openFmDialog({
       id: 'fm-cfg-bin-lower',
-      title: t('fmcfg.bin_lower_title', 'Empty part of the Bin now?'),
+      title: t('fmcfg.bin_lower_title', 'Empty part of Trash now?'),
       onClose: () => answer(false),
     });
     const p = document.createElement('p');
     p.className = 'fm-dlg-note';
     p.textContent = t(
       'fmcfg.bin_lower',
-      'Items that leave the Bin for good at its next look: {count} ({size}). They can’t be put back.',
+      'Items that leave Trash for good at its next look: {count} ({size}). They can’t be put back.',
       { count: Number(going.items), size: formatBytes(Number(going.bytes) || 0) }
     );
     dlg.body.append(p);

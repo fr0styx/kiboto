@@ -76,6 +76,8 @@ export function renderStatus(fm) {
   if (count)
     count.textContent = fm.atHome
       ? ''
-      : countText({ total, selected: fm.selectedPaths.size, bytes: selectedBytes(fm) });
+      : fm.locked && !total
+        ? t('fmstat.locked', 'Nothing to show while it is locked')
+        : countText({ total, selected: fm.selectedPaths.size, bytes: selectedBytes(fm) });
   if (space) space.textContent = fm.atHome ? '' : spaceText(fm.currentPath);
 }

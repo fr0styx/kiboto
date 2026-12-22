@@ -1,18 +1,25 @@
 /* Install on a PC (netboot-app.js, ADR 0032): the PCs, the form to add one and Look for PCs. The dialog's
-   own look comes from drive-tools-lazy.css (.dt-dialog). */
-.nbt-h { margin: 14px 0 6px; font-size: var(--kb-fs-sm); }
-.nbt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.nbt-pc { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 8px; }
+   own look comes from drive-tools-lazy.css (.dt-dialog); the parts follow the NetbootPCs board. */
+.nbt-h { margin: 16px 0 8px; color: var(--kb-text-strong); font-size: var(--kb-fs); font-weight: 700; }
+.nbt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.nbt-pc { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 10px; }
 .nbt-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.nbt-name { font-weight: 600; overflow-wrap: anywhere; }
+.nbt-name { font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .nbt-meta, .nbt-hint { color: var(--muted); font-size: var(--kb-fs-sm); }
-.nbt-live { margin: 4px 0; line-height: 1.45; }
+.nbt-meta > [translate="no"] { font-family: var(--font-mono); }
+.nbt-hint { margin: 0 0 8px; line-height: 1.45; }
+.nbt-live { margin: 4px 0 0; color: var(--kb-text-strong); font-size: var(--kb-fs-sm); line-height: 1.45; }
 .nbt-bad { color: var(--crit); }
 .nbt-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.nbt-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 10px; }
-.nbt-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); min-width: 0; }
-.nbt-field input, .nbt-field select { min-height: 36px; }
-:root body.phone-shell .nbt-field input, :root body.phone-shell .nbt-field select { min-height: 44px; }
+.nbt-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+.nbt-field { display: flex; flex: 1 1 200px; flex-direction: column; gap: 6px; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); min-width: 0; }
+/* Kiboto's field: its own edge, radius and surface, a clear ring when it has the focus */
+.nbt-field input, .nbt-field select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); }
+.nbt-field input[name="mac"] { font-family: var(--font-mono); }
+.nbt-field input::placeholder { color: var(--kb-text-muted); }
+.nbt-field input:focus, .nbt-field select:focus { border-color: var(--brand); }
+.nbt-add > .btn-pill-toggle { flex: none; min-height: 40px; }
+:root body.phone-shell .nbt-field input, :root body.phone-shell .nbt-field select, :root body.phone-shell .nbt-add > .btn-pill-toggle { min-height: 44px; }
 /* pxe-2: the systems a PC can install, opened under that PC (netboot-systems.js) */
 .nbt-choose { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; border-top: 1px solid var(--kb-line-10); }
 .nbt-choose .nbt-list { align-self: stretch; }

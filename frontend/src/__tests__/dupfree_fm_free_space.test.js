@@ -123,8 +123,8 @@ describe('Free up space in File Explorer', () => {
     expect(host.querySelectorAll('[data-dup-pick="f1"][aria-pressed="true"]').length).toBe(1);
     /** @type {HTMLElement} */ (host.querySelector('[data-dup-move="f1"]')).click();
     await asked();
-    expect(toast.showConfirmToast.mock.calls.at(-1)[0]).toBe('Move to the Bin?');
-    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Copies to move to the Bin: 2 (7.5 GB)');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[0]).toBe('Move to Trash?');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Copies to move to Trash: 2 (7.5 GB)');
     expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('30 days, or less if it gets full');
     api.post.mockResolvedValue({
       status: 'partial',

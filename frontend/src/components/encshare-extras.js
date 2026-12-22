@@ -14,6 +14,7 @@ import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { dlgButton, openFmDialog } from './fm-dialog.js';
+import { sideIcon } from './fm-icons.js';
 
 await loadTexts('encx');
 
@@ -172,8 +173,9 @@ export function fillEncBar(bar, folder, reload) {
     ? t('encx.bar_open', 'This encrypted folder is open. Lock it when you are done.')
     : t('encx.bar_locked', 'This encrypted folder is locked: unlock it to see its files.');
   const icon = document.createElement('span');
+  icon.className = 'fm-enc-ico';
   icon.setAttribute('aria-hidden', 'true');
-  icon.textContent = open ? '🔓' : '🔒';
+  icon.innerHTML = sideIcon('lock', 17); // the board's line lock, our own fixed picture
   /** @type {HTMLElement[]} */
   const buttons = [];
   const add = (label, act, cls = '') => {

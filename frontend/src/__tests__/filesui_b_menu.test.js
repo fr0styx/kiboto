@@ -83,7 +83,7 @@ describe('one list of actions (fm-menu-list.js)', () => {
       'Download',
       'Share…',
       'Rename',
-      'Move to bin',
+      'Move to Trash',
     ]);
     expect(box.querySelector('.sort-rows')).not.toBeNull();
     expect(box.querySelector('.fm-ctx-more').hidden).toBe(true);

@@ -8,6 +8,7 @@
 .vmdi-title { flex: 1; min-width: 0; }
 .vmdi-title h3, .vmba-title strong { margin: 0; color: var(--kb-text-strong); }
 .vmdi-title h3 { font-size: var(--kb-fs-heading); font-weight: 800; }
+.vmdi-title h3 { --focus-ring: transparent; --focus-shadow: none; } /* focused on opening (not a Tab stop): no ring */
 .vmdi-sub { margin: 2px 0 0; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
 .vmdi-search { width: 220px; }
 .vmdi-upload { gap: 6px; }
@@ -100,6 +101,13 @@
   .vmdi-cat-search { flex-basis: 100%; height: 44px; }
   .vmdi-cat-none .btn-pill-toggle { min-height: 44px; }
 }
+/* the phone's own Back goes to Machines (vm-manager.js), so the page shows no second Back; the title
+   shares its row with Upload */
+body.phone-shell .vmdi-top { position: relative; }
+/* (a shared rule forces every pill button's display, so the Back is taken out of sight and of Tab's way
+   instead; the phone's Back still presses it) */
+body.phone-shell .vmdi-top .vmset-back { position: absolute; width: 1px; min-width: 0; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); visibility: hidden; }
+body.phone-shell .vmdi .vmdi-title { order: 0; flex: 1 1 0; }
 
 /* Backups of all machines */
 .vmba-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
@@ -171,6 +179,8 @@
 .vmwi-title { color: var(--kb-text-strong); font-size: var(--kb-fs-lg); font-weight: 800; }
 .vmwi-line { display: flex; align-items: center; gap: 6px; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); font-weight: 400; }
 .vmwi-part { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--kb-line-8); }
+.vmx-dlg-body > .vmwi-part:first-child { border-top: 0; padding-top: 4px; } /* the header's own line is above it */
+.vmx-head-tall .vmwi-head { padding: 2px 0; }
 .vmwi-ico { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
 .vmwi-body { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .vmwi-body > strong { color: var(--kb-text-strong); font-size: var(--kb-fs); }

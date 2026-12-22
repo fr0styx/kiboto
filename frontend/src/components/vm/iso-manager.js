@@ -397,6 +397,17 @@ function bind(el) {
 }
 
 /**
+ * The page's Back, or its title where a phone hides that Back (the phone's own Back goes there).
+ * @param {HTMLElement} el
+ */
+function focusTop(el) {
+  const back = /** @type {HTMLElement | null} */ (el.querySelector('[data-di="back"]'));
+  const shown =
+    back && (typeof back.checkVisibility !== 'function' || back.checkVisibility({ visibilityProperty: true }));
+  /** @type {HTMLElement | null} */ (shown ? back : el.querySelector('#vmdi-title'))?.focus();
+}
+
+/**
  * Opens Disc images in the VM window. `tab` is the list a phone shows first ("local" or "catalog").
  * @param {string} [tab]
  */
@@ -413,10 +424,10 @@ export async function openDiscsPage(tab = 'local') {
   setLibraryHidden(true);
   bind(el);
   draw();
-  /** @type {HTMLElement | null} */ (el.querySelector('[data-di="back"]'))?.focus();
+  focusTop(el);
   await load();
   draw();
-  /** @type {HTMLElement | null} */ (el.querySelector('[data-di="back"]'))?.focus();
+  focusTop(el);
   if (st.tasks.some((x) => x.status === 'downloading')) follow();
   return el;
 }

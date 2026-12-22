@@ -8,6 +8,18 @@
   #vm-manager-window .vmlx-card .vmx-card-head .vmx-menu-wrap { display: block; }
   #vm-manager-window .vmlx-card .vmx-card-head .vmx-menu-btn.is-icon { width: 44px; min-width: 44px; min-height: 44px; }
   #vm-manager-window .vmlx-card .vmx-card-body > .vmx-problem { display: block; grid-column: 1 / -1; }
+  /* the phone board (MachinesPhoneList): the picture beside the name, its badge and ⋯; the one action
+     is a full-width button under them, as wide as the tile */
+  #vm-manager-window .vmlx-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 2px 12px; }
+  #vm-manager-window .vmlx-card > .vmx-screen { grid-column: 1; grid-row: 1 / span 2; }
+  #vm-manager-window .vmlx-card .vmx-card-body { display: contents; }
+  #vm-manager-window .vmlx-card .vmx-card-body > * { grid-column: 2; }
+  #vm-manager-window .vmlx-card .vmx-card-body > :is(.vmx-actions, .vmx-problem) { grid-column: 1 / -1; grid-row: auto; }
+  #vm-manager-window .vmlx-card .vmx-card-body > .vmx-actions { margin-top: 8px; }
+  #vm-manager-window .vmlx-card .vmx-card-body > .vmx-actions:empty { display: none; }
+  #vm-manager-window .vmlx-card .vmx-card-body > .vmx-actions .vmx-main { width: 100%; }
+  #vm-manager-window .vmlx-card .vmx-card-head { min-width: 0; gap: 8px; }
+  #vm-manager-window .vmlx-card .vmx-card-head .vmx-name { flex: 0 1 auto; }
 }
 .vmlx-checks { margin: 0; padding-left: var(--kb-space-5); color: var(--kb-text-warn); }
 

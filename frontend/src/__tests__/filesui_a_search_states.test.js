@@ -251,7 +251,12 @@ describe('states', () => {
       locked: true,
     };
     const win = await openAt('/mnt/user/vault');
-    await until(() => win.list.textContent.includes('This encrypted folder is locked, so its files are hidden.'));
+    // the board FilesEncryptedLocked: a lock, the folder's name and why nothing shows
+    await until(() => win.list.textContent.includes('vault is locked'));
+    expect(win.list.querySelector('.fm-state-locked .fm-state-text').textContent).toBe(
+      'Its files are kept encrypted until it is unlocked.'
+    );
+    expect(win.statusBar.querySelector('.fm-status-count').textContent).toBe('Nothing to show while it is locked');
     expect(win.locked).toBe(true);
     expect(win.list.textContent).not.toContain('This folder is empty.');
     expect(win.list.querySelector('.fm-state-actions')).toBeNull();

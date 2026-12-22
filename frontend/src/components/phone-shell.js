@@ -279,7 +279,11 @@ export function pageTitleFor(page) {
     return page.querySelector('#management-header-title-text')?.textContent?.trim() || t('mgmt.title', 'Settings');
   }
   if (page.matches('.file-manager-window')) {
-    const folder = page.querySelector('.fm-title-folder')?.textContent?.trim();
+    // the window's title says "Files — Holidays"; the phone's bar says the folder alone, no dash
+    const folder = page
+      .querySelector('.fm-title-folder')
+      ?.textContent?.replace(/^\s*— /, '')
+      .trim();
     if (folder) return folder;
     return page.querySelector('.fm-title-main')?.textContent?.trim() || t('mgmt.sidebar_files', 'Files');
   }

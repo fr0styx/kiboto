@@ -207,13 +207,19 @@ export function homeHtml({ places, pinned, recent, kinds = null, chosen = new Se
     ? html`<button type="button" class="fm-home-link" data-pins-edit aria-pressed="false">${t('fmhome.edit', 'Edit')}</button>`
     : '';
   const seeAll = html`<button type="button" class="fm-home-link" data-recent-all>${t('fmhome.see_all', 'See all')}</button>`;
+  // a phone has no right-click and no dragging: its words point at a folder's ··· button (FilesPhone)
+  const phone = onPhone();
   const pinnedPart = section(
     'fm-home-pinned',
     t('fmside.pinned', 'Pinned'),
-    t('fmhome.pin_hint', 'Drag a folder here, or right-click › Pin'),
+    phone ? '' : t('fmhome.pin_hint', 'Drag a folder here, or right-click › Pin'),
     pins.length
       ? html`<div class="fm-home-row fm-pin-grid">${pins}</div>`
-      : html`<p class="fm-home-empty fm-pin-drop">${t('fmhome.no_pins', 'Pin a folder from its right-click menu to find it here.')}</p>`,
+      : html`<p class="fm-home-empty fm-pin-drop">${
+          phone
+            ? t('fmhome.no_pins_touch', 'Pin a folder with its ··· button to find it here.')
+            : t('fmhome.no_pins', 'Pin a folder from its right-click menu to find it here.')
+        }</p>`,
     edit
   );
   return html`${kindTiles(places, kinds)}${pinnedPart}

@@ -158,7 +158,7 @@ describe('the page', () => {
     // the head: "Bin" with how many and how big; Empty for an administrator
     expect(fm.windowEl.querySelector('.fmbin-headline').textContent).toContain('5 items');
     expect(fm.windowEl.querySelector('.fmbin-empty').hidden).toBe(false);
-    expect(fm.searchInput.placeholder).toBe('Search the bin');
+    expect(fm.searchInput.placeholder).toBe('Search Trash');
     // a sleeping drive's bin is named, never read
     expect(page(fm).querySelector('.fmbin-asleep').textContent).toContain('Backups');
     // the fullest bin's share of its drive
@@ -294,7 +294,7 @@ describe('the page', () => {
     api.delete.mockResolvedValueOnce({ purged_count: 7, skipped_asleep: 1 });
     await ok({ ticked: false });
     expect(api.delete).toHaveBeenCalledWith('/api/fs/trash/empty', { confirmed: true });
-    expect(showToast).toHaveBeenCalledWith('Emptied. A bin on a sleeping drive is emptied once it wakes.', 'info');
+    expect(showToast).toHaveBeenCalledWith('Emptied. Trash on a sleeping drive is emptied once it wakes.', 'info');
     api.delete.mockResolvedValueOnce({ purged_count: 7 });
     await ok();
     expect(showToast).toHaveBeenCalledWith('Trash emptied. The space is free again.', 'success');
@@ -318,7 +318,7 @@ describe('the page', () => {
     const fm = fakeFm();
     await bin.showBin(fm);
     expect(showToast).toHaveBeenCalledWith('offline', 'error');
-    expect(page(fm).querySelector('.fmbin-none').textContent).toBe('The bin is empty.');
+    expect(page(fm).querySelector('.fmbin-none').textContent).toBe('Trash is empty.');
     page(fm).querySelector('[data-bin-act="settings"]').click();
     bin.leaveBin(fm);
     expect(page(fm)).toBeNull();

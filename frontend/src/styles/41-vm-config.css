@@ -81,7 +81,8 @@
   flex-shrink: 0;
 }
 
-.vm-modal-window .smart-modal-header {
+/* a dialog with a head of its own (a badge and a line under the title) keeps the roomier shared header */
+.vm-modal-window .smart-modal-header:not(.vmx-head-tall) {
   height: 40px !important;
   min-height: 40px !important;
   padding: 0 16px !important;

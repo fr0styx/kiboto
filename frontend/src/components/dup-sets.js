@@ -285,16 +285,16 @@ export async function confirmMove(source, sets, kept, done, { photos = false, re
   const msg = photos
     ? t(
         'phsame.ask',
-        'Pictures to move to the Bin: {n} ({size}). The Bin keeps them for {days} days, or less if it gets full, so you can put them back. The picture you keep in each set stays.',
+        'Pictures to move to Trash: {n} ({size}). Trash keeps them for {days} days, or less if it gets full, so you can put them back. The picture you keep in each set stays.',
         { n, size, days }
       )
     : t(
         'fsp.confirm_msg',
-        'Copies to move to the Bin: {n} ({size}). The Bin keeps them for {days} days, or less if it gets full, so you can put them back. The copy you keep in each set stays.',
+        'Copies to move to Trash: {n} ({size}). Trash keeps them for {days} days, or less if it gets full, so you can put them back. The copy you keep in each set stays.',
         { n, size, days }
       );
   showConfirmToast(
-    t('dup.confirm_title', 'Move to the Bin?'),
+    t('dup.confirm_title', 'Move to Trash?'),
     msg,
     async () => {
       const { results, freed } = await send(source, steps);
@@ -302,7 +302,7 @@ export async function confirmMove(source, sets, kept, done, { photos = false, re
       const stayed = results.filter((r) => !r.ok);
       if (results.some((r) => r.ok))
         showActionToast(
-          t('fsp.moved', 'Moved to the Bin: {size} is freed when the Bin is emptied', { size: formatBytes(freed) }),
+          t('fsp.moved', 'Moved to Trash: {size} is freed when Trash is emptied', { size: formatBytes(freed) }),
           t('fm.undo', 'Undo'),
           async () => {
             if (ids.length && (await restoreFromBin(ids))) restored();
@@ -319,6 +319,6 @@ export async function confirmMove(source, sets, kept, done, { photos = false, re
       done(results);
     },
     null,
-    { okText: t('dup.to_bin', 'Move to the Bin') }
+    { okText: t('dup.to_bin', 'Move to Trash') }
   );
 }

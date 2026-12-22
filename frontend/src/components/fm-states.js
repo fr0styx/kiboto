@@ -5,6 +5,7 @@
  */
 import { t } from '../i18n.js';
 import { gridMessage } from './fm-helpers.js';
+import { sideIcon } from './fm-icons.js';
 
 /** A folder that is still being read says so after this long (a quick one never flashes it). */
 export const LOADING_AFTER_MS = 250;
@@ -58,11 +59,46 @@ function pill(label, onClick) {
 }
 
 /**
+ * A locked encrypted folder (the FilesEncryptedLocked board): a lock, "{name} is locked" and why
+ * nothing shows. Unlock is in the strip above the list, for those who may open it.
+ * @param {any} fm the window
+ */
+function lockedBox(fm) {
+  const box = document.createElement('div');
+  box.className = 'fm-state fm-state-locked';
+  box.setAttribute('role', 'status');
+  const name =
+    String(fm.currentPath || '')
+      .replace(/\/+$/, '')
+      .split('/')
+      .pop() || '';
+  const icon = document.createElement('span');
+  icon.className = 'fm-state-lock';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = sideIcon('lock', 40); // our own fixed picture, no data in it
+  box.append(icon);
+  if (name) {
+    const title = document.createElement('h3');
+    title.className = 'fm-state-title';
+    title.textContent = t('fmstate.locked_title', '{name} is locked', { name });
+    box.append(title);
+  }
+  const p = document.createElement('p');
+  p.className = 'fm-state-text';
+  p.textContent = name
+    ? t('fmstate.locked_note', 'Its files are kept encrypted until it is unlocked.')
+    : emptyWords(fm);
+  box.append(p);
+  return box;
+}
+
+/**
  * An empty folder: the sentence, and where the person may add files, Upload and New folder buttons
  * and a hint that files can be dropped here.
  * @param {any} fm the window
  */
 export function emptyFolderBox(fm) {
+  if (fm.locked) return lockedBox(fm);
   const box = document.createElement('div');
   box.className = 'fm-state fm-state-empty';
   const p = document.createElement('p');

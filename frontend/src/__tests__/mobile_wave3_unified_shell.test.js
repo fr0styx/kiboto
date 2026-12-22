@@ -286,6 +286,8 @@ describe('Wave 3: 5-Tab IA, Retired 20-Tile Settings, Upgraded Home & Persistent
     fm.innerHTML =
       '<div class="os-window-header"><span class="fm-title-main">Files</span><span class="fm-title-folder">Media</span></div>';
     expect(pageTitleFor(fm)).toBe('Media');
+    fm.querySelector('.fm-title-folder').textContent = '— Holidays'; // the window title's dash stays off the phone's bar
+    expect(pageTitleFor(fm)).toBe('Holidays');
     fm.querySelector('.fm-title-folder').textContent = '';
     expect(pageTitleFor(fm)).toBe('Files');
 

@@ -17,8 +17,10 @@ import { asDialog } from './dialog-a11y.js';
  * head: markup in place of the plain title (a badge and a line under it); title still names the dialog.
  * aside: markup at the end of the title row of a page that fills a window (`host`): the board's page
  *   head is ✕, the title and this (the new machine's steps), with no window buttons of its own.
+ * plain: a small choice drawn as its board does: the title in the dialog's own type and a ✕ at the top
+ *   of its body, with no title bar, so the shared frame (dialog-chrome.js) adds no window buttons.
  * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void,
- *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean, head?: any, aside?: any }} o
+ *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean, head?: any, aside?: any, plain?: boolean }} o
  * @returns {{ modal: HTMLElement, close: () => void }}
  */
 export function openVmDialog(o) {
@@ -37,12 +39,21 @@ export function openVmDialog(o) {
       <button type="button" class="btn-pill-toggle is-small vmx-close vmx-page-x" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
       <div class="smart-modal-title">${o.head || html`<span>${o.title}</span>`}</div>${o.aside || ''}
     </div>`
-          : html`<div class="smart-modal-header">
+          : o.plain
+            ? ''
+            : html`<div class="smart-modal-header${o.head ? ' vmx-head-tall' : ''}">
       <div class="smart-modal-title">${o.head || html`<span>${o.title}</span>`}</div>
       <button type="button" class="btn-pill-toggle is-ghost is-small vmx-close" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
     </div>`
     }
-    <div class="smart-modal-body vmx-dlg-body">${o.body}</div>
+    <div class="smart-modal-body vmx-dlg-body">${
+      o.plain
+        ? html`<div class="vmx-head-plain">
+      <h2 class="vmx-plain-title" id="${o.id}-title">${o.title}</h2>
+      <button type="button" class="btn-pill-toggle is-ghost is-small vmx-close" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
+    </div>`
+        : ''
+    }${o.body}</div>
     ${o.footer ? html`<div class="smart-modal-footer vmx-dlg-foot">${o.footer}</div>` : ''}
   </div>`;
   (o.host || document.body).appendChild(modal);
@@ -61,7 +72,8 @@ export function openVmDialog(o) {
     if (e.target === modal) closeUnlessKept();
   });
   modal.classList.add('open');
-  asDialog(modal, { escape: false });
+  const win = asDialog(modal, { escape: false });
+  if (o.plain) win?.setAttribute('aria-labelledby', `${o.id}-title`);
   untrap = trapFocus(modal, closeUnlessKept);
   return { modal, close };
 }

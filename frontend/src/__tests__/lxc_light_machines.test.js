@@ -482,6 +482,14 @@ describe('making and changing a light machine', () => {
     openNewChoice(open);
     click('#modal-vm-kind [data-kind="vm"]');
     expect(open.vm).toHaveBeenCalled();
+    // the board's head: its title and a ✕, no window buttons; the title names the dialog
+    openNewChoice(open);
+    const kindWin = $('#modal-vm-kind .smart-modal-window');
+    expect(kindWin.getAttribute('aria-labelledby')).toBe('modal-vm-kind-title');
+    expect($('#modal-vm-kind-title').textContent).toBe('New machine');
+    expect($('#modal-vm-kind .smart-modal-header')).toBeNull();
+    click('#modal-vm-kind .vmx-close');
+    expect($('#modal-vm-kind')).toBeNull();
   });
 });
 

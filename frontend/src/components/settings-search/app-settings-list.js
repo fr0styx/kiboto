@@ -724,7 +724,7 @@ export const APP_SETS = [
     'fm',
     'me',
     'fmcfg.ask_bin',
-    'Ask before moving to the bin',
+    'Ask before moving to Trash',
     'input[data-cfg="ask_bin"]',
     'p:files.ask_bin',
     'b0',

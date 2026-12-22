@@ -158,7 +158,7 @@ function rowHtml(item, sel, now) {
 
 function listHtml(state, items, now) {
   if (!items.length)
-    return html`<p class="fmbin-none">${state.data?.items?.length ? t('fmsrch.no_match', 'Nothing matches these filters.') : t('fmbin.empty', 'The bin is empty.')}</p>`;
+    return html`<p class="fmbin-none">${state.data?.items?.length ? t('fmsrch.no_match', 'Nothing matches these filters.') : t('fmbin.empty', 'Trash is empty.')}</p>`;
   if (state.sort === 'big')
     return html`<ul class="fmbin-list">${items.map((i) => rowHtml(i, state.sel.has(i.id), now))}</ul>`;
   const groups = new Map();
@@ -182,8 +182,8 @@ function rulesHtml(data) {
   const meter = [...(data?.meters || [])].filter((m) => m.cap > 0).sort((a, b) => b.bytes / b.cap - a.bytes / a.cap)[0];
   const pct = meter ? Math.min(100, Math.max(meter.bytes ? 5 : 0, Math.round((meter.bytes / meter.cap) * 20) * 5)) : 0;
   const line = (icon, text) => html`<li>${svg(ICON[icon])}<span>${text}</span></li>`;
-  return html`<section class="fmbin-card" aria-label="${t('fmbin.how', 'How the bin works')}" data-i18n-aria-label="fmbin.how">
-      <h3 class="fmbin-card-title">${t('fmbin.how', 'How the bin works')}</h3>
+  return html`<section class="fmbin-card" aria-label="${t('fmbin.how', 'How Trash works')}" data-i18n-aria-label="fmbin.how">
+      <h3 class="fmbin-card-title">${t('fmbin.how', 'How Trash works')}</h3>
       <ul class="fmbin-rules">
         ${line('undo', t('fmbin.rule_undo', 'Deleted things wait here {days} days, and you get Undo for 10 seconds.', { days }))}
         ${line('clock', t('fmbin.rule_days', 'After {days} days they go for good, on their own. Each row says when.', { days }))}
@@ -193,7 +193,7 @@ function rulesHtml(data) {
       <div class="fmbin-meter">
         ${
           meter
-            ? html`<div class="fmbin-meter-top"><span>${t('fmbin.meter', 'Bin in {name}', { name: folderLabel(meter.root_path) })}</span><span class="fmbin-mono">${t('fmbin.of', '{used} of {cap}', { used: formatBytes(meter.bytes), cap: formatBytes(meter.cap) })}</span></div>
+            ? html`<div class="fmbin-meter-top"><span>${t('fmbin.meter', 'Trash in {name}', { name: folderLabel(meter.root_path) })}</span><span class="fmbin-mono">${t('fmbin.of', '{used} of {cap}', { used: formatBytes(meter.bytes), cap: formatBytes(meter.cap) })}</span></div>
           <span class="fm-store-bar"><span class="fm-store-fill" data-pct="${pct}"></span></span>`
             : ''
         }
@@ -206,7 +206,7 @@ function rulesHtml(data) {
 function asleepNote(data) {
   const names = (data?.asleep || []).map((b) => folderLabel(b.root_path));
   if (!names.length) return '';
-  return html`<span class="fmbin-asleep">${svg(ICON.moon, 13)}${names.map((name) => t('fmbin.asleep', 'Bin in {name} shows when awake', { name })).join(' · ')}</span>`;
+  return html`<span class="fmbin-asleep">${svg(ICON.moon, 13)}${names.map((name) => t('fmbin.asleep', 'Trash in {name} shows when awake', { name })).join(' · ')}</span>`;
 }
 
 /** The selection row: always there, so selecting moves nothing; its actions show once items are chosen. */
@@ -311,11 +311,11 @@ function headerCount(fm, data) {
     empty.addEventListener('click', () => askEmpty(fm));
     (head.querySelector('.fm-settings-btn') || head.lastElementChild)?.before(empty);
   }
-  empty.innerHTML = html`${svg(ICON.bin)}<span>${t('fmbin.empty_ask', 'Empty the bin…')}</span>`;
-  empty.setAttribute('aria-label', t('fmbin.empty_ask', 'Empty the bin…')); // a phone shows the icon alone
+  empty.innerHTML = html`${svg(ICON.bin)}<span>${t('fmbin.empty_ask', 'Empty Trash…')}</span>`;
+  empty.setAttribute('aria-label', t('fmbin.empty_ask', 'Empty Trash…')); // a phone shows the icon alone
   empty.hidden = !mayEmpty(currentUser()) || !items.length;
   if (fm.searchInput) {
-    fm.searchInput.placeholder = t('fmbin.search', 'Search the bin');
+    fm.searchInput.placeholder = t('fmbin.search', 'Search Trash');
     fm.searchInput.setAttribute('aria-label', fm.searchInput.placeholder);
   }
 }
@@ -549,7 +549,7 @@ export function askEmpty(fm) {
         const res = await api.delete('/api/fs/trash/empty', { confirmed: true });
         // a bin on a sleeping drive is never woken to be emptied: it is emptied once the drive is up
         if (res?.skipped_asleep)
-          showToast(t('fmbin.empty_asleep', 'Emptied. A bin on a sleeping drive is emptied once it wakes.'), 'info');
+          showToast(t('fmbin.empty_asleep', 'Emptied. Trash on a sleeping drive is emptied once it wakes.'), 'info');
         else
           showToast(t('toast.trash_emptied_storage_reclaimed', 'Trash emptied. The space is free again.'), 'success');
       } catch (err) {

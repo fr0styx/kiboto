@@ -158,9 +158,9 @@ describe('Look-alikes', () => {
     /** @type {HTMLElement} */ (win.querySelector('[data-dup-move]')).click();
     await asked();
     const [title, msg] = toast.showConfirmToast.mock.calls.at(-1);
-    expect(title).toBe('Move to the Bin?');
+    expect(title).toBe('Move to Trash?');
     expect(msg).toBe(
-      'Pictures to move to the Bin: 1 (2.9 MB). The Bin keeps them for 30 days, or less if it gets full, so you can put them back. The picture you keep in each set stays.'
+      'Pictures to move to Trash: 1 (2.9 MB). Trash keeps them for 30 days, or less if it gets full, so you can put them back. The picture you keep in each set stays.'
     );
     await confirmed();
     await vi.waitFor(() => expect(win.querySelector('.dup-card')).toBeNull());
@@ -174,7 +174,7 @@ describe('Look-alikes', () => {
     ]);
     expect(win.querySelector('.pa-view').textContent).toContain('No photos that look the same');
     const [said, undo, act] = toast.showActionToast.mock.calls.at(-1);
-    expect([said, undo]).toEqual(['Moved to the Bin: 2.9 MB is freed when the Bin is emptied', 'Undo']);
+    expect([said, undo]).toEqual(['Moved to Trash: 2.9 MB is freed when Trash is emptied', 'Undo']);
     answers['POST /api/fs/trash/restore'] = { ok: true };
     await act();
     expect(
@@ -196,7 +196,7 @@ describe('Look-alikes', () => {
     /** @type {HTMLElement} */ (win.querySelector('[data-la-all]')).click();
     await vi.waitFor(() => expect(toast.showConfirmToast).toHaveBeenCalled());
     expect(calls.some(([, url]) => url === '/api/media/duplicates?kind=photo&offset=30&limit=200')).toBe(true);
-    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Pictures to move to the Bin: 32 (');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Pictures to move to Trash: 32 (');
     answers['POST /api/fs/duplicates/bin'] = { status: 'ok', moved: 0, freed_bytes: 0, results: [] };
     await confirmed();
     const sent = calls.find(([m]) => m === 'POST')[2].sets;
