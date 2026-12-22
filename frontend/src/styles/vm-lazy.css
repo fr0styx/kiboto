@@ -57,6 +57,24 @@
 .vm-spice-opts { display: flex; flex-direction: column; gap: 6px; }
 .vm-spice-opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .vm-spice-opt .vm-spice-select { width: auto; }
+/* a machine screen's Clipboard panel (vmclip-1): under its toolbar button, the machine's text with Copy, a box to Send */
+.vm-clip-wrap { position: relative; display: inline-flex; }
+.vm-clip-btn { display: inline-flex; align-items: center; gap: 6px; }
+.vm-clip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.vm-clip-wrap[hidden], .vm-clip-dot[hidden], .vm-clip-panel[hidden], .vm-clip-panel [hidden] { display: none; }
+.vm-clip-panel { position: absolute; top: 100%; right: 0; margin-top: 4px; z-index: 1010; width: min(380px, 86vw); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--c-raised); box-shadow: 0 10px 28px var(--kb-shade-40); text-align: left; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); outline: none; }
+.vm-clip-sec { display: flex; flex-direction: column; gap: 6px; }
+.vm-clip-head, .vm-clip-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vm-clip-panel .vmx-hint, .vm-clip-panel .vmx-label { margin: 0; }
+.vm-clip-foot .vmx-hint { font-size: var(--kb-fs-xs); }
+.vm-clip-text { min-height: 72px; max-height: 160px; }
+.vm-clip-text[readonly] { color: var(--kb-text-soft); }
+@media (max-width: 768px), (pointer: coarse) {
+  .vm-clip-wrap { position: static; }
+  .vm-clip-panel { left: 8px; right: 8px; width: auto; }
+  .vm-clip-panel .btn-pill-toggle { min-height: 44px; }
+  .vm-clip-text { font-size: 16px; }
+}
 .vm-rdp-pill[data-tone="ok"] { color: var(--kb-text-ok); }
 .vm-rdp-pill[data-tone="warn"] { color: var(--kb-text-warn); }
 .vm-rdp-pill[data-tone="crit"] { color: var(--kb-text-crit); }

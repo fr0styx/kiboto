@@ -4,7 +4,8 @@
   is not chosen" no longer holds. Batch B1 built (21 Dec 2026): SPICE on a unix socket, the
   session gate, Remote Viewer through the web port with TLS, the new `.vv` file (see *B1 as
   built*). B2 (the browser view), B3 (the SPICE guest agent's hints), B4 (USB devices from
-  the viewer's computer, more screens) and B5 (copy and paste of text in the browser) are built too.
+  the viewer's computer, more screens), B5 (copy and paste of text in the browser) and B6 (the
+  Clipboard panel, also in the console) are built too.
   The batches are listed at the end. Not yet tried on real hardware (OS
   qualification Q047).
 - **Date:** 2026-12-21
@@ -199,6 +200,32 @@ authority refused, never a general proxy, the failure limit, the file's contents
 - Its words are a locale part of their own (`vmclip`). The guest agent hints now say "copy and
   paste" without "in Remote Viewer".
 
+## B6: the Clipboard panel, and the console's clipboard (vmclip-1, 22 Dec 2026)
+
+- A browser lets a page read or write this computer's clipboard only on a press, so B5's toolbar
+  parts (a note, *Copy to this computer*, *Paste text*) became one **Clipboard** button with a small
+  panel (`components/vm/clip-panel.js`, its words the `vmcpan` locale part): the text the machine
+  copied last (read-only) with **Copy**, and a box to paste or type text into with **Send** (Ctrl+Enter
+  too). A dot on the button says the machine copied text that is not on this computer yet. Ctrl+V on
+  the screen and the automatic write while the window has the focus stay as B5 built them.
+- **The console (VNC) gets the same panel.** With the machine's clipboard channel on (QEMU's
+  `qemu-vdagent`, used from its next start) and spice-vdagent or the Windows guest tools in it, QEMU
+  sends what the machine copies to its screen's clients: noVNC's `clipboard` event keeps it for the
+  panel, and Send goes as noVNC's cut text (UTF-8 through the extended clipboard). The text travels
+  inside the screen's own connection; the server never reads it. The console's More no longer has
+  *Copy from the VM* (the server can't read a clipboard on demand) or *Send my clipboard*.
+- **When the machine has no clipboard agent the panel says so:** "Install the guest tools to share
+  the clipboard", with Copy and Send off. For the console, `GET /api/vms/{id}/desktop` now carries
+  `clipboard: {channel, agent}`: for a running machine with the channel on, read once when the panel
+  opens from QEMU's chardev list (`query-chardev`: the channel's `frontend-open`, i.e. an agent in the
+  machine has it open; `vm_clipboard.running_channel`). A channel turned on since the machine started
+  reads as off; `agent` is null while the machine is off or QEMU does not answer. A machine whose
+  clipboard channel is on gives its agent to the console, so Screen with sound says the clipboard is
+  in the console.
+- Text only, at most 256 KB of UTF-8 either way (more is refused with words, or not kept); only
+  those with the scopes that open the screen see the button; nothing is logged or kept, and nothing is
+  sent until used. No new package, route, door operation or container.
+
 ## Batches
 
 | # | What | State |
@@ -208,6 +235,7 @@ authority refused, never a general proxy, the failure limit, the file's contents
 | B3 | Guest tools hints (`spice-vdagent`, Windows disc) | built |
 | B4 | USB redirect slots, more screens | built |
 | B5 | Copy and paste in the browser (Kiboto's own add-on) | built |
+| B6 | The Clipboard panel in both screens' toolbars, the console's clipboard over VNC | built |
 
 ## Consequences
 

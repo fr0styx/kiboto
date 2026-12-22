@@ -9,7 +9,8 @@
  * play sound after a press). The machine's screen follows the window's size once its SPICE guest agent runs;
  * without it the screen keeps its own size and the window scrolls. One such window at a time: the
  * library names its drawing surfaces for the whole page. Copy and paste of text goes through the same
- * guest agent (spice-clipboard.js, B5), for those who may use the machine.
+ * guest agent (spice-clipboard.js, B5), for those who may use the machine; the toolbar's Clipboard panel
+ * (clip-panel.js) shows the machine's text with Copy and takes text to Send.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -17,17 +18,8 @@ import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { bringToFront, makeDraggable } from '../dock.js';
 import { userMay } from './rdp-offer.js';
-import {
-  attachClipboard,
-  clipToolbarHtml,
-  copyToComputer,
-  mayUseClipboard,
-  mayWriteNow,
-  pasteFromComputer,
-  sayPaste,
-  sayTooBigIn,
-  showClipboard,
-} from './spice-clipboard.js';
+import { clipPanelHtml, mountClipPanel } from './clip-panel.js';
+import { attachClipboard, mayUseClipboard, mayWriteNow, sayPaste, sayTooBigIn } from './spice-clipboard.js';
 import { agentHintHtml, copyAgentLine, firstScreenHtml } from './spice-extras.js';
 import '../../styles/vm-lazy.css';
 // this window's words, before anything of it draws (frontend/scripts/locale-parts.mjs "vmspice")
@@ -50,6 +42,8 @@ let lib = null;
 let view = null;
 let live = null;
 let opening = 0;
+/** The toolbar's Clipboard panel of the window shown. */
+let clipPanel = null;
 
 /** spice-html5, loaded once on first use, from its own files (never part of Kiboto's bundle). */
 export function loadSpice(load = (url) => import(/* @vite-ignore */ url)) {
@@ -100,7 +94,7 @@ function windowHtml() {
       </div>
     </div>
     <div class="vm-console-toolbar vm-rdp-toolbar" hidden>
-      ${clipToolbarHtml()}
+      ${clipPanelHtml('vm-spice-clip')}
       <button type="button" class="btn-console-act" data-spice="cad"><span translate="no">Ctrl+Alt+Del</span></button>
       <button type="button" class="btn-console-act" data-spice="full" ${canFullScreen() ? '' : 'hidden'}>${t('vmspice.full', 'Full screen')}</button>
       <button type="button" class="btn-console-act" data-spice="end">${t('vmspice.disconnect', 'Disconnect')}</button>
@@ -195,6 +189,27 @@ export function endConnection() {
   }
   const screen = document.getElementById(SCREEN_ID);
   if (screen) screen.textContent = '';
+  clipPanel?.refresh();
+}
+
+/** What the Clipboard panel reads for the live connection (null: no clipboard, the panel is hidden).
+ *  A machine with its clipboard channel on gives its agent to the console, not to SPICE. */
+export function clipSource() {
+  const c = live;
+  const clip = c?.clip;
+  if (!clip) return null;
+  return {
+    state: () => {
+      if (view?.info?.clipboard?.channel) return 'console';
+      if (clip.ready) return 'ready';
+      return c.agentLate ? 'no_agent' : 'checking';
+    },
+    latest: () => clip.latest,
+    over: () => clip.over,
+    fresh: () => !!clip.waiting,
+    send: (text) => clip.offer(text),
+    copied: () => clip.taken(),
+  };
 }
 
 function showPanel(win, body) {
@@ -235,7 +250,10 @@ function watchSize(c, screen) {
  *  system, or the Windows disc), from the ticket's answer (ADR 0031 B3). */
 function agentHint(win, c) {
   c.agentTimer = setTimeout(() => {
-    if (live !== c || c.agent) return;
+    if (live !== c) return;
+    c.agentLate = true;
+    clipPanel?.refresh();
+    if (c.agent) return;
     const hint = win.querySelector('[data-spice-hint]');
     const how = agentHintHtml(c.agentHow);
     hint.innerHTML = how
@@ -280,12 +298,12 @@ export function startConnection(win, S, res) {
       changed: (what) => {
         if (live !== c) return;
         if (what === 'too_big') sayTooBigIn();
-        showClipboard(win, c.clip);
+        clipPanel?.refresh();
       },
       canWrite: () => mayWriteNow(win),
     });
   }
-  showClipboard(win, c.clip);
+  clipPanel?.refresh();
   watchSize(c, screen);
   agentHint(win, c);
   return c;
@@ -337,6 +355,7 @@ export function closeSpiceView() {
   endConnection();
   document.getElementById(WIN_ID)?.remove();
   view = null;
+  clipPanel = null;
   try {
     /** @type {any} */ (window).DockManager?.unregister?.(DOCK_ID);
   } catch (err) {
@@ -356,15 +375,8 @@ function onAction(win, e) {
   if (what === 'again') return showFor(win, view.info);
   if (!live) return;
   if (what === 'cad') lib?.then((S) => S.sendCtrlAltDel(live.sc));
-  else if (what === 'copy') copyToComputer(live.clip).then(() => showClipboard(win, live?.clip));
-  else if (what === 'paste') pasteFromComputer(live.clip).then(() => focusScreen(win));
   else if (what === 'full') win.requestFullscreen?.()?.catch?.(() => {});
   else if (what === 'end') showFor(win, view.info);
-}
-
-/** Back to the machine's screen after a toolbar press, so its keys go on to the machine. */
-function focusScreen(win) {
-  /** @type {HTMLElement|null} */ (win.querySelector(`#${SCREEN_ID} canvas`))?.focus();
 }
 
 /** Ctrl+V (Cmd+V on a Mac) on the screen hands the browser's paste to the machine first (B5). */
@@ -391,6 +403,7 @@ function ensureWindow() {
   document.body.appendChild(win);
   win.addEventListener('click', (e) => onAction(win, e));
   watchPaste(win.querySelector(`#${SCREEN_ID}`));
+  clipPanel = mountClipPanel(win, clipSource);
   try {
     makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   } catch (err) {
