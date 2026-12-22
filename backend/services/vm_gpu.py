@@ -294,7 +294,7 @@ def read_rom_here(vm_id: str, slot: str, sys_root: str = SYS, run: vp.Run | None
     link = os.path.join(base, "driver")
     if not os.path.exists(link) or os.path.basename(os.path.realpath(link)) != "vfio-pci":
         raise SaidError(
-            "The NAS still uses this card: start its machine once, or keep the card for machines from the start.",
+            "This Kiboto still uses this card: start its machine once, or keep the card for machines from the start.",
             "vmgpu_rom_not_vfio",
             slot=slot,
         )

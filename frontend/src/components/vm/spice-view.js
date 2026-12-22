@@ -108,7 +108,7 @@ function windowHtml() {
 
 function offHtml(info) {
   if (!info.spice_module) {
-    return html`<p>${t('vmspice.no_module', "This NAS is missing QEMU's SPICE part, so the desktop app can't be used yet.")}</p>`;
+    return html`<p>${t('vmspice.no_module', "This Kiboto is missing QEMU's SPICE part, so the desktop app can't be used yet.")}</p>`;
   }
   const manager = userMay('vms:manage');
   return html`<p>${t('vmspice.off', 'Screen with sound is off for this machine.')}</p>

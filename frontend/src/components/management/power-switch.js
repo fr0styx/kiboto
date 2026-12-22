@@ -19,8 +19,8 @@ export function whyNot(c) {
 export function switchSaid(action, ok, error = '') {
   if (ok)
     return action === 'reboot'
-      ? t('pws.rebooting', 'The NAS is restarting. This page comes back when it is up again.')
-      : t('pws.shutting', 'The NAS is shutting down. Switch it on again with its power button.');
+      ? t('pws.rebooting', 'This Kiboto is restarting. This page comes back when it is up again.')
+      : t('pws.shutting', 'This Kiboto is shutting down. Switch it on again with its power button.');
   return t('pws.failed', 'Nothing was switched: {error}', { error });
 }
 
@@ -53,9 +53,9 @@ export async function renderPowerSwitch(mount) {
   };
   mount.innerHTML = `
     <h3 class="pwc-title">${escapeHtml(t('pws.title', 'Restart or shut down'))}</h3>
-    <p class="pwc-line">${escapeHtml(t('pws.desc', 'Running virtual machines are asked to shut down first. Everyone using the NAS loses their connection until it is back.'))}</p>
-    ${rowHtml('reboot', t('pws.reboot', 'Restart the NAS'))}
-    ${rowHtml('shutdown', t('pws.shutdown', 'Shut down the NAS'))}`;
+    <p class="pwc-line">${escapeHtml(t('pws.desc', 'Running virtual machines are asked to shut down first. Everyone using this Kiboto loses their connection until it is back.'))}</p>
+    ${rowHtml('reboot', t('pws.reboot', 'Restart this Kiboto'))}
+    ${rowHtml('shutdown', t('pws.shutdown', 'Shut down this Kiboto'))}`;
   mount.hidden = false;
   mount.querySelectorAll('[data-power-action]').forEach((btn) => {
     btn.addEventListener('click', async () => {

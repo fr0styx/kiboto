@@ -522,7 +522,7 @@ export function renderFindHistory() {
 export function emptyHtml() {
   return `<div class="kibf-empty ai-rag-initial-placeholder">${ki('search', 28)}
       <b data-i18n="ai.onboarding_title">${esc(t('ai.onboarding_title', 'Search your files and photos'))}</b>
-      <span data-i18n="ai.onboarding_desc">${esc(t('ai.onboarding_desc', 'Ask a question or browse indexed photos and documents. Search reads only the index on this NAS, so sleeping drives stay asleep.'))}</span></div>`;
+      <span data-i18n="ai.onboarding_desc">${esc(t('ai.onboarding_desc', 'Ask a question or browse indexed photos and documents. Search reads only the index on this Kiboto, so sleeping drives stay asleep.'))}</span></div>`;
 }
 
 /** A line in place of the results: waiting, nothing found, or what went wrong. */

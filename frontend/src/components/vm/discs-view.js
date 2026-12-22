@@ -204,7 +204,7 @@ function entryNote(e, task, state) {
 }
 
 function entryAction(e, task, state, manage) {
-  if (state === 'here') return html`<span class="vmdi-here">${t('viso.in_storage', 'On this NAS')}</span>`;
+  if (state === 'here') return html`<span class="vmdi-here">${t('viso.in_storage', 'On this Kiboto')}</span>`;
   if (!manage) return '';
   if (state === 'downloading') {
     const pct = Math.max(0, Math.min(100, Math.round(task?.progress_pct || 0)));
@@ -287,12 +287,12 @@ export function pageHtml(st) {
       <input type="file" class="vmdi-file" data-di="file" accept=".iso,.img" hidden />
     </div>
     <div class="vmdi-tabs" role="tablist">
-      <button type="button" role="tab" class="vmdi-tab" data-di-tab="local" aria-controls="vmdi-local" aria-selected="${String(st.tab !== 'catalog')}">${t('viso.in_storage', 'On this NAS')} <span class="vmdi-n">${(st.list || []).length}</span></button>
+      <button type="button" role="tab" class="vmdi-tab" data-di-tab="local" aria-controls="vmdi-local" aria-selected="${String(st.tab !== 'catalog')}">${t('viso.in_storage', 'On this Kiboto')} <span class="vmdi-n">${(st.list || []).length}</span></button>
       <button type="button" role="tab" class="vmdi-tab" data-di-tab="catalog" aria-controls="vmdi-get" aria-selected="${String(st.tab === 'catalog')}">${t('vmdi.get', 'Get one')}</button>
     </div>
     <div class="vmdi-cols" data-tab="${st.tab === 'catalog' ? 'catalog' : 'local'}">
       <section class="vmdi-col is-local" id="vmdi-local" aria-labelledby="vmdi-h-local">
-        <h4 class="vmdi-h" id="vmdi-h-local">${t('viso.in_storage', 'On this NAS')} <span>${t('vmdi.newest', 'Newest first')}</span></h4>
+        <h4 class="vmdi-h" id="vmdi-h-local">${t('viso.in_storage', 'On this Kiboto')} <span>${t('vmdi.newest', 'Newest first')}</span></h4>
         <ul class="vmdi-list">
           ${uploadHtml(st.upload)}
           ${list.map((img, i) => discRowHtml(img, st.catalog, st.manage, i))}

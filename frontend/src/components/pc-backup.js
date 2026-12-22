@@ -62,7 +62,7 @@ export function stepsHtml(s, qrSvg = '', host = window.location.hostname) {
       </li>
       <li>${t('pcb.step_add', 'Here, open UrBackup’s page, choose “Add new client”, then “Add new Internet/active client”, and type the computer’s name. UrBackup shows a key for it.')}</li>
       <li>
-        ${t('pcb.step_point', 'On the computer, open the client’s settings, then Internet/Active client, and enter this NAS, the port, the key and the computer’s name:')}
+        ${t('pcb.step_point', 'On the computer, open the client’s settings, then Internet/Active client, and enter this Kiboto, the port, the key and the computer’s name:')}
         <span class="pcb-codes"><code>${s.address || host}</code><code>${port}</code></span>
       </li>
       <li>${t('pcb.step_first', 'The first backup starts by itself. The computer shows in this list once UrBackup has seen it.')}</li>
@@ -121,7 +121,7 @@ function notInstalledLine(s) {
 
 function setupHtml(s) {
   return html`<div class="pcb-setup">
-    <p class="bk-desc">${t('pcb.setup_body', 'UrBackup, an app from the catalog, backs up the Windows, Mac and Linux computers at home to this NAS: changed files every few hours and a full disk image every week. Kiboto then shows here which computers are backed up and tells you when one falls behind.')}</p>
+    <p class="bk-desc">${t('pcb.setup_body', 'UrBackup, an app from the catalog, backs up the Windows, Mac and Linux computers at home to this Kiboto: changed files every few hours and a full disk image every week. Kiboto then shows here which computers are backed up and tells you when one falls behind.')}</p>
     <p class="bk-desc">${t('pcb.setup_where', 'In the install dialog, pick the shared folder the backups go to under “Keep on a share”, for example Backup. The dialog shows everything the app gets before it is installed.')}</p>
     <button type="button" class="btn-pill-toggle is-primary" data-pcb="setup">${t('pcb.setup', 'Set it up')}</button>
   </div>`;

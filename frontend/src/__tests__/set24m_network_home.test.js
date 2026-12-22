@@ -8,7 +8,7 @@ vi.mock('../utils.js', async (orig) => ({ ...(await orig()), copyText }));
 const { homeHtml, portRowsHtml, renderHome, renderPortRows, showTailscaleOptions } =
   await import('../components/management/network-home.js');
 
-describe('SET-24 m: This NAS at home and the port rows', () => {
+describe('SET-24 m: This Kiboto at home and the port rows', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.innerHTML = '<div id="home"></div><ul id="rows"></ul>';
@@ -21,7 +21,7 @@ describe('SET-24 m: This NAS at home and the port rows', () => {
   });
 
   it('an address the host marks as not found is said in words', () => {
-    expect(homeHtml({ primary_ip: '?' })).toContain('Kiboto could not read this NAS');
+    expect(homeHtml({ primary_ip: '?' })).toContain('Kiboto could not read its own address');
   });
 
   it('says Unknown for what the host did not say', () => {
@@ -32,7 +32,7 @@ describe('SET-24 m: This NAS at home and the port rows', () => {
     );
   });
 
-  it('lists IPv6 addresses under Details only when the NAS has some', () => {
+  it('lists IPv6 addresses under Details only when this Kiboto has some', () => {
     expect(homeHtml({ primary_ip: '10.0.0.5' })).not.toContain('IPv6');
     const html = homeHtml({ primary_ip: '10.0.0.5', ipv6_addresses: ['2001:db8::50/64', '<i>fd00::5/64</i>'] });
     expect(html).toContain('<dt>IPv6</dt><dd translate="no">2001:db8::50/64<br>&lt;i&gt;fd00::5/64&lt;/i&gt;</dd>');

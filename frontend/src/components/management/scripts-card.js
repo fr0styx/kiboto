@@ -575,7 +575,7 @@ function draw() {
       className: 'sth-note scr-warn',
       textContent: t(
         'scripts.warn',
-        "A script runs with Kiboto's rights: it can read and change every file Kiboto can, unless you limit it to one folder. A run that was due while the NAS was off is not made up for."
+        "A script runs with Kiboto's rights: it can read and change every file Kiboto can, unless you limit it to one folder. A run that was due while this Kiboto was off is not made up for."
       ),
     })
   );

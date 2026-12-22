@@ -309,7 +309,7 @@ class GateApp:
             )
         title = self.t(lang, "title", "Sign in to open {app}")
         body = (
-            f"<h1>{e(title)}</h1><p>{e(self.t(lang, 'intro', '{app} is on this NAS. Sign in with your Kiboto account to open it.'))}</p>"
+            f"<h1>{e(title)}</h1><p>{e(self.t(lang, 'intro', '{app} is on this Kiboto. Sign in with your Kiboto account to open it.'))}</p>"
             f"{err}<form method='post' action='{SIGN_IN}'><input type='hidden' name='next' value='{e(nxt)}'>"
             f"{fields}<button type='submit'>{e(self.t(lang, 'sign_in', 'Sign in'))}</button></form>"
         )
@@ -327,7 +327,7 @@ class GateApp:
                 "passkey_only",
                 "Your account's second step is a passkey, which this page can't use. Type a recovery code instead.",
             ),
-            "not_allowed": ("not_allowed", "Your account may not open {app}. Ask the person who runs this NAS."),
+            "not_allowed": ("not_allowed", "Your account may not open {app}. Ask the person who runs this Kiboto."),
         }
         key, default = texts.get(reason, ("failed", "Signing in did not work. Try again in a moment."))
         return self.t(lang, key, default)

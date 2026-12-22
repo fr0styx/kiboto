@@ -44,7 +44,7 @@ export function nutServerBody(info) {
       className: 'muted',
       textContent: t(
         'nut.help',
-        'PCs with NUT (upsmon, WinNUT or another NUT client) watch this UPS through Kiboto and shut down when the battery runs low, before the NAS does.'
+        'PCs with NUT (upsmon, WinNUT or another NUT client) watch this UPS through Kiboto and shut down when the battery runs low, before this Kiboto does.'
       ),
     })
   );
@@ -107,7 +107,7 @@ export async function renderNutServer(mount) {
       if (b.dataset.nut === 'client') {
         const c = await api.get('/api/ups/nut-server/client');
         const pre = /** @type {HTMLElement} */ (mount.querySelector('.nut-server-client'));
-        pre.textContent = `${t('nut.client_hint', "In the PC's upsmon.conf, with NAS-ADDRESS replaced by the address of this NAS:")}\n${c.upsmon || ''}`;
+        pre.textContent = `${t('nut.client_hint', "In the PC's upsmon.conf, with NAS-ADDRESS replaced by the address of this Kiboto:")}\n${c.upsmon || ''}`;
         pre.hidden = false;
         return;
       }

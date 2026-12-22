@@ -286,7 +286,7 @@ export function waitWhy(job) {
   const why = {
     drive_asleep: ['jobsapp.w_asleep', 'Waits for its drives: they are asleep and Kiboto won’t wake them.'],
     standby: ['jobsapp.w_asleep', 'Waits for its drives: they are asleep and Kiboto won’t wake them.'],
-    busy: ['jobsapp.w_busy', 'Waits until the NAS is idle.'],
+    busy: ['jobsapp.w_busy', 'Waits until this Kiboto is idle.'],
     'outside-schedule': ['jobsapp.w_hours', 'Waits for the hours it may run in.'],
     error: ['jobsapp.w_retry', 'The last try failed; it tries again shortly.'],
   }[job.wait || ''];

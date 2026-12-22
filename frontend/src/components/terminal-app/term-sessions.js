@@ -29,7 +29,7 @@ const REASONS = {
   signed_out_everywhere: () => t('tsess.r_signed_out', 'Ended when you signed out everywhere.'),
   app_stopped: () => t('tsess.r_app_stopped', 'The app stopped.'),
   kiboto_restarted: () => t('tsess.r_kiboto_restarted', 'Kiboto restarted.'),
-  machine_restarted: () => t('tsess.r_machine_restarted', 'The NAS restarted.'),
+  machine_restarted: () => t('tsess.r_machine_restarted', 'This Kiboto restarted.'),
 };
 
 /** Why a session ended, in words. */
@@ -151,7 +151,7 @@ export function keepSettingsHtml(keep, limit) {
 /** The toolbar's Sessions button, with the number of sessions running in the background. */
 export function sessionsButtonHtml(background, open) {
   const n = Math.max(0, Number(background) || 0);
-  return html`<button type="button" class="tm-btn is-ghost" data-tm-act="toggle-sessions" data-mobile-overflow="1" aria-pressed="${open ? 'true' : 'false'}" title="${t('tsess.sessions_tip', 'Terminal sessions running on this NAS')}">
+  return html`<button type="button" class="tm-btn is-ghost" data-tm-act="toggle-sessions" data-mobile-overflow="1" aria-pressed="${open ? 'true' : 'false'}" title="${t('tsess.sessions_tip', 'Terminal sessions running on this Kiboto')}">
     <span>${t('tsess.sessions', 'Sessions')}</span>
     ${n ? html`<span class="tm-count-badge" aria-hidden="true">${n}</span><span class="sr-only">${t('tsess.background_n', 'In the background: {n}', { n })}</span>` : raw('')}
   </button>`;
@@ -159,7 +159,7 @@ export function sessionsButtonHtml(background, open) {
 
 /** Where a session runs: this NAS, or the app's name. */
 function whereText(row) {
-  return row.kind === 'host' ? t('tsess.where_host', 'This NAS') : row.app || row.name || '';
+  return row.kind === 'host' ? t('tsess.where_host', 'This Kiboto') : row.app || row.name || '';
 }
 
 /** A time of day (hours and minutes) for a Unix time in seconds; '' when there is none. */
@@ -249,7 +249,7 @@ function othersHtml(rows, open) {
       (row) => html`<li class="tsess-row">
         <span class="tsess-main">
           <span class="tsess-name">${row.owner}</span>
-          <span class="tsess-meta">${row.kind === 'host' ? t('tsess.where_host', 'This NAS') : t('tsess.where_app', 'An app')} · ${t('tsess.started_at', 'Started {time}', { time: clockText(row.started_at) })}${row.viewers ? html` · ${t('tsess.open_screens', 'Open on screens: {n}', { n: row.viewers })}` : ''}</span>
+          <span class="tsess-meta">${row.kind === 'host' ? t('tsess.where_host', 'This Kiboto') : t('tsess.where_app', 'An app')} · ${t('tsess.started_at', 'Started {time}', { time: clockText(row.started_at) })}${row.viewers ? html` · ${t('tsess.open_screens', 'Open on screens: {n}', { n: row.viewers })}` : ''}</span>
         </span>
         <span class="tsess-acts">
           <button type="button" class="tm-btn is-ghost" data-tm-act="sess-end-other" data-sid="${row.id}" data-owner="${row.owner}" aria-label="${t('tsess.end_other_aria', 'End the session of {owner}', { owner: row.owner })}">${t('tsess.end', 'End')}</button>

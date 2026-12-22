@@ -10,7 +10,7 @@ export function editionLine(state) {
     case 'check':
       return t('edl.check', 'Built for this edition, and still being checked.');
     case 'host':
-      return t('edl.host', 'Your NAS system does this here.');
+      return t('edl.host', 'The host system does this here.');
     case 'no':
       return t('edl.no', 'Not offered on this edition.');
     case 'soon':

@@ -45,7 +45,7 @@ describe('a second NAS that can take over', () => {
   });
 
   it('says how the last contact went', () => {
-    expect(haReach({ ...PEER, reachable: null })).toBe('Not checked since this NAS started.');
+    expect(haReach({ ...PEER, reachable: null })).toBe('Not checked since this Kiboto started.');
     expect(haReach(PEER)).toMatch(/^Reached .+\.$/);
     expect(haReach({ ...PEER, reachable: false, error: 'clock' })).toMatch(
       /^Not reached .+: the two boxes do not agree on the time\.$/
@@ -122,7 +122,7 @@ describe('a second NAS that can take over', () => {
       .mockResolvedValue({ ...NONE, role: 'second', peer: { ...PEER, reachable: false, error: 'unreachable' } });
     const del = vi.spyOn(api, 'delete').mockResolvedValue(NONE);
     await renderHaCard();
-    expect(card().querySelector('#ha-reach').textContent).toBe('Not checked since this NAS started.');
+    expect(card().querySelector('#ha-reach').textContent).toBe('Not checked since this Kiboto started.');
     await press('check');
     expect(post).toHaveBeenCalledWith('/api/ha/check', {});
     expect(card().querySelector('#ha-reach').textContent).toMatch(/: it did not answer\.$/);
@@ -169,7 +169,7 @@ describe('a second NAS that can take over', () => {
     const copy = { name: 'First NAS', made: 1763600000, fetched: 1763600100, size: 3 * 1024 * 1024, version: '2.0.5' };
     expect(haCopy({ role: 'second', copy: null })).toBe("No copy of the first NAS's people and settings yet.");
     expect(haCopy({ role: 'second', copy })).toMatch(
-      /^People and settings of First NAS: a copy from .+ \(3(\.0)? MB\)\. It is applied only when this NAS takes over\.$/
+      /^People and settings of First NAS: a copy from .+ \(3(\.0)? MB\)\. It is applied only when this Kiboto takes over\.$/
     );
     expect(haCopy({ role: 'second', copy, fetch_error: 'unreachable' })).toMatch(
       /takes over\. The last fetch did not work\.$/
@@ -208,11 +208,11 @@ describe('a second NAS that can take over', () => {
       /^Films, fetched .+: 3 files new or changed \(5(\.0)? GB\), 120 unchanged\.$/
     );
     expect(haFolderLine('Films', { ...last, fetched: 1, removed: 2, kept_yours: 1, errors: [{}] })).toMatch(
-      /1 file new or changed .+ 2 files are gone on the first NAS and were put away here\. 1 file of this NAS's own was left alone\. 1 file could not be fetched\.$/
+      /1 file new or changed .+ 2 files are gone on the first NAS and were put away here\. 1 file of this Kiboto's own was left alone\. 1 file could not be fetched\.$/
     );
-    expect(haFolderLine('Films', { ...last, why: 'full' })).toMatch(/It stopped because this NAS is full\.$/);
+    expect(haFolderLine('Films', { ...last, why: 'full' })).toMatch(/It stopped because this Kiboto is full\.$/);
     expect(haFolderLine('Films', { at: 1763600000, why: 'make_folder', fetched: 0, same: 0 })).toMatch(
-      /^Films: not fetched .+: make a shared folder of that name on this NAS first\.$/
+      /^Films: not fetched .+: make a shared folder of that name on this Kiboto first\.$/
     );
     expect(haFolderLine('Films', { at: 1763600000, why: 'something new', fetched: 0, same: 0 })).toMatch(
       /: it did not work\.$/
@@ -293,9 +293,9 @@ describe('a second NAS that can take over', () => {
     post.mockResolvedValueOnce({ ...NONE, role: 'took_over', peer: PEER, took_over: took, restarting: true });
     await press('takeover_anyway');
     expect(post).toHaveBeenLastCalledWith('/api/ha/takeover', { even_if_answering: true, bring: [] });
-    expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toMatch(/^Taking over\. This NAS restarts now/);
+    expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toMatch(/^Taking over\. This Kiboto restarts now/);
     expect(card().querySelector('#ha-role').textContent).toMatch(
-      /^This NAS took over from First NAS on .+\. It answers to familynas\.local\.$/
+      /^This Kiboto took over from First NAS on .+\. It answers to familynas\.local\.$/
     );
     expect(card().querySelector('#ha-takeover')).toBeNull();
     expect(card().querySelector('#ha-copy')).toBeNull();
@@ -321,8 +321,8 @@ describe('a second NAS that can take over', () => {
     await renderHaCard();
     await press('takeover');
     expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toMatch(/^Taking over\. Restart Kiboto to finish/);
-    expect(card().querySelector('#ha-role').textContent).toMatch(/^This NAS took over from \? on .+\.$/);
-    expect(haRole({ role: 'took_over', peer: PEER })).toMatch(/^This NAS took over from First NAS on /);
+    expect(card().querySelector('#ha-role').textContent).toMatch(/^This Kiboto took over from \? on .+\.$/);
+    expect(haRole({ role: 'took_over', peer: PEER })).toMatch(/^This Kiboto took over from First NAS on /);
   });
 
   it('a first NAS whose second one took over says so, and takes its name back', async () => {
@@ -333,7 +333,7 @@ describe('a second NAS that can take over', () => {
       .mockRejectedValueOnce({ error: 'ha_second_unreachable', message: 'It did not answer.' });
     await renderHaCard();
     expect(card().querySelector('#ha-held').textContent).toMatch(
-      /^The second NAS took over \(.+\)\. This NAS does not/
+      /^The second NAS took over \(.+\)\. This Kiboto does not/
     );
     expect(card().querySelector('#ha-takeover')).toBeNull(); // only a second NAS takes over
     await press('takeback');
@@ -342,7 +342,7 @@ describe('a second NAS that can take over', () => {
     post.mockResolvedValueOnce({ ...held, stood_down: null });
     await press('takeback_anyway');
     expect(post).toHaveBeenLastCalledWith('/api/ha/take-back', { even_if_unreachable: true });
-    expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toBe('This NAS answers to its name again.');
+    expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toBe('This Kiboto answers to its name again.');
     expect(card().querySelector('#ha-held')).toBeNull();
   });
 
@@ -351,11 +351,13 @@ describe('a second NAS that can take over', () => {
     vi.spyOn(api, 'get').mockResolvedValue({ ...first, stood_down: { at: 0 } });
     vi.spyOn(api, 'post').mockRejectedValue({
       error: 'ha_not_held',
-      message: 'This NAS is not holding its name back.',
+      message: 'This Kiboto is not holding its name back.',
     });
     await renderHaCard();
     await press('takeback');
-    expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toBe("That didn't work: This NAS is not holding its name back.");
+    expect(vi.mocked(showToast).mock.calls.at(-1)[0]).toBe(
+      "That didn't work: This Kiboto is not holding its name back."
+    );
     expect(card().querySelector('#ha-unreached')).toBeNull();
     resetHaCardForTesting();
     vi.mocked(api.get).mockResolvedValue(first);
@@ -397,7 +399,7 @@ describe('a second NAS that can take over', () => {
     await press('takeover');
     expect(post).toHaveBeenCalledWith('/api/ha/takeover', { even_if_answering: false, bring: ['backups'] });
     expect(card().querySelector('#ha-role').textContent).toMatch(
-      /^This NAS took over from First NAS on .+\. 2 backups came along, switched off; 1 stayed behind\.$/
+      /^This Kiboto took over from First NAS on .+\. 2 backups came along, switched off; 1 stayed behind\.$/
     );
     expect(haRole({ role: 'took_over', peer: PEER, took_over: { ...took, brought: {} } })).not.toContain('came along');
     resetHaCardForTesting();
@@ -411,7 +413,7 @@ describe('a second NAS that can take over', () => {
     expect(haAppLine({ name: 'a', state: '', why: null })).toBe('Can be added: its folders are kept here.');
     expect(haAppLine({ name: 'a', state: 'adding' })).toBe('Being added…');
     expect(haAppLine({ name: 'a', state: 'added' })).toBe('Added. It is under Apps.');
-    expect(haAppLine({ name: 'a', state: 'here' })).toBe('On this NAS already.');
+    expect(haAppLine({ name: 'a', state: 'here' })).toBe('On this Kiboto already.');
     expect(haAppLine({ name: 'a', state: 'failed', error: 'the image was not found' })).toBe(
       'Not added: the image was not found'
     );
@@ -420,10 +422,10 @@ describe('a second NAS that can take over', () => {
       /^Not added from here: it asks for host-level access/
     );
     expect(haAppLine({ name: 'a', state: '', why: { why: 'folder_not_kept', folder: 'appdata' } })).toBe(
-      'Not possible: it keeps files in “appdata”, which is not kept on this NAS.'
+      'Not possible: it keeps files in “appdata”, which is not kept on this Kiboto.'
     );
     expect(haAppLine({ name: 'a', state: '', why: { why: 'folder_missing', path: '/srv/x' } })).toBe(
-      'Not possible: it uses /srv/x, which this NAS does not have.'
+      'Not possible: it uses /srv/x, which this Kiboto does not have.'
     );
     expect(haAppLine({ name: 'a', state: '', why: { why: 'folder_not_kept' } })).toContain('“”');
     expect(haAppLine({ name: 'a', state: '', why: { why: 'something new' } })).toContain('it uses ,');
@@ -444,8 +446,8 @@ describe('a second NAS that can take over', () => {
     const rows = () => [...card().querySelectorAll('#ha-apps .ha-app')].map((r) => r.textContent);
     expect(rows()).toEqual([
       'jellyfinCan be added: its folders are kept here.Add here',
-      'taxesNot possible: it keeps files in “taxes”, which is not kept on this NAS.',
-      'grafanaOn this NAS already.',
+      'taxesNot possible: it keeps files in “taxes”, which is not kept on this Kiboto.',
+      'grafanaOn this Kiboto already.',
     ]);
     const add = card().querySelector('[data-ha-act="app_add"]');
     expect(add.getAttribute('aria-label')).toBe('Add here: jellyfin');

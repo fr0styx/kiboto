@@ -177,7 +177,7 @@ def _checked(key: str, value: Any) -> Any:
         return check_network(value)
     if key == "shares":
         return check_shares(value)
-    return _flag(value, "Allow Docker inside" if key == "nesting" else "Start with the NAS")
+    return _flag(value, "Allow Docker inside" if key == "nesting" else "Start with this Kiboto")
 
 
 def checked_spec(raw: Any) -> dict[str, Any]:

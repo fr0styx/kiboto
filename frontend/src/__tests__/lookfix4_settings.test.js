@@ -230,7 +230,7 @@ describe('Backup', () => {
 describe('Network', () => {
   it('an address not read is a quiet line', () => {
     document.body.innerHTML = homeHtml({ primary_ip: '?' });
-    expect(document.querySelector('.net-home-unknown')?.textContent).toBe("Kiboto could not read this NAS's address.");
+    expect(document.querySelector('.net-home-unknown')?.textContent).toBe('Kiboto could not read its own address.');
     expect(document.querySelector('.net-home-line')).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-// P1: captions are made on this NAS only. A speech server elsewhere gets no sound: the player's
+// P1: captions are made on this Kiboto only. A speech server elsewhere gets no sound: the player's
 // subtitles menu says captions are off, and Kib's speech card says films get none from it.
 import { describe, it, expect, vi } from 'vitest';
 
@@ -26,7 +26,7 @@ describe('captions with a speech server elsewhere', () => {
     expect(subs.extra.shown()).toBe(true);
     const items = subs.extra.items();
     expect(items.map((i) => i.key)).toEqual(['cap-not-here']);
-    expect(items[0].label).toContain('not on this NAS');
+    expect(items[0].label).toContain('not on this Kiboto');
     items[0].onSelect();
     expect(P.announce).toHaveBeenCalledWith(items[0].label);
     c.destroy();
@@ -39,17 +39,17 @@ describe('captions with a speech server elsewhere', () => {
   });
 
   it('a job stopped because the server moved away says why', () => {
-    expect(errorText({ error_key: 'captions_not_here', error: 'x' })).toContain('speech server on this NAS');
+    expect(errorText({ error_key: 'captions_not_here', error: 'x' })).toContain('speech server on this Kiboto');
   });
 
   it("Kib's speech card explains where captions come from and warns when films get none", () => {
     expect(captionsNote('').warn).toBe('');
     expect(captionsNote('no_server').warn).toBe('');
-    expect(captionsNote('').help).toContain('on this NAS');
+    expect(captionsNote('').help).toContain('on this Kiboto');
     expect(captionsNote('not_here').warn).toContain('no sound of a film is sent');
     const el = document.createElement('p');
     showCaptionsNote(el, 'not_here');
-    expect(el.querySelector('.ai-captions-warn')?.textContent).toContain('not on this NAS');
+    expect(el.querySelector('.ai-captions-warn')?.textContent).toContain('not on this Kiboto');
     showCaptionsNote(el, '');
     expect(el.querySelector('.ai-captions-warn')).toBeNull();
     expect(el.textContent).toContain('faster-whisper');

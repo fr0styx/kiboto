@@ -204,7 +204,7 @@ describe('what each person sees', () => {
     expect(body.querySelector('[data-vset-sec="sharing"]')?.textContent).toContain('Watch together');
     expect(body.querySelector('.is-me [data-vset-own-online]')).not.toBeNull();
     expect(body.querySelector('[data-vset-limit]')?.textContent).toBe('No limit');
-    expect(body.textContent).toContain('Set by whoever runs this NAS');
+    expect(body.textContent).toContain('Set by whoever runs this Kiboto');
   });
 
   it('a kid with a limit sees it, and no own keys or Watch together', () => {
@@ -278,7 +278,7 @@ describe('links, parts and Find a setting', () => {
     delete (/** @type {any} */ (window).openManagementSection);
     expect(set.openPlace('dlna')).toBe(false);
     expect(set.openPlace('nowhere', { openManagementSection: open })).toBe(false);
-    // unknown states (the NAS did not say) leave only the link
+    // unknown states (this Kiboto did not say) leave only the link
     expect(render(ADMIN).querySelector('[data-vset-place="dlna"]')?.textContent).toBe('Network›');
     bound.destroy();
   });

@@ -357,7 +357,7 @@ describe('words', () => {
     expect(errorWords(null)).toBe('That did not work. Try again.');
     expect(errorWords({ error: 'watch_role' })).toBe("Kids and guests can't start Watch together.");
     expect(outsideProblem({ ok: true })).toBe('');
-    expect(outsideProblem({ ok: false, funnel: { ready: false, connected: false } })).toContain('Connect this NAS');
+    expect(outsideProblem({ ok: false, funnel: { ready: false, connected: false } })).toContain('Connect this Kiboto');
     expect(outsideProblem({ ok: false, funnel: { ready: false, connected: true, https: true } })).toContain(
       'Allow Funnel'
     );
@@ -369,7 +369,7 @@ describe('words', () => {
     );
     expect(detailsFor('Tailscale did not put the page on the internet. Try again.')).toBe('funnel: exit 1');
     expect(outsideProblem({ ok: false, code: 'not_connected', error: "Tailscale isn't connected" })).toContain(
-      'Connect this NAS'
+      'Connect this Kiboto'
     );
     expect(outsideProblem({ ok: false, code: 'others_on_port', error: 'x' })).toContain('another port');
     expect(outsideProblem({ ok: false, code: 'not_off', error: 'x' })).toContain('off the internet');

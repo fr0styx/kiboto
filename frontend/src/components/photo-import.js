@@ -175,7 +175,7 @@ function sourceView() {
   const why = t('phi.pick_first', 'Choose the export first.');
   const ready = !exp || Boolean(S.exportPath);
   frame({
-    sub: t('phi.sub', 'Copy your photos from Google or Apple onto this NAS'),
+    sub: t('phi.sub', 'Copy your photos from Google or Apple onto this Kiboto'),
     step: 1,
     body: html`<fieldset class="phi-srcs">
         <legend class="phi-h">${t('phi.where', 'Where are your photos?')}</legend>
@@ -191,7 +191,7 @@ function sourceView() {
               ${field('phi-export', ICON.file, S.exportPath ? name : why, !S.exportPath)}
               ${btn('phi-choose-export', t('phi.browse', 'Choose…'), false, ' aria-describedby="phi-export-h"')}
             </div>
-            <p class="phi-note">${S.exportPath ? `${t('phi.export_in', 'In {place}.', { place: placeWords(parent) })} ` : ''}${t('phi.export_note', 'Upload the .zip files to the NAS first, or pick the folder they unpack to.')}</p>
+            <p class="phi-note">${S.exportPath ? `${t('phi.export_in', 'In {place}.', { place: placeWords(parent) })} ` : ''}${t('phi.export_note', 'Upload the .zip files to this Kiboto first, or pick the folder they unpack to.')}</p>
           </div>`
           : ''
       }`,

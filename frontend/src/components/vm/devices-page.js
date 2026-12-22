@@ -41,12 +41,12 @@ export function stateWords(dev) {
     case 'ready':
       return t('vmpci.s_ready', 'Ready for machines');
     case 'at_start':
-      return t('vmpci.s_at_start', 'Used by the NAS ({driver}); goes to a machine when it starts', {
+      return t('vmpci.s_at_start', 'Used by this Kiboto ({driver}); goes to a machine when it starts', {
         driver: dev.driver || t('vm.pci_no_driver', 'no driver'),
       });
     default:
       return dev.driver
-        ? t('vmpci.s_nas', 'Used by the NAS ({driver})', { driver: dev.driver })
+        ? t('vmpci.s_nas', 'Used by this Kiboto ({driver})', { driver: dev.driver })
         : t('vmpci.s_free', 'No driver');
   }
 }
@@ -60,7 +60,7 @@ const WARNINGS = {
   may_not_reset: () =>
     t(
       'vmpci.w_reset',
-      'This card may not reset: after its machine stops, the NAS may need a restart before it starts again.'
+      'This card may not reset: after its machine stops, this Kiboto may need a restart before it starts again.'
     ),
 };
 
@@ -78,7 +78,8 @@ function firmwareWords(item) {
 
 function flagsWords(item, cpu) {
   if (item.state === 'ok') return t('vmpci.c_flags_ok', 'The IOMMU is on in the system.');
-  if (item.state === 'restart') return t('vmpci.c_flags_restart', 'The IOMMU is turned on. Restart the NAS to finish.');
+  if (item.state === 'restart')
+    return t('vmpci.c_flags_restart', 'The IOMMU is turned on. Restart this Kiboto to finish.');
   return cpu
     ? t('vmpci.c_flags', 'The IOMMU is off in the system. Kiboto can turn it on for the next start.')
     : t('vmpci.c_flags_cpu', 'The IOMMU is off in the system. Kiboto knows how to turn it on for Intel and AMD only.');
@@ -140,7 +141,7 @@ export const whyWords = (dev) => (dev?.why ? t(dev.why_key, dev.why, { slot: dev
 
 /** The extra line under the card the NAS shows its own screen on. */
 export const consoleWhy = () =>
-  t('vmpci.console_why', 'The NAS needs it for its own screen, its recovery menu and the start-up messages.');
+  t('vmpci.console_why', 'This Kiboto needs it for its own screen, its recovery menu and the start-up messages.');
 
 function deviceHtml(dev, page) {
   const why = whyWords(dev);
@@ -210,7 +211,7 @@ export function pageHtml(page) {
               ${t('vmpci.iommu_on', 'Turn on the IOMMU')}
             </button>
             <p class="vmx-hint">
-              ${t('vmpci.iommu_hint', 'Kiboto adds the kernel settings for the next start. It never restarts the NAS itself.')}
+              ${t('vmpci.iommu_hint', 'Kiboto adds the kernel settings for the next start. It never restarts by itself.')}
             </p>`
         : ''
     }
@@ -270,9 +271,9 @@ export async function openVmDevicesPage() {
     if (!btn) return;
     btn.disabled = true;
     try {
-      const words = passwordWords(t('vmpci.pw_iommu', 'Kiboto turns on the IOMMU for the next start of the NAS.'));
+      const words = passwordWords(t('vmpci.pw_iommu', 'Kiboto turns on the IOMMU for its next start.'));
       if (await withPassword('/api/vms/devices/iommu', { on: true }, words)) {
-        showToast(t('vmpci.iommu_done', 'The IOMMU is turned on. Restart the NAS to finish.'), 'success');
+        showToast(t('vmpci.iommu_done', 'The IOMMU is turned on. Restart this Kiboto to finish.'), 'success');
       }
     } catch (err) {
       failed(err);
@@ -288,8 +289,8 @@ export async function openVmDevicesPage() {
     try {
       const words = passwordWords(
         on
-          ? t('vmpci.pw_keep', 'From the next start, the card is kept for machines: the NAS no longer uses it.')
-          : t('vmpci.pw_unkeep', 'From the next start, the NAS uses the card again until a machine starts with it.')
+          ? t('vmpci.pw_keep', 'From the next start, the card is kept for machines: this Kiboto no longer uses it.')
+          : t('vmpci.pw_unkeep', 'From the next start, this Kiboto uses the card again until a machine starts with it.')
       );
       const done = await withPassword(`/api/vms/devices/pci/${encodeURIComponent(slot)}/reserve`, { on }, words);
       if (done && done.every_kernel === false) {
@@ -297,11 +298,11 @@ export async function openVmDevicesPage() {
         showToast(
           t(
             'vmpci.keep_done_older',
-            'Saved. Restart the NAS to finish. Older system versions in the boot menu do not keep the card.'
+            'Saved. Restart this Kiboto to finish. Older system versions in the boot menu do not keep the card.'
           ),
           'warning'
         );
-      } else if (done) showToast(t('vmpci.keep_done', 'Saved. Restart the NAS to finish.'), 'success');
+      } else if (done) showToast(t('vmpci.keep_done', 'Saved. Restart this Kiboto to finish.'), 'success');
     } catch (err) {
       failed(err);
     }

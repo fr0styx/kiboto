@@ -1486,6 +1486,7 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
 :is(body.phone-shell, body.mobile-mode) .ed-empty-card { padding: 20px 16px; }
 :is(body.phone-shell, body.mobile-mode) :is(.ed-tab-add, .ed-tab-close, .ed-find-close) { width: 44px; height: 44px; }
 :is(body.phone-shell, body.mobile-mode) :is(.ed-status-btn, .editor-window .ed-findbar .btn-pill-toggle) { min-width: 44px; }
+:is(body.phone-shell, body.mobile-mode) .ed-tab { min-height: 44px; } /* a file tab is a 44px target like its close button */
 
 @media (max-width: 768px) {
   .ed-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
@@ -1502,6 +1503,7 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   .ed-empty-card { padding: 20px 16px; }
   .ed-tab-add, .ed-tab-close, .ed-find-close { width: 44px; height: 44px; }
   .ed-status-btn, .editor-window .ed-findbar .btn-pill-toggle { min-width: 44px; }
+  .ed-tab { min-height: 44px; }
 }
 
 /* An empty message slot takes no room: two of them put 20 px between the header and the file */

@@ -160,7 +160,7 @@ function logoHtml(app) {
 function askText(app) {
   const people = (app.ask || []).filter((p) => typeof p === 'string' && p);
   if (!people.length)
-    return t('stm.ask_admin', '{name} is not running. Ask the person who runs this NAS to start it.', {
+    return t('stm.ask_admin', '{name} is not running. Ask the person who runs this Kiboto to start it.', {
       name: shown(app),
     });
   const list = new Intl.ListFormat(getLanguage(), { type: 'disjunction' }).format(people);

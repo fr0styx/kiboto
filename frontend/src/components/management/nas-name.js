@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 /** The status line under the title. */
 export function nasNameStatus(st) {
   if (st.error) return st.error;
-  if (!st.enabled) return t('nas_name.off', 'Off: computers find the NAS only by its address.');
+  if (!st.enabled) return t('nas_name.off', 'Off: computers find this Kiboto only by its address.');
   if (st.held)
     return t(
       'nas_name.held',

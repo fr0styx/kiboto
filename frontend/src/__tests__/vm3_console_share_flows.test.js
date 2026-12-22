@@ -122,7 +122,7 @@ describe('the page a link opens', () => {
     serve(answer(403, { why: 'off' }));
     await start();
     expect(calls[0][0]).toBe('/console-share/ticket');
-    expect(document.getElementById('cs-note').textContent).toContain('Console links are turned off on this NAS.');
+    expect(document.getElementById('cs-note').textContent).toContain('Console links are turned off on this Kiboto.');
     expect(FakeRFB.made).toHaveLength(0);
   });
 

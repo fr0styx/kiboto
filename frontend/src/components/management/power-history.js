@@ -33,10 +33,10 @@ export function historySentence(ev) {
         : t('pwh.cut', 'The power was out for {time}.', { time: lasted(ev.duration_sec) });
     case 'FAILSAFE_SHUTDOWN':
       return end != null
-        ? t('pwh.shutdown_battery', 'The battery ran low ({end} % left), and the NAS was shut down safely.', {
+        ? t('pwh.shutdown_battery', 'The battery ran low ({end} % left), and this Kiboto was shut down safely.', {
             end: Math.round(end),
           })
-        : t('pwh.shutdown', 'The battery ran low, and the NAS was shut down safely.');
+        : t('pwh.shutdown', 'The battery ran low, and this Kiboto was shut down safely.');
     case 'SELF_TEST':
       return t('pwh.self_test', 'A battery test was sent to the UPS.');
     case 'OUTAGE_SIMULATION':

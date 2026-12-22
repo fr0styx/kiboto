@@ -106,7 +106,7 @@ def why_not(cfg: dict[str, Any] | None = None) -> str:
     return "not_here" if elsewhere(endpoint) else ""
 
 
-NOT_HERE = "Kib makes captions only with a speech server on this NAS."
+NOT_HERE = "Kib makes captions only with a speech server on this Kiboto."
 
 
 def lang_code(value: str) -> str:

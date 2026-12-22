@@ -1,4 +1,4 @@
-/** NFEAT-8: the "Find this NAS by name" card. */
+/** NFEAT-8: the "Find this Kiboto by name" card. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn(), showPromptToast: vi.fn() }));
@@ -17,7 +17,7 @@ const ON = {
 };
 const q = (s) => document.querySelector(s);
 
-describe('find this NAS by name (NFEAT-8)', () => {
+describe('find this Kiboto by name (NFEAT-8)', () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="nas-name-card">
       <div id="nas-name-status"></div><input type="checkbox" role="switch" id="nas-name-toggle" />
@@ -28,7 +28,7 @@ describe('find this NAS by name (NFEAT-8)', () => {
 
   it('says how it stands', () => {
     expect(nasNameStatus(ON)).toBe('On: kiboto.local on this network.');
-    expect(nasNameStatus({ ...ON, enabled: false })).toBe('Off: computers find the NAS only by its address.');
+    expect(nasNameStatus({ ...ON, enabled: false })).toBe('Off: computers find this Kiboto only by its address.');
     expect(nasNameStatus({ ...ON, running: false })).toBe('Starting…');
     expect(nasNameStatus({ ...ON, error: 'Docker is not reachable' })).toBe('Docker is not reachable');
   });
@@ -74,7 +74,7 @@ describe('find this NAS by name (NFEAT-8)', () => {
     document.body.innerHTML = '';
     await loadNasNameCard(); // no card on the page: nothing happens
   });
-  it('says when Windows PCs list the NAS, and when the name is held back for a second NAS', () => {
+  it('says when Windows PCs list this Kiboto, and when the name is held back for a second NAS', () => {
     const on = { enabled: true, running: true, address: 'familynas.local' };
     expect(nasNameStatus(on)).toBe('On: familynas.local on this network.');
     expect(nasNameStatus({ ...on, windows: true })).toBe(

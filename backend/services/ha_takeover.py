@@ -260,7 +260,7 @@ def take_back(
     from backend.services import nas_name
 
     if ha_link.role() != "first" or stood_down() is None:
-        raise LinkError("not_held", "This NAS is not holding its name back.")
+        raise LinkError("not_held", "This Kiboto is not holding its name back.")
     try:
         ha_link.call("release", send=send)
     except LinkError as e:

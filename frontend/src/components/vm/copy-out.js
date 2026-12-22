@@ -62,7 +62,7 @@ export function openCopyOutDialog(vm, browse = /** @type {any} */ (window).openF
       <p class="vmx-hint" id="vmcp-path-hint"></p>
       <label class="vmx-label" for="vmcp-dest">${t('vmcp.dest', 'Copy into')}</label>
       <div class="vmgt-row">
-        <input id="vmcp-dest" class="vmx-input" type="text" readonly placeholder="${t('vmcp.dest_none', 'A folder on the NAS')}" translate="no" />
+        <input id="vmcp-dest" class="vmx-input" type="text" readonly placeholder="${t('vmcp.dest_none', 'A folder on this Kiboto')}" translate="no" />
         <button type="button" class="btn-pill-toggle is-small" data-x="pick">${t('vmcp.choose', 'Choose…')}</button>
       </div>
       ${progressHtml()}`,

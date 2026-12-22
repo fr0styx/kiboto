@@ -78,7 +78,7 @@ def save(enabled: bool, off_at: str, wake_at: str, days: list[int]) -> dict[str,
         raise SaidError("Choose at least one night.", "sched_no_night")
     if enabled and not rtc_path():
         raise SaidError(
-            "This NAS's wake-up clock can't be set from Kiboto, so it would not come back on by itself.",
+            "This Kiboto's wake-up clock can't be set from here, so it would not come back on by itself.",
             "sched_no_clock",
         )
     st = state()

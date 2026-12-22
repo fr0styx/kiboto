@@ -557,7 +557,7 @@ export function openReportDialog(host, ctx, preset = 'all') {
   });
 
   fileFields.push(
-    field(t('dh.rep_folder', 'Folder on the NAS'), dirRow, dir),
+    field(t('dh.rep_folder', 'Folder on this Kiboto'), dirRow, dir),
     field(t('dh.rep_name', 'File name'), name)
   );
   box.append(title, all.label, one.label, page.label, ...fileFields, status, actions);

@@ -39,12 +39,12 @@ export function outsideProblem(result) {
   if (!result || result.ok !== false) return '';
   const f = result.funnel;
   if (f && !f.ready) {
-    if (!f.connected) return t('wtg.funnel_connect', 'Connect this NAS to Tailscale first (Network).');
+    if (!f.connected) return t('wtg.funnel_connect', 'Connect this Kiboto to Tailscale first (Network).');
     if (!f.https) return t('wtg.funnel_https', 'Turn on HTTPS certificates in your Tailscale admin console first.');
-    return t('wtg.funnel_allow', 'Allow Funnel for this NAS in your Tailscale admin console first.');
+    return t('wtg.funnel_allow', 'Allow Funnel for this Kiboto in your Tailscale admin console first.');
   }
   const words = {
-    not_connected: () => t('wtg.funnel_connect', 'Connect this NAS to Tailscale first (Network).'),
+    not_connected: () => t('wtg.funnel_connect', 'Connect this Kiboto to Tailscale first (Network).'),
     others_on_port: () =>
       t(
         'wtg.err_port_taken',
@@ -98,7 +98,7 @@ function startView() {
 
 function outsideNote(s) {
   if (s.outside && s.approval_url)
-    return html`${t('wtg.outside_approve', 'One step left: allow Funnel for this NAS in Tailscale. People outside can join once it is allowed.')}
+    return html`${t('wtg.outside_approve', 'One step left: allow Funnel for this Kiboto in Tailscale. People outside can join once it is allowed.')}
       <a href="${s.approval_url}" target="_blank" rel="noopener" data-approve>${t('wtg.approve_link', 'Allow Funnel in Tailscale')}</a>`;
   return s.outside
     ? t('wtg.outside_on', 'People outside your home network can join with this link until the session ends.')

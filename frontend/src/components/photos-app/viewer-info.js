@@ -188,8 +188,8 @@ function askName(/** @type {HTMLElement} */ btn, /** @type {number} */ pid, /** 
   sec.insertAdjacentHTML(
     'beforeend',
     html`<form class="pa-name-form pa-vi-name-form">
-      <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this NAS')}"
-        placeholder="${t('photos.name_label', 'Name for everyone on this NAS')}" />
+      <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this Kiboto')}"
+        placeholder="${t('photos.name_label', 'Name for everyone on this Kiboto')}" />
       <button type="submit" class="btn-pill-toggle is-primary is-small">${t('photos.save', 'Save')}</button>
       <button type="button" class="btn-pill-toggle is-ghost is-small" data-name-cancel>${t('photos.cancel', 'Cancel')}</button>
     </form>`

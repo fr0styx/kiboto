@@ -586,7 +586,7 @@ def append_message(
     }
 
 
-# tools that are not about the NAS itself (any other tool makes a chat "about this NAS")
+# tools that are not about the NAS itself (any other tool makes a chat "about this Kiboto")
 _NOT_NAS = ("search_nas_knowledge", "browse_internet", "calculate", "get_weather")
 
 

@@ -94,7 +94,7 @@ _SAID = {
     "dropped": ("outside.send_dropped", "not sent: the connection dropped"),
     "wrong_pw": ("outside.send_wrong_pw", "not sent: the password is missing or wrong"),
     "no_room": ("outside.send_no_room", "not sent: this link has no room left for that file"),
-    "disk_full": ("outside.send_disk_full", "not sent: the NAS has no room for that file"),
+    "disk_full": ("outside.send_disk_full", "not sent: this Kiboto has no room for that file"),
     "closed": ("outside.send_closed", "not sent: this link no longer works"),
     "busy": ("outside.send_busy", "not sent: too many files at once. Try again later."),
     "unwritable": (

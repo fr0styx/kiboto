@@ -813,7 +813,7 @@ def _describe_llm_hardware_tier(
         f"CPU AVX2/NEON Execution ({eff_ram:.1f} GB RAM)",
         _part("ai_tier_cpu", ram=_num(eff_ram)),
         _part("ai_advice_cpu"),
-        "No GPU or NPU found: chat runs on the CPU, so small (1.5B–4B) models keep the NAS responsive.",
+        "No GPU or NPU found: chat runs on the CPU, so small (1.5B–4B) models keep this Kiboto responsive.",
         DEFAULT_CHAT_MODEL if eff_ram >= 8.0 else "",
     )
 

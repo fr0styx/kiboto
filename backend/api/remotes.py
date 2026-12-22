@@ -1010,7 +1010,7 @@ _OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
 # the phone page's words: (key, English) by placeholder; the script reads those under _SCRIPT_SAID
 _OAUTH_SAID = {
     "badge": ("outside.phone_badge", "Sign in from your phone"),
-    "intro": ("outside.phone_intro", "Sign in on this phone and the cloud folder is connected on your NAS."),
+    "intro": ("outside.phone_intro", "Sign in on this phone and the cloud folder is connected on your Kiboto."),
     "step1": ("outside.phone_step1", "Sign in and allow access"),
     "hint": (
         "outside.phone_hint",
@@ -1018,11 +1018,11 @@ _OAUTH_SAID = {
     ),
     "step2": ("outside.phone_step2", "Copy the address from that tab and paste it here"),
     "paste": ("outside.phone_paste", "Paste"),
-    "submit": ("outside.phone_submit", "Send to the NAS"),
+    "submit": ("outside.phone_submit", "Send to this Kiboto"),
     "paste_prompt": ("outside.phone_paste_prompt", "Paste the address here:"),
     "need_url": ("outside.phone_need_url", "Paste the address first."),
-    "sending": ("outside.phone_sending", "Sending to the NAS…"),
-    "done": ("outside.phone_done", "Connected. You can close this tab: the NAS has what it needs."),
+    "sending": ("outside.phone_sending", "Sending to this Kiboto…"),
+    "done": ("outside.phone_done", "Connected. You can close this tab: this Kiboto has what it needs."),
     "failed": ("outside.phone_failed", "That didn't work. Check that you copied the whole address and try again."),
 }
 _SCRIPT_SAID = ("paste_prompt", "need_url", "sending", "done", "failed", "submit")

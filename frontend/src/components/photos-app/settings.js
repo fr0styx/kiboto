@@ -248,7 +248,7 @@ function faceModelHtml(/** @type {any} */ faces) {
   const size = formatBytes(f.download_bytes || f.total_bytes || 0, { decimals: 0, si: true });
   return html`<div class="pa-fm" data-fm-state="ready">
     ${f.error ? html`<p class="pa-note" role="alert">${fetchErrorText(f.error)}</p>` : ''}
-    <div class="pa-set-model">${icon('check', 'pa-set-ok')}<span class="pa-set-what"><span class="pa-set-label">${t('phset.fm_on', 'Face model on this NAS')}</span><span class="pa-set-note">${t('phset.fm_kept', '{size} · kept when faces are off', { size })}</span></span></div>
+    <div class="pa-set-model">${icon('check', 'pa-set-ok')}<span class="pa-set-what"><span class="pa-set-label">${t('phset.fm_on', 'Face model on this Kiboto')}</span><span class="pa-set-note">${t('phset.fm_kept', '{size} · kept when faces are off', { size })}</span></span></div>
     <div class="pa-set-line"><button type="button" class="btn-pill-toggle is-danger is-small" data-fm-delete>${t('phset.fm_delete', 'Delete model…')}</button>
       <button type="button" class="pa-set-link is-go" data-open-people>${t('phs.open_people', 'People settings')}</button></div>
   </div>`;
@@ -258,12 +258,12 @@ const DEVELOP_MB = [512, 1024, 2048, 4096, 8192];
 
 /** Developing RAW photos on this NAS (LibRaw): the switch, and how much of them is kept. */
 export function developHtml(/** @type {any} */ h) {
-  const none = h.develop_ready ? '' : t('rawd.none', 'LibRaw is not on this NAS, so RAW photos show their preview.');
+  const none = h.develop_ready ? '' : t('rawd.none', 'LibRaw is not on this Kiboto, so RAW photos show their preview.');
   const used = formatBytes(Number(h.develop_used) || 0);
   const sizes = DEVELOP_MB.map(
     (mb) => html`<option value="${mb}"${picked(h.develop_cache_mb, mb)}>${formatBytes(mb * 1048576)}</option>`
   );
-  return html`${toggle('house', 'develop', t('rawd.switch', 'Develop RAW photos on this NAS'), Boolean(h.develop), none, none || t('rawd.note', 'Opening a RAW photo at full size, zooming in or downloading it as JPEG develops it here, one at a time. Off: the preview the camera stored is shown.'))}
+  return html`${toggle('house', 'develop', t('rawd.switch', 'Develop RAW photos on this Kiboto'), Boolean(h.develop), none, none || t('rawd.note', 'Opening a RAW photo at full size, zooming in or downloading it as JPEG develops it here, one at a time. Off: the preview the camera stored is shown.'))}
     <label class="pa-set-row is-pick"><span class="pa-set-what"><span class="pa-set-label">${t('rawd.keep', 'Keep developed photos up to')}</span><span class="pa-set-note">${t('rawd.used', 'In use: {size}. The oldest go first.', { size: used })}</span></span>
       <span class="pa-set-pick"><select class="pa-set-select" data-develop-mb>${sizes}</select>${chevron}</span>
     </label>`;
@@ -275,7 +275,7 @@ export function householdHtml(/** @type {any} */ h, /** @type {any} */ faces = n
   const total = folders
     .filter((/** @type {any} */ f) => f.apps !== 'videos')
     .reduce((n, /** @type {any} */ f) => n + (f.count || 0), 0);
-  const noJxl = h.jxl_decoder ? '' : t('phs.jxl_none', 'This NAS cannot read JPEG XL yet.');
+  const noJxl = h.jxl_decoder ? '' : t('phs.jxl_none', 'This Kiboto cannot read JPEG XL yet.');
   const sharper = h.indexing?.sharper
     ? html` ${t('phs.ix_sharper', 'Photos waiting for a sharper, upright small picture: {n}. Each one is made while its drive is awake.', { n: h.indexing.sharper })}`
     : '';

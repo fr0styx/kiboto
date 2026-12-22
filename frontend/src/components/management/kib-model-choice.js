@@ -13,10 +13,10 @@ const CHOICES = ['auto', 'fast', 'balanced', 'best'];
 export function choiceWords(c) {
   return (
     {
-      auto: [t('kibm.auto', 'Automatic (recommended)'), t('kibm.auto_2', 'Kiboto picks the model that fits this NAS.')],
+      auto: [t('kibm.auto', 'Automatic (recommended)'), t('kibm.auto_2', 'Picks the model that fits this Kiboto.')],
       fast: [t('kibm.fast', 'Fast'), t('kibm.fast_2', 'Short answers, quickly.')],
       balanced: [t('kibm.balanced', 'Balanced'), t('kibm.balanced_2', 'Good answers at reading speed.')],
-      best: [t('kibm.best', 'Best'), t('kibm.best_2', 'The most careful answers this NAS can give, more slowly.')],
+      best: [t('kibm.best', 'Best'), t('kibm.best_2', 'The most careful answers this Kiboto can give, more slowly.')],
     }[c] || [c, '']
   );
 }

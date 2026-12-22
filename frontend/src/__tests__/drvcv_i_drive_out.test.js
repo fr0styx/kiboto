@@ -64,7 +64,7 @@ describe('taking the drive out of use, on the bay step', () => {
 
   it('says plainly why it is refused, for each refusal', () => {
     for (const [why, words] of [
-      ['btrfs', 'shut the NAS down before you pull it'],
+      ['btrfs', 'shut this Kiboto down before you pull it'],
       ['no_copy', 'keeps no second copy'],
       ['degraded', 'already missing or failing'],
       ['busy', 'rebuilding a drive now'],

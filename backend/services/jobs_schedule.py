@@ -383,7 +383,7 @@ def _kib(now: float) -> list[dict[str, Any]]:
                 "window",
                 "kib",
                 note_id="jobs.cu.between",
-                note=f"Between {start} and {end}, while nobody uses the NAS",
+                note=f"Between {start} and {end}, while nobody uses this Kiboto",
                 note_params={"start": start, "end": end},
             )
         ]
@@ -396,7 +396,7 @@ def _kib(now: float) -> list[dict[str, Any]]:
             "idle",
             "kib",
             note_id="jobs.cu.idle",
-            note="When nobody uses the NAS",
+            note="When nobody uses this Kiboto",
         )
     ]
 

@@ -32,7 +32,7 @@ export function renameProblem(text, now) {
 
 function sheetHtml(now) {
   return html`<form method="dialog" class="kb-sheet-form nr-form" id="nas-rename-form" novalidate>
-    ${sheetHeadHtml({ icon: 'globe', id: 'nas-rename-title', title: t('setcv.rename_title', 'Rename this NAS'), sub: t('fmwho.admins', 'Administrators only') })}
+    ${sheetHeadHtml({ icon: 'globe', id: 'nas-rename-title', title: t('setcv.rename_title', 'Rename this Kiboto'), sub: t('fmwho.admins', 'Administrators only') })}
     <label class="oa-field" for="nas-rename-name">${t('setcv.network_name', 'Network name')}
       <input id="nas-rename-name" class="oa-input" type="text" autocomplete="off" spellcheck="false" maxlength="70" value="${now}" aria-describedby="nas-rename-what nas-rename-msg" required></label>
     <p class="nr-what" id="nas-rename-what">${t('setcv.rename_what', 'Its network name and the links with it change: {old} becomes {new}. The old name keeps answering for a while, so bookmarks still work.', { old: `${now}.local`, new: `${now}.local` })}</p>

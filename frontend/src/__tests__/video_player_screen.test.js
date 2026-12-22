@@ -216,7 +216,7 @@ describe('video player screen', () => {
     expect(panel.textContent).toContain('Film');
     expect(panel.textContent).toContain('1999');
     expect(panel.textContent).toContain('A plot in one line.');
-    expect(panel.textContent).toContain("This browser can't play DTS sound, so the NAS converts the sound.");
+    expect(panel.textContent).toContain("This browser can't play DTS sound, so this Kiboto converts the sound.");
     expect(panel.textContent).toContain('HDR');
     expect(q('#kbp-info-btn').getAttribute('aria-expanded')).toBe('true');
   });
@@ -233,7 +233,7 @@ describe('video player screen', () => {
     const radios = [...menu.querySelectorAll('[role="menuitemradio"]')];
     const label = (b) => b.querySelector('.kbp-menu-label').textContent.trim();
     expect(radios.slice(0, 4).map(label)).toEqual(['Off', 'German · Deutsch · file', 'English', 'French']);
-    // each track says what it is made of: words only, or pictures the NAS draws in
+    // each track says what it is made of: words only, or pictures this Kiboto draws in
     expect(radios.slice(0, 4).map((b) => b.querySelector('.kbp-menu-hint')?.textContent || '')).toEqual([
       '',
       'Plain text',
@@ -336,7 +336,7 @@ describe('video player screen', () => {
     const video = q('#quicklook-video-player');
     video.dispatchEvent(new Event('error'));
     await vi.waitFor(() => expect(q('.kbp-status').hidden).toBe(false));
-    expect(q('.kbp-status').textContent).toMatch(/The NAS is busy with other videos\. Trying again in 1 s/);
+    expect(q('.kbp-status').textContent).toMatch(/This Kiboto is busy with other videos\. Trying again in 1 s/);
     expect(q('.quicklook-unplayable')).toBeNull();
   });
 });
@@ -376,7 +376,7 @@ describe('video player: conversion paths and online subtitles', () => {
     await vi.waitFor(() => expect(video.getAttribute('src')).toContain('start=10.00'));
   });
 
-  it('a file the NAS cannot convert says why and offers the download', async () => {
+  it('a file this Kiboto cannot convert says why and offers the download', async () => {
     mockApi({ progress: {} });
     globalThis.fetch = vi.fn(async () => ({
       ok: false,
@@ -388,8 +388,8 @@ describe('video player: conversion paths and online subtitles', () => {
     q('#quicklook-video-player').dispatchEvent(new Event('error'));
     await vi.waitFor(() => expect(q('.quicklook-unplayable')).toBeTruthy());
     const text = q('.quicklook-unplayable').textContent;
-    expect(text).toContain("The NAS couldn't convert this HEVC (H.265) video.");
-    expect(text).toContain('The NAS answered with error 415.');
+    expect(text).toContain("This Kiboto couldn't convert this HEVC (H.265) video.");
+    expect(text).toContain('This Kiboto answered with error 415.');
     expect(text).toContain('Download it and open it in a player such as VLC.');
   });
 
@@ -407,7 +407,7 @@ describe('video player: conversion paths and online subtitles', () => {
     expect(q('#ql-video-badge').textContent).toBe('Converted for this browser');
   });
 
-  it('finds subtitles online when the NAS has search turned on, and shows the downloaded file', async () => {
+  it('finds subtitles online when this Kiboto has search turned on, and shows the downloaded file', async () => {
     mockApi({ info: { ...INFO, subtitle_search: true, sidecar_subtitles: [] }, progress: {} });
     globalThis.fetch = vi.fn(async () => ({
       ok: true,
@@ -443,7 +443,7 @@ describe('video player: conversion paths and online subtitles', () => {
     );
   });
 
-  it('Safari plays an HLS session the NAS makes with the chosen settings, and ends it on close', async () => {
+  it('Safari plays an HLS session this Kiboto makes with the chosen settings, and ends it on close', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((ty) =>
       /mpegurl|avc1/.test(ty) ? 'maybe' : ''
     );
@@ -565,7 +565,7 @@ describe('watched marks on Files thumbnails', () => {
     expect(fmContinue.watchMark('/v/none.mkv')).toBe('');
   });
 
-  it('marks the videos of an opened folder from the NAS, only when the folder shows a video', async () => {
+  it('marks the videos of an opened folder from this Kiboto, only when the folder shows a video', async () => {
     const get = vi.spyOn(api, 'get').mockResolvedValue({
       items: [{ path: '/v/d.mkv', position: 900, duration: 1000, finished: true }],
     });

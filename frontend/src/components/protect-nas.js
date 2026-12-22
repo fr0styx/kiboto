@@ -15,7 +15,7 @@ const KINDS = [
   {
     kind: 'usb',
     label: () => t('protect.usb', 'A USB disk'),
-    help: () => t('protect.usb_help', 'Plugged into this NAS. Keep it somewhere else between backups if you can.'),
+    help: () => t('protect.usb_help', 'Plugged into this Kiboto. Keep it somewhere else between backups if you can.'),
     none: () => t('protect.none_usb', 'No USB disk is mounted. Plug one in and mount it, then open this again.'),
   },
   {

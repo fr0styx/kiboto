@@ -47,8 +47,8 @@ function restartSwitches(parts, ctx) {
   const elsewhere = setElsewhere(parts);
   return [
     {
-      name: t('acv.sw_start', 'Start with the NAS'),
-      note: t('acv.sw_start_note', 'Starts by itself when Docker starts, after the NAS turns on.'),
+      name: t('acv.sw_start', 'Start with this Kiboto'),
+      note: t('acv.sw_start_note', 'Starts by itself when Docker starts, after this Kiboto turns on.'),
       checked: now.start,
       disabled: Boolean(elsewhere),
       why: elsewhere,
@@ -57,11 +57,11 @@ function restartSwitches(parts, ctx) {
     {
       name: t('acv.sw_restart', 'Restart if it stops'),
       note: now.start
-        ? t('acv.sw_restart_with', 'Comes with Start with the NAS.')
+        ? t('acv.sw_restart_with', 'Comes with Start with this Kiboto.')
         : t('acv.sw_restart_note', 'Kiboto starts it again after a crash. After 5 tries it stops and tells you.'),
       checked: now.restart,
       disabled: Boolean(elsewhere) || now.start,
-      why: elsewhere || t('acv.sw_restart_with', 'Comes with Start with the NAS.'),
+      why: elsewhere || t('acv.sw_restart_with', 'Comes with Start with this Kiboto.'),
       onChange: (on) => setPolicy(parts, policyFor(false, on), ctx.refresh),
     },
   ];

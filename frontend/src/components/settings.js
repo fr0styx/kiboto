@@ -1921,7 +1921,7 @@ export function initSystemTab() {
         t('settings.backup_pass_title', 'A passphrase for this backup'),
         t(
           'settings.backup_pass_msg',
-          'The backup holds people and their password hashes, the server’s secret key, the keys of your off-site backups and your cloud accounts, so it is always encrypted. Choose a passphrase of at least 8 characters and keep it somewhere other than this NAS: without it the backup cannot be restored.'
+          'The backup holds people and their password hashes, the server’s secret key, the keys of your off-site backups and your cloud accounts, so it is always encrypted. Choose a passphrase of at least 8 characters and keep it somewhere other than this Kiboto: without it the backup cannot be restored.'
         ),
         false
       );

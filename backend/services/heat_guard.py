@@ -152,7 +152,7 @@ def _warn(hot: list[tuple[str, int, int]]) -> None:
     minutes = HOLD_SECS // 60
     if can_power_off():
         _notify(
-            "Too hot: the NAS may switch off",
+            "Too hot: this Kiboto may switch off",
             f"{words}. If it stays this hot for {minutes} minutes, Kiboto stops the apps and switches the NAS off.",
             "critical",
             "heat_warn",
@@ -215,7 +215,7 @@ def switch_off(hot: list[tuple[str, int, int]]) -> str:
         outcome = "off" if started else "failed"
     if outcome != "off":
         _notify(
-            "Too hot: switch the NAS off by hand",
+            "Too hot: switch this Kiboto off by hand",
             f"{words}. Kiboto stopped the apps and virtual machines but cannot switch this NAS off itself. "
             "Switch it off by hand and check the fans and the air around it.",
             "critical",

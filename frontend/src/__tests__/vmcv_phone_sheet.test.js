@@ -78,7 +78,7 @@ describe('the rows on a phone (VMPhone)', () => {
   it('put the memory in one line under the bar', () => {
     document.body.innerHTML = '<p id="vm-mem-line"></p>';
     renderMemory(MEM);
-    expect($('#vm-mem-line').textContent).toBe('8 GB free for machines · 6 GB kept for the NAS');
+    expect($('#vm-mem-line').textContent).toBe('8 GB free for machines · 6 GB kept for this Kiboto');
     renderMemory({});
     expect($('#vm-mem-line').textContent).toBe('');
   });

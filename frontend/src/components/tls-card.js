@@ -18,7 +18,7 @@ export function tlsStatus(b) {
   const until = b.valid_until ? formatDateTime(new Date(b.valid_until * 1000)) : '';
   return t(
     'tls.st_on',
-    'On: https://{name}:{port}, with this NAS’s own certificate (renewed by itself; valid until {until}).',
+    'On: https://{name}:{port}, with this Kiboto’s own certificate (renewed by itself; valid until {until}).',
     {
       name: (b.names || []).find((n) => n.endsWith('.local')) || 'kiboto.local',
       port: b.port,
@@ -90,7 +90,7 @@ function html(b) {
       <div class="nsv-row-4">
         <span class="nsv-fs18" aria-hidden="true">🔐</span>
         <div>
-          <div class="nsv-fs13-bold-strong" id="tls-title">${escapeHtml(t('tls.title', 'HTTPS on this NAS'))}</div>
+          <div class="nsv-fs13-bold-strong" id="tls-title">${escapeHtml(t('tls.title', 'HTTPS on this Kiboto'))}</div>
           <div class="nsv-xs-muted" id="tls-status" aria-live="polite" data-tone="${tlsTone(b)}">${escapeHtml(tlsStatus(b))}</div>
         </div>
       </div>
@@ -105,8 +105,8 @@ function html(b) {
       <input type="checkbox" role="switch" class="sth-switch" id="tls-redirect" aria-describedby="tls-redirect-help"${b.redirect ? ' checked' : ''}>
     </label>
     <div class="nsv-xs-muted-2" id="tls-names">${escapeHtml(t('tls.names', 'The certificate covers: {names}', { names }))}</div>
-    <div class="nsv-fs13-bold-strong">${escapeHtml(t('tls.trust_title', 'Trust this NAS on your devices'))}</div>
-    <div class="nsv-xs-muted-2">${escapeHtml(t('tls.trust_help', 'Until a device trusts this NAS’s certificate authority, its browser warns once that the connection is not private. The authority can vouch only for this NAS’s home-network names and addresses, never for a website on the internet.'))}</div>
+    <div class="nsv-fs13-bold-strong">${escapeHtml(t('tls.trust_title', 'Trust this Kiboto on your devices'))}</div>
+    <div class="nsv-xs-muted-2">${escapeHtml(t('tls.trust_help', 'Until a device trusts this Kiboto’s certificate authority, its browser warns once that the connection is not private. The authority can vouch only for this Kiboto’s home-network names and addresses, never for a website on the internet.'))}</div>
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle is-small" id="tls-ca-pem">${escapeHtml(t('tls.download', 'Download the certificate (.crt)'))}</button>
       <button type="button" class="btn-pill-toggle is-small" id="tls-ca-der">${escapeHtml(t('tls.download_windows', 'For Windows (.cer)'))}</button>

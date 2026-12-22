@@ -63,7 +63,7 @@ const REASON_WORDS = [
   [
     /isn't running/,
     'vmrdp.err_guacd',
-    "The remote desktop service isn't running on the NAS. An admin can turn Remote desktop off and on again to restart it.",
+    "The remote desktop service isn't running on this Kiboto. An admin can turn Remote desktop off and on again to restart it.",
   ],
   [/ticket/i, 'vmrdp.err_ticket', 'The connection took too long to start. Try again.'],
   [/origin/i, 'vmrdp.err_origin', 'Open Kiboto at its usual address and try again.'],
@@ -153,7 +153,7 @@ function windowHtml() {
 
 function offHtml() {
   const admin = mayTurnOnRdp();
-  return html`<p>${t('vmrdp.off', 'Remote desktop is off on this NAS.')}</p>
+  return html`<p>${t('vmrdp.off', 'Remote desktop is off on this Kiboto.')}</p>
     <p class="vmx-hint">
       ${
         admin
@@ -244,7 +244,7 @@ function loginHtml(info) {
             <p class="vmx-hint">
               ${t(
                 'vmrdp.remember_hint',
-                'Kept sealed on this NAS and used only to open this remote desktop. Otherwise the password is asked each time.'
+                'Kept sealed on this Kiboto and used only to open this remote desktop. Otherwise the password is asked each time.'
               )}
               ${t(
                 'vmrdp.remember_nla',

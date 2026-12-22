@@ -420,7 +420,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     if (kind === 'seeking' || kind === 'loading') S.restarting = true;
     if (kind === 'seeking' || kind === 'offset') subs?.refresh();
     if (kind === 'busy')
-      status(t('player.busy_retry', 'The NAS is busy with other videos. Trying again in {n} s…', { n: d.inS }));
+      status(t('player.busy_retry', 'This Kiboto is busy with other videos. Trying again in {n} s…', { n: d.inS }));
     if (kind === 'busy_stop') showBusyStop();
     if (kind === 'failed') {
       if (S.plan.mode === 'copy') {
@@ -736,7 +736,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     const hdr = info && (info.hdr || (info.video && info.video.hdr));
     const hdrLine =
       hdr && S.plan.mode === 'full' && !(S.plan.reasons || []).some((r) => r.kind === 'hdr') // else it is a why line
-        ? t('player.hdr_note', 'This is an HDR video. The NAS converts its colours for screens without HDR.')
+        ? t('player.hdr_note', 'This is an HDR video. This Kiboto converts its colours for screens without HDR.')
         : '';
     return html`<div class="kbp-info-title">${titleOf(info, ctx.name)}</div>
       ${subtitleLine(info) ? html`<div class="kbp-info-sub">${subtitleLine(info)}</div>` : ''}
@@ -854,11 +854,11 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   function showBusyStop() {
     status('');
     const card = $('.kbp-resume');
-    card.innerHTML = html`<div class="kbp-card-title">${t('player.busy_title', 'The NAS is busy converting other videos')}</div>
+    card.innerHTML = html`<div class="kbp-card-title">${t('player.busy_title', 'This Kiboto is busy converting other videos')}</div>
       <div class="kbp-card-name">${t('player.busy_text', 'This video plays as soon as a conversion slot is free.')}</div>
       <div class="kbp-card-actions"><button type="button" class="btn-pill-toggle kbp-primary" data-busy="retry">${t('player.try_again', 'Try again')}</button></div>`;
     card.hidden = false;
-    announce(t('player.busy_title', 'The NAS is busy converting other videos'));
+    announce(t('player.busy_title', 'This Kiboto is busy converting other videos'));
     card.querySelector('[data-busy]')?.addEventListener('click', (e) => {
       e.stopPropagation();
       card.hidden = true;
@@ -877,14 +877,16 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
         })
       );
     } else if (reasons.some((r) => r.kind === 'burn')) {
-      why.push(t('player.cant_burn', "The NAS couldn't draw these subtitles into the picture."));
+      why.push(t('player.cant_burn', "This Kiboto couldn't draw these subtitles into the picture."));
     } else if (v) {
-      why.push(t('player.cant_convert', "The NAS couldn't convert this {codec} video.", { codec: codecName(v.codec) }));
+      why.push(
+        t('player.cant_convert', "This Kiboto couldn't convert this {codec} video.", { codec: codecName(v.codec) })
+      );
     } else {
       why.push(t('player.cant_read', "Kiboto couldn't read what is inside this file."));
     }
     if (httpStatus && httpStatus >= 400)
-      why.push(t('player.server_said', 'The NAS answered with error {code}.', { code: httpStatus }));
+      why.push(t('player.server_said', 'This Kiboto answered with error {code}.', { code: httpStatus }));
     destroy(false);
     container.innerHTML = unplayable(
       video

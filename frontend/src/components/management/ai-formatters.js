@@ -33,20 +33,20 @@ export function fitBadge(m, hasWarn, isRec) {
   if (m.fit_badge_text)
     return `${hasWarn ? '⚠️ ' : FIT_MARK[m.fit_status] || ''}${said(m.fit_badge_text, m.fit_badge)}`;
   if (m.fit_badge) return m.fit_badge;
-  if (hasWarn) return `⚠️ ${t('ait.badge_no_fit', "Doesn't fit this NAS")}`;
-  return isRec ? `★ ${t('ait.badge_recommended', 'Recommended')}` : `✓ ${t('ait.badge_fits', 'Fits this NAS')}`;
+  if (hasWarn) return `⚠️ ${t('ait.badge_no_fit', "Doesn't fit this Kiboto")}`;
+  return isRec ? `★ ${t('ait.badge_recommended', 'Recommended')}` : `✓ ${t('ait.badge_fits', 'Fits this Kiboto')}`;
 }
 
 /** The words on the active model's card. */
 export const activeWord = (hasWarn) =>
-  hasWarn ? `⚠️ ${t('ait.active_over', 'Active (too big for this NAS)')}` : `✓ ${t('ait.active', 'Active')}`;
+  hasWarn ? `⚠️ ${t('ait.active_over', 'Active (too big for this Kiboto)')}` : `✓ ${t('ait.active', 'Active')}`;
 
 /** Why a model suits (or does not suit) this NAS, and what it is for, in the reader's language. */
 export function modelWords(m) {
   return {
     warning:
       said(m.warning_text || m.fit_reason_text, m.warning_message || m.fit_reason) ||
-      t('ait.warn_default', 'This model needs more memory than this NAS has.'),
+      t('ait.warn_default', 'This model needs more memory than this Kiboto has.'),
     why: said(m.why_recommended_text, m.why_recommended),
     useCase: said(m.use_case_text, m.use_case),
     device: said(m.target_device_text, m.target_device),

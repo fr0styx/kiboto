@@ -143,16 +143,16 @@ describe('the processors’ "For experts" fold', () => {
     expect(layoutProblem({ sockets: 1, cores: Number.NaN, threads: 1 }, 1)).toContain('cores from 1 to 128');
   });
 
-  it('is folded and sends nothing for a machine with neither, and offers the NAS’s cores', () => {
+  it('is folded and sends nothing for a machine with neither, and offers this Kiboto’s cores', () => {
     const root = box(
       `<input id="vm-edit-vcpu-slider" type="range" value="4" />${cpuLayoutHtml({ ...W11, vcpus: 4 }, 8)}`
     );
     expect(/** @type {HTMLDetailsElement} */ (root.querySelector('#vm-edit-cpu-expert')).open).toBe(false);
     expect(root.querySelectorAll('input[name="vm-edit-pin"]').length).toBe(8);
-    expect(root.textContent).toContain('None ticked: any of the NAS’s 8 cores, numbered 0 to 7.');
+    expect(root.textContent).toContain('None ticked: any of this Kiboto’s 8 cores, numbered 0 to 7.');
     expect(root.textContent).toContain('used from its next start');
     expect(cpuLayoutPayload(root, W11)).toEqual({ problem: '', fields: {} });
-    expect(box(cpuLayoutHtml(W11, 1)).textContent).toContain('any of the NAS’s 1 core, numbered 0 to 0.');
+    expect(box(cpuLayoutHtml(W11, 1)).textContent).toContain('any of this Kiboto’s 1 core, numbered 0 to 0.');
     // no host count known: no cores drawn, and none sent
     expect(box(cpuLayoutHtml(W11, 0)).querySelector('input[name="vm-edit-pin"]')).toBeNull();
   });

@@ -455,7 +455,7 @@ describe('Household', () => {
     expect(box.textContent).toMatch(/No folders yet/);
   });
 
-  it('Faces: the household switch, the face model on this NAS with Delete model…, and People settings', async () => {
+  it('Faces: the household switch, the face model on this Kiboto with Delete model…, and People settings', async () => {
     answers['/api/photos/faces'] = {
       enabled: true,
       model: 'm',
@@ -465,7 +465,7 @@ describe('Household', () => {
     await openHousehold('faces');
     const faces = panel().querySelector('[data-sec="faces"]');
     expect(faces.querySelector('[data-faces="on"]').checked).toBe(true);
-    expect(faces.textContent).toContain('Face model on this NAS');
+    expect(faces.textContent).toContain('Face model on this Kiboto');
     expect(faces.textContent).toMatch(/180 MB · kept when faces are off/);
     expect(faces.querySelector('[data-fm-delete]')).not.toBeNull();
     change(faces.querySelector('[data-faces="on"]'), false);

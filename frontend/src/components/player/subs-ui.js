@@ -231,7 +231,7 @@ export function createSubtitles(P) {
       P.replan({ burn: c.index });
       if (!quiet)
         P.announce(
-          t('player.subs_burn_on', 'The NAS draws these subtitles into the picture, so the video is converted.')
+          t('player.subs_burn_on', 'This Kiboto draws these subtitles into the picture, so the video is converted.')
         );
     } else {
       if (wasBurn) P.replan({ burn: null });

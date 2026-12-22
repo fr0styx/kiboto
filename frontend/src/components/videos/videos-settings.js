@@ -183,7 +183,7 @@ export function playbackHtml(p) {
     ${line(t('vsg.autoskip', 'Skip intros by themselves'), '', sw('data-vset-pref="autoSkip"', p.autoSkip), newBadge())}
     ${line(
       t('vsg.all_audio', 'All audio tracks in one stream'),
-      t('vsg.all_audio_note', 'When the NAS converts a video, a new sound track starts at once.'),
+      t('vsg.all_audio_note', 'When this Kiboto converts a video, a new sound track starts at once.'),
       sw('data-vset-pref="allAudio"', p.allAudio),
       newBadge()
     )}`;
@@ -425,7 +425,7 @@ export function settingsHtml(d) {
       <div class="vset-part-head"><h3 id="vset-house-h">${t('setb.household', 'Household')}</h3><small>${
         admin
           ? t('actv.household_sub', 'Applies to everyone. Only administrators can change these.')
-          : t('vset.house_note_ro', 'Set by whoever runs this NAS. You see the folders you may open.')
+          : t('vset.house_note_ro', 'Set by whoever runs this Kiboto. You see the folders you may open.')
       }</small>
         ${toggleButton('vset-privacy', html`${t('vsg.privacy', 'What Cinema sends and keeps')}<span aria-hidden="true">›</span>`)}</div>
       ${privacyHtml(d || {})}

@@ -184,33 +184,33 @@ export function whyLines(reasons, name = '') {
   return (reasons || []).map((r) => {
     switch (r.kind) {
       case 'video':
-        return t('player.why_video', "This browser can't play {codec} video, so the NAS converts the picture.", {
+        return t('player.why_video', "This browser can't play {codec} video, so this Kiboto converts the picture.", {
           codec: codecName(r.codec),
         });
       case 'video10':
-        return t('player.why_video10', "Browsers can't play 10-bit H.264 video, so the NAS converts the picture.");
+        return t('player.why_video10', "Browsers can't play 10-bit H.264 video, so this Kiboto converts the picture.");
       case 'audio':
-        return t('player.why_audio', "This browser can't play {codec} sound, so the NAS converts the sound.", {
+        return t('player.why_audio', "This browser can't play {codec} sound, so this Kiboto converts the sound.", {
           codec: codecName(r.codec),
         });
       case 'container':
-        return t('player.why_container', "This browser can't open {ext} files, so the NAS repacks the video.", {
+        return t('player.why_container', "This browser can't open {ext} files, so this Kiboto repacks the video.", {
           ext: r.ext || ext(name),
         });
       case 'audio_track':
-        return t('player.why_track', 'The NAS switches to the sound track you chose.');
+        return t('player.why_track', 'This Kiboto switches to the sound track you chose.');
       case 'burn':
-        return t('player.why_burn', 'The NAS draws the subtitles into the picture.');
+        return t('player.why_burn', 'This Kiboto draws the subtitles into the picture.');
       case 'hdr':
-        return t('player.hdr_note', 'This is an HDR video. The NAS converts its colours for screens without HDR.');
+        return t('player.hdr_note', 'This is an HDR video. This Kiboto converts its colours for screens without HDR.');
       case 'quality':
-        return t('player.why_quality', 'The NAS sends a smaller copy, for a slow connection.');
+        return t('player.why_quality', 'This Kiboto sends a smaller copy, for a slow connection.');
       case 'night_nas':
-        return t('player.why_night_nas', 'Night mode: the NAS evens out the sound as it converts it.');
+        return t('player.why_night_nas', 'Night mode: this Kiboto evens out the sound as it converts it.');
       case 'night_browser':
         return t('player.why_night_browser', 'Night mode: this browser evens out the sound.');
       default:
-        return t('player.why_browser', "This browser couldn't play the file as it is, so the NAS converts it.");
+        return t('player.why_browser', "This browser couldn't play the file as it is, so this Kiboto converts it.");
     }
   });
 }

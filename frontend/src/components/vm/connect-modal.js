@@ -283,7 +283,7 @@ export function fixHtml(k) {
       <span class="vmx-muted">${t('vmsp.fix_unraid', 'On Unraid: edit Kiboto’s container, turn on Advanced View, paste the line under Extra Parameters and press Apply.')}</span></div>`;
   const text =
     k.substate === 'native_restricted'
-      ? t('vmsp.fix_native', 'Restart the NAS: Kiboto may use the device from its next start.')
+      ? t('vmsp.fix_native', 'Restart this Kiboto: it may use the device from its next start.')
       : kvmFix(k);
   return text
     ? html`<div class="vmsp-fix"><strong>${t('vmsp.fix', 'How to fix it')}</strong><span>${text}</span></div>`
@@ -301,7 +301,7 @@ export function speedHtml(k) {
     )}</ul>
     ${fixHtml(k)}
     <details class="vmsp-bios"><summary>${t('vmsp.bios', 'Turned off in the BIOS? What to look for')}</summary>
-      <p>${t('vmh.fix_bios', 'Restart the NAS and switch on Intel VT-x or AMD SVM in its BIOS or UEFI settings.')}</p></details>`;
+      <p>${t('vmh.fix_bios', 'Restart this Kiboto and switch on Intel VT-x or AMD SVM in its BIOS or UEFI settings.')}</p></details>`;
 }
 
 /** Opens "Can machines run at full speed?" with what is known, then checks again at once. */

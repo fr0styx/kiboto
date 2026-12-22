@@ -94,7 +94,7 @@ export function playsLine(data) {
   const p = data.plays;
   if (!p) return '';
   if (p.kind === 'direct') return t('vdet.plays_direct', 'Plays in this browser as it is.');
-  return [t('vdet.plays_converted', 'The NAS converts it for this browser while it plays.'), ...(p.why || [])].join(
+  return [t('vdet.plays_converted', 'This Kiboto converts it for this browser while it plays.'), ...(p.why || [])].join(
     ' '
   );
 }

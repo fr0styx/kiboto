@@ -220,7 +220,7 @@ function createViewer(host, list, start) {
     const rawBtn = $('[data-vw-side="raw"]');
     rawBtn.setAttribute('aria-pressed', String(S.side === 'raw'));
     const title = develops()
-      ? t('rawd.developed_title', 'The RAW file, developed on this NAS')
+      ? t('rawd.developed_title', 'The RAW file, developed on this Kiboto')
       : t('rawp.raw_preview', 'The preview the camera stored in the RAW file');
     rawBtn.setAttribute('title', title);
   }
@@ -470,7 +470,7 @@ function createViewer(host, list, start) {
       err === 'raw_busy'
         ? t('rawd.err_busy', 'Another RAW photo is being developed. Try again in a moment.')
         : err === 'raw_too_large'
-          ? t('rawd.err_too_large', 'This RAW photo needs more memory than developing may use on this NAS.')
+          ? t('rawd.err_too_large', 'This RAW photo needs more memory than developing may use on this Kiboto.')
           : t('rawd.err_failed', 'This RAW file could not be developed.');
     showToast(words, 'error');
   }

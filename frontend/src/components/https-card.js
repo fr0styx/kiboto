@@ -49,7 +49,7 @@ function html(st) {
       st.ddns_ready
         ? t(
             'https.help',
-            "A Let's Encrypt certificate for {name}, proved through your Dynamic DNS service, so browsers trust https://{name}:{port}. Kiboto must be reachable on port {port} (map it in the container settings), and at home the name must lead to this NAS (your router or local DNS).",
+            "A Let's Encrypt certificate for {name}, proved through your Dynamic DNS service, so browsers trust https://{name}:{port}. Kiboto must be reachable on port {port} (map it in the container settings), and at home the name must lead to this Kiboto (your router or local DNS).",
             { name: st.ddns_hostname, port: st.port }
           )
         : t('https.need_ddns', 'Set up Dynamic DNS above first: the certificate is for that name.')

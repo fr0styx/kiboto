@@ -81,7 +81,7 @@ describe('direct play first, conversion only when needed', () => {
     const safari = choosePlan(movie, 'Film.mkv', '/m/Film.mkv', {}, SAFARI, 'safari');
     expect(safari).toMatchObject({ kind: 'live', mode: 'copy' });
     expect(whyLines(safari.reasons, 'Film.mkv')[0]).toBe(
-      "This browser can't open MKV files, so the NAS repacks the video."
+      "This browser can't open MKV files, so this Kiboto repacks the video."
     );
   });
 
@@ -92,7 +92,7 @@ describe('direct play first, conversion only when needed', () => {
     const dts = { ...ac3, audio: { codec: 'dts', channels: 6 } };
     const p = choosePlan(dts, 'a.mp4', '/a.mp4', {}, SAFARI, 'safari');
     expect(p.mode).toBe('copy');
-    expect(whyLines(p.reasons)).toEqual(["This browser can't play DTS sound, so the NAS converts the sound."]);
+    expect(whyLines(p.reasons)).toEqual(["This browser can't play DTS sound, so this Kiboto converts the sound."]);
   });
 
   it('asks about 10-bit HEVC with the Main 10 codec string', () => {
@@ -120,7 +120,7 @@ describe('direct play first, conversion only when needed', () => {
     expect(choosePlan(mp4, 'a.mp4', '/a.mp4', { audio: 1 }, CHROME, 'chromium').kind).toBe('direct');
   });
 
-  it('plays an HLS session natively in Safari when the NAS offers it, never an address from elsewhere', () => {
+  it('plays an HLS session natively in Safari when this Kiboto offers it, never an address from elsewhere', () => {
     const avi = { ...movie, container: 'avi', hls: true, audio_streams: [] };
     expect(choosePlan(avi, 'a.avi', '/a.avi', {}, SAFARI, 'safari')).toMatchObject({ kind: 'hls', mode: 'full' });
     expect(choosePlan(avi, 'a.avi', '/a.avi', {}, CHROME, 'chromium').kind).toBe('live');
@@ -185,7 +185,7 @@ describe('subtitles', () => {
     expect(subtitleUrl('/m/Film.mkv', { kind: 'side', ...local[0] })).toBe('/api/fs/download?path=%2Fm%2FFilm.de.srt');
   });
 
-  it('uses the addresses the NAS gives, also for subtitles saved in its data folder', () => {
+  it('uses the addresses this Kiboto gives, also for subtitles saved in its data folder', () => {
     const saved = [
       {
         path: '/m/Film.mkv',
@@ -349,7 +349,7 @@ describe('live conversion: seeks and a busy NAS', () => {
     vi.useRealTimers();
   });
 
-  it('a real failure (415) is reported once the NAS has answered', async () => {
+  it('a real failure (415) is reported once this Kiboto has answered', async () => {
     const media = fakeMedia();
     const seen = [];
     const fetchImpl = vi.fn(async () => ({ status: 415 }));
@@ -360,7 +360,7 @@ describe('live conversion: seeks and a busy NAS', () => {
     vi.useRealTimers();
   });
 
-  it('asks the NAS where a copy-mode conversion really starts, without a second conversion', async () => {
+  it('asks this Kiboto where a copy-mode conversion really starts, without a second conversion', async () => {
     vi.useRealTimers();
     resetHeadProbe();
     const probe = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({ start: 57.92 }) }));
@@ -436,7 +436,7 @@ describe('resume, progress and what plays next', () => {
     expect(isFinished(5200, 5400)).toBe(true);
   });
 
-  it('reads the place from the NAS, and from this browser when the NAS has no such route', async () => {
+  it('reads the place from this Kiboto, and from this browser when this Kiboto has no such route', async () => {
     expect(await loadProgress('/a.mkv', async () => ({ position: 61, duration: 100, finished: false }))).toEqual({
       position: 61,
       duration: 100,

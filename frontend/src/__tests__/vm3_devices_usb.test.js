@@ -96,7 +96,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
     root.innerHTML = String(pageHtml(PAGE));
     expect(root.textContent).toContain('GA104 [GeForce RTX 3070]');
     expect(root.textContent).toContain('These go to a machine together');
-    expect(root.textContent).toContain('the graphics card the NAS shows its own screen on');
+    expect(root.textContent).toContain('the graphics card this Kiboto shows its own screen on');
     expect(root.textContent).toContain('recovery menu');
     expect(root.textContent).toContain('It loses it while the machine runs');
     expect(root.textContent).toContain('may not reset');
@@ -122,7 +122,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
     expect(stateWords(dev({ state: 'reserved' }))).toContain('next start');
     expect(stateWords(dev({ state: 'ready' }))).toBe('Ready for machines');
     expect(stateWords(dev({ state: 'at_start', driver: '' }))).toContain('no driver');
-    expect(stateWords(dev({ state: 'nas' }))).toBe('Used by the NAS (nouveau)');
+    expect(stateWords(dev({ state: 'nas' }))).toBe('Used by this Kiboto (nouveau)');
     expect(stateWords(dev({ state: 'nas', driver: '' }))).toBe('No driver');
     expect(kindWords('nvme')).toBe('NVMe drive');
     expect(kindWords('something')).toBe('PCI device');
@@ -130,7 +130,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
       ['firmware', 'ok', 'on in the firmware'],
       ['firmware', 'check', 'VT-d'],
       ['flags', 'ok', 'on in the system'],
-      ['flags', 'restart', 'Restart the NAS'],
+      ['flags', 'restart', 'Restart this Kiboto'],
       ['vfio', 'ok', 'is loaded'],
       ['vfio', 'restart', 'next start'],
       ['vfio', 'todo', 'when a machine'],
@@ -167,7 +167,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
       current_password: 'Dummy-Other-77',
       mfa_code: '',
     });
-    expect(showToast).toHaveBeenLastCalledWith('Saved. Restart the NAS to finish.', 'success');
+    expect(showToast).toHaveBeenLastCalledWith('Saved. Restart this Kiboto to finish.', 'success');
   });
 
   it('says when only the running system version keeps the card', async () => {
@@ -180,7 +180,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
     box.dispatchEvent(new Event('change', { bubbles: true }));
     await flush();
     expect(showToast).toHaveBeenLastCalledWith(
-      'Saved. Restart the NAS to finish. Older system versions in the boot menu do not keep the card.',
+      'Saved. Restart this Kiboto to finish. Older system versions in the boot menu do not keep the card.',
       'warning'
     );
   });
@@ -193,7 +193,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
     /** @type {HTMLElement} */ (modal.querySelector('[data-iommu="on"]')).click();
     await flush();
     expect(api.post).toHaveBeenCalledWith('/api/vms/devices/iommu', { on: true });
-    expect(showToast).toHaveBeenLastCalledWith('The IOMMU is turned on. Restart the NAS to finish.', 'success');
+    expect(showToast).toHaveBeenLastCalledWith('The IOMMU is turned on. Restart this Kiboto to finish.', 'success');
     api.post.mockRejectedValueOnce(Object.assign(new Error('Stop keeping cards first.'), { error: 'x' }));
     /** @type {HTMLElement} */ (modal.querySelector('[data-iommu="on"]')).click();
     await flush();

@@ -46,9 +46,9 @@ function html(st) {
       st.wake_possible
         ? t(
             'ps.help',
-            'Saves power while nobody uses the NAS. It sets its wake-up clock first and never switches off without one; if a backup or a virtual machine is still running it waits up to two hours. Try it for one night first and check it came back in the morning.'
+            'Saves power while nobody uses this Kiboto. It sets its wake-up clock first and never switches off without one; if a backup or a virtual machine is still running it waits up to two hours. Try it for one night first and check it came back in the morning.'
           )
-        : t('ps.no_wake', "This NAS's wake-up clock can't be set from Kiboto, so it would not come back on by itself.")
+        : t('ps.no_wake', "This Kiboto's wake-up clock can't be set from here, so it would not come back on by itself.")
     )}</p>
     <div class="ps-times">
       <label class="ddns-field"><span>${escapeHtml(t('ps.off_at', 'Switch off at'))}</span><input type="time" id="ps-off" value="${escapeHtml(st.off_at)}"></label>

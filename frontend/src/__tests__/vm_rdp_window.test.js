@@ -155,7 +155,7 @@ afterEach(() => {
 describe('what a session problem says', () => {
   it('reads the tunnel close reasons and guacd status codes as plain words', () => {
     expect(problemWords({ code: NaN, message: "The remote desktop service isn't running." })).toContain(
-      "service isn't running on the NAS"
+      "service isn't running on this Kiboto"
     );
     expect(problemWords({ code: NaN, message: 'Unauthorized or expired desktop ticket' })).toContain('took too long');
     expect(problemWords({ code: NaN, message: 'Forbidden origin' })).toContain('usual address');
@@ -218,7 +218,7 @@ describe('the Remote desktop window', () => {
     vi.mocked(api.put).mockResolvedValue({ enabled: true });
     await openRemoteDesktop(VM);
     expect(win().querySelector('#vm-rdp-title').textContent).toBe('Remote desktop: Win11');
-    expect(panel().textContent).toContain('Remote desktop is off on this NAS.');
+    expect(panel().textContent).toContain('Remote desktop is off on this Kiboto.');
     act('on').click();
     await vi.waitFor(() => expect(panel().querySelector('form')).not.toBeNull());
     expect(api.put).toHaveBeenCalledWith('/api/vm-desktop', { on: true });
@@ -433,7 +433,7 @@ describe('the Remote desktop window', () => {
   it('says when guacd is missing and when the session ends', async () => {
     let client = await connected();
     client.tunnel.onerror({ code: NaN, message: "The remote desktop service isn't running." });
-    expect(panel().textContent).toContain("The remote desktop service isn't running on the NAS.");
+    expect(panel().textContent).toContain("The remote desktop service isn't running on this Kiboto.");
     closeRemoteDesktop();
     fake.made.clients.length = 0;
     client = await connected();

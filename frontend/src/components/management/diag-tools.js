@@ -59,7 +59,7 @@ export const TOOLS = {
   fd: ['', () => t('dgt.t_fd', 'Open files'), [() => import('./fd-limits-dialog.js')]],
   inotify: ['', () => t('dgt.t_inotify', 'File watchers'), [() => import('./inotify-dialog.js')]],
   pcie: ['', () => t('dgt.t_pcie', 'Card connection speeds'), [() => import('./pcie-links-dialog.js')]],
-  acpi: ['', () => t('dgt.t_acpi', 'Waking the NAS over the network'), [() => import('./acpi-wakeup-dialog.js')]],
+  acpi: ['', () => t('dgt.t_acpi', 'Waking this Kiboto over the network'), [() => import('./acpi-wakeup-dialog.js')]],
   irqs: ['', () => t('dgt.t_irqs', 'Interrupts'), [() => import('./irqs-dialog.js')]],
   sched: [
     '',

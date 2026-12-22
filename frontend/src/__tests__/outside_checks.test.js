@@ -31,7 +31,7 @@ describe('checks that use the internet', () => {
     ]);
     expect(all.length).toBe(3);
     expect(all[2].textContent).toContain('Warn about apps with a weakness that is being attacked');
-    expect(all[2].textContent).toContain('Nothing about your NAS is sent');
+    expect(all[2].textContent).toContain('Nothing about your Kiboto is sent');
   });
 
   it('sits under the security check (the two-step rule has its own page, setcv-e), saves a change and says so', async () => {

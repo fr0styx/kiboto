@@ -126,11 +126,11 @@ export function settingsHtml(/** @type {any} */ st) {
     <summary>${t('photos.faces_admin', 'People in photos: settings for administrators')}</summary>
     <div class="pa-admin-body">
       <label class="kb-toggle pa-switch"><input type="checkbox" role="switch" data-faces-on${check(st.enabled)} />
-        <span>${t('photos.faces_switch', 'Group faces by person, on this NAS only')}</span></label>
+        <span>${t('photos.faces_switch', 'Group faces by person, on this Kiboto only')}</span></label>
       <p class="pa-note">
         ${t(
           'photos.faces_how',
-          'Faces are read on this NAS from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.'
+          'Faces are read on this Kiboto from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.'
         )}
       </p>
       ${modelHtml(st)}
@@ -177,11 +177,11 @@ export function stateText(/** @type {any} */ st, admin = false) {
     return admin
       ? t(
           'photos.faces_no_model_admin',
-          'People in photos is on, but the face model is not on this NAS yet, so no faces are found. Download it below to start grouping.'
+          'People in photos is on, but the face model is not on this Kiboto yet, so no faces are found. Download it below to start grouping.'
         )
       : t(
           'photos.faces_no_model',
-          'People in photos is on, but the face model is not on this NAS yet, so no faces are found. Grouping starts once an administrator downloads it.'
+          'People in photos is on, but the face model is not on this Kiboto yet, so no faces are found. Grouping starts once an administrator downloads it.'
         );
   return st.running ? t('photos.faces_running', 'Reading faces in photos…') : '';
 }
@@ -266,8 +266,8 @@ async function namePerson(
   li.insertAdjacentHTML(
     'beforeend',
     html`<form class="pa-name-form">
-      <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this NAS')}"
-        placeholder="${t('photos.name_label', 'Name for everyone on this NAS')}" value="${who?.name || ''}" />
+      <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this Kiboto')}"
+        placeholder="${t('photos.name_label', 'Name for everyone on this Kiboto')}" value="${who?.name || ''}" />
       <label class="pa-bday"><span>${t('phm.birthday_label', 'Birthday, for memories (optional)')}</span>
         <input type="date" class="pa-input" data-bday value="${day}" /></label>
       <button type="submit" class="btn-pill-toggle is-primary is-small">${t('photos.save', 'Save')}</button>

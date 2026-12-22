@@ -50,7 +50,7 @@ export async function initInviteLanding(textsReady) {
     dlg.showModal?.();
     return true;
   }
-  dlg.innerHTML = `<h2 id="invite-landing-title">${escapeHtml(t('invite.welcome', 'You are invited to this NAS'))}</h2>
+  dlg.innerHTML = `<h2 id="invite-landing-title">${escapeHtml(t('invite.welcome', 'You are invited to this Kiboto'))}</h2>
     <p>${escapeHtml(t('invite.as', 'Your account will be: {role}', { role: inviteRoleName(info) }))}</p>
     <form data-invite-accept class="invite-accept">
       <label>${escapeHtml(t('invite.username', 'Username'))}<input name="username" required minlength="2" maxlength="32" pattern="[a-z_][a-z0-9_.\\-]*" autocomplete="username"></label>

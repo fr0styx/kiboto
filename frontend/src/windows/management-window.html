@@ -91,7 +91,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/connect" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-connect" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_connect">Ways to connect</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/mac" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-mac" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="tm.title">Backups from a Mac</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/encrypted" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-enc" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="ef.title">Encrypted folders</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/links" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-links" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_links">Links from this NAS</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/links" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-links" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_links">Links from this Kiboto</span></button>
           </div>
           <!-- setcv-e/f: pages, parts of one pane -->
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="backup" aria-expanded="false" aria-controls="mgmt-pages-backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
@@ -417,7 +417,7 @@
               <button class="look-mode-btn active" data-look-mode="dark" role="radio" aria-checked="true" data-i18n="look.mode_dark">Dark</button>
               <button class="look-mode-btn" data-look-mode="light" role="radio" aria-checked="false" data-i18n="look.mode_light">Light</button>
               <button class="look-mode-btn" data-look-mode="auto" role="radio" aria-checked="false" data-i18n="look.mode_auto">Auto</button>
-              <button class="look-mode-btn" data-look-mode="sun" role="radio" aria-checked="false" aria-label="By sunset" data-i18n-aria-label="look.mode_sun" data-i18n-title="look.mode_sun_hint" title="Light from sunrise to sunset where this NAS is, dark after"><span class="look-long" data-i18n="look.mode_sun">By sunset</span><span class="look-short" aria-hidden="true" data-i18n="setcv.sunset">Sunset</span></button>
+              <button class="look-mode-btn" data-look-mode="sun" role="radio" aria-checked="false" aria-label="By sunset" data-i18n-aria-label="look.mode_sun" data-i18n-title="look.mode_sun_hint" title="Light from sunrise to sunset where this Kiboto is, dark after"><span class="look-long" data-i18n="look.mode_sun">By sunset</span><span class="look-short" aria-hidden="true" data-i18n="setcv.sunset">Sunset</span></button>
             </div>
             <label class="look-row">
               <span class="look-row-text"><span data-i18n="look.true_black">True black</span><span class="look-desc" data-i18n="setcv.true_black_desc">For dark mode on bright phone screens.</span></span>
@@ -593,7 +593,7 @@
               <div><dt data-i18n="setcv.your_zone">Your time zone</dt><dd id="look-next-zone">—</dd></div>
             </dl>
             <button type="button" class="btn-pill-toggle" data-open-page="settings/you/language" data-i18n="setcv.change">Change…</button>
-            <p class="look-desc" data-i18n="setcv.nas_clock">The NAS’s own clock is under System.</p>
+            <p class="look-desc" data-i18n="setcv.nas_clock">This Kiboto’s own clock is under System.</p>
           </aside>
           </div>
           </div>
@@ -958,7 +958,7 @@
                         <span class="wdg-fs18">🌐</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-network-label" data-i18n="mw.network_io_bandwidth">Network traffic</div>
-                          <div class="wdg-xs-muted-3" data-i18n="mw.live_network_download_rx_and_upload">What this NAS downloads and uploads right now.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="mw.live_network_download_rx_and_upload">What this Kiboto downloads and uploads right now.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-network" aria-labelledby="w-cfg-network-label" checked>
@@ -996,7 +996,7 @@
                         <span class="wdg-fs18">⏱️</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-uptime-label" data-i18n="mw.host_name_and_system_uptime">Host name and uptime</div>
-                          <div class="wdg-xs-muted-3" data-i18n="mw.server_hostname_identity_and_cumulative_uninterr">This NAS's name and how long it has been running.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="mw.server_hostname_identity_and_cumulative_uninterr">This Kiboto's name and how long it has been running.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-uptime" aria-labelledby="w-cfg-uptime-label">
@@ -1292,7 +1292,7 @@
                     <svg class="ic"><use href="#i-net"/></svg>
                     <span data-i18n="mgmt.network_sec_title">Network</span>
                   </div>
-                  <div class="mgmt-card-intro-desc" data-i18n="net.page_desc">How this NAS is connected at home, and what answers on it.</div>
+                  <div class="mgmt-card-intro-desc" data-i18n="net.page_desc">How this Kiboto is connected at home, and what answers on it.</div>
                 </div>
                 <div class="net-row-2">
                   <button class="btn-pill-toggle" id="btn-refresh-network-topology" title="Refresh Network Topology" data-i18n-title="ui.refresh_network_topology"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
@@ -1301,7 +1301,7 @@
 
               <div class="mgmt-detail-body">
                 <section id="mgmt-pane-network-services" class="net-page-section" aria-labelledby="net-home-title">
-                  <h3 class="account-h" id="net-home-title" data-i18n="net.home_title">This NAS at home</h3>
+                  <h3 class="account-h" id="net-home-title" data-i18n="net.home_title">This Kiboto at home</h3>
                 <div id="net-home" class="net-home" aria-live="polite"></div>
                 <h3 class="account-h net-found-h" data-i18n="net.found_title">Found at home</h3>
                 <div class="nsv-grid" id="network-services-grid">
@@ -1311,13 +1311,13 @@
                       <div class="nsv-row-4">
                         <svg class="ic nsv-ic" aria-hidden="true"><use href="#i-search"/></svg>
                         <div>
-                          <div class="nsv-fs13-bold-strong" id="nas-name-title" data-i18n="nas_name.title">Find this NAS by name</div>
+                          <div class="nsv-fs13-bold-strong" id="nas-name-title" data-i18n="nas_name.title">Find this Kiboto by name</div>
                           <div class="nsv-xs-muted" id="nas-name-status" aria-live="polite">…</div>
                         </div>
                       </div>
                       <input type="checkbox" role="switch" class="sth-switch" id="nas-name-toggle" aria-labelledby="nas-name-title" aria-describedby="nas-name-title-label" />
                     </div>
-                    <div class="nsv-xs-muted-2" id="nas-name-title-label" data-i18n="nas_name.help">Computers and phones on this network reach the NAS by name: in a browser, in Finder and as \\name.local in Windows.</div>
+                    <div class="nsv-xs-muted-2" id="nas-name-title-label" data-i18n="nas_name.help">Computers and phones on this network reach this Kiboto by name: in a browser, in Finder and as \\name.local in Windows.</div>
                     <div class="nsv-row-4">
                       <label class="nsv-xs-muted" for="nas-name-input" data-i18n="nas_name.label">Name</label>
                       <input type="text" class="nas-name-input" id="nas-name-input" spellcheck="false" autocomplete="off" maxlength="63" />
@@ -1350,7 +1350,7 @@
 
                 <section id="net-sec-wiring" class="net-page-section" aria-labelledby="net-wiring-title">
                   <h3 class="account-h" id="net-wiring-title" data-i18n="net.wiring_title">Wiring</h3>
-                  <p class="mgmt-card-intro-desc" data-i18n="net.wiring_desc">Bonds, bridges and VLANs, as the NAS has them.</p>
+                  <p class="mgmt-card-intro-desc" data-i18n="net.wiring_desc">Bonds, bridges and VLANs, as this Kiboto has them.</p>
                 <!-- Virtual Switches, Bonds & Bridges -->
                 <div class="network-section-header net-x">
                   <span class="network-section-title" data-i18n="mw.host_bridges_and_bonding_groups">Host bridges and bonds</span>
@@ -1387,8 +1387,8 @@
               </div></div>
               <div class="set-part" id="net-p-speed"><div class="mgmt-detail-body">
                 <section id="net-sec-speed" class="net-page-section" aria-labelledby="net-speed-title">
-                  <h3 class="account-h" id="net-speed-title" data-i18n="net.speed_title">Speed between this device and the NAS</h3>
-                  <p class="mgmt-card-intro-desc" data-i18n="net.speed_intro">Measures the link from the device you are using to this NAS, at home or away. It takes about ten seconds and nothing is sent anywhere else.</p>
+                  <h3 class="account-h" id="net-speed-title" data-i18n="net.speed_title">Speed between this device and this Kiboto</h3>
+                  <p class="mgmt-card-intro-desc" data-i18n="net.speed_intro">Measures the link from the device you are using to this Kiboto, at home or away. It takes about ten seconds and nothing is sent anywhere else.</p>
                   <button type="button" class="btn-pill-toggle is-primary net-speed-btn" id="btn-speed-test" data-i18n="net.speed_start">Test the speed</button>
                   <div class="net-tools" role="group" aria-labelledby="net-tools-title">
                     <h4 class="net-tools-h" id="net-tools-title" data-i18n="net.tools_title">Tools for a closer look</h4>
@@ -1410,8 +1410,8 @@
             <section id="mgmt-pane-network-ports" class="net-page-section" aria-labelledby="net-answers-title">
               <div class="mgmt-card-intro nport-row">
                 <div>
-                  <h3 class="account-h" id="net-answers-title" data-i18n="net.answers_title">What answers on this NAS</h3>
-                  <div class="mgmt-card-intro-desc" data-i18n="net.answers_desc">Every port that answers on the NAS, and the service or app behind it.</div>
+                  <h3 class="account-h" id="net-answers-title" data-i18n="net.answers_title">What answers on this Kiboto</h3>
+                  <div class="mgmt-card-intro-desc" data-i18n="net.answers_desc">Every port that answers on this Kiboto, and the service or app behind it.</div>
                 </div>
                 <div class="nport-row-2">
                   <input type="text" id="net-ports-search" class="ci-input nport-xs" placeholder="Filter port, service, container..." data-i18n-placeholder="ui.filter_port_service_container" aria-label="Filter port, service, container..." data-i18n-aria-label="ui.filter_port_service_container">
@@ -1642,14 +1642,14 @@
             <div id="mgmt-pane-hardware-overview" class="mgmt-tab-pane">
               <div class="mgmt-card-intro">
                 <div>
-                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="hwo.title">This NAS</span></div>
-                  <div class="mgmt-card-intro-desc" data-i18n="hwo.desc">The hardware Kiboto found in this NAS, and the switches for its front panel.</div>
+                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="hwo.title">This Kiboto</span></div>
+                  <div class="mgmt-card-intro-desc" data-i18n="hwo.desc">The hardware found in this Kiboto, and the switches for its front panel.</div>
                 </div>
               </div>
               <div class="mgmt-detail-body hwo">
-                <ul id="hw-overview-facts" class="hwo-facts" aria-label="This NAS" data-i18n-aria-label="hwo.title"></ul>
+                <ul id="hw-overview-facts" class="hwo-facts" aria-label="This Kiboto" data-i18n-aria-label="hwo.title"></ul>
                 <section class="hwo-found-sec" aria-labelledby="hwo-found-title">
-                  <h3 class="account-h" id="hwo-found-title" data-i18n="hwo.found_title">Found on this NAS</h3>
+                  <h3 class="account-h" id="hwo-found-title" data-i18n="hwo.found_title">Found on this Kiboto</h3>
                   <ul id="hw-overview-found" class="hwo-found"></ul>
                 </section>
                 <!-- Front panel: the light and the screen On/Off (owner, 30 Nov) -->
@@ -1780,7 +1780,7 @@
                   <span data-i18n="mgmt.ups_sec_title">UPS and power</span>
                 </div>
                 <div class="mgmt-card-intro-desc" data-i18n="mgmt.ups_sec_desc">
-                  What happens when the power goes out, and whether your NAS starts again by itself.
+                  What happens when the power goes out, and whether your Kiboto starts again by itself.
                 </div>
               </div>
               <div class="ups-row-2">
@@ -1859,7 +1859,7 @@
               <div class="ups-flow-card" id="ups-card-host">
                 <div class="ups-card-status-dot active"></div>
                 <div class="ups-card-icon">🖥️</div>
-                <div class="ups-card-label" data-i18n="mgmt.ups_twin_host">This NAS's load</div>
+                <div class="ups-card-label" data-i18n="mgmt.ups_twin_host">This Kiboto's load</div>
                 <div class="ups-card-val" id="ups-twin-watts">-- W</div>
                 <div class="ups-card-sub" id="mgmt-ups-load" data-sample>—</div>
                 <div class="ups-card-meta" id="ups-twin-policy-badge" data-i18n="mw.policy_safe_shutdown">Policy: safe shutdown</div>
@@ -2032,7 +2032,7 @@
                   <!-- Trigger Policies & Dynamic Sliders -->
                   <div class="ups-col-3">
                     <div>
-                      <p class="ups-rule-head" data-i18n="pwa.rule_intro">Kiboto shuts the NAS down at the first of these, or when the UPS itself says its battery is low:</p>
+                      <p class="ups-rule-head" data-i18n="pwa.rule_intro">Kiboto shuts down at the first of these, or when the UPS itself says its battery is low:</p>
                       <label class="ups-row-7" for="ups-slider-runtime">
                         <span style="font-size: var(--kb-fs-xs); font-weight: 600;"><strong data-i18n="pwa.rule_minutes">Minutes the UPS estimates are left</strong></span>
                       </label>
@@ -2071,10 +2071,10 @@
                       <label class="switch"><input type="checkbox" id="ups-chk-docker" checked><span class="toggle-slider"></span></label>
                     </div>
                     <div class="ups-row-10">
-                      <label for="ups-chk-cutpower" data-i18n="mgmt.ups_chk_cutpower" style="font-size: var(--kb-fs-xs); font-weight: 500; cursor: pointer; flex: 1;">Turn the UPS sockets off after the NAS has shut down, and back on when the power returns</label>
+                      <label for="ups-chk-cutpower" data-i18n="mgmt.ups_chk_cutpower" style="font-size: var(--kb-fs-xs); font-weight: 500; cursor: pointer; flex: 1;">Turn the UPS sockets off after this Kiboto has shut down, and back on when the power returns</label>
                       <label class="switch"><input type="checkbox" id="ups-chk-cutpower"><span class="toggle-slider"></span></label>
                     </div>
-                    <div id="ups-cutpower-why" class="ups-cutpower-why" hidden data-i18n="upx.cutpower_why">Only possible when Kiboto itself switches the NAS off and reaches the UPS over the network (NUT).</div>
+                    <div id="ups-cutpower-why" class="ups-cutpower-why" hidden data-i18n="upx.cutpower_why">Only possible when Kiboto switches itself off and reaches the UPS over the network (NUT).</div>
                   </div>
 
                   <!-- Auto-save note -->
@@ -2282,7 +2282,7 @@
               </div>
               <div class="set-part" id="shr-links">
                 <section class="invite-card" aria-labelledby="links-card-title">
-                  <h3 id="links-card-title" class="invite-title" data-i18n="links.title_all">Links shared from this NAS</h3>
+                  <h3 id="links-card-title" class="invite-title" data-i18n="links.title_all">Links shared from this Kiboto</h3>
                   <p class="invite-meta" data-i18n="links.card_desc">Links that let people outside your home open a file or folder. Stop the ones that are no longer needed.</p>
                   <button type="button" class="btn-pill-toggle" id="btn-show-shared-links" data-i18n="links.show">Show links</button>
                 </section>
@@ -2444,7 +2444,7 @@
           <div class="set-part" id="sec-check">
           <div class="mgmt-card-intro">
             <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-shield"/></svg> <span data-i18n="mgmt.sec_title">Security</span></div>
-            <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">What keeps this NAS safe: what needs a look, who must use two-step sign-in, the firewall and what is watched.</div>
+            <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">What keeps this Kiboto safe: what needs a look, who must use two-step sign-in, the firewall and what is watched.</div>
           </div>
           <div class="kb-note--crit kb-box sec-pwd-warn" id="sec-default-pwd-warning" style="display: none;"><span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_default_warning">DEFAULT PASSWORD ACTIVE: Your server still uses its default or first-time password. Please set a custom password below immediately.</span></div>
           <div id="sec-advisor-card" class="sec-advisor-card" data-admin-only>
@@ -3326,7 +3326,7 @@
             <div id="mgmt-pane-sys-time" class="mgmt-tab-pane">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-clock"/></svg> <span data-i18n="setb.page_time">Date and time</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">The NAS’s own time zone and clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.time_desc">This Kiboto’s own time zone and clock: setting it from the internet and the time servers it asks. Your own clock is under You.</div>
               </div>
               <div class="mgmt-detail-body">
                 <div class="nsv-col-box" id="server-zone-mount" hidden></div>
@@ -3348,7 +3348,7 @@
                 <div class="sth-head-text">
                   <button type="button" class="sth-crumb" id="scx-crumb" data-i18n="mgmt.title">Settings</button>
                   <h2 class="sth-title" data-i18n="setb.page_tasks">Scheduled tasks</h2>
-                  <p class="sth-line" data-i18n="setb.tasks_desc">Your own scripts that run on a schedule. On Kiboto OS, the services that run the NAS are here too.</p>
+                  <p class="sth-line" data-i18n="setb.tasks_desc">Your own scripts that run on a schedule. On Kiboto OS, the services that run this Kiboto are here too.</p>
                 </div>
               </header>
               <div class="mgmt-detail-body">
@@ -3371,7 +3371,7 @@
             <div id="mgmt-pane-sys-power" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-bolt"/></svg> <span data-i18n="setb.page_restart">Restart, shut down, start over</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.restart_desc">Restart or switch off the NAS, or go through the first setup again.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.restart_desc">Restart or switch off this Kiboto, or go through the first setup again.</div>
               </div>
               <div class="mgmt-detail-body">
                 <!-- Restart or shut down (SET-31, Power stage 4): drawn by management/power-switch.js -->
@@ -3493,7 +3493,7 @@
                     <div class="kibc-try" id="kib-try" role="group" aria-label="Try asking" data-i18n-aria-label="kibc.try_label" data-more hidden></div>
                     <div class="ai-chat-composer-row kibc-composer">
                       <textarea id="ai-chat-input" class="kibc-input" rows="2" placeholder="Ask about your files, photos or Kiboto…" data-i18n-placeholder="kibc.placeholder" aria-label="Ask Kib" data-i18n-aria-label="ai.tab_chat"></textarea>
-                      <label class="kibc-web" id="ai-chat-web-toggle-wrap" title="Off: Kib stays on this NAS. On: it may search the web and fetch the weather, which sends your question to outside services." data-i18n-title="ui.off_kib_stays_on_this">
+                      <label class="kibc-web" id="ai-chat-web-toggle-wrap" title="Off: Kib stays on this Kiboto. On: it may search the web and fetch the weather, which sends your question to outside services." data-i18n-title="ui.off_kib_stays_on_this">
                         <svg class="kibi kibc-web-globe" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
                         <span data-i18n="ai.web_toggle">Web</span>
                         <input class="kibc-switch" type="checkbox" role="switch" id="ai-chat-web-toggle" aria-label="Let Kib look things up on the web" data-i18n-aria-label="kibc.web_label">
@@ -3774,7 +3774,7 @@
                   <div id="kib-who-mount"></div>
                 </details>
                 <details class="kexp-fold kibs-card">
-                  <summary id="kib-privacy-h"><span class="kexp-fold-words"><b data-i18n="kib4.privacy_h">Privacy</b><span data-i18n="kib4.privacy_first">Kib runs on this NAS. Your files and questions stay here.</span></span></summary>
+                  <summary id="kib-privacy-h"><span class="kexp-fold-words"><b data-i18n="kib4.privacy_h">Privacy</b><span data-i18n="kib4.privacy_first">Kib runs on this Kiboto. Your files and questions stay here.</span></span></summary>
                   <ul id="kib-privacy-list" class="kib-privacy-list"></ul>
                 </details>
               </div>
@@ -3801,7 +3801,7 @@
     </div>
     <div class="smart-modal-body hg-col">
       <div class="hg-xs-muted" data-i18n="sec.https_modal_desc">
-        Secure your NAS web sessions with end-to-end TLS encryption and reverse proxy protection.
+        Secure your Kiboto web sessions with end-to-end TLS encryption and reverse proxy protection.
       </div>
 
       <!-- Current Session Status Banner -->

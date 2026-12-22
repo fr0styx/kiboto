@@ -422,6 +422,12 @@ Sign-in page: on a busy machine, the focus no longer jumps to the name field whi
 
 Another box's page shows its health at once after watch is given there, instead of up to 30 seconds later.
 
+Phones: the Editor's file tabs, the Terminal's buttons and its Other administrators fold, and the buttons, choices and folds in Security are now big enough to tap (44 px).
+
+People: a person's page shows their data under its Their data heading, instead of a separate card titled Your data below an empty one.
+
+Photos: the map is easy to read in the light theme, with light water, tinted land and white pins, labels and buttons. The chosen place stays on top of its neighbours, and the map's buttons are big enough to tap on a phone.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -589,6 +595,8 @@ Your own remote access server's setup window: one main button at a time, the che
 People › Devices away from home: each device is a row with an icon, its name and address, Online now in green and Remove at the right. Add a device has a label over each field, the code beside the address and the key beside its copy button.
 
 The phone test page uses the app's own type and a filled Run the test button.
+
+Kiboto calls itself Kiboto: about 500 sentences that still said "the NAS" or "this NAS" now say "this Kiboto" in all five languages, including the Sync sheets (Folder on this Kiboto, Copy to Kiboto, Keep Kiboto's copy), the Kib web search switch, power and UPS messages, virtual machines, Photos and Videos. NAS stays where it names a kind of device, such as NAS drives.
 
 #### Changes
 

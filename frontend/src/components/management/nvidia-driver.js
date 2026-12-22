@@ -18,7 +18,7 @@ export function driverStatus(st) {
   if (st.busy) return t('nvd.busy', "Installing or removing NVIDIA's driver. This takes a few minutes.");
   if (st.in_use) return t('nvd.on', "On: the card runs on NVIDIA's own driver.");
   if (st.restart)
-    return t('nvd.restart', 'Installed. Restart the NAS to start on it: Kiboto never restarts it by itself.');
+    return t('nvd.restart', 'Installed. Restart this Kiboto to start on it: Kiboto never restarts it by itself.');
   return t('nvd.off', "Off: the card runs on Debian's open driver (nouveau), which cannot convert videos or run AI.");
 }
 
@@ -27,7 +27,7 @@ export function secureBootNote(state) {
   if (state === 'on')
     return t('nvd.sb_on', 'Secure Boot is on: DKMS signs the driver with the key Kiboto enrolled for ZFS.');
   if (state === 'waiting')
-    return t('nvd.sb_waiting', "Secure Boot is on and its key waits to be enrolled at the NAS's screen first.");
+    return t('nvd.sb_waiting', "Secure Boot is on and its key waits to be enrolled at this Kiboto's screen first.");
   return '';
 }
 
@@ -49,7 +49,7 @@ export function graphicsHtml(st) {
   const sb = secureBootNote(st.secure_boot);
   const steps =
     !on && Array.isArray(st.commands)
-      ? `<details class="nvd-hand"><summary>${escapeHtml(t('nvd.by_hand', "Or install it by hand at the NAS's command line (SSH), then restart the NAS"))}</summary>
+      ? `<details class="nvd-hand"><summary>${escapeHtml(t('nvd.by_hand', "Or install it by hand at this Kiboto's command line (SSH), then restart this Kiboto"))}</summary>
       <pre class="nvd-cmds" tabindex="0">${escapeHtml(st.commands.join('\n'))}</pre></details>`
       : '';
   const failed = st.failed

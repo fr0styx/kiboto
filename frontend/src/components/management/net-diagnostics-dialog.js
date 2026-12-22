@@ -252,7 +252,7 @@ export async function mountTool(host) {
     const hasResults = Boolean(pingResult || dnsResult);
 
     host.innerHTML = html`<p class="dr-intro">
-        ${t('nd.intro', 'Check interface link health and error counters, or run ping and DNS lookups directly from this NAS.')}
+        ${t('nd.intro', 'Check interface link health and error counters, or run ping and DNS lookups directly from this Kiboto.')}
       </p>
 
       <form id="nd-probe-form" class="nd-probe-card">

@@ -80,7 +80,7 @@ describe('the network choice and bridges', () => {
   it('never draws the link for someone who may not change the network', () => {
     const box = document.createElement('div');
     box.innerHTML = String(bridgeNoteHtml([{ id: 'nat' }], LOOKER));
-    expect(box.textContent).toContain('someone who looks after this NAS');
+    expect(box.textContent).toContain('someone who looks after this Kiboto');
     expect(box.querySelector('[data-make-bridge]')).toBeNull();
     expect(String(bridgeNoteHtml([{ id: 'nat' }, { id: 'br1' }], LOOKER))).toBe('');
     expect(mayMakeBridge(undefined)).toBe(false); // an account not known yet: no link

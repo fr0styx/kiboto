@@ -86,8 +86,8 @@ export function failureWords(text, when = 'create', ct = {}) {
       return {
         kind,
         what: tool
-          ? t('lxcw.tool_named', 'The NAS is missing a tool that light machines need: {tool}.', { tool })
-          : t('lxcw.tool', 'The NAS is missing a tool that light machines need.'),
+          ? t('lxcw.tool_named', 'This Kiboto is missing a tool that light machines need: {tool}.', { tool })
+          : t('lxcw.tool', 'This Kiboto is missing a tool that light machines need.'),
         fix: t('lxcw.fix_tool', 'Update Kiboto: the light machines’ tools come with its updates. Then try again.'),
       };
     case 'space':
@@ -116,14 +116,17 @@ export function failureWords(text, when = 'create', ct = {}) {
         what: t('lxcw.signature', 'The download did not pass its signature check, so nothing was made.'),
         fix: t(
           'lxcw.fix_signature',
-          'The check keeps damaged or changed images off the NAS. Try again; if it happens again, the image server may have a broken image.'
+          'The check keeps damaged or changed images off this Kiboto. Try again; if it happens again, the image server may have a broken image.'
         ),
       };
     case 'offline':
       return {
         kind,
-        what: t('lxcw.offline', 'The NAS could not reach the internet.'),
-        fix: t('lxcw.fix_offline', 'Check the NAS’s network and name server in Settings › Network, then try again.'),
+        what: t('lxcw.offline', 'This Kiboto could not reach the internet.'),
+        fix: t(
+          'lxcw.fix_offline',
+          'Check this Kiboto’s network and name server in Settings › Network, then try again.'
+        ),
       };
     case 'server':
       return {
@@ -146,7 +149,7 @@ export function failureWords(text, when = 'create', ct = {}) {
     case 'full':
       return {
         kind,
-        what: t('lxcw.full', 'This NAS holds as many light machines as it can.'),
+        what: t('lxcw.full', 'This Kiboto holds as many light machines as it can.'),
         fix: t('lxcw.fix_full', 'Delete a light machine you no longer use, then try again.'),
       };
     case 'folder':
@@ -167,10 +170,10 @@ export function failureWords(text, when = 'create', ct = {}) {
     case 'rights':
       return {
         kind,
-        what: t('lxcw.rights', 'The NAS did not give it the rights a light machine needs.'),
+        what: t('lxcw.rights', 'This Kiboto did not give it the rights a light machine needs.'),
         fix: t(
           'lxcw.fix_rights',
-          'Restart the NAS, then try again. If it happens again, the technical details below say more.'
+          'Restart this Kiboto, then try again. If it happens again, the technical details below say more.'
         ),
       };
     default:

@@ -1,4 +1,4 @@
-// Night mode (P3-6): the NAS's filters for a conversion, the browser's compressor for a file it
+// Night mode (P3-6): this Kiboto's filters for a conversion, the browser's compressor for a file it
 // plays as it is, one remembered switch in the sound menu and Video settings.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -60,18 +60,18 @@ function fakeAudio({ state = 'running', refuse = false } = {}) {
 }
 
 describe('night mode: who does it', () => {
-  it('the NAS for a conversion, the browser for a file played as it is or a kept copy', () => {
+  it('this Kiboto for a conversion, the browser for a file played as it is or a kept copy', () => {
     expect(nightPath({ kind: 'live' })).toBe('nas');
     expect(nightPath({ kind: 'hls' })).toBe('nas');
     expect(nightPath({ kind: 'direct' })).toBe('browser');
     expect(nightPath({ kind: 'file' })).toBe('browser');
     expect(whyLines([{ kind: 'night_nas' }, { kind: 'night_browser' }])).toEqual([
-      'Night mode: the NAS evens out the sound as it converts it.',
+      'Night mode: this Kiboto evens out the sound as it converts it.',
       'Night mode: this browser evens out the sound.',
     ]);
   });
 
-  it('never makes a file convert, and a conversion carries it to the NAS', () => {
+  it('never makes a file convert, and a conversion carries it to this Kiboto', () => {
     const mp4 = { video: { codec: 'h264', width: 640, height: 360 }, audio: { codec: 'aac' }, container: 'mov,mp4' };
     const probe = { canPlayType: (ty) => (/mp4|avc1|mp4a/.test(ty) ? 'probably' : '') };
     expect(choosePlan(mp4, 'a.mp4', '/a.mp4', { night: true }, probe, 'chrome').kind).toBe('direct');
@@ -202,7 +202,7 @@ describe('night mode in the player', () => {
     vi.restoreAllMocks();
   });
 
-  it('a converted film restarts at the same second with the NAS doing it, and says so', async () => {
+  it('a converted film restarts at the same second with this Kiboto doing it, and says so', async () => {
     mockApi(CONVERTED);
     await openInViewer(FILM, 'Film (1999).mkv', null, [{ path: FILM, name: 'Film (1999).mkv' }]);
     const video = q('#quicklook-video-player');
@@ -214,9 +214,9 @@ describe('night mode in the player', () => {
     item.click();
     await vi.waitFor(() => expect(video.getAttribute('src')).toContain('&night=1'));
     expect(JSON.parse(localStorage.getItem('kiboto_player') || '{}').night).toBe(true);
-    expect(audio.made).toHaveLength(0); // the NAS compresses: the browser leaves the sound alone
+    expect(audio.made).toHaveLength(0); // this Kiboto compresses: the browser leaves the sound alone
     q('#kbp-info-btn').click();
-    expect(q('.kbp-info').textContent).toContain('Night mode: the NAS evens out the sound as it converts it.');
+    expect(q('.kbp-info').textContent).toContain('Night mode: this Kiboto evens out the sound as it converts it.');
   });
 
   it('a file played as it is goes through the browser, without a restart, and the choice is remembered', async () => {
@@ -240,7 +240,7 @@ describe('night mode in the player', () => {
     expect(audio.made[0].close).toHaveBeenCalled();
   });
 
-  it('turned on before, a converted film asks the NAS for it from the start', async () => {
+  it('turned on before, a converted film asks this Kiboto for it from the start', async () => {
     savePrefs({ night: true }, localStorage, null);
     mockApi(CONVERTED);
     await openInViewer(FILM, 'Film (1999).mkv', null, [{ path: FILM, name: 'Film (1999).mkv' }]);

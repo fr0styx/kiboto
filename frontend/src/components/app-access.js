@@ -53,7 +53,7 @@ export function whyText(code, params = {}) {
     headscale: t('appaccess.why.headscale', "Public links need Tailscale's own servers; Headscale has no Funnel."),
     funnel_not_ready: t(
       'appaccess.why.funnel_not_ready',
-      "Your tailnet's owner has two steps to do first: HTTPS certificates and Funnel for this NAS."
+      "Your tailnet's owner has two steps to do first: HTTPS certificates and Funnel for this Kiboto."
     ),
     not_host_network: t(
       'appaccess.why.not_host_network',
@@ -125,7 +125,7 @@ function choiceHtml(mode, view, picked) {
   const steps =
     !usable && choice.why === 'funnel_not_ready'
       ? link(choice.dns_url, t('appaccess.step_https', 'Turn on HTTPS certificates')) +
-        link(choice.approve_url, t('appaccess.step_funnel', 'Allow Funnel for this NAS'))
+        link(choice.approve_url, t('appaccess.step_funnel', 'Allow Funnel for this Kiboto'))
       : '';
   // a choice that can't be made says why in place of its line (board AppsAddOwn)
   return `<label class="aa-choice${usable ? '' : ' is-off'}"><input type="radio" name="aa-mode" value="${mode}"${

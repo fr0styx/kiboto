@@ -14,7 +14,7 @@ import { agentHintHtml, copyAgentLine, optionsHtml, saveOption } from './spice-e
 /** What the dialog says about this machine's SPICE: missing part, off, or ready from the next start. */
 export function spiceState(info) {
   if (!info?.spice_module) {
-    return t('vmdesk.no_module', "This NAS is missing QEMU's SPICE part, so the desktop app can't be used yet.");
+    return t('vmdesk.no_module', "This Kiboto is missing QEMU's SPICE part, so the desktop app can't be used yet.");
   }
   return info.spice
     ? t('vmdesk.on_hint', 'On. A machine that was running when you turned it on needs a restart first.')

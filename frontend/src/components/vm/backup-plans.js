@@ -25,7 +25,7 @@ export function targetWords(target) {
   const tg = target || {};
   if (tg.type === 'remote_ssh')
     return t('vbp.to_nas', 'To {host}, pool {pool}', { host: tg.host || '', pool: tg.pool || '' });
-  return t('vbp.to_pool', 'To pool {pool} on this NAS', { pool: tg.pool || '' });
+  return t('vbp.to_pool', 'To pool {pool} on this Kiboto', { pool: tg.pool || '' });
 }
 
 /** The schedule and what is kept, in words. */
@@ -337,14 +337,14 @@ export function editorHtml(plan, targets, vm) {
     <input id="vbp-name" class="vmx-input" type="text" maxlength="64" value="${p.name || (vm ? `${vm.name} nightly` : '')}" />
     <fieldset class="vmx-fieldset"><legend>${t('vbp.ed_machines', 'Machines')}</legend>${machinesHtml(p.vms || [])}</fieldset>
     <fieldset class="vmx-fieldset"><legend>${t('vbp.ed_where', 'Where the copies go')}</legend>
-      <label class="vmx-check"><input type="radio" name="vbp-kind" value="local" ${remote ? '' : 'checked'} /> ${t('vbp.ed_pool', 'Another pool on this NAS')}</label>
+      <label class="vmx-check"><input type="radio" name="vbp-kind" value="local" ${remote ? '' : 'checked'} /> ${t('vbp.ed_pool', 'Another pool on this Kiboto')}</label>
       <label class="vmx-check"><input type="radio" name="vbp-kind" value="remote_ssh" ${remote ? 'checked' : ''} /> ${t('vbp.ed_nas', 'Another NAS over SSH')}</label>
       <div data-kind="local" ${remote ? 'hidden' : ''}>
         ${
           pools.length
             ? html`<label class="vmx-label" for="vbp-pool">${t('vbp.ed_pick_pool', 'Pool')}</label>
               <select id="vbp-pool" class="vmx-input">${poolOptions(pools, remote ? '' : tg.pool)}</select>`
-            : html`<p class="vmx-hint">${t('vbp.ed_no_pool', 'This NAS has no other ZFS or btrfs pool.')}</p>`
+            : html`<p class="vmx-hint">${t('vbp.ed_no_pool', 'This Kiboto has no other ZFS or btrfs pool.')}</p>`
         }
       </div>
       <div data-kind="remote_ssh" ${remote ? '' : 'hidden'}>
@@ -357,7 +357,7 @@ export function editorHtml(plan, targets, vm) {
         <input id="vbp-port" class="vmx-input" type="number" min="1" max="65535" value="${remote ? tg.port || 22 : 22}" />
         <label class="vmx-label" for="vbp-rpool">${t('vbp.ed_remote_pool', 'Pool there')}</label>
         <input id="vbp-rpool" class="vmx-input" type="text" maxlength="256" value="${remote ? tg.pool || '' : ''}" />
-        <p class="vmx-hint">${t('vbp.ed_key_hint', 'The other NAS must accept this NAS’s replication key (Storage › Replication shows it), and its pool must be ZFS or btrfs like this one.')}</p>
+        <p class="vmx-hint">${t('vbp.ed_key_hint', 'The other NAS must accept this Kiboto’s replication key (Storage › Replication shows it), and its pool must be ZFS or btrfs like this one.')}</p>
       </div>
     </fieldset>
     <fieldset class="vmx-fieldset"><legend>${t('vbp.ed_when', 'When')}</legend>
@@ -376,7 +376,7 @@ export function editorHtml(plan, targets, vm) {
       <input id="vbp-km" class="vmx-input" type="number" min="0" max="400" value="${k.monthly ?? 3}" />
     </fieldset>
     <label class="vmx-check"><input id="vbp-test" type="checkbox" ${p.test === 'off' ? '' : 'checked'} /> ${t('vbp.ed_test', 'Test-start the newest copy once a month')}</label>
-    <p class="vmx-hint">${t('vbp.ed_test_hint', 'A copy on this NAS starts hidden and without any network, then is removed; a copy on another NAS is only checked.')}</p>`;
+    <p class="vmx-hint">${t('vbp.ed_test_hint', 'A copy on this Kiboto starts hidden and without any network, then is removed; a copy on another NAS is only checked.')}</p>`;
 }
 
 /** The plan the form describes, as the server takes it (null when the name or machines are missing). */

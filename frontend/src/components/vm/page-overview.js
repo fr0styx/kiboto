@@ -130,7 +130,7 @@ export function factGridHtml(vm, lastBackup = '') {
           : '',
     },
     {
-      k: t('vmx.f_auto', 'Starts with the NAS'),
+      k: t('vmx.f_auto', 'Starts with this Kiboto'),
       v: auto.on ? t('vmcv.auto_on', 'Yes, number {order}', { order: auto.order }) : t('vmx.auto_no', 'No'),
       act: manage
         ? html`<button type="button" class="vmx-link" data-go="settings">${t('vmcv.change', 'Change')}</button>`

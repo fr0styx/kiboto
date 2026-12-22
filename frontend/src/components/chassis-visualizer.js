@@ -3690,7 +3690,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
             'error',
             '❌',
             t('chassis.test_failed', 'Connection failed:'),
-            err.message || t('chassis.test_no_answer', 'No answer from the NAS')
+            err.message || t('chassis.test_no_answer', 'No answer from this Kiboto')
           );
           showToast(err.message || 'Error testing connection', 'error');
         } finally {
@@ -4121,7 +4121,7 @@ export function confirmOpenShare(guest, nfsEveryone) {
   const parts = [];
   if (guest) parts.push(t('share.confirm_guest', 'Anyone on your network can open this folder without a password.'));
   if (nfsEveryone)
-    parts.push(t('share.confirm_nfs_all', 'Any computer that can reach this NAS can mount it over NFS.'));
+    parts.push(t('share.confirm_nfs_all', 'Any computer that can reach this Kiboto can mount it over NFS.'));
   return new Promise((resolve) => {
     showConfirmToast(
       t('share.confirm_open_title', 'Open this folder to everyone?'),

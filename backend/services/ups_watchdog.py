@@ -487,18 +487,18 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
     _step("forget the power cut", power_comes_back.forget_power_cut)  # nothing was switched off
     msg = (
         "Kiboto could not shut down this server on its own (no working host shutdown command). "
-        "The UPS outlets were NOT switched off. Shut the NAS down by hand now to avoid a hard power loss."
+        "The UPS outlets were NOT switched off. Shut this Kiboto down by hand now to avoid a hard power loss."
     )
     logger.critical("[UPS FAILSAFE] %s", msg)
     from backend.services.notifications import alert_text
 
     text = alert_text("ups_manual")
-    add_event("critical", "UPS: shut the NAS down by hand", msg, details=text)
+    add_event("critical", "UPS: shut this Kiboto down by hand", msg, details=text)
     try:
         from backend.services.notifications import send_notification
 
         send_notification(
-            title="UPS: shut the NAS down by hand",
+            title="UPS: shut this Kiboto down by hand",
             message=msg,
             level="critical",
             event_type="ups",

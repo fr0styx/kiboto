@@ -114,7 +114,7 @@ export async function mountTool(host) {
       : html`<p class="fw-error" id="hacp-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
     host.innerHTML = html`<p class="dr-intro">
-        ${t('hacp.intro', 'Verify Wake-on-LAN readiness, supported suspend modes, and which PCIe or USB devices are armed to wake this NAS.')}
+        ${t('hacp.intro', 'Verify Wake-on-LAN readiness, supported suspend modes, and which PCIe or USB devices are armed to wake this Kiboto.')}
       </p>
       ${bodyHtml}`;
     host.querySelectorAll('[data-hacp-mode]').forEach((btn) => {

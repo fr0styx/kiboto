@@ -108,7 +108,7 @@ function memoryCard(house, admin) {
   const most = Math.max(1, Math.floor((Number(mem.total_gb) || 2) - 1));
   return card(
     'memory',
-    t('vmhs.memory', 'Memory the NAS keeps'),
+    t('vmhs.memory', 'Memory this Kiboto keeps'),
     html`${radios(
       'memory',
       s.memory,
@@ -127,12 +127,12 @@ function memoryCard(house, admin) {
         },
       ],
       admin,
-      t('vmhs.memory', 'Memory the NAS keeps')
+      t('vmhs.memory', 'Memory this Kiboto keeps')
     )}
       ${
         fixed
           ? html`<label class="vmset-line"
-              ><span class="vmset-label">${t('vmhs.mem_amount', 'The NAS keeps')}</span>
+              ><span class="vmset-label">${t('vmhs.mem_amount', 'This Kiboto keeps')}</span>
               <span class="vmset-num"
                 ><input type="number" class="vmx-input" data-house="memory_gb" min="1" max="${most}" step="0.5"
                   value="${s.memory_gb || mem.kept_gb || 2}" ${off(admin)} /> ${t('vmhs.gb_unit', 'GB')}</span
@@ -142,7 +142,7 @@ function memoryCard(house, admin) {
       }
       <div class="vmset-bar" role="img" aria-label="${t(
         'vmhs.mem_bar',
-        'The NAS keeps {kept}, machines may use up to {free} of {total}',
+        'This Kiboto keeps {kept}, machines may use up to {free} of {total}',
         {
           kept: gb(mem.kept_gb),
           free: gb(mem.machines_gb),
@@ -152,7 +152,7 @@ function memoryCard(house, admin) {
         <span class="vmset-bar-nas" data-pct="${mem.total_gb ? Math.round((100 * Number(mem.kept_gb || 0)) / Number(mem.total_gb)) : 0}"></span>
       </div>
       <div class="vmset-legend" aria-hidden="true">
-        <span><i class="vmx-swatch is-nas"></i>${t('vmhs.mem_nas', 'NAS {gb}', { gb: gb(mem.kept_gb) })}</span>
+        <span><i class="vmx-swatch is-nas"></i>${t('vmhs.mem_nas', 'Kiboto {gb}', { gb: gb(mem.kept_gb) })}</span>
         <span><i class="vmx-swatch is-run"></i>${t('vmhs.mem_vms', 'Machines up to {gb}', { gb: gb(mem.machines_gb) })}</span>
       </div>
       <span class="vmx-hint">${t('vmhs.mem_why', 'A machine that doesn’t fit won’t start, and Kiboto says why.')}</span>`
@@ -212,7 +212,7 @@ function networkCard(house, admin) {
           label: t('vmhs.net_private', 'Private'),
           note: t(
             'vmhs.net_private_note',
-            'Shares the NAS’s internet. Your other devices can’t see it. Choose this if unsure.'
+            'Shares this Kiboto’s internet. Your other devices can’t see it. Choose this if unsure.'
           ),
         },
         {
@@ -220,7 +220,10 @@ function networkCard(house, admin) {
           label: t('vmhs.net_home', 'On my home network'),
           note: home
             ? t('vmhs.net_home_note', 'Gets its own address from your router, like another computer.')
-            : t('vmhs.net_home_none', 'This NAS has no home network bridge yet: new machines get the private network.'),
+            : t(
+                'vmhs.net_home_none',
+                'This Kiboto has no home network bridge yet: new machines get the private network.'
+              ),
           disabled:
             home || house.settings.network === 'home'
               ? ''
@@ -240,7 +243,7 @@ function shutdownCard(house, admin) {
   const waits = house.choices?.shutdown_wait_s || [60, 120, 180, 300, 600];
   return card(
     'shutdown',
-    t('vmhs.down', 'When the NAS shuts down'),
+    t('vmhs.down', 'When this Kiboto shuts down'),
     html`${radios(
       'shutdown_mode',
       s.shutdown_mode || 'shutdown',
@@ -255,12 +258,12 @@ function shutdownCard(house, admin) {
           label: t('vmhs.down_save', 'Save them as they are'),
           note: t(
             'vmhs.down_save_on',
-            'Each machine is paused and kept in its disk, and goes on where it was when the NAS is back. One that can’t be saved is shut down instead.'
+            'Each machine is paused and kept in its disk, and goes on where it was when this Kiboto is back. One that can’t be saved is shut down instead.'
           ),
         },
       ],
       admin,
-      t('vmhs.down', 'When the NAS shuts down')
+      t('vmhs.down', 'When this Kiboto shuts down')
     )}
       <label class="vmset-line"><span class="vmset-label">${t('vmhs.down_after', 'Then turn off after')}</span>
         <select class="vmx-input vmset-select" data-house="shutdown_wait_s" ${off(admin)}>
@@ -269,13 +272,13 @@ function shutdownCard(house, admin) {
               html`<option value="${w}" ${w === s.shutdown_wait_s ? 'selected' : ''}>${t('pwh.secs', '{count, plural, one {# second} other {# seconds}}', { count: w })}</option>`
           )}
         </select></label>
-      <span class="vmx-hint">${t('vmhs.down_never', 'Kiboto never restarts the NAS by itself.')}</span>`
+      <span class="vmx-hint">${t('vmhs.down_never', 'Kiboto never restarts by itself.')}</span>`
   );
 }
 
 function startsList(starts) {
   if (!starts.length)
-    return html`<p class="vmx-hint">${t('vmhs.start_none_yet', 'No machine starts with the NAS.')}</p>`;
+    return html`<p class="vmx-hint">${t('vmhs.start_none_yet', 'No machine starts with this Kiboto.')}</p>`;
   return html`<ol class="vmset-order">
     ${starts.map((o, i) => {
       const last = i === starts.length - 1;
@@ -290,7 +293,7 @@ function startsList(starts) {
 function startCard(house, admin) {
   return card(
     'start',
-    t('vmhs.start', 'Start with the NAS'),
+    t('vmhs.start', 'Start with this Kiboto'),
     html`${startsList(Array.isArray(house.starts) ? house.starts : [])}
       <span class="vmx-hint"
         >${t('vmhs.start_note', 'After storage and network are ready. One order for apps and machines.')}
@@ -399,14 +402,14 @@ export function hostHtml(tel, adv = null) {
       bridges.length ? bridges.join(' / ') : t('mvm.bridges_none', 'None found'),
     ]);
   if (Array.isArray(adv?.uplinks) && adv.uplinks.length)
-    facts.push([t('vmhs.adv_port', 'Home-network port the NAS uses'), adv.uplinks.join(' / ')]);
+    facts.push([t('vmhs.adv_port', 'Home-network port this Kiboto uses'), adv.uplinks.join(' / ')]);
   if (typeof adv?.cards_kept === 'number')
     facts.push([t('vmhs.adv_cards', 'Graphics and other cards kept for machines'), String(adv.cards_kept)]);
   if (!facts.length) return '';
   return html`<div class="vmset-host" id="vmset-host">
     <span class="vmx-hint">${t(
       'mw.hardware_assisted_virtualization_status_vhost_ne',
-      'Whether this NAS can run virtual machines at full speed, and what it has to give them. In technical terms: hardware virtualization, faster networking (vhost-net) and memory kept back for the NAS.'
+      'Whether this Kiboto can run virtual machines at full speed, and what it has to give them. In technical terms: hardware virtualization, faster networking (vhost-net) and memory kept back for this Kiboto.'
     )}</span>
     <dl class="vmset-facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
   </div>`;
@@ -427,12 +430,12 @@ function advancedSettingsHtml(house, admin) {
     ['', t('vmhs.kbd_auto', 'The language of whoever opens it')],
     ...LAYOUTS.map(([id, name]) => /** @type {[string, string]} */ ([id, name])),
   ];
-  return html`<label class="vmset-line"><span class="vmset-label">${t('vmhs.adv_cpu', 'CPU threads kept for the NAS')}</span>${selectHtml(
+  return html`<label class="vmset-line"><span class="vmset-label">${t('vmhs.adv_cpu', 'CPU threads kept for this Kiboto')}</span>${selectHtml(
     'cpu_kept',
     Number(s.cpu_kept) || 0,
     cpu,
     admin,
-    t('vmhs.adv_cpu', 'CPU threads kept for the NAS')
+    t('vmhs.adv_cpu', 'CPU threads kept for this Kiboto')
   )}</label>
     <span class="vmx-hint">${t('vmhs.adv_cpu_note', 'Machines without their own choice use the other threads from their next start.')}</span>
     <label class="vmset-line"><span class="vmset-label">${t('vmhs.adv_scale', 'Screen scaling for new machines')}</span>${selectHtml(
@@ -460,14 +463,14 @@ function advancedCard(data, admin) {
     return html`<div class="vmset-note"><span class="vmx-hint"
         ><b>${t('vmhs.adv', 'Show advanced')}</b> ${t(
           'vmhs.adv_more',
-          'adds CPU kept for the NAS, the home-network port, graphics cards for machines, the USB rule, screen scaling and keyboard layout.'
+          'adds CPU kept for this Kiboto, the home-network port, graphics cards for machines, the USB rule, screen scaling and keyboard layout.'
         )}</span
       ></div>`;
   return card(
     'advanced',
     t('vmhs.adv_title', 'Advanced'),
     html`${advancedSettingsHtml(data.house, admin)} ${hostHtml(data.tel, data.house?.advanced)}
-      <span class="vmx-hint">${t('vmhs.adv_usb', 'USB rule: a USB network adapter the NAS reaches its network through is never given to a machine, nor is the port above.')}</span>`
+      <span class="vmx-hint">${t('vmhs.adv_usb', 'USB rule: a USB network adapter this Kiboto reaches its network through is never given to a machine, nor is the port above.')}</span>`
   );
 }
 
@@ -639,7 +642,7 @@ function draw(el, data) {
         title="${t('vmhs.back', 'Back to Machines')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
         stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h3 id="vmset-title">${t('vmhs.title', 'Settings')}</h3>
-      <span class="vmx-hint vmset-who">${t('vmset.house_who', 'For every machine on this NAS. Only administrators can change these.')}</span>
+      <span class="vmx-hint vmset-who">${t('vmset.house_who', 'For every machine on this Kiboto. Only administrators can change these.')}</span>
       <span class="vmx-top-gap"></span>
       ${kvmHtml(data.kvm)}
       <label class="vmset-adv"><input type="checkbox" role="switch" class="vmset-switch" data-set="advanced" ${view.advanced ? 'checked' : ''} />

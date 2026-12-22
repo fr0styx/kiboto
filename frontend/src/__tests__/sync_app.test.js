@@ -799,7 +799,7 @@ describe('sync-app', () => {
     expect(win.querySelector('#sy-f-conflict')).toBeTruthy();
     win.querySelector('[data-sy-direction="push"]')?.click();
     expect(win.querySelector('#sy-f-conflict')).toBeNull();
-    expect(win.querySelector('.sy-sheet-info')?.textContent).toContain('Push to cloud');
+    expect(win.querySelector('.sy-sheet-info')?.textContent).toContain('Copy to the cloud: mirrors');
 
     win.querySelector('[data-sy-ignore-preset="dev"]')?.click();
     expect(win.querySelector('#sy-f-ignores')?.value).toContain('node_modules/**');

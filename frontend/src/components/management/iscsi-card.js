@@ -28,7 +28,9 @@ export function iscsiStatus(v) {
   if (v.why === 'folder')
     return t('iscsi.st_folder', "Not running: a disk's folder is not one the service can be given.");
   if (v.why === 'start') return t('iscsi.st_start', 'Not running: the iSCSI service could not be started.');
-  return t('iscsi.st_down', 'Not running. Port {port} may be in use by another program on this NAS.', { port: v.port });
+  return t('iscsi.st_down', 'Not running. Port {port} may be in use by another program on this Kiboto.', {
+    port: v.port,
+  });
 }
 
 function failed(err) {
@@ -251,7 +253,7 @@ function draw() {
           className: 'immich-note',
           textContent: t(
             'iscsi.connect_hint',
-            "On the other computer, connect to this NAS's address on port {port} and sign in with the disk's user name and password.",
+            "On the other computer, connect to this Kiboto's address on port {port} and sign in with the disk's user name and password.",
             { port: _view.port }
           ),
         })

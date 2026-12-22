@@ -446,7 +446,7 @@ export async function pullHuggingFaceModel(repoId, activate = false) {
         );
       } else {
         if (statusEl) {
-          statusEl.textContent = `✅ ${t('ait.pulled_ok', '{repo} is on the list. It fits this NAS.', { repo: res.model?.hf_repo || cleanRepo })}`;
+          statusEl.textContent = `✅ ${t('ait.pulled_ok', '{repo} is on the list. It fits this Kiboto.', { repo: res.model?.hf_repo || cleanRepo })}`;
         }
         showToast(
           t('toast.hf_pulled', 'Added and selected {model} from Hugging Face', { model: res.model?.name || cleanRepo }),
@@ -810,7 +810,7 @@ export function renderAiWatchedFoldersAndShares(watchedPaths = null, availableFo
   const sharesContainer = document.getElementById('ai-discovered-shares-list');
   if (sharesContainer) {
     if (mergedFolders.length === 0) {
-      sharesContainer.innerHTML = `<span class="aik-xs-muted-2">${t('ait.no_shares', 'No NAS folders discovered yet. Use Browse or Add Folder below.')}</span>`;
+      sharesContainer.innerHTML = `<span class="aik-xs-muted-2">${t('ait.no_shares', 'No Kiboto folders discovered yet. Use Browse or Add Folder below.')}</span>`;
     } else {
       sharesContainer.innerHTML = mergedFolders
         .map((f) => {
@@ -2143,7 +2143,7 @@ function _buildAiActionProposalsHtml(toolsCalled) {
 function _buildAiExternalNoteHtml(res) {
   const ext = Array.isArray(res?.external_services) ? res.external_services : [];
   if (!ext.length) return '';
-  return `<div class="ai-chat-external-note aicm-xs-warn" title="${t('ui.this_answer_used_services_outside', 'This answer used services outside your NAS')}" data-i18n-title="ui.this_answer_used_services_outside">🌐 ${escapeHtml(t('aiq.data_left', 'Data left this device: {services}', { services: ext.join(', ') }))}</div>`;
+  return `<div class="ai-chat-external-note aicm-xs-warn" title="${t('ui.this_answer_used_services_outside', 'This answer used services outside your Kiboto')}" data-i18n-title="ui.this_answer_used_services_outside">🌐 ${escapeHtml(t('aiq.data_left', 'Data left this device: {services}', { services: ext.join(', ') }))}</div>`;
 }
 
 // Web is a choice for one chat. Each chat starts as the person chose in Kib's settings (For me,
@@ -2253,7 +2253,7 @@ export function chatDrew(drew) {
   }
   if (drew.from) return t('kibc.drew_from', 'from {name}', { name: drew.from });
   if (drew.web) return t('kibc.drew_web', 'with Web');
-  if (drew.nas) return t('kibc.drew_nas', 'about this NAS');
+  if (drew.nas) return t('kibc.drew_nas', 'about this Kiboto');
   return '';
 }
 

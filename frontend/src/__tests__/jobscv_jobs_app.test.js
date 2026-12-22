@@ -122,7 +122,7 @@ const COMING = (canChange = true) => ({
       every: 'idle',
       app: 'kib',
       note_id: 'jobs.cu.idle',
-      note: 'When nobody uses the NAS',
+      note: 'When nobody uses this Kiboto',
     },
   ],
 });
@@ -193,7 +193,7 @@ describe('the words', () => {
   it('says why a job waits', () => {
     expect(waitWhy({ wait: 'drive_asleep' })).toContain('asleep');
     expect(waitWhy({ wait: 'standby' })).toContain('asleep');
-    expect(waitWhy({ wait: 'busy' })).toBe('Waits until the NAS is idle.');
+    expect(waitWhy({ wait: 'busy' })).toBe('Waits until this Kiboto is idle.');
     expect(waitWhy({ wait: 'outside-schedule' })).toBe('Waits for the hours it may run in.');
     expect(waitWhy({ wait: 'error' })).toContain('tries again');
     expect(waitWhy({ status: 'queued' })).toBe('Starts when the jobs before it are done.');

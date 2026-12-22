@@ -68,7 +68,7 @@ export function gamingHtml(s) {
   else if (!list.length)
     body = html`<p class="vmx-note is-warn">${
       s.gpuIommu
-        ? t('vmgpu.no_cards', 'This NAS has no graphics card a machine can have. VMs › Devices shows what it has.')
+        ? t('vmgpu.no_cards', 'This Kiboto has no graphics card a machine can have. VMs › Devices shows what it has.')
         : t('vmgpu.no_iommu', 'Turn on the IOMMU in VMs › Devices first: cards can only go to machines with it.')
     }</p>`;
   else

@@ -106,7 +106,7 @@ export function formHtml(shares, apps = null) {
       <details class="offsite-lock-more">
         <summary>${escapeHtml(t('offsite.lock_more', 'Lock each copy in the bucket (for experts)'))}</summary>
         <div class="offsite-lock-body">
-          <p class="offsite-note">${escapeHtml(t('offsite.lock_intro', "To lock a cloud copy so nobody can delete it, not even with this NAS's keys:"))}</p>
+          <p class="offsite-note">${escapeHtml(t('offsite.lock_intro', "To lock a cloud copy so nobody can delete it, not even with this Kiboto's keys:"))}</p>
           <ol class="offsite-lock-steps">
             <li>${escapeHtml(t('offsite.lock_step1', 'Create the bucket with Object Lock on (Backblaze calls it File Lock).'))}</li>
             <li>${escapeHtml(t('offsite.lock_step2', 'Set a default retention in Compliance mode, for example 30 days.'))}</li>
@@ -269,7 +269,7 @@ export async function offerRecoveryKit(repo, onSaved = null) {
     t('offsite.kit_title', 'Save the recovery key now'),
     t(
       'offsite.kit_msg_full',
-      'Without this kit nobody can read the backup, not even you, if this NAS is lost or broken. It holds the key, where the backup is and how to restore it. Keep it outside the NAS: in a password manager, on a USB stick or printed.'
+      'Without this kit nobody can read the backup, not even you, if this Kiboto is lost or broken. It holds the key, where the backup is and how to restore it. Keep it outside this Kiboto: in a password manager, on a USB stick or printed.'
     ),
     async () => {
       downloadText(kit.filename || `kiboto-recovery-${repo.id}.txt`, kit.text);

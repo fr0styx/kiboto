@@ -445,7 +445,7 @@ function windowHtml() {
     <div class="ncs-body" data-scrollable="true">
       <div id="ncs-me" class="ncs-view" role="tabpanel" data-ncs-pane="me"></div>
       <div id="ncs-house" class="ncs-view" role="tabpanel" data-ncs-pane="house" hidden>
-        <p class="ncx-note ncs-house-note">${t('notifc.house_note', 'Alerts about the NAS itself. Only administrators can change these; others don’t see this part.')}</p>
+        <p class="ncx-note ncs-house-note">${t('notifc.house_note', 'Alerts about this Kiboto itself. Only administrators can change these; others don’t see this part.')}</p>
       </div>
     </div>
   </div>`;

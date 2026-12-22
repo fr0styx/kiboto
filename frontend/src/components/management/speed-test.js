@@ -80,8 +80,8 @@ export function resultHtml({ down, up, delay }) {
   const dl = document.createElement('dl');
   dl.className = 'net-dl';
   dl.append(
-    ...row(t('net.speed_down', 'From the NAS to this device'), speedText(down)),
-    ...row(t('net.speed_up', 'From this device to the NAS'), speedText(up)),
+    ...row(t('net.speed_down', 'From this Kiboto to this device'), speedText(down)),
+    ...row(t('net.speed_up', 'From this device to this Kiboto'), speedText(up)),
     ...row(
       t('net.speed_delay', 'Answer time'),
       t('net.speed_ms', '{value} ms', { value: formatFixed(delay, delay < 10 ? 1 : 0) })
@@ -107,9 +107,9 @@ export async function runSpeedTest(box = document.getElementById('net-speed-resu
   try {
     say(t('net.speed_step_delay', 'Timing the answer…'));
     const delay = await (measure.delay || measureDelay)();
-    say(t('net.speed_step_down', 'Fetching from the NAS…'));
+    say(t('net.speed_step_down', 'Fetching from this Kiboto…'));
     const down = await (measure.down || measureDownload)();
-    say(t('net.speed_step_up', 'Sending to the NAS…'));
+    say(t('net.speed_step_up', 'Sending to this Kiboto…'));
     const up = await (measure.up || measureUpload)();
     box.replaceChildren(...resultHtml({ down, up, delay }));
     return { down, up, delay };

@@ -63,15 +63,15 @@ const MESSAGES = {
   ups_silent: () =>
     t(
       'overview.ups_silent',
-      'The UPS stopped answering during a power cut. Shut the NAS down by hand if the power stays off.'
+      'The UPS stopped answering during a power cut. Shut this Kiboto down by hand if the power stays off.'
     ),
   ups_unreadable: () => t('overview.ups_unreadable', 'A UPS was found, but Kiboto cannot read it.'),
-  power_nobody: () => t('overview.power_nobody', 'Nothing can switch the NAS off when the UPS battery runs out.'),
+  power_nobody: () => t('overview.power_nobody', 'Nothing can switch this Kiboto off when the UPS battery runs out.'),
   too_hot: (i) =>
     i && i.hot
       ? t(
           'overview.too_hot_what',
-          'Too hot: {detail}. The fans run at full speed; check that nothing blocks the air around the NAS.'
+          'Too hot: {detail}. The fans run at full speed; check that nothing blocks the air around this Kiboto.'
         )
       : t('overview.too_hot', 'The server is too hot.'),
   default_password: () => t('overview.default_password', 'The first-time password is still in use.'),

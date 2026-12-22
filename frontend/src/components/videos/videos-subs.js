@@ -34,7 +34,7 @@ export function subsHtml(title, lang) {
     </div>
     <p class="vapp-note is-top" data-vsubs-said role="status" aria-live="polite"></p>
     <ul class="vsubs-list" role="list" data-vsubs-results></ul>
-    <p class="vapp-note">${t('vmeta.subs_kept', 'Subtitles you choose are kept on the NAS for everyone who may watch this video, never in its folder. The player lists them under Subtitles.')}</p>
+    <p class="vapp-note">${t('vmeta.subs_kept', 'Subtitles you choose are kept on this Kiboto for everyone who may watch this video, never in its folder. The player lists them under Subtitles.')}</p>
   </div>`;
 }
 

@@ -124,7 +124,7 @@ function aboutFrame(root, pane) {
       <div class="sth-head-text">
         <button type="button" class="sth-crumb" data-open-page="settings/overview">${t('mgmt.title', 'Settings')}</button>
         <h2 class="sth-title">${t('mgmt.subtab_about', 'About and name')}</h2>
-        <p class="sth-line">${t('setcv.about_line', 'This NAS, what it runs on, and help when something goes wrong.')}</p>
+        <p class="sth-line">${t('setcv.about_line', 'This Kiboto, what it runs on, and help when something goes wrong.')}</p>
       </div>
       <span class="sth-saves">${t('setc.saves_now', 'Changes save at once.')}</span>
     </header>`

@@ -46,7 +46,7 @@ export function createCaptions(P, subs, deps = {}) {
   const running = () => Boolean(st.job && ACTIVE.includes(st.job.status));
   const notHere = () => !st.available && st.why === 'not_here';
   const shown = () => running() || ((st.available || notHere()) && !subs.hasText());
-  const notHereLabel = () => t('player.cap_not_here', "Captions are off: Kib's speech server is not on this NAS");
+  const notHereLabel = () => t('player.cap_not_here', "Captions are off: Kib's speech server is not on this Kiboto");
 
   function progressLabel() {
     if (st.job.status === 'queued') return t('player.cap_waiting', 'Captions: waiting for Kib…');

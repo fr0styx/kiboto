@@ -20,8 +20,10 @@ export function userDataHtml(user, own) {
         'Download or erase what Kiboto keeps about {name}: chats with Kib, when they asked it, and which of their files search learned. Erasing leaves their files and account in place.',
         { name: user.display_name || user.username }
       );
-  return html`<p class="kb-muted">${desc}</p>
-    <div class="kb-row">
+  // a person's page has its own "Their data" heading: the lines sit under it in the page's own style
+  const [line, row] = own ? ['kb-muted', 'kb-row'] : ['pp-line', 'pp-actions'];
+  return html`<p class="${line}">${desc}</p>
+    <div class="${row}">
       <button type="button" class="btn-pill-toggle" data-udata="export">${t('udata.export', 'Download data')}</button>
       <button type="button" class="btn-pill-toggle" data-udata="erase">${t('udata.erase', 'Erase chats, Kib log and search data')}</button>
     </div>`;
@@ -37,11 +39,11 @@ function saveJson(name, data) {
 }
 
 export function renderUserData(card, user, own) {
-  card.innerHTML = uiCard({
-    title: t('udata.title', 'Your data'),
-    body: String(userDataHtml(user, own)),
-    variant: 'divided',
-  });
+  // your own account: a card titled "Your data"; someone else's: no card and no second title, since
+  // their page's "Their data" section already names it (it showed "Your data" under "Their data")
+  card.innerHTML = own
+    ? uiCard({ title: t('udata.title', 'Your data'), body: String(userDataHtml(user, own)), variant: 'divided' })
+    : String(userDataHtml(user, own));
   card.querySelector('[data-udata="export"]')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try {
@@ -88,13 +90,15 @@ export async function installMyData(root = document) {
   renderUserData(card, user, true);
 }
 
-/** Edit user dialog: the same card for the account being edited. */
+/** A person's page (its "Their data" anchor) or the Edit user dialog: the account being looked at. */
 export function installUserDataFor(modal, user) {
   if (!modal || !user) return;
   let card = modal.querySelector(`#${CARD_ID}-edit`);
   if (!card) {
-    card = Object.assign(document.createElement('div'), { id: `${CARD_ID}-edit` });
-    (modal.querySelector('form') || modal).insertAdjacentElement('afterend', card);
+    card = Object.assign(document.createElement('div'), { id: `${CARD_ID}-edit`, className: 'pp-data' });
+    // inside the person page's anchor, so its section holds the lines (after it, it left an empty gap)
+    if (modal.matches?.('[data-pp-data-anchor]')) modal.append(card);
+    else (modal.querySelector('form') || modal).insertAdjacentElement('afterend', card);
   }
   renderUserData(card, user, false);
 }

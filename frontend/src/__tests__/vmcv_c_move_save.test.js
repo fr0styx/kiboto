@@ -233,7 +233,7 @@ describe('Save them as they are: the note when a machine could not be saved', ()
   it('says why in the reader’s language, with Dismiss for someone who manages machines', () => {
     expect(savedNoteHtml({ id: 'vm-a' }, true)).toBe('');
     const note = String(savedNoteHtml({ id: 'vm-a', save_failed: { at: 1797000000, why: 'x', code: 'pci' } }, true));
-    expect(note).toContain('Not saved when the NAS shut down (');
+    expect(note).toContain('Not saved when this Kiboto shut down (');
     expect(note).toContain('A device passed through to it (a graphics card or another PCI card) can’t be saved.');
     expect(note).toContain('It was shut down instead.');
     expect(note).toContain('data-pending="save-ok"');

@@ -298,7 +298,9 @@ export function startMoveIn(body, deps = {}) {
         await d.forget(name);
         forget.disabled = true;
         again.hidden = true;
-        say(t('movein.forgotten', 'The connection and its password are removed from this NAS. The copied files stay.'));
+        say(
+          t('movein.forgotten', 'The connection and its password are removed from this Kiboto. The copied files stay.')
+        );
       } catch (err) {
         fail('movein.forget_failed', "Couldn't remove the connection: {error}", err);
       }

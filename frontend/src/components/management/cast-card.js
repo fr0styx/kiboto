@@ -81,7 +81,7 @@ function cardHtml(st) {
     </div>
     <div class="nsv-xs-muted-2">${t(
       'cast.set_help',
-      'Lets people send a film from the video player to a Chromecast, Google TV, DLNA TV or AirPlay receiver at home. Kiboto asks the home network only, and the TV fetches the film from this NAS over the home network.'
+      'Lets people send a film from the video player to a Chromecast, Google TV, DLNA TV or AirPlay receiver at home. Kiboto asks the home network only, and the TV fetches the film from this Kiboto over the home network.'
     )}</div>
     ${on ? html`<div class="nsv-row-4"><button type="button" class="btn-pill-toggle is-small" id="cast-look">${t('cast.look_now', 'Look now')}</button></div>` : ''}
     <div id="cast-found" aria-live="polite"></div>

@@ -160,11 +160,11 @@ def _clean_folder(raw: Any) -> str:
         return ""
     real = resolve_within(folder, ALLOWED_BROWSE_ROOTS)
     if real is None or not os.path.isdir(real):
-        raise ScriptError("bad_folder", "That folder is not one of the NAS's shared folders.")
+        raise ScriptError("bad_folder", "That folder is not one of this Kiboto's shared folders.")
     data = os.path.realpath(DATA_DIR)
     if real == data or real.startswith(data.rstrip(os.sep) + os.sep):
         # the limited view covers Kiboto's own data; a folder inside it would be covered too
-        raise ScriptError("bad_folder", "That folder is not one of the NAS's shared folders.")
+        raise ScriptError("bad_folder", "That folder is not one of this Kiboto's shared folders.")
     return real
 
 

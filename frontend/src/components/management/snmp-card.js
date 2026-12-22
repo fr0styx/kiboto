@@ -42,7 +42,7 @@ function html(st) {
         <input id="snmp-priv" type="password" autocomplete="new-password" minlength="8" placeholder="${escapeHtml(saved)}"></label>
       <label class="ddns-field"><span>${escapeHtml(t('snmp.port', 'Port (UDP)'))}</span>
         <input id="snmp-port" type="number" min="1" max="65535" value="${escapeHtml(String(st.port || 161))}"></label>
-      <label class="ddns-field"><span>${escapeHtml(t('snmp.location', 'Where the NAS stands (optional)'))}</span>
+      <label class="ddns-field"><span>${escapeHtml(t('snmp.location', 'Where this Kiboto stands (optional)'))}</span>
         <input id="snmp-location" type="text" maxlength="255" value="${escapeHtml(st.location || '')}"></label>
       <label class="ddns-field"><span>${escapeHtml(t('snmp.contact', 'Who to contact (optional)'))}</span>
         <input id="snmp-contact" type="text" maxlength="255" value="${escapeHtml(st.contact || '')}"></label>

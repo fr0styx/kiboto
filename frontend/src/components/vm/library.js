@@ -43,14 +43,14 @@ export function cpuNote(status) {
   if (status === 'nominal')
     return {
       tone: 'ok',
-      text: t('vmpg.cpu_ok', 'Each processor given to a machine has a thread of the NAS to itself.'),
+      text: t('vmpg.cpu_ok', 'Each processor given to a machine has a thread of this Kiboto to itself.'),
     };
   if (status === 'moderate_overcommit')
     return {
       tone: 'warn',
       text: t(
         'vmpg.cpu_shared',
-        "Machines share the NAS's processors: when several are busy at once, they wait a little."
+        "Machines share this Kiboto's processors: when several are busy at once, they wait a little."
       ),
     };
   if (status !== 'heavy_overcommit') return { tone: '', text: '' };
@@ -58,7 +58,7 @@ export function cpuNote(status) {
     tone: 'crit',
     text: t(
       'vmpg.cpu_heavy',
-      "Machines share the NAS's processors heavily: run together only machines that are mostly idle."
+      "Machines share this Kiboto's processors heavily: run together only machines that are mostly idle."
     ),
   };
 }

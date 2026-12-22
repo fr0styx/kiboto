@@ -68,7 +68,7 @@ describe('the settings checkbox', () => {
   it('is drawn as the machine has it, with the Windows driver note for Windows', () => {
     const on = node(giveBackFieldHtml(machine({ memory_give_back: true })));
     expect(/** @type {HTMLInputElement} */ (on.querySelector('#vm-edit-give-back')).checked).toBe(true);
-    expect(on.textContent).toContain('Give unused memory back to the NAS');
+    expect(on.textContent).toContain('Give unused memory back to this Kiboto');
     expect(on.textContent).not.toContain('Balloon');
     const win = node(giveBackFieldHtml(machine({ os_family: 'windows' })));
     expect(/** @type {HTMLInputElement} */ (win.querySelector('#vm-edit-give-back')).checked).toBe(false);
@@ -168,7 +168,7 @@ describe('turning it on from the page', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('says why when the NAS refuses', async () => {
+  it('says why when this Kiboto refuses', async () => {
     api.put.mockRejectedValue(new Error('A machine with a PCI device passed through cannot give memory back.'));
     expect(await setGiveBack(machine(), true)).toBe(false);
     expect(vi.mocked(showToast).mock.calls[0]).toEqual([

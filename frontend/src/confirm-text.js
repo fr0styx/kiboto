@@ -241,7 +241,7 @@ const ACTIONS = {
   ],
   'network.snmp': [
     'Turn on',
-    'Let monitoring tools read how the NAS is doing over SNMP v3 on {target}? Only someone with the user name and both passwords gets an answer.',
+    'Let monitoring tools read how this Kiboto is doing over SNMP v3 on {target}? Only someone with the user name and both passwords gets an answer.',
     false,
   ],
   'system.host_set': [
@@ -296,7 +296,7 @@ const ACTIONS = {
   ],
   'network.cast': [
     'Turn on',
-    'Let Kiboto look for TVs and speakers on the home network, so films can be sent to them? The TV then fetches the film from this NAS over the home network.',
+    'Let Kiboto look for TVs and speakers on the home network, so films can be sent to them? The TV then fetches the film from this Kiboto over the home network.',
     false,
   ],
   'network.dlna': [
@@ -311,7 +311,7 @@ const ACTIONS = {
   ],
   'network.nas_name': [
     'Turn on',
-    "Let the NAS answer to {target} on the home network? A small helper on the host's network does it and only answers name lookups.",
+    "Let this Kiboto answer to {target} on the home network? A small helper on the host's network does it and only answers name lookups.",
     false,
   ],
   'vm.console_shares': [
@@ -367,27 +367,27 @@ const ACTIONS = {
   ],
   'ha.pair': [
     'Pair as the second NAS',
-    "Make this NAS the second NAS of the one at {target}? It can then keep a copy of that NAS's folders, people and settings and take over for it.",
+    "Make this Kiboto the second NAS of the one at {target}? It can then keep a copy of that one's folders, people and settings and take over for it.",
     false,
   ],
   'ha.folders': [
     'Keep these folders',
-    "Keep a copy of these folders of the first NAS on this NAS: {target}? They are fetched every night into shared folders of the same names here. Files of this NAS's own are left alone.",
+    "Keep a copy of these folders of the first NAS on this Kiboto: {target}? They are fetched every night into shared folders of the same names here. Files of this Kiboto's own are left alone.",
     false,
   ],
   'ha.takeover': [
     'Take over',
-    'Take over for {target}? This NAS takes its people, their access to the kept folders and its name, and restarts. The people this NAS has now are replaced (they are saved first). You sign in again with an account of {target}.',
+    'Take over for {target}? This Kiboto takes its people, their access to the kept folders and its name, and restarts. The people this Kiboto has now are replaced (they are saved first). You sign in again with an account of {target}.',
     true,
   ],
   'ha.takeover_anyway': [
     'Take over anyway',
-    'Take over although {target} still answers? Two boxes may answer to one name until it is turned off. This NAS takes its people, their access to the kept folders and its name, and restarts.',
+    'Take over although {target} still answers? Two boxes may answer to one name until it is turned off. This Kiboto takes its people, their access to the kept folders and its name, and restarts.',
     true,
   ],
   'ha.take_back': [
     'Take the name back',
-    'Should this NAS answer to its name again? The second NAS stops. What changed on the second NAS meanwhile is not copied back.',
+    'Should this Kiboto answer to its name again? The second NAS stops. What changed on the second NAS meanwhile is not copied back.',
     false,
   ],
   'ha.take_back_anyway': [
@@ -397,12 +397,12 @@ const ACTIONS = {
   ],
   'ha.app_add': [
     'Add the app',
-    "Set {target} up on this NAS and start it? It uses this NAS's copy of its folders, as they were at the last fetch. If a part of it does not come up, everything is taken back.",
+    "Set {target} up on this Kiboto and start it? It uses this Kiboto's copy of its folders, as they were at the last fetch. If a part of it does not come up, everything is taken back.",
     false,
   ],
   'ha.unpair': [
     'Unpair',
-    'Unpair this NAS from the other one? Neither stands in for the other any more; what was copied stays where it is.',
+    'Unpair this Kiboto from the other one? Neither stands in for the other any more; what was copied stays where it is.',
     true,
   ],
   'fleet.pair': [

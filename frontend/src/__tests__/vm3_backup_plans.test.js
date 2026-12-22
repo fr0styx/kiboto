@@ -77,7 +77,7 @@ describe('scheduled machine backups (ADR 0015)', () => {
   });
 
   it('says where, when and how many copies in words', () => {
-    expect(targetWords({ type: 'local', pool: 'usb' })).toBe('To pool usb on this NAS');
+    expect(targetWords({ type: 'local', pool: 'usb' })).toBe('To pool usb on this Kiboto');
     expect(targetWords({ type: 'remote_ssh', host: 'nas2', pool: 'tank' })).toBe('To nas2, pool tank');
     expect(scheduleWords(PLAN)).toBe('Every day at 02:00, keeps 7 daily, 4 weekly and 3 monthly copies');
     expect(scheduleWords({ ...PLAN, schedule: 'weekly' })).toContain('Every Sunday');
@@ -210,7 +210,7 @@ describe('scheduled machine backups: the other paths (ADR 0015)', () => {
   });
 
   it('words for every state of a plan, a copy and a test', () => {
-    expect(targetWords(null)).toBe('To pool  on this NAS');
+    expect(targetWords(null)).toBe('To pool  on this Kiboto');
     expect(scheduleWords({})).toBe('Every day at 01:00, keeps 7 daily, 4 weekly and 3 monthly copies');
     expect(howWords('stopped')).toBe('made while it was off');
     expect(howWords('frozen_no_thaw')).toContain('did not answer');

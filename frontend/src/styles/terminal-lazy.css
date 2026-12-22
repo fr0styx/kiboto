@@ -1277,6 +1277,10 @@ body.theme-light .tm-select {
 :is(body.mobile-mode, body.phone-shell) .terminal-window[data-phone-view='targets'] .tm-main-col { display: none; }
 :is(body.mobile-mode, body.phone-shell) .terminal-window[data-phone-view='targets'] .tm-sidebar { width: 100%; flex: 1 1 auto; border-right: 0; }
 :is(body.mobile-mode, body.phone-shell) .terminal-window :is(.tm-icon-btn, .tm-font-btn, .tm-search-case, .tm-search-nav) { min-width: 44px; }
+/* the app's buttons (‹ Targets, Unlock host shell, Choose a container) and the Other administrators fold are 44px
+   targets: .tm-btn's 34px and the fold's 32px outweighed the shared zero-weight 44px rule */
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-btn { min-height: 44px; }
+:is(body.mobile-mode, body.phone-shell) .tsess-others > summary { box-sizing: border-box; min-height: 44px; padding-block: 11px; }
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-tab-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-top-strip { flex-wrap: wrap; padding: 10px var(--kb-space-3); gap: var(--kb-space-2); }
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-toolbar { flex: 1 0 100%; justify-content: space-between; }
@@ -1298,6 +1302,8 @@ body.theme-light .tm-select {
   .tm-workspace { flex-direction: column; }
   .tm-drawer { width: auto; flex: 0 0 auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--kb-line-8); }
   .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
+  .terminal-window .tm-btn { min-height: 44px; }
+  .tsess-others > summary { box-sizing: border-box; min-height: 44px; padding-block: 11px; }
 }
 
 @media (pointer: coarse) {

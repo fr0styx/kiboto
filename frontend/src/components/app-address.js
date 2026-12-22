@@ -20,7 +20,7 @@ export function addressError(code) {
   return (
     {
       app_name_bad: t('appaddr.bad', 'Use 1 to 32 small letters, digits or dashes.'),
-      app_name_reserved: t('appaddr.reserved', 'This name is kept for Kiboto or this NAS.'),
+      app_name_reserved: t('appaddr.reserved', 'This name is kept for this Kiboto.'),
       app_name_taken: t('appaddr.taken', 'Another app has this name.'),
       app_name_no_web: t('appaddr.no_web', 'This app has no web page to name.'),
       app_name_kiboto: t('appaddr.kiboto', 'Kiboto’s own parts keep Kiboto’s address.'),

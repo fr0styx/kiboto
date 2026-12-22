@@ -148,7 +148,7 @@ describe('move in: the steps', () => {
     expect(ui.status.textContent).toBe('Copied and checked: every file is in /mnt/user/photos/Photos.');
     button(ui.done, 'Forget the connection to the other machine').click();
     await vi.waitFor(() => expect(d.forget).toHaveBeenCalledWith('movein-nas'));
-    await vi.waitFor(() => expect(ui.status.textContent).toContain('removed from this NAS'));
+    await vi.waitFor(() => expect(ui.status.textContent).toContain('removed from this Kiboto'));
   });
 
   it('says what is still missing and lets the copy run again', async () => {

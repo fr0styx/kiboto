@@ -130,8 +130,8 @@ describe('root’s words, told apart', () => {
   });
 
   it('says each in a sentence with what to do, and an unknown one plainly', () => {
-    expect(failureWords(ROOT_TOOL).what).toBe('The NAS is missing a tool that light machines need: xz.');
-    expect(failureWords('Missing required tool').what).toBe('The NAS is missing a tool that light machines need.');
+    expect(failureWords(ROOT_TOOL).what).toBe('This Kiboto is missing a tool that light machines need: xz.');
+    expect(failureWords('Missing required tool').what).toBe('This Kiboto is missing a tool that light machines need.');
     expect(failureWords('No space left', 'create', { pool: 'tank' }).fix).toContain('on tank');
     expect(failureWords('No space left').fix).toBe('Free some space, or make it on another pool.');
     expect(failureWords('odd').what).toBe('Kiboto could not make it.');

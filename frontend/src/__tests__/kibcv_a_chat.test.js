@@ -153,7 +153,7 @@ describe('My chats', () => {
     expect(ai.chatDrew({ photos: 1 })).toBe('1 photo');
     expect(ai.chatDrew({ from: 'Recipes' })).toBe('from Recipes');
     expect(ai.chatDrew({ web: true })).toBe('with Web');
-    expect(ai.chatDrew({ nas: true })).toBe('about this NAS');
+    expect(ai.chatDrew({ nas: true })).toBe('about this Kiboto');
     expect(ai.chatDrew({})).toBe('');
     expect(ai.chatDrew(null)).toBe('');
   });

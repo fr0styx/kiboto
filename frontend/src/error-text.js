@@ -199,8 +199,8 @@ const MESSAGES = {
     t('err.vm_old_copies_kept', 'The old copies stay until the machine has started from its new place.'),
   vm_disk_format: () =>
     t('err.vm_disk_format', "The virtual machine's disk isn't in the format its settings say, so it wasn't started."),
-  faces_off: () => t('err.faces_off', 'People in photos is off on this NAS.'),
-  raw_develop_off: () => t('err.raw_develop_off', 'Developing RAW photos is off on this NAS.'),
+  faces_off: () => t('err.faces_off', 'People in photos is off on this Kiboto.'),
+  raw_develop_off: () => t('err.raw_develop_off', 'Developing RAW photos is off on this Kiboto.'),
   not_raw: () => t('err.not_raw', 'Only a RAW photo can be adjusted here.'),
   faces_guest: () => t('err.faces_guest', "Kids and guests can't name or hide people."),
   person_not_found: () => t('err.person_not_found', 'This person is not in photos you can open.'),
