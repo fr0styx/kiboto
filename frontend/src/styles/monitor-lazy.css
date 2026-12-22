@@ -1550,3 +1550,173 @@ body.theme-light .mon-status.is-crit {
   .mon-psi-row { grid-template-columns: minmax(76px, 6.5em) minmax(0, 1fr) auto; gap: var(--kb-space-2); }
   .mon-proc-cmd { max-width: 200px; }
 }
+
+/* Column headings in sentence case, as the words are written (the shared table style shouts them) */
+.monitor-window .kb-datatable > thead > tr {
+  text-transform: none;
+  font-weight: 700;
+}
+
+/* Read cache: three plain facts, the expert numbers folded under them (MonitorStorage board) */
+.mon-cache-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-soft);
+}
+
+.mon-cache-facts strong {
+  color: var(--kb-text-strong);
+}
+
+.mon-cache-facts + .mon-experts {
+  margin-top: var(--kb-space-2);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.mon-cache-facts + .mon-experts > summary {
+  color: var(--kb-text-muted);
+}
+
+/* Who has shared folders open: one row each, its Disconnect on the right (MonitorConnections board) */
+.mon-conn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mon-conn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+  padding: var(--kb-space-2) 0;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.mon-conn-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.mon-conn-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mon-conn-name {
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+  overflow-wrap: anywhere;
+}
+
+.mon-count {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--mon-inset-bg);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a long heading wraps beside its count instead of pushing the count to a line of its own */
+.mon-panel-head:has(> .mon-count) > h2 {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The socket counts: a fold for experts, its state beside the title */
+.mon-fold-card {
+  padding-block: 10px;
+}
+
+.mon-sock-fold > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 28px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mon-sock-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mon-sock-fold > summary::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 6px solid var(--kb-text-soft);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.15s ease;
+}
+
+.mon-sock-fold[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.mon-sock-title {
+  flex: 1 1 auto;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.mon-sock-fold > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.mon-sock-body {
+  margin-top: var(--kb-space-3);
+}
+
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-sock-fold > summary {
+  min-height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .monitor-window .mon-conn-row {
+  flex-wrap: wrap;
+}
+
+/* The section tabs fade where the row scrolls on, with no round arrow over a tab's name (MonitorPhone board) */
+.monitor-window .mon-tabs[data-more]::before,
+.monitor-window .mon-tabs[data-more]::after {
+  content: none;
+}
+
+/* the whole box fades, padding included (the shared rule measures the mask in the content box, which
+   left the padding as a dark strip at both ends) */
+.monitor-window .mon-tabs[data-more] {
+  -webkit-mask-origin: border-box;
+  mask-origin: border-box;
+}
+
+.monitor-window .mon-tabs[data-more='end'] {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+  mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+}
+
+.monitor-window .mon-tabs[data-more='start'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+}
+
+.monitor-window .mon-tabs[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+}

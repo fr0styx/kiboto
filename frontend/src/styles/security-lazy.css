@@ -534,12 +534,12 @@
   gap: 3px;
 }
 
-.sechub-need-tag {
-  font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--sec-ink);
+/* the title and its status tag on one line ("Two-step sign-in for administrators  ● High") */
+.sechub-need-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .sechub-need-title {
@@ -1308,6 +1308,15 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   .sechub-verdict-acts .sechub-btn {
     width: 100%;
   }
+
+  /* the shield stays beside the title (a 320px body basis put it alone on a row above); the button wraps */
+  .sechub-verdict {
+    align-items: flex-start;
+  }
+
+  .sechub-verdict-body {
+    flex: 1 1 0;
+  }
 }
 
 /* Phone & narrow viewports (44px targets & overflow bar in mobile-primitives.css) */
@@ -1328,4 +1337,44 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   .sechub-need-acts, .sechub-verdict-acts { width: 100%; min-width: 0; }
   .sechub-need-acts .sechub-btn, .sechub-verdict-acts .sechub-btn, .sechub-form .sechub-btn { width: 100%; }
   .sechub-field, .sechub-field-sm { flex: 1 1 100%; min-width: 0; }
+}
+
+/* A card that is only a fold (Scheduled checks): no rule above its summary, which reads as the card's title */
+.sechub-fold-card .sechub-details {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.sechub-fold-card .sechub-details > summary {
+  display: list-item;
+  font-size: var(--kb-fs);
+  color: var(--kb-text-strong);
+}
+
+/* The section tabs fade where the row scrolls on, with no round arrow over a tab's name (SecurityPhone board) */
+.security-hub-window .sechub-tablist[data-more]::before,
+.security-hub-window .sechub-tablist[data-more]::after {
+  content: none;
+}
+
+/* the whole box fades, padding included (the shared rule measures the mask in the content box, which
+   left the padding as a dark strip at both ends) */
+.security-hub-window .sechub-tablist[data-more] {
+  -webkit-mask-origin: border-box;
+  mask-origin: border-box;
+}
+
+.security-hub-window .sechub-tablist[data-more='end'] {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+  mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+}
+
+.security-hub-window .sechub-tablist[data-more='start'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+}
+
+.security-hub-window .sechub-tablist[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
 }

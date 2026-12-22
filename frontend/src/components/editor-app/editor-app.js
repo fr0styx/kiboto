@@ -760,20 +760,20 @@ function updateStatusbar(tab, ta = null) {
   bar.innerHTML = html`
     <span class="${statusClass}">${raw(statusIcon)}<span>${stateLabel}</span></span>
     ${syntaxPill}
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <span class="ed-status-meta">${encodingLabel(tab.encoding)}</span>
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <button type="button" class="ed-status-btn" data-ed-act="toggle-eol" title="${tab.writable ? t('ed.line_endings', 'Line endings') : t('ed.read_only', 'Read-only')}" ${tab.writable ? raw('') : raw('disabled')}>${tab.eol.toUpperCase()}</button>
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <button type="button" class="ed-status-btn" data-ed-act="cycle-indent" title="${t('ed.indent_mode', 'Indentation')}">${indentLabel(_prefs.indent)}</button>
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <button type="button" class="ed-status-btn" data-ed-act="goto-line" title="${t('ed.goto_line', 'Go to line…')}">${t('ed.ln_col', 'Ln {line}, Col {col}', { line, col })}</button>
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <span class="ed-status-meta">${t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines })}</span>
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <span class="ed-status-meta">${sizeText}</span>
-    <span class="ed-status-sep" aria-hidden="true">·</span>
-    <span class="ed-status-meta">${languageLabel(tab.language)}</span>
+    <span class="ed-status-part is-more"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${encodingLabel(tab.encoding)}</span></span>
+    <span class="ed-status-part is-more"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <button type="button" class="ed-status-btn" data-ed-act="toggle-eol" title="${tab.writable ? t('ed.line_endings', 'Line endings') : t('ed.read_only', 'Read-only')}" ${tab.writable ? raw('') : raw('disabled')}>${tab.eol.toUpperCase()}</button></span>
+    <span class="ed-status-part is-more"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <button type="button" class="ed-status-btn" data-ed-act="cycle-indent" title="${t('ed.indent_mode', 'Indentation')}">${indentLabel(_prefs.indent)}</button></span>
+    <span class="ed-status-part is-pos"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <button type="button" class="ed-status-btn" data-ed-act="goto-line" title="${t('ed.goto_line', 'Go to line…')}">${t('ed.ln_col', 'Ln {line}, Col {col}', { line, col })}</button></span>
+    <span class="ed-status-part is-more"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines })}</span></span>
+    <span class="ed-status-part is-size"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${sizeText}</span></span>
+    <span class="ed-status-part is-lang"><span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${languageLabel(tab.language)}</span></span>
     <button type="button" class="ed-status-path" data-ed-act="reveal-path" title="${tab.path ? t('ed.open_in_files', 'Show in Files') : pathText}" ${tab.path ? raw('') : raw('disabled')}>${pathText}</button>
   `;
 }
@@ -794,6 +794,17 @@ function renderTabs() {
       </div>`;
     })
     .join('');
+  showActiveTab(el);
+}
+
+/** The chosen file's tab is in view: on a phone the row scrolls and fewer tabs fit (EditorPhone board). */
+function showActiveTab(row) {
+  const active = row.querySelector('.ed-tab-wrap.is-active');
+  if (!(active instanceof HTMLElement) || row.scrollWidth <= row.clientWidth) return;
+  const box = row.getBoundingClientRect();
+  const tab = active.getBoundingClientRect();
+  if (tab.right > box.right) row.scrollLeft += tab.right - box.right;
+  else if (tab.left < box.left) row.scrollLeft -= box.left - tab.left;
 }
 
 function renderStatePill(tab) {
@@ -832,7 +843,7 @@ function renderHeaderActions(tab) {
   el.innerHTML = html`
     ${renderStatePill(tab)}
     ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', 'data-mobile-overflow': '1', title: t('ed.open_file', 'Open file…') } }))}
-    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'data-mobile-overflow': '1', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
+    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
     ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'data-mobile-overflow': '1', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
     ${
       md
@@ -872,7 +883,21 @@ function renderHeaderActions(tab) {
       })
     )}
   `;
+  hideOverflowOnPhone(el);
   _overflowBar?.sync();
+}
+
+/**
+ * On a phone the actions under ··· (Open, Wrap, Inspector) leave the row, so Save stays on screen (EditorPhone
+ * board). The phone style sheets force every pill button to show unless the button's own style hides it,
+ * so each is hidden that way; the ··· sheet still lists and presses them.
+ */
+function hideOverflowOnPhone(el) {
+  const phone = document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode');
+  if (!phone) return;
+  for (const btn of el.querySelectorAll('[data-mobile-overflow]')) {
+    if (btn instanceof HTMLElement) btn.style.display = 'none';
+  }
 }
 
 function renderPrompt() {

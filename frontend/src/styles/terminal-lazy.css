@@ -320,8 +320,9 @@
 
 .tm-top-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--kb-space-3);
+  gap: var(--kb-space-2) var(--kb-space-3);
   padding: 12px 20px;
   min-height: 56px;
   box-sizing: border-box;
@@ -330,23 +331,27 @@
   min-width: 0;
 }
 
-.tm-phone-back,
-.tm-phone-close-targets,
-.tm-phone-pick {
+/* phone-only buttons: .tm-btn (later in this sheet) shows every button, so these are hidden with more weight */
+.terminal-window :is(.tm-phone-back, .tm-phone-close-targets, .tm-phone-pick) {
   display: none;
 }
 
+/* the open tabs are a row of their own above the toolbar (TerminalSession board); none open, no row */
 .tm-tabs {
   display: flex;
   align-items: center;
   gap: var(--kb-space-1);
-  flex: 1 1 auto;
+  flex: 1 1 100%;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
 .tm-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tm-tabs:empty {
   display: none;
 }
 
@@ -419,16 +424,19 @@
 
 .tm-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--kb-space-2);
-  flex-shrink: 0;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .tm-tool-group {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--kb-space-1);
+  min-width: 0;
 }
 
 .tm-status-pill {
@@ -1232,9 +1240,7 @@ body.theme-light .tm-select {
 /* ---- Narrow container & Phone layout (390 × 844, 44 px touch targets) ---- */
 
 @container termwin (max-width: 720px) {
-  .tm-phone-back,
-  .tm-phone-close-targets,
-  .tm-phone-pick {
+  .terminal-window :is(.tm-phone-back, .tm-phone-close-targets, .tm-phone-pick) {
     display: inline-flex;
   }
 
@@ -1278,7 +1284,7 @@ body.theme-light .tm-select {
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
 
 @media (max-width: 768px) {
-  .tm-phone-back, .tm-phone-close-targets, .tm-phone-pick { display: inline-flex; }
+  .terminal-window :is(.tm-phone-back, .tm-phone-close-targets, .tm-phone-pick) { display: inline-flex; }
   .terminal-window[data-phone-view='main'] .tm-sidebar,
   .terminal-window[data-phone-view='targets'] .tm-main-col { display: none; }
   .terminal-window[data-phone-view='targets'] .tm-sidebar { width: 100%; flex: 1 1 auto; border-right: 0; }
@@ -1751,4 +1757,360 @@ body.theme-light .tm-touch-key[aria-pressed='true'] {
 
 @container termwin (max-width: 720px) {
   .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
+}
+
+/* ---- Terminal settings: two columns of rows, a name on the left and its switch or list on the right
+   (TerminalSettings board; they were "Host shell: Enabled" / ": On" buttons and labels with colons) ---- */
+
+.tm-set-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+
+.tm-set-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tm-set-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.tm-set-row:first-child {
+  border-top: 0;
+}
+
+.tm-set-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-set-row > .tm-set-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tm-set-label {
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.tm-set-note {
+  font-size: var(--kb-fs-xs);
+  line-height: 1.4;
+  color: var(--kb-text-muted);
+}
+
+.tm-set-row .tm-select {
+  flex: 0 0 auto;
+  max-width: 50%;
+}
+
+.tm-set-foot {
+  padding-top: var(--kb-space-2);
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.tm-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--kb-line-20);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.tm-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--kb-text-strong);
+  transition: transform 0.15s ease;
+}
+
+.tm-switch[aria-checked='true'] {
+  background: var(--brand);
+}
+
+.tm-switch[aria-checked='true'] .tm-switch-knob {
+  transform: translateX(16px);
+  background: var(--accent-contrast-fg);
+}
+
+.tm-switch:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .tm-switch {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+    background: Canvas;
+  }
+
+  .tm-switch-knob {
+    background: ButtonText;
+  }
+
+  .tm-switch[aria-checked='true'] {
+    background: Highlight;
+  }
+
+  .tm-switch[aria-checked='true'] .tm-switch-knob {
+    background: HighlightText;
+  }
+}
+
+@container termwin (max-width: 720px) {
+  .tm-set-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tm-set-col + .tm-set-col > .tm-set-row:first-child {
+    border-top: 1px solid var(--kb-line-8);
+  }
+}
+
+/* on a phone the switch is a 44 px target; its 40 x 24 track is drawn inside it */
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-switch {
+  width: 44px;
+  height: 44px;
+  background: none;
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-switch::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 2px;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--kb-line-20);
+  transition: background 0.15s ease;
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-switch[aria-checked='true']::before {
+  background: var(--brand);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-switch-knob {
+  z-index: 1;
+  top: 13px;
+  left: 5px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-set-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-set-row :is(.tm-select, select.tm-set-select) {
+  min-height: 44px;
+}
+
+/* ---- The empty screen: one main button (Unlock host shell); a session still running opens with a plain
+   button. Under an open panel (Settings, Sessions) it is one short row: icon, words, the button
+   (TerminalSessions and TerminalSettings boards); the panel already lists the running sessions. ---- */
+
+.tm-empty {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.tm-empty-card {
+  margin: auto;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty {
+  padding: var(--kb-space-3) 24px;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 3px;
+  max-width: 820px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: start;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty-icon {
+  grid-row: 1 / span 2;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty-title {
+  grid-column: 2;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty-sub {
+  grid-column: 2;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty-actions {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  margin: 0;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) :is(.tsess-empty, .tm-phone-pick) {
+  display: none;
+}
+
+.tm-main-col:has(#tm-panel-slot > *, #tm-sessions-slot .tm-settings-card:not(.tsess-sheet)) .tm-empty-actions .tm-btn.is-primary {
+  border-color: var(--kb-line-20);
+  background: transparent;
+  color: var(--kb-text-strong);
+}
+
+/* no terminal tab open: the touch keys have nothing to type into, and they sat over the empty screen */
+.tm-viewport:has(#tm-empty-state) .tm-touch-keys {
+  display: none;
+}
+
+/* ---- Running sessions as a phone sheet: solid (the screen behind no longer shows through), each
+   session's Open, Rename and End one row of equal buttons under its name (TerminalSessionsPhone board) ---- */
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet {
+  background: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--kb-line-10);
+  box-shadow: 0 -8px 28px var(--kb-shade-40);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet .tsess-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-3) 0;
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet .tsess-acts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--kb-space-2);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet .tsess-acts .tm-btn {
+  border-color: var(--kb-line-15);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet .tsess-acts .tm-btn:first-child {
+  border-color: var(--kb-line-20);
+  color: var(--kb-text-strong);
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet .tsess-others .tsess-acts {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- Rows that scroll sideways (open tabs, touch keys): they fade out at the side where more is hidden,
+   with no round arrow laid over a key or a tab's name (TerminalPhone board) ---- */
+
+.terminal-window :is(.tm-tabs, .tm-touch-keys)[data-more]::before,
+.terminal-window :is(.tm-tabs, .tm-touch-keys)[data-more]::after {
+  content: none;
+}
+
+/* the whole box fades, padding included (the shared rule measures the mask in the content box, which
+   left the padding as a dark strip at both ends) */
+.terminal-window :is(.tm-tabs, .tm-touch-keys)[data-more] {
+  -webkit-mask-origin: border-box;
+  mask-origin: border-box;
+}
+
+.terminal-window :is(.tm-tabs, .tm-touch-keys)[data-more='end'] {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+  mask-image: linear-gradient(to left, transparent 0, currentColor 48px);
+}
+
+.terminal-window :is(.tm-tabs, .tm-touch-keys)[data-more='start'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+}
+
+.terminal-window :is(.tm-tabs, .tm-touch-keys)[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 48px), transparent 100%);
+}
+
+/* A list in the settings is the system's field (a label and its control), laid out as a row here */
+.terminal-window .tm-set-row > .kb-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.terminal-window .tm-set-row > .kb-field > span:first-child {
+  min-width: 0;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+/* the settings selects are the shared Settings-page select (tz-select-input: Kiboto's chevron, no browser
+   arrow); here they size to their words and read at the row's size */
+.terminal-window .tm-set-row > .kb-field > select.tm-set-select {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 50%;
+  height: auto;
+  min-height: 32px;
+  padding: 0 28px 0 10px;
+  border-radius: 8px;
+  background-position: right 9px center;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+}
+
+/* the sheet takes focus so a screen reader starts in it; it is no control, so it draws no focus ring,
+   and its grip shows on the solid sheet */
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tsess-sheet .tsess-grip {
+  background: var(--kb-line-20);
+}
+
+/* light themes: a white knob with a soft shadow, on the grey track and on the accent */
+body.theme-light .terminal-window .tm-switch-knob,
+body.theme-light .terminal-window .tm-switch[aria-checked='true'] .tm-switch-knob {
+  background: var(--role-n0);
+  box-shadow: var(--kb-elev-1);
 }

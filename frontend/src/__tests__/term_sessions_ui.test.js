@@ -193,7 +193,13 @@ describe('term-sessions.js words and pieces', () => {
 
   it('draws the settings rows, the button and the list in each state', () => {
     document.body.innerHTML = sess.keepSettingsHtml(false, 0);
-    expect(document.querySelector('[data-tm-act="toggle-keep"]')?.getAttribute('aria-pressed')).toBe('false');
+    // a switch (role=switch, aria-checked) named by its row's label, not an "On/Off" button
+    const sw = document.querySelector('[data-tm-act="toggle-keep"]');
+    expect(sw?.getAttribute('role')).toBe('switch');
+    expect(sw?.getAttribute('aria-checked')).toBe('false');
+    expect(document.getElementById(sw?.getAttribute('aria-labelledby') || '')?.textContent).toBe(
+      'Keep sessions running after I close the tab'
+    );
     expect(document.querySelector('#tm-bg-select')).toBeNull();
     document.body.innerHTML = sess.keepSettingsHtml(true, 86400);
     expect(/** @type {HTMLSelectElement} */ (document.querySelector('#tm-bg-select')).value).toBe('86400');
@@ -400,14 +406,16 @@ describe('Terminal window with kept sessions', () => {
     const win = /** @type {HTMLElement} */ (document.getElementById(mod.WIN_ID));
     expect(win.querySelector('[data-tm-act="toggle-sessions"]')).toBeNull();
     click(win.querySelector('[data-tm-act="toggle-settings"]'));
-    expect(win.querySelector('[data-tm-act="toggle-keep"]')?.textContent).toContain(': Off');
+    expect(win.querySelector('[data-tm-act="toggle-keep"]')?.getAttribute('aria-checked')).toBe('false');
     apiPut.mockRejectedValueOnce(new MockApiError(409, 'Password needed', 'elevation_needs_password'));
     askElevationPassword.mockResolvedValueOnce({ ...TARGETS, keep_sessions: true });
     apiGet.mockImplementation(async (url) => (url === '/api/terminal/sessions' ? { sessions: [ROW] } : { ...TARGETS }));
     click(win.querySelector('[data-tm-act="toggle-keep"]'));
     await vi.waitFor(() => expect(askElevationPassword).toHaveBeenCalledTimes(1));
     expect(askElevationPassword.mock.calls[0][2].title).toBe('Keep sessions running?');
-    await vi.waitFor(() => expect(win.querySelector('[data-tm-act="toggle-keep"]')?.textContent).toContain(': On'));
+    await vi.waitFor(() =>
+      expect(win.querySelector('[data-tm-act="toggle-keep"]')?.getAttribute('aria-checked')).toBe('true')
+    );
     await vi.waitFor(() => expect(win.querySelector('[data-tm-act="toggle-sessions"] .tm-count-badge')).toBeTruthy());
 
     apiPut.mockResolvedValueOnce({ ...TARGETS, background_limit_seconds: 3600 });

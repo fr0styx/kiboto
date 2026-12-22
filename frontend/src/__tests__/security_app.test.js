@@ -1205,7 +1205,18 @@ describe('security-app', () => {
     expect(win.querySelector('#sechub-hero')?.textContent).toContain('1 thing needs a look');
     expect(win.querySelector('.sechub-count-chip')?.textContent).toBe('1');
     expect(win.querySelectorAll('.sechub-need')).toHaveLength(1);
-    expect(win.querySelector('.sechub-need')?.textContent).toContain('Administrator Two-Factor Authentication (2FA)');
+    // the check is named as Settings → Security names it, with its level as a tag beside the name
+    expect(win.querySelector('.sechub-need-title')?.textContent).toBe('Two-step sign-in for administrators');
+    expect(win.querySelector('.sechub-need-head .sechub-pill')?.textContent).toContain('High');
+    expect(win.querySelector('.sechub-need')?.textContent).not.toContain('Two-Factor');
+    // the banner's Why gives the reason only: the card below already names the check
+    expect(win.querySelector('#sechub-hero')?.textContent).toContain('1 administrator lacks 2FA');
+    expect(win.querySelector('#sechub-hero')?.textContent).not.toContain('Two-step sign-in for administrators');
+    // one main button: Run check is a plain button, and Scheduled checks is a fold card with no rule above it
+    expect(win.querySelector('[data-sh-act="run-scan"]')?.classList.contains('is-primary')).toBe(false);
+    expect(win.querySelector('.sechub-fold-card > details.sechub-details > summary')?.textContent).toContain(
+      'Scheduled checks'
+    );
 
     const homePeopleLink = win.querySelector('[data-sh-action-url="#action:open-people"]');
     expect(homePeopleLink?.textContent).toContain('People settings');
@@ -1287,7 +1298,7 @@ describe('security-app', () => {
     expect(secondAdminCard).toBeTruthy();
     const peopleBtn = secondAdminCard.querySelector('[data-sh-action-url="#action:open-people"]');
     expect(peopleBtn?.textContent.trim()).toBe('People settings');
-    expect(secondAdminCard.textContent).not.toContain('2FA settings');
+    expect(secondAdminCard.textContent).not.toContain('Two-step sign-in settings');
     peopleBtn.click();
     expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-users');
 
@@ -1353,5 +1364,47 @@ describe('security-app', () => {
     expect(win.querySelector('#sechub-hero')?.textContent).toContain('3 things need a look');
     expect(win.querySelector('.sechub-count-chip')?.textContent).toBe('3');
     expect(win.querySelectorAll('.sechub-need')).toHaveLength(3);
+  });
+
+  it('names a check as Settings does and words its reason from the parameters the server sent', async () => {
+    const s = sampleSummary();
+    s.ransomware.guard.frozen = false;
+    s.malware.scanner.quarantine = [];
+    s.overview.updates.failed = false;
+    s.overview.updates.restart_needed = false;
+    s.network.firewall.trial = null;
+    s.hardware.secure_boot_status = 'on';
+    s.hardware.app_scan.apps = [];
+    s.posture = { ...s.posture, status: 'warn', attention_count: 1, issues_count: 1 };
+    s.overview.advisor = {
+      score: 90,
+      grade: 'A',
+      status: 'good',
+      baseline: 'home',
+      suppressed_count: 0,
+      checks: [
+        {
+          id: 'snapshots_off',
+          params: { folders: 'Photos, Household' },
+          name: 'Snapshots (server English)',
+          category: 'Data',
+          passed: false,
+          penalty: 10,
+          severity: 'medium',
+          details: 'Photos, Household: server English',
+        },
+      ],
+      issues: [],
+      evaluated_at: 1734400000,
+    };
+    apiGet.mockResolvedValueOnce(s);
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+    const need = win.querySelector('.sechub-need');
+    expect(need?.querySelector('.sechub-need-title')?.textContent).toBe('Some shared folders have no snapshots');
+    expect(need?.textContent).toContain(
+      'A deleted or overwritten file in Photos, Household cannot be brought back from a snapshot.'
+    );
+    expect(need?.textContent).not.toContain('server English');
   });
 });

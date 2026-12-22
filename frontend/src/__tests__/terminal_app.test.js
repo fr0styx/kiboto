@@ -288,6 +288,13 @@ describe('terminal-app', () => {
     win.querySelector('[data-tm-act="toggle-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const idleSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-idle-select'));
     expect(idleSel.value).toBe('600');
+    // settings are rows of a name and its switch or list (TerminalSettings board), not "Host shell: Turned off" buttons
+    const hostSwitch = win.querySelector('[data-tm-act="toggle-host-setting"]');
+    expect(hostSwitch?.getAttribute('role')).toBe('switch');
+    expect(hostSwitch?.getAttribute('aria-checked')).toBe('false');
+    expect(win.querySelectorAll('.tm-set-grid .tm-switch[role="switch"]').length).toBeGreaterThanOrEqual(4);
+    expect(win.querySelector('label[for="tm-idle-select"] > span')?.textContent).toBe('Auto-close idle host sessions');
+    expect(win.querySelector('.tm-settings-card')?.textContent).not.toMatch(/: (On|Off)\b/);
     const a11ySettings = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
     expect(a11ySettings.violations).toEqual([]);
 

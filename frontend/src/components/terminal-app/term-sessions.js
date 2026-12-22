@@ -10,6 +10,7 @@ import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { attachSheetSwipe } from '../../mobile-sheet.js';
 import { showActionToast, showDangerConfirm, showToast } from '../../toast.js';
+import { uiField } from '../../ui/primitives.js';
 
 await loadTexts('tsess');
 
@@ -99,6 +100,20 @@ export function keepElevationTexts() {
   };
 }
 
+/**
+ * A settings row with a switch: its name (and a line under it), the switch on the right. The switch is a button
+ * that says on or off (role="switch"); a click does what `act` names, as the On/Off buttons did.
+ */
+export function switchRowHtml(id, label, act, on, note = '') {
+  return html`<div class="tm-set-row">
+    <span class="tm-set-text">
+      <span class="tm-set-label" id="${id}">${label}</span>
+      ${note ? html`<span class="tm-set-note">${note}</span>` : raw('')}
+    </span>
+    <button type="button" class="tm-switch" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-labelledby="${id}" data-tm-act="${act}"><span class="tm-switch-knob" aria-hidden="true"></span></button>
+  </div>`;
+}
+
 /** The Terminal settings' rows for keeping sessions (the switch, then the background limit while it is on). */
 export function keepSettingsHtml(keep, limit) {
   const on = Boolean(keep);
@@ -106,20 +121,31 @@ export function keepSettingsHtml(keep, limit) {
   const opts = BG_CHOICES.map(
     (secs) => html`<option value="${secs}" ${secs === current ? raw('selected') : raw('')}>${bgLabel(secs)}</option>`
   ).join('');
-  return html`<div class="tm-panel-row">
-      <button type="button" class="tm-btn${on ? ' is-primary' : ''}" data-tm-act="toggle-keep" aria-pressed="${on ? 'true' : 'false'}">
-        ${on ? t('tsess.keep_on', 'Keep sessions running after I close the tab: On') : t('tsess.keep_off', 'Keep sessions running after I close the tab: Off')}
-      </button>
-      ${
-        on
-          ? html`<div class="tm-field-inline">
-              <label for="tm-bg-select" class="tm-field-label">${t('tsess.bg_label', 'End background sessions after:')}</label>
-              <select id="tm-bg-select" class="tm-select">${raw(opts)}</select>
-            </div>`
-          : raw('')
-      }
-    </div>
-    <p class="tm-panel-sub">${t('tsess.keep_note', 'Sessions keep running on this NAS after you close the tab. Open them again from any device with your password.')}</p>`;
+  return html`${raw(
+    switchRowHtml(
+      'tm-set-keep',
+      t('tsess.keep_label', 'Keep sessions running after I close the tab'),
+      'toggle-keep',
+      on,
+      t(
+        'tsess.keep_note',
+        'Sessions keep running on Kiboto after you close the tab. Open them again from any device with your password.'
+      )
+    )
+  )}
+    ${
+      on
+        ? html`<div class="tm-set-row">
+            ${raw(
+              uiField({
+                id: 'tm-bg-select',
+                label: t('tsess.bg_label', 'End background sessions after'),
+                control: `<select id="tm-bg-select" class="tz-select-input tm-set-select">${opts}</select>`,
+              })
+            )}
+          </div>`
+        : raw('')
+    }`;
 }
 
 /** The toolbar's Sessions button, with the number of sessions running in the background. */
@@ -284,7 +310,7 @@ export function emptySessionsHtml(rows) {
           <span class="tsess-meta">${whereText(row)} · ${statusText(row)}</span>
         </span>
         <span class="tsess-acts">
-          <button type="button" class="tm-btn is-primary" data-tm-act="sess-open" data-sid="${row.id}" aria-label="${t('tsess.open_aria', 'Open {name}', { name: row.name })}">${t('tsess.open', 'Open')}</button>
+          <button type="button" class="tm-btn" data-tm-act="sess-open" data-sid="${row.id}" aria-label="${t('tsess.open_aria', 'Open {name}', { name: row.name })}">${t('tsess.open', 'Open')}</button>
         </span>
       </li>`
     )}</ul>

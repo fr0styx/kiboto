@@ -1503,3 +1503,58 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   .ed-tab-add, .ed-tab-close, .ed-find-close { width: 44px; height: 44px; }
   .ed-status-btn, .editor-window .ed-findbar .btn-pill-toggle { min-width: 44px; }
 }
+
+/* An empty message slot takes no room: two of them put 20 px between the header and the file */
+.ed-main > :is(#ed-prompt-slot, #ed-banner-slot):empty {
+  display: none;
+}
+
+/* The status line's parts: each is a dot and a value, so a phone can leave some out as a whole */
+.ed-status-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---- Phone (EditorPhone board): Save stays in the row (Open, Wrap and Inspector are under ···), the file
+   tabs keep their whole names and fade where the row scrolls on, and the status is one line: how the file
+   is, its kind, where the cursor is and its size. ---- */
+:is(body.phone-shell, body.mobile-mode) .ed-header-actions { flex-wrap: nowrap; justify-content: flex-start; }
+:is(body.phone-shell, body.mobile-mode) .ed-header-actions > .ed-state-pill { margin-right: auto; }
+:is(body.phone-shell, body.mobile-mode) .ed-tab-wrap,
+:is(body.phone-shell, body.mobile-mode) .ed-tab-wrap.is-active { flex: 0 0 auto; min-width: 0; max-width: 72%; }
+:is(body.phone-shell, body.mobile-mode) .ed-statusbar { flex-wrap: nowrap; gap: 5px; white-space: nowrap; overflow: hidden; }
+:is(body.phone-shell, body.mobile-mode) .ed-statusbar .ed-status-part { gap: 5px; }
+:is(body.phone-shell, body.mobile-mode) .ed-statusbar .ed-status-part .ed-status-btn { padding-inline: 0; }
+:is(body.phone-shell, body.mobile-mode) .ed-statusbar :is(.ed-status-part.is-more, .ed-status-path) { display: none; }
+:is(body.phone-shell, body.mobile-mode) .ed-status-part.is-lang { order: 1; }
+:is(body.phone-shell, body.mobile-mode) .ed-status-part.is-pos { order: 2; }
+:is(body.phone-shell, body.mobile-mode) .ed-status-part.is-size { order: 3; }
+
+.editor-window .ed-tabs[data-more]::before,
+.editor-window .ed-tabs[data-more]::after {
+  content: none;
+}
+
+/* the whole box fades, padding included (the shared rule measures the mask in the content box, which
+   left the padding as a dark strip at both ends) */
+.editor-window .ed-tabs[data-more] {
+  -webkit-mask-origin: border-box;
+  mask-origin: border-box;
+}
+
+.editor-window .ed-tabs[data-more='end'] {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, currentColor 40px);
+  mask-image: linear-gradient(to left, transparent 0, currentColor 40px);
+}
+
+.editor-window .ed-tabs[data-more='start'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px);
+}
+
+.editor-window .ed-tabs[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, currentColor 28px, currentColor calc(100% - 40px), transparent 100%);
+}

@@ -320,7 +320,7 @@ export default {
   "sec.check.smb_guest_access.look": "Open without a password: {shares}",
   "sec.check.smb_guest_access.ok": "Every shared folder asks for a password",
   "sec.check.snapshots_off": "Some shared folders have no snapshots",
-  "sec.check.snapshots_off.look": "{folders}: a deleted or overwritten file cannot be brought back from a snapshot.",
+  "sec.check.snapshots_off.look": "A deleted or overwritten file in {folders} cannot be brought back from a snapshot.",
   "sec.check.sso_http_issuer": "Single sign-on talks to its server without encryption",
   "sec.check.stale_api_tokens": "Unused app keys",
   "sec.check.stale_api_tokens.look": "{count, plural, one {# app key has} other {# app keys have}} not been used for more than 90 days",

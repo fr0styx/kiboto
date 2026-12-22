@@ -22,6 +22,7 @@ import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import * as sess from './term-sessions.js';
 import '../../styles/terminal-lazy.css';
 import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
+import { uiField } from '../../ui/primitives.js';
 
 await loadTexts('terminal');
 addLateIcons();
@@ -1866,64 +1867,63 @@ function renderPanel() {
   const customOpt = IDLE_PRESETS.includes(idle)
     ? raw('')
     : opt(idle, t('term.idle_custom', '{min} minutes', { min: Math.max(1, Math.round(idle / 60)) }));
-  const onWord = t('term.on', 'On');
-  const offWord = t('term.off', 'Off');
+  const sel = (id, label, options) =>
+    html`<div class="tm-set-row">
+      ${raw(uiField({ id, label, control: String(html`<select id="${id}" class="tz-select-input tm-set-select">${options}</select>`) }))}
+    </div>`;
+  const opts = (current, pairs) =>
+    pairs.map(
+      ([value, label]) =>
+        html`<option value="${value}" ${current === value ? raw('selected') : raw('')}>${label}</option>`
+    );
   slot.innerHTML = html`<div class="tm-settings-wrap">
     <div class="tm-settings-card">
       <div class="tm-settings-head">
         <strong class="tm-panel-title">${t('term.settings_title', 'Terminal settings')}</strong>
         <button type="button" class="tm-icon-btn" data-tm-act="toggle-settings" title="${t('term.close_panel', 'Close')}" aria-label="${t('term.close_panel', 'Close')}">×</button>
       </div>
-      <div class="tm-panel-row">
-        <button type="button" class="tm-btn${hostOn ? ' is-primary' : ''}" data-tm-act="toggle-host-setting" aria-pressed="${hostOn ? 'true' : 'false'}">
-          ${hostOn ? t('term.host_enabled', 'Host shell: Enabled') : t('term.host_disabled', 'Host shell: Turned off')}
-        </button>
-        <div class="tm-field-inline">
-          <label for="tm-idle-select" class="tm-field-label">${t('term.idle_timeout', 'Auto-close idle host sessions:')}</label>
-          <select id="tm-idle-select" class="tm-select">
-            ${customOpt}
-            ${opt(300, t('term.idle_5m', '5 minutes'))}
-            ${opt(900, t('term.idle_15m', '15 minutes'))}
-            ${opt(1800, t('term.idle_30m', '30 minutes'))}
-            ${opt(3600, t('term.idle_60m', '60 minutes'))}
-          </select>
+      <div class="tm-set-grid">
+        <div class="tm-set-col">
+          ${raw(sess.switchRowHtml('tm-set-host', t('term.host_shell', 'Host shell'), 'toggle-host-setting', hostOn))}
+          ${sel(
+            'tm-idle-select',
+            t('term.idle_timeout', 'Auto-close idle host sessions'),
+            html`${customOpt}${opt(300, t('term.idle_5m', '5 minutes'))}${opt(900, t('term.idle_15m', '15 minutes'))}${opt(1800, t('term.idle_30m', '30 minutes'))}${opt(3600, t('term.idle_60m', '60 minutes'))}`
+          )}
+          ${raw(sess.keepSettingsHtml(_targets?.keep_sessions, _targets?.background_limit_seconds))}
+        </div>
+        <div class="tm-set-col">
+          ${sel(
+            'tm-cursor-select',
+            t('term.pref_cursor', 'Cursor'),
+            opts(_prefs.cursorStyle, [
+              ['block', t('term.cursor_block', 'Block')],
+              ['bar', t('term.cursor_bar', 'Bar')],
+              ['underline', t('term.cursor_underline', 'Underline')],
+            ])
+          )}
+          ${sel(
+            'tm-theme-select',
+            t('term.pref_theme', 'Console theme'),
+            opts(_prefs.themeMode, [
+              ['dark-console', t('term.theme_dark', 'Dark console')],
+              ['match-app', t('term.theme_match', 'Match app')],
+            ])
+          )}
+          ${sel(
+            'tm-touchbar-select',
+            t('term.pref_touch_bar', 'Touch keys'),
+            opts(_prefs.touchBar, [
+              ['auto', t('term.touch_auto', 'Auto')],
+              ['on', t('term.touch_on', 'Always on')],
+              ['off', t('term.touch_off', 'Off')],
+            ])
+          )}
+          ${raw(sess.switchRowHtml('tm-set-paste', t('term.pref_paste_guard', 'Confirm multi-line paste'), 'toggle-paste-guard', _prefs.confirmMultiLinePaste))}
+          ${raw(sess.switchRowHtml('tm-set-copy', t('term.pref_copy_select', 'Copy on select'), 'toggle-copy-select', _prefs.copyOnSelect))}
         </div>
       </div>
-      ${raw(sess.keepSettingsHtml(_targets?.keep_sessions, _targets?.background_limit_seconds))}
-      <div class="tm-panel-row">
-        <div class="tm-field-inline">
-          <label for="tm-cursor-select" class="tm-field-label">${t('term.pref_cursor', 'Cursor:')}</label>
-          <select id="tm-cursor-select" class="tm-select">
-            <option value="block" ${_prefs.cursorStyle === 'block' ? raw('selected') : raw('')}>${t('term.cursor_block', 'Block')}</option>
-            <option value="bar" ${_prefs.cursorStyle === 'bar' ? raw('selected') : raw('')}>${t('term.cursor_bar', 'Bar')}</option>
-            <option value="underline" ${_prefs.cursorStyle === 'underline' ? raw('selected') : raw('')}>${t('term.cursor_underline', 'Underline')}</option>
-          </select>
-        </div>
-        <div class="tm-field-inline">
-          <label for="tm-theme-select" class="tm-field-label">${t('term.pref_theme', 'Console theme:')}</label>
-          <select id="tm-theme-select" class="tm-select">
-            <option value="dark-console" ${_prefs.themeMode === 'dark-console' ? raw('selected') : raw('')}>${t('term.theme_dark', 'Dark console')}</option>
-            <option value="match-app" ${_prefs.themeMode === 'match-app' ? raw('selected') : raw('')}>${t('term.theme_match', 'Match app')}</option>
-          </select>
-        </div>
-        <div class="tm-field-inline">
-          <label for="tm-touchbar-select" class="tm-field-label">${t('term.pref_touch_bar', 'Touch keys:')}</label>
-          <select id="tm-touchbar-select" class="tm-select">
-            <option value="auto" ${_prefs.touchBar === 'auto' ? raw('selected') : raw('')}>${t('term.touch_auto', 'Auto')}</option>
-            <option value="on" ${_prefs.touchBar === 'on' ? raw('selected') : raw('')}>${t('term.touch_on', 'Always on')}</option>
-            <option value="off" ${_prefs.touchBar === 'off' ? raw('selected') : raw('')}>${t('term.touch_off', 'Off')}</option>
-          </select>
-        </div>
-      </div>
-      <div class="tm-panel-row">
-        <button type="button" class="tm-btn" data-tm-act="toggle-paste-guard" aria-pressed="${_prefs.confirmMultiLinePaste ? 'true' : 'false'}">
-          ${t('term.pref_paste_guard', 'Confirm multi-line paste')}: ${_prefs.confirmMultiLinePaste ? onWord : offWord}
-        </button>
-        <button type="button" class="tm-btn" data-tm-act="toggle-copy-select" aria-pressed="${_prefs.copyOnSelect ? 'true' : 'false'}">
-          ${t('term.pref_copy_select', 'Copy on select')}: ${_prefs.copyOnSelect ? onWord : offWord}
-        </button>
-      </div>
-      <p class="tm-panel-sub">${t('term.settings_note', 'Host shells always ask for your administrator password and are logged in History.')}</p>
+      <p class="tm-panel-sub tm-set-foot">${t('term.settings_note', 'Host shells always ask for your administrator password and are logged in History.')}</p>
     </div>
   </div>`;
 }

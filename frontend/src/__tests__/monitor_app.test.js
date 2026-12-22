@@ -170,12 +170,17 @@ describe('monitor-app', () => {
               remote_machine: '192.168.1.44',
               protocol_version: 'SMB3_11',
               shares: ['media'],
+              connected_at: '2026-12-01T08:40:00',
             },
           ],
         };
       }
       if (url === '/api/storage/nfs/sessions') {
-        return { supported: true, clients: [], v3_mounts: [] };
+        return {
+          supported: true,
+          clients: [{ address: '192.0.2.12', protocol: 'NFSv4.2', status: 'Media (read only)' }],
+          v3_mounts: [{ host: '192.0.2.13', path: '/mnt/pool/backup' }],
+        };
       }
       if (url === '/api/monitor/network') {
         return {
@@ -198,6 +203,7 @@ describe('monitor-app', () => {
               operstate: 'up',
               link_speed_mbps: 10000,
             },
+            { name: 'eth1', is_physical: true, operstate: 'down', rx_bytes: 0, tx_bytes: 0 },
           ],
           sockets: {
             available: true,
@@ -248,7 +254,7 @@ describe('monitor-app', () => {
     expect(win.textContent).toContain('36°C');
     expect(win.textContent).toContain('15.2 / 32.0 GB');
     expect(win.textContent).toContain('All ports');
-    expect(win.textContent).toContain('97.4%');
+    expect(win.textContent).toContain('97%'); // the read cache, in whole percent as on the board
     expect(win.querySelector('#monitor-app-body').querySelectorAll('[style]').length).toBe(0);
     expect(window.DockManager.windows.monitor?.el).toBe(win);
     expect(window.DockManager.windows.monitor?.onClose).toBe(mod.closeMonitorApp);
@@ -299,21 +305,41 @@ describe('monitor-app', () => {
     win.querySelector('[data-mon-tab="processes"]').click();
     await vi.waitFor(() => expect(win.textContent).toContain('python3'));
     expect(win.textContent).toContain('jellyfin');
+    expect(win.textContent).toContain('128 MB'); // one unit for sizes: MB and GB, never MiB / GiB
+    expect(win.textContent).not.toMatch(/[KMGT]iB/);
+    expect(win.querySelector('[data-mon-action="refresh-procs"]')).toBeNull(); // the header's Refresh is the one
     expect(win.querySelector('.kb-datatable-wrap[role="region"][tabindex="0"] table.kb-datatable')).toBeTruthy();
     expect((await axe.run(win)).violations).toEqual([]);
 
     // Storage & I/O tab + .kb-datatable
     win.querySelector('[data-mon-tab="storage"]').click();
-    await vi.waitFor(() => expect(win.textContent).toContain('97.4%'));
+    await vi.waitFor(() => expect(win.textContent).toContain('Found in the cache:'));
+    expect(win.textContent).toContain('97%');
     expect(win.textContent).toContain('nvme0n1');
     expect(win.querySelector('.kb-datatable-wrap[role="region"][tabindex="0"] table.kb-datatable')).toBeTruthy();
     expect((await axe.run(win)).violations).toEqual([]);
 
     // Connections tab + disconnect SMB session
     win.querySelector('[data-mon-tab="connections"]').click();
-    await vi.waitFor(() => expect(win.textContent).toContain('alex'));
-    expect(win.textContent).toContain('192.168.1.44');
+    await vi.waitFor(() => expect(win.textContent).toContain('alex · media'));
+    expect(win.textContent).toContain('192.168.1.44 · since');
+    expect(win.textContent).toContain('Up · 10 Gbit/s');
+    expect(win.textContent).toContain('Not plugged in');
+    expect(win.textContent).toContain('192.0.2.12 · NFSv4.2 · Media (read only)');
+    expect(win.textContent).toContain('192.0.2.13 · NFSv3 · /mnt/pool/backup');
+    expect(win.textContent).toContain('↓ 477 MB · ↑ 114 MB');
+    expect(win.querySelector('[data-mon-action="refresh-conns"]')).toBeNull();
+    expect([...win.querySelectorAll('.kb-datatable th')].map((th) => th.textContent?.trim())).toContain('Since start');
     expect(win.querySelector('.kb-datatable-wrap[role="region"][tabindex="0"] table.kb-datatable')).toBeTruthy();
+    // the socket counts fold away, and stay open across a redraw once opened
+    const sockFold = /** @type {HTMLDetailsElement} */ (win.querySelector('details.mon-sock-fold'));
+    expect(sockFold.open).toBe(false);
+    expect(sockFold.querySelector('summary')?.textContent).toContain('48 open');
+    sockFold.open = true;
+    sockFold.dispatchEvent(new Event('toggle'));
+    win.querySelector('[data-mon-tab="overview"]').click();
+    win.querySelector('[data-mon-tab="connections"]').click();
+    await vi.waitFor(() => expect(win.querySelector('details.mon-sock-fold')?.hasAttribute('open')).toBe(true));
     expect((await axe.run(win)).violations).toEqual([]);
     win.querySelector('[data-mon-disconnect="9001"]').click();
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/samba/sessions/9001/disconnect', {}));
@@ -413,9 +439,9 @@ describe('monitor-app', () => {
     coresDet.dispatchEvent(new Event('toggle'));
     expect(win.querySelectorAll('.mon-core-cell').length).toBe(2);
 
-    // Segmented memory bar + ZFS ARC legend + Swap row
+    // Segmented memory bar + read cache (ZFS) legend + Swap row
     expect(win.querySelector('svg.mon-stackbar')).toBeTruthy();
-    expect(win.querySelector('.mon-mem-legend')?.textContent).toContain('ZFS ARC');
+    expect(win.querySelector('.mon-mem-legend')?.textContent).toContain('Read cache (ZFS)');
     expect(win.querySelector('.mon-swap-row')?.textContent).toContain('Swap');
 
     // Cooling & Hardware rail card: GPU, NPU (never fake 0% when util_pct=null), Zero RPM fans, UPS on battery
@@ -641,7 +667,7 @@ describe('monitor-app', () => {
     expect(win.querySelector('[data-mon-app-sort="memory"]').getAttribute('aria-pressed')).toBe('true');
     expect((await axe.run(win)).violations).toEqual([]);
 
-    // Now test Connections tab for a Companion / non-connection user: still gets Network Interfaces & Socket Health!
+    // Now test Connections tab for a Companion / non-connection user: still gets the network connections and the sockets fold
     mod.closeMonitorApp();
     vi.mocked(api.get).mockImplementation(async (url) => {
       if (url.startsWith('/api/monitor/summary')) {
@@ -686,8 +712,11 @@ describe('monitor-app', () => {
     });
     await mod.openMonitorApp({ tab: 'connections' });
     const win2 = document.getElementById(mod.WIN_ID);
-    await vi.waitFor(() => expect(win2.textContent).toContain('2.5G'));
-    expect(win2.textContent).toContain('TCP / UDP Socket Health');
+    await vi.waitFor(() => expect(win2.textContent).toContain('Up · 2.5 Gbit/s'));
+    expect(win2.textContent).toContain('Cable');
+    expect(win2.textContent).toContain('For experts: network sockets');
+    expect(win2.textContent).toContain('210 open');
+    expect(win2.textContent).toContain('Computers using shared folders');
     expect(win2.textContent).toContain('High wait');
     expect(win2.textContent).toContain('Elevated CLOSE_WAIT');
     expect((await axe.run(win2)).violations).toEqual([]);

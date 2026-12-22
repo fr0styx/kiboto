@@ -75,6 +75,7 @@ let _netRing = [];
 
 let _lastUpdated = 0;
 let _expertsOpen = false;
+let _socketsOpen = false;
 let _coresOpen = false;
 /** @type {Set<string>} */
 let _openProcPids = new Set();
@@ -129,12 +130,13 @@ function clampPct(value, max) {
   return Math.max(0, Math.min(100, Math.round((value / max) * 1000) / 10));
 }
 
+/** A size in the one unit the Monitor shows everywhere (GB, MB), counted as the memory headline counts it. */
 function fmtBytes(bytes) {
   const b = Math.max(0, num(bytes, 0));
-  if (b >= 1024 ** 4) return `${formatFixed(b / 1024 ** 4, 2)} TiB`;
-  if (b >= 1024 ** 3) return `${formatFixed(b / 1024 ** 3, 2)} GiB`;
-  if (b >= 1024 ** 2) return `${formatFixed(b / 1024 ** 2, 1)} MiB`;
-  if (b >= 1024) return `${formatFixed(b / 1024, 0)} KiB`;
+  if (b >= 1024 ** 4) return `${formatFixed(b / 1024 ** 4, 1)} TB`;
+  if (b >= 1024 ** 3) return `${formatFixed(b / 1024 ** 3, 1)} GB`;
+  if (b >= 1024 ** 2) return `${formatFixed(b / 1024 ** 2, 0)} MB`;
+  if (b >= 1024) return `${formatFixed(b / 1024, 0)} KB`;
   return `${Math.round(b)} B`;
 }
 
@@ -822,7 +824,7 @@ function renderMemoryComposition(s, memInfo, arc) {
   if (totalBytes <= 0 && !hasPct) {
     return html`<div class="mon-mem-comp">
       <span class="mon-hint">
-        ${t('mon.mem_calm_hint', 'Linux uses spare RAM as disk cache and frees it instantly when apps need it.')}
+        ${t('mon.mem_calm_hint', 'Kiboto keeps spare memory as a cache of recent files and gives it back the moment an app needs it.')}
       </span>
     </div>`;
   }
@@ -879,14 +881,14 @@ function renderMemoryComposition(s, memInfo, arc) {
     <div class="mon-mem-legend">
       <span class="mon-legend-item">
         <span class="mon-legend-swatch mon-swatch-ok" aria-hidden="true"></span>
-        <span>${t('mon.mem_seg_active', 'Active Apps')}</span>
+        <span>${t('mon.mem_seg_active', 'Active apps')}</span>
         <strong class="mon-mono">${totalBytes > 0 ? fmtBytes(activeBytes) : `${formatFixed(activePct, 0)}%`}</strong>
       </span>
       ${
         arc?.available && arcBytes > 0
           ? html`<span class="mon-legend-item">
               <span class="mon-legend-swatch mon-swatch-brand" aria-hidden="true"></span>
-              <span>${t('mon.mem_seg_arc', 'ZFS ARC')}</span>
+              <span>${t('mon.mem_seg_arc', 'Read cache (ZFS)')}</span>
               <strong class="mon-mono">${fmtBytes(arcBytes)}</strong>
             </span>`
           : ''
@@ -895,7 +897,7 @@ function renderMemoryComposition(s, memInfo, arc) {
         cacheBytes > 0
           ? html`<span class="mon-legend-item">
               <span class="mon-legend-swatch mon-swatch-warn" aria-hidden="true"></span>
-              <span>${t('mon.mem_seg_cache', 'Cache & Buffers')}</span>
+              <span>${t('mon.mem_seg_cache', 'Cache & buffers')}</span>
               <strong class="mon-mono">${fmtBytes(cacheBytes)}</strong>
             </span>`
           : ''
@@ -907,7 +909,7 @@ function renderMemoryComposition(s, memInfo, arc) {
       </span>
     </div>
     <span class="mon-hint">
-      ${t('mon.mem_calm_hint', 'Linux uses spare RAM as disk cache and frees it instantly when apps need it.')}
+      ${t('mon.mem_calm_hint', 'Kiboto keeps spare memory as a cache of recent files and gives it back the moment an app needs it.')}
     </span>
     ${
       swapTotal > 0
@@ -1395,8 +1397,8 @@ function renderOverview() {
       ${
         arc?.available
           ? html`<div class="mon-vital-row">
-              <dt>${t('mon.vital_arc', 'ZFS ARC hit rate')}</dt>
-              <dd class="mon-mono">${formatFixed(num(arc.hit_rate_pct, 0), 1)}%</dd>
+              <dt>${t('mon.vital_arc', 'Read cache found')}</dt>
+              <dd class="mon-mono">${formatFixed(num(arc.hit_rate_pct, 0), 0)}%</dd>
             </div>`
           : ''
       }
@@ -1700,16 +1702,6 @@ function renderProcesses() {
             ${t('mon.sort_cpu_pct', 'CPU %')}
           </button>
         </div>
-        ${raw(
-          uiButton({
-            label: t('mon.refresh', 'Refresh'),
-            extra: {
-              'data-mon-action': 'refresh-procs',
-              disabled: _loadingProcs,
-              title: t('mon.refresh_procs', 'Refresh process list'),
-            },
-          })
-        )}
       </div>
     </div>
 
@@ -1975,17 +1967,17 @@ function renderStorage() {
       <span>
         ${t(
           'mon.zero_wake_note',
-          'Sleeping drives stay asleep — all I/O and cache metrics come strictly from kernel memory.'
+          'Sleeping drives stay asleep: these numbers come from what the system already knows, never from waking a drive.'
         )}
       </span>
       ${raw(
         uiButton({
-          label: _loadingIo ? t('mon.sampling', 'Sampling…') : t('mon.sample_now', 'Sample I/O'),
+          label: _loadingIo ? t('mon.sampling', 'Measuring…') : t('mon.sample_now', 'Measure now'),
           variant: 'primary',
           extra: {
             'data-mon-action': 'refresh-io',
             disabled: _loadingIo,
-            title: t('mon.sample_io_title', 'Take a fresh 250 ms diskstats sample'),
+            title: t('mon.sample_io_title', 'Measure how busy the drives are now, without waking a sleeping one'),
           },
         })
       )}
@@ -1993,7 +1985,7 @@ function renderStorage() {
 
     <section class="mon-panel">
       <div class="mon-panel-head">
-        <h2>${t('mon.disk_io_heading', 'Live Drive I/O')}</h2>
+        <h2>${t('mon.disk_io_heading', 'Live drive activity')}</h2>
         <span class="mon-muted mon-mono">
           ${t('mon.io_totals', 'Read {r} MB/s · Write {w} MB/s', {
             r: formatFixed(num(io.total_read_mb_s, 0), 2),
@@ -2007,7 +1999,7 @@ function renderStorage() {
               class="kb-datatable-wrap"
               role="region"
               tabindex="0"
-              aria-label="${t('mon.table_io_label', 'Live drive I/O')}"
+              aria-label="${t('mon.table_io_label', 'Live drive activity')}"
             >
               <table class="kb-datatable">
                 <thead>
@@ -2015,9 +2007,9 @@ function renderStorage() {
                     <th>${t('mon.col_drive', 'Drive')}</th>
                     <th class="is-end">${t('mon.col_read', 'Read MB/s')}</th>
                     <th class="is-end">${t('mon.col_write', 'Write MB/s')}</th>
-                    <th class="is-end">${t('mon.col_iops', 'IOPS')}</th>
-                    <th class="is-end">${t('mon.col_queue', 'Queue')}</th>
-                    <th class="is-end">${t('mon.col_busy', 'Busy %')}</th>
+                    <th class="is-end">${t('mon.col_iops', 'Operations/s')}</th>
+                    <th class="is-end">${t('mon.col_queue', 'Waiting')}</th>
+                    <th class="is-end">${t('mon.col_busy', 'Busy')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2047,41 +2039,41 @@ function renderStorage() {
 
     <section class="mon-panel">
       <div class="mon-panel-head">
-        <h2>${t('mon.zfs_arc_heading', 'ZFS ARC Cache')}</h2>
+        <h2>${t('mon.zfs_arc_heading', 'Read cache')}</h2>
         ${
           arc.available
-            ? statusPill(arcTone, `${formatFixed(arcHit, 1)}% ${t('mon.hit_rate', 'hit rate')}`)
+            ? statusPill(arcTone, t('mon.nfs_active', 'Active'))
             : html`<span class="mon-pill">${t('mon.not_active', 'Not active')}</span>`
         }
       </div>
       ${
         arc.available
-          ? html`<div>
-              ${thresholdBarSvg(arcHit, 100, null, arcTone)}
-              <div class="mon-arc-grid">
-                <div class="mon-mini-stat">
-                  <span class="mon-hint">${t('mon.arc_size', 'Current size')}</span>
-                  <strong>${fmtBytes(arc.size_bytes)}</strong>
-                </div>
-                <div class="mon-mini-stat">
-                  <span class="mon-hint">${t('mon.arc_max', 'Cap')}</span>
-                  <strong>${fmtBytes(arc.max_bytes)}</strong>
-                </div>
-                <div class="mon-mini-stat">
-                  <span class="mon-hint">${t('mon.arc_hits', 'Hits / Misses')}</span>
-                  <strong>${formatNumber(num(arc.hits, 0))} / ${formatNumber(num(arc.misses, 0))}</strong>
-                </div>
-                ${
-                  arc.l2_present
-                    ? html`<div class="mon-mini-stat">
-                        <span class="mon-hint">L2ARC</span>
-                        <strong>${fmtBytes(arc.l2_size_bytes)} (${formatFixed(num(arc.l2_hit_rate_pct, 0), 1)}%)</strong>
-                      </div>`
-                    : ''
-                }
+          ? html`<div class="mon-cache-facts">
+                <span>${t('mon.arc_found', 'Found in the cache:')} <strong class="mon-mono">${formatFixed(arcHit, 0)}%</strong></span>
+                <span>${t('mon.arc_size', 'Size:')} <strong class="mon-mono">${fmtBytes(arc.size_bytes)}</strong></span>
+                <span>${t('mon.arc_max', 'Cap:')} <strong class="mon-mono">${fmtBytes(arc.max_bytes)}</strong></span>
               </div>
-            </div>`
-          : html`<p class="mon-muted">${t('mon.zfs_arc_unavailable', 'OpenZFS ARC cache is not loaded on this host.')}</p>`
+              <details class="mon-experts">
+                <summary>${t('mon.for_experts', 'For experts')}</summary>
+                <div class="mon-experts-body">
+                ${thresholdBarSvg(arcHit, 100, null, arcTone)}
+                <div class="mon-arc-grid">
+                  <div class="mon-mini-stat">
+                    <span class="mon-hint">${t('mon.arc_hits', 'Hits / Misses')}</span>
+                    <strong>${formatNumber(num(arc.hits, 0))} / ${formatNumber(num(arc.misses, 0))}</strong>
+                  </div>
+                  ${
+                    arc.l2_present
+                      ? html`<div class="mon-mini-stat">
+                          <span class="mon-hint">L2ARC</span>
+                          <strong>${fmtBytes(arc.l2_size_bytes)} (${formatFixed(num(arc.l2_hit_rate_pct, 0), 1)}%)</strong>
+                        </div>`
+                      : ''
+                  }
+                </div>
+                </div>
+              </details>`
+          : html`<p class="mon-muted">${t('mon.zfs_arc_unavailable', 'This NAS keeps no ZFS read cache in memory.')}</p>`
       }
     </section>
   </div>`;
@@ -2103,18 +2095,26 @@ function collectInterfacesList() {
   return [...byName.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
+/** A port's link speed as people read it: "2.5 Gbit/s", "100 Mbit/s" ('' when unknown). */
+function linkSpeedWords(mbps) {
+  const m = num(mbps, 0);
+  if (m >= 1000) return t('mon.link_gbit', '{n} Gbit/s', { n: formatFixed(m / 1000, m % 1000 ? 1 : 0) });
+  if (m > 0) return t('mon.link_mbit', '{n} Mbit/s', { n: formatNumber(Math.round(m)) });
+  return '';
+}
+
+/** The time an SMB session began ("since 08:40"), or '' when the server did not say. */
+function sinceWords(when) {
+  const ms = Date.parse(String(when || ''));
+  return Number.isFinite(ms) ? t('mon.since_time', 'since {time}', { time: formatTime(ms) }) : '';
+}
+
 function renderNetworkPanels() {
   const ifaces = collectInterfacesList();
-  const sockets = _network?.sockets || null;
-  const states = sockets?.states || {};
-  const closeWait = num(states.close_wait, 0);
-  const timeWait = num(states.time_wait, 0);
-  const sockAttention = sockets?.status === 'attention' || closeWait >= 100 || timeWait >= 2000;
-
   return html`
     <section class="mon-panel">
       <div class="mon-panel-head">
-        <h2>${t('mon.net_ifaces_heading', 'Network Interfaces')}</h2>
+        <h2>${t('mon.net_ifaces_heading', 'Network connections')}</h2>
       </div>
       ${
         ifaces.length
@@ -2122,30 +2122,34 @@ function renderNetworkPanels() {
               class="kb-datatable-wrap"
               role="region"
               tabindex="0"
-              aria-label="${t('mon.table_ifaces_label', 'Network interfaces')}"
+              aria-label="${t('mon.table_ifaces_label', 'Network connections')}"
             >
               <table class="kb-datatable">
                 <thead>
                   <tr>
-                    <th>${t('mon.col_iface', 'Interface')}</th>
+                    <th>${t('mon.col_iface', 'Network port')}</th>
                     <th>${t('mon.col_link', 'Link')}</th>
                     <th class="is-end">${t('mon.col_rx_rate', 'Download')}</th>
                     <th class="is-end">${t('mon.col_tx_rate', 'Upload')}</th>
-                    <th class="is-end">${t('mon.col_total_io', 'Total RX / TX')}</th>
+                    <th class="is-end">${t('mon.col_total_io', 'Since start')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${ifaces.map((ifc) => {
                     const oper = String(ifc.operstate || '').toLowerCase();
-                    const isUp = oper === 'up' || (!oper && (num(ifc.rx_bytes, 0) > 0 || num(ifc.tx_bytes, 0) > 0));
-                    const speed = fmtLinkSpeed(ifc.link_speed_mbps);
+                    // a virtual or tunnel port often says "unknown": with traffic on it, it is up, not unplugged
+                    const isUp =
+                      oper === 'up' ||
+                      ((!oper || oper === 'unknown') && (num(ifc.rx_bytes, 0) > 0 || num(ifc.tx_bytes, 0) > 0));
+                    const speed = linkSpeedWords(ifc.link_speed_mbps);
                     const kindLabel = ifc.is_bond
                       ? t('mon.iface_bond', 'Bond')
                       : ifc.is_bridge
                         ? t('mon.iface_bridge', 'Bridge')
                         : ifc.is_physical
-                          ? t('mon.iface_physical', 'NIC')
+                          ? t('mon.iface_physical', 'Cable')
                           : '';
+                    const quiet = !isUp && !num(ifc.rx_bytes, 0) && !num(ifc.tx_bytes, 0);
                     return html`<tr>
                       <td>
                         <div class="mon-app-cell">
@@ -2154,15 +2158,19 @@ function renderNetworkPanels() {
                         </div>
                       </td>
                       <td>
-                        <div class="mon-app-cell">
-                          ${statusPill(isUp ? 'ok' : 'asleep', isUp ? t('mon.link_up', 'Up') : t('mon.link_down', 'Down'))}
-                          ${speed ? html`<span class="mon-pill mon-mono">${speed}</span>` : ''}
-                        </div>
+                        ${statusPill(
+                          isUp ? 'ok' : 'asleep',
+                          isUp
+                            ? speed
+                              ? t('mon.link_up_speed', 'Up · {speed}', { speed })
+                              : t('mon.link_up', 'Up')
+                            : t('mon.link_down', 'Not plugged in')
+                        )}
                       </td>
-                      <td class="is-end is-mono">${ifc.rx || fmtRate(ifc.rx_rate)}</td>
-                      <td class="is-end is-mono">${ifc.tx || fmtRate(ifc.tx_rate)}</td>
-                      <td class="is-end is-mono is-muted">
-                        ↓ ${fmtBytes(ifc.rx_bytes || 0)} · ↑ ${fmtBytes(ifc.tx_bytes || 0)}
+                      <td class="is-end is-mono">${quiet ? '—' : ifc.rx || fmtRate(ifc.rx_rate)}</td>
+                      <td class="is-end is-mono">${quiet ? '—' : ifc.tx || fmtRate(ifc.tx_rate)}</td>
+                      <td class="is-end is-mono">
+                        ${quiet ? '—' : `↓ ${fmtBytes(ifc.rx_bytes || 0)} · ↑ ${fmtBytes(ifc.tx_bytes || 0)}`}
                       </td>
                     </tr>`;
                   })}
@@ -2172,22 +2180,33 @@ function renderNetworkPanels() {
           : html`<p class="mon-muted">${t('mon.no_ifaces', 'No active network interfaces reported yet.')}</p>`
       }
     </section>
+  `;
+}
 
-    <section class="mon-panel">
-      <div class="mon-panel-head">
-        <h2>${t('mon.sockets_heading', 'TCP / UDP Socket Health')}</h2>
+/** The kernel's socket counts, folded away under "For experts" (MonitorConnections board). */
+function renderSocketsFold() {
+  const sockets = _network?.sockets || null;
+  const states = sockets?.states || {};
+  const closeWait = num(states.close_wait, 0);
+  const timeWait = num(states.time_wait, 0);
+  const sockAttention = sockets?.status === 'attention' || closeWait >= 100 || timeWait >= 2000;
+  return html`<section class="mon-panel mon-fold-card">
+    <details class="mon-sock-fold"${_socketsOpen ? raw(' open') : raw('')}>
+      <summary>
+        <span class="mon-sock-title">${t('mon.sockets_heading', 'For experts: network sockets')}</span>
         ${
           sockets?.available
-            ? statusPill(
+            ? html`${statusPill(
                 sockAttention ? 'warn' : 'ok',
                 sockAttention ? t('mon.sockets_attention', 'High wait') : t('mon.sockets_healthy', 'Healthy')
-              )
+              )}
+                <span class="mon-muted mon-mono">${t('mon.sock_open', '{n} open', { n: formatNumber(num(sockets.sockets_used, 0)) })}</span>`
             : ''
         }
-      </div>
+      </summary>
       ${
         sockets?.available
-          ? html`<div>
+          ? html`<div class="mon-sock-body">
               <div class="mon-arc-grid">
                 <div class="mon-mini-stat">
                   <span class="mon-hint">${t('mon.sock_established', 'Established')}</span>
@@ -2206,20 +2225,16 @@ function renderNetworkPanels() {
                   <strong>${formatNumber(closeWait)}</strong>
                 </div>
                 <div class="mon-mini-stat">
-                  <span class="mon-hint">${t('mon.sock_udp', 'UDP Active')}</span>
+                  <span class="mon-hint">${t('mon.sock_udp', 'UDP')}</span>
                   <strong>${formatNumber(num(sockets.udp_total, 0))}</strong>
-                </div>
-                <div class="mon-mini-stat">
-                  <span class="mon-hint">${t('mon.sock_total', 'Total Sockets')}</span>
-                  <strong>${formatNumber(num(sockets.sockets_used, 0))}</strong>
                 </div>
               </div>
               ${sockets.hint ? html`<p class="mon-hint mon-sock-hint">${sockets.hint}</p>` : ''}
             </div>`
           : html`<p class="mon-muted">${t('mon.no_sockets', 'Kernel socket statistics are unavailable on this host.')}</p>`
       }
-    </section>
-  `;
+    </details>
+  </section>`;
 }
 
 function renderConnections() {
@@ -2227,132 +2242,97 @@ function renderConnections() {
   const smbSessions = Array.isArray(_smb?.sessions) ? _smb.sessions : [];
   const nfsClients = Array.isArray(_nfs?.clients) ? _nfs.clients : [];
   const nfsV3 = Array.isArray(_nfs?.v3_mounts) ? _nfs.v3_mounts : [];
+  const count = (n) => (n ? html`<span class="mon-count">${formatNumber(n)}</span>` : '');
+  const loading = _loadingConns && !_smb && !_nfs;
 
   const sharePanels = caps.can_view_connections
     ? html`
         <section class="mon-panel">
           <div class="mon-panel-head">
-            <h2>${t('mon.smb_heading', 'SMB File Sharing Sessions')}</h2>
+            <h2>${t('mon.smb_heading', 'Shared folders open on computers (SMB)')}</h2>
             ${
               _smb && !_smb.supported
                 ? html`<span class="mon-pill">${t('mon.host_managed', 'Managed by host OS')}</span>`
-                : ''
+                : count(smbSessions.length)
             }
           </div>
           ${
-            _smb && !_smb.supported
-              ? html`<p class="mon-muted">
-                  ${t('mon.smb_observer_note', 'In Companion mode, SMB sessions are managed by the host NAS OS.')}
-                </p>`
-              : smbSessions.length
-                ? html`<div
-                    class="kb-datatable-wrap"
-                    role="region"
-                    tabindex="0"
-                    aria-label="${t('mon.table_smb_label', 'SMB sessions')}"
-                  >
-                    <table class="kb-datatable">
-                      <thead>
-                        <tr>
-                          <th>${t('mon.col_user', 'User')}</th>
-                          <th>${t('mon.col_client', 'Client')}</th>
-                          <th>${t('mon.col_protocol', 'Protocol')}</th>
-                          <th>${t('mon.col_shares', 'Shares')}</th>
-                          ${caps.can_disconnect_smb ? html`<th class="is-end">${t('mon.col_action', 'Action')}</th>` : ''}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        ${smbSessions.map(
-                          (sess) => html`<tr>
-                            <td class="is-strong">${sess.username || sess.user || '—'}</td>
-                            <td class="is-mono">
-                              ${sess.client_ip || sess.remote_machine || sess.hostname || sess.ip || '—'}
-                            </td>
-                            <td><span class="mon-pill mon-mono">${sess.protocol_version || sess.protocol || 'SMB'}</span></td>
-                            <td>${Array.isArray(sess.shares) ? sess.shares.join(', ') : sess.share || '—'}</td>
-                            ${
-                              caps.can_disconnect_smb
-                                ? html`<td class="is-end">
-                                    ${raw(
-                                      uiButton({
-                                        label: t('mon.disconnect', 'Disconnect'),
-                                        variant: 'danger',
-                                        small: true,
-                                        extra: {
-                                          'data-mon-disconnect': sess.pid,
-                                          disabled: _busy,
-                                          title: t('mon.disconnect_title', 'Disconnect this SMB client session'),
-                                        },
-                                      })
-                                    )}
-                                  </td>`
-                                : ''
-                            }
-                          </tr>`
-                        )}
-                      </tbody>
-                    </table>
-                  </div>`
-                : html`<p class="mon-muted">${t('mon.no_smb', 'No active SMB clients right now.')}</p>`
+            loading
+              ? html`<p class="mon-muted">${t('mon.loading', 'Loading…')}</p>`
+              : _smb && !_smb.supported
+                ? html`<p class="mon-muted">
+                    ${t('mon.smb_observer_note', 'In Companion mode, SMB sessions are managed by the host NAS OS.')}
+                  </p>`
+                : smbSessions.length
+                  ? html`<ul class="mon-conn-list" aria-label="${t('mon.table_smb_label', 'SMB sessions')}">
+                      ${smbSessions.map((sess) => {
+                        const who = sess.username || sess.user || '—';
+                        const shares = Array.isArray(sess.shares) ? sess.shares.join(', ') : sess.share || '';
+                        const where = sess.client_ip || sess.remote_machine || sess.hostname || sess.ip || '—';
+                        const since = sinceWords(sess.connected_at);
+                        return html`<li class="mon-conn-row">
+                          <span class="mon-conn-main">
+                            <strong class="mon-conn-name">${shares ? `${who} · ${shares}` : who}</strong>
+                            <span class="mon-muted mon-mono">${[where, since || sess.protocol_version || sess.protocol || ''].filter(Boolean).join(' · ')}</span>
+                          </span>
+                          ${
+                            caps.can_disconnect_smb
+                              ? raw(
+                                  uiButton({
+                                    label: t('mon.disconnect', 'Disconnect'),
+                                    small: true,
+                                    extra: {
+                                      'data-mon-disconnect': sess.pid,
+                                      disabled: _busy,
+                                      title: t('mon.disconnect_title', 'Disconnect this SMB client session'),
+                                    },
+                                  })
+                                )
+                              : ''
+                          }
+                        </li>`;
+                      })}
+                    </ul>`
+                  : html`<p class="mon-muted">${t('mon.no_smb', 'No active SMB clients right now.')}</p>`
           }
         </section>
 
         <section class="mon-panel">
           <div class="mon-panel-head">
-            <h2>${t('mon.nfs_heading', 'NFS Clients & Mounts')}</h2>
+            <h2>${t('mon.nfs_heading', 'NFS clients')}</h2>
             ${
               _nfs && !_nfs.supported
                 ? html`<span class="mon-pill">${t('mon.host_managed', 'Managed by host OS')}</span>`
-                : ''
+                : count(nfsClients.length + nfsV3.length)
             }
           </div>
           ${
-            _nfs && !_nfs.supported
-              ? html`<p class="mon-muted">
-                  ${t('mon.nfs_observer_note', 'NFS exports and mounts are managed by the host OS.')}
-                </p>`
-              : nfsClients.length || nfsV3.length
-                ? html`<div
-                    class="kb-datatable-wrap"
-                    role="region"
-                    tabindex="0"
-                    aria-label="${t('mon.table_nfs_label', 'NFS clients')}"
-                  >
-                    <table class="kb-datatable">
-                      <thead>
-                        <tr>
-                          <th>${t('mon.col_client', 'Client')}</th>
-                          <th>${t('mon.col_protocol', 'Version')}</th>
-                          <th>${t('mon.col_path', 'Export / State')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        ${nfsClients.map(
-                          (c) => html`<tr>
-                            <td class="is-mono is-strong">${c.address || c.client || c.id || '—'}</td>
-                            <td><span class="mon-pill mon-mono">${c.protocol || t('mon.nfsv4', 'NFSv4')}</span></td>
-                            <td>
-                              ${statusPill('ok', c.status || c.name || t('mon.nfs_active', 'Active'))}
-                            </td>
-                          </tr>`
-                        )}
-                        ${nfsV3.map(
-                          (m) => html`<tr>
-                            <td class="is-mono is-strong">${m.host || m.client || '—'}</td>
-                            <td><span class="mon-pill mon-mono">${t('mon.nfsv3', 'NFSv3')}</span></td>
-                            <td class="is-mono">${m.path || m.export || '—'}</td>
-                          </tr>`
-                        )}
-                      </tbody>
-                    </table>
-                  </div>`
-                : html`<p class="mon-muted">${t('mon.no_nfs', 'No active NFS clients right now.')}</p>`
+            loading
+              ? html`<p class="mon-muted">${t('mon.loading', 'Loading…')}</p>`
+              : _nfs && !_nfs.supported
+                ? html`<p class="mon-muted">
+                    ${t('mon.nfs_observer_note', 'NFS exports and mounts are managed by the host OS.')}
+                  </p>`
+                : nfsClients.length || nfsV3.length
+                  ? html`<ul class="mon-conn-list" aria-label="${t('mon.table_nfs_label', 'NFS clients')}">
+                      ${nfsClients.map(
+                        (c) => html`<li class="mon-conn-row">
+                          <span class="mon-muted mon-mono">${[c.address || c.client || c.id || '—', c.protocol || t('mon.nfsv4', 'NFSv4'), c.status || c.name || ''].filter(Boolean).join(' · ')}</span>
+                        </li>`
+                      )}
+                      ${nfsV3.map(
+                        (m) => html`<li class="mon-conn-row">
+                          <span class="mon-muted mon-mono">${[m.host || m.client || '—', t('mon.nfsv3', 'NFSv3'), m.path || m.export || ''].filter(Boolean).join(' · ')}</span>
+                        </li>`
+                      )}
+                    </ul>`
+                  : html`<p class="mon-muted">${t('mon.no_nfs', 'No active NFS clients right now.')}</p>`
           }
         </section>
       `
     : html`<section class="mon-panel">
         <div class="mon-panel-head">
-          <h2>${t('mon.conns_restricted_title', 'Active Client Connections')}</h2>
+          <h2>${t('mon.conns_restricted_title', 'Computers using shared folders')}</h2>
         </div>
         <p class="mon-muted">
           ${t(
@@ -2363,37 +2343,9 @@ function renderConnections() {
       </section>`;
 
   return html`<div class="mon-stack">
-    <div class="mon-toolbar">
-      <span class="mon-muted mon-mono">
-        ${
-          _loadingConns
-            ? t('mon.loading', 'Loading…')
-            : caps.can_view_connections
-              ? t(
-                  'mon.conns_summary',
-                  '{smb, plural, one {# SMB session} other {# SMB sessions}} · {nfs, plural, one {# NFS client} other {# NFS clients}}',
-                  {
-                    smb: smbSessions.length,
-                    nfs: nfsClients.length + nfsV3.length,
-                  }
-                )
-              : t('mon.net_ifaces_heading', 'Network Interfaces')
-        }
-      </span>
-      ${raw(
-        uiButton({
-          label: t('mon.refresh', 'Refresh'),
-          extra: {
-            'data-mon-action': 'refresh-conns',
-            disabled: _loadingConns,
-            title: t('mon.refresh_conns', 'Refresh active client sessions'),
-          },
-        })
-      )}
-    </div>
-
     ${renderNetworkPanels()}
     ${sharePanels}
+    ${renderSocketsFold()}
   </div>`;
 }
 
@@ -2483,6 +2435,10 @@ function renderPanel() {
   const existingDetails = panel.querySelector('details.mon-experts');
   if (existingDetails instanceof HTMLDetailsElement) {
     _expertsOpen = existingDetails.open;
+  }
+  const existingSockets = panel.querySelector('details.mon-sock-fold');
+  if (existingSockets instanceof HTMLDetailsElement) {
+    _socketsOpen = existingSockets.open;
   }
   const existingCores = panel.querySelector('details.mon-cores-details');
   if (existingCores instanceof HTMLDetailsElement) {
@@ -2771,9 +2727,7 @@ function bindEvents(win) {
       const action = actBtn.getAttribute('data-mon-action');
       if (action === 'retry') void loadSummary({ sampleIo: _tab === 'storage' });
       else if (action === 'refresh-all') void refreshActiveTab();
-      else if (action === 'refresh-procs') void loadProcesses();
       else if (action === 'refresh-io') void loadStorageIo();
-      else if (action === 'refresh-conns') void loadConnections();
       else if (action === 'toggle-pause') togglePause();
       else if (action === 'export-snapshot') exportSnapshot();
       else if (action === 'toggle-apps-running') {
@@ -2798,6 +2752,8 @@ function bindEvents(win) {
       if (!(target instanceof HTMLDetailsElement)) return;
       if (target.classList.contains('mon-experts')) {
         _expertsOpen = target.open;
+      } else if (target.classList.contains('mon-sock-fold')) {
+        _socketsOpen = target.open;
       } else if (target.classList.contains('mon-cores-details')) {
         _coresOpen = target.open;
       } else if (target.classList.contains('mon-proc-details')) {
@@ -3042,6 +2998,7 @@ export function closeMonitorApp() {
   _netRing = [];
   _lastUpdated = 0;
   _expertsOpen = false;
+  _socketsOpen = false;
   _coresOpen = false;
   _openProcPids = new Set();
   _paused = false;

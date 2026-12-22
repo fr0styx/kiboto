@@ -574,6 +574,20 @@ describe('editor-app UI', () => {
     const phoneInspector = /** @type {HTMLElement} */ (phoneWin.querySelector('#ed-inspector'));
     expect(phoneInspector.hidden).toBe(true);
 
+    // The phone row keeps Find and Save; Open, Wrap and Inspector leave it for the ··· sheet (EditorPhone board)
+    const headerBtn = (act) =>
+      /** @type {HTMLElement} */ (phoneWin.querySelector(`#ed-header-actions [data-ed-act="${act}"]`));
+    expect(headerBtn('toggle-find').style.display).toBe('');
+    expect(headerBtn('toggle-find').hasAttribute('data-mobile-overflow')).toBe(false);
+    for (const act of ['open-path', 'toggle-wrap', 'toggle-inspector'])
+      expect(headerBtn(act).style.display).toBe('none');
+    // the status line is made of parts, so a phone can leave the long ones out as a whole
+    const bar = /** @type {HTMLElement} */ (phoneWin.querySelector('#ed-statusbar'));
+    expect(bar.querySelector('.ed-status-part.is-lang')?.textContent).toContain('YAML');
+    expect(bar.querySelector('.ed-status-part.is-pos')?.textContent).toContain('Col 1');
+    expect(bar.querySelector('.ed-status-part.is-size')).toBeTruthy();
+    expect(bar.querySelectorAll('.ed-status-part.is-more').length).toBe(4);
+
     // Open overlay sheet, verify axe-core, and dismiss via Escape
     phoneWin
       .querySelector('[data-ed-act="toggle-inspector"]')

@@ -194,8 +194,9 @@ body.theme-light .dt-window { box-shadow: var(--kb-elev-3); }
   body.theme-light { --kb-seg-on: var(--role-n0); --kb-seg-on-ink: var(--role-n11); }
   body.theme-light :is(.vapp-tab[aria-current="page"], .vapp-chip[aria-checked="true"]) { border-color: var(--role-primary); }
 
-  /* Fields: crisp pure white with refined Stripe/Linear neutral edge & subtle inset depth */
-  body.theme-light :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea, #kb-field-weight#kb-field-weight):not(:focus, [aria-invalid="true"], [data-tone]):not(:is(.fm-search-wrap, .mgmt-sidebar-search, .kibc-search, .kibc-composer, .calx-addtask, .calx-search, .fm-chip-pick, .suite-navbar) *) {
+  /* Fields: crisp pure white with refined Stripe/Linear neutral edge & subtle inset depth (not the Editor's
+     see-through textarea: a white field there hid the coloured code drawn under it until it had focus) */
+  body.theme-light :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea, #kb-field-weight#kb-field-weight):not(:focus, [aria-invalid="true"], [data-tone]):not(:is(.fm-search-wrap, .mgmt-sidebar-search, .kibc-search, .kibc-composer, .calx-addtask, .calx-search, .fm-chip-pick, .suite-navbar, .ed-code-stack) *) {
     border-color: color-mix(in srgb, var(--role-border) 58%, var(--role-n5));
     background-color: var(--role-n0);
     box-shadow: inset 0 1px 2px rgba(var(--role-ink-rgb), 0.04);

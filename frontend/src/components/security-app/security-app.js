@@ -178,7 +178,7 @@ function formatGuardSnapshot(entry) {
 function actionUrlLabel(url) {
   switch (url) {
     case '#action:open-users-mfa':
-      return t('sechub.open_mfa', '2FA settings');
+      return t('sechub.open_mfa', 'Two-step sign-in settings');
     case '#action:open-people':
       return t('sechub.open_people', 'People settings');
     case '#action:open-storage-shares':
@@ -294,6 +294,19 @@ export function closeSecurityApp() {
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
+}
+
+/** A check's name in the reader's words: the same text Settings → Security shows (the server's English when there is none). */
+function checkTitle(c) {
+  const fallback = c.name || c.title || c.id || '';
+  return c.id ? t(`sec.check.${c.id}`, fallback) : fallback;
+}
+
+/** Why a check needs a look, in the reader's words when the server said what goes into the sentence (`params`). */
+function checkWhy(c) {
+  const fallback = c.details || c.message || c.detail || '';
+  if (!c.id || !fallback || !c.params || typeof c.params !== 'object') return fallback;
+  return t(`sec.check.${c.id}.${c.variant || 'look'}`, fallback, c.params);
 }
 
 function isActionableCheck(c) {
@@ -446,12 +459,8 @@ function buildNeedsList() {
       severity: badge.cls === 'is-crit' ? 'crit' : 'warn',
       tag: badge.label,
       icon: 'shieldAlert',
-      title: c.name || c.title || c.id || '',
-      why:
-        c.details ||
-        c.message ||
-        c.detail ||
-        t('sechub.why_advisor', 'A recommended safeguard is missing or needs review.'),
+      title: checkTitle(c),
+      why: checkWhy(c) || t('sechub.why_advisor', 'A recommended safeguard is missing or needs review.'),
       todo: c.remediation || t('sechub.todo_advisor', 'Open Security settings to apply the recommended fix.'),
       fix: c.fix || '',
       fixLabel: c.fix_label || t('sechub.fix_now', 'Fix now'),
@@ -555,7 +564,7 @@ function renderTopBar(win) {
     <div class="sechub-top-tools">
       <button
         type="button"
-        class="sechub-btn is-primary"
+        class="sechub-btn"
         data-sh-act="run-scan"
         title="${scanTitle}"
         ${scanDisabled ? raw('disabled') : raw('')}
@@ -714,7 +723,7 @@ function renderVerdictBanner(needs) {
         <p class="sechub-verdict-copy">
           <strong>${t('sechub.why_label', 'Why:')}</strong>
           ${' '}
-          ${topNeed ? `${topNeed.title} — ${topNeed.why}` : attSummary}
+          ${topNeed ? topNeed.why : attSummary}
         </p>
         <p class="sechub-verdict-copy">
           <strong>${t('sechub.what_to_do_label', 'What to do:')}</strong>
@@ -789,7 +798,7 @@ function renderScheduleCard(schedule) {
     options.push(interval);
     options.sort((a, b) => Number(a) - Number(b));
   }
-  return html`<section class="sechub-card" aria-label="${t('sechub.sched_summary', 'Scheduled checks')}">
+  return html`<section class="sechub-card sechub-fold-card" aria-label="${t('sechub.sched_summary', 'Scheduled checks')}">
     <details class="sechub-details">
       <summary>${t('sechub.sched_summary', 'Scheduled checks')}</summary>
       <div class="sechub-details-body">
@@ -1061,8 +1070,10 @@ function renderOverviewTab() {
             (item) => html`<article class="sechub-need is-${item.severity}">
               <div class="sechub-circle-ic is-sm">${svgIcon(item.icon)}</div>
               <div class="sechub-need-body">
-                <span class="sechub-need-tag">${item.tag}</span>
-                <h4 class="sechub-need-title">${item.title}</h4>
+                <div class="sechub-need-head">
+                  <h4 class="sechub-need-title">${item.title}</h4>
+                  ${statusPill(item.severity === 'crit' ? 'is-crit' : 'is-warn', item.tag)}
+                </div>
                 <p class="sechub-need-line">
                   <strong>${t('sechub.why_label', 'Why:')}</strong> ${item.why}
                 </p>

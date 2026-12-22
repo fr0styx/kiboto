@@ -470,6 +470,18 @@ Scheduled tasks: a script opens in a sheet beside the list, with Delete, Edit an
 
 Questions that ask you to confirm something no longer show a chat bubble or bin before their title, and the household wallpaper's name shows in full.
 
+Terminal: the settings are rows with switches (Host shell, Keep sessions running, Confirm multi-line paste, Copy on select) instead of On/Off buttons, in two columns on a computer. On a computer the open tabs show again above the toolbar, which wraps instead of cutting off Settings, and the phone-only Targets and Back buttons are gone.
+
+Terminal: the empty screen has one main button, and under an open Settings or Sessions panel it is one short row. On a phone the touch keys no longer cover it, the Sessions sheet is solid, and each session's Open, Rename and End sit in one row of equal buttons.
+
+Editor on a phone: Find and Save stay in the top row (Open, Wrap and Inspector are under ···), file tabs keep their whole names, and the status bar is one line: saved state, file type, cursor position and size.
+
+Monitor speaks plainly: Read cache instead of ZFS ARC, Live drive activity with Operations/s, Waiting and Busy, Measure now, Network connections with Network port, Cable and Not plugged in, and Shared folders open on computers. Sizes are in GB and MB throughout, column headings are in sentence case, each view has one Refresh (the one at the top), and the socket counts fold away under For experts.
+
+Security: Run check is a plain button so the page has one main button, each finding shows its level as a tag beside its name, and checks are named in the same words as in Settings (Two-step sign-in for administrators). The banner's Why gives the reason only, and Scheduled checks no longer looks like an empty card.
+
+Security, Monitor, Terminal and Editor on a phone: rows of tabs and touch keys that scroll sideways fade at the edge instead of showing a round arrow over a tab's name or a key.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.
