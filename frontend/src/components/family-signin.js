@@ -27,7 +27,8 @@ function appsHtml(apps) {
           a.connected
             ? `<span class="nsv-xs-muted">${esc(t('fs.connected', 'connected'))}</span>
            <button type="button" class="btn-pill-toggle is-small" data-fs-connect="${esc(a.key)}">${esc(t('fs.new_secret', 'New secret'))}</button>
-           <button type="button" class="btn-pill-toggle is-small is-danger" data-fs-disconnect="${esc(a.key)}">${esc(t('fs.disconnect', 'Disconnect'))}</button>`
+           <button type="button" class="btn-pill-toggle is-small is-danger" data-fs-disconnect="${esc(a.key)}">${esc(t('fs.disconnect', 'Disconnect'))}</button>
+           <span data-fs-move="${esc(a.key)}"></span>`
             : `<button type="button" class="btn-pill-toggle is-small is-primary" data-fs-connect="${esc(a.key)}">${esc(t('fs.connect', 'Connect'))}</button>`
         }</li>`
     )
@@ -76,6 +77,17 @@ let last = { st: null, users: [] };
 function render(mount, st, users = last.users) {
   last = { st, users };
   mount.innerHTML = familySigninHtml(st, users);
+  // moving a connected app to Kiboto's own sign-in (sso-5): its own module and words
+  if (mount.querySelector('[data-fs-move]'))
+    import('./sso-move.js').then((m) => m.fillMoves(mount, st, () => redraw(mount))).catch(() => {});
+}
+
+async function redraw(mount) {
+  try {
+    render(mount, await api.get('/api/family-signin'));
+  } catch (err) {
+    showToast(/** @type {Error} */ (err).message, 'error');
+  }
 }
 
 async function act(mount, fn) {

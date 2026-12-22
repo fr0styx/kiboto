@@ -196,6 +196,8 @@ Your own remote access server (Beta): each settings backup now carries a sealed 
 
 Kids' rules: a Hide explicit songs switch for each kid, off until an adult turns it on; explicit songs then leave that kid's music library, search and phone players on Kiboto's own music server.
 
+Sign in to apps with Kiboto: an app connected to Pocket ID can move to Kiboto's own sign-in, one app at a time. Kiboto first shows what would change (who sets the app up, its addresses, who may sign in and whose confirmed e-mail apps are told), and Move back returns it to Pocket ID, whose client stays in place.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -317,6 +319,8 @@ Files: Show folder tree now puts the folders under each place of the sidebar, op
 A settings backup could fail on Kiboto OS once your own remote access server had run, and carried its live database and keys: it now takes only the server's sealed copy.
 
 Touch screens: tapping buttons and links shows the usual tap highlight again; only the video player keeps it off.
+
+Sign in to apps with Kiboto follows OpenID Connect more closely, for the OpenID conformance suite: apps may send the sign-in request as a form, a nonce is optional, and asking for consent always shows the Continue page.
 
 #### Changed
 

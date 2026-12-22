@@ -53180,6 +53180,24 @@
     "title": "MoveBody",
     "type": "object"
    },
+   "MoveIn": {
+    "properties": {
+     "host": {
+      "default": "",
+      "maxLength": 255,
+      "title": "Host",
+      "type": "string"
+     },
+     "seen": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Seen",
+      "type": "string"
+     }
+    },
+    "title": "MoveIn",
+    "type": "object"
+   },
    "MoveList": {
     "properties": {
      "machines": {
@@ -113704,7 +113722,7 @@
   },
   "/api/v1/family-signin": {
    "get": {
-    "description": "Whether Pocket ID runs, its address, how many people it knows and which apps can sign in with it.",
+    "description": "Whether Pocket ID runs, its address, how many people it knows and which apps can sign in with it\n(`moved`: the apps moved to Kiboto's own sign-in, sso-5).",
     "operationId": "get_family_signin_api_v1_family_signin_get",
     "responses": {
      "200": {
@@ -113874,6 +113892,168 @@
     ],
     "x-required-scopes": [
      "users:write"
+    ]
+   }
+  },
+  "/api/v1/family-signin/apps/{app}/move": {
+   "get": {
+    "description": "What moving the app from Pocket ID to Kiboto's own sign-in would change: who writes its\nsettings, the issuer and return addresses, who may sign in and whose e-mail apps are told. Changes\nnothing.",
+    "operationId": "get_family_signin_move_api_v1_family_signin_apps__app__move_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "host",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Host",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Get Family Signin Move Api V1 Family Signin Apps  App  Move Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Family Signin Move",
+    "tags": [
+     "Users"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Moves the app as the look showed it (409 `changed` otherwise). Pocket ID's client stays, so it\ncan move back; for an app set up by hand the client secret is in this answer only.",
+    "operationId": "post_family_signin_move_api_v1_family_signin_apps__app__move_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MoveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Family Signin Move Api V1 Family Signin Apps  App  Move Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Family Signin Move",
+    "tags": [
+     "Users"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/family-signin/apps/{app}/move-back": {
+   "post": {
+    "description": "Back to Pocket ID: Kiboto's client and its sign-ins end, and an app Kiboto set up gets its own\nsign-in settings back as they were.",
+    "operationId": "post_family_signin_move_back_api_v1_family_signin_apps__app__move_back_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Family Signin Move Back Api V1 Family Signin Apps  App  Move Back Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Family Signin Move Back",
+    "tags": [
+     "Users"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

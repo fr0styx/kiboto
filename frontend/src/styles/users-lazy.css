@@ -94,3 +94,20 @@
 .pf-text { display: flex; flex-direction: column; gap: 2px; }
 .apps-family-card { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--kb-line-7); }
 
+
+/* One sign-in for the family's apps: its lists, the paste box and the move to Kiboto's sign-in (sso-5) */
+.fs-card { font-size: var(--kb-fs-sm); }
+.fs-card .fs-h { margin: 12px 0 2px; font-size: var(--kb-fs-title); }
+.fs-card .nsv-xs-muted, .fs-card .nsv-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; }
+.fs-card .pa-warn { color: var(--warn); font-size: var(--kb-fs-xs); }
+.fs-card .fs-apps, .fs-card .fs-people { list-style: none; margin: 4px 0 8px; padding: 0; }
+.fs-card .fs-apps > li, .fs-card .fs-people > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 7px 0; }
+.fs-card .fs-apps > li + li, .fs-card .fs-people > li + li { border-top: 1px solid var(--kb-line-7); }
+.fs-card .fs-apps > li > .nsv-xs-muted:first-of-type { margin-right: auto; }
+.fs-card .fs-result { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--kb-line-7); border-radius: 12px; }
+.fs-card .fs-result > * + * { margin-top: 8px; }
+.fs-card .fs-result > button { margin-right: 6px; }
+.fs-card .fs-result .fs-apps > li, .fs-card .fs-result .fs-people > li { padding: 3px 0; display: block; border-top: 0; }
+.fs-card .fs-row { display: flex; align-items: center; gap: 8px; }
+.fs-card .fs-row > span { flex: none; min-width: 110px; }
+.fs-card .fs-result code { flex: 1; min-width: 0; display: inline-block; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--kb-line-7); border-radius: 8px; }

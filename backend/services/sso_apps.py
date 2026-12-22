@@ -513,6 +513,35 @@ def state(name: str) -> dict[str, Any]:
     }
 
 
+def preview(name: str, host: str = "") -> dict[str, Any]:
+    """What Turn on would do, changing nothing (sso-5's Move): whether Kiboto can write the app's own
+    settings ("" in `why`) and the addresses its client would get. An app set up through its API
+    needs the administrator Kiboto made (its password in the app's secrets file)."""
+    out: dict[str, Any] = {"writes": False, "why": "", "redirect_uris": [], "app_id": ""}
+    try:
+        info = _inspect(name)
+    except AppSsoError as e:
+        return {**out, "why": e.code}
+    entry = _catalog_entry(info)
+    block = (entry or {}).get("sso")
+    if not entry or not isinstance(block, dict):
+        return {**out, "why": "unsupported"}
+    from backend.services.app_after_start import valid_host
+
+    rec = {"port": _host_port(entry, info), "scheme": str(entry.get("webui_scheme") or "http"), "host": valid_host(host)}  # fmt: skip
+    try:
+        app_dir = _app_dir(entry, info, name)
+        _check_folder(app_dir)
+    except AppSsoError as e:
+        return {**out, "why": e.code, "app_id": entry["id"]}
+    from backend.services import sso_app_api
+
+    if block.get("configure") == "api" and not read_secrets(app_dir).get(sso_app_api.ADMIN_PW_NAME):
+        return {**out, "why": "app_admin", "app_id": entry["id"]}
+    uris, _after = addresses_of(block, rec, name)
+    return {**out, "writes": True, "redirect_uris": uris, "app_id": entry["id"]}
+
+
 def _env_with(current: list[str], wanted: dict[str, str]) -> tuple[list[str], dict[str, str | None]]:
     """The container's variables with `wanted` set (in place where it had them, else added), and
     what each touched one was before (None: it was not there)."""

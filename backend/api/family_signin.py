@@ -6,11 +6,12 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
-from backend.services import family_signin
+from backend.errors import error_response
+from backend.services import family_signin, sso_move
 
 router = APIRouter(tags=["Users"])
 
@@ -25,8 +26,10 @@ def _bad(e: Exception) -> HTTPException:
 
 @router.get("/family-signin", dependencies=[Depends(require_scope("users:read"))])
 async def get_family_signin() -> dict[str, Any]:
-    """Whether Pocket ID runs, its address, how many people it knows and which apps can sign in with it."""
-    return await asyncio.to_thread(family_signin.status)
+    """Whether Pocket ID runs, its address, how many people it knows and which apps can sign in with it
+    (`moved`: the apps moved to Kiboto's own sign-in, sso-5)."""
+    st = await asyncio.to_thread(family_signin.status)
+    return {**st, "moved": await asyncio.to_thread(sso_move.status)}
 
 
 class EnabledIn(BaseModel):
@@ -91,3 +94,50 @@ async def delete_family_signin_app(
         return await asyncio.to_thread(family_signin.disconnect_app, app, _actor(principal))
     except KeyError:
         raise HTTPException(status_code=404, detail="That app isn't connected.") from None
+
+
+# --- sso-5: moving an app from Pocket ID to Kiboto's own sign-in, one at a time -------------------
+
+
+class MoveIn(BaseModel):
+    host: str = Field(default="", max_length=255)  # where the browser reaches this Kiboto
+    seen: str = Field(default="", max_length=64)  # the fingerprint of the look the administrator saw
+
+
+def _move_error(e: sso_move.MoveError) -> Any:
+    return error_response(e.status, str(e), error=e.code)
+
+
+@router.get("/family-signin/apps/{app}/move", dependencies=[Depends(require_scope("system:config"))])
+async def get_family_signin_move(app: str, host: str = "") -> Any:
+    """What moving the app from Pocket ID to Kiboto's own sign-in would change: who writes its
+    settings, the issuer and return addresses, who may sign in and whose e-mail apps are told. Changes
+    nothing."""
+    try:
+        return await asyncio.to_thread(sso_move.plan, app, host[:255])
+    except sso_move.MoveError as e:
+        return _move_error(e)
+
+
+@router.post("/family-signin/apps/{app}/move", dependencies=[Depends(require_scope("system:config"))])
+async def post_family_signin_move(
+    app: str, req: MoveIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """Moves the app as the look showed it (409 `changed` otherwise). Pocket ID's client stays, so it
+    can move back; for an app set up by hand the client secret is in this answer only."""
+    try:
+        return await asyncio.to_thread(sso_move.move, app, req.host, req.seen, _actor(principal))
+    except sso_move.MoveError as e:
+        return _move_error(e)
+
+
+@router.post("/family-signin/apps/{app}/move-back", dependencies=[Depends(require_scope("system:config"))])
+async def post_family_signin_move_back(
+    app: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """Back to Pocket ID: Kiboto's client and its sign-ins end, and an app Kiboto set up gets its own
+    sign-in settings back as they were."""
+    try:
+        return await asyncio.to_thread(sso_move.move_back, app, _actor(principal))
+    except sso_move.MoveError as e:
+        return _move_error(e)
