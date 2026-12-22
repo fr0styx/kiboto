@@ -37,3 +37,27 @@
 /* M5: the box itself (components/boxes/boxes-power.js) */
 .bxp-lead { margin: 0 0 8px; }
 .bxv-row .kb-tag--plain { text-transform: none; }
+/* M6: pairing another box of the household (components/boxes/boxes-pair.js), as Friends' Kiboto's sheets look */
+.bxq-page .bxq-lead { margin: 6px 0 4px; }
+.bxq-live { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 4px; }
+.bxq-live:empty { display: none; }
+.bxq-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--kb-line-7); border-radius: 8px; background: var(--kb-glaze-3); }
+.bxq-card.is-done { border-color: var(--kb-line-10); }
+.bxq-title { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.bxq-sub { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.bxq-help { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.bxq-numbers { padding: 10px 12px; border-radius: 10px; background: var(--kb-glaze-4); }
+.bxq-numbers code { font-size: var(--kb-fs-lg); letter-spacing: 0.08em; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.bxq-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.bxq-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+.bxq-field { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.bxq-field select { flex: 0 1 260px; min-width: 0; }
+.bxq-text { width: 100%; box-sizing: border-box; font-family: var(--font-mono, monospace); resize: vertical; }
+.bxq-made { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.bxq-made-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.bxq-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.bxq-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--kb-fs-sm); cursor: pointer; }
+.bxq-friend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--kb-line-7); }
+:root body.phone-shell .bxq-actions .btn-pill-toggle, :root body.phone-shell .bxq-row .btn-pill-toggle, :root body.phone-shell .bxq-friend .btn-pill-toggle, :root body.phone-shell .bxv-dialog [data-bxv-pair] { min-height: 44px; }
+:root body.phone-shell .bxq-check { min-height: 44px; }
+:root body.phone-shell .bxq-field select { flex: 1 1 100%; min-height: 44px; }

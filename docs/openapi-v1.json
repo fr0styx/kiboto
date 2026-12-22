@@ -58106,6 +58106,133 @@
     "title": "PackUseResponseReindex",
     "type": "object"
    },
+   "PairAnswerIn": {
+    "properties": {
+     "box_id": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Box Id",
+      "type": "string"
+     },
+     "box_pub": {
+      "maxLength": 64,
+      "minLength": 40,
+      "title": "Box Pub",
+      "type": "string"
+     },
+     "i": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "I",
+      "type": "string"
+     },
+     "ip": {
+      "maxLength": 64,
+      "minLength": 2,
+      "title": "Ip",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Name",
+      "type": "string"
+     },
+     "port": {
+      "maximum": 65535.0,
+      "minimum": 1.0,
+      "title": "Port",
+      "type": "integer"
+     },
+     "proof": {
+      "maxLength": 64,
+      "minLength": 64,
+      "title": "Proof",
+      "type": "string"
+     },
+     "sig": {
+      "maxLength": 100,
+      "minLength": 80,
+      "title": "Sig",
+      "type": "string"
+     },
+     "v": {
+      "maximum": 1.0,
+      "minimum": 1.0,
+      "title": "V",
+      "type": "integer"
+     },
+     "x_pub": {
+      "maxLength": 64,
+      "minLength": 40,
+      "title": "X Pub",
+      "type": "string"
+     }
+    },
+    "required": [
+     "v",
+     "i",
+     "box_id",
+     "box_pub",
+     "x_pub",
+     "sig",
+     "proof",
+     "ip",
+     "port"
+    ],
+    "title": "PairAnswerIn",
+    "type": "object"
+   },
+   "PairInviteIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "where": {
+      "default": "home",
+      "pattern": "^(home|tailnet)$",
+      "title": "Where",
+      "type": "string"
+     }
+    },
+    "title": "PairInviteIn",
+    "type": "object"
+   },
+   "PairJoinIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "invite": {
+      "maxLength": 600,
+      "minLength": 10,
+      "title": "Invite",
+      "type": "string"
+     }
+    },
+    "required": [
+     "invite"
+    ],
+    "title": "PairJoinIn",
+    "type": "object"
+   },
+   "PairMatchIn": {
+    "properties": {
+     "match": {
+      "title": "Match",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "match"
+    ],
+    "title": "PairMatchIn",
+    "type": "object"
+   },
    "PaperBulkRequest": {
     "properties": {
      "action": {
@@ -99280,6 +99407,339 @@
     ],
     "x-required-scopes": [
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/pairing": {
+   "get": {
+    "description": "Pairing another box of the household: whether Manage several boxes is on, this box's fingerprint,\nthe open invites (id, expiry, home or tailnet; never their text) and the pairings waiting for their\ncheck numbers (the other box's name, fingerprint and the numbers). `can_pair`: a SuperAdmin signed\nin as a person.",
+    "operationId": "get_pairing_api_v1_boxes_pairing_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Pairing Api V1 Boxes Pairing Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Pairing",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/pairing/answer": {
+   "post": {
+    "description": "Another box of the household takes this box's invite (no sign-in: the invite's proof is the\ncredential). Home network and tailnet only; this box's half of the handshake, or the refusal\n(fed_<reason>, as the other box reads it).",
+    "operationId": "post_pair_answer_api_v1_boxes_pairing_answer_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PairAnswerIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Pair Answer Api V1 Boxes Pairing Answer Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "security": [],
+    "summary": "Post Pair Answer",
+    "tags": [
+     "Boxes"
+    ],
+    "x-rate-limit": {
+     "requests": 20,
+     "seconds": 600
+    }
+   }
+  },
+  "/api/v1/boxes/pairing/boxes/{peer}": {
+   "delete": {
+    "description": "Unpairs a box paired here as a box of the household; it is told when it can be reached (\"told\").",
+    "operationId": "delete_paired_box_api_v1_boxes_pairing_boxes__peer__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Paired Box Api V1 Boxes Pairing Boxes  Peer  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Paired Box",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/pairing/invites": {
+   "post": {
+    "description": "An invite for another box of the household (a SuperAdmin's own password: 409 until it comes):\nits text, to copy or show as a QR code; it works once, for 24 hours, and is never shown again. It\nnames this box's web port at its home network address (`where` home: the address this page was\nopened at when it is one) or its tailnet address.",
+    "operationId": "post_pair_invite_api_v1_boxes_pairing_invites_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PairInviteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Pair Invite Api V1 Boxes Pairing Invites Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Pair Invite",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/pairing/invites/{invite_id}": {
+   "delete": {
+    "description": "Withdraws an open household invite.",
+    "operationId": "delete_pair_invite_api_v1_boxes_pairing_invites__invite_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "invite_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Invite Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Pair Invite Api V1 Boxes Pairing Invites  Invite Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Pair Invite",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/pairing/join": {
+   "post": {
+    "description": "Takes another box's household invite (a SuperAdmin's own password: 409 until it comes): asks that\nbox, and answers its name, fingerprint and the check numbers to read from both screens. A friend's\ninvite is refused (boxes_pair_friend_invite).",
+    "operationId": "post_pair_join_api_v1_boxes_pairing_join_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PairJoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Pair Join Api V1 Boxes Pairing Join Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Pair Join",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/boxes/pairing/waiting/{peer}": {
+   "post": {
+    "description": "A SuperAdmin compared the check numbers on both screens: they match (paired once both boxes said\nso; the other box may neither watch nor manage this one until a SuperAdmin here gives it) or they\ndon't (the pairing is dropped).",
+    "operationId": "post_pair_match_api_v1_boxes_pairing_waiting__peer__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PairMatchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Pair Match Api V1 Boxes Pairing Waiting  Peer  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Pair Match",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

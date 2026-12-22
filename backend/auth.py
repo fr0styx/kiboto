@@ -606,6 +606,10 @@ _PUBLIC_API_PATHS = {
     # tailnet only (backend/api/boxes.py)
     "/api/auth/box-pass",
     "/api/v1/auth/box-pass",
+    # another box of the household taking this box's invite (ADR 0030 M6): the invite's proof is the
+    # credential, home network and tailnet only (backend/api/boxes.py)
+    "/api/boxes/pairing/answer",
+    "/api/v1/boxes/pairing/answer",
 }
 
 

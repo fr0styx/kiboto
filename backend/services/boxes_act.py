@@ -299,6 +299,16 @@ def forget_linked(peer: str, uid: str) -> bool:
     return bool(_edit(LINKED_FILE, drop)) if linked_as(peer, uid) else False
 
 
+def forget_box(peer: str) -> int:
+    """A box unpaired here (M6): who was linked from it and to it is dropped, without telling it (it
+    was told of the unpairing, or is gone). How many links."""
+    gone = 0
+    for path in (ACCOUNTS_FILE, LINKED_FILE):
+        if peer in _read(path):
+            gone += len(_edit(path, lambda data: data.pop(peer, None) or {}))
+    return gone
+
+
 def forget_person(uid: str) -> int:
     """A person removed here: what they were linked to on other boxes, and who was linked to their account
     from other boxes, is dropped, and those boxes are told (in the background). How many links."""

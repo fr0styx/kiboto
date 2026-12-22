@@ -4,6 +4,8 @@
  * Manage it from there (manage), and Pause. Giving asks a SuperAdmin's own password and a confirmation
  * (the server asks: 409 admin_password_needed, then 428); taking back and Pause work at once.
  *
+ * A box paired here as a box of the household (M6) can be unpaired here (boxes-pair.js).
+ *
  * Routes: GET /api/boxes/managers, POST /api/boxes/switch, POST /api/boxes/managers/{id}. Its words
  * are a part of their own (locale-parts.mjs "boxes"), so it imports only the shell's modules.
  */
@@ -13,6 +15,7 @@ import { loadTexts, t } from '../i18n.js';
 import { postWithOwnPassword } from './admin-password.js';
 import { dropAccount, managedHtml } from './boxes/boxes-act.js';
 import './boxes/boxes-power.js'; // the words of the M5 actions in "Done here from there"
+import { unpair, unpairHtml } from './boxes/boxes-pair.js';
 import '../styles/boxes-lazy.css';
 
 await loadTexts('boxes');
@@ -78,6 +81,7 @@ function row(box, st) {
     <div class="boxm-checks">${watch}${manage}${pause}</div>
     ${box.paused ? html`<div class="nsv-xs-muted-2">${t('boxm.paused', 'Paused: managing from there is refused; it still sees the health.')}</div>` : ''}
     ${managedHtml(box)}
+    ${unpairHtml(box)}
   </li>`;
 }
 
@@ -165,6 +169,16 @@ export async function renderBoxesManageCard(mount = document.getElementById('box
       try {
         await dropAccount(d.box || '', d.bxaDrop || '');
         await again();
+      } catch (e) {
+        fail(e);
+      }
+    });
+  });
+  mount.querySelectorAll('button[data-bxq-unpair]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const box = (st.boxes || []).find((b) => b.id === /** @type {HTMLElement} */ (button).dataset.bxqUnpair);
+      try {
+        if (box && (await unpair(box))) await again();
       } catch (e) {
         fail(e);
       }

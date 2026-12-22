@@ -281,5 +281,9 @@
   "de-boxp": 1050,
   "zh-boxp": 900,
   "fr-boxp": 1050,
-  "es-boxp": 950
+  "es-boxp": 950,
+  "de-boxq": 1550,
+  "zh-boxq": 1350,
+  "fr-boxq": 1550,
+  "es-boxq": 1400
 }

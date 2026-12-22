@@ -49,6 +49,7 @@ OWN_OR_SIGN_IN = {
     "/api/v1/fleet/peer/unpair": "a paired Kiboto box unpairing; its peer token is the credential",
     "/api/v1/fleet/peer/link": "a paired Kiboto box offering a sealed link (ADR 0028); its peer token is the credential",
     "/api/v1/fleet/peer/call": "a linked Kiboto box's sealed message (ADR 0028); the key the two boxes share is the credential",
+    "/api/v1/boxes/pairing/answer": "another box of the household taking this box's invite (ADR 0030 M6); the invite's proof is the credential, home network and tailnet only",
     "/api/v1/ha/peer/pair": "the second NAS pairing (high availability); the one-time pairing key is the credential",
     "/api/v1/ha/peer/call": "the paired NAS's sealed message; the key the two boxes share is the credential",
     "/api/v1/remotes/oauth/mobile-exchange": "cloud sign-in on a phone; the state is the credential",

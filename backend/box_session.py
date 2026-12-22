@@ -95,6 +95,7 @@ CHANGES = (
     "/api/boxes/{x}/open",
     "/api/boxes/{x}/link",
     "/api/boxes/all/update",
+    "/api/boxes/pairing",
     # storage that can be erased, snapshots, shared folders, restores and resets
     "/api/storage/pools",
     "/api/storage/media-pools",

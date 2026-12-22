@@ -12,7 +12,7 @@ import re
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel, Field
 
 import backend.api.boxes_doers  # noqa: F401  (M5: Kiboto's update, power and scrub as actions)
@@ -32,6 +32,7 @@ from backend.services import (
     boxes_act,
     boxes_ask,
     boxes_console,
+    boxes_pair,
     boxes_pass,
     boxes_power,
     boxes_update_all,
@@ -131,6 +132,158 @@ async def post_grants(
         )
     except peer_link.LinkError as e:
         raise _refused(e) from None
+
+
+# --- M6: pairing two of the household's own boxes (the ceremony of ADR 0028, kind "household") ---------
+_PAIR_STATUS = {
+    "off": 409,
+    "no_home": 409,
+    "no_tailnet": 409,
+    "no_address": 409,
+    "too_many": 409,
+    "already": 409,
+    "not_found": 404,
+    "no_invite": 410,
+    "expired": 410,
+    "busy": 429,
+    "outside": 403,
+    "unreachable": 502,
+    "refused": 502,
+    "old": 502,
+}
+_PEER = r"^[a-f0-9]{16}$"
+
+
+def _pair_refused(e: peer_link.LinkError) -> ApiError:
+    return ApiError(_PAIR_STATUS.get(e.key, 400), str(e), f"boxes_pair_{e.key}")
+
+
+def _superadmin(principal: AuthenticatedPrincipal) -> None:
+    refuse_unless_person(principal)
+    if principal.role_id != "superadmin":
+        raise ApiError(403, "Only a SuperAdmin of this box can pair boxes.", "boxes_superadmin_only")
+
+
+def _page_at(request: Request) -> tuple[str, int]:
+    """The address and port this page was opened at (a home network one is put in an invite)."""
+    url = request.url
+    return url.hostname or "", url.port or (443 if url.scheme == "https" else 80)
+
+
+async def _pairing(fn: Any, *args: Any) -> Any:
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except peer_link.LinkError as e:
+        raise _pair_refused(e) from None
+
+
+@router.get("/boxes/pairing", dependencies=[Depends(require_scope("system:config"))])
+async def get_pairing(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Pairing another box of the household: whether Manage several boxes is on, this box's fingerprint,
+    the open invites (id, expiry, home or tailnet; never their text) and the pairings waiting for their
+    check numbers (the other box's name, fingerprint and the numbers). `can_pair`: a SuperAdmin signed
+    in as a person."""
+    out = await asyncio.to_thread(boxes_pair.status)
+    out["can_pair"] = principal.role_id == "superadmin" and not principal.is_api_token
+    return out
+
+
+class PairInviteIn(BaseModel):
+    where: str = Field("home", pattern=r"^(home|tailnet)$")
+    current_password: str = Field("", max_length=256)
+
+
+@router.post("/boxes/pairing/invites", dependencies=[Depends(require_scope("system:config"))])
+async def post_pair_invite(
+    req: PairInviteIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """An invite for another box of the household (a SuperAdmin's own password: 409 until it comes):
+    its text, to copy or show as a QR code; it works once, for 24 hours, and is never shown again. It
+    names this box's web port at its home network address (`where` home: the address this page was
+    opened at when it is one) or its tailnet address."""
+    await asyncio.to_thread(_check_password, principal, req.current_password, True)
+    host, port = _page_at(request)
+    return await _pairing(boxes_pair.make_invite, req.where, principal.username, host, port)
+
+
+@router.delete("/boxes/pairing/invites/{invite_id}", dependencies=[Depends(require_scope("system:config"))])
+async def delete_pair_invite(
+    invite_id: str = Path(pattern=_PEER), principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Withdraws an open household invite."""
+    if not await asyncio.to_thread(boxes_pair.withdraw, invite_id, principal.username):
+        raise ApiError(404, "No open invite with that id.", "boxes_pair_not_found")
+    return {"ok": True}
+
+
+class PairJoinIn(BaseModel):
+    invite: str = Field(min_length=10, max_length=600)
+    current_password: str = Field("", max_length=256)
+
+
+@router.post("/boxes/pairing/join", dependencies=[Depends(require_scope("system:config"))])
+async def post_pair_join(
+    req: PairJoinIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Takes another box's household invite (a SuperAdmin's own password: 409 until it comes): asks that
+    box, and answers its name, fingerprint and the check numbers to read from both screens. A friend's
+    invite is refused (boxes_pair_friend_invite)."""
+    await asyncio.to_thread(_check_password, principal, req.current_password, True)
+    host, port = _page_at(request)
+    return await _pairing(boxes_pair.join, req.invite, principal.username, host, port)
+
+
+class PairMatchIn(BaseModel):
+    match: bool
+
+
+@router.post("/boxes/pairing/waiting/{peer}", dependencies=[Depends(require_scope("system:config"))])
+async def post_pair_match(
+    req: PairMatchIn,
+    peer: str = Path(pattern=_PEER),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """A SuperAdmin compared the check numbers on both screens: they match (paired once both boxes said
+    so; the other box may neither watch nor manage this one until a SuperAdmin here gives it) or they
+    don't (the pairing is dropped)."""
+    _superadmin(principal)
+    return await _pairing(boxes_pair.confirm, peer, req.match, principal.username)
+
+
+@router.delete("/boxes/pairing/boxes/{peer}", dependencies=[Depends(require_scope("system:config"))])
+async def delete_paired_box(
+    peer: str = Path(pattern=_PEER), principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Unpairs a box paired here as a box of the household; it is told when it can be reached ("told")."""
+    return {"told": await _pairing(boxes_pair.unpair, peer, principal.username)}
+
+
+class PairAnswerIn(BaseModel):
+    v: int = Field(ge=1, le=1)
+    i: str = Field(pattern=_PEER)
+    box_id: str = Field(pattern=_PEER)
+    box_pub: str = Field(min_length=40, max_length=64)
+    x_pub: str = Field(min_length=40, max_length=64)
+    sig: str = Field(min_length=80, max_length=100)
+    proof: str = Field(min_length=64, max_length=64)
+    name: str = Field("", max_length=200)
+    ip: str = Field(min_length=2, max_length=64)
+    port: int = Field(ge=1, le=65535)
+
+
+@router.post("/boxes/pairing/answer", dependencies=[Depends(rate_limit.rate_limit("boxes.pair", 20, 600, per="ip"))])
+async def post_pair_answer(req: PairAnswerIn, request: Request) -> dict[str, Any]:
+    """Another box of the household takes this box's invite (no sign-in: the invite's proof is the
+    credential). Home network and tailnet only; this box's half of the handshake, or the refusal
+    (fed_<reason>, as the other box reads it)."""
+    address = client_ip(request)
+    if not await asyncio.to_thread(boxes.from_home_or_tailnet, address):
+        boxes.audit("boxes.pair_refused", "", address, reason="outside")
+        raise ApiError(403, "Not from the home network or the tailnet.", "fed_outside")
+    try:
+        return await asyncio.to_thread(boxes_pair.answer, req.model_dump(), address)
+    except peer_link.LinkError as e:
+        raise ApiError(_PAIR_STATUS.get(e.key, 403), str(e), f"fed_{e.key}") from None
 
 
 # --- M2: the Boxes window (the console's side, read-only) ------------------------------------------------

@@ -6,7 +6,9 @@
   (see *M2 as built*). M3 built (21 Dec 2026): account linking and actions (see *M3 as built*).
   M4 built (21 Dec 2026): Open Box B and the top-bar box switcher (see *M4 as built*). M5 built
   (21 Dec 2026): Kiboto's update, Update all boxes, restart, shut down, Wake-on-LAN, backup now, the
-  short self-test and the scrub (see *M5 as built*). The other batches are listed under *Delivery*.
+  short self-test and the scrub (see *M5 as built*). M6 built (22 Dec 2026): household pairing on
+  the home network or the tailnet with the ADR 0028 ceremony (see *M6 as built*). The other batches
+  are listed under *Delivery*.
 - **Date:** 2026-12-21
 - **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
   may do what on the other box, what can never be done from another box, and the order of work
@@ -457,6 +459,50 @@ network once the friends' pairing ceremony exists.
   it; Check for errors, Short self-test and Back up now on Health's rows; Update Kiboto on Updates;
   Update all boxes on All updates with each box's step. Every button follows the M3 rules (linked,
   `manage`, not paused, that box lists the op, and it answers now).
+
+## M6 as built
+
+- One ceremony: `backend/services/fed_pairing.py` takes a `kind`, `friend` (as before; nothing changed
+  on the wire) or `household`. A household invite has its own transport (2): the other box's web port at
+  a home network or tailnet address literal (private, unique-local or `100.64.0.0/10`; never loopback,
+  link-local, a public address or a name), so the request goes to `POST /api/boxes/pairing/answer` and
+  the link then to `/api/fleet/peer/call`, never to port 8095. The kind is bound into the proof: the
+  transcript's label (`kiboto-boxes-v1-pair`, so the check numbers differ) and the guest's signed offer,
+  which also names where the guest is reached (`ip|port`, checked the same way). A household invite is
+  refused by the friends' door and the other way round (`friend_invite`, `household_invite`, or
+  `no_invite` without spending it); a box already linked in any way is refused (`already`), so a
+  friend's box never becomes a household box. `confirm`, `withdraw`, `status` and `unpair` act only on
+  their own kind; a household link is never given friend grants, renewed or blocked as a friend's.
+- Both boxes need Manage several boxes on (`off` otherwise; Friends' Kiboto plays no part). At most 3
+  open invites of each kind and 8 household pairs. The answer route is public (the invite's proof is the
+  credential), home network and tailnet only (`fed_outside`), 20 tries per 10 minutes per address, and
+  the friends' failed-try hold. The new link has origin `household`, grant `household`, and neither
+  `watch` nor `manage`.
+- Where this box is reached (`backend/services/boxes_pair.py`): at home, the address the page was
+  opened at when it is a home network literal, with its port (so a container's port mapping works);
+  otherwise the box's own home address (`headscale_checks.lan_ips`) and web port; on the tailnet, its
+  tailnet address and web port. None: `no_home` / `no_tailnet`, said in words.
+- Routes in `backend/api/boxes.py` (scope `system:config`): `GET /api/boxes/pairing` (fingerprint, open
+  invites with where, pairings waiting with the check numbers, pairs not yet confirmed there,
+  `can_pair`); `POST /api/boxes/pairing/invites` and `POST /api/boxes/pairing/join` need a SuperAdmin
+  signed in as a person with their own password (409 until it comes, then 403 for a wrong one);
+  `POST /api/boxes/pairing/waiting/{id}` (a SuperAdmin person); `DELETE /api/boxes/pairing/invites/{id}`;
+  `DELETE /api/boxes/pairing/boxes/{id}` unpairs a box paired as a household box (the other box is
+  told when it can be reached; the people linked between the two are dropped on both). A session opened
+  from another box confirms its password first. Refusals answer `boxes_pair_<reason>`.
+- Both security records: `boxes.invited`, `boxes.invite_withdrawn`, `boxes.invite_used` (host),
+  `boxes.invite_taken` (guest), `boxes.paired`, `boxes.pair_refused` (who and why; numbers that do not
+  match, wrong proofs, other kinds' invites, the switch off, outside addresses), `boxes.unpaired` (both).
+  No invite text, secret or password reaches a log, the records or an answer but the invite's own.
+- The window (`components/boxes/boxes-pair.js`, words in the locale part `boxq`): *Pair a box* under the
+  Boxes list for a SuperAdmin opens a page in the window: *How does the other box reach this one?*
+  (Home network, Tailscale), *Invite another box* (text, Copy, QR code), open invites with Withdraw,
+  *Take another box's invite* (paste, or scan with the browser's BarcodeDetector), the check numbers
+  with *They match* / *They don't match*, then *What may this box do here?* with *Show its health there*
+  and *Manage it from there* unticked (ticking asks the password and the confirmation, as on Away from
+  home). The start's choice between a household box and a friend's is where it is done: the page says
+  that a friend's box is paired in Friends' Kiboto and opens Away from home. Away from home's
+  Manage several boxes offers *Unpair this box* on a box paired here as a household box.
 
 ## Consequences
 

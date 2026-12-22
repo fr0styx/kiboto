@@ -14,6 +14,9 @@
  *
  * The box itself (M5) is boxes-power.js: restart, shut down, wake, Kiboto's update, a pool's check, a
  * drive's short self-test and a backup now on a box's page; Update all boxes on All updates.
+ *
+ * Pairing another box of the household (M6) is boxes-pair.js: Pair a box under the list, for a
+ * SuperAdmin, opens its page in this window.
  */
 import '../../styles/drive-tools-lazy.css';
 import '../../styles/boxes-app-lazy.css';
@@ -46,6 +49,7 @@ import {
   updateOp,
   wake,
 } from './boxes-power.js';
+import { showPair, stopPair } from './boxes-pair.js';
 
 await loadTexts('boxv');
 
@@ -368,8 +372,12 @@ const VIEW_WORDS = {
   updates: () => t('boxv.v_updates', 'All updates'),
 };
 
-/** The whole window. `ui`: {view, box, tab, error, note, link}. */
-export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false }) {
+/** The whole window. `ui`: {view, box, tab, error, note, link, pair}. `data.can_pair`: Pair a box is
+ * offered (a SuperAdmin signed in as a person, with Manage several boxes on). */
+export function bodyHtml(
+  data,
+  ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false }
+) {
   let main = ui.link
     ? html`<div class="bxa-accept"></div>`
     : html`<p class="kb-sub">${t('boxv.loading', 'Loading…')}</p>`;
@@ -377,6 +385,7 @@ export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', err
   if (data && !data.enabled)
     main = html`<p>${t('boxv.off', 'Manage several boxes is off on this box. Turn it on in Settings › Away from home, then, on each other box, let this one see its health.')}</p>
       <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle is-primary" data-bxv-settings>${t('boxv.open_settings', 'Open Away from home')}</button></div>`;
+  else if (data && ui.pair) main = html`<div class="bxq-page" data-bxq-mount></div>`;
   else if (data && card) main = pageHtml(card, ui.tab);
   else if (data)
     main = html`<div class="bxv-tabs" role="tablist" aria-label="${t('boxes.title', 'Boxes')}">${VIEWS.map(
@@ -389,13 +398,17 @@ export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', err
     ${main}
     <p class="kb-sub" role="status">${ui.note || ''}</p>
     <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>
-    <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
+    <div class="drive-guide-actions">${
+      data?.enabled && data?.can_pair && !card && !ui.pair && !ui.link
+        ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxv-pair>${t('boxq.pair', 'Pair a box')}</button>`
+        : ''
+    }<button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
 }
 
 let _dlg = null;
 let _data = null;
 let _timer = 0;
-const _ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false };
+const _ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false };
 
 const FOCUS_KEYS = [
   'data-bxv-back',
@@ -410,6 +423,7 @@ const FOCUS_KEYS = [
   'data-bxp-shutdown',
   'data-bxp-wake',
   'data-bxp-update-all',
+  'data-bxv-pair',
 ];
 
 /** The control that has the focus, as a selector that finds it again after the window is drawn anew. */
@@ -433,6 +447,7 @@ function draw() {
 /** Reads the list, and the open box again (asked anew when its answer is 30 seconds old). */
 async function load() {
   clearTimeout(_timer);
+  if (_ui.pair) return; // the pairing page follows itself (boxes-pair.js)
   try {
     const data = await api.get(URL);
     if (_ui.box && data?.enabled && _ui.box !== data.this?.id) {
@@ -440,6 +455,10 @@ async function load() {
       if (fresh) data.boxes = (data.boxes || []).map((c) => (c.id === fresh.id ? fresh : c));
     }
     if (!_ui.box && _ui.view === 'updates' && data?.enabled) data.update_all = await readAll();
+    if (data?.enabled && !_ui.box)
+      data.can_pair = Boolean((await api.get(`${URL}/pairing`).catch(() => null))?.can_pair);
+    else data.can_pair = Boolean(_data?.can_pair);
+    if (_ui.pair) return; // opened while this was read
     _data = data;
     _ui.error = '';
   } catch (e) {
@@ -554,6 +573,14 @@ function onClick(e) {
   if (d.bxaLink !== undefined || d.bxaUnlink !== undefined) return void link(d.bxaLink !== undefined);
   if (d.bxaOpenBox !== undefined) return void openBox();
   if (d.bxvClose !== undefined) return void close();
+  if (d.bxvPair !== undefined) return void openPair();
+  if (d.bxqBack !== undefined) {
+    stopPair();
+    _ui.pair = false;
+    draw();
+    focusFirst('[data-bxv-pair]');
+    return void load();
+  }
   if (d.bxvSettings !== undefined) {
     close();
     window.location.hash = '#/away';
@@ -585,8 +612,18 @@ function onClick(e) {
   }
 }
 
+/** Pair a box: its page in this window (boxes-pair.js follows it while open). */
+function openPair() {
+  clearTimeout(_timer);
+  Object.assign(_ui, { pair: true, note: '', error: '' });
+  draw();
+  const mount = /** @type {HTMLElement | null} */ (_dlg?.querySelector('[data-bxq-mount]'));
+  if (mount) void showPair(mount);
+}
+
 function close() {
   clearTimeout(_timer);
+  stopPair();
   if (_dlg && typeof _dlg.close === 'function' && _dlg.open) _dlg.close();
   _dlg?.remove();
   _dlg = null;
@@ -597,7 +634,7 @@ function close() {
  * With `box`: that box's page (the top bar's box switcher). */
 export async function openBoxes({ link: request = '', box = '' } = {}) {
   close();
-  Object.assign(_ui, { view: 'boxes', box, tab: 'health', error: '', note: '', link: Boolean(request) });
+  Object.assign(_ui, { view: 'boxes', box, tab: 'health', error: '', note: '', link: Boolean(request), pair: false });
   const dlg = document.createElement('dialog');
   dlg.id = 'boxes-dialog';
   dlg.className = 'drive-guide dt-dialog bxv-dialog';

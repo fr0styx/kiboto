@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1735 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1742 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -219,6 +219,13 @@ request and response schemas.
 | `GET` | `/api/v1/boxes/managers` | `system:config` | Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the household with what it may do here (watch, man… |
 | `POST` | `/api/v1/boxes/managers/{box_id}` | `system:config` | What that household box may do here |
 | `DELETE` | `/api/v1/boxes/managers/{box_id}/accounts/{uid}` | `system:view` | Unlinks a person of that box from their account here: an administrator (system:config) any, a person their own |
+| `GET` | `/api/v1/boxes/pairing` | `system:config` | Pairing another box of the household: whether Manage several boxes is on, this box's fingerprint, the open invites (id, expiry, home or t… |
+| `POST` | `/api/v1/boxes/pairing/answer` | public ⏱ | Another box of the household takes this box's invite (no sign-in: the invite's proof is the credential) |
+| `DELETE` | `/api/v1/boxes/pairing/boxes/{peer}` | `system:config` | Unpairs a box paired here as a box of the household; it is told when it can be reached ("told") |
+| `POST` | `/api/v1/boxes/pairing/invites` | `system:config` | An invite for another box of the household (a SuperAdmin's own password: 409 until it comes): its text, to copy or show as a QR code; it… |
+| `DELETE` | `/api/v1/boxes/pairing/invites/{invite_id}` | `system:config` | Withdraws an open household invite |
+| `POST` | `/api/v1/boxes/pairing/join` | `system:config` | Takes another box's household invite (a SuperAdmin's own password: 409 until it comes): asks that box, and answers its name, fingerprint… |
+| `POST` | `/api/v1/boxes/pairing/waiting/{peer}` | `system:config` | A SuperAdmin compared the check numbers on both screens: they match (paired once both boxes said so; the other box may neither watch nor… |
 | `POST` | `/api/v1/boxes/switch` | `system:config` | Turns Manage several boxes on (with the administrator's own password: 409 until it comes) or off (at once: every watch and manage call is… |
 | `GET` | `/api/v1/boxes/{box_id}` | `system:view` | One box, asked again when its answer is older than 30 seconds (read-only: nothing changes there) |
 | `POST` | `/api/v1/boxes/{box_id}/actions` | `system:view` | Asks that box to do one action (start, stop, restart or update an app; check for app updates; start, shut down, restart or turn off a mac… |

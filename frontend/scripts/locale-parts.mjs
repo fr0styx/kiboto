@@ -119,6 +119,8 @@ export const PARTS = {
   boxs: ['src/components/boxes/box-switcher.js', 'src/components/boxes/box-pass.js'],
   // the box itself from another box (ADR 0030, M5): restart, shut down, wake, Kiboto's update, checks, Update all
   boxp: ['src/components/boxes/boxes-power.js'],
+  // pairing another box of the household (ADR 0030, M6): the Boxes window's Pair a box, Away from home's Unpair
+  boxq: ['src/components/boxes/boxes-pair.js'],
   // a map of one folder (photos-3): opened from a folder in Photos' Folders, with words of its own
   phfmap: ['src/components/photos-app/folder-map-words.js'],
   // music keys, the library's folders and one's own Music folder (music-6)

@@ -17,7 +17,15 @@ of its own. fed_headscale (the host's side) and fed_tunnel (the guest's) registe
 HOSTS, TRANSPORTS, POSTERS, ON_INVITE_GONE and ON_UNPAIR, so this module imports neither.
 
 Every friend starts at *Known*; what a friend's box may do here (peer_link.GRANTS) is set on this
-box. Unpair tells the other box; Block does not, and its box key can never link here again."""
+box. Unpair tells the other box; Block does not, and its box key can never link here again.
+
+The household's own boxes (ADR 0030, batch M6) pair by the same ceremony, with `kind` "household":
+the invite's transport is HOUSEHOLD (the host's web port at a home network or tailnet address, never a
+name), its words and proofs are bound to that kind (a friend's invite never pairs a household box, and
+the other way round), both boxes need Manage several boxes on (never Friends' Kiboto), the pairing
+request goes to the web port (HOUSEHOLD_PAIR_PATH), and the link lands with origin `household` and the
+grant `household` (never watch or manage). Its security log lines are boxes.* (refusals on both boxes).
+boxes_pair says how this box is reached and offers it to the Boxes window."""
 
 from __future__ import annotations
 
@@ -57,7 +65,15 @@ MAX_INVITES = 3
 MAX_FRIENDS = 8
 TAILNET = 0  # the invite's transport: the same tailnet (F2)
 HEADSCALE = 1  # across two owners' Headscale servers: the guest joins the host's as one tagged node (F3)
-WAYS = {TAILNET: "tailnet", HEADSCALE: "headscale"}
+HOUSEHOLD = 2  # a box of the household (ADR 0030 M6): its web port at a home network or tailnet address
+WAYS = {TAILNET: "tailnet", HEADSCALE: "headscale", HOUSEHOLD: "household"}
+FRIEND = "friend"
+HOME_BOX = "household"
+KINDS = (FRIEND, HOME_BOX)
+HOUSEHOLD_PAIR_PATH = "/api/boxes/pairing/answer"  # the web port: household calls never use 8095
+HOUSEHOLD_CALL_PATH = "/api/fleet/peer/call"
+MAX_HOUSEHOLD = 8
+_EVENTS = {FRIEND: "federation", HOME_BOX: "boxes"}
 BAD_TRIES = (20, 600.0)  # pairing requests that fail, per address: then refused for a while
 _ID = re.compile(r"^[a-f0-9]{16}$")
 
@@ -152,6 +168,30 @@ def _same_tailnet(inv: dict[str, Any]) -> str:
 
 
 TRANSPORTS[TAILNET] = _same_tailnet
+
+
+def household_address(ip: str) -> bool:
+    """A home network address (a private one: not loopback, link-local, multicast or unspecified) or a
+    tailnet address: the only addresses a household box is paired at. No names are looked up."""
+    try:
+        addr = ipaddress.ip_address(str(ip))
+    except ValueError:
+        return False
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    if any(addr in net for net in TAILNETS):
+        return True
+    odd = addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_unspecified
+    return addr.is_private and not odd
+
+
+def _household(inv: dict[str, Any]) -> str:
+    """A household invite names a home network or tailnet address and the host's web port."""
+    if not household_address(inv["ip"]) or not 0 < int(inv["port"]) < 65536:
+        raise LinkError("bad_invite", "That invite does not name a home network or tailnet address.")
+    return _url(inv["ip"], inv["port"])
+
+
+TRANSPORTS[HOUSEHOLD] = _household
 _HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
 _JOIN_KEY = re.compile(r"^[A-Za-z0-9_-]{16,200}$")
 
@@ -218,30 +258,64 @@ def _links() -> dict[str, dict[str, Any]]:
     return {item["id"]: item for item in peer_link.status()["links"]}
 
 
-def _need_on() -> None:
+def kind_of(rec: dict[str, Any]) -> str:
+    """Whether a kept invite or pairing is a friend's or a household box's (older records: a friend's)."""
+    return HOME_BOX if rec.get("kind") == HOME_BOX else FRIEND
+
+
+def _audit(kind: str, event: str, detail: str, actor: str) -> None:
+    peer_link.audit(f"{_EVENTS[kind]}.{event}", detail, actor)
+
+
+def _need_on(kind: str = FRIEND) -> None:
     """Every friend operation: Friends' Kiboto's own switch, never Manage several boxes alone. Only
-    what keeps a friend's box out works while it is off: withdrawing an invite, blocking, giving less."""
+    what keeps a friend's box out works while it is off: withdrawing an invite, blocking, giving less.
+    A household box's pairing: Manage several boxes, never Friends' Kiboto alone."""
+    if kind == HOME_BOX:
+        if not peer_link.boxes_enabled():
+            raise LinkError("off", "Turn on Manage several boxes first.")
+        return
     if not peer_link.friends_enabled():
         raise LinkError("off", "Turn on Friends' Kiboto first.")
 
 
-def _room() -> None:
+def _room(kind: str = FRIEND) -> None:
+    if kind == HOME_BOX:
+        if sum(1 for rec in _links().values() if rec.get("origin") == HOME_BOX) >= MAX_HOUSEHOLD:
+            raise LinkError(
+                "too_many", f"This box is paired with {MAX_HOUSEHOLD} boxes of the household, the most it keeps."
+            )
+        return
     if len(_friends()) >= MAX_FRIENDS:
         raise LinkError("too_many", f"This box is paired with {MAX_FRIENDS} friends' boxes, the most it keeps.")
 
 
-def make_invite(actor: str = "", how: str = "") -> dict[str, Any]:
+def _open_invites(data: dict[str, Any], kind: str) -> int:
+    return sum(1 for rec in data["invites"].values() if kind_of(rec) == kind)
+
+
+def make_invite(
+    actor: str = "", how: str = "", kind: str = FRIEND, reach: tuple[str, int] | None = None
+) -> dict[str, Any]:
     """A new invite for a friend's box: its text (for a message or a QR code), id, expiry and way
-    ("tailnet", or "headscale" for a friend on another network; "" picks headscale where this box hosts)."""
-    _need_on()
-    _room()
+    ("tailnet", or "headscale" for a friend on another network; "" picks headscale where this box hosts).
+    For a household box (`kind` HOME_BOX): `reach` is this box's (address, web port) as the other box
+    reaches it (boxes_pair.reach_here)."""
+    _need_on(kind)
+    _room(kind)
     secret = secrets.token_bytes(16)
     iid, expires = invite_id(secret), int(_now()) + INVITE_SECS
-    way = _way(how)
+    way = HOUSEHOLD if kind == HOME_BOX else _way(how)
     with locked_json(PAIRING_FILE):
-        if len(_state()["invites"]) >= MAX_INVITES:
+        if _open_invites(_state(), kind) >= MAX_INVITES:
             raise LinkError("too_many", f"{MAX_INVITES} invites are open: withdraw one first.")
-    if way == HEADSCALE:
+    port = peer_link.PORT
+    if way == HOUSEHOLD:
+        if reach is None or not household_address(reach[0]):
+            raise LinkError("no_address", "This box has no home network or tailnet address to put in an invite.")
+        (ip, port), extra = reach, b""
+        kept: dict[str, Any] = {"kind": HOME_BOX, "where": "tailnet" if _on_tailnet(ip) else "home"}
+    elif way == HEADSCALE:
         made = HOSTS[HEADSCALE](iid, expires)  # LinkError when this box cannot host
         ip, extra, kept = made["ip"], made["extra"], made.get("kept") or {}
     else:
@@ -249,10 +323,10 @@ def make_invite(actor: str = "", how: str = "") -> dict[str, Any]:
         if not ip:
             raise LinkError("no_tailnet", "Connect this box to your tailnet first: the friend's box reaches it there.")
     inv = {"t": way, "expires": expires, "secret": secret, "fp": _key_hash(peer_link.box_public())}
-    text = encode({**inv, "ip": ip, "port": peer_link.PORT, "extra": extra})
+    text = encode({**inv, "ip": ip, "port": port, "extra": extra})
     with locked_json(PAIRING_FILE):
         data = _state()
-        if len(data["invites"]) >= MAX_INVITES:  # another was made meanwhile: counted again here
+        if _open_invites(data, kind) >= MAX_INVITES:  # another was made meanwhile: counted again here
             _gone_invite(kept)
             raise LinkError("too_many", f"{MAX_INVITES} invites are open: withdraw one first.")
         data["invites"][iid] = {
@@ -263,8 +337,17 @@ def make_invite(actor: str = "", how: str = "") -> dict[str, Any]:
             **kept,
         }
         _save(data)
-    peer_link.audit("federation.invited", f"invite {iid[:6]} ({WAYS[way]}), until {time.ctime(expires)}", actor)
-    return {"invite": text, "id": iid, "expires": expires, "way": WAYS[way]}
+    how_ = kept.get("where") if way == HOUSEHOLD else WAYS[way]
+    _audit(kind, "invited", f"invite {iid[:6]} ({how_}), until {time.ctime(expires)}", actor)
+    out = {"invite": text, "id": iid, "expires": expires, "way": WAYS[way]}
+    return {**out, "where": kept["where"]} if way == HOUSEHOLD else out
+
+
+def _on_tailnet(ip: str) -> bool:
+    try:
+        return any(ipaddress.ip_address(ip) in net for net in TAILNETS)
+    except ValueError:
+        return False
 
 
 def _way(how: str) -> int:
@@ -288,14 +371,18 @@ def _gone_invite(rec: dict[str, Any]) -> None:
             logger.warning("[Federation] cleaning up after an invite failed: %s", e)
 
 
-def withdraw(iid: str, actor: str = "") -> bool:
+def withdraw(iid: str, actor: str = "", kind: str = FRIEND) -> bool:
     with locked_json(PAIRING_FILE):
         data = _state()
-        rec = data["invites"].pop(iid, None)
+        rec = data["invites"].get(iid)
+        if rec is not None and kind_of(rec) == kind:
+            data["invites"].pop(iid)
+        else:
+            rec = None
         _save(data)
     if rec is not None:
         _gone_invite(rec)
-        peer_link.audit("federation.invite_withdrawn", f"invite {iid[:6]}", actor)
+        _audit(kind, "invite_withdrawn", f"invite {iid[:6]}", actor)
     return rec is not None
 
 
@@ -312,6 +399,20 @@ THEIRS = {
     "busy": "The friend's box refuses for a while after failed tries. Try again later.",
     "old": "The friend's box runs an older Kiboto that cannot pair this way.",
     "unreachable": "The friend's box did not answer: is it on and connected to the tailnet?",
+}
+# the same for a box of the household (ADR 0030 M6)
+THEIRS_HOUSEHOLD = {
+    "no_invite": "That invite was used, withdrawn or ran out. Make a new one on the other box.",
+    "bad_invite": "That invite does not fit: check that all of it was copied.",
+    "blocked": "The other box does not accept this box.",
+    "already": "These two boxes are already paired.",
+    "too_many": "The other box is paired with as many boxes as it keeps.",
+    "self": "That is this box's own invite: take it on the other box.",
+    "off": "Manage several boxes is off on the other box.",
+    "busy": "The other box refuses for a while after failed tries. Try again later.",
+    "old": "The other box runs an older Kiboto that cannot pair this way.",
+    "unreachable": "The other box did not answer: is it on, at home or on the tailnet?",
+    "outside": "The other box pairs only with boxes on the home network or the tailnet.",
 }
 
 
@@ -339,10 +440,12 @@ def _exchange(private: X25519PrivateKey, their: str) -> bytes:
         raise LinkError("bad_pair", "The other box sent a key that cannot be used.") from e
 
 
-def transcript(iid: str, host: dict[str, str], guest: dict[str, str]) -> bytes:
-    """The hash of everything both boxes said: both ids, box keys and fresh keys."""
+def transcript(iid: str, host: dict[str, str], guest: dict[str, str], kind: str = FRIEND) -> bytes:
+    """The hash of everything both boxes said: both ids, box keys and fresh keys, and the kind of
+    pairing (a household box's is never a friend's: the check numbers and proofs differ)."""
+    label = "kiboto-boxes-v1-pair" if kind == HOME_BOX else "kiboto-fed-v1-pair"
     text = "|".join(
-        ["kiboto-fed-v1-pair", iid, host["box_id"], guest["box_id"], host["box_pub"], guest["box_pub"]]
+        [label, iid, host["box_id"], guest["box_id"], host["box_pub"], guest["box_pub"]]
         + [host["x_pub"], guest["x_pub"]]
     )
     return hashlib.sha256(text.encode()).digest()
@@ -359,8 +462,20 @@ def _link_key(shared: bytes, ikey: bytes, host: str, guest: str) -> bytes:
     return _hkdf(shared, ikey, f"kiboto-fed-v1-link|{host}|{guest}")
 
 
-def _offer_text(iid: str, box_id: str, x_pub: str, box_pub: str) -> str:
+def _offer_text(iid: str, box_id: str, x_pub: str, box_pub: str, reach: str = "") -> str:
+    """What the guest signs and proves. A household box's offer also names where the host reaches it
+    (its address and web port), so that cannot be changed on the way."""
+    if reach:
+        return f"kiboto-boxes-v1-pair-offer|{iid}|{box_id}|{x_pub}|{box_pub}|{reach}"
     return f"kiboto-fed-v1-pair-offer|{iid}|{box_id}|{x_pub}|{box_pub}"
+
+
+def _reach_text(said: Any) -> str:
+    """Where a household guest says it is reached: "ip|port", a home network or tailnet address only."""
+    ip, port = str(said.get("ip") or ""), said.get("port")
+    if not household_address(ip) or not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+        raise LinkError("bad_pair", "That is not a pairing request of this version.")
+    return f"{ipaddress.ip_address(ip)}|{port}"
 
 
 _SHAPE = {
@@ -394,7 +509,8 @@ def _wait(
     **extra: str,
 ) -> dict[str, Any]:
     """Keeps a pairing until both owners compared the check numbers (WAIT_SECS); `extra`: the link
-    fields its transport adds (fed_tag on the host, fed_tunnel on the guest)."""
+    fields its transport adds (fed_tag on the host, fed_tunnel on the guest), and `kind` for a household
+    box's pairing."""
     rec = {
         "role": role,
         "name": who["name"],
@@ -433,32 +549,42 @@ def _not_me(box_id: str, box_pub: str) -> None:
         raise LinkError("already", "These two boxes are already paired.")
 
 
-def answer_pair(said: Any, address: str) -> dict[str, Any]:
-    """The host's side (its listener, POST /fed/v1/pair): checks the invite's proof, answers with
-    its own half and keeps the pairing waiting for the check numbers. The invite is used up."""
-    _need_on()
+def answer_pair(said: Any, address: str, kind: str = FRIEND) -> dict[str, Any]:
+    """The host's side (its listener, POST /fed/v1/pair; a household box's on the web port, kind
+    HOME_BOX): checks the invite's proof, answers with its own half and keeps the pairing waiting for
+    the check numbers. The invite is used up. A household box's refusals go into the security log."""
     who = "fed.pair:ip:" + address
-    wait = waiting(who, *BAD_TRIES)
-    if wait:
-        raise LinkError("busy", "Too many pairing requests that failed.", wait)
     try:
-        return _answer_pair(_shaped(said, ("i", "box_id", "box_pub", "x_pub", "sig", "proof")), address)
-    except LinkError:
-        hit(who, *BAD_TRIES)
+        _need_on(kind)
+        wait = waiting(who, *BAD_TRIES)
+        if wait:
+            raise LinkError("busy", "Too many pairing requests that failed.", wait)
+        try:
+            guest = _shaped(said, ("i", "box_id", "box_pub", "x_pub", "sig", "proof"))
+            if kind == HOME_BOX:
+                guest["reach"] = _reach_text(said)
+            return _answer_pair(guest, address, kind)
+        except LinkError:
+            hit(who, *BAD_TRIES)
+            raise
+    except LinkError as e:
+        if kind == HOME_BOX:
+            _audit(kind, "pair_refused", f"a pairing request from {address}: {e.key}", "")
         raise
 
 
-def _spend(iid: str, guest: dict[str, str]) -> tuple[bytes, dict[str, Any]]:
+def _spend(iid: str, guest: dict[str, str], kind: str = FRIEND) -> tuple[bytes, dict[str, Any]]:
     """The invite's secret and kept record when the guest's proof and signature are right; LinkError
-    otherwise (a wrong one counts: after INVITE_TRIES the invite is gone). Used up when it works."""
+    otherwise (a wrong one counts: after INVITE_TRIES the invite is gone). Used up when it works. An
+    invite of the other kind (a friend's at the household's door, or the other way round) is not one."""
     gone = LinkError("no_invite", "That invite was used, withdrawn or ran out. Ask for a new one.")
     with locked_json(PAIRING_FILE):
         data = _state()
         inv = data["invites"].get(iid)
-        if inv is None:
+        if inv is None or kind_of(inv) != kind:
             raise gone
         secret = base64.b64decode(secret_box.unseal(inv["secret"]))
-        offer = _offer_text(iid, guest["box_id"], guest["x_pub"], guest["box_pub"])
+        offer = _offer_text(iid, guest["box_id"], guest["x_pub"], guest["box_pub"], guest.get("reach", ""))
         right = hmac.compare_digest(guest["proof"], _mac(_invite_key(secret), "guest", offer))
         if not right or not peer_link.verify(guest["box_pub"], offer, guest["sig"]):
             inv["tries"] = int(inv.get("tries") or 0) + 1
@@ -475,19 +601,24 @@ def _spend(iid: str, guest: dict[str, str]) -> tuple[bytes, dict[str, Any]]:
     return secret, inv
 
 
-def _answer_pair(guest: dict[str, str], address: str) -> dict[str, Any]:
-    secret, inv = _spend(guest["i"], guest)
+def _answer_pair(guest: dict[str, str], address: str, kind: str = FRIEND) -> dict[str, Any]:
+    secret, inv = _spend(guest["i"], guest, kind)
     _not_me(guest["box_id"], guest["box_pub"])
-    _room()
+    _room(kind)
     private = X25519PrivateKey.generate()
     host = {"box_id": peer_link.my_id(), "box_pub": peer_link.box_public(), "x_pub": _x_pub(private)}
-    said = transcript(guest["i"], host, guest)
+    said = transcript(guest["i"], host, guest, kind)
     ikey = _invite_key(secret)
     key = _link_key(_exchange(private, guest["x_pub"]), ikey, host["box_id"], guest["box_id"])
     extra = {"fed_tag": str(inv["fed_tag"])} if inv.get("fed_tag") else {}
     way = "headscale" if extra else "tailnet"
-    _wait(guest["box_id"], "host", guest, key, _url(address, peer_link.PORT), said, way, **extra)
-    peer_link.audit("federation.invite_used", f"{guest['name']} ({peer_link.fingerprint(guest['box_pub'])})", "")
+    if kind == HOME_BOX:  # the household box's web port, where it said it is reached
+        ip, port = guest["reach"].rsplit("|", 1)
+        url, way, extra = _url(ip, int(port)), "tailnet" if _on_tailnet(ip) else "home", {"kind": HOME_BOX}
+    else:
+        url = _url(address, peer_link.PORT)
+    _wait(guest["box_id"], "host", guest, key, url, said, way, **extra)
+    _audit(kind, "invite_used", f"{guest['name']} ({peer_link.fingerprint(guest['box_pub'])})", "")
     return {
         "v": 1,
         **host,
@@ -497,74 +628,124 @@ def _answer_pair(guest: dict[str, str], address: str) -> dict[str, Any]:
     }
 
 
-def join(text: str, actor: str = "", post: peer_link.Sender | None = None) -> dict[str, Any]:
+def join(
+    text: str,
+    actor: str = "",
+    post: peer_link.Sender | None = None,
+    kind: str = FRIEND,
+    reach: tuple[str, int] | None = None,
+) -> dict[str, Any]:
     """The guest's side: takes an invite, asks the host and keeps the pairing waiting for the check
-    numbers. What to show: the other box's name, fingerprint and the check numbers."""
-    _need_on()
+    numbers. What to show: the other box's name, fingerprint and the check numbers. A household box's
+    (`kind` HOME_BOX) also says where the host reaches it (`reach`: its address and web port); the
+    host's refusal goes into the security log."""
+    try:
+        return _join(text, actor, post, kind, reach)
+    except LinkError as e:
+        if kind == HOME_BOX:
+            _audit(kind, "pair_refused", f"taking an invite: {e.key}", actor)
+        raise
+
+
+def _invite_for(text: str, kind: str) -> dict[str, Any]:
+    """The invite's parts when it is one this kind of pairing takes."""
     inv = decode(text)
     if inv["expires"] <= _now():
         raise LinkError("expired", "That invite ran out. Ask for a new one.")
+    if kind == HOME_BOX and inv["t"] != HOUSEHOLD:
+        raise LinkError(
+            "friend_invite", "That invite is for a friend's box: take it in Friends' Kiboto on Away from home."
+        )
+    if kind == FRIEND and inv["t"] == HOUSEHOLD:
+        raise LinkError("household_invite", "That invite is for a box of this household: take it in the Boxes window.")
+    if hmac.compare_digest(inv["fp"], _key_hash(peer_link.box_public())):
+        mine = "take it on the other box" if kind == HOME_BOX else "send it to your friend"
+        raise LinkError("self", f"That is this box's own invite: {mine}.")
+    return inv
+
+
+def _join(
+    text: str, actor: str, post: peer_link.Sender | None, kind: str, reach_me: tuple[str, int] | None
+) -> dict[str, Any]:
+    _need_on(kind)
+    inv = _invite_for(text, kind)
     reach = TRANSPORTS.get(inv["t"])
     if reach is None:
         raise LinkError("transport", "That invite needs a newer Kiboto on this box.")
-    if hmac.compare_digest(inv["fp"], _key_hash(peer_link.box_public())):
-        raise LinkError("self", "That is this box's own invite: send it to your friend.")
-    _room()
+    _room(kind)
     base, iid, private = reach(inv), invite_id(inv["secret"]), X25519PrivateKey.generate()
     send = post or (POSTERS[inv["t"]](inv) if inv["t"] in POSTERS else peer_link.post)
     me = {"box_id": peer_link.my_id(), "box_pub": peer_link.box_public(), "x_pub": _x_pub(private)}
-    offer = _offer_text(iid, me["box_id"], me["x_pub"], me["box_pub"])
+    where: dict[str, Any] = {}
+    if kind == HOME_BOX:
+        if reach_me is None or not household_address(reach_me[0]):
+            raise LinkError("no_address", "This box has no home network or tailnet address the other box reaches.")
+        where = {"ip": str(ipaddress.ip_address(reach_me[0])), "port": int(reach_me[1])}
+    offer = _offer_text(iid, me["box_id"], me["x_pub"], me["box_pub"], _reach_text(where) if where else "")
     ikey = _invite_key(inv["secret"])
-    asked = {"v": 1, "i": iid, **me, "name": peer_link.my_name(), "sig": peer_link.sign(offer)}
+    asked = {"v": 1, "i": iid, **me, "name": peer_link.my_name(), "sig": peer_link.sign(offer), **where}
     asked["proof"] = _mac(ikey, "guest", offer)
+    words = THEIRS_HOUSEHOLD if kind == HOME_BOX else THEIRS
     try:
-        answered = send(base + PAIR_PATH, asked)
+        answered = send(base + (HOUSEHOLD_PAIR_PATH if kind == HOME_BOX else PAIR_PATH), asked)
     except LinkError as e:
-        raise LinkError(e.key, THEIRS.get(e.key, "The friend's box refused the invite.")) from None
+        raise LinkError(e.key, words.get(e.key, "The other box refused the invite.")) from None
     host = _shaped(answered, ("box_id", "box_pub", "x_pub", "sig", "proof"))
     if not hmac.compare_digest(_key_hash(host["box_pub"]), inv["fp"]):
         raise LinkError("bad_pair", "The box that answered is not the one in the invite.")
-    said = transcript(iid, host, me)
+    said = transcript(iid, host, me, kind)
     good = hmac.compare_digest(host["proof"], _mac(ikey, "host", said.hex()))
     if not good or not peer_link.verify(host["box_pub"], "kiboto-fed-v1-pair-answer|" + said.hex(), host["sig"]):
         raise LinkError("bad_pair", "The box that answered could not show it made the invite.")
     _not_me(host["box_id"], host["box_pub"])
     key = _link_key(_exchange(private, host["x_pub"]), ikey, host["box_id"], me["box_id"])
     extra = {"fed_tunnel": iid[:8]} if inv["t"] == HEADSCALE else {}
-    shown = _wait(host["box_id"], "guest", host, key, base, said, WAYS.get(inv["t"], "tailnet"), **extra)
-    peer_link.audit("federation.invite_taken", f"{host['name']} ({shown['fingerprint']})", actor)
+    way = WAYS.get(inv["t"], "tailnet")
+    if kind == HOME_BOX:
+        way, extra = "tailnet" if _on_tailnet(inv["ip"]) else "home", {"kind": HOME_BOX}
+    shown = _wait(host["box_id"], "guest", host, key, base, said, way, **extra)
+    _audit(kind, "invite_taken", f"{host['name']} ({shown['fingerprint']})", actor)
     return shown
 
 
 # --- the check numbers -------------------------------------------------------------------------------
-def confirm(peer: str, match: bool, actor: str = "", send: peer_link.Sender | None = None) -> dict[str, Any]:
+def confirm(
+    peer: str, match: bool, actor: str = "", send: peer_link.Sender | None = None, kind: str = FRIEND
+) -> dict[str, Any]:
     """The owner compared the check numbers. They match: the link is kept here and the other box is
-    told (it keeps its own when its owner confirms too). They don't: the pairing is dropped."""
-    _need_on()
+    told (it keeps its own when its owner confirms too). They don't: the pairing is dropped. A household
+    box's link lands with origin `household` and the grant `household`: never watch or manage, which
+    only that box's SuperAdmin gives (ADR 0030)."""
+    _need_on(kind)
     with locked_json(PAIRING_FILE):
         data = _state()
-        rec = data["waiting"].pop(peer, None)
+        rec = data["waiting"].get(peer)
+        if rec is not None and kind_of(rec) == kind:
+            data["waiting"].pop(peer)
+        else:
+            rec = None
         _save(data)
     if rec is None:
         raise LinkError("not_found", "No pairing is waiting for that box (it may have run out).")
     fp = peer_link.fingerprint(rec["box_pub"])
     if not match:
-        peer_link.audit("federation.pair_refused", f"{rec['name']} ({fp}): the check numbers did not match", actor)
+        _audit(kind, "pair_refused", f"{rec['name']} ({fp}): the check numbers did not match", actor)
         return {"paired": False}
     key = base64.b64decode(secret_box.unseal(rec["link_key"]))
+    home = kind == HOME_BOX
     peer_link.keep_link(
         peer,
         rec["box_pub"],
         key,
         name=rec["name"],
         url=rec["url"],
-        path=peer_link.CALL_PATH,
-        grants=[],
-        origin="friend",
+        path=HOUSEHOLD_CALL_PATH if home else peer_link.CALL_PATH,
+        grants=["household"] if home else [],
+        origin=HOME_BOX if home else "friend",
     )
     fields = {k: rec[k] for k in ("fed_tag", "fed_tunnel") if rec.get(k)}
     peer_link.update(peer, both=False, transport=rec.get("transport") or "tailnet", **fields)
-    peer_link.audit("federation.paired", f"{rec['name']} ({fp})", actor)
+    _audit(kind, "paired", f"{rec['name']} ({fp})", actor)
     return {"paired": True, "both": tell_paired(peer, send)}
 
 
@@ -579,10 +760,18 @@ def tell_paired(peer: str, send: peer_link.Sender | None = None) -> bool:
     return True
 
 
-def _op_paired(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
-    if rec.get("origin") != "friend":
+def _kind_of_link(rec: dict[str, Any]) -> str:
+    """A friend's link or a household box's paired here (M6); LinkError for any other (RES-9, HA)."""
+    origin = rec.get("origin")
+    if origin == HOME_BOX:
+        return HOME_BOX
+    if origin != "friend":
         raise LinkError("not_friend", "Not a friend's box.")
-    _need_on()
+    return FRIEND
+
+
+def _op_paired(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
+    _need_on(_kind_of_link(rec))
     peer_link.update(peer, both=True)
     return {"ok": True}
 
@@ -625,27 +814,34 @@ def _gone(peer: str) -> None:
             logger.warning("[Federation] cleaning up after unpairing failed: %s", e)
 
 
-def unpair(peer: str, actor: str = "", send: peer_link.Sender | None = None) -> bool:
-    """Unpairs a friend's box; it is told when it can be reached. True when it was told."""
-    _need_on()
-    rec = _friend(peer)
+def unpair(peer: str, actor: str = "", send: peer_link.Sender | None = None, kind: str = FRIEND) -> bool:
+    """Unpairs a friend's box (a household box's paired in the Boxes window with `kind` HOME_BOX); it is
+    told when it can be reached. True when it was told. A household box is unpaired here also while
+    Manage several boxes is off: that only keeps it out."""
+    if kind == HOME_BOX:
+        rec = peer_link.link(peer)
+        if rec is None or rec.get("origin") != HOME_BOX:
+            raise LinkError("not_found", "No box of this household with that id was paired here.")
+    else:
+        _need_on()
+        rec = _friend(peer)
     told = True
     try:
         peer_link.call(peer, "fed.unpair", {}, send=send)
     except LinkError:
         told = False
     _gone(peer)
-    peer_link.audit("federation.unpaired", f"{rec.get('name')} ({peer_link.fingerprint(rec['box_pub'])})", actor)
+    _audit(kind, "unpaired", f"{rec.get('name')} ({peer_link.fingerprint(rec['box_pub'])})", actor)
     return told
 
 
 def _op_unpair(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
-    if rec.get("origin") != "friend":
-        raise LinkError("not_friend", "Not a friend's box.")
-    _need_on()
+    kind = _kind_of_link(rec)
+    if kind == FRIEND:
+        _need_on()
     _gone(peer)
     detail = f"{rec.get('name')} ({peer_link.fingerprint(rec['box_pub'])}): the other box unpaired"
-    peer_link.audit("federation.unpaired", detail, "")
+    _audit(kind, "unpaired", detail, "")
     return {"ok": True}
 
 
@@ -711,13 +907,22 @@ peer_link.OPS.update(
 
 
 # --- what the page shows -----------------------------------------------------------------------------
-def status() -> dict[str, Any]:
+def status(kind: str = FRIEND) -> dict[str, Any]:
     """Open invites (id and expiry, never the text), pairings waiting for the check numbers, the
-    friends' boxes and the blocked ones. No key, secret or address."""
+    friends' boxes and the blocked ones. No key, secret or address. A household box's pairing
+    (`kind` HOME_BOX): its open invites (with where they are reached) and pairings waiting only."""
     data = _state()
+    invites = sorted((k, v) for k, v in data["invites"].items() if kind_of(v) == kind)
+    waiting_ = [_shown(k, v) for k, v in sorted(data["waiting"].items()) if kind_of(v) == kind]
+    if kind == HOME_BOX:
+        return {
+            "invites": [{"id": k, "expires": v["expires"], "where": v.get("where") or "home"} for k, v in invites],
+            "waiting": waiting_,
+            "max": MAX_HOUSEHOLD,
+        }
     return {
-        "invites": [{"id": k, "expires": v["expires"]} for k, v in sorted(data["invites"].items())],
-        "waiting": [_shown(k, v) for k, v in sorted(data["waiting"].items())],
+        "invites": [{"id": k, "expires": v["expires"]} for k, v in invites],
+        "waiting": waiting_,
         "friends": list(_friends().values()),
         "blocked": [{"fingerprint": k, **v} for k, v in sorted(peer_link.blocked().items())],
         "max_friends": MAX_FRIENDS,
