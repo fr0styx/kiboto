@@ -215,8 +215,9 @@ def sso_jwks(request: Request) -> Response:
 # --- authorize ----------------------------------------------------------------------------------
 
 
-def _decide(request: Request, client: dict[str, Any], params: dict[str, Any], ticket: str = "") -> Response:
-    """With a checked request: sign in first, the "Continue as" page, or an answer to the app."""
+def _decide(request: Request, client: dict[str, Any], params: dict[str, Any], ticket: str = "", asked_at: float | None = None) -> Response:  # fmt: skip
+    """With a checked request: sign in first, the "Continue as" page, or an answer to the app.
+    `asked_at`: when a resumed request was kept (a sign-in made since is fresh for it)."""
     lang = _lang(request)
     token, sess = _session(request)
     none = "none" in str(params.get("prompt") or "").split()
@@ -240,7 +241,7 @@ def _decide(request: Request, client: dict[str, Any], params: dict[str, Any], ti
         if none:
             return RedirectResponse(op.error_redirect(params, client, "access_denied"), status_code=303)
         return _refused_page(lang, client, params, why)
-    fresh = op.needs_fresh_signin(params, sess, time.time())
+    fresh = op.needs_fresh_signin(params, sess, time.time(), asked_at)
     auto = op.skips_page(user) and not fresh and not op.asks_person(params)
     if none and not auto:
         error = "login_required" if fresh else "interaction_required"
@@ -337,7 +338,7 @@ def sso_resume(request: Request, ticket: str = "") -> Response:
         return _bad_page(lang, "expired")
     if op.issuer_for_host(_host(request)) != client.get("issuer"):
         return _not_found()
-    return _decide(request, client, pending["params"], ticket[:128])
+    return _decide(request, client, pending["params"], ticket[:128], float(pending["created_at"]))
 
 
 async def _json_body(request: Request) -> dict[str, Any]:
@@ -379,7 +380,7 @@ async def sso_continue(request: Request) -> Response:
         return JSONResponse({"error": "expired"}, status_code=400, headers=NO_STORE)
     user = op._user(str(sess["user_id"]))
     params = pending["params"]
-    if sess.get("locked") or op.needs_fresh_signin(params, sess, time.time()):
+    if sess.get("locked") or op.needs_fresh_signin(params, sess, time.time(), float(pending["created_at"])):
         return JSONResponse({"error": "sign_in_again"}, status_code=403, headers=NO_STORE)
     try:
         target = op.issue_code(params, client, user or {}, sess)

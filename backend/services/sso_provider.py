@@ -478,11 +478,18 @@ def _add_query(uri: str, query: dict[str, str]) -> str:
     return uri + sep + urllib.parse.urlencode(query)
 
 
-def needs_fresh_signin(params: dict[str, Any], sess: dict[str, Any], now: float) -> bool:
+def needs_fresh_signin(params: dict[str, Any], sess: dict[str, Any], now: float, asked_at: float | None = None) -> bool:
+    """prompt=login or max_age ask for a sign-in made for this request. One made after the app asked
+    (`asked_at`: when the request was kept, on the way back through Kiboto's sign-in screen) is that
+    sign-in; without it prompt=login asked again after every sign-in (the conformance suite's
+    oidcc-prompt-login), and max_age=1 only held when the browser came back within a second."""
+    signed = float(sess.get("created_at") or 0)
+    if asked_at is not None and signed >= float(asked_at):
+        return False
     if "login" in str(params.get("prompt") or "").split():
         return True
     age = params.get("max_age")
-    return age is not None and now - float(sess.get("created_at") or 0) > int(age)
+    return age is not None and now - signed > int(age)
 
 
 def asks_person(params: dict[str, Any]) -> bool:

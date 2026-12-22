@@ -195,45 +195,75 @@ and nothing changes on an upgrade (`backend/services/sso_move.py`).
 - Administrators only (`system:config`); each move and move back is in the security log, without a
   secret. Routes: `GET`/`POST /api/family-signin/apps/{app}/move`, `POST .../move-back`.
 
-## The OpenID conformance suite (sso-5)
+## Conformance
 
 Kiboto's provider is built to pass the OpenID Foundation's Basic OP and Config OP plans for the
 authorization code flow. Changes made for them: the authorization request is also taken as a form
 POST, a nonce is optional in the code flow, a missing `response_type` is `invalid_request`, and
-`prompt=consent` or `select_account` shows the Continue page even with Skip it for adults on.
-`tests/test_sso5_conformance.py` checks each of these, and what the suite checks in discovery and
-the keys, on every change.
+`prompt=consent` or `select_account` shows the Continue page even with Skip it for adults on (sso-5).
+Running the suite found one more (sso-6): with `prompt=login`, or a small `max_age`, the page asked
+for a fresh sign-in again after every sign-in. A sign-in made after the app asked, on the way back
+through Kiboto's sign-in screen, now counts as the fresh one; a session older than the request still
+has to sign in again. `tests/test_sso5_conformance.py` checks each of these, and what the suite checks
+in discovery and the keys, on every change.
 
-To run the suite itself, on a test machine with Docker (never a household's own box):
+### Results (22 December 2026, suite release 5.3.6)
 
-1. Build and start the suite from its source (https://gitlab.com/openid/conformance-suite, a release
-   tag): `MAVEN_CACHE=./m2 docker compose -f builder-compose.yml run builder`, then
-   `docker compose up -d`. It answers at `https://localhost.emobix.co.uk:8443` (a name for
-   127.0.0.1).
-2. On the Kiboto under test, turn on Sign in to apps with an issuer the suite's server reaches and
-   trusts: the Tailscale or home HTTPS address (public certificates); for `<nas>.local` the suite's
-   server must trust Kiboto's certificate authority. Turn on **Skip it for adults**: the suite's
+Run on a test machine with a `.local` issuer and Kiboto's certificate authority, two apps added by
+hand and Skip it for adults on, each test in a new browser with no Kiboto session (so it signs in
+first). Basic OP plan (`oidcc-basic-certification-test-plan`, discovery, static client): no failures.
+
+| Result | Tests |
+| ------ | ----- |
+| Passed (21) | `oidcc-server`, `oidcc-server-client-secret-post`, `oidcc-userinfo-get`, `oidcc-userinfo-post-header`, `oidcc-userinfo-post-body`, `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`, `oidcc-display-page`, `oidcc-display-popup`, `oidcc-prompt-none-not-logged-in`, `oidcc-prompt-none-logged-in`, `oidcc-max-age-10000`, `oidcc-ensure-request-with-unknown-parameter-succeeds`, `oidcc-id-token-hint`, `oidcc-login-hint`, `oidcc-ui-locales`, `oidcc-claims-locales`, `oidcc-codereuse`, `oidcc-codereuse-30seconds`, `oidcc-ensure-post-request-succeeds`, `oidcc-refresh-token`, `oidcc-ensure-request-with-valid-pkce-succeeds` |
+| Review (5): the suite asks a person to look at a picture | `oidcc-prompt-login` and `oidcc-max-age-1` (Kiboto asked for a second sign-in, and the new ID token's `auth_time` is later); `oidcc-ensure-registered-redirect-uri` and `oidcc-ensure-request-object-with-redirect-uri` (an error page, no redirect to the unknown address); `oidcc-response-type-missing` (`invalid_request` sent back to the app, so no picture was needed) |
+| Warning (5): what Kiboto leaves out on purpose | `oidcc-scope-profile`: userinfo has `name` and `preferred_username` but none of the other profile claims (given and family name, picture, birthdate and so on), which Kiboto does not keep. `oidcc-scope-email` and `oidcc-alternate-happy-flow`: no `email` for a person whose address no administrator entered and who did not confirm it with a code; with a confirmed address both say only that `email` is also in the ID token, which Kiboto keeps for apps that read only the ID token. `oidcc-ensure-request-with-acr-values-succeeds`: `acr_values` is not honoured (`acr` says one or two steps, `kiboto:1fa` or `kiboto:2fa`). `oidcc-claims-essential`: the `claims` parameter is not supported |
+| Skipped (4): not offered, and not in discovery | `oidcc-scope-address`, `oidcc-scope-phone`, `oidcc-scope-all` (no address or phone scopes); `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` (request objects answer `request_not_supported`) |
+
+Config OP plan (`oidcc-config-certification-test-plan`): `oidcc-discovery-endpoint-verification`
+passed with no warnings. The implicit, hybrid, form-post and dynamic registration plans do not apply:
+discovery offers only `response_type` `code`, `response_mode` `query`, no `registration_endpoint`,
+`request_parameter_supported`, `request_uri_parameter_supported` and `claims_parameter_supported`
+false, and no `acr_values_supported`.
+
+### Running the suite
+
+On a test machine with Docker (never a household's own box):
+
+1. Start the suite from the OpenID Foundation's own published images of a release
+   (`registry.gitlab.com/openid/conformance-suite:<release>` and `.../conformance-suite/nginx:<release>`,
+   with `mongo:6.0.13`), or build it from source (https://gitlab.com/openid/conformance-suite:
+   `MAVEN_CACHE=./m2 docker compose -f builder-compose.yml run builder`, then `docker compose up -d`).
+   With the published server image, set `BASE_URL=https://localhost.emobix.co.uk:8443`,
+   `JAVA_EXTRA_ARGS=-Dfintechlabs.devmode=true` and placeholder values for its four `OIDC_*` sign-in
+   settings, put it on one network with the database (name `mongodb`) and the nginx image (name `server`
+   for the suite), and publish nginx's port 8443. It answers at `https://localhost.emobix.co.uk:8443`
+   (a name for 127.0.0.1). The suite's server must reach Kiboto by the issuer's name (for a `.local`
+   issuer, a host entry pointing at the machine).
+2. On the Kiboto under test, turn on Sign in to apps with an issuer the suite's server reaches: the
+   Tailscale or home HTTPS address, or `<nas>.local`. Turn on **Skip it for adults**: the suite's
    `prompt=none` tests expect an answer without a page.
 3. Add two apps by hand (Settings → Security → Keys for apps and scripts → Sign in to apps), each with
    the return address `https://localhost.emobix.co.uk:8443/test/a/kiboto/callback`, and keep their
    client IDs and secrets for the next step only.
 4. In the suite, make an *OpenID Connect Core: Basic Certification Profile* plan (server metadata
    *discovery*, client registration *static_client*) with this configuration, then a *Config
-   Certification Profile* plan with the same one:
+   Certification Profile* plan with the same one (`client_secret_post` may name the first app again:
+   Kiboto takes either way of sending the secret):
 
    ```json
    {
      "alias": "kiboto",
      "server": { "discoveryUrl": "https://<issuer>/.well-known/openid-configuration" },
      "client": { "client_id": "<first app>", "client_secret": "<its secret>" },
+     "client_secret_post": { "client_id": "<first app>", "client_secret": "<its secret>" },
      "client2": { "client_id": "<second app>", "client_secret": "<its secret>" }
    }
    ```
 
 5. Run each test. When it waits for a browser, open the address it shows in a browser at home or in
-   the tailnet that is signed in to Kiboto as an administrator, and press Continue (sign in again for
-   `prompt=login` and `max_age`). Where a test asks for a picture of Kiboto's error page, upload one.
-6. Expected: every test passes or is *skipped* for what Kiboto leaves out on purpose (implicit and
-   hybrid flows, request objects, the claims parameter, the address and phone scopes, dynamic
-   registration); tests that ask for a picture end in *review*.
-7. Disconnect the two apps afterwards.
+   the tailnet that is not signed in to Kiboto (`oidcc-prompt-none-not-logged-in` expects no session),
+   sign in as an administrator when Kiboto asks, and press Continue (and Sign in again for
+   `prompt=login` and `max_age`). Where a test asks for a picture of Kiboto's page, upload one.
+6. Expected: the results above.
+7. Disconnect the two apps afterwards, and turn Sign in to apps off again if it was off.

@@ -11,6 +11,7 @@ import base64
 import json
 import re
 import secrets
+import time
 import urllib.parse
 
 import pytest
@@ -267,3 +268,44 @@ def test_a_refresh_keeps_iss_sub_aud_and_auth_time():
     other, other_secret = _suite_client()
     r = tc.post("/sso/token", data={**form, "refresh_token": new["refresh_token"]}, headers=_basic(other["client_id"], other_secret))  # fmt: skip
     assert r.status_code == 400 and r.json()["error"] == "invalid_grant"  # bound to its own client
+
+
+# --- oidcc-prompt-login, oidcc-max-age-1: found by running the suite (sso-6) ----------------------
+
+
+def _sign_in_again(tc, page, key, name):
+    """The page's "Sign in again": the switch ends this session, Kiboto's sign-in screen signs in anew,
+    then the browser comes back to the same sign-in by its ticket (frontend/src/sso-return.js)."""
+    ticket, csrf = _page_ids(page)
+    headers = {"Origin": ORIGIN, "X-Kiboto-Page": key}
+    r = tc.post("/sso/authorize/switch", json={"ticket": ticket, "csrf": csrf}, headers=headers)
+    assert r.status_code == 200 and "sso_return=" in r.json()["redirect"]
+    key = tc.post("/api/auth/login", json={"username": name, "password": PW}).json()["page_key"]
+    return tc.get("/sso/authorize/resume", params={"ticket": ticket}, follow_redirects=False), key
+
+
+@pytest.mark.parametrize("over", [{"prompt": "login"}, {"max_age": "0"}])
+def test_a_sign_in_made_on_the_way_is_the_fresh_one(over):
+    tc = _tc()
+    client, secret = _suite_client()
+    user, key = _person(tc)
+    page = tc.get("/sso/authorize", params=_q(client, **over), follow_redirects=False)
+    assert "data-post='/sso/authorize/switch'" in page.text and "Continue as" not in page.text
+    page, key = _sign_in_again(tc, page, key, user["username"])
+    assert page.status_code == 200 and "Continue as" in page.text  # it asked again after every sign-in
+    back = _query(_continue(tc, page, key))
+    claims = _claims(tc, _exchange(tc, client, secret, back["code"]).json()["id_token"])
+    assert claims["sub"] == user["id"] and claims["auth_time"] >= int(time.time()) - 5
+
+
+def test_a_session_older_than_the_request_still_signs_in_again():
+    tc = _tc()
+    client, _ = _suite_client()
+    _user, key = _person(tc)
+    page = tc.get("/sso/authorize", params=_q(client, prompt="login"), follow_redirects=False)
+    ticket, _csrf = _page_ids(page)
+    again = tc.get("/sso/authorize/resume", params={"ticket": ticket}, follow_redirects=False)
+    assert again.status_code == 200 and "Continue as" not in again.text  # no sign-in since the app asked
+    ticket, csrf = _page_ids(again)
+    r = tc.post("/sso/authorize/continue", json={"ticket": ticket, "csrf": csrf}, headers={"Origin": ORIGIN, "X-Kiboto-Page": key})  # fmt: skip
+    assert r.status_code == 403 and r.json()["error"] == "sign_in_again"
