@@ -43,7 +43,7 @@ describe('kidsRulesHtml', () => {
   it('lists only kid and guest accounts, with hours and filtered devices', () => {
     const box = document.createElement('div');
     box.innerHTML = String(kidsRulesHtml(USERS, ACCESS, FILTER));
-    const rows = box.querySelectorAll('tr[data-kid]');
+    const rows = box.querySelectorAll('[data-kid]');
     expect([...rows].map((r) => r.dataset.kid)).toEqual(['2', '3']);
     expect(rows[0].textContent).toContain('Ana');
     expect(rows[0].textContent).toContain('2 devices filtered');
@@ -56,13 +56,13 @@ describe('kidsRulesHtml', () => {
     box.innerHTML = String(kidsRulesHtml(USERS, null, null));
     expect(box.querySelector('[data-kids-filter]')).toBeNull();
     expect(box.querySelector('[data-kids-ai]')).toBeNull();
-    expect(box.querySelector('tr[data-kid="2"]').textContent).toContain('—');
+    expect(box.querySelector('[data-kid="2"]').textContent).toContain('—');
   });
 
   it('says what to do without kid accounts', () => {
     const box = document.createElement('div');
     box.innerHTML = String(kidsRulesHtml([USERS[0]], ACCESS, FILTER));
-    expect(box.querySelector('table')).toBeNull();
+    expect(box.querySelector('[data-kid]')).toBeNull();
     expect(box.textContent).toContain('Kid role');
   });
 
@@ -96,7 +96,8 @@ describe('renderKidsRules', () => {
     await renderKidsRules(mount, USERS, { onEdit });
     mount.querySelector('[data-kids-edit="2"]').click();
     expect(onEdit).toHaveBeenCalledWith('2');
-    expect(mount.querySelector('[data-kids-shares], [data-kids-ai]')).toBeNull(); // the person page and Household rules have them (SET-19)
+    expect(mount.querySelector('[data-kids-shares]')).toBeNull(); // the person page has them (SET-19)
+    expect(mount.querySelectorAll('[data-kids-ai]').length).toBe(4); // Kib's card, a row per kid role (kidsrules-1)
     mount.querySelector('[data-kids-filter]').click();
     expect(open).toHaveBeenCalledWith({ view: 'family', part: 'filter' }); // the filter lives in Apps (SET-19)
     mount.remove();
@@ -106,7 +107,7 @@ describe('renderKidsRules', () => {
     api.get.mockRejectedValue(new Error('403'));
     const mount = document.createElement('div');
     await renderKidsRules(mount, USERS, {});
-    expect(mount.querySelectorAll('tr[data-kid]').length).toBe(2);
+    expect(mount.querySelectorAll('[data-kid]').length).toBe(2);
     await renderKidsRules(null, USERS, {}); // no mount: nothing to do
   });
 });
@@ -127,7 +128,7 @@ describe('Hide explicit songs, per kid (own music server)', () => {
     const sw = [...box.querySelectorAll('[data-kids-explicit]')];
     expect(sw.map((x) => `${x.dataset.kidsExplicit}:${x.checked}`)).toEqual(['2:false']);
     expect(sw[0].getAttribute('aria-label')).toBe('Ana: hide explicit songs');
-    expect(box.querySelector('tr[data-kid="3"]').textContent).toContain('—'); // a guest hears no music here
+    expect(box.querySelector('[data-kid="3"] [data-kids-explicit]')).toBeNull(); // a guest hears no music here
     box.innerHTML = String(kidsRulesHtml(USERS, ACCESS, FILTER, { hide_explicit: [2] }));
     expect(box.querySelector('[data-kids-explicit="2"]').checked).toBe(true);
   });

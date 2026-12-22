@@ -394,6 +394,8 @@ Music: the music server's settings moved from Cinema settings to Settings › Ap
 
 Calendar: Kiboto's own event reminders are now off until each person turns them on; anyone who already chose keeps their choice.
 
+Kids' rules (Settings › People) has the new settings look: a row per kid or guest with their sign-in hours, devices, the Hide explicit songs switch and buttons, and Kib's Ask Kib and AI search switches for kids and guests.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

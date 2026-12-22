@@ -1,0 +1,47 @@
+/* Settings › People › Kids' rules (kidsrules-1, the SettingsKidsRules boards), loaded with kids-rules.js:
+   the page's head (Settings › People, the name, one line), then a card of rows, one per kid or guest
+   (their initial, name and role, "May sign in" and "Their devices", the Hide explicit songs switch,
+   Change hours and Filter devices at the end), a line under it, and Kib's card with a row per role.
+   On a phone each kid's row stacks: who, the two values side by side, the switch row, the buttons. */
+#ppl-kids > * + * { margin-top: 16px; }
+.kids-crumbs { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--kb-text-muted); font-size: var(--kb-fs-xs); }
+.kids-crumbs .sth-crumb { min-height: 24px; }
+#kids-rules-mount { display: flex; flex-direction: column; gap: 18px; }
+.kr-part { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.kr-card { overflow: hidden; }
+.kr-card > * + * { border-top: 1px solid var(--kb-line-8); }
+.kr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 54px; padding: 10px 14px; box-sizing: border-box; min-width: 0; }
+.kr-kid { min-height: 64px; }
+.kr-who { flex: 0 0 142px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kr-who .kr-av { width: 36px; height: 36px; font-size: var(--kb-fs); }
+.kr-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.kr-name { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+.kr-pair { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kr-hours { flex: 0 0 150px; }
+.kr-devices { flex: 0 0 118px; }
+.kr-v { font-size: var(--kb-fs-sm); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.kr-music { flex: 1 1 13em; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.kr-acts { flex: none; display: flex; gap: 8px; margin-inline-start: auto; }
+.kr-grow { flex: 1 1 auto; }
+.kr-sw { display: inline-flex; align-items: center; gap: 10px; margin-inline-start: 18px; font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); cursor: pointer; }
+.kr-note { padding: 0 4px; }
+
+/* a phone: the bar above says Settings; every switch here saves at once there too */
+body.phone-shell :is(.kids-crumbs, #ppl-kids .sth-saves) { display: none; }
+@media (max-width: 768px) {
+  .kr-kid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 12px 14px; }
+  .kr-who, .kr-music, .kr-acts { grid-column: 1 / -1; }
+  .kr-who .kr-name { font-size: 1rem; }
+  .kr-v { font-size: var(--kb-fs); }
+  .kr-music { flex-direction: row-reverse; justify-content: space-between; min-height: 44px; }
+  .kr-music:empty { display: none; }
+  .kr-music .kr-name, .kr-sw { font-size: var(--kb-fs); }
+  .kr-acts { margin: 0; }
+  .kr-acts > button { flex: 1 1 0; min-height: 44px; font-size: var(--kb-fs); }
+  .kr-kib { flex-direction: column; align-items: stretch; gap: 0; }
+  .kr-kib > .kr-name { font-size: 1rem; }
+  .kr-sw { justify-content: space-between; min-height: 44px; margin: 0; }
+  .kr-card input.sth-switch[type="checkbox"] { width: 48px; height: 28px; border-radius: 14px; }
+  .kr-card input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }
+  .kr-card input.sth-switch:checked::after { transform: translateX(20px); }
+}

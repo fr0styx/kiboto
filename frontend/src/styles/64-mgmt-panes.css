@@ -1,12 +1,6 @@
 /* Mission Control panes moved off inline styles (NUX-15, NUX-18, SEC-28). Loaded with the
    window's code (management-lazy.css), not on first paint. */
 
-/* Kids' rules in the Users pane (NUX-18) */
-.kids-table { width: 100%; margin-top: var(--kb-space-2); }
-.kids-actions { text-align: right; white-space: nowrap; }
-.kids-ai-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-3); padding: var(--kb-space-1) 0; }
-.kids-ai-role { min-width: 6em; font-weight: 600; }
-
 /* The Backups pane: classes instead of inline styles (NUX-15), same look */
 .bk-section { margin-bottom: 24px; padding: 16px; background: var(--kb-glaze-3); border-radius: 8px; border: 1px solid var(--kb-line-8); }
 .bk-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 12px; flex-wrap: wrap; }
