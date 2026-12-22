@@ -4,6 +4,7 @@ Read-only, on-demand inspection via `btrfs subvolume list` (through the host doo
 ADR 0006) across Companion, plain Linux, and Kiboto OS. Never polled on idle/page-load paths.
 """
 
+import os
 import re
 from collections.abc import Callable
 from typing import Any
@@ -147,3 +148,66 @@ def list_subvolumes(pool_id: str) -> dict[str, Any]:
         list_subvolumes_here,
         pool_id=pool_id,
     )
+
+
+TOP_LEVEL = 5  # the pool's own top subvolume: its files sit right below the mountpoint
+FIRST_INODE = 256  # btrfs numbers a subvolume's files from here (256 is its top folder)
+LAST_ID = 2**63 - 1
+MAX_PATHS = 20  # a file with more hard links than this is named by its first ones
+
+
+def _checked_numbers(root: int, inode: int) -> tuple[int, int]:
+    """A subvolume id and an inode number as a kernel read error gives them, or ValueError."""
+    if type(root) is not int or type(inode) is not int:
+        raise ValueError("root and inode must be whole numbers")
+    if root != TOP_LEVEL and not FIRST_INODE <= root <= LAST_ID:
+        raise ValueError("root must be a subvolume's id")
+    if not FIRST_INODE <= inode <= LAST_ID:
+        raise ValueError("inode must be a file's number")
+    return root, inode
+
+
+def inode_paths_here(
+    pool_id: str,
+    root: int,
+    inode: int,
+    do: Run | None = None,
+    resolver: Callable[[str], str] | None = None,
+) -> dict[str, Any]:
+    """The paths of one file of a mounted Btrfs pool, named by its subvolume id and inode number: all
+    a read error outside a check (or a check that could not name it) gives (feat-btrfs-path). Asking
+    btrfs for the names (`inspect-internal inode-resolve`, its INO_PATHS ioctl) needs root; nothing is
+    changed. The mountpoint is the live pool's and the subvolume's place the pool's own list (never
+    a path the caller sends); only paths inside the pool come back, at most MAX_PATHS. {"paths": []}
+    when the subvolume or the file is not there (deleted since)."""
+    pool_rules.pool_id(pool_id)
+    root, inode = _checked_numbers(root, inode)
+    mount = os.path.normpath((resolver or _resolve_btrfs_mount)(pool_id))
+    do = do or machine_key.run
+    base = mount
+    if root != TOP_LEVEL:
+        code, out, err = do(["btrfs", "subvolume", "list", "-p", "-u", "-q", "-R", mount])
+        if code != 0:
+            raise RuntimeError((err or out or "btrfs subvolume list failed").strip())
+        rel = next((r["path"] for r in parse_subvolumes(out)["subvolumes"] if r["id"] == root), None)
+        if rel is None:
+            return {"pool_id": pool_id, "paths": []}
+        base = os.path.normpath(os.path.join(mount, rel))
+        if not base.startswith(mount + os.sep) or ".." in rel.split("/"):
+            return {"pool_id": pool_id, "paths": []}
+    code, out, _err = do(["btrfs", "inspect-internal", "inode-resolve", str(inode), base])
+    if code != 0:  # the file is gone (ENOENT), or the subvolume is not reachable from the mountpoint
+        return {"pool_id": pool_id, "paths": []}
+    paths: list[str] = []
+    for line in (out or "").splitlines():
+        path = os.path.normpath(line.strip()) if line.strip().startswith("/") else ""
+        if path.startswith(mount + os.sep) and path not in paths and "\0" not in path:
+            paths.append(path)
+    return {"pool_id": pool_id, "paths": paths[:MAX_PATHS]}
+
+
+def inode_paths(pool_id: str, root: int, inode: int) -> dict[str, Any]:
+    """inode_paths_here, through the host door where Kiboto has no root (Kiboto OS)."""
+    pool_rules.pool_id(pool_id)
+    root, inode = _checked_numbers(root, inode)
+    return door.via("storage.btrfs_inode_paths", inode_paths_here, pool_id=pool_id, root=root, inode=inode)

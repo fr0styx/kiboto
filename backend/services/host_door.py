@@ -1117,6 +1117,15 @@ def _app_folders(name: str) -> Callable[..., Any]:
     return run
 
 
+def _replace_app_folder(folder: str, stage: str, swap: bool) -> Any:
+    """An app's folder replaced by an off-site version's copy that offsite.restore put in a stage
+    beside it (feat-offsite-replace): only <apps folder>/<name> and that stage, both checked and held
+    open there (app_replace_door); what the folder held is kept inside it, only the stage is removed."""
+    from backend.services import app_replace_door
+
+    return app_replace_door.replace_here(folder, stage, swap)
+
+
 def _remove_app_folder(**kw: Any) -> Any:
     from backend.services import app_folder_remove
 
@@ -1444,6 +1453,14 @@ def _btrfs_subvols(**kw: Any) -> Any:
 
     pool_rules.pool_id(kw["pool_id"])
     return btrfs_subvolumes.list_subvolumes_here(kw["pool_id"])
+
+
+def _btrfs_inode_paths(pool_id: str, root: int, inode: int) -> Any:
+    """The paths of one damaged file of a Btrfs pool, from its subvolume id and inode number
+    (feat-btrfs-path): read only; the pool and the subvolume are looked up here, never sent."""
+    from backend.hardware.pal import btrfs_subvolumes
+
+    return btrfs_subvolumes.inode_paths_here(pool_id, root, inode)
 
 
 def _zfs_props(name: str) -> Callable[..., Any]:
@@ -1894,6 +1911,10 @@ OPERATIONS: dict[str, Operation] = {
     ),
     "storage.btrfs_status": Operation(_btrfs_maint("status_here"), {"pool_id": TEXT}, max_len=128),
     "storage.btrfs_subvolumes": Operation(_btrfs_subvols, {"pool_id": TEXT}, max_len=128),
+    # a damaged file's names from what a kernel read error gives: its subvolume id and inode number
+    "storage.btrfs_inode_paths": Operation(
+        _btrfs_inode_paths, {"pool_id": TEXT, "root": NUMBER, "inode": NUMBER}, max_len=128
+    ),
     "machine.timers": Operation(_machine_timers, {}, max_len=64),
     "machine.logins": Operation(_machine_logins, {"limit": NUMBER}, max_len=64),
     "machine.boot_profile": Operation(_machine_boot_profile, {"limit": NUMBER}, max_len=64),
@@ -1974,6 +1995,8 @@ OPERATIONS: dict[str, Operation] = {
     # its owners; only an app's own folder, and parts only in the app backups' folder
     "apps.archive_folder": Operation(_app_folders("archive_here"), {"folder": TEXT, "part": TEXT}, max_len=4096),
     "apps.restore_folder": Operation(_app_folders("restore_here"), {"part": TEXT, "target": TEXT}, max_len=4096),
+    # off-site "Replace this app": a version's copy swapped into <apps folder>/<app> from its stage
+    "apps.replace_folder": Operation(_replace_app_folder, {"folder": TEXT, "stage": TEXT, "swap": ON}, max_len=4096),
     # an app removed without a copy: its own folder goes too (only <apps folder>/<app>, no link)
     "apps.remove_folder": Operation(_remove_app_folder, {"folder": TEXT}, max_len=4096),
     "apps.chown_app_dir": Operation(

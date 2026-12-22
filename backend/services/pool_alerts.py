@@ -352,6 +352,8 @@ def _checked(pools: list[Any], scrubs: dict[str, dict[str, Any] | None]) -> list
                 ],
                 "state": str(scrub.get("state") or ""),
                 "errors": int(scrub.get("errors") or 0),
+                # what the drives count since (btrfs read errors outside a check: feat-btrfs-path)
+                "member_errors": sum(int(getattr(m, "num_errors", 0) or 0) for m in getattr(p, "members", None) or []),
                 "finished_at": scrub.get("finished_at"),
                 **({"started_at": scrub["started_at"]} if scrub.get("started_at") else {}),
                 "damaged": dict(scrub.get("damaged") or {}),

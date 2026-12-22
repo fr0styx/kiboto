@@ -210,6 +210,12 @@ Photos: a folder in Folders has a Map button that shows only the places of the p
 
 Files: the picture viewer's info panel shows the people Photos found in the photo, with the same privacy rules as Photos.
 
+Virtual Machines: an administrator can go back to the kept copy of a disk that Free N GB made smaller, while the machine is off; the smaller disk and what the machine wrote to it since are deleted after one confirm.
+
+Apps: on Kiboto OS an administrator can now replace an app from an off-site backup (Restore this app, Replace); files keep their owners and today's data is kept inside the app's folder. Backups reached through rclone still come back as a copy.
+
+Drive Health: damaged files on btrfs pools that the kernel names only by number are now listed too, with their names looked up for administrators so Put back an earlier version works for them.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -568,7 +568,7 @@ def test_a_put_back_that_breaks_still_ends(place, monkeypatch):
         raise RuntimeError("no")
 
     monkeypatch.setattr(damaged_files, "put_back", broken)
-    monkeypatch.setattr(damaged_files, "entries", lambda: ([], []))
+    monkeypatch.setattr(damaged_files, "entries", lambda **_kw: ([], []))
     entry = {"id": "x1", "pool": "tank", "path": os.path.join(place["share"], "2024", "Café day.jpg")}
     job_id = damaged_files.start_put_back(entry, False, "sam")
     assert jobs.job_manager.finished(job_id)["error_id"] == "dmf.e_broken"

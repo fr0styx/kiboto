@@ -638,6 +638,12 @@ class AppRestoreStartOut(BaseModel):
     copy_name: str
 
 
+def _restore_admin(principal: AuthenticatedPrincipal | None) -> bool:
+    """An administrator: on Kiboto OS only they may have an off-site version replace an app (the
+    root service does it, feat-offsite-replace); app managers get a copy there."""
+    return bool(principal) and bool(principal.is_system or principal.has_any_scope("system:config"))
+
+
 def _app_restore(fn: Any, *args: Any, **kwargs: Any) -> Any:
     from backend.services.app_restore_one import Refused
 
@@ -652,12 +658,14 @@ def _app_restore(fn: Any, *args: Any, **kwargs: Any) -> Any:
     response_model=AppRestoreSourcesOut,
     dependencies=[Depends(require_scope("containers:manage"))],
 )
-async def app_restore_sources(app: str, wake: bool = False):
+async def app_restore_sources(
+    app: str, wake: bool = False, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
     """Every backup that holds this app (its archives, the off-site versions of its folder), newest
     first. An off-site backup on a sleeping drive is read only with wake=true."""
     from backend.services import app_restore_one
 
-    return await asyncio.to_thread(_app_restore, app_restore_one.sources, app, wake)
+    return await asyncio.to_thread(_app_restore, app_restore_one.sources, app, wake, _restore_admin(principal))
 
 
 @router.get(
@@ -665,12 +673,19 @@ async def app_restore_sources(app: str, wake: bool = False):
     response_model=AppRestoreCheckOut,
     dependencies=[Depends(require_scope("containers:manage"))],
 )
-async def app_restore_check(app: str, source: str, how: Literal["copy", "replace"] = "copy", wake: bool = False):
+async def app_restore_check(
+    app: str,
+    source: str,
+    how: Literal["copy", "replace"] = "copy",
+    wake: bool = False,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
     """What restoring one backup takes before anything is written: its size, the room needed and
     free, the copy's name; refused when the backup does not hold the app or its drive sleeps."""
     from backend.services import app_restore_one
 
-    return await asyncio.to_thread(_app_restore, app_restore_one.check, app, source, how, wake)
+    admin = _restore_admin(principal)
+    return await asyncio.to_thread(_app_restore, app_restore_one.check, app, source, how, wake, admin)
 
 
 @router.post(
@@ -687,4 +702,7 @@ async def app_restore_start(
 
     change_record.detail(app=app)  # Activity: "Restored Jellyfin from a backup"
     owner = principal.username if principal else None
-    return await asyncio.to_thread(_app_restore, app_restore_one.start, app, req.source, req.how, req.wake, owner=owner)
+    admin = _restore_admin(principal)
+    return await asyncio.to_thread(
+        _app_restore, app_restore_one.start, app, req.source, req.how, req.wake, owner=owner, admin=admin
+    )

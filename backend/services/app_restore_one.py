@@ -14,8 +14,10 @@ Two ways back:
 - replace: the app's folders are put back over today's, what they held kept beside them (Storage's
   kept copies) and the app started again if it ran. An app's archive goes back through
   app_backup.restore_app_backup; an off-site version through box_restore_swap. On a machine where
-  Kiboto works without root (Kiboto OS) an off-site version is only restored as a copy: restic run by
-  Kiboto there would give every file of the live app to Kiboto's own user.
+  Kiboto works without root (Kiboto OS) restic run by Kiboto would give every file of the live app to
+  Kiboto's own user: there the root service restores the version keeping owners and swaps the folder
+  (app_replace_door, feat-offsite-replace), for an administrator, an app whose folder is
+  <apps' folder>/<name> and a backup the root service reads (not an rclone one); else only a copy.
 
 Either way it runs as a job (Jobs) with progress; Cancel leaves the running app as it was (a copy
 half made is removed again; a replace can be cancelled only while the backup is read, before
@@ -283,10 +285,24 @@ def _repo_rows(repo: dict[str, Any], folder: str, wake: bool) -> tuple[list[dict
     return rows, ""
 
 
-def sources(app: str, wake: bool = False) -> dict[str, Any]:
+def replace_offsite_here(folder: str, admin: bool, location: str = "") -> bool:
+    """Whether an off-site version may replace the app here: always where Kiboto is root; on Kiboto
+    OS only through the root service (app_replace_door), for an administrator, when the app's
+    folder is <apps' folder>/<name> and the backup is not an rclone one (the root service leaves
+    those to Kiboto, whose user would then own every file)."""
+    from backend import door, runtime
+    from backend.services import app_replace_door
+
+    if not runtime.without_root():
+        return True
+    if not admin or not door.available() or str(location or "").startswith("rclone:"):
+        return False
+    return app_replace_door.plain_app_folder(folder)
+
+
+def sources(app: str, wake: bool = False, admin: bool = True) -> dict[str, Any]:
     """Every backup that holds the app, newest first, with when, where and its size where known;
     the off-site backups not read now, and why. `wake`: read off-site backups on sleeping drives too."""
-    from backend import runtime
     from backend.services import offsite_backup as ob
 
     app = checked_name(app)
@@ -306,7 +322,7 @@ def sources(app: str, wake: bool = False) -> dict[str, Any]:
         "folder": folder,
         "sources": rows,
         "held_back": held_back,
-        "replace_offsite": not runtime.without_root(),
+        "replace_offsite": replace_offsite_here(folder, admin),
     }
 
 
@@ -436,13 +452,12 @@ def copy_name(app: str, at: float | None = None, root: str | None = None) -> str
     return name
 
 
-def _plan(app: str, source: str, how: str, wake: bool) -> tuple[dict[str, Any], dict[str, Any]]:
-    from backend import runtime
-
+def _plan(app: str, source: str, how: str, wake: bool, admin: bool = True) -> tuple[dict[str, Any], dict[str, Any]]:
     if how not in HOWS:
         raise Refused("bad_how", "Choose a copy or replace.")
     src = _resolve(app, source)
-    if how == "replace" and src["kind"] == "offsite" and runtime.without_root():
+    location = str(src["repo"].get("location") or "") if src["kind"] == "offsite" else ""
+    if how == "replace" and src["kind"] == "offsite" and not replace_offsite_here(src["folder"], admin, location):
         raise Refused("replace_here", "On this system an app comes back from an off-site backup as a copy.")
     size = _size(src, app, wake)
     target = _apps_root() if how == "copy" else _replace_target(src, app)
@@ -451,10 +466,10 @@ def _plan(app: str, source: str, how: str, wake: bool) -> tuple[dict[str, Any], 
     return src, out
 
 
-def check(app: str, source: str, how: str = "copy", wake: bool = False) -> dict[str, Any]:
+def check(app: str, source: str, how: str = "copy", wake: bool = False, admin: bool = True) -> dict[str, Any]:
     """What restoring `source` would take, before anything is written: the size, the room it needs
     (its size and a tenth more) and has, and the copy's name. Refused with why."""
-    return _plan(checked_name(app), source, how, wake)[1]
+    return _plan(checked_name(app), source, how, wake, admin)[1]
 
 
 # ---- the job ----
@@ -474,11 +489,13 @@ def _job(app: str, how: str, ctl: _Control, pausable: bool, owner: str | None) -
     )
 
 
-def start(app: str, source: str, how: str = "copy", wake: bool = False, owner: str | None = None) -> dict[str, Any]:
+def start(
+    app: str, source: str, how: str = "copy", wake: bool = False, owner: str | None = None, admin: bool = True
+) -> dict[str, Any]:
     """Checks the restore (check) and runs it as a job. Refused when it does not fit, or when this
     app is being restored already."""
     app = checked_name(app)
-    src, plan = _plan(app, source, how, wake)
+    src, plan = _plan(app, source, how, wake, admin)
     if not plan["fits"]:
         raise Refused("no_room", "There is not enough room for it.", need=plan["need_bytes"], free=plan["free_bytes"])
     with _LOCK:
@@ -748,10 +765,14 @@ def _restic_progress(job_id: str, upto: float) -> Callable[[str], None]:
 
 def _offsite_replace(app: str, src: dict[str, Any], ctl: _Control, job_id: str) -> str:
     """The app's folder replaced by the version's (box_restore_swap: restored whole into a stage
-    first, what was there kept, the apps in it stopped for the swap); the parts that ran start again."""
+    first, what was there kept, the apps in it stopped for the swap); the parts that ran start again.
+    Where Kiboto has no root, through the root service (_offsite_replace_by_door)."""
+    from backend import runtime
     from backend.services import box_restore_swap
     from backend.services import offsite_backup as ob
 
+    if runtime.without_root():
+        return _offsite_replace_by_door(app, src, ctl, job_id)
     repo_id = str(src["repo"]["id"])
     ctl.on_cancel = lambda: ob.cancel(repo_id)
     progress = _restic_progress(job_id, 90)
@@ -773,6 +794,54 @@ def _offsite_replace(app: str, src: dict[str, Any], ctl: _Control, job_id: str) 
     for name in res.get("stopped") or []:
         _docker("POST", f"/containers/{name}/start")
     return "running_again" if res.get("stopped") else "stopped_kept"
+
+
+def _offsite_replace_by_door(app: str, src: dict[str, Any], ctl: _Control, job_id: str) -> str:
+    """Kiboto OS (feat-offsite-replace): the version put by the root service into a stage beside
+    the app's folder, keeping every file's owner (offsite.restore); the app's containers stopped
+    here; the root service swaps the folder's entries for the copy's, keeps what they were inside
+    it and removes the stage (apps.replace_folder, app_replace_door). A Stop works until the swap."""
+    import secrets
+
+    from backend.services import app_replace_door, box_restore_swap, kept_copies
+    from backend.services import offsite_backup as ob
+    from backend.services.box_restore_guard import recovery_step
+    from backend.services.jobs import job_manager
+
+    folder, repo_id = str(src["folder"]), str(src["repo"]["id"])
+    stage = os.path.join(os.path.dirname(folder), app_replace_door.STAGE_PREFIX + secrets.token_hex(6))
+    ctl.on_cancel = lambda: ob.cancel(repo_id)
+    app_replace_door.drop_old_stages(folder)
+    stopped: list[str] = []
+    swapped = False
+    with recovery_step(), ob.held(repo_id):
+        os.mkdir(stage, 0o700)
+        try:
+            try:
+                ob.restore_keeping_owners(repo_id, src["version"], folder, stage, _restic_progress(job_id, 90))
+            except ob.ResticError:
+                ctl.step()  # a Stop ends here as a cancel, anything else as the error it was
+                raise
+            ctl.step()  # a Stop before the swap: the stage goes, the folder stays as it was
+            job_manager.update(job_id, can_cancel=False)
+            _say(job_id, 90, "putting_back")
+            stopped = box_restore_swap.stop_apps_in(folder)
+            above = box_restore_swap.stop_apps_above(folder)
+            try:
+                res = app_replace_door.replace(folder, stage, True)
+                swapped = True
+            finally:
+                box_restore_swap.start_again(above)
+        finally:
+            if not swapped:
+                app_replace_door.drop_stage(folder, stage)
+                for name in stopped:  # nothing was replaced: the app runs on as it was
+                    _docker("POST", f"/containers/{name}/start")
+    if res.get("kept"):
+        kept_copies.note(str(res["kept"]), "app_restore", app)
+    for name in stopped:
+        _docker("POST", f"/containers/{name}/start")
+    return "running_again" if stopped else "stopped_kept"
 
 
 def _drop(dest: str) -> None:

@@ -290,6 +290,27 @@ where root acts (December 2026):
   the package list, the package source file and its contents are `nvidia_driver`'s own, and the
   door checks itself that this is Kiboto OS, that no Kiboto update runs and, to turn it on, that an
   NVIDIA card is there.
+- **One app replaced from an off-site backup.** `apps.replace_folder` (feat-offsite-replace,
+  December 2026) takes an app's folder, a stage and on or off. The folder must be
+  `<apps folder>/<name>` of the door's own record (no other depth, no link, not one of Kiboto's own
+  folders, nothing of Kiboto's data inside it); the stage must be
+  `<that apps folder>/.kiboto-app-replace-<12 hex>`, where the existing `offsite.restore` put the
+  version keeping each file's owner. Both are opened through the apps folder held open with
+  `O_NOFOLLOW`, and so is the copy's way inside the stage. With on, each entry the copy holds is
+  swapped in by rename; what the folder held under those names is kept inside it, in a new
+  `.kiboto.before-restore-<time>` folder (0700, Storage's kept copies), and a rename that fails puts
+  everything back. With off, or after the swap, only the stage is removed, through the held folder.
+  Nothing else is deleted. The web process stops the app's containers first; only an administrator
+  may ask it, and a backup the door does not read (rclone) still comes back only as a copy.
+- **A damaged file's name on btrfs.** `storage.btrfs_inode_paths` (feat-btrfs-path, December 2026)
+  takes a pool's id and two numbers, a subvolume id and an inode number, as the kernel's read
+  error gave them. The mount point is the pool's own (`pool_rules`), the subvolume's place is read
+  from `btrfs subvolume list` and must stay inside it, and only names inside the mount point are
+  returned, at most 20. It reads, never writes; the web process asks only for an administrator's
+  list of damaged files, at most 50 a time, and never for a sleeping pool.
+- **Going back to a machine's kept copy** (feat-vm-keptcopy, December 2026) needs no operation:
+  the disk files in the machines' folders are Kiboto's own, so the web process moves the kept copy
+  into a folder only its user may enter, checks it is the file it kept, and renames it over the disk.
 
 ## Risks
 
