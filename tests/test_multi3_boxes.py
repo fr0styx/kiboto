@@ -136,9 +136,18 @@ def test_the_registered_operations_are_the_approved_ones():
         "manage.vm.restart",
         "manage.vm.force_off",
         "manage.alert.ack",
+        # M5: Kiboto's own update, restart and shut down, a backup now, a short self-test, a scrub
+        "manage.update.apply",
+        "manage.power.restart",
+        "manage.power.shutdown",
+        "manage.backup.run",
+        "manage.drive.smart_short",
+        "manage.pool.scrub",
     }
-    for never in ("password", "user", "role", "key", "pool", "erase", "snapshot", "share", "file", "terminal"):
+    for never in ("password", "user", "role", "key", "erase", "snapshot", "share", "file", "terminal", "restore"):
         assert not any(never in op for op in found), never
+    # a pool may only be checked (scrub): never made, erased, removed, grown or brought in from another box
+    assert [op for op in found if ".pool." in op] == ["manage.pool.scrub"]
 
 
 def test_every_action_has_its_doer_and_the_confirmations_exist():

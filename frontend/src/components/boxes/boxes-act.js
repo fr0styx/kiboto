@@ -28,7 +28,8 @@ const OPS_OF = {
   vm: ['manage.vm.start', 'manage.vm.shutdown', 'manage.vm.restart', 'manage.vm.force_off'],
 };
 
-const OP_WORDS = {
+/** What each action is called; boxes-power.js adds the M5 ones. */
+export const OP_WORDS = {
   'manage.app.start': () => t('boxa.start', 'Start'),
   'manage.app.stop': () => t('boxa.stop', 'Stop'),
   'manage.app.restart': () => t('boxa.restart', 'Restart'),
@@ -110,7 +111,8 @@ export function meHtml(card) {
     <button type="button" class="btn-pill-toggle" data-bxa-link>${t('boxa.link', 'Link my account')}</button></p>`;
 }
 
-const JOB_WORDS = {
+/** Why a job did not go through; boxes-power.js adds its own. */
+export const JOB_WORDS = {
   on_the_box: () => t('boxa.e_on_the_box', 'That box asks for this to be done on it itself.'),
   busy: () => t('boxa.e_busy', 'Something else is running there: try again later.'),
   rolled_back: () => t('boxa.e_rolled_back', 'The new version did not hold up: the app went back to the one before.'),
@@ -137,17 +139,19 @@ export function newReq() {
 /**
  * Asks that box to do one action and waits for it. `say(text)` is told how it goes; `alive()` false stops
  * the waiting (the window closed). Resolves with the job's last answer; refusals are thrown as api throws.
+ * `more`: {body} sent with the action (a shut down's typed name), {options} for the request.
  */
-export async function runAction(boxId, op, target, say, alive = () => true) {
+export async function runAction(boxId, op, target, say, alive = () => true, more = {}) {
   const box = encodeURIComponent(boxId);
-  const body = { op, target, req: newReq() };
+  const body = { ...more.body, op, target, req: newReq() };
+  const options = more.options || {};
   let out;
   try {
-    out = await api.post(`/api/boxes/${box}/actions`, body);
+    out = await api.post(`/api/boxes/${box}/actions`, body, options);
   } catch (e) {
     if (/** @type {any} */ (e)?.error !== 'boxes_not_sure') throw e;
     say(t('boxa.again', 'No answer yet: asking once more…'));
-    out = await api.post(`/api/boxes/${box}/actions`, body); // the same req: never done twice there
+    out = await api.post(`/api/boxes/${box}/actions`, body, options); // the same req: never done twice there
   }
   let job = out;
   for (let i = 0; i < POLL_MAX && job?.state === 'running' && alive(); i++) {
@@ -168,9 +172,10 @@ export async function startLink(boxId) {
 }
 
 /** Whether that box's own page can be opened from here signed in as the person's linked account
- * there (M4): linked, that box allows managing and is not paused, and it knows how. */
+ * there (M4): linked, that box allows managing and is not paused, it knows how, and it answers now
+ * (an away box offers Wake it instead, M5). */
 export function mayOpen(card) {
-  return canAct(card) && knows(card, 'manage.pass');
+  return canAct(card) && knows(card, 'manage.pass') && card.state === 'ok';
 }
 
 /**

@@ -380,16 +380,19 @@ def _person(peer: str, actor: dict[str, str], scopes: tuple[str, ...]) -> dict[s
     return {"user_id": str(user["id"]), "username": str(user.get("username") or ""), "role_id": user.get("role_id")}
 
 
+# what an action's target looks like, by the op's second word (manage.<kind>.<what>)
+TARGETS: dict[str, Callable[[str], Any]] = {
+    "app": _APP.match,
+    "apps": lambda target: target == "",
+    "vm": _VM.match,
+    "alert": lambda target: target.startswith("drive:") and _DEV.match(target[6:]),
+}
+
+
 def _target(op: str, args: dict[str, Any]) -> str:
     target = str(args.get("target") or "")
-    kind = op.split(".")[1]
-    ok = {
-        "app": _APP.match(target),
-        "apps": target == "",
-        "vm": _VM.match(target),
-        "alert": target.startswith("drive:") and _DEV.match(target[6:]),
-    }.get(kind)
-    if not ok:
+    check = TARGETS.get(op.split(".")[1])
+    if not (check and check(target)):
         raise peer_link.LinkError("bad_request", "That is not something this box can do that to.")
     return target
 
@@ -434,7 +437,8 @@ def act(op: str, peer: str, args: dict[str, Any], rec: dict[str, Any]) -> dict[s
     target = str(args.get("target") or "")[:140]
     try:
         target = _target(op, args)
-        person = _person(peer, actor, ACTIONS[op][0])
+        # the box and the person there go with it: the heavy actions tell this box's administrators who
+        person = {**_person(peer, actor, ACTIONS[op][0]), "from_peer": peer, "from_person": actor["username"]}
     except peer_link.LinkError as e:
         refused(peer, op, e.key, actor["username"], target)
         raise
@@ -670,6 +674,16 @@ DOERS.update(
 
 def _handler(op: str) -> Callable[[str, dict[str, Any], dict[str, Any]], Any]:
     return lambda peer, args, rec: act(op, peer, args, rec)
+
+
+def register(op: str, scopes: tuple[str, ...], confirm: str, doer: Doer | None = None) -> None:
+    """One more action a household box given `manage` may ask here (M5 adds Kiboto's own update, power,
+    backups and checks): its scopes here and on the console box, the console's confirmation, and what it
+    does (a doer in the API layer adds its own)."""
+    ACTIONS[op] = (scopes, confirm)
+    if doer is not None:
+        DOERS[op] = doer
+    peer_link.OPS[op] = (_handler(op), "manage")
 
 
 # what a household box may ask here (peer_link.OPS): actions need `manage` (and not paused); the job, the

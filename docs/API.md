@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1731 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1714 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -212,6 +212,8 @@ request and response schemas.
 | `POST` | `/api/v1/auth/box-pass` | public ⏱ | Signs in with a pass another box of the household got for the person's linked account here (ADR 0030, Open Box B): the same answer and co… |
 | `POST` | `/api/v1/auth/box-session/confirm` | signed in | A session opened from another box: the person's own password here, once, opens this box's sensitive pages for the rest of the session (40… |
 | `GET` | `/api/v1/boxes` | `system:view` | The Boxes window: whether Manage several boxes is on here, this box's own card, and each linked box of the household's own as last seen (… |
+| `GET` | `/api/v1/boxes/all/update` | `system:view` | Update all boxes: the last run (running, each box's step and why one stopped it) and the boxes a run would take now for this person (`rea… |
+| `POST` | `/api/v1/boxes/all/update` | `system:view` | Updates Kiboto on every box this one may manage that waits for an update, one at a time: the next only after the one before is back on it… |
 | `POST` | `/api/v1/boxes/link-accept` | `system:view` | Lets that person on that box act here as the signed-in person (with this box's own rights, checked at every action) |
 | `POST` | `/api/v1/boxes/link-info` | `system:view` | Who asks to act as the signed-in person here: that box's name and fingerprint, the person's name there and this account's |
 | `GET` | `/api/v1/boxes/managers` | `system:config` | Manage several boxes: whether it is on, this box's fingerprint, and each linked box of the household with what it may do here (watch, man… |
@@ -224,6 +226,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/boxes/{box_id}/link` | `system:view` | Unlinks the person's own account on that box (forgotten here even when that box does not answer) |
 | `POST` | `/api/v1/boxes/{box_id}/link` | `system:view` | Starts linking the person's own account to their account on that box: {url} of that box's own page with a single-use request in the fragm… |
 | `POST` | `/api/v1/boxes/{box_id}/open` | `system:view` | Open that box: {url} of that box's own page with a single-use pass (a minute) in the fragment, which signs the person in there as their l… |
+| `POST` | `/api/v1/boxes/{box_id}/wake` | `system:view` ⏱ | Wakes that box with Wake-on-LAN: a UDP broadcast on the home network both boxes share, to the address that box gave while it was on |
 
 ### Calendar & Notes
 
@@ -423,7 +426,7 @@ request and response schemas.
 | `GET` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | How this person arranges the Apps page: {folders: [{name, apps}], pinned, order} |
 | `PUT` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | Put Apps Layout |
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |
-| `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3); keep_days says how long a kept copy no way back remembers stays (the daily… |
+| `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3) |
 | `POST` | `/api/v1/docker/apps/{app_name}/go-back` | `containers:manage` | Puts an app back on the version it ran before its last update; it is then set to tell about new versions instead of installing them (E3) |
 | `GET` | `/api/v1/docker/apps/{app_name}/notes` | any of `containers:read`, `containers:manage` | The household's note on an app: {app, text, updated_at, by} |
 | `PUT` | `/api/v1/docker/apps/{app_name}/notes` | `containers:manage` | Keeps a plain-text note (at most 4 KB; empty removes it) |
@@ -567,20 +570,6 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/federation` | `system:view` | Whether Friends' Kiboto is on, this box's fingerprint, the listener on port 8095, each linked box (name, origin, what it may do here, its… |
 | `PUT` | `/api/v1/federation` | `system:config` | Turns Friends' Kiboto on or off |
-| `GET` | `/api/v1/federation/backups` | `system:view` | The friends' boxes, the space given to each, this box's backups on theirs, the pools a space may go on and the USB disks plugged in (for… |
-| `DELETE` | `/api/v1/federation/backups/given/{peer}` | `system:config` | Stops giving that box space: its backup is kept 30 days, read only, then deleted |
-| `PUT` | `/api/v1/federation/backups/given/{peer}` | `system:config` | Gives a friend's box space here, or changes its size, hours, speed and tidying |
-| `POST` | `/api/v1/federation/backups/given/{peer}/copy-out` | `system:config` | Copies that box's backup (still encrypted) to a USB disk, to hand over, in a job |
-| `POST` | `/api/v1/federation/backups/given/{peer}/delete` | `system:config` | Deletes a friend's kept backup now (only after its space ended) |
-| `POST` | `/api/v1/federation/backups/given/{peer}/pause` | `system:config` | Pauses (the server stops) or resumes a friend's space |
-| `POST` | `/api/v1/federation/backups/given/{peer}/put-back` | `system:config` | Puts that box's backup back as it was in one of its snapshots, in a job |
-| `GET` | `/api/v1/federation/backups/given/{peer}/snapshots` | `system:view` | The snapshots of that box's folder this box keeps (taken before each tidy, kept 30 days) |
-| `POST` | `/api/v1/federation/backups/given/{peer}/take-in` | `system:config` | Takes in the first copy the friend made on a USB disk (only before its first backup), in a job |
-| `DELETE` | `/api/v1/federation/backups/to/{peer}` | `system:config` | Stops backing up to that box (what it keeps stays until its owner ends the space) |
-| `PUT` | `/api/v1/federation/backups/to/{peer}` | `system:config` | Starts (or changes) this box's backup on a friend's box; with seed_disk the first copy goes to that USB disk |
-| `POST` | `/api/v1/federation/backups/to/{peer}/now` | `system:config` | Starts a backup to that box now (outside its hours it stops at once and goes on in the next) |
-| `POST` | `/api/v1/federation/backups/to/{peer}/seeded` | `system:config` | The friend's box took in the first copy: the backup moves there and sends only changes |
-| `POST` | `/api/v1/federation/backups/to/{peer}/tidy` | `system:config` | Asks the friend's box for its tidy window and drops old versions there by this backup's rules |
 | `POST` | `/api/v1/federation/box-key` | `system:config` ⏱ | Makes a new box key (a superadmin's password): every linked box is told, signed by the old key; those away are told when they are back (t… |
 | `DELETE` | `/api/v1/federation/friends/{peer}` | `system:config` | Unpairs a friend's box; it is told when it can be reached ("told": false when it could not) |
 | `POST` | `/api/v1/federation/friends/{peer}/block` | `system:config` | Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can never pair with this box again |
@@ -938,11 +927,7 @@ request and response schemas.
 | `GET` | `/api/v1/music/own` | any of `shares:read`, `storage:read`, `system:view` | Kiboto's own music server: whether it is on, what a player is given, and the person's own music phone passwords (names, when and from whe… |
 | `PUT` | `/api/v1/music/own` | `system:config` | Turns the household's own music server on (it then looks through the Music folders) or off (/rest/ answers 404; the phone passwords stay… |
 | `PUT` | `/api/v1/music/own/conversions` | `system:config` | How much of the converted songs Kiboto keeps on the system disk (2 GB unless an administrator chooses less); the least recently played go… |
-| `POST` | `/api/v1/music/own/folders` | `system:config` | Adds a shared folder, or a folder inside one, to the library (never a private folder, a link, the system's folders or one already in it),… |
 | `PUT` | `/api/v1/music/own/format` | any of `shares:read`, `storage:read`, `system:view` | The person's own format for converted songs, used when a player asks for a lower bit rate but names no format: MP3 (empty, every player p… |
-| `PUT` | `/api/v1/music/own/home` | any of `shares:read`, `storage:read`, `system:view` | The person's own Music folder (a folder named Music in their private folder) in their library, or not (off for everyone until they turn i… |
-| `POST` | `/api/v1/music/own/keys` | any of `shares:read`, `storage:read`, `system:view` | A music key for one player that signs in with an API key (OpenSubsonic): the key alone opens the songs the person may hear, at /rest/ and… |
-| `DELETE` | `/api/v1/music/own/keys/{token_id}` | any of `shares:read`, `storage:read`, `system:view` | Removes one of the person's music keys: that player stops at its next try |
 | `GET` | `/api/v1/music/own/kids` | `users:write` | Which kids hear no song tagged explicit (off for each kid until an adult turns it on) |
 | `PUT` | `/api/v1/music/own/kids/{user_id}` | `users:write` | Turns a kid's Hide explicit on or off: on, their library, search, lists and players' answers leave out every song tagged explicit, and su… |
 | `POST` | `/api/v1/music/own/passwords` | any of `shares:read`, `storage:read`, `system:view` | A music phone password for one player: it opens the songs of the Music folders the person may open, at /rest/ and nothing else |
@@ -1017,8 +1002,6 @@ request and response schemas.
 | `GET` | `/api/v1/network/headscale/join` | `system:config` | Whether this NAS is on its own server's network, how Tailscale runs here, the Tailscale sign-in it can go back to, and what stops while i… |
 | `POST` | `/api/v1/network/headscale/join` | `system:config` ⏱ | Puts this NAS on its own server's network as a tagged device |
 | `POST` | `/api/v1/network/headscale/off` | `system:config` | Closes the firewall to the server, then stops it; its devices and keys are kept for next time |
-| `GET` | `/api/v1/network/headscale/offer` | `system:config` | The names devices have on the private network (MagicDNS), and the two switches for administrators: the home network through this NAS and… |
-| `POST` | `/api/v1/network/headscale/offer` | `system:config` ⏱ | Turns the home network and/or the home internet on or off, for administrators' devices only |
 | `POST` | `/api/v1/network/headscale/on` | `system:config` | Turns the server on: a certificate for the Dynamic DNS name, then its container |
 | `POST` | `/api/v1/network/headscale/outside` | `system:config` | Lets the internet reach the server's two ports in Kiboto's firewall (or stops it) |
 | `GET` | `/api/v1/network/headscale/port-test` | `system:config` | What the phone test needs (the server's name and ports) and its last result, kept a day |

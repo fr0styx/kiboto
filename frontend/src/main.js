@@ -33,13 +33,13 @@ import { auth, api, setConfirmationHandler, setPrivateFolderHandler } from './ap
 import { signedUrl } from './signed-url.js';
 import { state } from './state.js';
 import { showConfirmToast } from './toast.js';
-import { confirmTextFor } from './confirm-text.js';
 
 // Server-required confirmation for destructive actions (backend/confirmations.py), asked in the
-// person's language, red when it deletes or erases (NUX-2); its words load when the first one is asked (langsplit-a)
+// person's language, red when it deletes or erases (NUX-2); its words load when the first one is asked
+// (langsplit-a), and so does the list of what each one asks (confirm-text.js, out of the first load)
 setConfirmationHandler((info) =>
-  loadTexts('confirm').then(
-    () =>
+  Promise.all([import('./confirm-text.js'), loadTexts('confirm')]).then(
+    ([{ confirmTextFor }]) =>
       new Promise((resolve) => {
         const { title, msg, options } = confirmTextFor(info);
         showConfirmToast(

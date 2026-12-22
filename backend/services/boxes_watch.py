@@ -141,6 +141,7 @@ def _drives(stats: dict[str, Any]) -> list[dict[str, Any]]:
         bay = bays.get(dev)
         out.append(
             {
+                "dev": _text(dev, 32),  # what a managing box names it by (M5)
                 "name": _text(d.get("name") or dev, 40),
                 "bay": bay[0] if bay else None,
                 "m2": bool(bay and bay[1]),
@@ -203,6 +204,22 @@ def _machines() -> list[dict[str, Any]]:
     ][:LIST_MAX]
 
 
+def _backups() -> list[dict[str, Any]]:
+    """The off-site backups: id (what a managing box names one by, M5), name and last result."""
+    from backend.services import offsite_backup
+
+    return [
+        {
+            "id": _text(r.get("id"), 41),
+            "name": _text(r.get("name") or r.get("id"), 80),
+            "last_backup": r.get("last_backup"),
+            "last_result": _text(r.get("last_result"), 40),
+        }
+        for r in offsite_backup.list_repos()[:LIST_MAX]
+        if isinstance(r, dict)
+    ]
+
+
 def _kiboto_update() -> dict[str, Any]:
     from backend.services import update_watch
 
@@ -236,15 +253,7 @@ def overview(now: float | None = None) -> dict[str, Any]:
     stats = _stats()
     missed: list[str] = []
     base = _safe("summary", _summary, {}, missed)
-    backups = [
-        {
-            "name": _text(b.get("name"), 80),
-            "last_backup": b.get("last_backup"),
-            "last_result": _text(b.get("last_result"), 40),
-        }
-        for b in (base.get("backups") or [])[:LIST_MAX]
-        if isinstance(b, dict)
-    ]
+    backups = _safe("backups", _backups, [], missed)
     address = _text(base.get("address"), 200)
     out = {
         "manage_v": MANAGE_V,
@@ -329,8 +338,14 @@ def _features() -> dict[str, bool]:
         "lxc": False,
         "os_updates": edition == "os",
         "power": edition == "os",
-        "wol": False,
+        "wol": _wake() is not None,
     }
+
+
+def _wake() -> dict[str, str] | None:
+    from backend.services import boxes_wake
+
+    return boxes_wake.my_wake()
 
 
 # --- the operations ------------------------------------------------------------------------------------
@@ -338,7 +353,7 @@ def _op_caps(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str,
     _household_on(rec)
     _count(peer)
     held = peer_link.box_grants(rec)
-    return {
+    out = {
         "manage_v": MANAGE_V,
         "ops": sorted(op for op in peer_link.OPS if op.startswith("manage.")),
         "name": _text(peer_link.my_name(), 80),
@@ -347,6 +362,11 @@ def _op_caps(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str,
         "features": _features(),
         "given": {"watch": held["watch"], "manage": held["manage"], "paused": held["paused"]},
     }
+    if held["manage"]:  # how to wake this box: only for a box that may manage it (M5)
+        wake = _safe("wake", _wake, None, [])
+        if wake:
+            out["wake"] = wake
+    return out
 
 
 def _op_overview(peer: str, _args: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:

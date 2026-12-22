@@ -65,7 +65,13 @@ OVERVIEW_KEYS = (
     "unread",
     "at",
 )
-CAPS_KEYS = ("manage_v", "ops", "name", "edition", "kiboto_version", "features", "given")
+CAPS_KEYS = ("manage_v", "ops", "name", "edition", "kiboto_version", "features", "given", "wake")
+HOLD_SECS = 1800.0  # after an update or a restart asked from here, no away alert for this long (M5)
+HELD_OPS = {
+    "manage.update.apply": "updating",
+    "manage.power.restart": "restarting",
+    "manage.power.shutdown": "shut_down",
+}
 
 _file_lock = threading.Lock()
 _look_locks: dict[str, threading.Lock] = {}
@@ -176,9 +182,40 @@ def _tell_alerts(peer: str, name: str, entry: dict[str, Any]) -> None:
     )
 
 
+def held_for(entry: dict[str, Any], now: float) -> str:
+    """Why that box is expected to be away (an update, restart or shut down asked from here), or "". A
+    shut down holds until it answers again; an update or restart for HOLD_SECS."""
+    hold = entry.get("held")
+    if not isinstance(hold, dict) or hold.get("why") not in HELD_OPS.values():
+        return ""
+    until = hold.get("until")
+    return str(hold["why"]) if until is None or now < float(until) else ""
+
+
+def hold_away(peer: str, op: str, now: float | None = None) -> None:
+    """An update, restart or shut down was asked of that box from here: it is expected to go away, so no
+    away alert while it does (ADR 0030, decision 6)."""
+    why = HELD_OPS.get(op)
+    if not why:
+        return
+    now = time.time() if now is None else now
+    with _lock_for(peer):
+        entry = dict(_load().get(peer) or {})
+        entry["held"] = {"why": why, "at": now, "until": None if why == "shut_down" else now + HOLD_SECS}
+        _put(peer, entry)
+
+
+def kept_caps(peer: str) -> dict[str, Any]:
+    """What that box said it can do when it last answered (kept here; nothing is asked)."""
+    return _sub(_load().get(peer) or {}, "caps")
+
+
 def _away(peer: str, name: str, entry: dict[str, Any], now: float) -> None:
     """A watched box that has not answered for AWAY_SECS: told once (to the channels too: only this
-    box knows it)."""
+    box knows it). Not while it is away because of an update, restart or shut down asked from here."""
+    if held_for(entry, now):  # the 30 minutes start when the hold ends
+        entry["away_since"] = now
+        return
     since = float(entry.get("away_since") or now)
     entry["away_since"] = since
     if entry.get("away_told") or now - since < AWAY_SECS:
@@ -197,7 +234,19 @@ def _away(peer: str, name: str, entry: dict[str, Any], now: float) -> None:
     )
 
 
-def _back(peer: str, name: str, entry: dict[str, Any]) -> None:
+def _unhold(entry: dict[str, Any], now: float) -> None:
+    """A hold ends when the box answers again after it went away, or still answers 10 minutes after
+    it was asked (it never went: the next real absence is told as usual)."""
+    hold = entry.get("held")
+    if not isinstance(hold, dict):
+        return
+    at = float(hold.get("at") or 0)
+    if float(entry.get("away_since") or 0) >= at or now - at > 600:
+        entry.pop("held", None)
+
+
+def _back(peer: str, name: str, entry: dict[str, Any], now: float | None = None) -> None:
+    _unhold(entry, time.time() if now is None else now)
     told = entry.get("away_told")
     entry.update(away_since=None, away_told=False)
     if told:
@@ -207,11 +256,11 @@ def _back(peer: str, name: str, entry: dict[str, Any]) -> None:
 
 
 # --- looking ----------------------------------------------------------------------------------------------
-def _ask(peer: str, entry: dict[str, Any], now: float) -> str:
+def _ask(peer: str, entry: dict[str, Any], now: float, fresh_caps: bool = False) -> str:
     """Asks that box what it can do (hourly, and again until it answers as watched) and, when it lets
     this one watch it, its overview and alerts. The card's state; LinkError when it could not ask."""
     caps = _sub(entry, "caps")
-    if not caps or entry.get("state") != "ok" or now - float(entry.get("caps_at") or 0) >= CAPS_SECS:
+    if fresh_caps or not caps or entry.get("state") != "ok" or now - float(entry.get("caps_at") or 0) >= CAPS_SECS:
         caps = _only(peer_link.call(peer, "manage.caps"), CAPS_KEYS)
         entry.update(caps=caps, caps_at=now)
     given = _sub(caps, "given")
@@ -223,9 +272,10 @@ def _ask(peer: str, entry: dict[str, Any], now: float) -> str:
     return "ok"
 
 
-def look(peer: str, now: float | None = None, force: bool = False) -> dict[str, Any] | None:
-    """That box's entry, asked again when it is older than FRESH_SECS (or `force`). None for a box
-    that is not a linked box of the household's own, or while Manage several boxes is off here."""
+def look(peer: str, now: float | None = None, force: bool = False, fresh_caps: bool = False) -> dict[str, Any] | None:
+    """That box's entry, asked again when it is older than FRESH_SECS (or `force`); `fresh_caps` asks
+    what it can do again too (after an update). None for a box that is not a linked box of the
+    household's own, or while Manage several boxes is off here."""
     rec = peer_link.link(peer)
     if rec is None or not peer_link.household(rec) or not peer_link.boxes_enabled():
         return None
@@ -237,9 +287,9 @@ def look(peer: str, now: float | None = None, force: bool = False) -> dict[str, 
             return entry
         name = str(rec.get("name") or "Kiboto")[:80]
         try:
-            state = _ask(peer, entry, now)
+            state = _ask(peer, entry, now, fresh_caps)
             entry.update(state=state, reason="")
-            _back(peer, name, entry)
+            _back(peer, name, entry, now)
             if state == "ok":
                 _tell_alerts(peer, name, entry)
         except peer_link.LinkError as e:
@@ -296,9 +346,17 @@ def _card(peer: str, rec: dict[str, Any], entry: dict[str, Any]) -> dict[str, An
         "edition": str(caps.get("edition") or ""),
         "features": _sub(caps, "features"),
         "ops": [o for o in caps.get("ops") or [] if isinstance(o, str)],  # what that box can do (M3)
+        "held": held_for(entry, time.time()),  # away because of an update, restart or shut down asked here (M5)
+        "wakeable": _wakeable(caps),  # it said how to wake it (M5); the address itself stays here
         "overview": entry.get("overview"),
         "alerts": entry.get("alerts"),
     }
+
+
+def _wakeable(caps: dict[str, Any]) -> bool:
+    from backend.services import boxes_wake
+
+    return boxes_wake.what_wakes(caps) is not None
 
 
 def this_box() -> dict[str, Any]:

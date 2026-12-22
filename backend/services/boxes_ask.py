@@ -15,11 +15,12 @@ person signs in there and confirms with their password there; the other box then
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import secrets
 from typing import Any
 
-from backend.services import boxes_act, peer_link
+from backend.services import boxes_act, boxes_power, boxes_wake, peer_link
 
 _REQ = re.compile(r"^[0-9a-f]{32}$")
 LINK_FRAGMENT = "/#/boxes/link."
@@ -104,6 +105,10 @@ def act(peer: str, op: str, target: str, actor: dict[str, str], req: str, ip: st
     finally:
         _audit(peer, rec, op, target, result, actor["username"], ip)
     out = out if isinstance(out, dict) else {}
+    if op in boxes_power.HOLDS:  # an update, restart or shut down: that box is expected to go away (M5)
+        from backend.services import boxes_console
+
+        boxes_console.hold_away(peer, op)
     return {"job": str(out.get("job") or "")[:32], "state": str(out.get("state") or "running")[:20], "req": req}
 
 
@@ -210,3 +215,36 @@ def _audit(peer: str, rec: dict[str, Any], op: str, target: str, result: str, ac
         target=target[:140],
         result=result,
     )
+
+
+def wake(peer: str, actor: dict[str, str], ip: str = "") -> dict[str, Any]:
+    """Wakes that box (M5): the magic packet on the home network both share, to the address it gave while
+    it was on. {sent, box}. AskError when that box may not be woken from here: not the household's, no
+    managing given or paused when it last answered, the person not linked there, no address, or this box
+    not on its home network."""
+    from backend.services import boxes_console
+
+    rec = _box(peer)
+    name = str(rec.get("name") or "Kiboto")[:80]
+    caps = boxes_console.kept_caps(peer)
+    said = caps.get("given")
+    given: dict[str, Any] = said if isinstance(said, dict) else {}
+    if not (given.get("manage") and not given.get("paused")):
+        raise AskError("boxes_not_allowed", f"{name} does not let this box manage it.", 403)
+    if not boxes_act.linked_as(peer, actor["uid"]):
+        raise AskError("boxes_not_linked_account", f"Link your account on {name} first.", 403)
+    found = boxes_wake.what_wakes(caps)
+    if found is None:
+        raise AskError("boxes_no_wake", f"{name} gave no Wake-on-LAN address while it was on.")
+    net = ipaddress.IPv4Network(found["net"])
+    if net not in boxes_wake.home_nets().values():
+        raise AskError("boxes_not_same_network", f"This box is not on {name}'s home network, so it can't wake it.")
+    result = "sent"
+    try:
+        boxes_wake.send(found["mac"], str(net.broadcast_address))
+    except OSError as e:
+        result = "failed"
+        raise AskError("boxes_wake_failed", "The wake message could not be sent.", 502) from e
+    finally:
+        _audit(peer, rec, "manage.wake", "", result, actor["username"], ip)
+    return {"sent": True, "box": name}

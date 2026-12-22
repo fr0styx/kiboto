@@ -124,7 +124,16 @@ def readings(monkeypatch, tmp_path):
     monkeypatch.setattr(
         offsite_backup,
         "list_repos",
-        lambda: [{"name": "Cloud", "last_backup": 1.0, "last_result": "ok", "password": SECRET, "url": "s3://b/k"}],
+        lambda: [
+            {
+                "id": "cloud",
+                "name": "Cloud",
+                "last_backup": 1.0,
+                "last_result": "ok",
+                "password": SECRET,
+                "url": "s3://b/k",
+            }
+        ],
     )
     items = [
         {
@@ -256,7 +265,7 @@ def test_the_overview_is_read_from_caches_and_carries_no_secret(two):
     ]
     assert over["machines"] == [{"id": "v1", "name": "Windows", "kind": "vm", "os": "windows", "state": "running"}]
     assert over["kiboto_update"] == {"waiting": True, "latest": "2.2.0"}
-    assert over["backups"] == [{"name": "Cloud", "last_backup": 1.0, "last_result": "ok"}]
+    assert over["backups"] == [{"id": "cloud", "name": "Cloud", "last_backup": 1.0, "last_result": "ok"}]
     assert over["ha_role"] == "first" and over["addresses"] == ["https://cellar.tail1234.ts.net"]
     assert over["unread"] == []
     text = json.dumps(over)

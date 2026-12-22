@@ -87,13 +87,14 @@ CHANGES = (
     "/api/system/machine/ssh-admin",
     "/api/docker/apps/{x}/access",
     "/api/docker/app-center/access",
-    # other boxes: giving watch or manage, linking, opening another box from here
+    # other boxes: giving watch or manage, linking, opening another box from here, updating them all
     "/api/federation",
     "/api/boxes/switch",
     "/api/boxes/managers",
     "/api/boxes/link-accept",
     "/api/boxes/{x}/open",
     "/api/boxes/{x}/link",
+    "/api/boxes/all/update",
     # storage that can be erased, snapshots, shared folders, restores and resets
     "/api/storage/pools",
     "/api/storage/media-pools",

@@ -164,6 +164,13 @@ OWN_OR_SIGN_IN.update(
 READ_LIKE["/api/v1/boxes/{box_id}/open"] = (
     "opens the person's own linked account on another box (kids, guests and helpers refused); that box checks the link again"
 )
+# several boxes (ADR 0030, M5): waking a box and Update all boxes
+READ_LIKE.update(
+    {
+        "/api/v1/boxes/{box_id}/wake": "sends a Wake-on-LAN packet to a household box; system:power here is checked in the route",
+        "/api/v1/boxes/all/update": "asks the household's other boxes to update as the person's linked accounts; system:power or system:manage here is checked in the route and again on each box",
+    }
+)
 for _p in (
     "favorites",
     "search",

@@ -273,5 +273,9 @@
   "de-boxs": 650,
   "zh-boxs": 550,
   "fr-boxs": 650,
-  "es-boxs": 550
+  "es-boxs": 550,
+  "de-boxp": 1050,
+  "zh-boxp": 900,
+  "fr-boxp": 1050,
+  "es-boxp": 950
 }

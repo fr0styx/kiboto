@@ -34,3 +34,6 @@
 .bxa-accept { margin: 8px 0; }
 :root body.phone-shell .bxa-ops { width: 100%; margin-left: 0; }
 :root body.phone-shell .bxa-op, :root body.phone-shell .bxa-me .btn-pill-toggle { min-height: 44px; }
+/* M5: the box itself (components/boxes/boxes-power.js) */
+.bxp-lead { margin: 0 0 8px; }
+.bxv-row .kb-tag--plain { text-transform: none; }

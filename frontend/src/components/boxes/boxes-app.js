@@ -11,6 +11,9 @@
  * Acting on a box (multi-3) is boxes-act.js: once the person linked their account there and that box
  * allows managing, its page offers app, machine, update and drive-finding actions; that box checks each
  * with its own rights. #/boxes/link.<request> is that box's side: who asks to act here.
+ *
+ * The box itself (M5) is boxes-power.js: restart, shut down, wake, Kiboto's update, a pool's check, a
+ * drive's short self-test and a backup now on a box's page; Update all boxes on All updates.
  */
 import '../../styles/drive-tools-lazy.css';
 import '../../styles/boxes-app-lazy.css';
@@ -30,11 +33,25 @@ import {
   startLink,
   unlink,
 } from './boxes-act.js';
+import {
+  askShutdown,
+  backupOps,
+  driveOps,
+  heldWord,
+  poolOps,
+  powerHtml,
+  readAll,
+  startAll,
+  updateAllHtml,
+  updateOp,
+  wake,
+} from './boxes-power.js';
 
 await loadTexts('boxv');
 
 const URL = '/api/boxes';
 const POLL_MS = 30000;
+const POLL_RUN_MS = 5000; // while Update all boxes runs
 const TABS = ['health', 'apps', 'machines', 'updates', 'alerts'];
 const VIEWS = ['boxes', 'alerts', 'updates'];
 
@@ -53,6 +70,8 @@ export function light(card) {
     if (found.length) return { tone: 'warn', word: t('boxv.st_look', 'Needs a look') };
     return { tone: 'ok', word: t('boxv.st_ok', 'All good') };
   }
+  const held = heldWord(card);
+  if (held) return { tone: 'plain', word: held };
   const words = {
     away: () =>
       t('boxv.st_away', 'Away since {time}', { time: formatTime(card.away_since || card.at || card.checked_at) }),
@@ -211,7 +230,7 @@ export function verdictWord(key) {
   return (VERDICTS[key] || VERDICTS.unknown)();
 }
 
-function driveHtml(d) {
+function driveHtml(d, card) {
   const where =
     d.bay == null ? d.name : d.m2 ? t('boxv.m2', 'M.2 slot {n}', { n: d.bay }) : t('boxv.bay', 'Bay {n}', { n: d.bay });
   const verdict = verdictWord(d.verdict);
@@ -219,6 +238,7 @@ function driveHtml(d) {
     <span class="bxv-what"><span translate="no">${where}</span>${d.model ? html` · <span translate="no">${d.model}</span>` : ''}</span>
     <span class="kb-sub">${verdict}</span>
     <span class="bxv-num">${d.asleep ? t('boxv.asleep', 'Asleep') : d.temp != null ? `${d.temp} °C` : ''}</span>
+    ${driveOps(card, d)}
   </li>`;
 }
 
@@ -237,17 +257,17 @@ export function healthHtml(card) {
     <ul class="bxv-rows">${(ov.pools || []).map(
       (p) => html`<li class="bxv-row"><span class="bxv-what" translate="no">${p.name}</span>
         <span class="kb-sub">${t('boxv.storage', '{used} of {size} used', { used: formatBytes(p.used), size: formatBytes(p.size) })}</span>
-        <span class="kb-sub" translate="no">${p.state}</span></li>`
+        <span class="kb-sub" translate="no">${p.state}</span>${poolOps(card, p)}</li>`
     )}</ul>
     <h3 class="bxv-h">${t('boxv.drives', 'Drives')}</h3>
-    <ul class="bxv-rows">${(ov.drives || []).map(driveHtml)}</ul>
+    <ul class="bxv-rows">${(ov.drives || []).map((d) => driveHtml(d, card))}</ul>
     <h3 class="bxv-h">${t('boxv.backups', 'Off-site backups')}</h3>
     ${
       (ov.backups || []).length
         ? html`<ul class="bxv-rows">${ov.backups.map(
             (b) => html`<li class="bxv-row"><span class="bxv-what" translate="no">${b.name}</span>
               <span class="kb-sub">${b.last_backup ? formatDate(b.last_backup, { dateStyle: 'medium', timeStyle: 'short' }) : t('boxv.never', 'Never')}</span>
-              <span class="kb-sub" translate="no">${b.last_result || ''}</span></li>`
+              <span class="kb-sub" translate="no">${b.last_result || ''}</span>${backupOps(card, b)}</li>`
           )}</ul>`
         : html`<p class="kb-sub">${t('boxv.no_backups', 'No off-site backups.')}</p>`
     }
@@ -276,7 +296,8 @@ function updatesHtml(card) {
   const ov = card.overview || {};
   const k = ov.kiboto_update || {};
   return html`<p>${k.waiting ? t('boxv.kiboto_update', 'Kiboto {version} is ready to install.', { version: k.latest || '' }) : t('boxv.kiboto_current', 'Kiboto is up to date.')}</p>
-    ${allUpdatesHtml({ this: null, boxes: [{ name: '', overview: { apps: ov.apps || [] } }] })}${checkOp(card)}`;
+    ${allUpdatesHtml({ this: null, boxes: [{ name: '', overview: { apps: ov.apps || [] } }] })}${checkOp(card)}
+    ${updateOp(card) ? html`<div class="drive-guide-actions">${updateOp(card)}</div>` : ''}`;
 }
 
 function alertsHtml(card) {
@@ -329,6 +350,7 @@ export function pageHtml(card, tab = 'health') {
     <h3 class="bxv-page-name" translate="no">${card?.name || ov?.name || ''}</h3>
     <p class="bxv-page-meta">${lightHtml(card)} <span class="kb-sub">${seen}</span></p>
     ${meHtml(card)}
+    ${powerHtml(card)}
     ${
       ov
         ? html`<div class="bxv-tabs" role="tablist" aria-label="${card?.name || ''}">${tabs.map(
@@ -361,7 +383,7 @@ export function bodyHtml(data, ui = { view: 'boxes', box: '', tab: 'health', err
       (id) =>
         html`<button type="button" role="tab" class="btn-pill-toggle is-ghost" aria-selected="${String(id === ui.view)}" data-bxv-view="${id}">${VIEW_WORDS[id]()}</button>`
     )}</div>
-      <div role="tabpanel">${ui.view === 'alerts' ? allAlertsHtml(data) : ui.view === 'updates' ? allUpdatesHtml(data) : listHtml(data)}</div>`;
+      <div role="tabpanel">${ui.view === 'alerts' ? allAlertsHtml(data) : ui.view === 'updates' ? html`${allUpdatesHtml(data)}${updateAllHtml(data.update_all)}` : listHtml(data)}</div>`;
   return html`<h2 id="bxv-title" class="drive-guide-title">${t('boxes.title', 'Boxes')}</h2>
     <p class="drive-guide-who">${t('boxv.lead_m3', 'The household’s other Kiboto boxes, as far as each one lets this box see and manage them.')}</p>
     ${main}
@@ -385,6 +407,9 @@ const FOCUS_KEYS = [
   'data-bxa-link',
   'data-bxa-unlink',
   'data-bxa-open-box',
+  'data-bxp-shutdown',
+  'data-bxp-wake',
+  'data-bxp-update-all',
 ];
 
 /** The control that has the focus, as a selector that finds it again after the window is drawn anew. */
@@ -414,21 +439,23 @@ async function load() {
       const fresh = await api.get(`${URL}/${encodeURIComponent(_ui.box)}`).catch(() => null);
       if (fresh) data.boxes = (data.boxes || []).map((c) => (c.id === fresh.id ? fresh : c));
     }
+    if (!_ui.box && _ui.view === 'updates' && data?.enabled) data.update_all = await readAll();
     _data = data;
     _ui.error = '';
   } catch (e) {
     _ui.error = t('boxv.error', 'Could not load: {error}', { error: /** @type {any} */ (e)?.message || String(e) });
   }
   draw();
-  if (_dlg) _timer = window.setTimeout(load, POLL_MS);
+  if (_dlg) _timer = window.setTimeout(load, _data?.update_all?.running ? POLL_RUN_MS : POLL_MS);
 }
 
 function focusFirst(selector) {
   /** @type {HTMLElement | null | undefined} */ (_dlg?.querySelector(selector))?.focus();
 }
 
-/** Asks the open box to do one action, says how it goes, then reads the box again. */
-async function act(op, target) {
+/** Asks the open box to do one action, says how it goes, then reads the box again. `more`: what
+ * runAction sends with it (a shut down's typed name). */
+async function act(op, target, more = {}) {
   const box = _ui.box;
   const dlg = _dlg;
   const say = (text) => {
@@ -437,7 +464,7 @@ async function act(op, target) {
     draw();
   };
   try {
-    await runAction(box, op, target, say, () => _dlg === dlg && _ui.box === box);
+    await runAction(box, op, target, say, () => _dlg === dlg && _ui.box === box, more);
   } catch (e) {
     if (/** @type {any} */ (e)?.error === 'cancelled') return; // the confirmation was cancelled
     _ui.note = '';
@@ -483,11 +510,47 @@ async function openBox() {
   draw();
 }
 
+/** Shut down: that box's name typed first, then the server's own confirmation without asking again. */
+async function shutDown() {
+  const card = (_data?.boxes || []).find((c) => c.id === _ui.box);
+  const typed = card ? await askShutdown(card) : '';
+  if (typed) await act('manage.power.shutdown', '', { body: { typed }, options: { confirmed: true } });
+}
+
+/** Sends the open box a wake-up from here. */
+async function wakeBox() {
+  const card = (_data?.boxes || []).find((c) => c.id === _ui.box);
+  if (!card) return;
+  try {
+    _ui.note = await wake(card);
+    _ui.error = '';
+  } catch (e) {
+    _ui.note = '';
+    _ui.error = /** @type {any} */ (e)?.message || String(e);
+  }
+  draw();
+}
+
+/** Starts Update all boxes, then follows it. */
+async function updateAll() {
+  try {
+    await startAll();
+    _ui.error = '';
+  } catch (e) {
+    if (/** @type {any} */ (e)?.error === 'cancelled') return;
+    _ui.error = /** @type {any} */ (e)?.message || String(e);
+  }
+  await load();
+}
+
 function onClick(e) {
   const button = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
   if (!button) return;
   const d = button.dataset;
   if (d.bxaOp) return void act(d.bxaOp, d.bxaTarget || '');
+  if (d.bxpShutdown !== undefined) return void shutDown();
+  if (d.bxpWake !== undefined) return void wakeBox();
+  if (d.bxpUpdateAll !== undefined) return void updateAll();
   if (d.bxaLink !== undefined || d.bxaUnlink !== undefined) return void link(d.bxaLink !== undefined);
   if (d.bxaOpenBox !== undefined) return void openBox();
   if (d.bxvClose !== undefined) return void close();
@@ -499,7 +562,9 @@ function onClick(e) {
   if (d.bxvView) {
     _ui.view = d.bxvView;
     draw();
-    return void focusFirst(`[data-bxv-view="${_ui.view}"]`);
+    focusFirst(`[data-bxv-view="${_ui.view}"]`);
+    if (_ui.view === 'updates') void load(); // Update all boxes is read with it
+    return;
   }
   if (d.bxvTab) {
     _ui.tab = d.bxvTab;

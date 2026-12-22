@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+import backend.api.boxes_doers  # noqa: F401  (M5: Kiboto's update, power and scrub as actions)
 from backend import box_session, rate_limit
 from backend.auth import (
     AuthenticatedPrincipal,
@@ -26,7 +27,16 @@ from backend.auth import (
 )
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError
-from backend.services import boxes, boxes_act, boxes_ask, boxes_console, boxes_pass, peer_link
+from backend.services import (
+    boxes,
+    boxes_act,
+    boxes_ask,
+    boxes_console,
+    boxes_pass,
+    boxes_power,
+    boxes_update_all,
+    peer_link,
+)
 
 router = APIRouter(tags=["Boxes"])
 
@@ -187,6 +197,7 @@ class ActionIn(BaseModel):
     op: str = Field(..., max_length=40)
     target: str = Field("", max_length=140)
     req: str = Field("", max_length=32)  # the same id again after a timeout: never done twice there
+    typed: str = Field("", max_length=80)  # shut down (M5): that box's name, typed by the person
 
 
 def _confirm_target(box: str, target: str) -> str:
@@ -209,6 +220,8 @@ async def post_action(
     if not principal.has_any_scope(*found[0]):
         raise ApiError(403, "You may not do this on this box, so not on another one either.", "boxes_no_right_here")
     rec = peer_link.link(box_id) or {}
+    if body.op == "manage.power.shutdown" and body.typed.strip() != str(rec.get("name") or box_id):
+        raise ApiError(400, "Type that box's name to shut it down.", "boxes_name_mismatch")
     if found[1]:
         confirm_or_raise(request, principal, found[1], _confirm_target(str(rec.get("name") or box_id), body.target))
     try:
@@ -217,6 +230,62 @@ async def post_action(
         )
     except boxes_ask.AskError as e:
         raise _ask_refused(e) from None
+
+
+# --- M5: Wake-on-LAN and Update all boxes ----------------------------------------------------------------
+UPDATE_SCOPES = boxes_power.ACTIONS["manage.update.apply"][0]
+
+
+@router.post("/boxes/{box_id}/wake", dependencies=[Depends(require_scope("system:view"))])
+async def post_wake(
+    box_id: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Wakes that box with Wake-on-LAN: a UDP broadcast on the home network both boxes share, to the
+    address that box gave while it was on. For a person who may restart this box (system:power), linked
+    on that box, while it let this box manage it. 409 boxes_no_wake or boxes_not_same_network when it
+    can't be woken from here."""
+    refuse_unless_person(principal)
+    if not principal.has_any_scope(*boxes_power.ACTIONS["manage.power.restart"][0]):
+        raise ApiError(403, "You may not do this on this box, so not on another one either.", "boxes_no_right_here")
+    if not _BOX_ID.match(box_id):
+        raise ApiError(404, "No linked box with that id.", "boxes_not_linked")
+    wait = rate_limit.hit(f"boxes-wake:{principal.user_id}", 6, 60.0)
+    if wait:
+        raise ApiError(429, "Asked too often: wait a minute.", "boxes_busy", extra={"wait": wait})
+    try:
+        return await asyncio.to_thread(boxes_ask.wake, box_id, _actor(principal), client_ip(request))
+    except boxes_ask.AskError as e:
+        raise _ask_refused(e) from None
+
+
+@router.get("/boxes/all/update", dependencies=[Depends(require_scope("system:view"))])
+async def get_update_all(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Update all boxes: the last run (running, each box's step and why one stopped it) and the boxes a run
+    would take now for this person (`ready`), and whether they may start one (`can`)."""
+    out = boxes_update_all.state()
+    ready = await asyncio.to_thread(boxes_update_all.candidates, principal.user_id or "")
+    can = is_person_session(principal) and principal.has_any_scope(*UPDATE_SCOPES)
+    return {**out, "ready": [{"id": s["id"], "name": s["name"], "to": s["to"]} for s in ready], "can": can}
+
+
+@router.post("/boxes/all/update", dependencies=[Depends(require_scope("system:view"))])
+async def post_update_all(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Updates Kiboto on every box this one may manage that waits for an update, one at a time: the next
+    only after the one before is back on its new version and passed its checks; it stops at the first
+    that does not and says why. People only, with the right to update Kiboto here (each box checks its
+    own again). 428 before it starts (boxes.update_all)."""
+    refuse_unless_person(principal)
+    if not principal.has_any_scope(*UPDATE_SCOPES):
+        raise ApiError(403, "You may not update Kiboto here, so not on other boxes either.", "boxes_no_right_here")
+    ready = await asyncio.to_thread(boxes_update_all.candidates, principal.user_id or "")
+    if ready:
+        confirm_or_raise(request, principal, "boxes.update_all", ", ".join(s["name"] for s in ready))
+    try:
+        return await asyncio.to_thread(boxes_update_all.start, _actor(principal), client_ip(request))
+    except boxes_update_all.UpdateAllError as e:
+        raise ApiError(e.status, str(e), e.key) from None
 
 
 @router.get("/boxes/{box_id}/jobs/{job_id}", dependencies=[Depends(require_scope("system:view"))])

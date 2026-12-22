@@ -361,6 +361,20 @@ def _own_sealed_folder_keys(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_boxes_power_threads(monkeypatch):
+    """Several boxes, M5: a restart or shut down asked from another box runs in a thread a few seconds
+    later (boxes_power.later), and Update all boxes runs in one (boxes_update_all.start): tests start
+    none, unless they put a Thread back themselves."""
+    import types
+
+    from backend.services import boxes_power, boxes_update_all
+
+    idle = types.SimpleNamespace(Thread=lambda *a, **k: types.SimpleNamespace(start=lambda: None))
+    monkeypatch.setattr(boxes_power, "threading", idle)
+    monkeypatch.setattr(boxes_update_all, "threading", types.SimpleNamespace(Thread=idle.Thread))
+
+
+@pytest.fixture(autouse=True)
 def _no_folder_encrypt_threads(monkeypatch):
     """Encrypting a shared folder by copying (fconv-1) runs its steps in a thread that copies real
     folders: tests start none, unless they put folder_convert._spawn_thread back themselves."""

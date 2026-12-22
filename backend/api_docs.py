@@ -101,6 +101,7 @@ OWN_RATE_LIMITS = {
     "POST /auth/me/smb-password": "Wrong passwords lock this for the account for a while.",
     "PUT /auth/me/profile": "Wrong current passwords lock e-mail address changes for the account for a while.",
     "POST /auth/box-pass": "10 passes a minute per address; a used, old or refused pass counts too.",
+    "POST /boxes/{box_id}/wake": "6 wake-ups a minute per person.",
     "POST /auth/private-folder-pass": "Wrong passwords lock opening private folders for the account for a while.",
     "POST /activity/unlock": "Wrong passwords lock showing the household's activity for the account for a while.",
     "POST /security": "Wrong current passwords lock password changes from this address for a while.",

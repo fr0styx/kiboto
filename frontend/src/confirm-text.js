@@ -435,6 +435,36 @@ const ACTIONS = {
     'Restart or turn off the machine {target} on that box at once? Unsaved work inside it is lost.',
     true,
   ],
+  'boxes.kiboto_update': [
+    'Update Kiboto',
+    'Update Kiboto on {target}? It restarts when the new version is ready, and goes back by itself when the new version does not hold up.',
+    false,
+  ],
+  'boxes.power_restart': [
+    'Restart the box',
+    'Restart {target}? Its apps, machines and files are away for a few minutes.',
+    true,
+  ],
+  'boxes.power_shutdown': [
+    'Shut down the box',
+    'Shut down {target}? It stays off until its power button is pressed or it is woken from here.',
+    true,
+  ],
+  'boxes.drive_test': [
+    'Run the self-test',
+    'Run a short self-test on the drive {target}? It takes about two minutes, and a sleeping drive wakes up for it.',
+    false,
+  ],
+  'boxes.pool_scrub': [
+    'Check the pool',
+    'Check every block of the pool {target}? The pool is slower until the check ends, which can take hours.',
+    false,
+  ],
+  'boxes.update_all': [
+    'Update them all',
+    'Update Kiboto on {target}, one box at a time? The next starts only after the one before is back and passed its checks.',
+    false,
+  ],
   'fleet.offer_space': [
     'Give backup space',
     'Let {target} back up to this box? Its backups are append-only and encrypted with its own key; they use space here.',

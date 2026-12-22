@@ -241,6 +241,12 @@
       "maxLength": 140,
       "title": "Target",
       "type": "string"
+     },
+     "typed": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Typed",
+      "type": "string"
      }
     },
     "required": [
@@ -98935,6 +98941,70 @@
     ]
    }
   },
+  "/api/v1/boxes/all/update": {
+   "get": {
+    "description": "Update all boxes: the last run (running, each box's step and why one stopped it) and the boxes a run\nwould take now for this person (`ready`), and whether they may start one (`can`).",
+    "operationId": "get_update_all_api_v1_boxes_all_update_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Update All Api V1 Boxes All Update Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Update All",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Updates Kiboto on every box this one may manage that waits for an update, one at a time: the next\nonly after the one before is back on its new version and passed its checks; it stops at the first\nthat does not and says why. People only, with the right to update Kiboto here (each box checks its\nown again). 428 before it starts (boxes.update_all).",
+    "operationId": "post_update_all_api_v1_boxes_all_update_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Update All Api V1 Boxes All Update Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post Update All",
+    "tags": [
+     "Boxes"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/boxes/link-accept": {
    "post": {
     "description": "Lets that person on that box act here as the signed-in person (with this box's own rights, checked\nat every action). Needs this person's own password here (409 until it comes). Kids, guests and\nhelpers are refused.",
@@ -99537,6 +99607,62 @@
     "tags": [
      "Boxes"
     ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/boxes/{box_id}/wake": {
+   "post": {
+    "description": "Wakes that box with Wake-on-LAN: a UDP broadcast on the home network both boxes share, to the\naddress that box gave while it was on. For a person who may restart this box (system:power), linked\non that box, while it let this box manage it. 409 boxes_no_wake or boxes_not_same_network when it\ncan't be woken from here.",
+    "operationId": "post_wake_api_v1_boxes__box_id__wake_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "box_id",
+      "required": true,
+      "schema": {
+       "title": "Box Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Wake Api V1 Boxes  Box Id  Wake Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Wake",
+    "tags": [
+     "Boxes"
+    ],
+    "x-rate-limit": {
+     "description": "6 wake-ups a minute per person."
+    },
     "x-required-scopes": [
      "system:view"
     ]

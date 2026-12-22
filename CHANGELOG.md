@@ -238,6 +238,12 @@ Music: administrators add any shared folder, or a folder inside one, to the musi
 
 Music: each person can add the Music folder in their own folder to their music in My account › Music. It is off until they turn it on, and only they hear it: it is never in anyone else's search, lists, playlists, covers or streams, an administrator's included.
 
+Several boxes: restart or shut down another box of the household from the Boxes window (Kiboto OS only). Shut down asks for that box's name to be typed first; the other box tells its administrators who restarted or shut it down, and the away message waits while it restarts.
+
+Several boxes: Wake it. A box that is off or asleep is woken from the Boxes window with Wake-on-LAN when both boxes are on the same home network; the box told this one how to wake it while it was on.
+
+Several boxes: Back up now, a pool's error check and a drive's short self-test on another box, and Kiboto's own update there. Update all boxes updates the household's other boxes one at a time, the next only after the one before is back on its new version and passed its checks, and stops at the first that does not, saying why.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

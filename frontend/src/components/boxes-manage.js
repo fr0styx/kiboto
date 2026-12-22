@@ -12,6 +12,7 @@ import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { postWithOwnPassword } from './admin-password.js';
 import { dropAccount, managedHtml } from './boxes/boxes-act.js';
+import './boxes/boxes-power.js'; // the words of the M5 actions in "Done here from there"
 import '../styles/boxes-lazy.css';
 
 await loadTexts('boxes');

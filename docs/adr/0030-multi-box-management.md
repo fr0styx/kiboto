@@ -4,8 +4,9 @@
   switch, the grants with their origin checks, and the managed box's side (see *M1 as built*).
   M2 built (21 Dec 2026): the read-only Boxes window, its cache, the away alert and bell entries
   (see *M2 as built*). M3 built (21 Dec 2026): account linking and actions (see *M3 as built*).
-  M4 built (21 Dec 2026): Open Box B and the top-bar box switcher (see *M4 as built*). The other
-  batches are listed under *Delivery*.
+  M4 built (21 Dec 2026): Open Box B and the top-bar box switcher (see *M4 as built*). M5 built
+  (21 Dec 2026): Kiboto's update, Update all boxes, restart, shut down, Wake-on-LAN, backup now, the
+  short self-test and the scrub (see *M5 as built*). The other batches are listed under *Delivery*.
 - **Date:** 2026-12-21
 - **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
   may do what on the other box, what can never be done from another box, and the order of work
@@ -408,6 +409,54 @@ network once the friends' pairing ceremony exists.
   its page in the Boxes window, then All boxes. A pill with this box's name and the worst light on a
   desktop; the phone top bar's 44 px button and a bottom sheet on a phone. A box's page in Boxes has
   Open beside "You act there as". The new tab opens at once and goes to that box when the pass comes.
+
+## M5 as built
+
+- Six ops on the managed box (`backend/services/boxes_power.py`, registered through
+  `boxes_act.register` with `need` `manage`, so the M3 checks hold for each: household link, switch on,
+  not paused, `req` kept 15 minutes, 20 actions a minute, the linked account's scopes, both logs with
+  the person's name): `manage.update.apply` (`system:power` or `system:manage`), `manage.power.restart`
+  and `.shutdown` (`system:power`), `manage.backup.run` (`backup:manage`, the repository's id),
+  `manage.drive.smart_short` (`storage:admin`, the drive's device name) and `manage.pool.scrub`
+  (`storage:admin`, the pool's name; never a path). Each runs this box's own code: the update check and
+  apply of Settings › Updates (`api/boxes_doers.py`; refused with `current` when nothing waits), the
+  reboot and shut down routes, `offsite_backup.start_backup`, `disks.run_disk_smart_test(dev, "short")`
+  and the scrub route. No `manage.update.check`: the update runs the check first, and the overview's
+  "update waiting" is update_watch's own.
+- Update, restart and shut down only where Kiboto is the system (Companion answers `on_the_box`);
+  restart and shut down happen 8 s after the answer so the job, both logs and the message land first.
+  Each sends this box's administrators a security message (`ev.boxes_update`, `ev.boxes_restart`,
+  `ev.boxes_shutdown`: who, from which box).
+- The console: update, restart, self-test and scrub ask the usual confirmation (`boxes.kiboto_update`,
+  `boxes.power_restart`, `boxes.drive_test`, `boxes.pool_scrub`; target the box's or item's name). Shut
+  down asks the person to type that box's name first; `POST /api/boxes/{id}/actions` refuses a
+  `typed` that is not that name (`boxes_name_mismatch`) before its confirmation (`boxes.power_shutdown`).
+  A backup now asks nothing more. The overview now carries each drive's `dev` and each backup's `id`.
+- The away alert is held after an update or restart asked from here (30 minutes; the 30-minute count
+  starts when the hold ends) and after a shut down until the box answers again; a hold whose box never
+  went away ends after 10 minutes. The card says `held` (Updating Kiboto, Restarting, Shut down from
+  here) in place of "Away since".
+- Wake (`backend/services/boxes_wake.py`): B adds `wake` {mac, net} to `manage.caps` only for a box
+  given `manage`, read from `/proc/net/route` and `/sys/class/net` (the default route's port, a real
+  port, bridge or bond; no command runs). A keeps it in its cache, never in the card.
+  `POST /api/boxes/{id}/wake` (people only, `system:power` here, 6 a minute): the link must be the
+  household's, `manage` given and not paused at the last answer, the person linked there, and B's
+  network one of this box's own private on-link networks; then a magic packet goes to that network's
+  broadcast address on ports 9 and 7 (UDP, no root). Logged as `boxes.action` op `manage.wake`.
+- Update all boxes (`backend/services/boxes_update_all.py`, `GET`/`POST /api/boxes/all/update`; start
+  needs `system:power` or `system:manage` here and the confirmation `boxes.update_all` with the boxes'
+  names; a session opened from another box confirms its password first): the boxes this person may
+  update with an update waiting, in name order, never this box itself. One at a time: ask
+  `manage.update.apply` (one retry with the same `req`), follow its job until it starts, wait (up to
+  30 minutes) until the box answers on another version, read it afresh and check it answers as watched
+  with no new urgent alert. The first box that fails stops the run with why (`kept_old`, `not_back`,
+  `urgent`, `too_long`, or the box's own refusal); the rest are not started. Logged as
+  `boxes.update_all` (started, then done or where it stopped).
+- The window (`components/boxes/boxes-power.js`, words in the locale part `boxp`): "The box itself:"
+  Restart and Shut down under "You act there as"; Wake it when the box is away and told how to wake
+  it; Check for errors, Short self-test and Back up now on Health's rows; Update Kiboto on Updates;
+  Update all boxes on All updates with each box's step. Every button follows the M3 rules (linked,
+  `manage`, not paused, that box lists the op, and it answers now).
 
 ## Consequences
 
