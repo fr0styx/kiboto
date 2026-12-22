@@ -38,15 +38,18 @@ from backend.config import logger
 from backend.fsutil import atomic_write_text
 from backend.services import acme_dns, ddns, headscale_api, headscale_config, headscale_state
 
-VERSION = "0.29.8"
+VERSION = "0.29.9"
 MINOR = "0.29"
 IMAGE_REPO = "ghcr.io/juanfont/headscale"
-# The 0.29.8 image index (amd64 and arm64) as GHCR serves it: the registry's Docker-Content-Digest for
-# the tag 0.29.8 (and v0.29.8), checked on 20 Dec 2026 against the sha256 of the index itself; its
-# amd64 manifest is sha256:89c0e4af252427fbc5b36c06dd0cdfe7c0eec660005fd3a80fe3331d78f5568b and arm64
-# sha256:0083ca72eb558f55f79d40bcb2a63d9bd287b8618ccef20bf1e180697d175b25 (built 26 Nov 2026, the
-# release day). Headscale signs nothing: this pin, inside Kiboto's own signed release, is the trust.
-DIGEST = "sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0"
+# The 0.29.9 image index (amd64 and arm64) as GHCR serves it: the registry's Docker-Content-Digest for
+# the tag 0.29.9 (and v0.29.9), checked on 22 Dec 2026 against the sha256 of the index itself; its
+# amd64 manifest is sha256:1e8873edc03e37f5051ba48a3da16d80113d1cb1b5f0100f120c47f8d2a4aaff and arm64
+# sha256:dddef45778f2d9e99b7a1590fed3c0525bac4d8aa50ba152fd39d8f1cfedd5cc (built 22 Dec 2026, the
+# release day). 0.29.9 is a patch release (a newer Go and dependencies; no database or config change),
+# so the 0.29 settings stay. A server made from an older pin keeps running until an administrator taps
+# Update (headscale_upgrade). Headscale signs nothing: this pin, inside Kiboto's own signed release, is
+# the trust.
+DIGEST = "sha256:283bc78297214ae91da36c90ac0ee71c81a98afc2d47e0f4bd1eecde049ae1c8"
 IMAGE = f"{IMAGE_REPO}@{DIGEST}"
 CONTAINER = headscale_api.CONTAINER
 LABEL = "Kiboto remote access server"

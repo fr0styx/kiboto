@@ -268,7 +268,8 @@ def test_each_person_gets_the_lower_of_both_levels(detail, theirs, ours, may):
     assert cs.can_change(cal, Who("u-den", "kid")) is False
 
 
-def test_tasks_and_notes_never_go_into_a_friends_calendar(boxes):
+def test_nothing_is_written_into_the_copy_of_a_friends_calendar_here(boxes):
+    # tasks, notes and events of a friend's calendar are made on the friend's box (fed-10), never here
     _share(boxes, _own())
     copy = _take(boxes)
     with pytest.raises(CalendarError) as e:
@@ -627,9 +628,7 @@ def test_the_calendar_window_shows_and_changes_a_friends_calendar(client, routes
     assert r.status_code == 200 and r.json()["event"]["title"] == "Barbecue"
     assert client.patch(url, json={"notify_me": True}, headers=den).status_code == 200  # nothing to send
     r = client.patch(url, json={"calendar": "0" * 16}, headers=den)
-    assert r.status_code == 422 and r.json()["error"] == "fedcal_events_only"
-    r = client.post("/api/calendar/tasks", json={"calendar": cal["id"], "title": "Buy coal"}, headers=den)
-    assert r.status_code == 422 and r.json()["error"] == "fedcal_events_only"
+    assert r.status_code == 422 and r.json()["error"] == "fedcal_move"  # a move is its own step (fed-10)
     r = client.post("/api/calendar/events", json=new, headers=routes["kit"])
     assert r.status_code == 403  # kids look only
     assert client.delete(url, headers=den).json()["deleted"] == "all"

@@ -34,6 +34,7 @@ router = APIRouter(prefix="/calendar", tags=["Calendar & Notes"])
 WRITE = ("system:config", "shares:user_write")
 MANAGE = ("system:config",)
 CHANGED_ELSEWHERE = "This event was changed somewhere else since you opened it. Close it and open it again."
+MOVE_ALONE = "Moving an event into or out of a friend's calendar is a step of its own (Move to calendar)."
 MAX_WINDOW_DAYS = 62
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -125,6 +126,10 @@ FILES = (
     "Files from Kiboto on the event (at most 10): those it has by id, new ones by path; each a file the "
     "person may open. A reference, never a copy"
 )
+BOXES = (
+    "Friends' boxes the event invites, by id: only boxes its calendar is shared with to change (Friends' "
+    "Kiboto); their people answer from their box"
+)
 
 
 class EventIn(BaseModel):
@@ -143,6 +148,7 @@ class EventIn(BaseModel):
     invitees: list[str] = Field(default_factory=list, max_length=60, description="People at home, by account id")
     outside: list[StrictStr] = Field(default_factory=list, max_length=60, description=OUTSIDE)
     files: list[FileIn] = Field(default_factory=list, max_length=20, description=FILES)
+    boxes: list[StrictStr] = Field(default_factory=list, max_length=20, description=BOXES)
 
 
 class EventPatch(BaseModel):
@@ -161,6 +167,7 @@ class EventPatch(BaseModel):
     invitees: list[str] | None = Field(default=None, max_length=60)
     outside: list[StrictStr] | None = Field(default=None, max_length=60, description=OUTSIDE)
     files: list[FileIn] | None = Field(default=None, max_length=20, description=FILES)
+    boxes: list[StrictStr] | None = Field(default=None, max_length=20, description=BOXES)
     version: str | None = Field(
         default=None,
         max_length=40,
@@ -171,6 +178,13 @@ class EventPatch(BaseModel):
 
 class AnswerIn(BaseModel):
     answer: Literal["yes", "maybe", "no"]
+
+
+class MoveIn(BaseModel):
+    calendar: str = Field(..., min_length=1, max_length=64, description="The calendar the event goes to")
+    version: str | None = Field(
+        default=None, max_length=40, description="The event's version as the editor opened it (409 when it changed)"
+    )
 
 
 class TaskIn(BaseModel):
@@ -274,6 +288,8 @@ def _cal_out(cal: dict[str, Any], who: Who, store: dict[str, Any], names: dict[s
         out["made_by"] = names.get(str(cal.get("created_by") or ""), "")
     if cal.get("kind") == fed_calendar.KIND:  # a friend's box shares it (Friends' Kiboto F8)
         out.update(fed_calendar.shown(cal))
+    elif out["can_change"]:  # the friends' boxes its events may invite (fed-10)
+        out["boxes"] = fed_calendar.boxes_for(str(cal["id"]))
     return out
 
 
@@ -300,6 +316,9 @@ def _event_view(
     out["by"] = names.get(str(ev.get("by") or ""), "") or str(ev.get("by_friend") or "")
     if ev.get("busy"):  # a friend's box shares only when it is busy
         out["busy"] = True
+    if ev.get("boxes"):  # friends' boxes it invites, with their people's answers (fed-10)
+        out["boxes"] = fed_calendar.box_view(ev)
+    out.update(fed_calendar.asked_view(ev, who))  # a friend's event that invites this box
     out["organizer"] = str(ev.get("by") or "") == who.uid
     mail = sent or {}
     out["outside"] = [
@@ -353,10 +372,11 @@ def _overview(store: dict[str, Any], who: Who, lo: dt.date, hi: dt.date) -> dict
             events += [_event_view(ev, occ, who, names, sent) for occ in cs.occurrences(ev, lo, hi)]
     events.sort(key=lambda e: (e["date"], e["time"] or "", e["title"]))
     week_ago = time.time() - 14 * 86400
+    friends = {c["id"]: str(c.get("box") or "") for c in cals if c.get("kind") == fed_calendar.KIND}
     tasks = [
         {
             **{k: t.get(k) for k in ("id", "calendar", "title", "due", "done", "done_at", "notes")},
-            "by": names.get(t.get("by", ""), ""),
+            "by": names.get(t.get("by", ""), "") or str(t.get("by_friend") or ""),
         }
         for t in store.get("tasks", [])
         if t.get("calendar") in ids and (not t.get("done") or float(t.get("done_at") or 0) > week_ago)
@@ -364,8 +384,9 @@ def _overview(store: dict[str, Any], who: Who, lo: dt.date, hi: dt.date) -> dict
     notes = [
         {
             **{k: n.get(k) for k in ("id", "calendar", "date", "text")},
-            "by": names.get(n.get("by", ""), ""),
+            "by": names.get(n.get("by", ""), "") or str(n.get("by_friend") or ""),
             "mine": n.get("by") == who.uid,
+            **({"box": friends[n["calendar"]]} if n.get("calendar") in friends else {}),
         }
         for n in store.get("day_notes", [])
         if n.get("calendar") in ids and lo.isoformat() <= str(n.get("date")) < hi.isoformat()
@@ -463,10 +484,10 @@ async def _friend(fn: Any, *args: Any) -> Any:
 
 def _friend_fields(data: dict[str, Any], given: set[str], ev: dict[str, Any] | None) -> dict[str, Any]:
     """The checked fields of an event of a friend's calendar: its words, times and repeat only."""
-    if any(data.get(k) for k in ("invitees", "outside", "files") if k in given):
+    if any(data.get(k) for k in ("invitees", "outside", "files", "boxes") if k in given):
         raise CalendarError(422, "Invitations and files stay in this box's own calendars.", "fedcal_no_people")
     if ev is not None and data.get("calendar") not in (None, ev.get("calendar")):
-        raise CalendarError(422, "Only events go into a calendar from a friend's box.", "fedcal_events_only")
+        raise CalendarError(422, MOVE_ALONE, "fedcal_move")
     when = cs.when_of(ev, str(data.get("occ") or "")) if ev is not None else None
     return _event_fields(data, given, when, str((ev or {}).get("rrule") or ""))
 
@@ -634,6 +655,8 @@ async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = 
         ev.update(_event_fields(data, set(data) - ({"all_day", "repeat"} - body.model_fields_set), None))
         if data["files"]:
             ev["files"] = calendar_files.merged(data["files"], [], made)
+        if data["boxes"]:
+            ev["boxes"] = fed_calendar.checked_boxes(cal["id"], data["boxes"])
         _set_people(ev, data, {"notify_me", "invitees", "outside"}, who)
         calendar_invites.check(None, ev, who)
         store.setdefault("events", []).append(ev)
@@ -687,7 +710,10 @@ async def calendar_change_event(
         if files is not None and files != list(ev.get("files") or []):
             fields["files"] = files
         if body.calendar is not None and body.calendar != ev.get("calendar"):
+            if fed_calendar.moves_across(store, ev, body.calendar):
+                raise CalendarError(422, MOVE_ALONE, "fedcal_move")
             fields["calendar"] = cs.changeable_or_refuse(store, body.calendar, who)["id"]
+        _set_boxes(ev, fields, body.boxes)
         held = cs.change_event(store, ev, fields, scope, occ)
         _set_people(held, data, given, who)
         calendar_invites.check(before, held, who)
@@ -697,6 +723,52 @@ async def calendar_change_event(
         return held, works
 
     ev, works = await _do(change)
+    await asyncio.to_thread(calendar_invites.deliver, works, who)
+    return {"event": _event_view(ev, None, who, cs.names())}
+
+
+def _set_boxes(ev: dict[str, Any], fields: dict[str, Any], boxes: list[str] | None) -> None:
+    """The friends' boxes an event invites (fed-10): those named, or after it moved to another calendar here,
+    those its new calendar is still shared with to change. They belong to the whole event."""
+    cal_id = str(fields.get("calendar") or ev.get("calendar") or "")
+    if boxes is not None:
+        fields["boxes"] = fed_calendar.checked_boxes(cal_id, boxes)
+    elif "calendar" in fields and ev.get("boxes"):
+        fields["boxes"] = fed_calendar.kept_boxes({**ev, "calendar": cal_id})
+
+
+@router.post("/events/{event_id}/move", response_model=EventOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_move_event(
+    event_id: str, body: MoveIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Moves the whole event to another calendar. Between this box's own calendars it changes calendar;
+    into or out of a friend's calendar (Friends' Kiboto) it is made there and then deleted here (kept 30
+    days in Recently deleted), only where both boxes allow changes; refused (409) when it changed since the
+    editor opened it, and (422 fedcal_move_people) while it invites people or has files."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    try:
+        ev = _event_or_404(store, event_id, who)
+    except CalendarError as e:
+        raise _refusal(e) from e
+    if fed_calendar.moves_across(store, ev, body.calendar):
+        person = cs.names().get(who.uid, "")
+        moved = await _friend(fed_calendar.move_event, who, event_id, body.calendar, body.version, person)
+        return _friend_out(moved, who)
+
+    def move(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
+        ev = _event_or_404(store, event_id, who)
+        cs.changeable_or_refuse(store, str(ev.get("calendar") or ""), who)
+        if body.version is not None and body.version != cs.version_of(ev):
+            raise CalendarError(409, CHANGED_ELSEWHERE, "calendar_changed")
+        before = calendar_invites.snap(ev)
+        fields = {"calendar": cs.changeable_or_refuse(store, body.calendar, who)["id"]}
+        _set_boxes(ev, fields, None)
+        held = cs.change_event(store, ev, fields, "all", "")
+        calendar_invites.check(before, held, who)
+        return held, [calendar_invites.settle(before, held, who)]
+
+    ev, works = await _do(move)
     await asyncio.to_thread(calendar_invites.deliver, works, who)
     return {"event": _event_view(ev, None, who, cs.names())}
 
@@ -732,8 +804,12 @@ async def calendar_delete_event(
 async def calendar_answer(
     event_id: str, body: AnswerIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """An invited person's answer: going, maybe or can't come."""
+    """An invited person's answer: going, maybe or can't come. An event of a friend's calendar that invites
+    this box: sent to the friend's box, which keeps it with the person's name and this box's (fed-10)."""
     who = _who(principal)
+    if fed_calendar.friend_event(await asyncio.to_thread(cs.load), event_id) is not None:
+        person = cs.names().get(who.uid, "")
+        return _friend_out(await _friend(fed_calendar.answer, who, event_id, body.answer, person), who)
 
     def answer(store: dict[str, Any]) -> dict[str, Any]:
         ev = _event_or_404(store, event_id, who)
@@ -748,6 +824,15 @@ async def calendar_answer(
 
 
 # --- tasks and day notes --------------------------------------------------------------------------
+
+
+MOVE_TASK = "Tasks move only between this box's own calendars."
+
+
+def _item_out(item: dict[str, Any] | None) -> dict[str, Any]:
+    """A task or day note of a friend's calendar as it is here after the friend's box made the change."""
+    keys = ("id", "calendar", "title", "due", "done", "done_at", "notes", "date", "text")
+    return {k: item[k] for k in keys if k in item} if item else {}
 
 
 def _due(value: str) -> str:
@@ -767,8 +852,13 @@ def _owned_item(store: dict[str, Any], kind: str, item_id: str, who: Who) -> dic
 
 @router.post("/tasks", response_model=TaskOut, dependencies=[Depends(require_scope(*WRITE))])
 async def calendar_add_task(body: TaskIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Adds a task (a due day or none) to one of the person's calendars."""
+    """Adds a task (a due day or none) to one of the person's calendars (a friend's one: made on the
+    friend's box, fed-10)."""
     who = _who(principal)
+    if body.calendar and fed_calendar.friend_calendar(await asyncio.to_thread(cs.load), body.calendar):
+        fields = {"title": body.title.strip(), "due": await _friend(_due, body.due), "notes": body.notes.strip()}
+        person = cs.names().get(who.uid, "")
+        return {"task": _item_out(await _friend(fed_calendar.add_item, who, "task", body.calendar, fields, person))}
 
     def add(store: dict[str, Any]) -> dict[str, Any]:
         cal = _target(store, body.calendar, who)
@@ -789,6 +879,16 @@ async def calendar_change_task(
     """Changes a task, or ticks it done (or not)."""
     who = _who(principal)
     given = body.model_fields_set
+    store = await asyncio.to_thread(cs.load)
+    copy = fed_calendar.friend_item(store, "task", task_id)
+    if copy is not None or (body.calendar and fed_calendar.friend_calendar(store, body.calendar)):
+        if body.calendar not in (None, (copy or {}).get("calendar")):
+            raise ApiError(422, MOVE_TASK, "fedcal_move_task")
+        fields = {k: v for k, v in body.model_dump().items() if k in given and k != "calendar" and v is not None}
+        if "due" in fields:
+            fields["due"] = await _friend(_due, fields["due"])
+        person = cs.names().get(who.uid, "")
+        return {"task": _item_out(await _friend(fed_calendar.change_item, who, "task", task_id, fields, person))}
 
     def change(store: dict[str, Any]) -> dict[str, Any]:
         task = _owned_item(store, "task", task_id, who)
@@ -810,8 +910,11 @@ async def calendar_change_task(
 
 @router.delete("/tasks/{task_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
 async def calendar_delete_task(task_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Deletes a task (kept 30 days in Recently deleted)."""
+    """Deletes a task (kept 30 days in Recently deleted; a friend's one, on the friend's box)."""
     who = _who(principal)
+    if fed_calendar.friend_item(await asyncio.to_thread(cs.load), "task", task_id) is not None:
+        await _friend(fed_calendar.delete_item, who, "task", task_id, cs.names().get(who.uid, ""))
+        return {}
 
     def remove(store: dict[str, Any]) -> None:
         task = _owned_item(store, "task", task_id, who)
@@ -824,8 +927,12 @@ async def calendar_delete_task(task_id: str, principal: AuthenticatedPrincipal =
 
 @router.post("/day-notes", response_model=NoteOut, dependencies=[Depends(require_scope(*WRITE))])
 async def calendar_add_note(body: NoteIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Adds a note to a day of one of the person's calendars."""
+    """Adds a note to a day of one of the person's calendars (a friend's one: made on the friend's box)."""
     who = _who(principal)
+    if body.calendar and fed_calendar.friend_calendar(await asyncio.to_thread(cs.load), body.calendar):
+        fields = {"date": body.date, "text": body.text.strip()}
+        person = cs.names().get(who.uid, "")
+        return {"note": _item_out(await _friend(fed_calendar.add_item, who, "note", body.calendar, fields, person))}
 
     def add(store: dict[str, Any]) -> dict[str, Any]:
         cal = _target(store, body.calendar, who)
@@ -844,6 +951,10 @@ async def calendar_change_note(
 ):
     """Changes a day note's text."""
     who = _who(principal)
+    if fed_calendar.friend_item(await asyncio.to_thread(cs.load), "note", note_id) is not None:
+        person = cs.names().get(who.uid, "")
+        fields = {"text": body.text.strip()}
+        return {"note": _item_out(await _friend(fed_calendar.change_item, who, "note", note_id, fields, person))}
 
     def change(store: dict[str, Any]) -> dict[str, Any]:
         note = _owned_item(store, "note", note_id, who)
@@ -855,8 +966,11 @@ async def calendar_change_note(
 
 @router.delete("/day-notes/{note_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
 async def calendar_delete_note(note_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Deletes a day note (kept 30 days in Recently deleted)."""
+    """Deletes a day note (kept 30 days in Recently deleted; a friend's one, on the friend's box)."""
     who = _who(principal)
+    if fed_calendar.friend_item(await asyncio.to_thread(cs.load), "note", note_id) is not None:
+        await _friend(fed_calendar.delete_item, who, "note", note_id, cs.names().get(who.uid, ""))
+        return {}
 
     def remove(store: dict[str, Any]) -> None:
         note = _owned_item(store, "note", note_id, who)

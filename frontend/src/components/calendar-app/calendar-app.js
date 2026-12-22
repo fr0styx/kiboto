@@ -121,6 +121,24 @@ function holidaysFor(start, end) {
   return out;
 }
 
+/** @type {Promise<void> | null} */
+let fedx = null;
+
+/** Friends' calendars in the event drawer (cal-fedx.js, fed-10): loaded once a friend's calendar is here
+ *  or a calendar here is shared with a friend's box to change. */
+function wantFedx() {
+  if (fedx || !(state.data?.calendars || []).some((c) => c.kind === 'friend' || c.boxes?.length)) return;
+  fedx = import('./cal-fedx.js')
+    .then((m) => {
+      m.init(E.kit);
+      E.ext.x = m;
+      if (state.layer === 'editor') renderLayer();
+    })
+    .catch(() => {
+      fedx = null;
+    });
+}
+
 /** Reads the days shown: the overview, the links' events and the links. */
 export async function load() {
   const seq = ++state.seq;
@@ -143,6 +161,7 @@ export async function load() {
       if (!onPhone() && VIEWS.includes(data.prefs?.view)) state.view = data.prefs.view;
     }
   }
+  wantFedx();
   state.feeds = (feeds?.events || []).filter((e) => e.source === 'synced');
   state.feedList = feedList?.feeds || [];
   state.holidays = holidaysFor(start, end);
@@ -709,8 +728,10 @@ async function onSubmit(ev) {
     const input = /** @type {HTMLInputElement} */ (form.elements.namedItem('title'));
     const text = input.value.trim();
     if (!text) return;
+    // a calendar to pick only while a friend's calendar here may be changed (fed-10)
+    const calendar = /** @type {HTMLSelectElement | null} */ (form.elements.namedItem('calendar'))?.value || '';
     try {
-      await api.post('/api/calendar/tasks', { title: text });
+      await api.post('/api/calendar/tasks', calendar ? { title: text, calendar } : { title: text });
       input.value = '';
     } catch (err) {
       showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');

@@ -14273,6 +14273,15 @@
       "title": "All Day",
       "type": "boolean"
      },
+     "boxes": {
+      "description": "Friends' boxes the event invites, by id: only boxes its calendar is shared with to change (Friends' Kiboto); their people answer from their box",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Boxes",
+      "type": "array"
+     },
      "calendar": {
       "default": "",
       "description": "The calendar's id; empty: My calendar",
@@ -14421,6 +14430,22 @@
        }
       ],
       "title": "All Day"
+     },
+     "boxes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Friends' boxes the event invites, by id: only boxes its calendar is shared with to change (Friends' Kiboto); their people answer from their box",
+      "title": "Boxes"
      },
      "calendar": {
       "anyOf": [
@@ -54446,24 +54471,6 @@
     "title": "MoveBody",
     "type": "object"
    },
-   "MoveIn": {
-    "properties": {
-     "host": {
-      "default": "",
-      "maxLength": 255,
-      "title": "Host",
-      "type": "string"
-     },
-     "seen": {
-      "default": "",
-      "maxLength": 64,
-      "title": "Seen",
-      "type": "string"
-     }
-    },
-    "title": "MoveIn",
-    "type": "object"
-   },
    "MoveList": {
     "properties": {
      "machines": {
@@ -91576,6 +91583,35 @@
     "title": "SwitchIn",
     "type": "object"
    },
+   "backend__api__calendar_app__MoveIn": {
+    "properties": {
+     "calendar": {
+      "description": "The calendar the event goes to",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Calendar",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The event's version as the editor opened it (409 when it changed)",
+      "title": "Version"
+     }
+    },
+    "required": [
+     "calendar"
+    ],
+    "title": "MoveIn",
+    "type": "object"
+   },
    "backend__api__calendar_app__NoteIn": {
     "properties": {
      "calendar": {
@@ -91703,6 +91739,24 @@
      "key"
     ],
     "title": "KeyIn",
+    "type": "object"
+   },
+   "backend__api__family_signin__MoveIn": {
+    "properties": {
+     "host": {
+      "default": "",
+      "maxLength": 255,
+      "title": "Host",
+      "type": "string"
+     },
+     "seen": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Seen",
+      "type": "string"
+     }
+    },
+    "title": "MoveIn",
     "type": "object"
    },
    "backend__api__federation__ConfirmIn": {
@@ -101713,7 +101767,7 @@
   },
   "/api/v1/calendar/day-notes": {
    "post": {
-    "description": "Adds a note to a day of one of the person's calendars.",
+    "description": "Adds a note to a day of one of the person's calendars (a friend's one: made on the friend's box).",
     "operationId": "calendar_add_note_api_v1_calendar_day_notes_post",
     "requestBody": {
      "content": {
@@ -101758,7 +101812,7 @@
   },
   "/api/v1/calendar/day-notes/{note_id}": {
    "delete": {
-    "description": "Deletes a day note (kept 30 days in Recently deleted).",
+    "description": "Deletes a day note (kept 30 days in Recently deleted; a friend's one, on the friend's box).",
     "operationId": "calendar_delete_note_api_v1_calendar_day_notes__note_id__delete",
     "parameters": [
      {
@@ -102256,7 +102310,7 @@
   },
   "/api/v1/calendar/events/{event_id}/answer": {
    "post": {
-    "description": "An invited person's answer: going, maybe or can't come.",
+    "description": "An invited person's answer: going, maybe or can't come. An event of a friend's calendar that invites\nthis box: sent to the friend's box, which keeps it with the person's name and this box's (fed-10).",
     "operationId": "calendar_answer_api_v1_calendar_events__event_id__answer_post",
     "parameters": [
      {
@@ -102304,6 +102358,65 @@
      }
     },
     "summary": "Calendar Answer",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/events/{event_id}/move": {
+   "post": {
+    "description": "Moves the whole event to another calendar. Between this box's own calendars it changes calendar;\ninto or out of a friend's calendar (Friends' Kiboto) it is made there and then deleted here (kept 30\ndays in Recently deleted), only where both boxes allow changes; refused (409) when it changed since the\neditor opened it, and (422 fedcal_move_people) while it invites people or has files.",
+    "operationId": "calendar_move_event_api_v1_calendar_events__event_id__move_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__calendar_app__MoveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Move Event",
     "tags": [
      "Calendar & Notes"
     ],
@@ -103457,7 +103570,7 @@
   },
   "/api/v1/calendar/tasks": {
    "post": {
-    "description": "Adds a task (a due day or none) to one of the person's calendars.",
+    "description": "Adds a task (a due day or none) to one of the person's calendars (a friend's one: made on the\nfriend's box, fed-10).",
     "operationId": "calendar_add_task_api_v1_calendar_tasks_post",
     "requestBody": {
      "content": {
@@ -103502,7 +103615,7 @@
   },
   "/api/v1/calendar/tasks/{task_id}": {
    "delete": {
-    "description": "Deletes a task (kept 30 days in Recently deleted).",
+    "description": "Deletes a task (kept 30 days in Recently deleted; a friend's one, on the friend's box).",
     "operationId": "calendar_delete_task_api_v1_calendar_tasks__task_id__delete",
     "parameters": [
      {
@@ -116428,7 +116541,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/MoveIn"
+        "$ref": "#/components/schemas/backend__api__family_signin__MoveIn"
        }
       }
      },

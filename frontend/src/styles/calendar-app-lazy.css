@@ -168,10 +168,16 @@ span.calx-chip { cursor: default; }
 .calx-addtask { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: var(--kb-radius, 10px); color: var(--kb-text-muted); }
 .calx-addtask input { flex: 1; min-width: 0; min-height: 30px; border: 0; background: none; color: var(--kb-text); font: inherit; outline: none; }
 .calx-addtask:focus-within { border-color: var(--brand); }
+.calx-tsel { flex: none; max-width: 45%; min-height: 30px; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; }
+.calx-hint.is-warn { color: var(--kb-text-warn, var(--warn)); }
+.calx-movesel { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
+.calx-movesel > .calx-dot { position: absolute; left: 11px; pointer-events: none; }
+.calx-movesel > .calx-sel { max-width: 100%; padding-left: 28px; }
 .calx-tlist, .calx-nlist { margin: 6px 0 0; padding: 0; list-style: none; }
 .calx-task { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--kb-line-6); }
 .calx-tick { display: inline-grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; min-width: 24px; padding: 0; border: 2px solid var(--kb-line-20); border-radius: 50%; background: none; color: var(--accent-contrast-fg); cursor: pointer; }
 .calx-tick.is-done { border-color: var(--brand); background: var(--brand); }
+.calx-tick:disabled { cursor: default; opacity: 0.5; }
 .calx-tick .calx-svg { width: 14px; height: 14px; stroke-width: 3; }
 .calx-task-n { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .calx-task-t { font-weight: 700; color: var(--kb-text-strong); }
@@ -369,7 +375,7 @@ span.calx-chip { cursor: default; }
 .calx-app.is-phone .calx-row.is-task .calx-tick { width: 44px; height: 44px; margin: -10px 0 -10px -10px; border-width: 0; background: none; }
 .calx-app.is-phone .calx-row.is-task .calx-tick::before { content: ''; width: 22px; height: 22px; border: 2px solid var(--kb-line-20); border-radius: 50%; box-sizing: border-box; grid-area: 1 / 1; }
 .calx-app.is-phone .calx-row.is-task .calx-tick .calx-svg { grid-area: 1 / 1; color: var(--lt-ink-brand, var(--brand)); }
-.calx-phbanner { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; border: 1px solid var(--kb-line-10); border-radius: 14px; background: var(--kb-menu-surface, var(--bg)); font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.calx-phbanner { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px; border: 1px solid var(--kb-line-10); border-radius: 14px; background: var(--card); font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
 .calx-phbanner .calx-link { min-height: 44px; margin-left: auto; }
 .calx-fab { position: absolute; right: 18px; bottom: 76px; display: inline-grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 18px; background: var(--brand); color: var(--accent-contrast-fg); box-shadow: 0 8px 24px var(--kb-shade-40); cursor: pointer; }
 .calx-fab .calx-svg { width: 24px; height: 24px; }
@@ -381,6 +387,15 @@ span.calx-chip { cursor: default; }
 .calx-app.is-phone .calx-card.is-wide,
 .calx-app.is-phone .calx-cardmount { grid-column: span 1; }
 .calx-app.is-phone .calx-steps { grid-template-columns: minmax(0, 1fr); }
+/* the drawer on a phone: the title keeps its own ground as the fields scroll under it, and the buttons stay on
+   one row (Delete left, Cancel and Save right) with the Recently deleted line above them */
+.calx-app.is-phone .calx-dhd { z-index: 1; background: var(--card); box-shadow: 0 1px 0 var(--kb-line-10); }
+.calx-app.is-phone .calx-dft { flex-wrap: wrap; }
+.calx-app.is-phone .calx-dft > .calx-hint.calx-grow { order: -1; flex-basis: 100%; font-size: var(--kb-fs-xs); }
+.calx-app.is-phone .calx-dft > [data-calx="close-editor"] { margin-left: auto; }
+/* a switch keeps its 44 x 26 track on a phone; its touch area grows to 44px around it */
+.calx-app.is-phone .calx-switch { min-height: 26px; }
+.calx-app.is-phone .calx-switch::after { content: ""; position: absolute; inset: -9px 0; }
 
 /* a finger needs 44px: the phone's own controls grow, the look stays */
 .calx-app.is-phone :is(.calx-btn, .calx-seg-b, .calx-link, .calx-sel, .calx-foot-b, .calx-addrem, .calx-invite, .calx-datef, .calx-in, .calx-hit) { min-height: 44px; }

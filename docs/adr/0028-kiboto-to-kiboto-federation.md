@@ -10,8 +10,9 @@
   F5 built (22 Dec 2026): the friend backup code and restoring from a friend (see *F5 as built*).
   F6 built (22 Dec 2026): shared folders, live, to a friend's box (see *F6 as built*). F7 built
   (22 Dec 2026): a friend's folder kept in step here (see *F7 as built*). F9 built (22 Dec 2026):
-  albums shared with friends' boxes, to view or to view and add (see *F9 as built*). The other
-  batches are listed at the end.
+  albums shared with friends' boxes, to view or to view and add (see *F9 as built*). fed-10 built
+  (22 Dec 2026): friends' calendars finished: invitations answered from the friend's box, tasks
+  and day notes, Move to calendar (see *fed-10 as built*). The other batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -478,7 +479,7 @@ transport under the same share records (each share records `via`: `kiboto` for n
   receiving box drops its copies at the next look (unpairing at once on both boxes, `ON_UNPAIR`).
 - Not built in F8: answering invitations from the friend's box (its people are not invitees on the
   sharing box), tasks and day notes in a friend's calendar, moving an event between a box's own
-  calendar and a friend's one.
+  calendar and a friend's one. All three were built in fed-10 (see *fed-10 as built*).
 
 ## F4 as built
 
@@ -804,6 +805,55 @@ transport under the same share records (each share records `via`: `kiboto` for n
   boxes, `ON_UNPAIR`), and parts not finished are dropped.
 - Not built in F9: *Download original*, albums of the receiving box shared back, moving photos
   between a friend's album and the box's own, editing a friend's photos.
+
+## fed-10 as built
+
+- Finishes friend calendars (F8's "Not built" list). `services/fed_calendar.py` and
+  `api/calendar_app.py`; in the window, `cal-fedx.js` with words in their own locale part
+  (`fedcalx`), loaded only while a friend's calendar is here or a calendar here is shared with a
+  friend's box to change. Nothing changes while Friends' Kiboto is off or nothing is shared, and
+  nothing changes on upgrade: an event invites no box until its organizer adds one.
+- Invitations: an event of a calendar shared with a friend's box *full details, read and write* may
+  invite that box (`boxes` on the event, at most 20; only boxes the calendar is shared with that
+  way, refused `fedcal_bad_box` otherwise; picked in the invite list as "Everyone on <box>"). Only
+  that box is told the event asks (`ask`), with the answers of its own people, never another box's
+  nor anyone's at home. On the friend's box, a person who may change the friend's calendar there
+  answers going, maybe or can't come in the event's drawer (`POST /events/{id}/answer`); kids and
+  people who only look see the answers and cannot answer. The answer goes over `cal.write`
+  (`do: answer`): the sharing box checks the share (full details, read and write; busy only and read
+  only are refused as `read_only`) and that the event invites that box (`calendar_not_invited`), and
+  keeps it on the event with the person's name, their box and an opaque mark (a hash of their
+  account id on their box, never the id), one per person, at most 50 per box. An answer does not
+  change the event's version. The organizer sees each box with its people's answers. Answers are
+  not sent to phones as attendees.
+- Tasks and day notes: a calendar shared with *full details* also sends its tasks (open ones first,
+  then the newest; title, notes, due day, done) and day notes (newest days first; day and words),
+  at most 1000 of each within the 3 MB a pull may send; never who made them. Busy only sends none.
+  The receiving box keeps them on the copy like events (each checked, a bad one left out) and shows
+  them in the Tasks list and the day's notes, named with the box. With *read and write*, the people
+  this box lets change the calendar add, tick, change and delete them (in the window; tasks also
+  from a phone's reminders list), sent with `cal.write` (`kind: task | note`): the sharing box
+  checks the share and the fields (tasks: title, notes, due day, done; notes: day and words),
+  refuses a change made from an older version ("changed"), and makes it through its own calendar
+  store, recorded `fed:<box>` with the person's name; deleted ones go to its Recently deleted for
+  30 days. Events, tasks and notes a friend's box made count together against its 2000. A task
+  added in the window picks its calendar only while a friend's calendar may be changed. Tasks move
+  only between a box's own calendars (`fedcal_move_task`).
+- Move to calendar: an event that is there already shows its calendar list as *Move to
+  calendar*. Between a box's own calendars it is a change of the event, as before (its invited
+  boxes kept when the new calendar is shared with them to change). Into or out of a friend's
+  calendar it is a step of its own (`POST /events/{id}/move`; a calendar change across boxes in a
+  plain change is refused `fedcal_move`): the drawer saves the other changes first, then moves the
+  whole event. It is made in the calendar it goes to (its words, times and repeat; reminders stay
+  behind, which the drawer says), then deleted where it was, kept 30 days in that box's Recently
+  deleted. Both sides must allow changes for the person; the version the drawer opened is checked
+  (409 when it changed since); an event that invites people, boxes or has files is refused
+  (`fedcal_move_people`) until they are taken off. When the delete is refused (changed meanwhile, or
+  the box can't be reached), the event just made is taken away again and the refusal said.
+- Security log: answers and task or note changes from a friend's box are
+  `federation.calendar_changed` ("answered an invitation", "add a task", ...), as events are.
+- Not built in fed-10: answers from a phone on the friend's box (the window only), a friend's
+  event's reminders, moving tasks or day notes across boxes.
 
 ## Consequences
 

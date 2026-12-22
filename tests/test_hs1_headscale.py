@@ -198,7 +198,7 @@ def env(tmp_path, monkeypatch):
 def test_the_container_is_pinned_and_asks_for_the_least(env):
     body = headscale_server.create_body()
     assert re.fullmatch(r"ghcr\.io/juanfont/headscale@sha256:[0-9a-f]{64}", body["Image"])
-    assert headscale_server.IMAGE.endswith(headscale_server.DIGEST) and headscale_server.VERSION == "0.29.8"
+    assert headscale_server.IMAGE.endswith(headscale_server.DIGEST) and headscale_server.VERSION == "0.29.9"
     hc = body["HostConfig"]
     assert hc["NetworkMode"] == "host" and hc["CapDrop"] == ["ALL"] and hc["CapAdd"] == ["NET_BIND_SERVICE"]
     assert hc["ReadonlyRootfs"] is True and hc["SecurityOpt"] == ["no-new-privileges:true"]
@@ -245,7 +245,7 @@ def test_on_the_companion_the_folders_are_the_hosts(env, monkeypatch):
 def test_off_by_default_and_nothing_is_made(env):
     st = headscale_server.status()
     assert st["state"] == "off" and st["enabled"] is False and st["outside"] is False
-    assert st["ports"] == {"tcp": [443], "udp": [3478]} and st["version"] == "0.29.8"
+    assert st["ports"] == {"tcp": [443], "udp": [3478]} and st["version"] == "0.29.9"
     assert env["docker"].made() == [] and not env["home"].exists()
 
 
@@ -881,7 +881,7 @@ def _docker_has_image() -> bool:
 
 @pytest.mark.skipif(not _docker_has_image(), reason="needs Docker with the pinned Headscale image already pulled")
 def test_the_pinned_image_reads_the_config(tmp_path):
-    """The real 0.29.8 reads Kiboto's config, policy and certificate (`headscale configtest`)."""
+    """The real pinned Headscale reads Kiboto's config, policy and certificate (`headscale configtest`)."""
     etc, tls, lib = tmp_path / "etc", tmp_path / "tls", tmp_path / "lib"
     for d in (etc, tls, lib):
         d.mkdir()

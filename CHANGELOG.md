@@ -290,6 +290,12 @@ Machines: a light machine's terminal asks your password once and remembers it in
 
 Machines: Add a desktop installs Xfce, a screen server (TigerVNC) and Remote Desktop (xrdp) inside a running Debian or Ubuntu light machine, from its own package servers, for a user you name (never root), with its steps on the tile. Screen opens that desktop in the same viewer full machines use, through Kiboto; a light machine on the home network also shows its Remote Desktop address with Copy. Remove the desktop undoes it.
 
+Friends' Kiboto calendars: an event in a calendar shared with a friend's box to change can invite that box; its people answer going, maybe or can't come from their own box, and the organizer sees each answer with the person's name and box.
+
+Friends' Kiboto calendars: a calendar shared with full details now brings its tasks and day notes too, named with the box, and the people allowed to change it there tick, add, change and delete them.
+
+Calendar: Move to calendar moves a whole event into or out of a friend's calendar where both boxes allow changes; it is made there first, then deleted here and kept 30 days in Recently deleted, and a stale edit is refused.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -681,6 +687,8 @@ Updates: Kiboto OS installs only released versions, so its Updates page offers S
 Sign in to apps with Kiboto: the OpenID Foundation conformance suite's Basic and Config OP plans were run against Kiboto's provider with no failures; the results and an updated recipe for running it are in docs/SSO.md.
 
 Away from home: Friends' Kiboto looks like the rows above it, with an icon, a Preview tag, this box's key and an on/off switch; a friend's box shows its name, key and state on one line, its three choices as small checkboxes, and the card has one filled button at a time.
+
+Own remote access server: the pinned Headscale moves to 0.29.9, a patch release with no change to its settings or database; a running server keeps its version until an administrator taps Update.
 
 #### Changes
 

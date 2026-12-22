@@ -80,6 +80,8 @@ export const PARTS = {
   encconv: ['src/components/share-encrypt.js'],
   // calendars shared with friends' boxes, a card in Calendar's Settings (Friends' Kiboto, ADR 0028 F8)
   fedcal: ['src/components/calendar-app/cal-friends.js'],
+  // friends' calendars in the event drawer: invite a friend's box, answer, Move to calendar (fed-10)
+  fedcalx: ['src/components/calendar-app/cal-fedx.js'],
   // albums shared with friends' boxes (Friends' Kiboto, ADR 0028 F9): Photos' share panel and friends' albums
   fedalb: ['src/components/photos-app/friend-albums.js'],
   // this NAS's own remote access server (hs-2): its card and setup window, and the phone test's page

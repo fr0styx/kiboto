@@ -21,6 +21,13 @@ it through its own calendar store as "sam on Den's box", refusing a change made 
 of the event; deleted events go to its Recently deleted (30 days). Then the copy is read again. When
 the sharing box can't be reached, the change is refused with that sentence.
 
+A share with full details carries the calendar's tasks and day notes too, under the same rules: read, or
+read and change when both boxes allow it (fed-10). An event of a shared calendar may invite a friend's box
+it is shared with to change ("boxes"): that box's people answer it (going, maybe, can't come) from their
+box, and the sharing box keeps each answer with the person's name and their box ("box_answers"). Moving an
+event into or out of a friend's calendar is making it on the target, then deleting it from where it was
+(kept 30 days in Recently deleted), never undoing a newer change (fed-10, move_event).
+
 Shares live in data/federation/calendars.json (this machine's alone, never in a settings backup); the
 copies live in the calendar file. Unpairing ends both (fed_pairing.ON_UNPAIR)."""
 
@@ -49,7 +56,15 @@ MAX_SHARES = 40  # calendars this box shares, all friends together
 MAX_IN = 20  # calendars one friend's box may give this box
 MAX_EVENTS = 3000  # events of one calendar sent at a time (repeating and newest first)
 MAX_SENT_BYTES = 3 * 1024 * 1024  # under peer_link.MAX_REPLY
-MAX_FRIEND_ITEMS = 2000  # events one friend's box may make here
+MAX_FRIEND_ITEMS = 2000  # events, tasks and day notes one friend's box may make here
+MAX_TASKS = 1000  # tasks of one calendar sent at a time (open ones first, then the newest)
+MAX_NOTES = 1000  # day notes of one calendar sent at a time (the newest days first)
+MAX_BOXES = 20  # friends' boxes one event invites
+MAX_ANSWERS = 50  # answers one friend's box keeps on one event
+ANSWERS = ("yes", "maybe", "no")
+KINDS = {"event": "events", "task": "tasks", "note": "day_notes"}
+TASK_TEXT = {"title": 256, "notes": 2048}
+NOTE_TEXT = 2048
 LOOK_SECS = 900  # each friend's box is asked for its calendars this often (and when it nudges)
 WHEN = ("date", "time", "end_date", "end_time")
 TEXT = {"title": 256, "location": 256, "notes": 4096}
@@ -63,6 +78,7 @@ AWAY = "{box} can't be reached just now. Try again later."
 READ_ONLY = "{box} shares this calendar to look at only."
 NOT_ALLOWED = "{box} no longer shares this calendar with this box."
 EVENTS_ONLY = "Only events go into a calendar from a friend's box."
+NOT_INVITED = "This event does not ask for answers from this box."
 
 _pulled: dict[str, float] = {}  # friend's box -> when its calendars were last read
 _wanted: set[str] = set()  # friend's boxes that said something changed: read at the next look
@@ -193,10 +209,61 @@ def _mine(store: dict[str, Any], shares: list[dict[str, Any]], sid: str, who: Wh
     return found
 
 
+# --- friends' boxes an event invites (fed-10) ----------------------------------------------------------------
+def boxes_for(cal_id: str) -> list[dict[str, Any]]:
+    """The friends' boxes a calendar here is shared with to change (full details, read and write): the
+    ones an event of it may invite. None while Friends' Kiboto is off."""
+    if not cal_id or not peer_link.friends_enabled():
+        return []
+    names = _friend_links()
+    out = {}
+    for s in _read_shares():
+        peer = str(s.get("peer") or "")
+        if s.get("calendar") == cal_id and s.get("detail") == "full" and s.get("level") == "write" and peer in names:
+            out[peer] = {"id": peer, "name": str(names[peer].get("name") or "")}
+    return list(out.values())
+
+
+def checked_boxes(cal_id: str, values: Any) -> list[str]:
+    """The friends' boxes an event invites, each once: only boxes its calendar is shared with to change."""
+    allowed = {b["id"] for b in boxes_for(cal_id)}
+    out = list(dict.fromkeys(str(v) for v in values or []))
+    if len(out) > MAX_BOXES or any(v not in allowed for v in out):
+        raise CalendarError(422, "Invite only friends' boxes this calendar is shared with to change.", "fedcal_bad_box")
+    return out
+
+
+def kept_boxes(ev: dict[str, Any]) -> list[str]:
+    """The boxes an event still invites after it moved to another calendar here: those its new calendar is
+    shared with to change (their answers stay with the event)."""
+    allowed = {b["id"] for b in boxes_for(str(ev.get("calendar") or ""))}
+    return [p for p in ev.get("boxes") or [] if p in allowed]
+
+
+def box_view(ev: dict[str, Any]) -> list[dict[str, Any]]:
+    """The friends' boxes an event invites, with what their people answered, for the Calendar window."""
+    names = {p: str(rec.get("name") or "") for p, rec in _friend_links().items()}
+    out = []
+    for peer in ev.get("boxes") or []:
+        said = [a for a in ev.get("box_answers") or [] if a.get("peer") == peer]
+        answers = [{"person": str(a.get("person") or ""), "answer": a.get("answer")} for a in said]
+        out.append({"id": peer, "name": names.get(peer, ""), "answers": answers})
+    return out
+
+
+def _asked(ev: dict[str, Any], peer: str) -> dict[str, Any]:
+    """What an event that invites that box sends it: that it asks, and the answers of that box's people
+    (never another box's, nor anyone's at home)."""
+    if not peer or peer not in (ev.get("boxes") or []):
+        return {}
+    said = [a for a in ev.get("box_answers") or [] if a.get("peer") == peer]
+    return {"ask": True, "answers": [{k: str(a.get(k) or "") for k in ("pid", "person", "answer")} for a in said]}
+
+
 # --- what the friend's box gets ------------------------------------------------------------------------
-def event_out(ev: dict[str, Any], busy: bool) -> dict[str, Any]:
+def event_out(ev: dict[str, Any], busy: bool, peer: str = "") -> dict[str, Any]:
     """One event as it leaves this box. Busy only: its times and repeat, nothing else. Never its
-    people, files, reminders, who made it or its UID."""
+    people, files, reminders, who made it or its UID; whether it invites that box, with full details."""
     own = WHEN if busy else cs.OWN_FIELDS
     out: dict[str, Any] = {"id": str(ev.get("id") or ""), "v": cs.version_of(ev)}
     out.update({k: str(ev.get(k) or "") for k in WHEN})
@@ -207,6 +274,44 @@ def event_out(ev: dict[str, Any], busy: bool) -> dict[str, Any]:
     out["overrides"] = {str(d): {k: o[k] for k in own if k in o} for d, o in overrides.items() if isinstance(o, dict)}
     if not busy:
         out.update({k: str(ev.get(k) or "") for k in TEXT})
+        out.update(_asked(ev, peer))
+    return out
+
+
+def task_out(task: dict[str, Any]) -> dict[str, Any]:
+    """One task as it leaves this box (full details only): its words, due day and whether it is done."""
+    out: dict[str, Any] = {"id": str(task.get("id") or ""), "v": cs.version_of(task)}
+    out.update({k: str(task.get(k) or "") for k in (*TASK_TEXT, "due")})
+    out.update(done=bool(task.get("done")), done_at=float(task.get("done_at") or 0))
+    return out
+
+
+def note_out(note: dict[str, Any]) -> dict[str, Any]:
+    """One day note as it leaves this box (full details only): its day and words, never who wrote it."""
+    return {
+        "id": str(note.get("id") or ""),
+        "v": cs.version_of(note),
+        "date": str(note.get("date") or ""),
+        "text": str(note.get("text") or ""),
+    }
+
+
+def _items_out(store: dict[str, Any], cal_id: str, size: int) -> tuple[list[Any], list[Any]]:
+    """The tasks (open ones first, then the newest) and day notes (the newest days first) of a calendar
+    shared with full details, within what is left of the size sent."""
+    tasks = [t for t in store.get("tasks", []) if t.get("calendar") == cal_id and t.get("id")]
+    tasks.sort(key=lambda t: float(t.get("updated_at") or 0), reverse=True)
+    tasks.sort(key=lambda t: 1 if t.get("done") else 0)
+    notes = [n for n in store.get("day_notes", []) if n.get("calendar") == cal_id and n.get("id")]
+    notes.sort(key=lambda n: str(n.get("date") or ""), reverse=True)
+    out: tuple[list[Any], list[Any]] = ([], [])
+    for kept, items, made in ((out[0], tasks[:MAX_TASKS], task_out), (out[1], notes[:MAX_NOTES], note_out)):
+        for item in items:
+            one = made(item)
+            size += len(json.dumps(one))
+            if size > MAX_SENT_BYTES:
+                return out
+            kept.append(one)
     return out
 
 
@@ -217,15 +322,19 @@ def snapshot(store: dict[str, Any], share_: dict[str, Any]) -> dict[str, Any]:
     mine = [e for e in store.get("events", []) if e.get("calendar") == share_.get("calendar") and e.get("id")]
     mine.sort(key=lambda e: str(e.get("date") or ""), reverse=True)
     mine.sort(key=lambda e: 0 if e.get("rrule") else 1)  # repeating ones first, then the newest
+    peer = str(share_.get("peer") or "")
     for ev in mine[:MAX_EVENTS]:
-        out = event_out(ev, busy)
+        out = event_out(ev, busy, peer)
         size += len(json.dumps(out))
         if size > MAX_SENT_BYTES:
             break
         events.append(out)
+    # busy only: no tasks or day notes (they have no times to be busy with)
+    tasks, notes = ([], []) if busy else _items_out(store, str(share_.get("calendar") or ""), size)
     head = {"name": share_.get("name"), "detail": share_.get("detail"), "level": share_.get("level")}
-    digest = hashlib.sha256(json.dumps([head, events], sort_keys=True).encode()).hexdigest()[:24]
-    return {**head, "events": events, "digest": digest}
+    parts: list[Any] = [head, events] + ([tasks, notes] if tasks or notes else [])  # no tasks: the digest as before
+    digest = hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:24]
+    return {**head, "events": events, "tasks": tasks, "notes": notes, "digest": digest}
 
 
 def _given(peer: str) -> list[dict[str, Any]]:
@@ -317,20 +426,119 @@ def checked_fields(raw: Any, base: dict[str, Any] | None) -> dict[str, Any]:
     return fields
 
 
+def checked_task(raw: Any, new: bool) -> dict[str, Any]:
+    """A task's fields a friend's box sent: its title, notes, due day and whether it is done (nothing else)."""
+    if not isinstance(raw, dict) or set(raw) - {*TASK_TEXT, "due", "done"}:
+        raise CalendarError(422, "A friend's box may change only a task's words, due day and tick.", "fedcal_bad")
+    fields: dict[str, Any] = {k: _text(raw[k], size) for k, size in TASK_TEXT.items() if k in raw}
+    if "due" in raw:
+        due = raw["due"]
+        if not isinstance(due, str) or (due and not cs.DAY_RE.match(due)):
+            raise CalendarError(422, "A due day is YYYY-MM-DD.", "calendar_bad_day")
+        fields["due"] = due
+    if "done" in raw:
+        if not isinstance(raw["done"], bool):
+            raise CalendarError(422, "A task is done or not.", "fedcal_bad")
+        fields["done"] = raw["done"]
+    if (new or "title" in fields) and not fields.get("title"):
+        raise CalendarError(422, "Give the task a title.", "calendar_no_title")
+    return fields
+
+
+def checked_note(raw: Any, new: bool) -> dict[str, Any]:
+    """A day note's fields a friend's box sent: its day and words (nothing else)."""
+    if not isinstance(raw, dict) or set(raw) - {"date", "text"}:
+        raise CalendarError(422, "A friend's box may change only a note's day and words.", "fedcal_bad")
+    fields: dict[str, Any] = {}
+    if "date" in raw or new:
+        if not isinstance(raw.get("date"), str) or not cs.DAY_RE.match(raw["date"]):
+            raise CalendarError(422, "Choose the day.", "calendar_bad_day")
+        fields["date"] = raw["date"]
+    if "text" in raw or new:
+        fields["text"] = _text(raw.get("text"), NOTE_TEXT)
+        if not fields["text"]:
+            raise CalendarError(422, "Write the note.", "fedcal_bad")
+    return fields
+
+
 def _person(peer: str, args: dict[str, Any]) -> str:
     who = _PERSON.sub("", str(args.get("person") or ""))[:64].strip() or "someone"
     box = str((peer_link.link(peer) or {}).get("name") or "a friend's box")
     return f"{who} on {box}"
 
 
+def _made_by(store: dict[str, Any], peer: str) -> int:
+    return sum(1 for key in KINDS.values() for i in store.get(key) or [] if i.get("by") == f"fed:{peer}")
+
+
+def _answer(ev: dict[str, Any], peer: str, args: dict[str, Any]) -> dict[str, Any]:
+    """An answer of a person on the friend's box to an event that invites that box: kept with the
+    person's name and their box, one per person (a new answer replaces theirs)."""
+    if peer not in (ev.get("boxes") or []):
+        return {"refused": "not_invited"}
+    answer, pid = args.get("answer"), str(args.get("pid") or "")
+    if answer not in ANSWERS or not _ID.match(pid):
+        return {"refused": "bad"}
+    kept = [a for a in ev.get("box_answers") or [] if not (a.get("peer") == peer and a.get("pid") == pid)]
+    if sum(1 for a in kept if a.get("peer") == peer) >= MAX_ANSWERS:
+        return {"refused": "full"}
+    person = _PERSON.sub("", str(args.get("person") or ""))[:64].strip() or "someone"
+    kept.append({"peer": peer, "pid": pid, "person": person, "answer": answer, "at": time.time()})
+    ev["box_answers"] = kept  # not a change of the event: a friend's edit made before it is not refused
+    return {"ok": True, "id": ev["id"]}
+
+
+def _apply_item(
+    store: dict[str, Any], peer: str, cal: dict[str, Any], kind: str, args: dict[str, Any]
+) -> dict[str, Any]:
+    """A task or day note a friend's box adds, changes or deletes in a calendar shared with it to change."""
+    key, do, by = KINDS[kind], str(args.get("do") or ""), _person(peer, args)
+    check = checked_task if kind == "task" else checked_note
+    if do == "add":
+        if _made_by(store, peer) >= MAX_FRIEND_ITEMS:
+            return {"refused": "full"}
+        now = time.time()
+        item = {"id": cs.new_id(), "calendar": cal["id"], "by": f"fed:{peer}", "by_friend": by}
+        item.update({"created_at": now, "updated_at": now})
+        item.update({"title": "", "due": "", "notes": "", "done": False, "done_at": 0} if kind == "task" else {})
+        item.update(check(args.get("fields"), True))
+        if item.get("done"):
+            item["done_at"] = now
+        store.setdefault(key, []).append(item)
+        return {"ok": True, "id": item["id"], "v": cs.version_of(item)}
+    item = next(
+        (i for i in store.get(key, []) if i.get("id") == args.get("item") and i.get("calendar") == cal["id"]), None
+    )
+    if item is None:
+        return {"refused": "gone"}
+    if str(args.get("version") or "") != cs.version_of(item):
+        return {"refused": "changed"}
+    if do == "delete":
+        cs.put_away(store, kind, item, f"fed:{peer}")
+        store[key] = [i for i in store.get(key, []) if i is not item]
+        return {"ok": True, "id": item["id"]}
+    if do != "change":
+        return {"refused": "bad"}
+    fields = check(args.get("fields"), False)
+    if "done" in fields and fields["done"] != bool(item.get("done")):
+        item["done_at"] = time.time() if fields["done"] else 0
+    item.update(fields)
+    item.update(updated_at=time.time(), changed_by_friend=by)
+    return {"ok": True, "id": item["id"], "v": cs.version_of(item)}
+
+
 def _apply_write(store: dict[str, Any], peer: str, share_: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     cal = cs.calendar(store, str(share_.get("calendar") or ""))
     if cal is None:
         return {"refused": "gone"}
+    kind = str(args.get("kind") or "event")
+    if kind not in KINDS:
+        return {"refused": "bad"}
+    if kind != "event":
+        return _apply_item(store, peer, cal, kind, args)
     do, by = str(args.get("do") or ""), _person(peer, args)
     if do == "add":
-        made = sum(1 for e in store.get("events", []) if e.get("by") == f"fed:{peer}")
-        if made >= MAX_FRIEND_ITEMS:
+        if _made_by(store, peer) >= MAX_FRIEND_ITEMS:
             return {"refused": "full"}
         now = time.time()
         ev = {"id": cs.new_id(), "calendar": cal["id"], "by": f"fed:{peer}", "by_friend": by}
@@ -338,13 +546,15 @@ def _apply_write(store: dict[str, Any], peer: str, share_: dict[str, Any], args:
         ev.update({"reminders": [], "notify": [], "invitees": []})
         ev.update(checked_fields(args.get("fields"), None))
         store.setdefault("events", []).append(ev)
-        return {"ok": True, "id": ev["id"]}
+        return {"ok": True, "id": ev["id"], "v": cs.version_of(ev)}
     ev = next(
         (e for e in store.get("events", []) if e.get("id") == args.get("event") and e.get("calendar") == cal["id"]),
         None,
     )
     if ev is None:
         return {"refused": "gone"}
+    if do == "answer":
+        return _answer(ev, peer, args)
     if str(args.get("version") or "") != cs.version_of(ev):
         return {"refused": "changed"}  # changed here since the friend's box read it: never undone
     scope = str(args.get("scope") or "all")
@@ -373,7 +583,9 @@ def _op_write(peer: str, args: dict[str, Any], _rec: dict[str, Any]) -> dict[str
     except CalendarError as e:
         return {"refused": "changed" if e.code == "calendar_changed" else "bad", "said": str(e)[:200]}
     if out.get("ok"):  # the friend's box reads it again itself; other boxes are told at the next look
-        detail = f"{found.get('name')}: {args.get('do')} an event ({_person(peer, args)})"
+        thing = {"task": "a task", "note": "a day note"}.get(str(args.get("kind") or ""), "an event")
+        what = "answered an invitation" if args.get("do") == "answer" else f"{args.get('do')} {thing}"
+        detail = f"{found.get('name')}: {what} ({_person(peer, args)})"
         peer_link.audit("federation.calendar_changed", detail, "")
     return out
 
@@ -474,7 +686,43 @@ def clean_event(raw: Any, busy: bool) -> dict[str, Any] | None:
     out.update(rrule=rule, exdates=exdates, overrides=overrides)
     if busy:
         out["busy"] = True
+    elif raw.get("ask") is True:  # it invites this box: its people answer it (fed-10)
+        out.update(ask=True, answers=_clean_answers(raw.get("answers")))
     return out
+
+
+def _clean_answers(raw: Any) -> list[dict[str, str]]:
+    out = []
+    for a in raw[:MAX_ANSWERS] if isinstance(raw, list) else []:
+        if isinstance(a, dict) and _ID.match(str(a.get("pid") or "")) and a.get("answer") in ANSWERS:
+            person = _PERSON.sub("", str(a.get("person") or ""))[:64].strip()
+            out.append({"pid": str(a["pid"]), "person": person, "answer": str(a["answer"])})
+    return out
+
+
+def clean_task(raw: Any) -> dict[str, Any] | None:
+    """One task as the other box sent it, checked here: None when it can't be kept."""
+    if not isinstance(raw, dict) or not _REMOTE.match(str(raw.get("id") or "")):
+        return None
+    try:
+        fields = checked_task({k: raw.get(k) or "" for k in TASK_TEXT} | {"due": raw.get("due") or ""}, True)
+        done_at = float(raw.get("done_at") or 0)
+    except (CalendarError, TypeError, ValueError):
+        return None
+    done = raw.get("done") is True
+    at = done_at if done and 0 <= done_at < 1e11 else 0  # NaN and far-off times too
+    return {"remote": str(raw["id"]), "rv": str(raw.get("v") or "")[:40], **fields, "done": done, "done_at": at}
+
+
+def clean_note(raw: Any) -> dict[str, Any] | None:
+    """One day note as the other box sent it, checked here: None when it can't be kept."""
+    if not isinstance(raw, dict) or not _REMOTE.match(str(raw.get("id") or "")):
+        return None
+    try:
+        fields = checked_note({"date": raw.get("date"), "text": raw.get("text") or ""}, True)
+    except CalendarError:
+        return None
+    return {"remote": str(raw["id"]), "rv": str(raw.get("v") or "")[:40], **fields}
 
 
 def _local_id(taken: set[Any], cal: dict[str, Any], remote: str) -> str:
@@ -495,13 +743,14 @@ def _replace_events(store: dict[str, Any], cal: dict[str, Any], events: list[Any
     busy = cal.get("detail") == "busy"
     had = {e.get("remote"): e for e in store.get("events", []) if e.get("calendar") == cal["id"]}
     now, kept, changed = time.time(), [], 0
-    taken = {e.get("id") for key in ("events", "tasks") for e in store.get(key) or []}
+    taken = {e.get("id") for key in KINDS.values() for e in store.get(key) or []}
     for raw in events[:MAX_EVENTS]:
         new = clean_event(raw, busy)
         if new is None:
             continue
         old = had.pop(new["remote"], None)
-        if old is not None and all(old.get(k) == v for k, v in new.items()) and bool(old.get("busy")) == busy:
+        same = old is not None and all(old.get(k) == v for k, v in new.items()) and old.get("ask") == new.get("ask")
+        if same and old is not None and bool(old.get("busy")) == busy:
             kept.append(old)
             continue
         named = names.get(new["remote"]) or {}
@@ -518,9 +767,35 @@ def _replace_events(store: dict[str, Any], cal: dict[str, Any], events: list[Any
     return changed + len(had)
 
 
+def _replace_items(store: dict[str, Any], cal: dict[str, Any], kind: str, raws: Any) -> int:
+    """The copy's tasks or day notes take those read, as events do (unchanged ones kept as they are)."""
+    key, clean = KINDS[kind], (clean_task if kind == "task" else clean_note)
+    had = {i.get("remote"): i for i in store.get(key, []) if i.get("calendar") == cal["id"]}
+    now, kept, changed = time.time(), [], 0
+    taken = {i.get("id") for k in KINDS.values() for i in store.get(k) or []}
+    for raw in (raws if isinstance(raws, list) else [])[: MAX_TASKS if kind == "task" else MAX_NOTES]:
+        new = clean(raw)
+        if new is None:
+            continue
+        old = had.pop(new["remote"], None)
+        if old is not None and all(old.get(k) == v for k, v in new.items()):
+            kept.append(old)
+            continue
+        item = {"id": (old or {}).get("id") or _local_id(taken, cal, f"{kind}:{new['remote']}"), "calendar": cal["id"]}
+        item.update({"by": "", "created_at": (old or {}).get("created_at") or now, "updated_at": now, **new})
+        if old is not None and old.get("uid"):  # a phone's own UID for a task it made
+            item["uid"] = old["uid"]
+        kept.append(item)
+        changed += 1
+    store[key] = [i for i in store.get(key, []) if i.get("calendar") != cal["id"]] + kept
+    return changed + len(had)
+
+
 def _drop(store: dict[str, Any], cal: dict[str, Any]) -> None:
     store["calendars"] = [c for c in store.get("calendars", []) if c is not cal]
-    store["events"] = [e for e in store.get("events", []) if e.get("calendar") != cal["id"]]
+    for key in KINDS.values():
+        if key in store:
+            store[key] = [i for i in store[key] if i.get("calendar") != cal["id"]]
 
 
 def _apply(
@@ -540,6 +815,9 @@ def _apply(
         snap = got.get(item["id"])
         if isinstance(snap, dict) and isinstance(snap.get("events"), list):
             changed += _replace_events(store, cal, snap["events"], names)
+            # a sharing box from before fed-10 sends none: none are kept
+            changed += _replace_items(store, cal, "task", [] if cal["detail"] == "busy" else snap.get("tasks"))
+            changed += _replace_items(store, cal, "note", [] if cal["detail"] == "busy" else snap.get("notes"))
             cal["digest"] = str(snap.get("digest") or "")[:40]
     for gone in mine.values():
         _drop(store, gone)
@@ -699,6 +977,8 @@ def _ask(cal: dict[str, Any], args: dict[str, Any], person: str) -> dict[str, An
         raise CalendarError(503, AWAY.format(box=box), "fedcal_away") from e
     said = said if isinstance(said, dict) else {}
     why = said.get("refused")
+    if why == "changed" and args.get("kind") in ("task", "note"):
+        raise CalendarError(409, f"This was changed on {box} since. Look at it again first.", "calendar_changed")
     if why == "changed":
         raise CalendarError(
             409, "This event was changed on the other box since. Close it and open it again.", "calendar_changed"
@@ -709,6 +989,8 @@ def _ask(cal: dict[str, Any], args: dict[str, Any], person: str) -> dict[str, An
         raise CalendarError(404, "Event not found", "calendar_not_found")
     if why == "full":
         raise CalendarError(409, f"{box} takes no more events from this box.", "fedcal_full")
+    if why == "not_invited":
+        raise CalendarError(403, NOT_INVITED, "calendar_not_invited")
     if why or not said.get("ok"):
         raise CalendarError(422, f"{box} did not take this change.", "fedcal_bad")
     return said
@@ -768,6 +1050,206 @@ def _sendable(fields: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in fields.items() if k in WRITABLE}
 
 
+# --- answering an invitation, tasks and day notes of a friend's calendar (fed-10) ----------------------------
+def pid_of(uid: str) -> str:
+    """A person's mark on their answers: the same for them each time, never their account id."""
+    return hashlib.sha256(f"fedcal-answer|{uid}".encode()).hexdigest()[:16]
+
+
+def asked_view(ev: dict[str, Any], who: Who) -> dict[str, Any]:
+    """What the window shows of a friend's event that invites this box: the person's own answer (as for
+    an invitation at home) and what the people here answered."""
+    if not ev.get("ask"):
+        return {}
+    answers = [a for a in ev.get("answers") or [] if isinstance(a, dict)]
+    mine = next((a.get("answer", "") for a in answers if a.get("pid") == pid_of(who.uid)), "")
+    said = [{"person": str(a.get("person") or ""), "answer": a.get("answer")} for a in answers]
+    return {"invited": {"answer": mine, "by": ""}, "box_answers": said}
+
+
+def answer(who: Who, event_id: str, value: str, person: str) -> dict[str, Any] | None:
+    """The person's answer to a friend's event that invites this box, sent to the sharing box (which
+    keeps it with their name and this box's). Only who may change that calendar here answers for it."""
+    store = cs.load()
+    ev = friend_event(store, event_id)
+    if ev is None:
+        raise CalendarError(404, "Event not found", "calendar_not_found")
+    cal = _writable(store, str(ev["calendar"]), who)
+    if not ev.get("ask"):
+        raise CalendarError(403, NOT_INVITED, "calendar_not_invited")
+    if value not in ANSWERS:
+        raise CalendarError(422, "Going, maybe or can't come.", "fedcal_bad")
+    said = _ask(cal, {"do": "answer", "event": ev["remote"], "answer": value, "pid": pid_of(who.uid)}, person)
+    return _after(cal, said)
+
+
+def friend_item(store: dict[str, Any], kind: str, item_id: str) -> dict[str, Any] | None:
+    """The copy of a friend's task or day note, or None when it is this box's own (or not there)."""
+    item = next((i for i in store.get(KINDS[kind], []) if i.get("id") == item_id), None)
+    return item if item is not None and friend_calendar(store, str(item.get("calendar") or "")) else None
+
+
+def _item_after(cal: dict[str, Any], kind: str, said: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        pull(str(cal["peer"]))
+    except (LinkError, OSError, ValueError) as e:
+        logger.info("[Federation] a friend's calendar was not read again after a change: %s", e)
+    key = KINDS[kind]
+    return next(
+        (i for i in cs.load().get(key, []) if i.get("calendar") == cal["id"] and i.get("remote") == said.get("id")),
+        None,
+    )
+
+
+def add_item(who: Who, kind: str, cal_id: str, fields: dict[str, Any], person: str) -> dict[str, Any] | None:
+    """A task or day note added to a friend's calendar: made on the sharing box, then read again."""
+    cal = _writable(cs.load(), cal_id, who)
+    (checked_task if kind == "task" else checked_note)(fields, True)
+    return _item_after(cal, kind, _ask(cal, {"kind": kind, "do": "add", "fields": fields}, person))
+
+
+def change_item(who: Who, kind: str, item_id: str, fields: dict[str, Any], person: str) -> dict[str, Any] | None:
+    """A change to a friend's task or day note, refused there when it was changed since it was read here."""
+    store = cs.load()
+    item = friend_item(store, kind, item_id)
+    if item is None:
+        raise CalendarError(404, "Not found", "calendar_not_found")
+    cal = _writable(store, str(item["calendar"]), who)
+    (checked_task if kind == "task" else checked_note)(fields, False)
+    args = {"kind": kind, "do": "change", "item": item["remote"], "version": item.get("rv"), "fields": fields}
+    return _item_after(cal, kind, _ask(cal, args, person))
+
+
+def delete_item(who: Who, kind: str, item_id: str, person: str) -> None:
+    """A friend's task or day note deleted: it goes to the sharing box's Recently deleted (30 days)."""
+    store = cs.load()
+    item = friend_item(store, kind, item_id)
+    if item is None:
+        raise CalendarError(404, "Not found", "calendar_not_found")
+    cal = _writable(store, str(item["calendar"]), who)
+    said = _ask(cal, {"kind": kind, "do": "delete", "item": item["remote"], "version": item.get("rv")}, person)
+    _item_after(cal, kind, said)
+
+
+# --- moving an event into or out of a friend's calendar (fed-10) --------------------------------------------
+def moves_across(store: dict[str, Any], ev: dict[str, Any], target: str) -> bool:
+    """Whether moving the event to that calendar goes into or out of a friend's calendar (move_event);
+    a move between this box's own calendars is a change of the event (the Calendar window's own)."""
+    return target != ev.get("calendar") and (
+        friend_calendar(store, target) is not None or friend_calendar(store, str(ev.get("calendar") or "")) is not None
+    )
+
+
+def _made_here(store: dict[str, Any], ev: dict[str, Any], cal_id: str, who: Who) -> dict[str, Any]:
+    cs.room_or_refuse(store, who.uid)
+    now = time.time()
+    made = {"id": cs.new_id(), "calendar": cal_id, "by": who.uid, "created_at": now, "updated_at": now}
+    made.update({"reminders": [], "notify": [], "invitees": [], "rrule": "", "exdates": [], "overrides": {}})
+    made.update({k: ev.get(k) for k in WRITABLE if k in ev})
+    store.setdefault("events", []).append(made)
+    return made
+
+
+def _source_or_refuse(store: dict[str, Any], ev: dict[str, Any], who: Who, version: str | None) -> dict[str, Any]:
+    """The calendar the event leaves, when the person may change it and the event is the one they saw."""
+    src = cs.calendar(store, str(ev.get("calendar") or ""))
+    if src is None or not cs.can_read(src, who):
+        raise CalendarError(404, "Event not found", "calendar_not_found")
+    if src.get("kind") == KIND:
+        _writable(store, src["id"], who)
+    else:
+        cs.changeable_or_refuse(store, src["id"], who)
+    if version is not None and version != cs.version_of(ev):
+        raise CalendarError(
+            409,
+            "This event was changed somewhere else since you opened it. Close it and open it again.",
+            "calendar_changed",
+        )
+    if src.get("kind") != KIND and (ev.get("invitees") or ev.get("outside") or ev.get("files") or ev.get("boxes")):
+        raise CalendarError(
+            422,
+            "Take off the people invited and the files first: they stay in this box's own calendars.",
+            "fedcal_move_people",
+        )
+    return src
+
+
+def move_event(who: Who, event_id: str, target: str, version: str | None, person: str) -> dict[str, Any] | None:
+    """Moves a whole event into or out of a friend's calendar (or from one friend's calendar to another):
+    it is made in the calendar it goes to, then deleted where it was (kept 30 days in Recently deleted
+    there). Its words, times and repeat go; its reminders stay behind. When the delete is refused (the
+    event changed there since, or that box can't be reached), the new one is taken away again and the
+    refusal said. The event as it is now in the calendar it went to."""
+    store = cs.load()
+    ev = next((e for e in store.get("events", []) if e.get("id") == event_id), None)
+    if ev is None:
+        raise CalendarError(404, "Event not found", "calendar_not_found")
+    if target == ev.get("calendar"):
+        return ev
+    src = _source_or_refuse(store, ev, who, version)
+    dst = friend_calendar(store, target)
+    if dst is not None:
+        dst = _writable(store, target, who)
+        made = _ask(dst, {"do": "add", "fields": {k: ev[k] for k in WRITABLE if k in ev}}, person)
+    else:
+        cs.changeable_or_refuse(store, target, who)
+        made = cs.transact(lambda s: dict(_made_here(s, ev, cs.changeable_or_refuse(s, target, who)["id"], who)))
+    try:
+        if src.get("kind") == KIND:
+            args = {"do": "delete", "event": ev["remote"], "version": ev.get("rv"), "scope": "all", "occ": ""}
+            _ask(src, args, person)
+            _after(src, {})
+        else:
+            cs.transact(lambda s: _delete_here(s, event_id, cs.version_of(ev), who))
+    except CalendarError:
+        _take_back(dst, made, person)
+        raise
+    if dst is not None:
+        return _after(dst, made)
+    return next((e for e in cs.load().get("events", []) if e.get("id") == made["id"]), None)
+
+
+def _delete_here(store: dict[str, Any], event_id: str, version: str, who: Who) -> None:
+    ev = next((e for e in store.get("events", []) if e.get("id") == event_id), None)
+    if ev is None or cs.version_of(ev) != version:  # changed here while the new one was made: never undone
+        raise CalendarError(
+            409,
+            "This event was changed somewhere else since you opened it. Close it and open it again.",
+            "calendar_changed",
+        )
+    cs.delete_event(store, ev, "all", "", who.uid)
+
+
+def _take_back(dst: dict[str, Any] | None, made: dict[str, Any], person: str) -> None:
+    """The event made in the calendar it was moving to, taken away again after the move was refused."""
+    if dst is None:
+        cs.transact(lambda s: s.update(events=[e for e in s.get("events", []) if e.get("id") != made.get("id")]))
+        return
+    args = {"do": "delete", "event": made.get("id"), "version": made.get("v"), "scope": "all", "occ": ""}
+    try:
+        _ask(dst, args, person)
+    except CalendarError as e:  # it stays there; the person sees it in that calendar
+        logger.info("[Federation] a moved event was not taken back from a friend's calendar: %s", e.code)
+
+
+def _rename_copy(cal: dict[str, Any], kind: str, remote: str, name: str, uid: str) -> None:
+    """A task a phone made in a friend's calendar keeps the phone's name for it here (as events do)."""
+    pull(str(cal["peer"]))
+
+    def rename(store: dict[str, Any]) -> None:
+        taken = any(i.get("id") == name for k in KINDS.values() for i in store.get(k) or [])
+        item = next(
+            (i for i in store.get(KINDS[kind], []) if i.get("calendar") == cal["id"] and i.get("remote") == remote),
+            None,
+        )
+        if item is not None and not taken:
+            item["id"] = name
+            if uid:
+                item["uid"] = uid
+
+    cs.transact(rename)
+
+
 def _tag_matches(header: str, tag: str | None) -> bool:
     wanted = [t.strip().removeprefix("W/") for t in header.split(",") if t.strip()]
     return tag is not None and ("*" in wanted or tag in wanted)
@@ -781,10 +1263,10 @@ def phone_change(who: Who, cal_id: str, name: str, method: str, body: bytes, hea
 
     store = cs.load()
     cal = friend_calendar(store, cal_id)
-    here = next((("event", e) for e in store.get("events", []) if e.get("id") == name), None)
+    here = next(((k, i) for k in ("event", "task") for i in store.get(KINDS[k], []) if i.get("id") == name), None)
     if cal is None or not caldav_write.NAME_RE.match(name) or (here and here[1].get("calendar") != cal_id):
         return 403  # a phone moves nothing into or out of a friend's calendar
-    tag = caldav_view.etag(here[1], "event", zone) if here else None
+    tag = caldav_view.etag(here[1], here[0], zone) if here else None
     if (heads.get("if-none-match") and _tag_matches(heads["if-none-match"], tag)) or (
         heads.get("if-match") and not _tag_matches(heads["if-match"], tag)
     ):
@@ -794,12 +1276,23 @@ def phone_change(who: Who, cal_id: str, name: str, method: str, body: bytes, hea
         if method == "DELETE":
             if here is None:
                 return 404
-            delete_event(who, name, "all", "", person)
+            if here[0] == "task":
+                delete_item(who, "task", name, person)
+            else:
+                delete_event(who, name, "all", "", person)
             return 204
         parsed = ical_store_in.read_object(body, here[1] if here else None)
-        if parsed.kind != "event":
+        if here is not None and parsed.kind != here[0]:
             return 403
         cal = _writable(store, cal_id, who)
+        if parsed.kind == "task":  # a task of a friend's calendar (fed-10): its words, due day and tick
+            fields = {k: parsed.fields[k] for k in (*TASK_TEXT, "due", "done") if k in parsed.fields}
+            if here is None:
+                said = _ask(cal, {"kind": "task", "do": "add", "fields": fields}, person)
+                _rename_copy(cal, "task", str(said.get("id") or ""), name, parsed.uid)
+                return 201
+            change_item(who, "task", name, fields, person)
+            return 204
         if here is None:
             said = _ask(cal, {"do": "add", "fields": _sendable(parsed.fields)}, person)
             _after(cal, said, {str(said.get("id") or ""): {"id": name, "uid": parsed.uid}})

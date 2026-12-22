@@ -7,6 +7,7 @@
  * from Kiboto (cal-files.js, calcv-c). Saving a change to a repeating event asks
  * "This one / This and later ones / All of them"; deleting goes to Recently deleted for 30 days.
  * Someone who may only look (a kid on Family, an invited person) sees it read only and answers.
+ * Friends' calendars (fed-10) add their rows through `ext.x` (cal-fedx.js, loaded only when they are here).
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
@@ -51,7 +52,12 @@ export const draft = {
   /** @type {HTMLElement | null} */ back: null,
   /** the "N days before, at HH:MM" reminder whose days and time show below the chips ("1d@09:00") */
   atEdit: '',
+  /** @type {any} the calendar the form is in, as last drawn */ cal: null,
+  /** @type {any[]} the person's calendars, as last drawn */ cals: [],
 };
+
+/** Friends' calendars in the drawer (cal-fedx.js), set once it is loaded. */
+export const ext = { /** @type {any} */ x: null };
 
 const ANSWERS = /** @type {const} */ ([
   ['yes', 'calx.going', 'Going'],
@@ -91,6 +97,7 @@ export function newForm(state, day, time = '') {
     outside: [],
     calendar: main?.id || '',
     files: [],
+    boxes: [],
   };
 }
 
@@ -122,6 +129,8 @@ export function formOf(ev, shown) {
     outside: (ev.outside || []).map((o) => ({ ...o })),
     calendar: ev.calendar,
     files: (ev.files || []).map((x) => ({ ...x })),
+    boxes: (ev.boxes || []).map((b) => ({ ...b })),
+    boxed: Boolean(ev.boxes?.length),
   };
 }
 
@@ -158,6 +167,8 @@ export function bodyOf(form) {
     outside: (form.outside || []).map((o) => o.email),
     // the files it had, by id (one the person can't open stays), and the new ones by where they are
     files: (form.files || []).map((x) => (x.id ? { id: x.id } : { path: x.path })),
+    // friends' boxes invited (fed-10): sent only while there are, or were, any
+    ...(form.boxes?.length || form.boxed ? { boxes: form.boxes.map((b) => b.id) } : {}),
   };
 }
 
@@ -255,7 +266,7 @@ function remindersHtml(f, ro) {
   </div></div>`;
 }
 
-function pill(answer) {
+export function pill(answer) {
   const found = ANSWERS.find(([a]) => a === answer);
   if (!found) return html`<span class="calx-pill is-open">${t('calx.not_answered', 'Not answered')}</span>`;
   return html`<span class="calx-pill is-${found[0]}">${t(found[1], found[2])}</span>`;
@@ -284,7 +295,23 @@ function mailAdd(f, ro, organizer) {
   return html`<input class="calx-in calx-mailin" type="email" data-calx-field="invite_mail" maxlength="254" placeholder="${t('calx.invite_mail_ph', 'Or type an e-mail address')}" aria-label="${t('calx.invite_mail', 'Invite by e-mail')}" data-i18n-aria-label="calx.invite_mail" />`;
 }
 
-function peopleHtml(f, ro, me, maker, organizer) {
+/** "Your answer": going, maybe or can't come (`mine` the one given). */
+export function answerSeg(mine) {
+  return html`<div class="calx-line"><span class="calx-lab">${t('calx.your_answer', 'Your answer')}</span><div class="calx-seg" role="group" aria-label="${t('calx.your_answer', 'Your answer')}" data-i18n-aria-label="calx.your_answer">${ANSWERS.map(([a, key, words]) => html`<button type="button" class="calx-seg-b${mine === a ? ' is-on' : ''}" data-calx-answer="${a}" aria-pressed="${mine === a ? 'true' : 'false'}">${t(key, words)}</button>`)}</div></div>`;
+}
+
+/** Words the drawer's other modules show too (cal-fedx.js): they stay with Calendar's. */
+export const words = {
+  invited: () => t('calx.invited', 'Invited'),
+  you: (name) => t('calx.you_named', '{name} (you)', { name }),
+  uninvite: (name) => t('calx.uninvite', 'Take {name} off the list', { name }),
+};
+
+/** What cal-fedx.js borrows (passed to its init, so its imports never reach Calendar's modules). */
+export const kit = { answerLine, answerSeg, faceClass, icon, initials, pill, words };
+
+function peopleHtml(f, ro, me, maker, organizer, cal) {
+  const X = ext.x;
   const known = new Map(draft.people.map((p) => [p.id, p]));
   const makerName = maker ? maker : me.name;
   const outside = f.outside || [];
@@ -296,25 +323,27 @@ function peopleHtml(f, ro, me, maker, organizer) {
       return html`<li class="calx-person"><span class="calx-face ${faceClass(i.user)}" aria-hidden="true">${initials(name)}</span><span class="calx-pn"><strong>${mine ? t('calx.you_named', '{name} (you)', { name }) : name}</strong><span class="calx-hint">${t('calx.at_home', 'At home')}</span></span>${pill(i.answer || '')}${ro ? '' : html`<button type="button" class="calx-ib is-tiny" data-calx-uninvite="${i.user}" aria-label="${t('calx.uninvite', 'Take {name} off the list', { name })}">${icon('x')}</button>`}</li>`;
     }),
     ...outside.map((o) => mailRow(o, ro || !organizer)),
+    ...(X ? X.boxRows(f, ro) : []),
   ];
   const kid = draft.mail === 'kid';
   const left = draft.people.filter((p) => p.id !== me.id && !f.invitees.some((i) => i.user === p.id));
+  const boxes = X && !ro && !kid ? X.boxOptions(f, cal) : '';
   const pick =
-    ro || kid || !left.length
+    ro || kid || !(left.length || boxes)
       ? ''
-      : html`<select class="calx-invite" data-calx-field="invite" aria-label="${t('calx.invite', 'Invite someone at home')}" data-i18n-aria-label="calx.invite"><option value="">${t('calx.invite', 'Invite someone at home')}</option>${left.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select>`;
+      : html`<select class="calx-invite" data-calx-field="invite" aria-label="${t('calx.invite', 'Invite someone at home')}" data-i18n-aria-label="calx.invite"><option value="">${t('calx.invite', 'Invite someone at home')}</option>${left.map((p) => html`<option value="${p.id}">${p.name}</option>`)}${boxes}</select>`;
   const byMail = kid ? '' : mailAdd(f, ro, organizer);
   const add = pick || byMail ? html`<div class="calx-addrow">${pick}${byMail}</div>` : '';
   const mine = f.invitees.find((i) => i.user === me.id);
-  const answer = mine
-    ? html`<div class="calx-line"><span class="calx-lab">${t('calx.your_answer', 'Your answer')}</span><div class="calx-seg" role="group" aria-label="${t('calx.your_answer', 'Your answer')}" data-i18n-aria-label="calx.your_answer">${ANSWERS.map(([a, key, words]) => html`<button type="button" class="calx-seg-b${mine.answer === a ? ' is-on' : ''}" data-calx-answer="${a}" aria-pressed="${mine.answer === a ? 'true' : 'false'}">${t(key, words)}</button>`)}</div></div>`
-    : '';
-  const any = f.invitees.length || outside.length;
+  const answer = mine ? answerSeg(mine.answer) : '';
+  const fromBoxes = (f.boxes || []).flatMap((b) => b.answers || []);
+  const any = f.invitees.length || outside.length || (f.boxes || []).length;
   if (!any && (ro || kid)) return '';
+  const said = [...f.invitees, ...fromBoxes];
   return html`<div class="calx-erow"><span class="calx-eic">${icon('users')}</span><div class="calx-efill">
-    <div class="calx-line"><strong>${t('calx.invited', 'Invited')}</strong><span class="calx-hint">${answerLine(f.invitees.length ? [{ answer: 'yes' }, ...f.invitees] : [])}</span></div>
+    <div class="calx-line"><strong>${t('calx.invited', 'Invited')}</strong><span class="calx-hint">${answerLine(said.length ? [{ answer: 'yes' }, ...said] : [])}</span></div>
     ${any ? html`<ul class="calx-people">${rows}</ul>` : ''}${answer}${add}
-    ${ro || kid ? '' : html`<p class="calx-hint">${t('calx.invite_note', 'People at home get a notification and answer here. People invited by e-mail get an e-mail and answer you by e-mail.')}</p>`}
+    ${ro || kid ? '' : html`<p class="calx-hint">${t('calx.invite_note', 'People at home get a notification and answer here. People invited by e-mail get an e-mail and answer you by e-mail.')}</p>`}${X && !ro && !kid && cal?.boxes?.length ? X.boxHint() : ''}
   </div></div>`;
 }
 
@@ -327,9 +356,17 @@ function calendarRowHtml(state, f, ro) {
   else if (cal?.kind === 'friend') who = friendSub(cal);
   else if (cal?.family) who = t('calx.who_family', 'Everyone at home sees it; kids only look.');
   else if (cal) who = t('calx.who_shared', '{who} see and change it.', { who: calSub(cal, state) });
-  return html`<div class="calx-erow"><span class="calx-eic"><span class="calx-dot is-big ${colourClass(cal?.colour)}" aria-hidden="true"></span></span><div class="calx-efill">
-    <select class="calx-sel is-wide" data-calx-field="calendar" aria-label="${t('calx.which_cal', 'Which calendar')}" data-i18n-aria-label="calx.which_cal"${ro ? ' disabled' : ''}>${cals.map((c) => html`<option value="${c.id}"${c.id === f.calendar ? ' selected' : ''}>${calName(c)}</option>`)}</select>
-    <p class="calx-hint">${who}</p></div></div>`;
+  // an event there already, with friends' calendars here: the list moves it (to or from a friend's box too)
+  const X = draft.ev && !ro ? ext.x : null;
+  const from = X ? (state.data?.calendars || []).find((c) => c.id === draft.ev.calendar) : null;
+  const pick = html`<select class="calx-sel${X ? '' : ' is-wide'}" data-calx-field="calendar" aria-label="${X ? X.moveWords() : t('calx.which_cal', 'Which calendar')}"${X ? '' : html` data-i18n-aria-label="calx.which_cal"`}${ro ? ' disabled' : ''}>${cals.map((c) => html`<option value="${c.id}"${c.id === f.calendar ? ' selected' : ''}>${calName(c)}</option>`)}</select>`;
+  // with Move to calendar (fed-10): a calendar icon at the side and the calendar's colour inside the list, as the board
+  const side = X
+    ? icon('calendar')
+    : html`<span class="calx-dot is-big ${colourClass(cal?.colour)}" aria-hidden="true"></span>`;
+  return html`<div class="calx-erow"><span class="calx-eic">${side}</span><div class="calx-efill">
+    ${X ? html`<div class="calx-line">${X.moveLabel()}<span class="calx-movesel"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${pick}</span></div>` : pick}
+    <p class="calx-hint">${who}</p>${X ? X.moveHint(from, cal) : ''}</div></div>`;
 }
 
 /** Markup for the Invited people block alone (patched in place when people load async). */
@@ -339,14 +376,18 @@ export function peopleHostHtml(state) {
   const ev = draft.ev;
   const me = state.data?.me || {};
   const ro = Boolean(ev && !ev.can_change);
-  return peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer));
+  const cal = (state.data?.calendars || []).find((c) => c.id === f.calendar);
+  draft.cal = cal;
+  draft.cals = state.data?.calendars || [];
+  // a friend's calendar has no people from here; an event of it may invite this box (fed-10)
+  if (cal?.kind === 'friend') return ev?.invited && ext.x ? ext.x.askedHtml(ev, cal, ro, me) : '';
+  return peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer), cal);
 }
 
 /** The drawer's markup for the draft. */
 export function drawerHtml(state) {
   const f = draft.form;
   const ev = draft.ev;
-  const me = state.data?.me || {};
   const ro = Boolean(ev && !ev.can_change);
   const cal = (state.data?.calendars || []).find((c) => c.id === f.calendar);
   // invited to an event in a calendar one does not see: say who invited, not whose calendar
@@ -385,7 +426,7 @@ export function drawerHtml(state) {
         <button type="button" class="calx-btn is-primary" data-calx="save">${f.invitees.length || (f.outside || []).length ? t('calx.save_tell', 'Save and tell people') : t('calx.save', 'Save')}</button></div>`;
   return html`<div class="calx-scrim" data-calx="close-editor"></div>
     <aside class="calx-drawer" role="dialog" aria-modal="true" aria-label="${f.title || t('calx.new_event', 'New event')}" data-calx-drawer>
-      ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}<div data-calx-people-host>${peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer))}</div>${calendarRowHtml(state, f, ro)}${notes}</div>
+      ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}<div data-calx-people-host>${peopleHostHtml(state)}</div>${calendarRowHtml(state, f, ro)}${notes}</div>
       <div class="calx-dfoot">${foot}</div>${pickerHtml()}
     </aside>`;
 }
@@ -427,6 +468,8 @@ export function readField(el) {
     draft.atEdit = next;
     return true;
   } else if (name === 'invite') {
+    const box = v.startsWith('box:') ? (draft.cal?.boxes || []).find((b) => `box:${b.id}` === v) : null;
+    if (box) f.boxes = [...(f.boxes || []), { id: box.id, name: box.name, answers: [] }];
     const p = draft.people.find((x) => x.id === v);
     if (p) f.invitees.push({ user: p.id, name: p.name, answer: '' });
     return true;
@@ -468,7 +511,7 @@ export function clickInDrawer(el) {
   const f = draft.form;
   const b = /** @type {HTMLElement | null} */ (
     el.closest(
-      '[data-calx-switch],[data-calx-wd],[data-calx-ends],[data-calx-unremind],[data-calx-atedit],[data-calx-uninvite],[data-calx-unmail],[data-calx-scope]'
+      '[data-calx-switch],[data-calx-wd],[data-calx-ends],[data-calx-unremind],[data-calx-atedit],[data-calx-uninvite],[data-calx-unmail],[data-calx-unbox],[data-calx-scope]'
     )
   );
   if (!b || /** @type {HTMLButtonElement} */ (b).disabled) return false;
@@ -495,6 +538,7 @@ export function clickInDrawer(el) {
   else if (d.calxAtedit) draft.atEdit = draft.atEdit === d.calxAtedit ? '' : d.calxAtedit;
   else if (d.calxUninvite) f.invitees = f.invitees.filter((i) => i.user !== d.calxUninvite);
   else if (d.calxUnmail) f.outside = (f.outside || []).filter((o) => o.email !== d.calxUnmail);
+  else if (d.calxUnbox) f.boxes = (f.boxes || []).filter((b) => b.id !== d.calxUnbox);
   else if (d.calxScope) draft.scope = d.calxScope;
   return true;
 }
@@ -524,6 +568,8 @@ const REFUSED = {
 };
 
 function said(err) {
+  const theirs = ext.x?.refusal(err);
+  if (theirs) return theirs;
   const known = REFUSED[err?.error || err?.body?.error];
   if (known) return known();
   const file = fileRefusal(err);
@@ -555,10 +601,18 @@ export async function saveDraft() {
   try {
     if (!ev) await api.post('/api/calendar/events', body);
     else {
+      // to or from a friend's box: the other changes first, then the whole event moves (fed-10)
+      const cal = (id) => draft.cals.find((c) => c.id === id);
+      const move = ext.x?.across(cal(draft.sent?.calendar), cal(body.calendar)) ? body.calendar : '';
+      if (move) body.calendar = draft.sent.calendar;
       const change = changedBody(draft.sent, body);
-      if (!Object.keys(change).length) return true; // nothing changed: nothing to send
-      const q = ev.repeats && draft.occ ? `?scope=${draft.scope}&occ=${draft.occ}` : '';
-      await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}${q}`, { ...change, version: ev.version });
+      let version = ev.version;
+      if (Object.keys(change).length) {
+        const q = ev.repeats && draft.occ ? `?scope=${draft.scope}&occ=${draft.occ}` : '';
+        const res = await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}${q}`, { ...change, version });
+        version = res?.event?.version ?? version;
+      }
+      if (move) await api.post(`/api/calendar/events/${encodeURIComponent(ev.id)}/move`, { calendar: move, version });
     }
     return true;
   } catch (err) {
@@ -587,6 +641,8 @@ export async function answer(value) {
   const ev = draft.ev;
   const res = await api.post(`/api/calendar/events/${encodeURIComponent(ev.id)}/answer`, { answer: value });
   draft.form.invitees = (res?.event?.invitees || draft.form.invitees).map((i) => ({ ...i }));
+  // a friend's event that invites this box: its answers as the friend's box keeps them (fed-10)
+  if (res?.event?.invited) draft.ev = { ...ev, invited: res.event.invited, box_answers: res.event.box_answers || [] };
 }
 
 /** Loads one event into the draft (the date opened, with its own fields). */

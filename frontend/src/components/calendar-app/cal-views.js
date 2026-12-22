@@ -198,7 +198,8 @@ function agendaRow(e) {
 
 function taskRow(task, cals) {
   const cal = cals.get(task.calendar);
-  return html`<li class="calx-row is-task"><button type="button" class="calx-tick${task.done ? ' is-done' : ''}" role="checkbox" aria-checked="${task.done ? 'true' : 'false'}" data-calx-tick="${task.id}" aria-label="${task.title}">${task.done ? icon('check') : ''}</button><span class="calx-what"><span class="calx-what-t">${task.title}</span><span class="calx-what-s">${t('calx.task_in', 'Task · {cal}', { cal: calName(cal) })}</span></span></li>`;
+  const ro = cal?.kind === 'friend' && !cal.can_change; // a friend's calendar to look at only (fed-10)
+  return html`<li class="calx-row is-task"><button type="button" class="calx-tick${task.done ? ' is-done' : ''}" role="checkbox" aria-checked="${task.done ? 'true' : 'false'}" data-calx-tick="${task.id}" aria-label="${task.title}"${ro ? ' disabled' : ''}>${task.done ? icon('check') : ''}</button><span class="calx-what"><span class="calx-what-t">${task.title}</span><span class="calx-what-s">${t('calx.task_in', 'Task · {cal}', { cal: calName(cal) })}${cal?.kind === 'friend' ? ` · ${t('calx.from_box', 'From {box}', { box: cal.box || '' })}` : ''}</span></span></li>`;
 }
 
 /** Day by day from `from`, for `days` days: events, then the tasks due that day. */
@@ -356,15 +357,22 @@ export function asideHtml(state, today) {
   const taskLi = (tk) => {
     const cal = cals.get(tk.calendar);
     const who = tk.by && tk.by !== me.name && cal?.kind === 'shared' ? ` · ${tk.by}` : '';
-    return html`<li class="calx-task${tk.done ? ' is-done' : ''}"><button type="button" class="calx-tick${tk.done ? ' is-done' : ''}" role="checkbox" aria-checked="${tk.done ? 'true' : 'false'}" data-calx-tick="${tk.id}" aria-label="${tk.title}">${tk.done ? icon('check') : ''}</button>
-      <span class="calx-task-n"><span class="calx-task-t">${tk.title}</span><span class="calx-task-s"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${calName(cal)} · ${dueText(tk, today, state.data?.prefs?.week_start)}${who}</span></span>
-      <button type="button" class="calx-ib is-small calx-task-x" data-calx-deltask="${tk.id}" aria-label="${t('calx.delete_task', 'Delete this task')}" data-i18n-aria-label="calx.delete_task" title="${t('calx.delete_task', 'Delete this task')}" data-i18n-title="calx.delete_task">${icon('x')}</button></li>`;
+    // a friend's calendar (fed-10): named with its box; ticked and deleted only where it may be changed
+    const box = cal?.kind === 'friend' ? ` · ${t('calx.from_box', 'From {box}', { box: cal.box || '' })}` : '';
+    const ro = cal?.kind === 'friend' && !cal.can_change;
+    return html`<li class="calx-task${tk.done ? ' is-done' : ''}"><button type="button" class="calx-tick${tk.done ? ' is-done' : ''}" role="checkbox" aria-checked="${tk.done ? 'true' : 'false'}" data-calx-tick="${tk.id}" aria-label="${tk.title}"${ro ? ' disabled' : ''}>${tk.done ? icon('check') : ''}</button>
+      <span class="calx-task-n"><span class="calx-task-t">${tk.title}</span><span class="calx-task-s"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${calName(cal)}${box} · ${dueText(tk, today, state.data?.prefs?.week_start)}${who}</span></span>
+      ${ro ? '' : html`<button type="button" class="calx-ib is-small calx-task-x" data-calx-deltask="${tk.id}" aria-label="${t('calx.delete_task', 'Delete this task')}" data-i18n-aria-label="calx.delete_task" title="${t('calx.delete_task', 'Delete this task')}" data-i18n-title="calx.delete_task">${icon('x')}</button>`}</li>`;
   };
   const day = state.day;
   const notes = (state.data?.notes || []).filter((n) => n.date === day && !state.hidden?.has(n.calendar));
   const noteCard = (n) => {
     const cal = cals.get(n.calendar);
-    const by = n.mine ? t('calx.you_wrote', 'You wrote this') : t('calx.wrote', '{name} wrote this', { name: n.by });
+    const by = n.box
+      ? t('calx.from_box', 'From {box}', { box: n.box })
+      : n.mine
+        ? t('calx.you_wrote', 'You wrote this')
+        : t('calx.wrote', '{name} wrote this', { name: n.by });
     return html`<li class="calx-note"><p class="calx-note-t">${n.text}</p><span class="calx-task-s"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${calName(cal)} · ${by}</span>
       ${cal?.can_change ? html`<button type="button" class="calx-ib is-small calx-task-x" data-calx-delnote="${n.id}" aria-label="${t('calx.delete_note', 'Delete this note')}" data-i18n-aria-label="calx.delete_note" title="${t('calx.delete_note', 'Delete this note')}" data-i18n-title="calx.delete_note">${icon('x')}</button>` : ''}</li>`;
   };
@@ -373,15 +381,13 @@ export function asideHtml(state, today) {
       ? html`<form class="calx-noteform" data-calx-noteform><textarea name="text" rows="3" maxlength="2048" required aria-label="${t('calx.note_text', 'The note')}" data-i18n-aria-label="calx.note_text"></textarea>
         <div class="calx-formrow"><select name="calendar" aria-label="${t('calx.which_cal', 'Which calendar')}" data-i18n-aria-label="calx.which_cal">${changeable(
           state
-        )
-          .filter((c) => c.kind !== 'friend')
-          .map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}</select>
+        ).map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}</select>
         <button type="button" class="calx-btn" data-calx="note-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${t('calx.add', 'Add')}</button></div></form>`
       : html`<button type="button" class="calx-dashed" data-calx="note-add">${t('calx.add_note', 'Add a note to this day')}</button>`;
   return html`<section class="calx-tasks" aria-labelledby="calx-tasks-h">
       <div class="calx-sh"><h3 id="calx-tasks-h">${t('calx.tasks', 'Tasks')}</h3><span class="calx-sh-s">${t('calx.n_open', '{n} open', { n: open.length })}</span>
         ${open.length + done.length ? html`<button type="button" class="calx-link is-end" data-calx="all-tasks" aria-pressed="${state.allTasks ? 'true' : 'false'}">${state.allTasks ? t('calx.fewer_tasks', 'Fewer') : t('calx.all_tasks', 'All tasks')}</button>` : ''}</div>
-      <form class="calx-addtask" data-calx-taskform>${icon('plus')}<input name="title" maxlength="256" placeholder="${t('calx.add_task', 'Add a task')}" aria-label="${t('calx.add_task', 'Add a task')}" data-i18n-aria-label="calx.add_task" /></form>
+      <form class="calx-addtask" data-calx-taskform>${icon('plus')}<input name="title" maxlength="256" placeholder="${t('calx.add_task', 'Add a task')}" aria-label="${t('calx.add_task', 'Add a task')}" data-i18n-aria-label="calx.add_task" />${taskPick(state)}</form>
       <ul class="calx-tlist">${shown.map(taskLi)}</ul>
     </section>
     <section class="calx-notes" aria-labelledby="calx-notes-h">
@@ -389,6 +395,14 @@ export function asideHtml(state, today) {
       <ul class="calx-nlist">${notes.map(noteCard)}</ul>${noteForm}
     </section>
     <p class="calx-asfoot">${icon('bell')}<span>${t('calx.remind_foot', 'Your phones remind you. Kiboto reminds you too only if you turn it on in Settings.')}</span></p>`;
+}
+
+/** Which calendar a task goes into: offered only while a friend's calendar here may be changed (fed-10);
+ *  otherwise a task goes into My calendar, as before. */
+function taskPick(state) {
+  const cals = changeable(state);
+  if (!cals.some((c) => c.kind === 'friend')) return '';
+  return html`<select name="calendar" class="calx-tsel" aria-label="${t('calx.which_cal', 'Which calendar')}" data-i18n-aria-label="calx.which_cal">${cals.map((c) => html`<option value="${c.id}">${calName(c)}</option>`)}</select>`;
 }
 
 /** The calendars the person may add to: My calendar first. */

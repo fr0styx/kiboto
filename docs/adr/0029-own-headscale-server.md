@@ -255,6 +255,9 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
   them at once. While the NAS is on its own server, the Tailscale card's own route and exit switches
   answer 409 (`own_server`). The card also lists the MagicDNS names (`<device>.<nas name>.internal`,
   the NAS first, eight others at most). Words in a locale part of their own, `hsoffer`.
+- **Pin move** (22 Dec 2026): the pin moved from 0.29.8 to the patch release 0.29.9 (a newer Go and
+  dependencies, no database or config change), by its image index digest as before. A server made from
+  0.29.8 keeps running it until an administrator taps Update, which takes the H5 path with its way back.
 
 ## Still to build
 
