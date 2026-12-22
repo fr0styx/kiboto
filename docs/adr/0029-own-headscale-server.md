@@ -157,6 +157,9 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
   grants would allow (an app on port 22 stays reachable). Kiboto writes the rules beside the live
   ones, has Headscale check them (`policy check`), and only then puts them in place and tells the
   server (SIGHUP). Refused rules leave the old ones in force and are shown on the person's page.
+  Each write keeps the friends' boxes of the live rules exactly as Friends' Kiboto wrote them (their
+  `tag:kb-fed-*` owners and grants, ADR 0028 F3), and nothing more: a device sync never cuts a friend's
+  box off and never brings back one that was removed. The two writers share one lock on the file.
 - **Add a device** (My account › Devices away from home for adults and administrators; People › a
   person for administrators, the only way for a kid's): a 15-minute window with a single-use,
   pre-approved key of that person's. The key is in the answer that opened the window only (no-store),

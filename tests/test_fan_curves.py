@@ -553,3 +553,38 @@ def test_acoustic_sweep_api_endpoints():
             assert get_resp2.json()["running"] is False
         finally:
             client.post("/api/fans/calibrate/acoustic/stop", headers=headers)
+
+
+def test_a_stop_before_the_sweep_thread_runs_ends_it_without_a_fan_written(monkeypatch):
+    """Start, then Stop before the sweep's thread got to run: the thread used to clear the Stop, mark
+    itself running and sweep every step for half a minute (writing PWM 58, 83, ... to the fans of
+    whatever test ran next). Now it ends at once and writes nothing; Stop gave the fans back."""
+    from types import SimpleNamespace
+
+    from backend.hardware import fans
+
+    written, made = [], []
+
+    class Held:
+        """A thread that runs only when the test says so."""
+
+        def __init__(self, target, args, daemon, name):
+            self.go = lambda: target(*args)
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def join(self, timeout=None):
+            pass
+
+    monkeypatch.setattr(fans, "threading", SimpleNamespace(Thread=Held))  # fans.py's own name only
+    monkeypatch.setattr(fans, "set_fan_pwm", lambda profile, **k: written.append((profile, k)) or True)
+    monkeypatch.setattr(fans, "read_fans", lambda: [1000, 1000, 2000])
+
+    assert fans.start_acoustic_sweep(step_duration=5.0, pwm_step=25, run_in_background=True)["success"]
+    fans.stop_acoustic_sweep()
+    assert written == [("auto", {})]  # Stop gave the fans back to auto
+    made[0].go()  # the thread runs only now
+    assert written == [("auto", {})]
+    assert fans.get_acoustic_sweep_status()["running"] is False

@@ -1,7 +1,8 @@
 """Who on this NAS's own private network reaches what (ADR 0029, decision 5; batch H4).
 
-Kiboto writes the server's access rules (policy.hujson, file mode) from people's roles; nothing else
-writes them. Groups follow Kiboto roles, ports come from what this NAS serves:
+Kiboto writes the server's access rules (policy.hujson, file mode) from people's roles; the only other
+writer is Friends' Kiboto (fed_headscale, ADR 0028 F3), whose friends' tags and grants every write here
+keeps as they are. Groups follow Kiboto roles, ports come from what this NAS serves:
 
 | Who                                   | Reaches                                                         |
 |---------------------------------------|-----------------------------------------------------------------|
@@ -32,8 +33,8 @@ from typing import Any
 
 from backend import helper_access
 from backend.config import logger
-from backend.fsutil import atomic_write_text
-from backend.services import headscale_config, headscale_server, headscale_state
+from backend.fsutil import atomic_write_text, locked_json
+from backend.services import fed_policy, headscale_config, headscale_server, headscale_state
 
 GROUPS = ("admins", "adults", "kids")
 ADMIN_ROLES = ("superadmin", "admin")
@@ -167,6 +168,31 @@ def render(doc: dict[str, Any]) -> str:
     return HEAD + json.dumps(doc, indent=2, sort_keys=False) + "\n"
 
 
+def with_friends_kept(doc: dict[str, Any], live_text: str) -> dict[str, Any]:
+    """The household's new rules with the friends' boxes of the live rules kept exactly as Friends'
+    Kiboto wrote them (their tags in tagOwners and their grants, ADR 0028 F3): a device sync must not cut
+    a friend's box off, and keeps nothing more, so a friend removed from the live rules stays removed.
+    Live rules Kiboto cannot read keep no friend; neither do new rules a friend's box would be let in
+    wider by (never Kiboto's own)."""
+    try:
+        live = fed_policy.read(live_text) if live_text else {}
+    except fed_policy.PolicyRefused:
+        return doc
+    found = live.get("tagOwners")
+    owners = {k: v for k, v in found.items() if fed_policy.short_of(k)} if isinstance(found, dict) else {}
+    rules = [r for r in live.get("grants") or [] if fed_policy.ours(r)] if isinstance(live.get("grants"), list) else []
+    if not owners and not rules:
+        return doc
+    why = fed_policy.refused(doc)
+    if why:
+        logger.warning("[Headscale] friends' boxes left out of the new access rules: %s", why)
+        return doc
+    out = dict(doc)
+    out["tagOwners"] = {**(doc.get("tagOwners") or {}), **owners}
+    out["grants"] = [*(doc.get("grants") or []), *rules]
+    return out
+
+
 def _read(path: str) -> str:
     try:
         with open(path, encoding="utf-8") as f:
@@ -179,11 +205,12 @@ def apply(doc: dict[str, Any], api: Any, now: float | None = None) -> str:
     """Puts these rules in force: "" when they are (or already were), else why Headscale refused
     them (the old rules stay). Needs the server running: Headscale checks the file first."""
     now = time.time() if now is None else now
-    text = render(doc)
     etc = headscale_server.folders()["etc"]
     live, nxt = os.path.join(etc, LIVE), os.path.join(etc, NEXT)
-    with _lock:
-        if _read(live) == text:
+    with _lock, locked_json(live):  # fed_headscale writes the friends' part under the same lock
+        before = _read(live)
+        text = render(with_friends_kept(doc, before))
+        if before == text:
             return ""
         check = getattr(api, "check_policy", None)
         if check is None:

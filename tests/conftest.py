@@ -309,6 +309,11 @@ def _no_real_federation_listener(monkeypatch):
     monkeypatch.setattr(peer_link, "SENDERS", dict(peer_link.SENDERS))
     monkeypatch.setattr(fed_headscale, "_fresh", {})
     monkeypatch.setattr(fed_tunnel, "_addresses", {"at": 0.0, "ips": frozenset()})
+    # friends' backups (F4): the refusals the listener's proxy logged and the tunnel addresses it keeps
+    from backend.services import fed_backup_proxy
+
+    monkeypatch.setattr(fed_backup_proxy, "_logged", {})
+    monkeypatch.setattr(fed_backup_proxy, "_tunnels", {"at": -1e9, "by": {}})
     yield
 
 
