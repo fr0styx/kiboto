@@ -157,6 +157,19 @@ def may_use(role_id: str) -> bool:
     return bool(role_id) and role_id not in NOT_USERS
 
 
+def owners(ids: set[str]) -> dict[str, str]:
+    """music-7: the user names of these accounts that are still active people of the household who may use
+    the music server (a shared playlist of a removed or disabled account is no one's to show)."""
+    from backend.users_db import get_user_by_id
+
+    out: dict[str, str] = {}
+    for user_id in sorted(ids):
+        user = get_user_by_id(user_id)
+        if user and user.get("status") == "active" and may_use(str(user.get("role_id") or "")):
+            out[user_id] = str(user.get("username") or "")
+    return out
+
+
 def make(user_id: str, name: str) -> tuple[str, dict[str, Any]]:
     """A new music phone password, shown this once; its sealed copy is kept for token sign-ins."""
     words, item = calendar_devices.make(user_id, name, scope=SCOPE)

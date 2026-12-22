@@ -125,6 +125,8 @@ export const PARTS = {
   musmore: ['src/components/music-more.js'],
   // the old versions updates kept, as a line under their app in Installed (ui-kept-copies): words of their own
   appkept: ['src/components/apps-kept.js'],
+  // shared household playlists (music-7)
+  musplist: ['src/components/music-share.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

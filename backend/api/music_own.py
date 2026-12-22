@@ -14,6 +14,8 @@
     DELETE /music/own/keys/{id}         removes one of them
     POST   /music/own/folders           adds or removes a folder of the library (administrators; music-6)
     PUT    /music/own/home              the person's own Music folder in the library, or not (music-6)
+    PUT    /music/own/playlists/{id}    shares one of the person's playlists with the household, or stops
+                                        sharing it; an administrator may stop sharing anyone's (music-7)
 
 Players themselves sign in at /rest/ (backend/api/subsonic.py) with a music phone password or a music
 key, never the account password. Navidrome (navidrome_phone.py) is a separate, optional catalog app.
@@ -32,7 +34,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.services import music_folders, music_library, music_phones, music_stream, music_watch, subsonic_view
+from backend.services import (
+    music_folders,
+    music_library,
+    music_now,
+    music_phones,
+    music_stream,
+    music_watch,
+    subsonic_view,
+)
 
 router = APIRouter(prefix="/music/own", tags=["Music"])
 READ = [Depends(require_scope("shares:read", "storage:read", "system:view"))]
@@ -72,6 +82,17 @@ class MusicOwnOut(BaseModel):
     library_folders: list[dict[str, Any]] = Field(
         [], description="The library's shared folders: name, path, place (share, folders), kind, songs (administrators)"
     )
+    playlists: list[dict[str, Any]] = Field(
+        [], description="The person's own playlists: id, name, songs (how many), shared (music-7)"
+    )
+    shared_playlists: list[dict[str, Any]] = Field(
+        [],
+        description="Every playlist shared with the household: id, name, owner, changed; never its songs (administrators)",
+    )
+
+
+class MusicOwnShareIn(BaseModel):
+    shared: bool = Field(description="Shared with the household (Subsonic's public), or not")
 
 
 class MusicOwnFolderIn(BaseModel):
@@ -146,7 +167,13 @@ def _state(principal: AuthenticatedPrincipal) -> dict[str, Any]:
     own = dict(music_folders.homes_of(principal.user_id)) if principal.user_id else {}
     folder = music_folders.home_folder(principal.user_id) if principal.user_id else ""
     out["home"] = {"on": bool(folder), "folder": folder, "songs": sum(counts.get(p, 0) for p in own.values())}
+    if principal.user_id and out["may_use"]:
+        out["playlists"] = [
+            {"id": p["id"], "name": p["name"], "songs": len(p["songs"]), "shared": p["public"]}
+            for p in music_library.playlists(principal.user_id)
+        ]
     if out["admin"]:
+        out["shared_playlists"] = _shared_playlists()
         out["library_folders"] = _library_folders(counts)
         out["folders"] = [f["name"] for f in out["library_folders"]]
         out.update(music_library.summary())
@@ -173,6 +200,18 @@ def _library_folders(counts: dict[str, int]) -> list[dict[str, Any]]:
         }
         for name, path in music_library.music_roots()
         if path not in private
+    ]
+
+
+def _shared_playlists() -> list[dict[str, Any]]:
+    """music-7: the playlists shared with the household, for administrators to stop a share: the playlist's
+    name and owner only (never a song, a count or a cover: those are each person's to hear or not)."""
+    lists = music_library.shared_playlists()
+    names = music_phones.owners({p["user"] for p in lists})
+    return [
+        {"id": p["id"], "name": p["name"], "owner": names[p["user"]], "changed": p["changed"]}
+        for p in lists
+        if p["user"] in names
     ]
 
 
@@ -208,6 +247,7 @@ async def music_own_switch(body: MusicOwnSwitchIn, principal: AuthenticatedPrinc
         await asyncio.to_thread(music_stream.drop_caches)
         await asyncio.to_thread(music_watch.stop)
         subsonic_view.forget()
+        music_now.forget()  # music-7: what people's players were playing
     return await asyncio.to_thread(_state, principal)
 
 
@@ -366,6 +406,36 @@ async def music_own_home(body: MusicOwnHomeIn, principal: AuthenticatedPrincipal
     if await asyncio.to_thread(music_phones.is_on):
         new = [p for p in dict(await asyncio.to_thread(music_folders.homes_of, principal.user_id)).values()]
         _sync_soon(new)
+    return await asyncio.to_thread(_state, principal)
+
+
+# --- shared household playlists (music-7) ----------------------------------------------------------
+
+
+@router.put("/playlists/{playlist_id}", response_model=MusicOwnOut, dependencies=READ)
+async def music_own_playlist_share(
+    playlist_id: str, body: MusicOwnShareIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Shares one of the person's own playlists with the household, or stops sharing it (each playlist is
+    off until its owner shares it). Everyone else then sees it in their players, read only, with only the
+    songs their own folder rights let them hear. An administrator can stop sharing anyone's playlist."""
+    refuse_unless_person(principal)
+    if not music_phones.may_use(principal.role_id):
+        raise ApiError(403, "Guests and helpers don't use the music server.", "music_not_for_you")
+    pl = await asyncio.to_thread(music_library.playlist, playlist_id)
+    admin = _is_admin(principal)
+    if pl is None or (pl["user"] != principal.user_id and not (admin and pl["public"])):
+        raise ApiError(404, "No such playlist.", "not_found")  # another person's own playlists stay theirs
+    details: dict[str, Any] = {"playlist": pl["name"]}
+    if pl["user"] == principal.user_id:
+        await asyncio.to_thread(music_library.set_public, pl["id"], body.shared, principal.user_id)
+    elif body.shared:
+        raise ApiError(403, "Only its owner can share a playlist.", "music_playlist_not_yours")
+    else:  # an administrator stops another person's share
+        await asyncio.to_thread(music_library.set_public, pl["id"], False)
+        names = await asyncio.to_thread(music_phones.owners, {pl["user"]})
+        details["owner"] = names.get(pl["user"], "")
+    _log("music.playlist.shared" if body.shared else "music.playlist.unshared", principal, details)
     return await asyncio.to_thread(_state, principal)
 
 

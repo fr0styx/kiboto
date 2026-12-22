@@ -9,7 +9,7 @@ createPlaylist, updatePlaylist, deletePlaylist; and since music-1 the calls olde
 make: getUser, getUsers (the person themselves only), getGenres, getSongsByGenre, getAlbumList,
 search, search2, getStarred, setRating, getPlayQueue, savePlayQueue (and ByIndex: OpenSubsonic's
 indexBasedQueue), getScanStatus, startScan (administrators), getBookmarks, createBookmark,
-deleteBookmark, getAvatar (one's own); since music-6 tokenInfo. Podcasts, shares, videos, the jukebox,
+deleteBookmark, getAvatar (one's own); since music-6 tokenInfo; since music-7 getNowPlaying. Podcasts, shares, videos, the jukebox,
 chat and accounts answer empty or "not allowed" (REFUSED), so no player breaks on them. Answers are XML, or JSON with
 f=json.
 
@@ -21,6 +21,13 @@ apiKeyAuthentication) with a music key alone (apiKey=; with u, p, t or s too it 
 key error 44; tokenInfo names the key's person); wrong tries count per address
 (FAILS in FAIL_WINDOW) and never lock the account. Each person hears the songs of the Music folders
 their folder rights open, and keeps their own stars, play counts and playlists.
+
+music-7: an owner shares a playlist with the household (updatePlaylist public=true; off until they do).
+Everyone else sees it, read only, with only the songs they may hear themselves (its count, length and
+cover too), and not at all while they may hear none of it; only its owner changes it (Kiboto's My
+account › Music shares it too, and an administrator can stop sharing it there). getNowPlaying tells a
+person what their own players play (each phone password or music key by its name), never anyone else's
+listening (services/music_now.py).
 
 stream sends the file, or the song converted (services/music_stream.py). Since music-4 a conversion
 is kept, a busy server makes a player wait a little for a slot, timeOffset (OpenSubsonic
@@ -46,7 +53,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from backend import __version__, rate_limit
 from backend.config import logger
 from backend.services import music_library as ml
-from backend.services import music_phones, music_stream
+from backend.services import music_now, music_phones, music_stream
 from backend.services import subsonic_view as sv
 
 router = APIRouter(include_in_schema=False)
@@ -376,7 +383,8 @@ def _set_rating(c: Ctx) -> dict:
 
 def _scrobble(c: Ctx) -> dict:
     if (c.one("submission", "true") or "true").lower() == "false":
-        return {}  # "now playing": nothing is kept
+        _now_playing_said(c)  # "now playing": kept in memory for the person's own players only (music-7)
+        return {}
     times = c.many("time")
     for n, song_id in enumerate(c.many("id")):
         if sv.one_song(song_id, c.readable) is not None:
@@ -388,22 +396,27 @@ def _scrobble(c: Ctx) -> dict:
     return {}
 
 
-# --- playlists (each person's own) ----------------------------------------------------------------
+# --- playlists (each person's own; since music-7 the household's shared ones, read only) -----------
 
 
-def _playlist(c: Ctx, pl: dict[str, Any], entries: bool) -> dict[str, Any]:
+def _playlist(c: Ctx, pl: dict[str, Any], entries: bool, owner: str = "") -> dict[str, Any]:
+    """A playlist as the person may hear it: only their songs (count, length and cover too). owner: the
+    user name of another person's shared one, which is read only here."""
     songs = [s for s in (c.lib.song(i) for i in pl["songs"]) if s is not None]
+    own = pl["user"] == c.user
     out: dict[str, Any] = {
         "id": pl["id"],
         "name": pl["name"],
         "comment": pl["comment"],
-        "owner": c.person.get("username", ""),
-        "public": False,
+        "owner": c.person.get("username", "") if own else owner,
+        "public": bool(pl.get("public")),
         "songCount": len(songs),
         "duration": int(sum(s.duration for s in songs)),
         "created": sv.iso(pl["created"]),
         "changed": sv.iso(pl["changed"]),
     }
+    if not own:
+        out["readonly"] = True  # OpenSubsonic: only its owner changes it
     cover = next((s.cover_id for s in songs if s.cover_id), "")
     if cover:
         out["coverArt"] = cover
@@ -412,22 +425,44 @@ def _playlist(c: Ctx, pl: dict[str, Any], entries: bool) -> dict[str, Any]:
     return out
 
 
-def _own(c: Ctx, playlist_id: str) -> dict[str, Any]:
-    pl = next((p for p in ml.playlists(c.user) if p["id"] == playlist_id), None)
+def _shared(c: Ctx) -> list[tuple[dict[str, Any], str]]:
+    """The other people's shared playlists this person hears at least one song of, with their owners."""
+    lists = ml.shared_playlists(but=c.user)
+    names = music_phones.owners({p["user"] for p in lists})
+    return [(p, names[p["user"]]) for p in lists if p["user"] in names and any(c.lib.song(i) for i in p["songs"])]
+
+
+def _seen(c: Ctx, playlist_id: str) -> tuple[dict[str, Any], str] | None:
+    """The person's own playlist, or another person's shared one they hear a song of; None for any other."""
+    pl = ml.playlist(playlist_id)
     if pl is None:
+        return None
+    if pl["user"] == c.user:
+        return pl, ""
+    return next(((p, o) for p, o in _shared(c) if p["id"] == playlist_id), None) if pl["public"] else None
+
+
+def _own(c: Ctx, playlist_id: str) -> dict[str, Any]:
+    """The person's own playlist to change; another person's shared one is "not allowed" (read only)."""
+    seen = _seen(c, playlist_id)
+    if seen is None:
         raise Failed(NOT_FOUND, "Playlist not found")
-    return pl
+    if seen[0]["user"] != c.user:
+        raise Failed(NOT_ALLOWED, "Only its owner can change this playlist")
+    return seen[0]
 
 
 def _playlists(c: Ctx) -> dict:
     who = c.one("username")
     if who and who.casefold() != str(c.person.get("username") or "").casefold():
         raise Failed(NOT_ALLOWED, "Only your own playlists")
-    return {"playlists": {"playlist": [_playlist(c, p, False) for p in ml.playlists(c.user)]}}
+    mine = [_playlist(c, p, False) for p in ml.playlists(c.user)]
+    return {"playlists": {"playlist": mine + [_playlist(c, p, False, o) for p, o in _shared(c)]}}
 
 
 def _get_playlist(c: Ctx) -> dict:
-    return {"playlist": _playlist(c, _own(c, c.need("id")), True)}
+    pl, owner = _found(_seen(c, c.need("id")), "Playlist")
+    return {"playlist": _playlist(c, pl, True, owner)}
 
 
 def _create_playlist(c: Ctx) -> dict:
@@ -457,19 +492,56 @@ def _update_playlist(c: Ctx) -> dict:
             drop.add(int(value))
     shown = [s for n, s in enumerate(shown) if n not in drop]
     shown += [i for i in c.many("songIdToAdd") if c.lib.song(i)]
+    public = (c.one("public") or "").lower()
+    changes = {"name": c.one("name"), "comment": c.one("comment"), "songs": shown + hidden}
+    if public in ("true", "false"):
+        changes["public"] = public == "true"  # music-7: shared with the household, or not
     try:
-        ml.save_playlist(
-            c.user, pl["id"], {"name": c.one("name"), "comment": c.one("comment"), "songs": shown + hidden}
-        )
+        ml.save_playlist(c.user, pl["id"], changes)
     except ValueError as e:
         raise Failed(GENERIC, str(e)) from e
     return {}
 
 
 def _delete_playlist(c: Ctx) -> dict:
-    if not ml.delete_playlist(c.user, c.need("id")):
+    playlist_id = c.need("id")
+    if not ml.delete_playlist(c.user, playlist_id):
+        _own(c, playlist_id)  # another person's shared one: not allowed; anything else: not found
         raise Failed(NOT_FOUND, "Playlist not found")
     return {}
+
+
+# --- now playing: the person's own players only (music-7) -----------------------------------------
+
+
+def _now_playing_said(c: Ctx) -> None:
+    """scrobble submission=false: the last of its songs the person may hear plays now on this player."""
+    for song_id in reversed(c.many("id")):
+        s = sv.one_song(song_id, c.readable)
+        if s is not None:
+            music_now.playing(c.user, str(c.person.get("token_id") or ""), s.id, s.duration)
+            return
+
+
+def _players(user: str) -> dict[str, tuple[int, str]]:
+    """The person's phone passwords and music keys: {token id: (a number that stays, its name)}."""
+    items = sorted(music_phones.listing(user) + music_phones.keys(user), key=lambda p: (p["created_at"], p["token_id"]))
+    return {p["token_id"]: (n, str(p["name"])) for n, p in enumerate(items, 1)}
+
+
+def _now_playing(c: Ctx) -> dict:
+    """getNowPlaying: what the person's own players play now, each by its name; never another person's."""
+    players = _players(c.user) if c.user else {}
+    now = time.time()
+    out = []
+    for e in music_now.of(c.user, now):
+        s, player = c.lib.song(e["song"]), players.get(e["player"])
+        if s is None or player is None:  # a song they may no longer hear, a phone password removed
+            continue
+        row = {**sv.song(s, c.mine), "username": c.person.get("username", "")}
+        row.update(minutesAgo=int(max(0.0, now - e["at"]) // 60), playerId=player[0], playerName=player[1])
+        out.append(row)
+    return {"nowPlaying": {"entry": out}}
 
 
 # --- the person: their account, play queue, bookmarks; the scan -----------------------------------
@@ -765,6 +837,8 @@ def _stream(c: Ctx) -> Response:
     give_back = music_stream.hold_stream(c.user)
     if give_back is None:
         raise Failed(GENERIC, f"Too many players at once: at most {music_stream.MAX_STREAMS} songs play at a time.")
+    # music-7: a player that never says what it plays is taken at its word when a stream starts
+    music_now.playing(c.user, str(c.person.get("token_id") or ""), song.id, song.duration, said=False)
     return _Streamed(c, song, ticket, give_back)
 
 
@@ -827,6 +901,8 @@ METHODS: dict[str, Callable[[Ctx], Any]] = {
     "deleteBookmark": _delete_bookmark,
     # music-6
     "tokenInfo": _token_info,
+    # music-7
+    "getNowPlaying": _now_playing,
     **REFUSED,
 }
 # what getOpenSubsonicExtensions says this server does beyond Subsonic 1.16.1

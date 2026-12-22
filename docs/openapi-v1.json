@@ -54031,6 +54031,16 @@
       "title": "Path",
       "type": "string"
      },
+     "playlists": {
+      "default": [],
+      "description": "The person's own playlists: id, name, songs (how many), shared (music-7)",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Playlists",
+      "type": "array"
+     },
      "scanned_at": {
       "anyOf": [
        {
@@ -54046,6 +54056,16 @@
       "default": false,
       "title": "Scanning",
       "type": "boolean"
+     },
+     "shared_playlists": {
+      "default": [],
+      "description": "Every playlist shared with the household: id, name, owner, changed; never its songs (administrators)",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Shared Playlists",
+      "type": "array"
      },
      "songs": {
       "default": 0,
@@ -54121,6 +54141,20 @@
      "item"
     ],
     "title": "MusicOwnPhoneMadeOut",
+    "type": "object"
+   },
+   "MusicOwnShareIn": {
+    "properties": {
+     "shared": {
+      "description": "Shared with the household (Subsonic's public), or not",
+      "title": "Shared",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "shared"
+    ],
+    "title": "MusicOwnShareIn",
     "type": "object"
    },
    "MusicOwnSwitchIn": {
@@ -130627,6 +130661,66 @@
      }
     },
     "summary": "Music Own Password Remove",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/playlists/{playlist_id}": {
+   "put": {
+    "description": "Shares one of the person's own playlists with the household, or stops sharing it (each playlist is\noff until its owner shares it). Everyone else then sees it in their players, read only, with only the\nsongs their own folder rights let them hear. An administrator can stop sharing anyone's playlist.",
+    "operationId": "music_own_playlist_share_api_v1_music_own_playlists__playlist_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "playlist_id",
+      "required": true,
+      "schema": {
+       "title": "Playlist Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnShareIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Playlist Share",
     "tags": [
      "Music"
     ],

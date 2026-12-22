@@ -1,0 +1,21 @@
+/* music-7 (music-share.js): the person's own playlists in My account › Music, each with a switch that
+   shares it with the household; the shared playlists in Settings › Apps › Music reuse the dialog's rows.
+   Spaced and drawn like the music keys above them (their sheet is music-more's, loaded beside this one
+   only when it has a spot). Tokens only. */
+[data-mplists] { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+[data-mplists]:empty { display: none; }
+#account-music-mount [data-mplists] .vset-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 6px 12px; box-sizing: border-box; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); background: var(--kb-glaze-3); }
+#account-music-mount [data-mplists] .vset-l { flex: 1 1 10em; min-width: 0; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+#account-music-mount [data-mplists] .vset-val { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+/* what a switch did: a quiet line under the list, as the board draws it */
+[data-mplists] .jtv-said { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+:is([data-mplists] .jtv-said, [data-mplshared] .mus-row-n).is-err { color: var(--kb-text-crit); }
+/* a phone: the name with its songs below it, the switch at the right (as the phone board draws it) */
+@media (max-width: 600px) {
+  #account-music-mount [data-mplists] .vset-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; }
+  #account-music-mount [data-mplists] .vset-line > [data-mplist-own] { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+/* the switch keeps its drawn size; a finger gets 44px around it */
+@media (pointer: coarse) {
+  [data-mplist-own]::before { content: ''; position: absolute; inset: -10px -4px; }
+}

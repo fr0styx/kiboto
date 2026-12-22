@@ -244,6 +244,10 @@ Several boxes: Wake it. A box that is off or asleep is woken from the Boxes wind
 
 Several boxes: Back up now, a pool's error check and a drive's short self-test on another box, and Kiboto's own update there. Update all boxes updates the household's other boxes one at a time, the next only after the one before is back on its new version and passed its checks, and stops at the first that does not, saying why.
 
+Music: share a playlist with the household, in your player or with its switch in My account › Music. Each playlist stays private until its owner shares it. Everyone else then sees it in their player, read only, with only the songs their own folder rights let them hear (a kid with Hide explicit songs on, or someone else's own Music folder, leaves those songs out), and an administrator can stop sharing it in Settings › Apps › Music.
+
+Music: Now playing in a phone player shows what your own phones and players are playing, each by its name. Nobody sees anyone else's listening, administrators included.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

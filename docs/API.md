@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1734 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1735 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -950,6 +950,7 @@ request and response schemas.
 | `PUT` | `/api/v1/music/own/kids/{user_id}` | `users:write` | Turns a kid's Hide explicit on or off: on, their library, search, lists and players' answers leave out every song tagged explicit, and su… |
 | `POST` | `/api/v1/music/own/passwords` | any of `shares:read`, `storage:read`, `system:view` | A music phone password for one player: it opens the songs of the Music folders the person may open, at /rest/ and nothing else |
 | `DELETE` | `/api/v1/music/own/passwords/{token_id}` | any of `shares:read`, `storage:read`, `system:view` | Removes one of the person's music phone passwords: that player stops at its next try |
+| `PUT` | `/api/v1/music/own/playlists/{playlist_id}` | any of `shares:read`, `storage:read`, `system:view` | Shares one of the person's own playlists with the household, or stops sharing it (each playlist is off until its owner shares it) |
 | `POST` | `/api/v1/music/own/scan` | `system:config` | Looks through the Music folders now (those on sleeping drives wait for a later scan) |
 | `GET` | `/api/v1/music/phone` | any of `shares:read`, `storage:read`, `system:view` | Music on your phone: whether Navidrome is installed and connected, its address at home, and (for administrators) which adults use it |
 | `POST` | `/api/v1/music/phone/connect` | `system:config` | Makes Kiboto's own Navidrome account with an administrator's one-time sign-in (that administrator is made first while Navidrome has none)… |

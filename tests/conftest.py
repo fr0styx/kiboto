@@ -1613,6 +1613,10 @@ def _fresh_music_server(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(music_library, "_MIGRATED", set())
     monkeypatch.setattr(music_library, "_NO_FTS", set())
     monkeypatch.setattr(music_phones, "_LAST", {"at": 0.0})
+    from backend.services import music_now
+
+    monkeypatch.setattr(music_now, "_NOW", {})  # music-7: what people's players play now
+    monkeypatch.setattr(music_now, "_SAYING", set())
 
 
 @pytest.fixture(autouse=True)

@@ -27,7 +27,9 @@ Who sees what is not decided here: every song is kept once, and the server filte
 person's folder rights on each answer (music_phones.readable).
 
 File: data/music_library.db (songs, stars, plays, playlists, playlist_songs, folders, albums, meta; and
-since music-1 each person's ratings, play queue and bookmarks).
+since music-1 each person's ratings, play queue and bookmarks). Since music-7 a playlist can be shared
+with the household by its owner (playlists.public, off until they share it); who hears which of its
+songs is decided per person, as everywhere else.
 A v1 file gains columns and tables only; nothing is dropped, so v1 code still reads it.
 """
 
@@ -132,6 +134,8 @@ ALBUM_COLUMNS = (
     ("cover_file", "TEXT NOT NULL DEFAULT ''"),
     ("cover_hash", "TEXT NOT NULL DEFAULT ''"),
 )
+# music-7: whether the owner shares the playlist with the household (Subsonic's public; 0 until they do)
+PLAYLIST_COLUMNS = (("public", "INTEGER NOT NULL DEFAULT 0"),)
 # songs by words, accents left out ("Bjork" finds "Björk"); SQLite's FTS5, as Notes uses
 FTS = """CREATE VIRTUAL TABLE IF NOT EXISTS fts_songs USING fts5(song_id UNINDEXED, title, artist, album,
    album_artist, composer, genre, tokenize = "unicode61 remove_diacritics 2")"""
@@ -186,6 +190,11 @@ def _migrate(conn: sqlite3.Connection, path: str) -> None:
             if name not in have:
                 with contextlib.suppress(sqlite3.OperationalError):
                     conn.execute(f"ALTER TABLE albums ADD COLUMN {name} {kind}")
+        have = {r[1] for r in conn.execute("PRAGMA table_info(playlists)")}
+        for name, kind in PLAYLIST_COLUMNS:
+            if name not in have:
+                with contextlib.suppress(sqlite3.OperationalError):
+                    conn.execute(f"ALTER TABLE playlists ADD COLUMN {name} {kind}")
         try:
             conn.execute(FTS)
         except sqlite3.OperationalError:
@@ -1274,19 +1283,53 @@ def played(user: str, song: str, at: float) -> None:
         )
 
 
+def _with_songs(conn: sqlite3.Connection, rows: Iterable[Any]) -> list[dict[str, Any]]:
+    lists = [dict(r) for r in rows]
+    for pl in lists:
+        found = conn.execute("SELECT song FROM playlist_songs WHERE playlist = ? ORDER BY pos", (pl["id"],))
+        pl["songs"] = [r["song"] for r in found]
+        pl["public"] = bool(pl.get("public"))
+    return lists
+
+
 def playlists(user: str) -> list[dict[str, Any]]:
     """The person's own playlists (nobody else's), newest change first, each with its song ids."""
     with db() as conn:
-        lists = [dict(r) for r in conn.execute("SELECT * FROM playlists WHERE user = ? ORDER BY changed DESC", (user,))]
-        for pl in lists:
-            rows = conn.execute("SELECT song FROM playlist_songs WHERE playlist = ? ORDER BY pos", (pl["id"],))
-            pl["songs"] = [r["song"] for r in rows]
-    return lists
+        return _with_songs(conn, conn.execute("SELECT * FROM playlists WHERE user = ? ORDER BY changed DESC", (user,)))
+
+
+def shared_playlists(but: str = "") -> list[dict[str, Any]]:
+    """music-7: the playlists their owners share with the household (but `but`'s own), newest change first,
+    each with all its song ids: whoever asks is shown only the songs they may hear."""
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM playlists WHERE public = 1 AND user != ? ORDER BY changed DESC", (but,))
+        return _with_songs(conn, rows)
+
+
+def playlist(playlist_id: str) -> dict[str, Any] | None:
+    """One playlist by its id, whoever owns it (the caller decides who may see or change it)."""
+    with db() as conn:
+        found = _with_songs(conn, conn.execute("SELECT * FROM playlists WHERE id = ?", (playlist_id,)))
+    return found[0] if found else None
+
+
+def set_public(playlist_id: str, on: bool, user: str | None = None) -> bool:
+    """music-7: shares a playlist with the household or stops sharing it. With `user`, only that person's own
+    (its owner); without, any (an administrator stopping a share). Its songs and its last change stay."""
+    with db(write=True) as conn:
+        if user is None:
+            res = conn.execute("UPDATE playlists SET public = ? WHERE id = ?", (int(bool(on)), playlist_id))
+        else:
+            res = conn.execute(
+                "UPDATE playlists SET public = ? WHERE id = ? AND user = ?", (int(bool(on)), playlist_id, user)
+            )
+    return bool(res.rowcount)
 
 
 def save_playlist(user: str, playlist_id: str, changes: dict[str, Any], now: float | None = None) -> str:
     """Makes a playlist (no id) or changes one of the person's own: name, comment, songs (the whole
-    list). Raises LookupError for another person's or a missing one, ValueError past the limits."""
+    list), and since music-7 whether it is shared (public). Raises LookupError for another person's or a
+    missing one, ValueError past the limits."""
     now = time.time() if now is None else now
     songs = changes.get("songs")
     if songs is not None and len(songs) > MAX_PLAYLIST_SONGS:
@@ -1307,6 +1350,8 @@ def save_playlist(user: str, playlist_id: str, changes: dict[str, Any], now: flo
             conn.execute("UPDATE playlists SET name = ? WHERE id = ?", (str(changes["name"])[:200], playlist_id))
         if changes.get("comment") is not None:
             conn.execute("UPDATE playlists SET comment = ? WHERE id = ?", (str(changes["comment"])[:200], playlist_id))
+        if changes.get("public") is not None:  # music-7: a player's updatePlaylist public=
+            conn.execute("UPDATE playlists SET public = ? WHERE id = ?", (int(bool(changes["public"])), playlist_id))
         if songs is not None:
             conn.execute("DELETE FROM playlist_songs WHERE playlist = ?", (playlist_id,))
             conn.executemany(
