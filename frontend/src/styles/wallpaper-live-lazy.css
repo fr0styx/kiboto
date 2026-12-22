@@ -1,18 +1,30 @@
-/* Each scene uses the same sharp, stationary photo as its poster. The layers
-   only add light and weather. The lazy sheet never runs on the hardware LCD. */
+/* The photograph stays sharp in the host. Crop effects from the same centred
+   16:9 frame, including in the smaller, sometimes height-limited Look preview. */
 .kb-live-wp {
   position: absolute;
   inset: 0;
   overflow: hidden;
   contain: strict;
+  container-type: size;
   pointer-events: none;
   opacity: 0;
   transition: opacity .45s ease;
-  --kb-live-rate: 1;
 }
-.kb-live-wp.is-ready { opacity: 1; }
-.kb-live-wp.is-lively { --kb-live-rate: 1.75; }
-
+.kb-live-wp.is-ready:not(.is-still) { opacity: 1; }
+.kb-live-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: 100%;
+}
+@supports (width: 1cqh) {
+  .kb-live-frame {
+    width: max(100%, calc(100cqh * 16 / 9));
+    height: max(100%, calc(100cqw * 9 / 16));
+  }
+}
 .kb-live-layer, .kb-live-canvas {
   position: absolute;
   inset: 0;
@@ -20,131 +32,165 @@
 }
 .kb-live-canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-/* Sheets of auroral light. The lower edge fades above the tree line. */
+/* The clearing in the Denali trees is left of centre. The opening stays
+   fixed while the folds within it move independently. */
+.kb-live-scene-live-nordic-aurora .kb-live-frame {
+  mask-image: radial-gradient(ellipse 34% 63% at 38% 22%, var(--kb-live-aurora-bg-1) 42%, transparent 96%);
+}
 .kb-live-scene-live-nordic-aurora .is-animated {
-  inset: -20% -15% 22%;
+  inset: -12% 9% 21% -14%;
   background:
-    repeating-linear-gradient(96deg, transparent 0%, var(--kb-live-aurora-glow) 1%, transparent 2.2%, transparent 4.1%),
-    linear-gradient(95deg, transparent 10%, var(--kb-live-aurora-a) 35%, var(--kb-live-aurora-b) 62%, transparent 90%);
-  mask-image: radial-gradient(72% 60% at 48% 8%, transparent 36%, var(--kb-live-aurora-bg-1) 94%, transparent 100%);
-  animation: kbCurtain calc(13s / var(--kb-live-rate)) ease-in-out -4s infinite alternate;
+    linear-gradient(103deg, transparent 22%, var(--kb-live-aurora-glow) 25%, transparent 26% 34%, var(--kb-live-aurora-glow) 35%, transparent 39% 43%, var(--kb-live-aurora-glow) 46%, transparent 47% 56%, var(--kb-live-aurora-glow) 58%, transparent 62%),
+    linear-gradient(99deg, transparent 30%, var(--kb-live-aurora-glow) 31%, transparent 33% 47%, var(--kb-live-aurora-glow) 49%, transparent 52%),
+    linear-gradient(102deg, transparent 15%, var(--kb-live-aurora-a) 35%, var(--kb-live-aurora-b) 59%, transparent 81%);
+  mask-image: radial-gradient(ellipse 61% 58% at 30% 5%, transparent 9%, var(--kb-live-aurora-bg-1) 82%, transparent 98%);
+  animation: kbCurtain 14s ease-in-out -4s infinite alternate;
 }
 .kb-live-scene-live-nordic-aurora .kb-live-l2 {
-  inset: -13% -18% 20%;
-  background: linear-gradient(109deg, transparent 13%, var(--kb-live-aurora-c), var(--kb-live-aurora-a) 64%, transparent 89%);
-  animation-direction: alternate-reverse;
-  animation-delay: -8s;
+  background: linear-gradient(109deg, transparent 18%, var(--kb-live-aurora-c) 34%, var(--kb-live-aurora-a) 58%, transparent 80%);
+  mask-image: radial-gradient(ellipse 54% 46% at 75% 20%, transparent 25%, var(--kb-live-aurora-bg-1) 88%, transparent);
+  animation: kbCurtain 20s ease-in-out -11s infinite alternate-reverse;
 }
 .kb-live-scene-live-nordic-aurora .kb-live-l3 {
-  inset: -30% -30% 25%;
-  animation-duration: calc(19s / var(--kb-live-rate));
+  background: linear-gradient(99deg, transparent 22%, var(--kb-live-aurora-glow), transparent 72%);
+  mask-image: radial-gradient(ellipse 48% 47% at 39% 25%, transparent 60%, var(--kb-live-aurora-bg-1) 88%, transparent);
+  animation-duration: 9s;
   animation-delay: -2s;
 }
 .kb-live-scene-live-nordic-aurora .kb-live-l4 {
-  background: radial-gradient(54% 45% at 51% 36%, var(--kb-live-aurora-glow), transparent);
+  background: radial-gradient(ellipse 32% 41% at 37% 34%, var(--kb-live-aurora-glow), transparent);
 }
 @keyframes kbCurtain {
-  from { transform: translate3d(-8%, -7%, 0) rotate(-9deg) skewX(-16deg); opacity: .32; }
-  55% { transform: translate3d(0, 1%, 0) rotate(4deg) skewX(4deg); opacity: .96; }
-  to { transform: translate3d(10%, 6%, 0) rotate(12deg) skewX(15deg); opacity: .56; }
+  from { transform: translate3d(-4%, -4%, 0) rotate(-8deg) skewX(-12deg); opacity: .38; }
+  52% { transform: translate3d(1%, 2%, 0) rotate(2deg) skewX(4deg); opacity: .87; }
+  to { transform: translate3d(6%, -2%, 0) rotate(9deg) skewX(13deg); opacity: .47; }
 }
 
-/* The lake catches the sky in short ripples below the two peninsulas. */
-.kb-live-scene-live-tahoe-silk {
-  background: linear-gradient(180deg, var(--kb-live-tahoe-a), transparent 46%, var(--kb-live-tahoe-c));
+/* Reflections below the trees. Break up the highlights and leave the boat
+   and its wake in the clear between the two patches of sun. */
+.kb-live-scene-live-tahoe-silk .kb-live-frame {
+  background: linear-gradient(180deg, var(--kb-live-tahoe-sheen), transparent 36% 53%, var(--kb-live-tahoe-sheen));
 }
 .kb-live-scene-live-tahoe-silk .kb-live-l1,
 .kb-live-scene-live-tahoe-silk .kb-live-l2 {
-  inset: 57% -12% -8%;
-  background: repeating-linear-gradient(178deg, transparent 0 4px, var(--kb-live-tahoe-sheen) 5px, transparent 7px 12px);
-  mask-image: radial-gradient(ellipse 41% 65% at 51% 62%, var(--kb-live-tahoe-bg-1), transparent);
-  animation: kbRipples calc(7s / var(--kb-live-rate)) ease-in-out -3s infinite alternate;
+  inset: 56% -4% -6%;
+  background:
+    radial-gradient(ellipse 13% 3% at 26% 25%, var(--kb-live-tahoe-a), transparent),
+    radial-gradient(ellipse 21% 4% at 69% 57%, var(--kb-live-tahoe-c), transparent),
+    radial-gradient(ellipse 10% 3% at 12% 83%, var(--kb-live-tahoe-a), transparent);
+  background-size: 13% 16%, 16% 19%, 9% 11%;
+  mask-image:
+    radial-gradient(ellipse 31% 47% at 73% 61%, var(--kb-live-tahoe-bg-1), transparent),
+    radial-gradient(ellipse 19% 38% at 17% 47%, var(--kb-live-tahoe-bg-1), transparent);
+  animation: kbRipples 5.2s ease-in-out -3s infinite alternate;
 }
 .kb-live-scene-live-tahoe-silk .kb-live-l2 {
-  animation-direction: alternate-reverse;
-  animation-duration: calc(5s / var(--kb-live-rate));
-  background: repeating-linear-gradient(182deg, transparent 0 9px, var(--kb-live-tahoe-a) 10px, transparent 11px 17px);
+  animation: kbRipples 3.9s ease-in-out -1s infinite alternate-reverse;
+  background-size: 23% 21%, 13% 14%, 18% 17%;
 }
 @keyframes kbRipples {
-  from { transform: translate3d(-4%, -4%, 0) scaleY(.94); opacity: .06; }
-  to { transform: translate3d(6%, 5%, 0) scaleY(1.1); opacity: .26; }
+  from { transform: translate3d(-1%, -3%, 0) scaleY(.94); opacity: .13; }
+  to { transform: translate3d(1.6%, 3%, 0) scaleY(1.08); opacity: .53; }
 }
 .kb-live-scene-live-tahoe-silk .kb-live-l3,
 .kb-live-scene-live-tahoe-silk .kb-live-l4 {
-  inset: 2% 0 49%;
-  background: radial-gradient(ellipse 42% 30% at 60% 55%, var(--kb-live-tahoe-sheen), transparent);
-  animation: kbVeil calc(15s / var(--kb-live-rate)) ease-in-out -6s infinite alternate;
+  inset: 3% 0 53%;
+  background: radial-gradient(ellipse 32% 23% at 52% 58%, var(--kb-live-tahoe-a), transparent);
+  animation: kbCloudLight 17s ease-in-out -6s infinite alternate;
 }
-.kb-live-scene-live-tahoe-silk .kb-live-l4 { animation-direction: alternate-reverse; }
+.kb-live-scene-live-tahoe-silk .kb-live-l4 { animation-direction: alternate-reverse; animation-duration: 22s; }
 
-/* Sunlight refracting through the ice. */
+/* Follow the diagonal ice face instead of sweeping a bar across the cave. */
+.kb-live-scene-live-prism-refraction .kb-live-frame {
+  mask-image: linear-gradient(125deg, transparent 9%, var(--kb-live-prism-bg-1) 34% 57%, transparent 76%);
+}
 .kb-live-scene-live-prism-refraction .kb-live-layer {
-  inset: -32%;
-  background: linear-gradient(128deg, transparent 30%, var(--kb-live-prism-a) 38%, var(--kb-live-prism-c) 42%, transparent 50%);
-  animation: kbPrism calc(14s / var(--kb-live-rate)) ease-in-out -5s infinite alternate;
+  background:
+    radial-gradient(ellipse 22% 27% at 58% 39%, var(--kb-live-prism-a), transparent),
+    radial-gradient(ellipse 15% 24% at 34% 60%, var(--kb-live-prism-c), transparent);
+  animation: kbPrism 11s ease-in-out -5s infinite alternate;
 }
 .kb-live-scene-live-prism-refraction .kb-live-l2 {
-  background: linear-gradient(121deg, transparent 48%, var(--kb-live-prism-d) 52%, var(--kb-live-prism-b) 57%, transparent 65%);
-  animation-duration: calc(18s / var(--kb-live-rate));
-  animation-direction: alternate-reverse;
+  background: radial-gradient(ellipse 28% 24% at 43% 68%, var(--kb-live-prism-b), transparent);
+  animation: kbPrism 15s ease-in-out -4s infinite alternate-reverse;
 }
 .kb-live-scene-live-prism-refraction .kb-live-l3 {
-  background: linear-gradient(125deg, transparent 46%, var(--kb-live-prism-slat) 49%, transparent 50%);
-  animation-duration: calc(8s / var(--kb-live-rate));
+  background:
+    radial-gradient(ellipse 10% 14% at 69% 27%, var(--kb-live-prism-slat), transparent),
+    radial-gradient(ellipse 11% 15% at 56% 63%, var(--kb-live-prism-slat), transparent);
+  animation: kbPrism 7s ease-in-out -2s infinite alternate;
 }
 @keyframes kbPrism {
-  from { transform: translate3d(-23%, 0, 0) rotate(-4deg); opacity: .16; }
-  48% { opacity: .76; }
-  to { transform: translate3d(28%, 0, 0) rotate(7deg); opacity: .26; }
+  from { transform: translate3d(-8%, 11%, 0); opacity: .17; }
+  48% { opacity: .72; }
+  to { transform: translate3d(9%, -12%, 0); opacity: .3; }
 }
 
-/* Light passing through western cloud banks. */
+/* The warm opening above the ridge. Keep the skyline and branches dark. */
+.kb-live-scene-live-ember-horizon .kb-live-frame {
+  mask-image: radial-gradient(ellipse 58% 52% at 43% 34%, var(--kb-live-ember-bg-1) 57%, transparent);
+}
 .kb-live-scene-live-ember-horizon .kb-live-l1 {
-  inset: 13% 6% 17% 27%;
+  inset: 24% 18% 12% 34%;
   background: radial-gradient(ellipse closest-side, var(--kb-live-ember-glow), transparent);
-  animation: kbSun calc(7s / var(--kb-live-rate)) ease-in-out -3s infinite alternate;
+  animation: kbSun 8s ease-in-out -3s infinite alternate;
 }
 @keyframes kbSun {
-  from { transform: scale(.74); opacity: .14; }
-  to { transform: scale(1.22); opacity: .82; }
+  from { transform: scale(.76); opacity: .1; }
+  to { transform: scale(1.12); opacity: .68; }
 }
 .kb-live-scene-live-ember-horizon .kb-live-l2,
 .kb-live-scene-live-ember-horizon .kb-live-l3 {
-  inset: 0 5% 40% -4%;
-  background: radial-gradient(ellipse 60% 32% at 48% 55%, var(--kb-live-ember-cloud-a), transparent);
-  animation: kbVeil calc(18s / var(--kb-live-rate)) ease-in-out -6s infinite alternate;
+  background: radial-gradient(ellipse 38% 19% at 41% 38%, var(--kb-live-ember-cloud-a), transparent);
+  animation: kbCloudLight 14s ease-in-out -6s infinite alternate;
 }
 .kb-live-scene-live-ember-horizon .kb-live-l3 {
-  background: radial-gradient(ellipse 44% 38% at 20% 32%, var(--kb-live-ember-cloud-b), transparent);
-  animation-direction: alternate-reverse;
+  background: radial-gradient(ellipse 23% 28% at 31% 38%, var(--kb-live-ember-cloud-b), transparent);
+  animation: kbCloudLight 19s ease-in-out -7s infinite alternate-reverse;
 }
 .kb-live-scene-live-ember-horizon .kb-live-l4 {
-  background: linear-gradient(transparent 68%, var(--kb-live-ember-ridge));
+  background: radial-gradient(ellipse 25% 37% at 58% 61%, var(--kb-live-ember-glow), transparent);
+  opacity: .16;
+}
+@keyframes kbCloudLight {
+  from { transform: translate3d(-10%, 2%, 0); opacity: .07; }
+  55% { opacity: .42; }
+  to { transform: translate3d(14%, -4%, 0); opacity: .13; }
 }
 
-/* Three banks of mountain fog crossing at different heights and speeds. */
+/* Wisps overlap at different depths in the saddle and the lower left valley.
+   Their soft edges stay inside each moving layer even at maximum travel. */
+.kb-live-scene-live-alabaster-mist .kb-live-frame {
+  mask-image:
+    radial-gradient(ellipse 52% 16% at 31% 43%, var(--kb-live-mist-bg-1) 32%, transparent),
+    radial-gradient(ellipse 38% 24% at 24% 60%, var(--kb-live-mist-bg-1) 35%, transparent),
+    radial-gradient(ellipse 21% 35% at 28% 85%, var(--kb-live-mist-bg-1) 24%, transparent);
+}
 .kb-live-scene-live-alabaster-mist .kb-live-layer {
-  inset: 18% 0 -8%;
-  background: radial-gradient(ellipse 46% 17% at 35% 59%, var(--kb-live-mist-orb), transparent),
-    radial-gradient(ellipse 36% 22% at 63% 56%, var(--kb-live-mist-veil-a), transparent);
-  animation: kbVeil calc(16s / var(--kb-live-rate)) ease-in-out -8s infinite alternate;
+  inset: 29% -12% 36% -12%;
+  background:
+    radial-gradient(ellipse 21% 14% at 27% 52%, var(--kb-live-mist-veil-b), transparent),
+    radial-gradient(ellipse 12% 24% at 42% 54%, var(--kb-live-mist-veil-a), transparent),
+    radial-gradient(ellipse 19% 19% at 55% 51%, var(--kb-live-mist-orb), transparent),
+    radial-gradient(ellipse 14% 17% at 64% 38%, var(--kb-live-mist-veil-b), transparent),
+    radial-gradient(ellipse 17% 12% at 76% 42%, var(--kb-live-mist-veil-a), transparent);
+  animation: kbValleyMist 22s ease-in-out -13s infinite alternate;
 }
 .kb-live-scene-live-alabaster-mist .kb-live-l2 {
-  inset: 7% 0 25%;
-  animation-duration: calc(24s / var(--kb-live-rate));
-  animation-direction: alternate-reverse;
+  inset: 36% 12% 15% -32%;
+  animation: kbValleyMist 15s ease-in-out -4s infinite alternate;
+  transform-origin: left center;
 }
 .kb-live-scene-live-alabaster-mist .kb-live-l3 {
-  inset: 42% 0 -25%;
-  animation-duration: calc(11s / var(--kb-live-rate));
+  inset: 46% 26% -15% -24%;
+  animation: kbValleyMist 12s ease-in-out -8s infinite alternate-reverse;
 }
-@keyframes kbVeil {
-  from { transform: translate3d(-31%, 7%, 0) scale(.9); opacity: .19; }
-  50% { opacity: .95; }
-  to { transform: translate3d(33%, -6%, 0) scale(1.25); opacity: .38; }
+@keyframes kbValleyMist {
+  from { transform: translate3d(-13%, 6%, 0) scale(.96, .9) rotate(-4deg); opacity: .24; }
+  46% { opacity: .85; }
+  to { transform: translate3d(15%, -8%, 0) scale(1.06, 1.12) rotate(-9deg); opacity: .42; }
 }
 
-/* These rules follow every animation shorthand so Still really freezes CSS scenes. */
 .kb-live-wp.is-paused .kb-live-layer { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .kb-live-wp { transition: none; }
