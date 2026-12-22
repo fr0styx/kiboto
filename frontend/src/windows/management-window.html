@@ -100,12 +100,12 @@
           </button>
           <div class="mgmt-sidebar-pages" id="mgmt-pages-backup" role="group" hidden>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/safe" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-backups" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="bk.v_title">Are your files safe?</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/restore" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-restore" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="rd.title">Get something back</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/copies" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-copies" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_copies">Copies elsewhere</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/versions" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-versions" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="fmdet.versions">Earlier versions</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/devices" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-devices" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="bk.devices_title">Phones and computers</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/computers" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-computers" data-route="backup/computers"><span class="mgmt-sidebar-text" data-i18n="pcb.title">Computers</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/settings" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-settings" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_own">Kiboto’s own settings</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/restore" data-no-group-line data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-restore" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="rd.title">Get something back</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/copies" data-no-group-line data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-copies" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_copies">Copies elsewhere</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/versions" data-no-group-line data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-versions" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="fmdet.versions">Earlier versions</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/devices" data-no-group-line data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-devices" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="bk.devices_title">Phones and computers</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/computers" data-no-group-line data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-computers" data-route="backup/computers"><span class="mgmt-sidebar-text" data-i18n="pcb.title">Computers</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/settings" data-no-group-line data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-settings" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_own">Kiboto’s own settings</span></button>
           </div>
           <button class="mgmt-sidebar-item" data-settings-group="apps" data-settings-page="apps/apps" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-apps" data-route="app-list" title="Apps" data-i18n-title="setx.apps">
             <svg class="mgmt-sidebar-svg"><use href="#i-chip"/></svg>
@@ -1303,6 +1303,7 @@
                 <section id="mgmt-pane-network-services" class="net-page-section" aria-labelledby="net-home-title">
                   <h3 class="account-h" id="net-home-title" data-i18n="net.home_title">This NAS at home</h3>
                 <div id="net-home" class="net-home" aria-live="polite"></div>
+                <h3 class="account-h net-found-h" data-i18n="net.found_title">Found at home</h3>
                 <div class="nsv-grid" id="network-services-grid">
                   <!-- Find this NAS by name (NFEAT-8) -->
                   <div class="nsv-col-box" id="nas-name-card">
@@ -1314,7 +1315,7 @@
                           <div class="nsv-xs-muted" id="nas-name-status" aria-live="polite">…</div>
                         </div>
                       </div>
-                      <button type="button" class="btn-pill-toggle" id="nas-name-toggle" aria-pressed="false" aria-labelledby="nas-name-title nas-name-toggle" aria-describedby="nas-name-title-label" data-i18n="nas_name.btn_off">Off</button>
+                      <input type="checkbox" role="switch" class="sth-switch" id="nas-name-toggle" aria-labelledby="nas-name-title" aria-describedby="nas-name-title-label" />
                     </div>
                     <div class="nsv-xs-muted-2" id="nas-name-title-label" data-i18n="nas_name.help">Computers and phones on this network reach the NAS by name: in a browser, in Finder and as \\name.local in Windows.</div>
                     <div class="nsv-row-4">
@@ -2234,10 +2235,10 @@
                   <div class="mgmt-card-intro-desc" data-i18n="shares.page_desc">Folders the people at home open from their computers and phones. Each one says who can open it and how to connect.</div>
                 </div>
                 <div class="sshr-row-2">
-                  <span class="mgmt-app-pill" id="mgmt-shares-platform-badge"></span>
+                  <span class="sshr-managed" id="mgmt-shares-platform-badge" hidden></span>
                   <button class="btn-pill-toggle" id="btn-smb-sessions" hidden data-i18n="smbs.btn_label">Active sessions</button>
                   <button class="btn-pill-toggle" id="btn-nfs-sessions" hidden data-i18n="nfss.btn_label">NFS clients</button>
-                  <button class="btn-pill-toggle is-primary" id="btn-create-network-share" title="Create Network Share" data-i18n-title="ui.create_network_share" style="display: none;"><span aria-hidden="true">+</span> <span data-i18n="shares.create">Create share</span></button>
+                  <button class="btn-pill-toggle is-primary" id="btn-create-network-share" title="Create Network Share" data-i18n-title="ui.create_network_share" style="display: none;"><span aria-hidden="true">+</span> <span data-i18n="shares.create">New shared folder</span></button>
                 </div>
               </div>
               <div class="mgmt-detail-body" id="mgmt-storage-shares-mount">
@@ -2820,7 +2821,7 @@
               <!-- seven pages, parts (setcv-e) -->
               <div class="set-part" id="bkp-safe">
               <section id="backup-verdict" class="bk-verdict" aria-labelledby="bk-verdict-title" hidden>
-                <h2 id="bk-verdict-title" class="account-h" data-i18n="bk.v_title">Are your files safe?</h2>
+                <h2 id="bk-verdict-title" class="account-h sr-only" data-i18n="bk.v_title">Are your files safe?</h2>
                 <div id="backup-verdict-mount" aria-live="polite"></div>
               </section>
                 <div id="protection-jobs-mount"></div>
@@ -4479,7 +4480,7 @@
     <div class="smart-modal-header nshare-x">
       <span class="smart-modal-title nshare-row" id="modal-create-share-title">
         <span class="nshare-fs15">📁</span>
-        <span data-i18n="mw.provision_network_share">Provision network share</span>
+        <span data-i18n="mw.provision_network_share">New shared folder</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="modal-create-share-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -4488,11 +4489,11 @@
     <form id="create-share-form" class="smart-modal-body nshare-col">
       <div class="nshare-grid">
         <div>
-          <label class="nshare-xs-bold-muted" for="create-share-name" data-i18n="mw.share_name">Share name</label>
+          <label class="nshare-xs-bold-muted" for="create-share-name" data-i18n="mw.share_name">Folder name</label>
           <input type="text" id="create-share-name" class="tz-select-input nshare-xs-strong-box" placeholder="e.g. vault, media, photos" data-i18n-placeholder="ph.dataset_name" required pattern="^[a-zA-Z0-9_\-\.]{1,32}$" />
         </div>
         <div>
-          <label class="nshare-xs-bold-muted" for="create-share-security" data-i18n="mw.security_access">Access</label>
+          <label class="nshare-xs-bold-muted" for="create-share-security" data-i18n="mw.security_access">Who can open it</label>
           <select id="create-share-security" class="tz-select-input nshare-xs-strong-box">
             <option value="private" selected data-i18n="mw.private_people_sign_in">Private (people sign in)</option>
             <option value="public" data-i18n="mw.anyone_on_my_network_no_pw">Anyone on my network, no password (not recommended)</option>
@@ -4501,7 +4502,7 @@
       </div>
 
       <div>
-        <label class="nshare-xs-bold-muted" for="create-share-path" data-i18n="mw.path_on_disk">Path on disk</label>
+        <label class="nshare-xs-bold-muted" for="create-share-path" data-i18n="mw.path_on_disk">Where it lives</label>
         <div class="share-path-row">
           <input type="text" id="create-share-path" class="tz-select-input nshare-xs-strong-box" placeholder="/mnt/storage/vault" />
           <button type="button" class="btn-pill-toggle" id="create-share-pick" data-i18n="shr1.choose">Choose…</button>
@@ -4511,14 +4512,11 @@
       <div class="nshare-grid">
         <div>
           <label class="nshare-xs-bold-muted" for="create-share-comment" data-i18n="mw.description_comment">Description</label>
-          <input type="text" id="create-share-comment" class="tz-select-input nshare-xs-strong-box" placeholder="Kiboto Managed Share" data-i18n-placeholder="ui.kiboto_managed_share" />
+          <input type="text" id="create-share-comment" class="tz-select-input nshare-xs-strong-box" placeholder="For example: papers of the household" data-i18n-placeholder="ui.kiboto_managed_share" />
         </div>
         <div>
-          <label class="nshare-row-xs-bold-muted" for="create-share-quota-gb">
-            <span data-i18n="mw.storage_quota">Storage quota</span>
-            <span class="nshare-x-2" data-sample>0 = Unlimited</span>
-          </label>
-          <input type="number" id="create-share-quota-gb" class="tz-select-input nshare-xs-strong-box" min="0" max="1000000" placeholder="0 (GB)" />
+          <label class="nshare-xs-bold-muted" for="create-share-quota-gb" data-i18n="mw.storage_quota">Size limit in GB</label>
+          <input type="number" id="create-share-quota-gb" class="tz-select-input nshare-xs-strong-box" min="0" max="1000000" placeholder="No limit" data-i18n-placeholder="shr1.no_limit" />
         </div>
       </div>
 
@@ -4527,20 +4525,20 @@
       <div class="nshare-col-box-2">
         <label class="nshare-row-xs-strong" for="create-share-export-smb">
           <input class="nshare-size" type="checkbox" id="create-share-export-smb" checked />
-          <span data-i18n="storage.export_smb_label">Export via Samba (SMB / Windows / macOS)</span>
+          <span data-i18n="storage.export_smb_label">Share with Windows and Mac (SMB)</span>
         </label>
         <label class="nshare-row-xs-strong" for="create-share-export-nfs">
           <input class="nshare-size" type="checkbox" id="create-share-export-nfs" />
-          <span data-i18n="storage.export_nfs_label">Export via NFS (Linux / Kubernetes / VMware)</span>
+          <span data-i18n="storage.export_nfs_label">Share with Linux computers (NFS)</span>
         </label>
         <small id="create-share-nfs-off" class="nshare-xs-bold-muted-2" hidden data-i18n="srv.nfs_no_server">This install has no NFS server, so folders can't be shared over NFS here.</small>
         <label class="nshare-row-xs-strong" for="create-share-timemachine">
           <input class="nshare-size" type="checkbox" id="create-share-timemachine" />
-          <span data-i18n="storage.timemachine_label">Enable Apple Time Machine backup (vfs_fruit target)</span>
+          <span data-i18n="storage.timemachine_label">Backups from a Mac (Time Machine)</span>
         </label>
         <label class="nshare-row-xs-strong" for="create-share-readonly">
           <input class="nshare-size" type="checkbox" id="create-share-readonly" />
-          <span data-i18n="storage.readonly_label">Read-only share</span>
+          <span data-i18n="storage.readonly_label">Read only</span>
         </label>
         <label class="nshare-row-xs-strong" for="create-share-encrypt">
           <input class="nshare-size" type="checkbox" id="create-share-encrypt" />
@@ -4549,7 +4547,7 @@
       </div>
 
       <div class="nshare-box" id="create-share-encrypt-opts" hidden>
-        <p class="nshare-xs-muted" data-i18n="encshare.encrypt_hint">Its files are stored encrypted. While it is locked nobody can read them, an administrator included; it opens with its password or its recovery key. Lose both and the files are lost. On a ZFS pool, snapshots and NFS keep working; on other pools it is shared over SMB only, with no snapshots.</p>
+        <p class="nshare-xs-muted"><span data-i18n="encshare.encrypt_hint">Its files are stored encrypted. While it is locked nobody can read them, an administrator included. It opens with its password or its recovery key:</span> <strong class="nshare-lose" data-i18n="encshare.encrypt_lose">lose both and the files are lost.</strong> <span data-i18n="encshare.encrypt_pools">On a ZFS pool, snapshots and NFS keep working; on other pools it is shared with Windows and Mac (SMB) only, with no snapshots.</span></p>
         <div class="nshare-grid-2">
           <div>
             <label class="nshare-xs-bold-muted-2" for="create-share-encrypt-pw" data-i18n="ef.password">Password</label>
@@ -4604,7 +4602,7 @@
 
       <div class="nshare-row-box">
         <button type="button" id="modal-create-share-cancel-btn" class="btn-pill-toggle is-small" data-i18n="mw.cancel">Cancel</button>
-        <button type="submit" id="create-share-submit-btn" class="btn-pill-toggle is-primary is-small"><span aria-hidden="true">📁</span> <span data-i18n="ui.provision_share">Provision share</span></button>
+        <button type="submit" id="create-share-submit-btn" class="btn-pill-toggle is-primary is-small" data-i18n="ui.provision_share">Make the folder</button>
       </div>
     </form>
   </div>

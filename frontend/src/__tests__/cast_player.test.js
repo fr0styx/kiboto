@@ -293,9 +293,10 @@ describe('the Network card for casting', () => {
     expect(card.hidden).toBe(false);
     expect(card.textContent).toContain('Find TVs and speakers on the home network');
     expect(card.textContent).toContain('Off: Kiboto does not look for TVs and speakers.');
-    expect(card.querySelector('#cast-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect(card.querySelector('#cast-toggle').getAttribute('role')).toBe('switch'); // a switch, not an Off button
+    expect(card.querySelector('#cast-toggle').checked).toBe(false);
     card.querySelector('#cast-toggle').click();
-    await vi.waitFor(() => expect(card.querySelector('#cast-toggle').getAttribute('aria-pressed')).toBe('true'));
+    await vi.waitFor(() => expect(card.querySelector('#cast-toggle').checked).toBe(true));
     expect(put).toHaveBeenCalledWith('/api/cast/settings', { enabled: true });
     expect(card.textContent).toContain('a small helper on the host’s network');
     card.querySelector('#cast-look').click();

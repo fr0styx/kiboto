@@ -117,20 +117,23 @@ export function costText(preset, size, checked) {
     return t('opre.cost_tick', 'Tick the folders to back up to see a monthly estimate.');
   const cost = monthlyCost(preset.price, size.bytes);
   const amount = formatBytes(size.bytes, { si: true });
-  const parts = [
-    cost.tooBig
-      ? t('opre.cost_too_big', 'Your {size} is more than the largest plan in this table.', { size: amount })
-      : cost.plan
-        ? t('opre.cost_plan', 'About {cost} a month: the {plan} plan holds your {size}.', {
-            cost: money(cost.amount, cost.currency),
-            plan: formatBytes(cost.plan * TB, { si: true }),
-            size: amount,
-          })
-        : t('opre.cost', 'About {cost} a month for your {size}.', {
-            cost: money(cost.amount, cost.currency),
-            size: amount,
-          }),
-  ];
+  // no size known yet for any folder ticked: no "About $0.00 a month for your 0 B", only what is missing
+  const parts = !size.bytes
+    ? []
+    : [
+        cost.tooBig
+          ? t('opre.cost_too_big', 'Your {size} is more than the largest plan in this table.', { size: amount })
+          : cost.plan
+            ? t('opre.cost_plan', 'About {cost} a month: the {plan} plan holds your {size}.', {
+                cost: money(cost.amount, cost.currency),
+                plan: formatBytes(cost.plan * TB, { si: true }),
+                size: amount,
+              })
+            : t('opre.cost', 'About {cost} a month for your {size}.', {
+                cost: money(cost.amount, cost.currency),
+                size: amount,
+              }),
+      ];
   if (size.unknown.length)
     parts.push(
       t('opre.cost_unknown', 'Left out, their size is not known yet: {names}. “Where the space goes” counts them.', {
@@ -172,7 +175,7 @@ export function pickerHtml(presets) {
         <button type="button" class="btn-pill-toggle is-small" data-opre-test>${t('opre.test', 'Test connection')}</button>
         <span class="offsite-meta" data-opre-said role="status"></span>
       </div>
-      <p class="offsite-note" data-opre-cost aria-live="polite"></p>
+      <p class="offsite-note opre-cost" data-opre-cost aria-live="polite"></p>
     </div>`;
 }
 

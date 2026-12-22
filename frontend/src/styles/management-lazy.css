@@ -300,6 +300,7 @@
 .bk-issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .bk-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--kb-fs-sm); }
 .bk-issue + .bk-issue { padding-top: 6px; border-top: 1px solid var(--kb-line-7); }
+.bk-issue > span { flex: 1 1 200px; min-width: 0; }
 /* Backup: Get something back (SET-21 stage 2) */
 #backup-restore-mount, .rd-pick:not([hidden]) { display: grid; gap: var(--kb-space-3); min-width: 0; }
 .rd-pick .offsite-list { margin: 0; }
@@ -335,7 +336,7 @@
 .bk-all-versions > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
 .bk-app-pick { font-size: var(--kb-fs-xs); padding: 5px 8px; min-width: 140px; }
 /* Backups & Recovery: one look for its forms, buttons and tables */
-#mgmt-pane-backups input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
+#mgmt-pane-backups input[type="checkbox"]:not(.sth-switch) { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
 #mgmt-pane-backups .bk-verdict-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 #mgmt-pane-backups .bk-verdict-icon { font-size: 14px; line-height: 1; }
 #mgmt-pane-backups [data-bk-act="protect"] { margin-bottom: 12px; }
@@ -361,7 +362,26 @@
 #mgmt-pane-backups .sync2-local { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
 #mgmt-pane-backups .sync2-local > label { flex: 1 1 auto; }
 #mgmt-pane-backups .sync2-local > .btn-pill-toggle { min-height: 34px; }
-#mgmt-pane-backups .offsite-usb { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+/* lookfix-4 (the SettingsBackupCopies board): the bucket lock folded away for experts, the estimate in a
+   tinted box, the USB disks a card of switch rows */
+#mgmt-pane-backups .offsite-form .offsite-lock-more { grid-column: 1 / -1; }
+.offsite-lock-more > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
+.offsite-lock-more > summary::-webkit-details-marker { display: none; }
+.offsite-lock-more > summary::before { content: "›"; display: inline-block; width: 10px; font-size: var(--kb-fs-sm); transition: transform 0.15s; }
+.offsite-lock-more[open] > summary::before { transform: rotate(90deg); }
+.offsite-lock-body { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 8px; }
+.offsite-lock-body > p { margin: 0; }
+.offsite-lock-body > label { max-width: 360px; }
+#mgmt-pane-backups .offsite-lock-body input[name="lock_days"] { max-width: 120px; }
+.offsite-lock-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-soft); }
+#mgmt-pane-backups .offsite-form .opre-cost:not(:empty) { padding: 8px 12px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-soft); line-height: 1.45; }
+#mgmt-pane-backups .offsite-usb-card { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding: 14px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.offsite-usb-title { margin: 0; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+#mgmt-pane-backups .offsite-usb { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+#mgmt-pane-backups .offsite-usb[hidden] { display: none; }
+.offsite-usb-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); cursor: pointer; }
+.offsite-usb-card .offsite-usb-disks { margin: 0; }
+body.phone-shell .offsite-usb-row { min-height: 44px; }
 #mgmt-pane-backups .offsite-check { display: inline-flex; align-items: center; gap: 8px; }
 /* the settings file: two ordinary buttons side by side, not two bars across the page */
 #mgmt-pane-backups .bk-row { gap: 8px; }
@@ -370,12 +390,29 @@
 #mgmt-pane-backups .bk-upload:focus-within .btn-pill-toggle { outline: 2px solid var(--brand); outline-offset: 2px; }
 /* the phone: the confirm button at its own width */
 #mgmt-pane-backups [data-phone-done] { align-self: flex-start; width: auto; }
-/* What protects your data: a table like the app backups' */
-#mgmt-pane-backups .prot-table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--kb-line-8); border-radius: 10px; overflow: hidden; font-size: var(--kb-fs-xs); }
-#mgmt-pane-backups .prot-table th { padding: 10px 12px; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-8); }
-#mgmt-pane-backups .prot-table td { padding: 10px 12px; border-bottom: 1px solid var(--kb-line-8); vertical-align: top; }
-#mgmt-pane-backups .prot-table tr:last-child td { border-bottom: 0; }
-#mgmt-pane-backups .prot-status { font-weight: 700; color: var(--kb-text-strong); }
+/* What protects your data (the SettingsBackupSafe board): its title over a card of rows, each its kind and
+   name, its state with a dot, when it last went well; the note on the monthly check as the last row */
+#protection-jobs-card { padding: 0; border: 0; background: none; }
+#protection-jobs-card .prot-title { margin: 0 0 8px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-muted); }
+.prot-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.prot-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-height: 50px; padding: 8px 14px; box-sizing: border-box; font-size: var(--kb-fs-xs); }
+.prot-row + .prot-row { border-top: 1px solid var(--kb-line-8); }
+.prot-what { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.prot-kind { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.prot-name { color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.prot-state { flex: 0 1 260px; min-width: 0; color: var(--kb-text-soft); }
+.prot-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-muted); vertical-align: 1px; }
+.prot-state[data-tone="ok"]::before { background: var(--kb-text-ok); }
+.prot-state[data-tone="warn"]::before { background: var(--kb-text-warn); }
+.prot-state[data-tone="warn"] .prot-status { color: var(--kb-text-warn); }
+.prot-status { font-weight: 600; color: var(--kb-text-strong); }
+.prot-when { flex: 0 0 auto; min-width: 110px; text-align: right; color: var(--kb-text-muted); }
+.prot-foot { min-height: 44px; }
+.prot-foot-note { flex: 1 1 240px; color: var(--kb-text-muted); }
+@media (max-width: 600px) {
+  .prot-when { min-width: 0; text-align: left; }
+  .prot-foot .btn-pill-toggle { min-height: 44px; }
+}
 /* Shared folders: who can open it (SET-22) */
 .share-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 0; font-size: var(--kb-fs-sm); color: var(--muted); }
 .who-window { max-width: min(520px, calc(100vw - 32px)); width: 100%; padding: 18px; border: 1px solid var(--kb-line-12); border-radius: 14px; background: var(--kb-glaze-6, var(--bg)); color: var(--fg); }
@@ -576,8 +613,24 @@ body.phone-shell .upd-daily { min-height: 44px; }
 .bay-guess-note { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-weight: 600; font-style: italic; }
 .net-link { color: var(--kb-text-accent); font-weight: 600; }
 /* Network: This NAS at home and one row per port (SET-24 m) */
-.net-home { margin-bottom: 14px; }
-.net-home-line { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--kb-fs-title); }
+/* This NAS at home as a card, then "Found at home" over the service cards, each its switch at the top
+   right (lookfix-4, the SettingsNetwork board); an address not read is a quiet line, not a big one */
+.net-home { margin-bottom: 18px; padding: 14px 16px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.net-home:empty { display: none; }
+.net-home-line { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.net-home-unknown { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.net-page-section > .net-found-h { margin: 0 0 10px; }
+#mgmt-pane-network-services > .account-h { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-soft); }
+#mgmt-pane-network-services #network-services-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
+#network-services-grid .nsv-row-3 { align-items: flex-start; gap: 12px; }
+#network-services-grid .nsv-row-3 > .nsv-row-4 { align-items: flex-start; gap: 10px; min-width: 0; }
+#network-services-grid .nsv-row-3 .nsv-ic { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+#network-services-grid .nsv-row-3 > .sth-switch { margin-top: 4px; }
+#network-services-grid .dlna-warn { border-left-width: 3px; }
+/* on a phone a bigger switch with room around it, a finger's width to hit */
+body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch { width: 48px; height: 28px; border-radius: 14px; margin: 8px 0; }
+body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }
+body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch:checked::after { transform: translateX(20px); }
 .net-home-hint { margin: 0 0 8px; font-size: var(--kb-fs-xs); color: var(--muted); }
 :is(.net-home-details, .net-port-details) > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--muted); }
 .net-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; font-size: var(--kb-fs-xs); }
@@ -731,13 +784,29 @@ body.phone-shell .upd-daily { min-height: 44px; }
 .tm-steps { margin: 0; padding-left: 20px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); display: flex; flex-direction: column; gap: 3px; }
 .tm-section [data-tm-make] { align-self: flex-start; }
 /* Your folders and their copies (Backup 5) */
-.bkf { margin: 10px 0; border: 1px solid var(--kb-line-7); border-radius: 8px; padding: 8px 12px; }
-.bkf > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: var(--kb-fs-xs); font-weight: 600; }
-.bkf-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.bkf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); padding: 6px 0; border-top: 1px solid var(--kb-line-5); }
-.bkf-row > span { color: var(--muted); }
-.bkf-row.is-none > span { color: var(--kb-text-warn); }
-.bkf-left { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+/* Your folders and their copies (the SettingsBackupSafe board): a small heading, then a box of rows */
+.bkf { margin: 0 0 16px; }
+.bkf-title { margin: 0 0 8px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-muted); }
+.bkf-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.bkf-row { display: flex; align-items: center; gap: 8px 16px; min-height: 46px; padding: 8px 14px; box-sizing: border-box; font-size: var(--kb-fs-xs); }
+.bkf-row + .bkf-row { border-top: 1px solid var(--kb-line-8); }
+.bkf-what { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 16px; }
+.bkf-name { flex: 0 0 150px; min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.bkf-state { min-width: 0; color: var(--kb-text-soft); }
+.bkf-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-muted); vertical-align: 1px; }
+.bkf-state[data-tone="ok"]::before { background: var(--kb-text-ok); }
+.bkf-state[data-tone="warn"]::before { background: var(--kb-text-warn); }
+.bkf-left { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; color: var(--kb-text-soft); }
+.bkf-left-short { display: none; }
+@media (max-width: 600px) {
+  .bkf-what { flex-direction: column; gap: 2px; }
+  .bkf-name { flex-basis: auto; }
+  .bkf-left { min-height: 44px; }
+  .bkf-left-full { display: none; }
+  .bkf-left-short { display: inline; }
+}
+/* on a phone the top bar names the page: the card's own heading of the same name stays for screen readers */
+body.phone-shell #bk-devices-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Power, first screen (SET-31, Power stage 3) */
 .pw-sentence { margin-top: 4px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); line-height: 1.45; }
 .pw-numbers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -1775,7 +1844,6 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
   .act-range,
   .metrics-device-btn,
   .bay-guide-btn,
-  .bkf > summary,
   .pw-when summary,
   .pw-back summary,
   #stdef-card .stdef-select,

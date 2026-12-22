@@ -5,6 +5,7 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
+import { relativeDate } from './fm-kinds.js';
 
 /** [icon, word] for the level: never a colour alone. */
 export function verdictWord(level) {
@@ -18,7 +19,7 @@ export function verdictWord(level) {
 export function verdictSentence(v) {
   if (v.newest)
     return t('bk.v_newest', 'Newest copy outside this Kiboto: {when}, on "{name}".', {
-      when: formatDateTime(v.newest.when * 1000),
+      when: relativeDate(Number(v.newest.when)),
       name: v.newest.name,
     });
   if (v.level === 'none') return t('bk.v_nothing', 'No copy of your files outside this Kiboto yet.');

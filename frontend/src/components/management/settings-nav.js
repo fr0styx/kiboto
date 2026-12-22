@@ -251,12 +251,15 @@ export function syncPageHead(entry, group, hub, root = document) {
   phoneBar(head, entry, root);
   if (own) return head;
   const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
+  // a page marked data-no-group-line says its own state further down: Backup's pages repeated the
+  // group's "No copy outside this NAS yet" on every one of them, only "Are your files safe?" keeps it
   const row =
-    name && !NO_PAGE_LINE.has(name)
+    name && !NO_PAGE_LINE.has(name) && !entry.hasAttribute('data-no-group-line')
       ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`)
       : null;
   const line = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-line'));
-  line.textContent = row?.textContent?.trim() || '';
+  // and what the page itself adds (data-page-line: Backup's "1 folder without a copy elsewhere")
+  line.textContent = [row?.textContent?.trim(), entry.getAttribute('data-page-line')].filter(Boolean).join(' · ');
   line.hidden = !line.textContent;
   const saves = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-saves'));
   saves.textContent = t('setc.saves_now', 'Changes save at once.');

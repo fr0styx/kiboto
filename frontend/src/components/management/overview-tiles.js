@@ -62,9 +62,9 @@ export function appsLine(stats) {
 /** When the newest copy outside the NAS was made, from the status box's own answer. */
 export function backupLine(p) {
   if (!p || !p.level) return '';
-  if (p.level === 'none') return t('ov.tile_backup_none', 'No copy outside this NAS yet');
+  if (p.level === 'none') return t('ov.tile_backup_none', 'No copy outside this Kiboto yet');
   if (awaitingFirstCopy(p)) return noConfirmedCopy();
-  if (!p.last_good) return t('ov.tile_backup_some', 'Copies outside this NAS');
+  if (!p.last_good) return t('ov.tile_backup_some', 'Copies outside this Kiboto');
   return t('ov.tile_backup_when', 'Newest copy outside: {when}', { when: formatDateTime(p.last_good * 1000) });
 }
 

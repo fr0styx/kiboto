@@ -1,5 +1,5 @@
 // "Your folders and their copies" on Backup (Backup 5): each shared folder with the copies outside
-// this NAS that hold it, "No copy outside this NAS" where none does, and a way to say that a folder
+// this Kiboto that hold it, "No copy outside this Kiboto" where none does, and a way to say that a folder
 // is left out on purpose (a scratch or download folder), so it stops counting as unprotected.
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
@@ -18,35 +18,54 @@ export function folderLine(f) {
       text: last
         ? t('bkf.copied_when', 'Copied by {names}, last {when}', {
             names: names(f.copies),
-            when: formatDateTime(last * 1000),
+            when: formatDateTime(last * 1000, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
           })
         : t('bkf.copied', 'Copied by {names}', { names: names(f.copies) }),
     };
   }
   if ((f.partly || []).length)
     return { key: 'part', text: t('bkf.partly', 'Partly copied by {names}', { names: names(f.partly) }) };
-  return { key: 'none', text: t('bkf.none', 'No copy outside this NAS') };
+  return { key: 'none', text: t('bkf.none', 'No copy outside this Kiboto') };
 }
 
-/** The folded section. */
-export function foldersHtml(folders, canChange) {
+const TONE = { ok: 'ok', part: 'warn', none: 'warn', left: 'idle' };
+
+/** The line under the page's name (the SettingsBackupSafe board): how many folders have no copy elsewhere. */
+export function foldersSummary(folders) {
   const missing = folders.filter((f) => folderLine(f).key === 'none').length;
-  const summary = missing
-    ? t('bkf.summary_missing', '{n, plural, one {# folder has} other {# folders have}} no copy outside this NAS', {
-        n: missing,
-      })
-    : t('bkf.summary_ok', 'Every folder has a copy outside this NAS, or is left out on purpose');
+  return missing
+    ? t('bkf.page_missing', '{n, plural, one {# folder} other {# folders}} without a copy elsewhere', { n: missing })
+    : t('bkf.page_ok', 'Every folder has a copy elsewhere');
+}
+
+/** The section: a small heading, then one row per folder (name, a dot and its state, Leave out at the end). */
+export function foldersHtml(folders, canChange) {
   const rows = folders
     .map((f) => {
       const line = folderLine(f);
       const box =
         canChange && (line.key === 'none' || line.key === 'left')
-          ? `<label class="bkf-left"><input type="checkbox" data-bkf-left="${escapeHtml(f.name)}"${f.left_out ? ' checked' : ''}> ${escapeHtml(t('bkf.leave_out', 'Leave out on purpose'))}</label>`
+          ? `<label class="bkf-left"><input type="checkbox" data-bkf-left="${escapeHtml(f.name)}"${f.left_out ? ' checked' : ''}> <span class="bkf-left-full">${escapeHtml(t('bkf.leave_out', 'Leave out on purpose'))}</span><span class="bkf-left-short">${escapeHtml(t('bkf.leave_out_short', 'Leave out'))}</span></label>`
           : '';
-      return `<li class="bkf-row is-${line.key}"><strong>${escapeHtml(f.name)}</strong><span>${escapeHtml(line.text)}</span>${box}</li>`;
+      return `<li class="bkf-row is-${line.key}"><span class="bkf-what"><strong class="bkf-name">${escapeHtml(f.name)}</strong><span class="bkf-state" data-tone="${TONE[line.key]}">${escapeHtml(line.text)}</span></span>${box}</li>`;
     })
     .join('');
-  return `<details class="bkf"${missing ? ' open' : ''}><summary>${escapeHtml(t('bkf.title', 'Your folders and their copies'))}: ${escapeHtml(summary)}</summary><ul class="bkf-list">${rows}</ul></details>`;
+  return `<section class="bkf" aria-labelledby="bkf-title"><h3 class="bkf-title" id="bkf-title">${escapeHtml(t('bkf.title', 'Your folders and their copies'))}</h3><ul class="bkf-list">${rows}</ul></section>`;
+}
+
+/** Puts the summary on the page's line, now and whenever the page opens again (settings-nav.js reads data-page-line). */
+function setPageLine(text, root = document) {
+  const entry = root.querySelector('.mgmt-sidebar-item[data-settings-page="backup/safe"]');
+  if (!entry) return;
+  const before = entry.getAttribute('data-page-line') || '';
+  if (text) entry.setAttribute('data-page-line', text);
+  else entry.removeAttribute('data-page-line');
+  // the page is open: its line already holds the group's words, with or without the old summary
+  const line = /** @type {HTMLElement | null} */ (root.querySelector('#mgmt-page-head .mgmt-page-line'));
+  if (!line || entry.getAttribute('aria-current') !== 'page') return;
+  const parts = (line.textContent || '').split(' · ').filter((x) => x && x !== before);
+  line.textContent = [...parts, text].filter(Boolean).join(' · ');
+  line.hidden = !line.textContent;
 }
 
 /**
@@ -63,7 +82,10 @@ export async function renderFolders(after, canChange = true) {
     return; // not someone who may see backups
   }
   const folders = Array.isArray(data?.folders) ? data.folders : [];
-  let box = /** @type {HTMLElement | null} */ (after.parentElement?.querySelector('#backup-folders') || null);
+  // under the verdict's card, not inside it (the board's own section)
+  const card = /** @type {HTMLElement} */ (after.closest('section') || after);
+  let box = /** @type {HTMLElement | null} */ (card.parentElement?.querySelector('#backup-folders') || null);
+  setPageLine(folders.length ? foldersSummary(folders) : '');
   if (!folders.length) {
     box?.remove();
     return;
@@ -71,7 +93,7 @@ export async function renderFolders(after, canChange = true) {
   if (!box) {
     box = document.createElement('div');
     box.id = 'backup-folders';
-    after.insertAdjacentElement('afterend', box);
+    card.insertAdjacentElement('afterend', box);
   }
   box.innerHTML = foldersHtml(folders, canChange);
   box.querySelectorAll('[data-bkf-left]').forEach((el) => {

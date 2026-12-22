@@ -59,11 +59,11 @@ describe('a shared folder encrypted as a whole, on its card', () => {
   it('offers Unlock while locked, with why it was locked', () => {
     const el = card({ name: 'Secret', encryption: { unlocked: false, reason: 'update' } });
     expect(el.querySelector('.share-enc').dataset.shareName).toBe('Secret');
-    expect(el.textContent).toMatch(/Locked after update/);
+    expect(el.textContent).toMatch(/Locked · after an update/);
     expect(el.querySelector('[data-enc="unlock"]')).not.toBe(null);
     expect(el.querySelector('[data-enc="lock"]')).toBe(null);
     const restarted = card({ name: 'Secret', encryption: { unlocked: false, reason: 'restart' } });
-    expect(restarted.textContent).toMatch(/Locked after a restart/);
+    expect(restarted.textContent).toMatch(/Locked · after a restart/);
   });
 
   it('offers Lock while open, and follows a refresh', () => {

@@ -55,7 +55,7 @@ export function addEncryptButtons(grid, shares, reload, showKey) {
       e.stopPropagation();
       openEncryptDialog(s.name, reload, showKey);
     };
-    actions.appendChild(b);
+    actions.insertBefore(b, actions.querySelector('.share-more')); // before the card's More menu (its end when none)
     n += 1;
   }
   return n;
@@ -81,6 +81,18 @@ function action(what, label, primary = false) {
 }
 
 const close = () => action('close', t('diagnostics.close_btn', 'Close'));
+// Where nothing was copied yet, Close also puts the check away: one way out, not Put away and Close too
+// (the SettingsFolderEncrypt board); the folder's button says Encrypt… again then.
+const closeAway = () => action('dismiss', t('diagnostics.close_btn', 'Close'));
+/** The safety warning before any copy is made: the old folder and the old copies stay unencrypted. */
+const keptWarning = () =>
+  html`<div class="encconv-warn" role="note">
+    <span class="encconv-warn-ic" aria-hidden="true">⚠</span>
+    <p>
+      ${t('encconv.kept_note', 'The old folder is kept, shared no more, until you delete it.')}
+      ${t('encconv.old_copies', 'Snapshots and backups made before still hold the files unencrypted.')}
+    </p>
+  </div>`;
 const sizes = (st) => ({
   files: st.counted?.files ?? 0,
   dirs: st.counted?.dirs ?? 0,
@@ -103,24 +115,21 @@ export function stepHtml(name, st) {
     return html`<p class="dr-intro">
         ${t('encconv.no_room', 'The copy needs {need}, but the pool has only {free} free.', sizes(st))}
       </p>
-      <div class="drive-guide-actions">
-        ${action('check', t('encconv.check_again', 'Check again'))} ${action('dismiss', t('encconv.dismiss', 'Put away'))}
-        ${close()}
-      </div>`;
+      <div class="drive-guide-actions">${closeAway()} ${action('check', t('encconv.check_again', 'Check again'), true)}</div>`;
   if (state === 'measured')
-    return html`<p class="dr-intro">
+    return html`<p class="dr-intro encconv-counted">
         ${t('encconv.counted', '{files, plural, one {# file} other {# files}} in {dirs, plural, one {# folder} other {# folders}}, {size}. The copy needs {need}; the pool has {free} free.', sizes(st))}
       </p>
       ${problemsList(st.counted?.problems)}
       <p class="dr-intro">
         ${t('encconv.pw_intro', 'Choose the encrypted folder’s password (12 characters or more). Its recovery key is shown next, only this once.')}
       </p>
-      ${field('encconv-pw', t('encconv.pw', 'Password'), 'new-password')}
-      ${field('encconv-again', t('encconv.again', 'Password again'), 'new-password')}
-      <div class="drive-guide-actions">
-        ${action('start', t('encconv.start', 'Encrypt a copy'), true)} ${action('dismiss', t('encconv.dismiss', 'Put away'))}
-        ${close()}
-      </div>`;
+      <div class="encconv-pws">
+        ${field('encconv-pw', t('encconv.pw', 'Password'), 'new-password')}
+        ${field('encconv-again', t('encconv.again', 'Password again'), 'new-password')}
+      </div>
+      ${keptWarning()}
+      <div class="drive-guide-actions">${closeAway()} ${action('start', t('encconv.start', 'Encrypt a copy'), true)}</div>`;
   if (state === 'copying' || state === 'switching')
     return html`<p class="dr-intro">
         ${
@@ -173,10 +182,7 @@ function stoppedHtml(st) {
   const why = st.error ? html`<p class="dr-intro">${st.error}</p>` : '';
   if (!st.dest)
     return html`${why}
-      <div class="drive-guide-actions">
-        ${action('check', t('encconv.check_again', 'Check again'), true)} ${action('dismiss', t('encconv.dismiss', 'Put away'))}
-        ${close()}
-      </div>`;
+      <div class="drive-guide-actions">${closeAway()} ${action('check', t('encconv.check_again', 'Check again'), true)}</div>`;
   return html`${why}
     <p class="dr-intro">${t('encconv.stopped', 'The copy stopped. It goes on from where it was.')}</p>
     ${st.dest_open ? '' : field('encconv-secret', t('encconv.secret', 'The copy’s password or recovery key'), 'current-password')}

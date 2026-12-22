@@ -11,8 +11,8 @@ import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 
 const REASONS = {
-  update: () => t('encshare.locked_update', 'Locked after update: unlock it to use it again.'),
-  restart: () => t('encshare.locked_restart', 'Locked after a restart: unlock it to use it again.'),
+  update: () => t('encshare.when_update', 'after an update'),
+  restart: () => t('encshare.when_restart', 'after a restart'),
 };
 
 /** Why NFS is off for an encrypted shared folder, for the protocol tag's title. */
@@ -31,23 +31,27 @@ export function encryptedShareRow(s) {
     ? html`<button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="lock">
         ${t('encshare.lock', 'Lock')}
       </button>`
-    : html`<button type="button" class="btn-share-enc btn-pill-toggle is-primary is-small" data-enc="unlock">
+    : html`<button type="button" class="btn-share-enc btn-pill-toggle is-small share-enc-unlock" data-enc="unlock">
         ${t('encshare.unlock', 'Unlock')}
       </button>`;
-  return html`<div class="share-away share-enc" role="status" data-share-name="${s.name}">
-    <strong><span aria-hidden="true">${open ? '🔓' : '🔒'}</span> ${state}</strong>
-    ${why ? html`<span>${why}</span>` : ''}
-    <span class="nshare-xs-muted"
-      >${
+  // the SettingsFolders board: a calm box (the amber is the lock's alone), its state, then what to do
+  return html`<div class="share-enc ${open ? 'is-open' : 'is-locked'}" role="status" data-share-name="${s.name}">
+    <p class="share-enc-head">
+      <span class="share-enc-ic" aria-hidden="true">${open ? '🔓' : '🔒'}</span><strong>${state}</strong>${
+        why ? html` <span class="share-enc-when">· ${why}</span>` : ''
+      }
+    </p>
+    <p class="share-enc-note">
+      ${open ? '' : html`${t('encshare.unlock_again', 'Unlock it to use it again.')} `}${
         enc.engine === 'zfs'
           ? t(
               'encshare.card_note_zfs',
               'Encrypted by ZFS: snapshots, NFS and copies to another server keep working; the copies stay encrypted.'
             )
           : t('encshare.card_note', 'Encrypted: shared over SMB only, with no snapshots.')
-      }</span
-    >
-    <div class="cv-row-2">
+      }
+    </p>
+    <div class="share-enc-acts">
       ${act}
       <button type="button" class="btn-share-enc btn-pill-toggle is-small" data-enc="password">
         ${t('ef.pw_change', 'Change password')}

@@ -362,23 +362,22 @@
   gap: 6px;
 }
 
-.proto-tag {
+/* how the share is reached, in words on one line (the SettingsFolders board): no coloured pills */
+.share-proto-line {
+  margin: 0;
+  display: block;
   font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
+  line-height: 1.5;
+  color: var(--kb-text-muted);
 }
 
 .proto-tag.proto-on {
-  background: var(--lt-b-3bf58b1f, rgba(59, 245, 139, 0.12));
-  color: var(--lt-t-3bf58bff, #3bf58b);
-  border: 1px solid var(--lt-r-3bf58b40, rgba(59, 245, 139, 0.25));
+  color: var(--kb-text-soft);
 }
 
-.proto-tag.proto-off {
-  background: rgba(149, 168, 171, 0.1);
-  color: var(--muted); /* #6c8084 was 3.9:1 on a card (SET-25 a11y run) */
-  border: 1px solid rgba(149, 168, 171, 0.15);
+.proto-tag.proto-down {
+  color: var(--kb-text-warn);
+  font-weight: 600;
 }
 
 .share-cache-tag {
@@ -419,8 +418,9 @@
 .share-card-actions {
   display: flex;
   flex-wrap: wrap; /* five buttons in one row ran into each other on a phone */
+  align-items: center;
   gap: 6px 8px;
-  justify-content: flex-end;
+  justify-content: flex-start;
   padding-top: 4px;
 }
 
@@ -693,3 +693,236 @@
   pointer-events: none !important;
 }
 
+
+/* lookfix-4, the SettingsFolders board: the folder's icon in a tile, its other actions in a More menu */
+.storage-shares-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+}
+
+.storage-share-card .share-folder-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-accent);
+}
+
+.storage-share-card .share-title-wrap {
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.storage-share-card .share-title-wrap > div {
+  min-width: 0;
+}
+
+.storage-share-card .share-name {
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+  overflow-wrap: anywhere;
+}
+
+.storage-share-card .share-sec-badge.sec-private,
+.storage-share-card .share-sec-badge.sec-secure {
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-soft);
+  border: 1px solid var(--kb-line-10);
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.storage-share-card .share-sec-badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+.storage-share-card.has-menu {
+  position: relative;
+  z-index: 3;
+}
+
+.share-more {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.share-more-btn {
+  gap: 6px;
+}
+
+.share-more-caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+}
+
+.share-more-dots {
+  display: none;
+}
+
+.share-more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--c-raised);
+  border: 1px solid var(--kb-line-14);
+  box-shadow: 0 10px 28px var(--kb-shade-40);
+}
+
+.share-more-menu[hidden] {
+  display: none;
+}
+
+.share-more-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kb-text-strong);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-more-item:hover,
+.share-more-item:focus-visible {
+  background: var(--kb-glaze-10);
+  outline: none;
+}
+
+.share-more-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+
+.share-more-item.is-danger {
+  color: var(--kb-text-crit);
+}
+
+/* an encrypted folder: a calm box, the amber is the lock's alone, its buttons apart */
+.share-enc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 8px;
+  background: var(--kb-shade-25);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  color: var(--kb-text-muted);
+}
+
+.share-enc-head {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  color: var(--kb-text-strong);
+}
+
+.share-enc.is-locked .share-enc-ic {
+  color: var(--kb-text-warn);
+}
+
+.share-enc.is-open .share-enc-ic {
+  color: var(--kb-text-ok);
+}
+
+.share-enc-when {
+  color: var(--kb-text-muted);
+}
+
+.share-enc-note {
+  margin: 0;
+}
+
+.share-enc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.share-enc-acts .share-enc-unlock {
+  border-color: var(--kb-text-accent);
+  color: var(--kb-text-accent);
+}
+
+.sshr-managed {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+}
+
+@media (max-width: 760px) {
+  .share-more-item,
+  .share-enc-acts .btn-pill-toggle,
+  .share-card-actions .btn-pill-toggle {
+    min-height: 44px;
+  }
+
+  .share-more-menu {
+    min-width: 220px;
+  }
+}
+
+/* the encrypt window's password step (the SettingsFolderEncrypt board): both fields side by side, and the
+   warning that the old folder and old copies stay unencrypted in the warning colour */
+#encconv-dialog .encconv-pws {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+#encconv-dialog .encconv-pws .cpool-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.encconv-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--kb-text-warn) 35%, transparent);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--kb-text-warn) 8%, transparent);
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.5;
+}
+
+.encconv-warn p {
+  margin: 0;
+}
+
+.encconv-warn-ic {
+  flex: none;
+  color: var(--kb-text-warn);
+}

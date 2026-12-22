@@ -36,14 +36,25 @@ describe('the DLNA card', () => {
     document.body.innerHTML = '';
   });
 
-  it('says it is off, warns about no sign-in and offers the suggested folders unticked', async () => {
+  it('says it is off and warns about no sign-in, with no folder list while off (lookfix-4)', async () => {
     vi.spyOn(api, 'get').mockResolvedValue(OFF);
     const card = mount();
     await loadDlnaCard();
     expect(card.hidden).toBe(false);
-    expect(card.querySelector('#dlna-toggle')?.getAttribute('aria-pressed')).toBe('false');
+    const sw = /** @type {HTMLInputElement} */ (card.querySelector('#dlna-toggle'));
+    expect(sw.getAttribute('role')).toBe('switch');
+    expect(sw.checked).toBe(false);
     expect(card.querySelector('#dlna-status')?.textContent).toContain('Off');
     expect(card.querySelector('[role="note"]')?.textContent).toContain('no sign-in');
+    expect(card.querySelector('#dlna-folders')).toBeNull();
+    expect(card.querySelector('#dlna-details')).toBeNull();
+    expect(card.textContent).not.toContain('Films play as they are');
+  });
+
+  it('offers the suggested folders unticked once on', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ ...ON, suggested: OFF.suggested });
+    const card = mount();
+    await loadDlnaCard();
     const boxes = /** @type {HTMLInputElement[]} */ ([...card.querySelectorAll('input[data-dlna-folder]')]);
     expect(boxes.map((b) => b.dataset.dlnaFolder)).toEqual(['/mnt/user/Films', '/mnt/user/Home & <Videos>']);
     expect(boxes.every((b) => !b.checked)).toBe(true);
@@ -57,8 +68,10 @@ describe('the DLNA card', () => {
     const put = vi.spyOn(api, 'put').mockResolvedValue({ ...ON });
     const card = mount();
     await loadDlnaCard();
-    /** @type {HTMLButtonElement} */ (card.querySelector('#dlna-toggle')).click();
-    await vi.waitFor(() => expect(card.querySelector('#dlna-toggle')?.getAttribute('aria-pressed')).toBe('true'));
+    /** @type {HTMLInputElement} */ (card.querySelector('#dlna-toggle')).click();
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLInputElement} */ (card.querySelector('#dlna-toggle')).checked).toBe(true)
+    );
     expect(put).toHaveBeenCalledWith('/api/dlna', { enabled: true });
     expect(card.querySelector('#dlna-details')?.textContent).toContain('192.168.1.10');
     expect(card.querySelectorAll('input[data-dlna-folder]').length).toBe(2); // the suggestions stay
@@ -100,7 +113,7 @@ describe('the DLNA card', () => {
     );
     expect(showToast).not.toHaveBeenCalled();
     put.mockRejectedValue(new Error('That folder can’t be shared.'));
-    /** @type {HTMLButtonElement} */ (card.querySelector('#dlna-toggle')).click();
+    /** @type {HTMLInputElement} */ (card.querySelector('#dlna-toggle')).click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('That folder can’t be shared.', 'error'));
   });
 
@@ -141,7 +154,7 @@ describe('the DLNA card', () => {
   });
 
   it('says when no folder with videos is known yet', async () => {
-    vi.spyOn(api, 'get').mockResolvedValue({ ...OFF, suggested: [] });
+    vi.spyOn(api, 'get').mockResolvedValue({ ...ON, suggested: [] });
     const card = mount();
     await loadDlnaCard();
     expect(card.textContent).toContain('No folders with videos found yet');

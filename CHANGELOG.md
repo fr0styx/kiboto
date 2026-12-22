@@ -532,6 +532,20 @@ Start: a light machine's chip says Light machine, the Machines app's word (Box i
 
 Home on a phone: the four readings are two rows of two with each value whole, storage reads 113 GB of 215 GB with spaces as elsewhere, and in a box with both kinds of rows a row that needs a look says Check, as a problem says Problem. A row of a kind the page has no sentence for shows the server's own sentence when it sends one.
 
+Shared folders: each card shows How to connect and Open in Files, with Activity, Where the space goes, Compress, Size limit and Delete under More. Its sharing is said in words, such as Shared with Windows and Mac (SMB), not only by colour, and a locked encrypted folder sits in a calm box with Unlock, Change password and Who may open it spaced apart.
+
+New shared folder uses plainer words (Folder name, Who can open it, Where it lives, Size limit in GB, Make the folder), and its encryption note marks in warning colour that losing both password and recovery key loses the files.
+
+Encrypting a folder: the password step shows both fields side by side with the warning that the old folder and older snapshots and backups keep the files unencrypted, and Close puts the check away.
+
+The Kiboto badge on Shared folders shows only when another system manages the folders.
+
+Backup: Are your files safe? opens with the status, its folders are rows with a coloured dot and Leave out at the end, the count of folders without a copy elsewhere sits under the page's name, and What protects your data is a list of rows with dates such as Yesterday, 21:30. Every Backup page says outside this Kiboto. The Backup pages no longer repeat the same line under each title, and Earlier versions has one form with labels above its fields and a single main button.
+
+Backup of computers says plainly that UrBackup is not installed yet, without the Docker error; Copies elsewhere puts the bucket lock under Lock each copy in the bucket (for experts) and shows the USB disk choices as switches in their own card.
+
+Home network: the three services are cards with switches under Found at home, the address card no longer shows a question mark when the address is unknown, and TVs and consoles at home (DLNA) shows its folders only while it is on.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

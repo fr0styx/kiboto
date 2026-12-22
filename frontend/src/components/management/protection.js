@@ -8,6 +8,7 @@ import { t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { formatDateTime, formatTime } from '../../format.js';
 import { showToast } from '../../toast.js';
+import { absoluteDate, relativeDate } from '../fm-kinds.js';
 
 const CARD_ID = 'protection-jobs-card';
 
@@ -43,16 +44,30 @@ export function whyText(j) {
   return j.why || '';
 }
 
-export function jobsHtml(jobs, { switches = false } = {}) {
+/** How a state looks: a green dot when fine, amber when it needs a look, grey when off or not Kiboto's. */
+const TONE = { ok: 'ok', failed: 'warn', overdue: 'warn' };
+
+/**
+ * The list as rows (the SettingsBackupSafe board; it was a table with capital-letter headers): what it
+ * is and its name, its state with a dot and why, when it last went well, and a switch where it has one.
+ * `foot` is a last row, for a note and its button.
+ */
+export function jobsHtml(jobs, { switches = false, foot = '' } = {}) {
   if (!jobs.length)
     return html`<p class="kb-muted">${t('prot.none', 'Nothing protects your data yet. Set up a backup on Backup › Copies elsewhere.')}</p>`;
-  return html`<table class="kb-table prot-table"><thead><tr><th>${t('prot.what', 'What')}</th><th>${t('prot.name', 'Name')}</th>
-    <th>${t('prot.state', 'State')}</th><th>${t('prot.last_ok', 'Last success')}</th><th></th></tr></thead>
-    <tbody>${jobs.map(
-      (j) => html`<tr class="prot-row prot-${j.status}"><td>${label(KIND, j.kind)}</td><td>${j.name}</td>
-        <td><span class="prot-status">${label(STATUS, j.status)}</span>${whyText(j) ? html` <small class="kb-muted">${whyText(j)}</small>` : ''}</td>
-        <td>${j.last_ok ? formatDateTime(Number(j.last_ok) * 1000) : '—'}</td><td>${switches ? toggleHtml(j) : ''}</td></tr>`
-    )}</tbody></table>`;
+  return html`<ul class="prot-list">${jobs.map((j) => {
+    const why = whyText(j);
+    const sw = switches ? toggleHtml(j) : '';
+    return html`<li class="prot-row prot-${j.status}">
+      <span class="prot-what"><span class="prot-kind">${label(KIND, j.kind)}</span><span class="prot-name">${j.name}</span></span>
+      <span class="prot-state" data-tone="${TONE[j.status] || 'idle'}"><span class="prot-status">${label(STATUS, j.status)}</span>${
+        why ? html`<span class="prot-why"> · ${why}</span>` : ''
+      }</span>
+      <span class="prot-when" title="${j.last_ok ? `${t('prot.last_ok', 'Last success')}: ${absoluteDate(Number(j.last_ok))}` : t('prot.last_ok', 'Last success')}">${j.last_ok ? relativeDate(Number(j.last_ok)) : '—'}</span>${
+        sw ? html`<span class="prot-switch">${sw}</span>` : ''
+      }
+    </li>`;
+  })}${foot ? html`<li class="prot-row prot-foot">${foot}</li>` : ''}</ul>`;
 }
 
 /** Turns a pool's monthly check on or off from its switch, then draws the list again. */
@@ -83,11 +98,11 @@ export async function renderProtectionJobs(card) {
     return;
   }
   const jobs = data.jobs || [];
-  const checks = jobs.some((j) => j.kind === 'scrub')
-    ? html`<p class="kb-muted">${t('setb.scrub_elsewhere', 'The monthly check of each pool is turned on or off under Settings › Storage.')}
-        <button type="button" class="btn-pill-toggle is-small" data-settings-open="storage">${t('mgmt.sidebar_storage', 'Storage')}</button></p>`
+  const foot = jobs.some((j) => j.kind === 'scrub')
+    ? html`<span class="prot-foot-note">${t('setb.scrub_elsewhere', 'The monthly check of each pool is turned on or off under Settings › Storage.')}</span>
+        <button type="button" class="btn-pill-toggle is-small" data-settings-open="storage">${t('mgmt.sidebar_storage', 'Storage')}</button>`
     : '';
-  card.innerHTML = html`<h4 class="my-alerts-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>${jobsHtml(jobs)}${checks}`;
+  card.innerHTML = html`<h4 class="prot-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>${jobsHtml(jobs, { foot })}`;
   card
     .querySelector('[data-settings-open]')
     ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('settings/storage'));

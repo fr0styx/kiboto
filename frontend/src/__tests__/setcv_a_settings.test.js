@@ -192,6 +192,7 @@ describe('the Overview as the board draws it', () => {
       '192.0.2.20 · ↓ 1.2 MB/s ↑ 20 KB/s'
     );
     expect(sh.networkLine({})).toBe('');
+    expect(sh.networkLine({ ip: '?', net: { rx: '0 B/s', tx: '0 B/s' } })).toBe(''); // no "? · ↓ 0 B/s" (lookfix-4)
   });
 
   it('a card line carries a dot only with a tone', () => {
@@ -294,7 +295,7 @@ describe('the Overview as the board draws it', () => {
     const { backupLine } = await import('../components/management/overview-tiles.js');
     const { protectionRow } = await import('../components/management/status-box.js');
     const pending = { level: 'stale', last_good: null };
-    const message = 'No confirmed copy outside this NAS yet';
+    const message = 'No confirmed copy outside this Kiboto yet';
     expect(sh.backupTile(pending)).toMatchObject({
       warn: true,
       big: message,
@@ -322,7 +323,7 @@ describe('the Overview as the board draws it', () => {
     const box = byId('mgmt-status-summary');
     expect(box.hidden).toBe(false);
     expect(box.textContent).toContain(
-      kind === 'drive' ? 'Drive Disk 1 is failing' : 'No confirmed copy outside this NAS yet'
+      kind === 'drive' ? 'Drive Disk 1 is failing' : 'No confirmed copy outside this Kiboto yet'
     );
     expect(box.textContent).toContain('Tell the person who manages Kiboto.');
     expect(box.querySelector('[data-ov-open],[data-ov-protect]')).toBeNull();

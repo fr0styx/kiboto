@@ -25,10 +25,7 @@ export function nasNameStatus(st) {
 export function renderNasName(st) {
   const card = $('nas-name-card');
   if (!card || !st) return;
-  const toggle = /** @type {HTMLButtonElement} */ ($('nas-name-toggle'));
-  toggle.setAttribute('aria-pressed', String(Boolean(st.enabled)));
-  toggle.classList.toggle('active', Boolean(st.enabled));
-  toggle.textContent = st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off');
+  /** @type {HTMLInputElement} */ ($('nas-name-toggle')).checked = Boolean(st.enabled); // a switch (lookfix-4)
   $('nas-name-status').textContent = nasNameStatus(st);
   const input = /** @type {HTMLInputElement} */ ($('nas-name-input'));
   if (document.activeElement !== input) input.value = st.name || '';
@@ -49,6 +46,8 @@ async function put(body) {
   try {
     renderNasName(await api.put('/api/network/nas-name', body));
   } catch (err) {
+    const sw = /** @type {HTMLInputElement | null} */ ($('nas-name-toggle'));
+    if (sw && 'enabled' in body) sw.checked = !body.enabled; // the switch as it was
     showToast(/** @type {Error} */ (err).message || t('nas_name.failed', 'The name could not be changed.'), 'error');
   }
 }
@@ -59,8 +58,8 @@ export async function loadNasNameCard() {
   if (!card) return;
   if (!card.dataset.bound) {
     card.dataset.bound = '1';
-    $('nas-name-toggle').addEventListener('click', () => {
-      put({ enabled: $('nas-name-toggle').getAttribute('aria-pressed') !== 'true' });
+    $('nas-name-toggle').addEventListener('change', () => {
+      put({ enabled: /** @type {HTMLInputElement} */ ($('nas-name-toggle')).checked });
     });
     $('nas-name-save').addEventListener('click', () => {
       put({ name: /** @type {HTMLInputElement} */ ($('nas-name-input')).value.trim() });

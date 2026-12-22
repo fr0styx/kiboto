@@ -92,19 +92,6 @@ export function formHtml(shares, apps = null) {
       <label>${escapeHtml(t('offsite.rest_user', 'User name on the backup server'))}<input name="rest_user" maxlength="64" autocomplete="off"></label>
       <label>${escapeHtml(t('offsite.rest_password', 'Password on the backup server'))}<input name="rest_password" type="password" maxlength="256" autocomplete="new-password"></label>
     </div>
-    <div class="offsite-lock" data-off-lock hidden>
-      <label>${escapeHtml(t('offsite.lock_days', 'Days the bucket locks each copy (0 = not locked)'))}<input name="lock_days" type="number" min="0" max="3650" value="0"></label>
-      <div class="offsite-note">
-        <p>${escapeHtml(t('offsite.lock_intro', "To lock a cloud copy so nobody can delete it, not even with this NAS's keys:"))}</p>
-        <ol>
-          <li>${escapeHtml(t('offsite.lock_step1', 'Create the bucket with Object Lock on (Backblaze calls it File Lock).'))}</li>
-          <li>${escapeHtml(t('offsite.lock_step2', 'Set a default retention in Compliance mode, for example 30 days.'))}</li>
-          <li>${escapeHtml(t('offsite.lock_step3', 'Add a lifecycle rule that removes old versions once the lock ends.'))}</li>
-          <li>${escapeHtml(t('offsite.lock_step4', 'Enter the same number of days here.'))}</li>
-        </ol>
-        <p>${escapeHtml(t('offsite.lock_works', 'Works with Backblaze B2, Wasabi, Amazon S3 and other S3 services.'))}</p>
-      </div>
-    </div>
     <fieldset><legend>${escapeHtml(t('offsite.what', 'Folders to back up'))}</legend>${shares
       .map(
         (s) =>
@@ -115,7 +102,23 @@ export function formHtml(shares, apps = null) {
     <label>${escapeHtml(t('offsite.weekly', 'Weekly'))}<input name="weekly" type="number" min="0" max="1000" value="4"></label>
     <label>${escapeHtml(t('offsite.monthly', 'Monthly'))}<input name="monthly" type="number" min="0" max="1000" value="12"></label>
     <label>${escapeHtml(t('offsite.hour', 'Every day at'))}<input name="hour" type="number" min="0" max="23" value="2"></label>
-    <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('offsite.add', 'Add offsite backup'))}</button>
+    <div class="offsite-lock" data-off-lock hidden>
+      <details class="offsite-lock-more">
+        <summary>${escapeHtml(t('offsite.lock_more', 'Lock each copy in the bucket (for experts)'))}</summary>
+        <div class="offsite-lock-body">
+          <p class="offsite-note">${escapeHtml(t('offsite.lock_intro', "To lock a cloud copy so nobody can delete it, not even with this NAS's keys:"))}</p>
+          <ol class="offsite-lock-steps">
+            <li>${escapeHtml(t('offsite.lock_step1', 'Create the bucket with Object Lock on (Backblaze calls it File Lock).'))}</li>
+            <li>${escapeHtml(t('offsite.lock_step2', 'Set a default retention in Compliance mode, for example 30 days.'))}</li>
+            <li>${escapeHtml(t('offsite.lock_step3', 'Add a lifecycle rule that removes old versions once the lock ends.'))}</li>
+            <li>${escapeHtml(t('offsite.lock_step4', 'Enter the same number of days here.'))}</li>
+          </ol>
+          <label>${escapeHtml(t('offsite.lock_days', 'Days the bucket locks each copy (0 = not locked)'))}<input name="lock_days" type="number" min="0" max="3650" value="0"></label>
+          <p class="offsite-note">${escapeHtml(t('offsite.lock_works', 'Works with Backblaze B2, Wasabi, Amazon S3 and other S3 services.'))}</p>
+        </div>
+      </details>
+    </div>
+    <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('offsite.add', 'Add the copy'))}</button>
   </form>`;
 }
 
@@ -159,10 +162,22 @@ export function lockLine(r) {
 /** What happens when a USB disk with a backup on it is plugged in (FEAT-07). */
 export function usbSettingsHtml(settings) {
   if (!settings) return '';
+  // each a row with its switch at the end (the SettingsBackupCopies board), not bare checkboxes
+  const row = (name, on, words) =>
+    `<label class="offsite-usb-row"><span>${escapeHtml(words)}</span><input type="checkbox" role="switch" class="sth-switch" name="${name}"${on ? ' checked' : ''}></label>`;
   return `<div class="offsite-usb" data-off-usb>
-    <label class="offsite-check"><input type="checkbox" name="usb_offer"${settings.offer ? ' checked' : ''}> ${escapeHtml(t('usb.setting_offer', 'When a USB disk is plugged in, offer to back up to it or import its photos'))}</label>
-    <label class="offsite-check"><input type="checkbox" name="usb_auto_backup"${settings.auto_backup ? ' checked' : ''}> ${escapeHtml(t('usb.setting_auto', 'Back up to a USB disk by itself as soon as it is plugged in'))}</label>
+    ${row('usb_offer', settings.offer, t('usb.setting_offer', 'When a USB disk is plugged in, offer to back up to it or import its photos'))}
+    ${row('usb_auto_backup', settings.auto_backup, t('usb.setting_auto', 'Back up to a USB disk by itself as soon as it is plugged in'))}
   </div>`;
+}
+
+/** The USB disks card: its switches and the disks plugged in; '' when there is neither. */
+export function usbCardHtml(settings, usb) {
+  const inner = usbSettingsHtml(settings) + usbDisksHtml(usb);
+  if (!inner) return '';
+  return `<section class="offsite-usb-card" aria-labelledby="offsite-usb-title"><h4 class="offsite-usb-title" id="offsite-usb-title">${escapeHtml(
+    t('usb.card_title', 'USB disks')
+  )}</h4>${inner}</section>`;
 }
 
 /** On a machine set up for Kiboto, the USB disks it opens and ejects itself (hardware/usb_mount.py). */
@@ -316,10 +331,8 @@ export async function renderOffsite(mount, where = null) {
   }
   mount.innerHTML =
     reposHtml(data) +
-    (data.available
-      ? connectKitHtml() + formHtml(shares, data.apps) + appsStopHtml(data.apps) + usbSettingsHtml(usb && usb.settings)
-      : '') +
-    usbDisksHtml(usb);
+    (data.available ? connectKitHtml() + formHtml(shares, data.apps) + appsStopHtml(data.apps) : '') +
+    usbCardHtml(data.available ? usb && usb.settings : null, usb);
   mount
     .querySelectorAll('[data-usb-open], [data-usb-eject]')
     .forEach((btn) =>

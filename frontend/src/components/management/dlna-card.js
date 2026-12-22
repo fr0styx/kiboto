@@ -88,7 +88,7 @@ function cardHtml(st) {
           <div class="nsv-xs-muted" id="dlna-status" aria-live="polite">${dlnaStatus(st)}</div>
         </div>
       </div>
-      <button type="button" class="btn-pill-toggle${on ? ' active' : ''}" id="dlna-toggle" aria-pressed="${on ? 'true' : 'false'}" aria-labelledby="dlna-title dlna-toggle">${on ? t('dlna.on', 'On') : t('dlna.off', 'Off')}</button>
+      <input type="checkbox" role="switch" class="sth-switch" id="dlna-toggle" aria-labelledby="dlna-title"${on ? ' checked' : ''}>
     </div>
     <div class="nsv-xs-muted-2">${t(
       'dlna.help',
@@ -98,7 +98,12 @@ function cardHtml(st) {
       'dlna.warning',
       'DLNA has no sign-in. Every device on your home network can see and play the folders you pick: guests’ phones, children’s TVs and anything else on your Wi-Fi. Pick only folders everyone in the house may watch.'
     )}</div>
-    <div class="kibf-sub nsv-fs13-bold-strong" id="dlna-folders-title">${t('dlna.folders_title', 'Folders TVs can see')}</div>
+    ${on ? onHtml(st) : ''}`;
+}
+
+/** What only matters while it is on (the SettingsNetwork board): the folders TVs see, and the notes. */
+function onHtml(st) {
+  return html`<div class="kibf-sub nsv-fs13-bold-strong" id="dlna-folders-title">${t('dlna.folders_title', 'Folders TVs can see')}</div>
     <div id="dlna-folders">${foldersHtml(st)}</div>
     <div class="nsv-xs-muted-2">${t(
       'dlna.index_note',
@@ -138,7 +143,7 @@ function onChange(card, e) {
 export function draw(card, st) {
   S.st = st;
   card.innerHTML = cardHtml(st);
-  card.querySelector('#dlna-toggle')?.addEventListener('click', () => put(card, { enabled: !(st && st.enabled) }));
+  card.querySelector('#dlna-toggle')?.addEventListener('change', () => put(card, { enabled: !(st && st.enabled) }));
 }
 
 /** Draws the card into Network's services (administrators; the mount is admin-only). */

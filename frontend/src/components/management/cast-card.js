@@ -77,7 +77,7 @@ function cardHtml(st) {
           <div class="nsv-xs-muted" id="cast-status" aria-live="polite">${castStatus(st)}</div>
         </div>
       </div>
-      <button type="button" class="btn-pill-toggle${on ? ' active' : ''}" id="cast-toggle" aria-pressed="${on ? 'true' : 'false'}" aria-labelledby="cast-title cast-toggle">${on ? t('cast.on', 'On') : t('cast.off', 'Off')}</button>
+      <input type="checkbox" role="switch" class="sth-switch" id="cast-toggle" aria-labelledby="cast-title"${on ? ' checked' : ''}>
     </div>
     <div class="nsv-xs-muted-2">${t(
       'cast.set_help',
@@ -182,10 +182,11 @@ async function look(card) {
 
 function draw(card, st) {
   card.innerHTML = cardHtml(st);
-  card.querySelector('#cast-toggle')?.addEventListener('click', async () => {
+  card.querySelector('#cast-toggle')?.addEventListener('change', async () => {
     try {
       draw(card, await api.put('/api/cast/settings', { enabled: !st.enabled }));
     } catch (e) {
+      draw(card, st); // the switch as it was
       if (/** @type {any} */ (e)?.error !== 'cancelled')
         showToast(/** @type {Error} */ (e).message || t('cast.save_failed', 'Casting could not be changed.'), 'error');
     }

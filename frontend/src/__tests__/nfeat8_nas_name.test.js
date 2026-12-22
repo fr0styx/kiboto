@@ -20,7 +20,7 @@ const q = (s) => document.querySelector(s);
 describe('find this NAS by name (NFEAT-8)', () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="nas-name-card">
-      <div id="nas-name-status"></div><button id="nas-name-toggle" aria-pressed="false"></button>
+      <div id="nas-name-status"></div><input type="checkbox" role="switch" id="nas-name-toggle" />
       <input id="nas-name-input" /><button id="nas-name-save"></button>
       <a id="nas-name-link" hidden></a><div id="nas-name-old" hidden></div></div>`;
   });
@@ -43,7 +43,7 @@ describe('find this NAS by name (NFEAT-8)', () => {
       also_answers: ['kiboto'],
     });
     await loadNasNameCard();
-    expect(q('#nas-name-toggle').getAttribute('aria-pressed')).toBe('true');
+    expect(q('#nas-name-toggle').checked).toBe(true);
     expect(q('#nas-name-input').value).toBe('kiboto');
     expect(q('#nas-name-link').hidden).toBe(false);
     expect(q('#nas-name-link').getAttribute('href')).toBe('http://kiboto.local:8082');
@@ -54,7 +54,7 @@ describe('find this NAS by name (NFEAT-8)', () => {
     expect(q('#nas-name-old').textContent).toBe('Also still answers to kiboto.local, so older bookmarks keep working.');
     put.mockResolvedValue({ ...ON, enabled: false, running: false });
     q('#nas-name-toggle').click();
-    await vi.waitFor(() => expect(q('#nas-name-toggle').getAttribute('aria-pressed')).toBe('false'));
+    await vi.waitFor(() => expect(q('#nas-name-toggle').checked).toBe(false));
     expect(put).toHaveBeenLastCalledWith('/api/network/nas-name', { enabled: false });
     expect(q('#nas-name-link').hidden).toBe(true);
   });
@@ -65,6 +65,9 @@ describe('find this NAS by name (NFEAT-8)', () => {
     await loadNasNameCard();
     q('#nas-name-save').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Use letters, digits and dashes', 'error'));
+    q('#nas-name-toggle').click(); // refused: the switch goes back to on
+    expect(q('#nas-name-toggle').checked).toBe(false);
+    await vi.waitFor(() => expect(q('#nas-name-toggle').checked).toBe(true));
     vi.spyOn(api, 'get').mockRejectedValue(new Error('Forbidden'));
     await loadNasNameCard();
     expect(q('#nas-name-status').textContent).toBe('Forbidden');

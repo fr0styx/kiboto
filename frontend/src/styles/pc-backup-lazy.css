@@ -40,3 +40,12 @@
   .pcb-restore { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
   .pcb-bar .btn-pill-toggle { min-height: 44px; }
 }
+
+/* the page's head (the SettingsBackupComputers board): an icon tile, the title, then how it stands as a
+   line with a dot; a Docker error no longer shows in amber, it is the line's title */
+.pcb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.pcb-ic { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.pcb-head .pcb-title { margin: 0; }
+.pcb-state { margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.pcb-state::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-muted); vertical-align: 1px; }
+.pcb-state[data-tone="warn"]::before { background: var(--kb-text-warn); }

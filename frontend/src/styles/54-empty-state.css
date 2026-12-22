@@ -18,8 +18,6 @@
 .empty-state-body { max-width: 440px; font-size: 13px; line-height: 1.5; }
 .empty-state-action { margin-top: var(--kb-space-1); }
 .empty-state-row > td { padding: 0; }
-/* Share protocols: whether each service is really running (UX-11) */
-.proto-tag.proto-down { background: rgba(245, 158, 11, 0.12); color: var(--warn); border-color: rgba(245, 158, 11, 0.3); }
 
 /* SET-11: one block for loading, could not load, nothing there, and "look but not change" */
 .state-block { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; text-align: center; color: var(--muted); }

@@ -1717,6 +1717,9 @@ export async function fetchAndRenderNetworkShares(container) {
     // Update platform badge in pane header
     const badge = document.getElementById('mgmt-shares-platform-badge');
     if (badge) {
+      // said only where another system manages the folders, as a quiet line and not a pill that looks
+      // like a greyed-out button (the SettingsFolders board has none where Kiboto manages them)
+      badge.hidden = !isObserver;
       if (isObserver) {
         badge.textContent = t('storage.mode_host', 'Managed by {platform}', { platform: platformName(platform) });
         badge.title = t(
@@ -1852,31 +1855,45 @@ export function platformName(id) {
 }
 
 /**
- * Protocol tags for a share that say whether each service really serves it (UX-11):
- * on, off for this share, or turned on but not running.
+ * How a share is reached, in words on one line (UX-11; the SettingsFolders board): "Shared with Windows
+ * and Mac (SMB) · not over NFS". Each part says on, off for this share, or turned on but not running,
+ * in words and not by colour alone; the reason is its title.
  */
 export function shareProtocolTags(s, services = {}) {
-  const tag = (label, state, why) =>
-    `<span class="proto-tag proto-${state}" title="${escapeHtml(why)}">${escapeHtml(label)}</span>`;
+  const tag = (state, words, why) =>
+    `<span class="proto-tag proto-${state}" title="${escapeHtml(why)}">${escapeHtml(words)}</span>`;
   const svc = (status) => (status ? (status.running ? 'on' : 'down') : 'unknown');
   const out = [];
   const smb = svc(services.smb);
   if (!s.export_smb)
-    out.push(tag('SMB', 'off', t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'SMB' })));
+    out.push(
+      tag(
+        'off',
+        t('share.line_smb_off', 'Not shared with Windows and Mac (SMB)'),
+        t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'SMB' })
+      )
+    );
   else if (smb === 'down')
     out.push(
       tag(
-        'SMB',
         'down',
+        t('share.line_smb_down', 'Windows and Mac sharing (SMB) is on but not running'),
         t('share.proto_down', '{proto} is turned on for this share but its service is not running', { proto: 'SMB' })
       )
     );
-  else out.push(tag('SMB', 'on', t('share.proto_on', 'Shared over {proto}', { proto: 'SMB' })));
+  else
+    out.push(
+      tag(
+        'on',
+        t('share.line_smb_on', 'Shared with Windows and Mac (SMB)'),
+        t('share.proto_on', 'Shared over {proto}', { proto: 'SMB' })
+      )
+    );
   if (!s.export_nfs)
     out.push(
       tag(
-        'NFS',
         'off',
+        t('share.line_nfs_off', 'not over NFS'),
         s.encryption && !s.encryption.nfs
           ? noNfsWhy()
           : t('share.proto_not_shared', 'Not shared over {proto}', { proto: 'NFS' })
@@ -1885,16 +1902,23 @@ export function shareProtocolTags(s, services = {}) {
   else if (svc(services.nfs) === 'down')
     out.push(
       tag(
-        'NFS',
         'down',
+        t('share.line_nfs_down', 'NFS is on but not running'),
         t('share.proto_down', '{proto} is turned on for this share but its service is not running', { proto: 'NFS' })
       )
     );
-  else out.push(tag('NFS', 'on', t('share.proto_on', 'Shared over {proto}', { proto: 'NFS' })));
-  // No WebDAV or SFTP tag per share: those services reach every share only for administrators
-  // without two-step sign-in, everyone else just their own folder. The tags said every share was
-  // served that way (SET-14); the services' own cards say whether they run.
-  return out.join('\n      ');
+  else
+    out.push(
+      tag(
+        'on',
+        t('share.line_nfs_on', 'shared with Linux computers (NFS)'),
+        t('share.proto_on', 'Shared over {proto}', { proto: 'NFS' })
+      )
+    );
+  // No WebDAV or SFTP part per share: those services reach every share only for administrators
+  // without two-step sign-in, everyone else just their own folder (SET-14); their own cards say
+  // whether they run.
+  return out.join(' · ');
 }
 
 /** A share made before FM-25a that opens people's private folders: a warning and, for an administrator, its fixes. */
@@ -1913,6 +1937,47 @@ export function sharePrivateWarning(s, canManageShares) {
       "This share holds people's private folders and opens every file as one account, so everyone who may use it can read them. Kiboto keeps serving it as it is until it is fixed."
     )
   )}${fixes}</div>`;
+}
+
+/** A card's More menu (the SettingsFolders board): the folder's other actions, Delete last. */
+function shareMoreHtml(s, canManageShares) {
+  const name = escapeHtml(s.name);
+  const item = (cls, label, title, extra = '') =>
+    `<button type="button" role="menuitem" tabindex="-1" class="share-more-item ${cls}" data-share-name="${name}"${extra} title="${escapeHtml(title)}">${escapeHtml(label)}</button>`;
+  const items = [
+    item(
+      'btn-share-activity',
+      t('sact.button', 'Activity'),
+      t('sact.button_title', 'Record changes made to this share over the network')
+    ),
+  ];
+  if (canManageShares)
+    items.push(
+      item(
+        'btn-share-space',
+        t('space.button', 'Space'),
+        t('space.button_title', "Where this share's space goes"),
+        ` data-path="${escapeHtml(s.mountpoint || '')}"`
+      ),
+      item(
+        'btn-share-compress',
+        t('compress.button', 'Compression'),
+        t('compress.button_title', 'Compression for this share')
+      ),
+      item('btn-share-limit', t('slim.button', 'Size limit'), t('slim.button_title', 'Size limit for this share')),
+      item(
+        'btn-share-delete is-danger',
+        t('chassis.delete', 'Delete'),
+        t('ui.delete_network_share', 'Delete network share')
+      )
+    );
+  const more = t('share.more', 'More');
+  return `<div class="share-more">
+      <button type="button" class="btn-pill-toggle is-small share-more-btn" data-share-more aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(t('share.more_for', 'More for {name}', { name: s.name }))}">
+        <span class="share-more-word">${escapeHtml(more)}</span><span class="share-more-caret" aria-hidden="true"></span><span class="share-more-dots" aria-hidden="true">···</span>
+      </button>
+      <div class="share-more-menu" role="menu" hidden>${items.join('')}</div>
+    </div>`;
 }
 
 function buildShareCardInner(s, canManageShares) {
@@ -1934,7 +1999,7 @@ function buildShareCardInner(s, canManageShares) {
       ${shareSecurityBadge(s.security)}
     </div>
 
-    <div class="share-protocols-row">
+    <p class="share-protocols-row share-proto-line">
       ${shareProtocolTags(s, _shareServices)}
       ${
         s.cache_mode && s.cache_mode !== 'none'
@@ -1943,7 +2008,7 @@ function buildShareCardInner(s, canManageShares) {
       `
           : ''
       }
-    </div>
+    </p>
 
     ${sharePrivateWarning(s, canManageShares)}
     ${encryptedShareRow(s)}
@@ -1958,41 +2023,21 @@ function buildShareCardInner(s, canManageShares) {
         : s.usage_is_own === false
           ? poolFreeLine(freeStr)
           : `<div class="share-usage-wrap">
+      <div class="share-progress-track">
+        <div class="share-progress-fill" style="width: ${Math.min(100, Math.max(0, pct))}%; background: ${barColor};"></div>
+      </div>
       <div class="share-usage-labels">
         <span class="share-usage-text">${usedStr} / ${totalStr}</span>
         <span class="share-free-text">${t('chassis.used_free', '{pct}% used · {free} free', { pct, free: freeStr })}</span>
       </div>
-      <div class="share-progress-track">
-        <div class="share-progress-fill" style="width: ${Math.min(100, Math.max(0, pct))}%; background: ${barColor};"></div>
-      </div>
     </div>`
     }
 
-    <div class="share-card-actions cv-row-2">
-      <button class="btn-share-reveal" data-path="${escapeHtml(s.mountpoint || '')}" title="${t('ui.open_share_in_file_explorer', 'Open share in Files')}" data-i18n-title="ui.open_share_in_file_explorer">
-        ${ico('📂')} ${t('ui.open_in_file_explorer', 'Open in Files')}
+    <div class="share-card-actions">
+      <button class="btn-share-reveal btn-pill-toggle is-small" data-path="${escapeHtml(s.mountpoint || '')}" title="${t('ui.open_share_in_file_explorer', 'Open share in Files')}" data-i18n-title="ui.open_share_in_file_explorer">
+        ${t('ui.open_in_file_explorer', 'Open in Files')}
       </button>
-      <button class="btn-share-activity btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('sact.button_title', 'Record changes made to this share over the network')}" data-i18n-title="sact.button_title">
-        ${t('sact.button', 'Activity')}
-      </button>
-      ${
-        canManageShares
-          ? `
-        <button class="btn-share-space btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" data-path="${escapeHtml(s.mountpoint || '')}" title="${t('space.button_title', "Where this share's space goes")}">
-          ${t('space.button', 'Space')}
-        </button>
-        <button class="btn-share-compress btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('compress.button_title', 'Compression for this share')}" data-i18n-title="compress.button_title">
-          ${t('compress.button', 'Compression')}
-        </button>
-        <button class="btn-share-limit btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('slim.button_title', 'Size limit for this share')}" data-i18n-title="slim.button_title">
-          ${t('slim.button', 'Size limit')}
-        </button>
-        <button class="btn-share-delete btn-pill-toggle is-danger is-small" data-share-name="${escapeHtml(s.name)}" title="${t('ui.delete_network_share', 'Delete network share')}" data-i18n-title="ui.delete_network_share">
-          ${ico('🗑️')} ${t('chassis.delete', 'Delete')}
-        </button>
-      `
-          : ''
-      }
+      ${shareMoreHtml(s, canManageShares)}
     </div>
   `;
 }
@@ -2021,11 +2066,62 @@ function updateShareCard(card, s, canManageShares) {
   refreshEncryptedRow(card, s); // locked or open now
 }
 
+/** Closes the open More menus of the grid; `focus` gives the focus back to the menu's button. */
+function closeShareMenus(grid, focus = false) {
+  grid.querySelectorAll('[data-share-more][aria-expanded="true"]').forEach((btn) => {
+    btn.setAttribute('aria-expanded', 'false');
+    const menu = /** @type {HTMLElement | null} */ (btn.parentElement?.querySelector('.share-more-menu'));
+    if (menu) menu.hidden = true;
+    btn.closest('.storage-share-card')?.classList.remove('has-menu');
+    if (focus) /** @type {HTMLElement} */ (btn).focus();
+  });
+}
+
+/** Opens or closes a card's More menu, the focus on its first item (keys: arrows, Home, End, Escape). */
+function toggleShareMore(grid, btn) {
+  const open = btn.getAttribute('aria-expanded') === 'true';
+  closeShareMenus(grid);
+  if (open) return;
+  const menu = /** @type {HTMLElement | null} */ (btn.parentElement?.querySelector('.share-more-menu'));
+  if (!menu) return;
+  btn.setAttribute('aria-expanded', 'true');
+  menu.hidden = false;
+  btn.closest('.storage-share-card')?.classList.add('has-menu'); // above the cards after it
+  /** @type {HTMLElement | null} */ (menu.querySelector('[role="menuitem"]'))?.focus();
+}
+
+function shareMenuKeys(grid, e) {
+  const menu = /** @type {HTMLElement | null} */ (e.target.closest?.('.share-more-menu'));
+  if (!menu) return;
+  const items = /** @type {HTMLElement[]} */ ([...menu.querySelectorAll('[role="menuitem"]')]);
+  const at = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+  const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+  if (go !== undefined) {
+    e.preventDefault();
+    items[(go + items.length) % items.length]?.focus();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation(); // the window stays open
+    closeShareMenus(grid, true);
+  } else if (e.key === 'Tab') closeShareMenus(grid);
+}
+
 function bindSharesGridEvents(grid, container) {
   if (grid._sharesEventsBound) return;
   grid._sharesEventsBound = true;
+  grid.addEventListener('keydown', (e) => shareMenuKeys(grid, e));
+  document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('.share-more')) closeShareMenus(grid);
+  });
 
   grid.addEventListener('click', async (e) => {
+    const moreBtn = e.target.closest('[data-share-more]');
+    if (moreBtn) {
+      e.stopPropagation();
+      toggleShareMore(grid, moreBtn);
+      return;
+    }
+    if (e.target.closest('.share-more-item')) closeShareMenus(grid, true);
     const revealBtn = e.target.closest('.btn-share-reveal');
     if (revealBtn) {
       const path = revealBtn.dataset.path;
@@ -4166,7 +4262,7 @@ export function openCreateNetworkShareModal(onSuccess) {
 
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = t('ui.provisioning', 'Provisioning…');
+        submitBtn.textContent = t('shr1.making', 'Making the folder…');
       }
 
       try {
@@ -4207,7 +4303,7 @@ export function openCreateNetworkShareModal(onSuccess) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          setIconLabel(submitBtn, '📁', t('ui.provision_share', 'Provision share'));
+          submitBtn.textContent = t('ui.provision_share', 'Make the folder');
         }
       }
     };

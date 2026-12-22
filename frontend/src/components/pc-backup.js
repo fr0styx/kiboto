@@ -106,6 +106,19 @@ function connectHtml(s) {
   </form>`;
 }
 
+/**
+ * How it stands before UrBackup is installed, as a line with a dot (the SettingsBackupComputers board).
+ * When Kiboto could not look at its apps, it says so in plain words: the server's reason (a Docker
+ * error) stays in the line's title for whoever needs it, not in amber on the page.
+ */
+function notInstalledLine(s) {
+  if (!s.problem)
+    return html`<p class="pcb-state" data-tone="idle">${t('pcb.not_installed', 'UrBackup is not installed yet')}</p>`;
+  return html`<p class="pcb-state" data-tone="warn" title="${s.problem}">
+    ${t('pcb.cant_look', 'Kiboto can’t reach its apps right now, so it can’t tell whether UrBackup is installed.')}
+  </p>`;
+}
+
 function setupHtml(s) {
   return html`<div class="pcb-setup">
     <p class="bk-desc">${t('pcb.setup_body', 'UrBackup, an app from the catalog, backs up the Windows, Mac and Linux computers at home to this NAS: changed files every few hours and a full disk image every week. Kiboto then shows here which computers are backed up and tells you when one falls behind.')}</p>
@@ -149,7 +162,7 @@ function listHtml(s, url) {
 /** The page for one answer of GET /api/backup/computers. */
 export function pcBackupHtml(s, host = window.location.hostname) {
   const problem = s.problem ? html`<p class="pcb-warn" role="alert">${s.problem}</p>` : '';
-  if (!s.installed) return html`${problem}${setupHtml(s)}`;
+  if (!s.installed) return html`${notInstalledLine(s)}${setupHtml(s)}`;
   if (!s.running)
     return html`<p class="bk-desc">${t('pcb.stopped', 'UrBackup is installed but not running. Start it in Apps.')}</p>
       <button type="button" class="btn-pill-toggle" data-pcb="apps">${t('pcb.open_apps', 'Open Apps')}</button>`;
@@ -169,7 +182,7 @@ async function qrFor(url) {
 const title = () => t('pcb.page_title', 'Whole computers, backed up by UrBackup');
 
 function draw(mount, s) {
-  mount.innerHTML = html`<h3 class="offsite-title">${title()}</h3>
+  mount.innerHTML = html`<div class="pcb-head"><span class="pcb-ic" aria-hidden="true">🖥</span><h3 class="offsite-title pcb-title">${title()}</h3></div>
     <div class="pcb-body" aria-live="polite">${pcBackupHtml(s)}</div>`;
   mount.hidden = false;
   answers.set(mount, s);

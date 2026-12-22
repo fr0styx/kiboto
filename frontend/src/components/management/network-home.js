@@ -17,7 +17,7 @@ function withValue(key, english, name, value) {
 export function homeHtml(summary = {}) {
   const ip = summary.primary_ip === '?' ? '' : summary.primary_ip; // the host's mark for 'not found'
   if (!ip)
-    return `<p class="net-home-line">${escapeHtml(t('net.home_unknown', "Kiboto could not read this NAS's address."))}</p>`;
+    return `<p class="net-home-unknown">${escapeHtml(t('net.home_unknown', "Kiboto could not read this NAS's address."))}</p>`;
   const dns = (summary.dns_servers || []).filter(Boolean).join(', ');
   const v6 = (summary.ipv6_addresses || []).filter(Boolean);
   return `<p class="net-home-line"><span>${withValue('net.home_at', 'At home, this NAS answers at {address}.', 'address', ip)}</span>

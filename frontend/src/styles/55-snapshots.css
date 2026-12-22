@@ -4,8 +4,26 @@
 .snap-sched-share { font-weight: 700; color: var(--fg); }
 .snap-sched-last, .snap-entry-meta, .snap-help, .snap-path, .snap-sched-empty { color: var(--muted); font-size: var(--kb-fs-xs); }
 .snap-sched-row > button:first-of-type { margin-left: auto; }
-.snap-sched-form { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: flex-end; }
-.snap-sched-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.snap-sched-form { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: flex-end; }
+.snap-sched-form label { display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); color: var(--muted); }
+/* the folders and the form in one card, the form its last row (the SettingsBackupVersions board) */
+.snap-sched-card { margin: 0 0 var(--kb-space-3); border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.snap-sched-card > .snap-sched-list { margin: 0; gap: 0; }
+.snap-sched-card .snap-sched-row { min-height: 52px; padding: 8px 14px; border-radius: 0; background: none; gap: 8px 14px; }
+.snap-sched-card .snap-sched-row + .snap-sched-row { border-top: 1px solid var(--kb-line-8); }
+.snap-sched-card .snap-sched-empty { padding: 14px; }
+.snap-sched-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.snap-sched-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.snap-sched-card .snap-sched-last { font-family: var(--font-mono); }
+.snap-sched-card .snap-sched-row > button:first-of-type { margin-left: 0; }
+.snap-sched-card .snap-sched-form { padding: 12px 14px 14px; border-top: 1px solid var(--kb-line-8); }
+.snap-sched-label { font-weight: 700; color: var(--kb-text-strong); white-space: nowrap; }
+@media (max-width: 600px) {
+  .snap-sched-form .snap-sched-field { flex: 1 1 140px; }
+  .snap-sched-form .snap-sched-field :is(input, select) { width: 100%; min-height: 44px; }
+  .snap-sched-label { white-space: normal; }
+  .snap-sched-card .snap-sched-row .btn-pill-toggle, .snap-sched-form .btn-pill-toggle { min-height: 44px; }
+}
 .snap-sched-form input, .snap-sched-form select { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
 .snap-sched-form input[type="number"] { width: 90px; }
 .snapshot-browser { width: min(720px, calc(100vw - 32px)); max-height: 80vh; padding: var(--kb-space-4); border: 1px solid var(--kb-line-strong); border-radius: var(--kb-radius); background: var(--card); color: var(--fg); }

@@ -243,18 +243,18 @@ export function backupTile(p) {
     return {
       shown: true,
       warn: true,
-      big: t('ov.tile_backup_none', 'No copy outside this NAS yet'),
+      big: t('ov.tile_backup_none', 'No copy outside this Kiboto yet'),
       note: t('setx.t_backup_none_note', 'A copy on another drive or in the cloud keeps your files safe.'),
       act,
     };
   return {
     shown: true,
     warn: p.level === 'stale',
-    big: p.last_good ? formatDateTime(p.last_good * 1000) : t('ov.tile_backup_some', 'Copies outside this NAS'),
+    big: p.last_good ? formatDateTime(p.last_good * 1000) : t('ov.tile_backup_some', 'Copies outside this Kiboto'),
     note:
       p.level === 'stale'
         ? t('overview.old_copy', 'This copy is out of date. Check the backup schedule and the last run.')
-        : t('setx.t_backup_note', 'The newest copy outside this NAS.'),
+        : t('setx.t_backup_note', 'The newest copy outside this Kiboto.'),
     act,
   };
 }
@@ -476,7 +476,7 @@ export function systemLine(about, watch) {
 
 /** "192.0.2.20 · ↓ 1.2 MB/s ↑ 20 KB/s": the address and the traffic now, from the live readings. */
 export function networkLine(stats = state.latestStats) {
-  if (!stats?.ip) return '';
+  if (!stats?.ip || stats.ip === '?') return ''; // '?': the host found no address, not one to show
   const net = stats.net || {};
   return [stats.ip, net.rx || net.tx ? `↓ ${net.rx || '0'} ↑ ${net.tx || '0'}` : ''].filter(Boolean).join(' · ');
 }

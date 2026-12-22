@@ -383,9 +383,16 @@
 #modal-create-network-share .nshare-size { width: 16px; height: 16px; accent-color: var(--ok2); }
 #modal-create-network-share .nshare-box { background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 12px; flex-direction: column; gap: 10px; }
 #modal-create-network-share .nshare-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* the encryption part is a column: its hint, then the two password fields apart from it (lookfix-4) */
+#modal-create-network-share #create-share-encrypt-opts:not([hidden]) { display: flex; }
+#modal-create-network-share #create-share-encrypt-opts > .nshare-xs-muted { margin: 0; line-height: 1.5; }
+#modal-create-network-share .nshare-lose { color: var(--kb-text-warn); font-weight: 700; }
+#modal-create-network-share .nshare-row-xs-strong { min-height: 28px; }
+#modal-create-network-share #create-share-nfs-off { margin: -6px 0 0 24px; font-weight: 400; }
 /* on a phone one field per row: "Private (people sign in)" was cut off in half the width */
 @media (max-width: 600px) {
   #modal-create-network-share :is(.nshare-grid, .nshare-grid-2) { grid-template-columns: minmax(0, 1fr); }
+  #modal-create-network-share .nshare-row-xs-strong { min-height: 44px; }
 }
 #modal-create-network-share .nshare-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); margin-bottom: 4px; }
 #modal-create-network-share .nshare-xs-strong-box-2 { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); padding: 6px 8px; color: var(--kb-text-strong); border-radius: 6px; font-size: var(--kb-fs-xs); }

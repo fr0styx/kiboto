@@ -35,11 +35,22 @@ describe('share protocol tags show the live service state', () => {
     });
     document.body.innerHTML = html;
     const tags = [...document.querySelectorAll('.proto-tag')].map((t) => [t.textContent, t.className.split(' ')[1]]);
-    // WebDAV and SFTP reach a share only for some administrators: no tag per share (SET-14)
+    // WebDAV and SFTP reach a share only for some administrators: no tag per share (SET-14).
+    // In words on one line, not by colour alone (lookfix-4)
     expect(tags).toEqual([
-      ['SMB', 'proto-down'],
-      ['NFS', 'proto-off'],
+      ['Windows and Mac sharing (SMB) is on but not running', 'proto-down'],
+      ['not over NFS', 'proto-off'],
     ]);
+    expect(document.body.textContent).toBe('Windows and Mac sharing (SMB) is on but not running · not over NFS');
+  });
+  it('says each way a share is reached in words', () => {
+    document.body.innerHTML = shareProtocolTags(
+      { export_smb: true, export_nfs: true },
+      { smb: { running: true }, nfs: { running: true } }
+    );
+    expect(document.body.textContent).toBe('Shared with Windows and Mac (SMB) · shared with Linux computers (NFS)');
+    document.body.innerHTML = shareProtocolTags({ export_smb: false, export_nfs: true }, { nfs: { running: false } });
+    expect(document.body.textContent).toBe('Not shared with Windows and Mac (SMB) · NFS is on but not running');
   });
   it('does not claim WebDAV or SFTP when it does not know', () => {
     document.body.innerHTML = shareProtocolTags(share, {});

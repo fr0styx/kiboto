@@ -68,7 +68,7 @@ export function canProtect(user) {
 
 /** A configured job can be stale before its first successful run. */
 export const awaitingFirstCopy = (p) => p?.level === 'stale' && !p.last_good;
-export const noConfirmedCopy = () => t('overview.no_confirmed_copy', 'No confirmed copy outside this NAS yet');
+export const noConfirmedCopy = () => t('overview.no_confirmed_copy', 'No confirmed copy outside this Kiboto yet');
 
 /** The copy outside the NAS as a row of the same list, when there is none or it is old. */
 export function protectionRow(p, user) {
@@ -76,10 +76,10 @@ export function protectionRow(p, user) {
   const when = p.last_good ? formatDateTime(p.last_good * 1000) : '';
   const text =
     p.level === 'none'
-      ? t('protect.none', 'No copy of your files outside this NAS yet.')
+      ? t('protect.none', 'No copy of your files outside this Kiboto yet.')
       : awaitingFirstCopy(p)
         ? noConfirmedCopy()
-        : t('protect.stale', 'Your newest copy outside this NAS is from {when}.', { when: when || '?' });
+        : t('protect.stale', 'Your newest copy outside this Kiboto is from {when}.', { when: when || '?' });
   return { level: 'warning', text, protect: canProtect(user), tellAdmin: !canProtect(user) };
 }
 
@@ -157,7 +157,7 @@ export function statusBoxHtml(state) {
     : '';
   if (s.level === 'fine') {
     const copies = s.copies
-      ? `<span>🛡 ${escapeHtml(t('protect.good', '{n, plural, one {# current copy} other {# current copies}} outside this NAS', { n: s.copies.copies }))}${s.copies.last_good ? `. ${escapeHtml(t('protect.newest', 'The newest is from {when}.', { when: formatDateTime(s.copies.last_good * 1000) }))}` : ''}</span>`
+      ? `<span>🛡 ${escapeHtml(t('protect.good', '{n, plural, one {# current copy} other {# current copies}} outside this Kiboto', { n: s.copies.copies }))}${s.copies.last_good ? `. ${escapeHtml(t('protect.newest', 'The newest is from {when}.', { when: formatDateTime(s.copies.last_good * 1000) }))}` : ''}</span>`
       : '';
     return `<div class="ov-status ov-ok"><strong><span aria-hidden="true">✓</span> ${escapeHtml(t('overview.all_good', 'Everything is fine'))}</strong>
       <span>${escapeHtml(t('overview.all_good_desc', 'Nothing needs your attention.'))}</span>${copies}</div>`;

@@ -56,6 +56,15 @@ describe('the Encrypt button on share cards', () => {
     expect(addEncryptButtons(null, shares, () => {}, null)).toBe(0);
   });
 
+  it('goes before the card’s More menu', () => {
+    const g = grid(['Family']);
+    g.querySelector('.share-card-actions').innerHTML =
+      '<button class="btn-share-reveal"></button><div class="share-more"></div>';
+    addEncryptButtons(g, [{ name: 'Family', conversion: { state: '' } }], () => {}, null);
+    const order = [...g.querySelector('.share-card-actions').children].map((el) => el.className || 'enc');
+    expect(order).toEqual(['btn-share-reveal', 'btn-pill-toggle is-small', 'share-more']);
+  });
+
   it('names every step', () => {
     const states = ['measuring', 'copying', 'switching', 'copied', 'done', 'stopped', 'failed', 'measured', 'no_room'];
     const words = states.map((state) => buttonText({ state }));
@@ -80,6 +89,28 @@ describe('the steps of its window', () => {
     expect(measured).toContain('3 files in 1 folder,');
     expect(measured).toContain('x: Permission denied');
     expect(String(stepHtml('Family', { state: 'no_room', need: 1 << 30, free: 10 }))).toMatch(/only .* free/);
+  });
+
+  it('warns at the password step that the old folder and old copies stay unencrypted, with one way out', () => {
+    const st = { state: 'measured', counted: { files: 3, dirs: 1, bytes: 2048 }, need: 4096, free: 1 << 30 };
+    document.body.innerHTML = String(stepHtml('Family', st));
+    const warn = document.querySelector('.encconv-warn');
+    expect(warn?.textContent).toMatch(/old folder is kept, shared no more, until you delete it/);
+    expect(warn?.textContent).toMatch(/still hold the files unencrypted/);
+    // Close puts the check away; there is no separate Put away button any more
+    const buttons = [...document.querySelectorAll('[data-encconv]')].map((b) => [
+      b.getAttribute('data-encconv'),
+      b.textContent.trim(),
+    ]);
+    expect(buttons).toEqual([
+      ['dismiss', 'Close'],
+      ['start', 'Encrypt a copy'],
+    ]);
+    for (const other of [{ state: 'no_room', need: 2, free: 1 }, { state: 'failed' }]) {
+      document.body.innerHTML = String(stepHtml('Family', other));
+      expect(document.querySelector('[data-encconv="close"]')).toBeNull();
+      expect(document.querySelector('[data-encconv="dismiss"]')?.textContent.trim()).toBe('Close');
+    }
   });
 
   it('offers to go on, asking the copy’s password only while it is locked', () => {

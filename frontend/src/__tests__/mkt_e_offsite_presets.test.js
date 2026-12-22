@@ -106,6 +106,10 @@ describe('mkt-e: what a place costs a month', () => {
     expect(presets.costText(BOX, { bytes: 2e12, unknown: [] }, '2026-12-15')).toMatch(/the 5 TB plan holds your 2 TB/);
     expect(presets.costText(BOX, { bytes: 30e12, unknown: [] }, '2026-12-15')).toContain('more than the largest plan');
     expect(presets.costText(B2, { bytes: 0, unknown: [] }, '2026-12-15')).toContain('Tick the folders');
+    // only folders whose size is not known yet: no "About $0.00 a month for your 0 B" (lookfix-4)
+    const unknownOnly = presets.costText(B2, { bytes: 0, unknown: ['Family'] }, '2026-12-15');
+    expect(unknownOnly).not.toMatch(/0\.00|0 B/);
+    expect(unknownOnly).toMatch(/^Left out, their size is not known yet: Family/);
     expect(presets.costText(FRIEND, { bytes: 1, unknown: [] }, 'x')).toContain('No provider fee');
     expect(presets.costText(OTHER, { bytes: 1, unknown: [] }, 'x')).toContain('no price');
   });

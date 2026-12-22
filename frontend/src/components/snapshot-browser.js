@@ -20,12 +20,12 @@ export function schedulesHtml(schedules, shares, convertible = []) {
     ? schedules
         .map(
           (s) => `<li class="snap-sched-row">
-      <span class="snap-sched-share">${escapeHtml(s.share === 'homes' ? t('snap.homes_name', "Private folders (each person's own)") : s.share)}</span>
-      <span>${escapeHtml(every[s.every] || s.every)} · ${escapeHtml(t('snap.keep_n', 'keep {n}', { n: s.keep }))}${
+      <span class="snap-sched-what"><span class="snap-sched-share">${escapeHtml(s.share === 'homes' ? t('snap.homes_name', "Private folders (each person's own)") : s.share)}</span>
+      <span class="snap-sched-sub">${escapeHtml(every[s.every] || s.every)} · ${escapeHtml(t('snap.keep_n', 'keep {n}', { n: s.keep }))}${
         s.keep_daily
           ? ` · ${escapeHtml(t('snap.keep_daily_n', '{n, plural, one {plus one a day for # day} other {plus one a day for # days}}', { n: s.keep_daily }))}`
           : ''
-      }${lockNote(s)}</span>
+      }${lockNote(s)}</span></span>
       <span class="snap-sched-last">${s.last_run ? escapeHtml(formatDateTime(s.last_run * 1000)) : escapeHtml(t('snap.not_yet', 'not run yet'))}${
         s.last_result && s.last_result !== 'ok' ? ` · ${escapeHtml(s.last_result)}` : ''
       }</span>
@@ -42,21 +42,40 @@ export function schedulesHtml(schedules, shares, convertible = []) {
         .join('')
     : `<li class="snap-sched-empty">${escapeHtml(t('snap.no_schedules', 'No share is snapshotted on a schedule yet.'))}</li>`;
   const options = shares.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-  return `<ul class="snap-sched-list">${rows}</ul>
+  // one card (the SettingsBackupVersions board): the folders' rows, then the form as its last row, each
+  // field its name over it and apart from the next
+  const field = (words, input, help = '', helpKey = '') =>
+    `<label class="snap-sched-field"${help ? ` title="${escapeHtml(help)}" data-i18n-title="${helpKey}"` : ''}><span class="snap-sched-label">${escapeHtml(words)}</span>${input}</label>`;
+  return `<div class="snap-sched-card"><ul class="snap-sched-list">${rows}</ul>
     <form class="snap-sched-form" data-snap-form>
-      <label>${escapeHtml(t('snap.share', 'Share'))}<select name="share" required>${options}</select></label>
-      <label>${escapeHtml(t('snap.how_often', 'How often'))}<select name="every">${Object.entries(every)
-        .map(([k, v]) => `<option value="${k}"${k === 'daily' ? ' selected' : ''}>${escapeHtml(v)}</option>`)
-        .join('')}</select></label>
-      <label>${escapeHtml(t('snap.keep', 'Keep'))}<input name="keep" type="number" min="1" max="1000" value="14"></label>
-      <label title="${escapeHtml(t('snap.keep_daily_help', 'Besides the ones above, one snapshot a day is kept for this many days. 0 keeps none.'))}" data-i18n-title="snap.keep_daily_help">${escapeHtml(
-        t('snap.keep_daily', 'One a day for days')
-      )}<input name="keep_daily" type="number" min="0" max="3650" value="0"></label>
-      <label title="${escapeHtml(t('snlk.folder_help', "New snapshots of this folder can't be deleted for this long by anyone using Kiboto, administrators included. Its pool's lock counts too: the longer one applies. Only an administrator changes it."))}" data-i18n-title="snlk.folder_help">${escapeHtml(
-        t('snlk.lock_new', 'Lock new snapshots for')
-      )}<select name="time_lock_days">${lockOptions(0)}</select></label>
-      <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('snap.add_schedule', 'Snapshot this share'))}</button>
-    </form>`;
+      ${field(t('snap.folder', 'Shared folder'), `<select name="share" required>${options}</select>`)}
+      ${field(
+        t('snap.how_often', 'How often'),
+        `<select name="every">${Object.entries(every)
+          .map(([k, v]) => `<option value="${k}"${k === 'daily' ? ' selected' : ''}>${escapeHtml(v)}</option>`)
+          .join('')}</select>`
+      )}
+      ${field(t('snap.keep', 'Keep'), '<input name="keep" type="number" min="1" max="1000" value="14">')}
+      ${field(
+        t('snap.keep_daily', 'One a day for days'),
+        '<input name="keep_daily" type="number" min="0" max="3650" value="0">',
+        t(
+          'snap.keep_daily_help',
+          'Besides the ones above, one snapshot a day is kept for this many days. 0 keeps none.'
+        ),
+        'snap.keep_daily_help'
+      )}
+      ${field(
+        t('snlk.lock_new', 'Lock new snapshots for'),
+        `<select name="time_lock_days">${lockOptions(0)}</select>`,
+        t(
+          'snlk.folder_help',
+          "New snapshots of this folder can't be deleted for this long by anyone using Kiboto, administrators included. Its pool's lock counts too: the longer one applies. Only an administrator changes it."
+        ),
+        'snlk.folder_help'
+      )}
+      <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('snap.add_schedule', 'Keep versions of this folder'))}</button>
+    </form></div>`;
 }
 
 /**
