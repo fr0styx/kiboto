@@ -84,6 +84,14 @@ class Refused(ValueError):
     """A choice that cannot be used; the message says why in plain words."""
 
 
+class DiskSafety(Refused):
+    """A translated refusal, with the original diagnostic available to the administrator."""
+
+    def __init__(self, detail: str, key: str = "lxc_accounts", **params: str):
+        super().__init__(detail)
+        self.text = {"msg_key": "srv." + key, "params": params}
+
+
 def check_name(name: Any) -> str:
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise Refused(
@@ -217,6 +225,28 @@ def own_range(text: str, user: str = LXC_USER) -> tuple[int, int] | None:
         if who == user and start >= ID_FLOOR and count >= SLICE * SLICES:
             return start, count
     return None
+
+
+def restore_range(text: str, base: int) -> str:
+    """Complete one Companion mapping file without moving a saved machine or taking anyone else's IDs."""
+    count = SLICE * SLICES
+    idmap(base, 0)
+    if base + count >= 1 << 32:
+        raise DiskSafety("The saved light machine range is outside Linux's account numbers.")
+    for owner, first, size in _ranges(text):
+        if owner == LXC_USER and size >= count and first != base:
+            raise DiskSafety(
+                "The saved light machines have a different subuid or subgid range. Their disks are unchanged."
+            )
+        if first < base + count and first + size > base:
+            if owner not in (LXC_USER, "root") or first > base or first + size < base + count:
+                raise DiskSafety(
+                    "Another subuid or subgid range overlaps the light machines. Their disks are unchanged."
+                )
+    for owner in (LXC_USER, "root"):
+        if not covers(text, owner, base, count):
+            text += ("" if not text or text.endswith("\n") else "\n") + f"{owner}:{base}:{count}\n"
+    return text
 
 
 def free_base(*texts: str, want: int = SLICE * SLICES, floor: int = ID_FLOOR) -> int:

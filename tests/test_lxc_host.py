@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend import fsutil, runtime
-from backend.services import host_door, lxc_host, lxc_images, lxc_rules
+from backend.services import host_door, lxc_host, lxc_images, lxc_machines, lxc_rules, lxc_update
 from backend.services.lxc_rules import Refused
 
 
@@ -466,7 +466,8 @@ def test_companion_keeps_the_disk_in_the_data_folder_and_starts_in_the_backgroun
     assert start[:2] == ["sh", "-c"] and start[2].startswith(
         f"echo $$ > {tmp_path}/cgroup/kiboto-lxc/web-1/cgroup.procs"
     )
-    assert start[3:] == ["sh", "lxc-start", "-d", "-n", "web-1", "-P", str(tmp_path / "data" / "lxc")]
+    assert start[3:9] == ["sh", "lxc-start", "-d", "-l", "ERROR", "-o"]
+    assert start[-4:] == ["-n", "web-1", "-P", str(tmp_path / "data" / "lxc")]
     config = (tmp_path / "data" / "lxc" / "web-1" / "config").read_text()
     assert "apparmor" not in config  # Companion's containers keep LXC's own choice
     assert config.endswith(lxc_host.COMPANION_LINES)
@@ -690,3 +691,217 @@ def test_a_name_that_is_not_a_machines_never_becomes_a_path(box, bad):
         lxc_host.drop_seat(bad)
     with pytest.raises(Refused):
         lxc_host._dir_of(bad)
+
+
+@pytest.fixture
+def replacement(box, monkeypatch):
+    """Two existing Companion machines on a persistent mount, then a fresh image's /etc."""
+    monkeypatch.setattr(runtime, "managed_host", lambda: False)
+    data = box["tmp"] / "data"
+    data.mkdir()
+    monkeypatch.setattr(lxc_host, "DATA_DIR", str(data))
+    monkeypatch.setattr(lxc_host, "companion_cgroup", lambda: None)
+    monkeypatch.setattr(lxc_update, "_pending", None)
+    box["run"].answer(["lxc-info"], out="STOPPED")
+    ids = [box["tmp"] / f for f in ("subuid", "subgid")]
+    for path in ids:
+        path.write_text(f"other:{lxc_rules.ID_FLOOR}:65536\n")
+    for name in ("web-1", "db-1"):
+        lxc_host.create_here(_spec(name=name, autostart=name == "db-1"), "", "20261218_05:24")
+    for path in ids:
+        path.write_text("other:100000:65536")
+    box["run"].calls.clear()
+    return data / "lxc", ids, box["run"]
+
+
+@pytest.mark.parametrize("first", ["start", "create", "boot"])
+def test_replacement_reuses_the_saved_range_without_touching_disks(replacement, monkeypatch, first):
+    root, ids, run = replacement
+    before = lxc_host.read_record("db-1")
+    base = before["id_base"]
+    assert base > lxc_rules.ID_FLOOR and before["id_index"] == 1
+    db = root / "db-1" / "rootfs" / "database"
+    db.write_bytes(b"saved data")
+    db.chmod(0o640)
+    os.link(db, db.with_name("second"))
+    db.with_name("current").symlink_to("database")
+    original = db.stat()
+    ids[1].write_text(f"other:100000:65536\nroot:{base}:{lxc_rules.SLICES * lxc_rules.SLICE}\n")
+    if first == "create":
+        lxc_host.create_here(_spec(name="new-1"), "", "20261218_05:24")
+        assert lxc_host.read_record("new-1")["id_index"] == 2
+        assert lxc_host.read_record("new-1")["id_base"] == base
+    elif first == "boot":
+        monkeypatch.setattr(lxc_machines, "usable", lambda: None)
+        monkeypatch.setattr(lxc_machines.vm_household, "start_none", lambda: False)
+        monkeypatch.setattr(lxc_machines, "containers", lxc_host.list_here)
+        monkeypatch.setattr(lxc_machines, "start", lxc_host.start_here)
+        lxc_machines.autostart()
+        assert [cmd[-3] for cmd in run.calls if "lxc-start" in cmd] == ["db-1"]
+    else:
+        lxc_host.start_here("db-1")
+    mappings = [p.read_text() for p in ids]
+    for text in mappings:
+        assert text.startswith("other:100000:65536\n")
+        for user in ("root", lxc_rules.LXC_USER):
+            assert lxc_rules.covers(text, user, base, lxc_rules.SLICE * lxc_rules.SLICES)
+    lxc_host.start_here("db-1")
+    assert [p.read_text() for p in ids] == mappings
+    assert f"u 0 {base + lxc_rules.SLICE} 65536" in (root / "db-1" / "config").read_text()
+    assert db.with_name("current").read_bytes() == b"saved data"
+    assert db.samefile(db.with_name("second"))
+    assert db.stat()[:7] == original[:7]
+    assert not run.named("chown") and not run.named("lxc-destroy")
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["uid", "gid", "duplicate", "different", "malformed", "missing", "linked", "wrong path", "oversized", "no slot"],
+)
+def test_replacement_fails_closed_before_writing_either_mapping(replacement, fault):
+    root, ids, run = replacement
+    rec = lxc_host.read_record("db-1")
+    disk = root / "db-1" / "rootfs"
+    sentinel = disk / "data"
+    sentinel.write_text("keep")
+    if fault in ("uid", "gid"):
+        ids[int(fault == "gid")].write_text(f"other:{rec['id_base'] + 100}:1000")
+    elif fault == "missing":
+        disk.rename(root / ".offline")
+        sentinel = root / ".offline" / "data"
+    elif fault == "linked":
+        disk.rename(root / ".offline")
+        disk.symlink_to(root / ".offline")
+    elif fault == "malformed":
+        (disk.parent / "kiboto.json").write_text("{")
+    else:
+        if fault == "no slot":
+            del rec["id_index"]
+        elif fault == "duplicate":
+            rec["id_index"] = 0
+        elif fault == "wrong path":
+            rec["disk"]["rootfs"] = str(root / "web-1" / "rootfs")
+        else:
+            rec["id_base"] = (1 << 32) if fault == "oversized" else rec["id_base"] + lxc_rules.SLICE
+        lxc_host._write_record(rec)
+    original = [p.read_text() for p in ids]
+    with pytest.raises(Refused):
+        lxc_host.start_here("web-1")
+    with pytest.raises(Refused):
+        lxc_host.create_here(_spec(name="new-1"), "", "20261218_05:24")
+    assert original == [p.read_text() for p in ids]
+    assert sentinel.read_text() == "keep" and not run.calls
+
+
+def test_launch_error_retains_the_first_cause_and_graceful_stop_cannot_kill(replacement):
+    _root, _ids, run = replacement
+    run.answer(["sh", "-c"], 1, "newuidmap failed" + " logging advice" * 40)
+    with pytest.raises(RuntimeError, match="newuidmap failed") as exc:
+        lxc_host.start_here("web-1")
+    assert len(str(exc.value)) <= 300
+    run.answer(["lxc-info"], out="RUNNING")
+    lxc_host.stop_here("web-1", False)
+    assert "--nokill" in run.named("lxc-stop")[0]
+
+
+@pytest.mark.parametrize("state", ["RUNNING", "STOPPING", "FROZEN", "unknown"])
+def test_cannot_update_or_revert_over_a_live_or_uncertain_guest(replacement, monkeypatch, state):
+    from backend.api import system
+    from backend.errors import ApiError
+    from backend.services import self_updater
+
+    _root, _ids, run = replacement
+    run.answer(["lxc-info", "-n", "web-1"], out=state)
+    monkeypatch.setattr(system, "machines_first", lambda: pytest.fail("stopped a VM"))
+    monkeypatch.setattr(self_updater, "persistent_data", lambda name: "/host/data")
+    for restore in (None, "earlier"):
+        with pytest.raises(ApiError) as err:
+            system._replace_companion("new", "companion", restore)
+        assert err.value.status_code == 409 and "web-1" in err.value.detail
+        assert err.value.text == {"msg_key": "srv.lxc_off_first", "params": {"name": "web-1"}}
+    assert not run.named("lxc-stop")
+
+
+def test_update_and_guest_mutations_exclude_each_other_through_rollback(replacement):
+    root, _ids, _run = replacement
+
+    alive = True
+
+    def launch(data):
+        assert data == "/host/data"
+        with pytest.raises(Refused):
+            lxc_machines.start("web-1")
+        return True
+
+    with lxc_update.changing(), pytest.raises(Refused):
+        lxc_update.handoff(launch, lambda: "/host/data", lambda: alive)
+    with pytest.raises(Refused, match="/app/data"):
+        lxc_update.handoff(launch, lambda: None, lambda: alive)
+    assert not lxc_update.handoff(lambda data: False, lambda: "/host/data", lambda: alive)
+    with lxc_update.disk_lock(str(root.parent), exclusive=True), pytest.raises(Refused):
+        lxc_machines.start("web-1")
+    assert lxc_update.handoff(launch, lambda: "/host/data", lambda: alive)
+    with pytest.raises(Refused):
+        lxc_machines.start("db-1")
+    alive = False
+    with lxc_update.changing():
+        assert lxc_update._pending is None
+
+
+def test_detached_start_reports_only_first_error_and_removes_log(replacement, monkeypatch):
+    _root, _ids, run = replacement
+    logs = []
+
+    def logged(cmd, timeout):
+        if "lxc-start" in cmd:
+            path = Path(cmd[cmd.index("-o") + 1])
+            assert path.parent.stat().st_mode & 0o077 == 0
+            path.write_text(
+                "lxc-start db-1 123 ERROR    cgfsng - __cgfsng_delegate_controllers busy\n"
+                "lxc-start db-1 123 ERROR    idmap - newgidmap failed\nlxc-start db-1 123 ERROR    later error"
+            )
+            logs.append(path)
+            return subprocess.CompletedProcess(cmd, 1, "", "ABORTING")
+        return run(cmd, timeout)
+
+    monkeypatch.setattr(lxc_host, "_run", logged)
+    with pytest.raises(RuntimeError, match="newgidmap failed") as exc:
+        lxc_host.start_here("db-1")
+    assert "later error" not in str(exc.value) and not logs[0].exists()
+
+
+@pytest.mark.parametrize("restore", [None, "old"])
+def test_verified_mount_is_the_one_given_to_the_helper(replacement, monkeypatch, restore):
+    from backend.api import system
+    from backend.services import self_updater
+
+    actions = []
+    monkeypatch.setattr(system, "machines_first", lambda: actions.append("vms"))
+    monkeypatch.setattr(self_updater, "persistent_data", lambda name: "/host/data")
+
+    def spawn(*args, verified_data):
+        actions.append((args, verified_data))
+        return True
+
+    monkeypatch.setattr(self_updater, "spawn_self_updater", spawn)
+    assert system._replace_companion("image", "companion", restore)
+    assert actions == ["vms", (("image", "companion", 2.5, restore), "/host/data")]
+
+
+@pytest.mark.parametrize(
+    "info,status,active",
+    [({}, 404, False), ({}, 503, True), ({"Status": "exited"}, 200, False), ({"Status": "running"}, 200, True)],
+)
+def test_helper_must_be_gone_before_changes_resume(info, status, active, monkeypatch):
+    from backend.services import self_updater
+
+    monkeypatch.setattr(self_updater, "_docker_request", lambda *a, **kw: (status, {"State": info}))
+    assert self_updater.helper_active() is active
+
+
+def test_restore_range_rejects_a_different_allocation_and_invalid_end():
+    count = lxc_rules.SLICE * lxc_rules.SLICES
+    with pytest.raises(Refused):
+        lxc_rules.restore_range(f"kiboto-lxc:{lxc_rules.ID_FLOOR + count}:{count}", lxc_rules.ID_FLOOR)
+    with pytest.raises(Refused):
+        lxc_rules.restore_range("", (1 << 32) - count)

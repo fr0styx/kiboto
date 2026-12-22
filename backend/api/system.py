@@ -2059,6 +2059,24 @@ async def _update_target(req: ApplySystemUpdateRequest, channel: str) -> Any:
     return target_img
 
 
+def _replace_companion(image: str, target: str, restore: str | None = None) -> bool:
+    from backend.errors import ApiError
+    from backend.services import lxc_update, self_updater
+
+    def launch(data: str | None) -> bool:
+        machines_first()
+        if data:
+            return self_updater.spawn_self_updater(image, target, 2.5, restore, verified_data=data)
+        if restore:
+            return self_updater.spawn_self_updater(image, target, 2.5, restore)
+        return self_updater.spawn_self_updater(image, target, 2.5)
+
+    try:
+        return lxc_update.handoff(launch, lambda: self_updater.persistent_data(target), self_updater.helper_active)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise ApiError(409, str(exc), "lxc_update_blocked", text=getattr(exc, "text", None)) from exc
+
+
 @router.post(
     "/system/updates/apply",
     dependencies=[
@@ -2075,7 +2093,6 @@ async def post_apply_system_update(
     service, which reads the version from the image itself (OS10-DOOR-7).
     """
     from backend.services.container_mutator import pull_container_image
-    from backend.services.self_updater import spawn_self_updater
 
     channel = _channel(req.channel)
     from backend.services.boot_environments import FROM_COPY_SAID, running_from_copy
@@ -2176,8 +2193,7 @@ async def post_apply_system_update(
         except Exception:
             ignored("backend.api.system.post_apply_system_update")
 
-        await asyncio.to_thread(machines_first)  # the update ends them with the old container
-        spawned = await asyncio.to_thread(spawn_self_updater, target_img, target_container, 2.5)
+        spawned = await asyncio.to_thread(_replace_companion, target_img, target_container)
         if spawned:
             return {
                 "status": "restarting",
@@ -2271,7 +2287,6 @@ async def post_revert_system_update(
 ):
     """Goes back to the version before the last update and restores the data as it was then (OPS-01)."""
     from backend.passwords import verify_password
-    from backend.services.self_updater import spawn_self_updater
     from backend.users_db import get_user_by_id
 
     user = get_user_by_id(principal.user_id) if principal and principal.user_id else None
@@ -2346,8 +2361,7 @@ async def post_revert_system_update(
         ignored("backend.api.system.post_revert_system_update")
 
     logger.warning("[System Update] Reverting to %s (snapshot %s)", match["version"] or match["image"], match["id"])
-    await asyncio.to_thread(machines_first)
-    spawned = await asyncio.to_thread(spawn_self_updater, match["image"], target_container, 2.5, match["id"])
+    spawned = await asyncio.to_thread(_replace_companion, match["image"], target_container, match["id"])
     if not spawned:
         raise HTTPException(status_code=500, detail="Could not start the revert.")
     add_event(

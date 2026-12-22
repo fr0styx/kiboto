@@ -590,6 +590,16 @@ network devices, that Docker's filter lets it call `pivot_root`, and that `newui
 that passes does "Light machine (container)" appear in Virtual Machines; otherwise the Settings
 page says which check failed. In Companion a light machine's disk lives in Kiboto's data folder.
 
+**Before updating Companion**, shut down each light machine in Machines and wait until it shows
+Off. Do this before the first upgrade from an older version too, including updates through Docker
+or Unraid. Keep the same writable volume or bind mount at `/app/data`. Back up the stopped
+machines' entire `lxc` folder separately, preserving numeric owners, permissions, links and extended
+attributes. Kiboto's settings snapshots leave these disks alone.
+
+On the next start Companion restores the saved user and group ranges. If a range conflicts or the
+disk is missing, check the mount and the account assignments. Keep the original disk and its
+`kiboto.json` together. Deleting the machine or changing file owners can lose data.
+
 ---
 
 ### Option H: Kiboto OS, a machine of its own (beta)
