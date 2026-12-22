@@ -323,7 +323,12 @@
   "fr-boxp": 1050,
   "es-boxp": 950,
   "de-boxq": 1550,
+  "de-updheld": 350,
   "zh-boxq": 1350,
+  "zh-updheld": 320,
   "fr-boxq": 1550,
-  "es-boxq": 1400
+  "fr-updheld": 345,
+  "es-boxq": 1400,
+  "es-updheld": 315,
+  "en-updheld": 110
 }

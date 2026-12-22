@@ -148,6 +148,8 @@ export const PARTS = {
   vidpick: ['src/components/player/picture-subs.js', 'src/components/player/cast-pickers.js'],
   // the import from Navidrome and each person's online extras (music-8)
   musext: ['src/components/music-extras.js'],
+  // an update held back by running light machines, in Settings › Updates (fixes-22a): loaded only when one is
+  updheld: ['src/components/management/update-held.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

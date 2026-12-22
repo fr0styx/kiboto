@@ -321,6 +321,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
                   version: data.latest_tag || 'v' + data.latest_version,
                 });
         }
+        showUpdateHeld(data);
       } else if (data.update_basis === 'staged' && data.rollout_at) {
         if (statusIcon) statusIcon.textContent = '⏳';
         if (statusTitle) {
@@ -399,6 +400,18 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       btnCheck.disabled = false;
     }
   }
+}
+
+/** Running light machines that hold the offered update (Companion): their names in place of the
+ *  install bar, with "Stop them and update" (update-held.js, loaded only when it has something to show). */
+function showUpdateHeld(data) {
+  const bar = document.getElementById('update-apply-bar');
+  if (!data?.held_by?.length && !bar?.dataset.held) return;
+  import('./update-held.js')
+    .then((m) =>
+      m.renderUpdateHeld(data, (names) => applySystemUpdate(null, { stop_light_machines: true }, m.stopQuestion(names)))
+    )
+    .catch(() => {});
 }
 
 // The newest version this install can go back to (a pre-update snapshot whose image is still on the host).
@@ -547,7 +560,12 @@ export async function revertSystemUpdate() {
   );
 }
 
-export async function applySystemUpdate() {
+/**
+ * @param {unknown} [_event] the button's click
+ * @param {Record<string, unknown>} [extra] more of the request: stop_light_machines from update-held.js
+ * @param {string} [question] what the confirmation asks instead of the usual words
+ */
+export async function applySystemUpdate(_event = null, extra = {}, question = '') {
   const applyBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-apply-system-update'));
   const progressOverlay = document.getElementById('update-progress-overlay');
   const progressTitle = document.getElementById('update-progress-title');
@@ -557,16 +575,20 @@ export async function applySystemUpdate() {
   const offer = _lastUpdateData;
   if (offer?.channel && offer.channel !== channel) return;
   const targetTag = offer?.latest_tag || offer?.latest_version || 'latest';
-  const confirmed = offer?.latest_version
-    ? { confirmed_version: offer.latest_version, confirmed_digest: offer.registry_digest || '' }
-    : {};
+  const confirmed = {
+    ...(offer?.latest_version
+      ? { confirmed_version: offer.latest_version, confirmed_digest: offer.registry_digest || '' }
+      : {}),
+    ...extra,
+  };
 
   showConfirmToast(
     `${t('updates.confirm_title', 'Confirm system update')} · ${targetTag}`,
-    t(
-      'updates.confirm_msg',
-      `Update Kiboto to ${targetTag} now? The container will pull the updated image and restart. Your data and settings are safely preserved.`
-    ),
+    question ||
+      t(
+        'updates.confirm_msg',
+        `Update Kiboto to ${targetTag} now? The container will pull the updated image and restart. Your data and settings are safely preserved.`
+      ),
     async () => {
       if (applyBtn) applyBtn.disabled = true;
       if (progressOverlay) progressOverlay.style.display = 'block';

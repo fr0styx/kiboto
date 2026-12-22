@@ -82,13 +82,31 @@ async def check_once(now: float | None = None) -> str:
     version = update_watch.record(result, now)
     if version:
         await asyncio.to_thread(_announce, version)
+    held = [str(n) for n in result.get("held_by") or []] if result.get("update_available") else []
+    if held:  # once for each held version (services/update_held)
+        from backend.services import update_held
+
+        latest = str(result.get("latest_version") or result.get("latest_tag") or "")
+        await asyncio.to_thread(update_held.note, latest, held)
     return version
+
+
+async def _updater_left_alone() -> None:
+    """An update the updater left alone because a light machine ran: Kiboto kept running, so it is said
+    here, at the next hourly look (services/update_held.from_updater). Never raises."""
+    from backend.services import update_held
+
+    try:
+        await asyncio.to_thread(update_held.from_updater)
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.warning("[UpdateWatch] The updater's last result was not read: %s", e)
 
 
 async def watch_loop() -> None:
     """Started with the app; looks once an hour whether a day has passed since the last check."""
     await asyncio.sleep(FIRST_WAIT_SECS)
     while True:
+        await _updater_left_alone()
         if update_watch.due(time.time()):
             await check_once()
         await asyncio.sleep(LOOK_EVERY_SECS)

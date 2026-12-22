@@ -83,7 +83,15 @@ def offer(result: dict[str, Any], now: float) -> dict[str, Any]:
 
 
 def _defaults() -> dict[str, Any]:
-    return {"daily": True, "last_check": 0.0, "available": False, "latest": "", "announced": "", "channel": ""}
+    return {
+        "daily": True,
+        "last_check": 0.0,
+        "available": False,
+        "latest": "",
+        "announced": "",
+        "channel": "",
+        "held_noted": "",
+    }
 
 
 def state() -> dict[str, Any]:
@@ -161,3 +169,13 @@ def record(result: dict[str, Any], now: float) -> str:
         st["announced"] = announce
     atomic_write_json(STATE_FILE, st)
     return announce
+
+
+def mark_held(version: str) -> bool:
+    """Whether a version held back by running light machines is new to say (it is marked said)."""
+    st = state()
+    if not version or st.get("held_noted") == version:
+        return False
+    st["held_noted"] = version
+    atomic_write_json(STATE_FILE, st)
+    return True

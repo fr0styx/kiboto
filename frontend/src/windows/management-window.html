@@ -3141,8 +3141,11 @@
                   </div>
                   <div class="kb-muted kb-box ab-notes" id="update-release-notes"></div>
 
+                  <!-- update-held.js: running light machines hold this update (Companion), shown in place of the bar below -->
+                  <div class="upd-held" id="update-held" role="status" hidden></div>
+
                   <!-- In-App Upgrade Action Bar -->
-                  <div class="kb-box" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:12px; padding:12px 14px;">
+                  <div class="kb-box" id="update-apply-bar" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:12px; padding:12px 14px;">
                     <div>
                       <div class="ab-xs-bold-strong" data-i18n="updates.in_app_title">Direct in-app upgrade</div>
                       <div class="ab-xs-muted-4" data-i18n="updates.in_app_desc">Download the latest latest version and restart Kiboto automatically.</div>

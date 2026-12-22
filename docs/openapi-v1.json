@@ -2938,6 +2938,11 @@
       "title": "Revert",
       "type": "boolean"
      },
+     "stop_light_machines": {
+      "default": false,
+      "title": "Stop Light Machines",
+      "type": "boolean"
+     },
      "target_image": {
       "anyOf": [
        {

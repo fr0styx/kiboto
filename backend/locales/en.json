@@ -256,6 +256,8 @@
  "alert.test_push.title": "Kiboto test",
  "alert.unraid_error.msg": "The Unraid array has encountered an error state.",
  "alert.unraid_error.title": "Unraid array error",
+ "alert.update_held.msg": "Kiboto {version} waits while these light machines run: {names}. Open Settings, then Updates, to stop them and update.",
+ "alert.update_held.title": "A Kiboto update is waiting",
  "alert.update_ready.msg": "Version {version} is ready to install. Open Settings, then General, to update.",
  "alert.update_ready.title": "A Kiboto update is ready",
  "alert.ups_apps_grace.msg": "The power has been off {secs} s: Kiboto stopped its apps until it is back.",

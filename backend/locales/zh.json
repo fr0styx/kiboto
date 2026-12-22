@@ -256,6 +256,8 @@
  "alert.test_push.title": "Kiboto 测试",
  "alert.unraid_error.msg": "Unraid 阵列处于错误状态。",
  "alert.unraid_error.title": "Unraid 阵列错误",
+ "alert.update_held.msg": "Kiboto {version} 正在等待，因为这些轻量机器在运行：{names}。打开设置，然后进入更新，停止它们并更新。",
+ "alert.update_held.title": "有一个 Kiboto 更新正在等待",
  "alert.update_ready.msg": "版本 {version} 可以安装了。打开设置，然后进入常规进行更新。",
  "alert.update_ready.title": "Kiboto 更新已就绪",
  "alert.ups_apps_grace.msg": "已断电 {secs} 秒：Kiboto 已停止其应用，直到来电。",

@@ -414,10 +414,16 @@ transport under the same share records (each share records `via`: `kiboto` for n
   friend's tailnet cannot use it (in userspace mode a tailnet connection reaches anything that
   listens on every address); no SOCKS5 until a batch needs it. Shields up is not used: it would
   also close the served port, and nothing else in the container listens.
-- The key reaches the tunnel as a file in its own volume, written through Docker's archive upload
-  (never a command line, an environment, a log or an answer); containerboot signs in with it once
-  (`TS_AUTH_ONCE`) and Kiboto deletes the file as soon as the tunnel is up. A tunnel that does not
-  sign in within 30 seconds is removed with its volume.
+- The key and the serve settings reach the tunnel as files in its own folder in Kiboto's data
+  (`federation/tunnel-files/<8 hex>`, 0640, never through a link), mounted read only at
+  `/etc/kiboto-fed`; the tunnel runs as root without any capability in Kiboto's group, so it reads
+  them on Kiboto OS too (never a command line, an environment, a log or an answer). Writing into a
+  container stays refused (SEC-25); the Docker proxy lets that one mount through for exactly this
+  locked-down tunnel (`docker_proxy._kiboto_fed_tunnel`: the pinned image, its own network and
+  state volume, its own folder only). containerboot signs in with the key once (`TS_AUTH_ONCE`) and
+  Kiboto deletes the file as soon as the tunnel is up. A tunnel that does not sign in within 30
+  seconds is removed with its volume and folder. Tunnels made by earlier versions (files in their
+  volume) are made again with their folder when Friends' Kiboto starts them, keeping their volume.
 - The link: a friend's link records its transport (`headscale`) and, on the host, the friend's tag
   (`fed_tag`), on the guest its tunnel (`fed_tunnel`); renewing keeps them. The guest's calls to
   that friend go through its tunnel's proxy (`peer_link.SENDERS`); the host calls the friend's

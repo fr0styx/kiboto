@@ -664,6 +664,15 @@ body.phone-shell .offsite-usb-row { min-height: 44px; }
 .upd-daily-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .upd-daily-name { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
 body.phone-shell .upd-daily { min-height: 44px; }
+/* an update held back by running light machines (update-held.js, the SettingsUpdatesHeld board): one
+   warning row with the names, in place of the install bar */
+.upd-held { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--kb-text-warn) 45%, transparent); border-radius: var(--kb-radius); background: color-mix(in srgb, var(--kb-text-warn) 8%, transparent); }
+.upd-held[hidden] { display: none; }
+.upd-held-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 320px; min-width: 0; }
+.upd-held-title { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-warn); }
+.upd-held-desc { font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-soft); }
+.upd-held-go { flex: none; }
+body.phone-shell .upd-held-go { min-height: 44px; width: 100%; justify-content: center; }
 /* the bay tile's Drive Health verdict (SET-22 Storage 3) */
 .bay-health-tag.is-verdict { font-weight: 700; }
 .bay-health-tag.is-verdict.is-ok { color: var(--ok, #3bf58b); }

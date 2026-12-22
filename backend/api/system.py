@@ -1637,7 +1637,7 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     """
     result = await _check_system_updates_by_version(force=force, channel=channel)
     if result.get("digest_checked"):
-        return _offer_update(result)
+        return await _with_hold(_offer_update(result))
     from backend.config import variant_tag
 
     tag = variant_tag(CHANNEL_IMAGE_TAG[_channel(result.get("channel"))])
@@ -1672,7 +1672,14 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
             result["note"] = "A newer version exists, but its image is not published for this channel yet."
     else:
         result["update_basis"] = "version"
-    return _offer_update(result)
+    return await _with_hold(_offer_update(result))
+
+
+async def _with_hold(offer: dict) -> dict:
+    """An offered update says which running light machines hold it (Companion; services/update_held)."""
+    from backend.services import update_held
+
+    return await asyncio.to_thread(update_held.held, offer)
 
 
 def _offer_update(result: dict) -> dict:
@@ -1892,6 +1899,9 @@ class ApplySystemUpdateRequest(BaseModel):
     confirmed_digest: str = Field(default="", max_length=80)
     revert: bool = False  # SEC-37: installing an older version must be asked for by name
     anyway: bool = False  # NREL-14: update although work is still running
+    # Companion: running light machines hold an update; with this they are shut down first, the way
+    # Stop in Machines does, and those set to start with Kiboto start with the new version
+    stop_light_machines: bool = False
     # Kiboto OS: an older version only with your own password, checked by the root service (OS10-DOOR-7)
     current_password: str = Field(default="", max_length=256)
 
@@ -2129,9 +2139,9 @@ async def _update_target(req: ApplySystemUpdateRequest, channel: str) -> Any:
     return target_img
 
 
-def _replace_companion(image: str, target: str, restore: str | None = None) -> bool:
+def _replace_companion(image: str, target: str, restore: str | None = None, stop_machines: bool = False) -> bool:
     from backend.errors import ApiError
-    from backend.services import lxc_update, self_updater
+    from backend.services import lxc_update, self_updater, update_held
 
     def launch(data: str | None) -> bool:
         machines_first()
@@ -2141,10 +2151,17 @@ def _replace_companion(image: str, target: str, restore: str | None = None) -> b
             return self_updater.spawn_self_updater(image, target, 2.5, restore)
         return self_updater.spawn_self_updater(image, target, 2.5)
 
+    stopped: list[str] = []
     try:
-        return lxc_update.handoff(launch, lambda: self_updater.persistent_data(target), self_updater.helper_active)
+        if stop_machines:
+            stopped = update_held.stop_for_update()
+        began = lxc_update.handoff(launch, lambda: self_updater.persistent_data(target), self_updater.helper_active)
     except (OSError, ValueError, RuntimeError) as exc:
+        update_held.start_again(stopped)
         raise ApiError(409, str(exc), "lxc_update_blocked", text=getattr(exc, "text", None)) from exc
+    if not began:
+        update_held.start_again(stopped)
+    return began
 
 
 @router.post(
@@ -2263,7 +2280,9 @@ async def post_apply_system_update(
         except Exception:
             ignored("backend.api.system.post_apply_system_update")
 
-        spawned = await asyncio.to_thread(_replace_companion, target_img, target_container)
+        spawned = await asyncio.to_thread(
+            _replace_companion, target_img, target_container, None, req.stop_light_machines
+        )
         if spawned:
             return {
                 "status": "restarting",

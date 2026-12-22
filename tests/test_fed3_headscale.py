@@ -5,11 +5,10 @@ guest's tunnel container, and two boxes pairing that way.
 Two boxes live in one test, as in test_fed2_pairing: each request to the other box runs that box's code
 on its own files. Headscale and Docker are fakes that record what they were asked."""
 
-import io
 import json
 import logging
+import os
 import pathlib
-import tarfile
 
 import pytest
 from starlette.testclient import TestClient
@@ -445,19 +444,21 @@ def test_the_health_of_friends_on_another_network(boxes, monkeypatch):
 
 # --- the guest's tunnel ------------------------------------------------------------------------------
 class FakeDocker:
-    """Docker as the tunnel asks it: containers, networks, volumes, archives and execs, recorded."""
+    """Docker as the tunnel asks it: containers, networks, volumes and execs, recorded. Writing files
+    into a container is refused, as Kiboto OS's Docker proxy refuses it (SEC-25)."""
 
     def __init__(self):
         self.calls: list[tuple[str, str, object]] = []
-        self.archives: list[tuple[str, dict[str, tuple[bytes, int]]]] = []
+        self.headers: list[dict | None] = []
         self.containers: dict[str, dict] = {}
         self.networks: dict[str, dict] = {}
         self.state = "Running"
         self.execs: list[list[str]] = []
         self.image = True
 
-    def request(self, method, path, body=None, **_kw):
+    def request(self, method, path, body=None, headers=None, **_kw):
         self.calls.append((method, path, body))
+        self.headers.append(headers)
         if path.startswith("/images/"):
             return (200 if self.image else 404), {}
         if method == "POST" and path == "/networks/create":
@@ -496,13 +497,7 @@ class FakeDocker:
         return 204, {}
 
     def raw(self, method, path, body=None, timeout=15.0, headers=None):
-        assert method == "PUT" and headers == {"Content-Type": "application/x-tar"}
-        files = {}
-        with tarfile.open(fileobj=io.BytesIO(body)) as tar:
-            for member in tar.getmembers():
-                files[member.name] = (tar.extractfile(member).read(), member.mode)
-        self.archives.append((path, files))
-        return 200, b""
+        raise AssertionError(f"no file is written into a container: {method} {path}")
 
     def execute(self, name, argv):
         self.execs.append(argv)
@@ -532,26 +527,36 @@ def docker(monkeypatch, tmp_path):
     monkeypatch.setattr(peer_link, "LINKS_FILE", str(tmp_path / "links.json"))
     monkeypatch.setattr(fed_pairing, "PAIRING_FILE", str(tmp_path / "pairing.json"))
     monkeypatch.setattr(fed_tunnel, "_addresses", {"at": 0.0, "ips": frozenset()})
+    monkeypatch.setattr(fed_tunnel, "FILES_DIR", str(tmp_path / "data" / "federation" / "tunnel-files"))
     peer_link.set_switch(True)
     return fake
 
 
-def test_the_tunnel_container_is_userspace_with_no_powers_and_no_key():
+def _files(short="0a0b0c0d"):
+    """The tunnel's own folder: {name: (bytes, mode)}."""
+    folder = pathlib.Path(fed_tunnel.FILES_DIR) / short
+    return {p.name: (p.read_bytes(), p.stat().st_mode & 0o777) for p in folder.iterdir()} if folder.is_dir() else None
+
+
+def test_the_tunnel_container_is_userspace_with_no_powers_and_no_key(docker):
     body = fed_tunnel.create_body("0a0b0c0d", f"https://{SERVER}")
     hc = body["HostConfig"]
     assert body["Image"].startswith("tailscale/tailscale@sha256:") and len(fed_tunnel.DIGEST) == 71
     assert "TS_USERSPACE=true" in body["Env"] and "TS_AUTH_ONCE=true" in body["Env"]
-    assert f"TS_AUTHKEY=file:{fed_tunnel.STATE}/{fed_tunnel.KEY_FILE}" in body["Env"]  # only the file's path
+    assert "TS_AUTHKEY=file:/etc/kiboto-fed/.kiboto-key" in body["Env"]  # only the file's path
+    assert "TS_SERVE_CONFIG=/etc/kiboto-fed/kiboto-serve.json" in body["Env"]
     assert "TS_EXTRA_ARGS=--login-server=https://home.example.org --accept-routes=false" in body["Env"]
     assert hc["NetworkMode"] == "kiboto-fed-0a0b0c0d" and hc["CapDrop"] == ["ALL"] and "CapAdd" not in hc
     assert hc["ReadonlyRootfs"] is True and "no-new-privileges:true" in hc["SecurityOpt"]
-    assert "Binds" not in hc and "Devices" not in hc and "Privileged" not in hc  # no /dev/net/tun, no host folder
-    assert hc["Mounts"] == [{"Type": "volume", "Source": "kiboto-fed-0a0b0c0d", "Target": "/var/lib/tailscale"}]
+    assert "Binds" not in hc and "Devices" not in hc and "Privileged" not in hc  # no /dev/net/tun
+    # root without capabilities in Kiboto's group: it reads its own folder, which only that group may
+    assert body["User"] == f"0:{os.getegid()}"
+    assert hc["Mounts"] == [
+        {"Type": "volume", "Source": "kiboto-fed-0a0b0c0d", "Target": "/var/lib/tailscale"},
+        {"Type": "bind", "Source": f"{fed_tunnel.FILES_DIR}/0a0b0c0d", "Target": "/etc/kiboto-fed", "ReadOnly": True},
+    ]
     # the proxy listens on the container's own address only, never on all (the tailnet side would reach it)
     assert 'TS_OUTBOUND_HTTP_PROXY_LISTEN="$a:1055"' in body["Cmd"][2] and "0.0.0.0" not in json.dumps(body)
-    from backend import docker_proxy
-
-    assert docker_proxy.elevated_reasons("/containers/create", body) == []  # no admin's password needed
     assert json.loads(fed_tunnel.serve_config("172.30.0.1")) == {"TCP": {"8095": {"TCPForward": "172.30.0.1:8095"}}}
     with pytest.raises(ValueError):
         fed_tunnel.name("../x")
@@ -562,20 +567,40 @@ def test_a_tunnel_starts_signs_in_and_forgets_its_key(docker):
     net = docker.calls[[p for _m, p, _b in docker.calls].index("/networks/create")][2]
     assert net["Name"] == "kiboto-fed-0a0b0c0d"
     assert net["Options"] == {"com.docker.network.bridge.name": "kbfed0a0b0c0d"}
-    ((path, files),) = docker.archives
-    assert path == "/containers/kiboto-fed-0a0b0c0d/archive?path=/var/lib/tailscale"
-    assert files[fed_tunnel.KEY_FILE] == (JOIN_KEY.encode(), 0o600)
+    # the create asks for the proxy's judgement: its folder is in Kiboto's data (test_fed3_tunnel_gate)
+    made = [
+        h for (_m, p, _b), h in zip(docker.calls, docker.headers, strict=True) if p.startswith("/containers/create")
+    ]
+    assert made == [{"X-Kiboto-Elevated": "1"}]
+    # the key was in the tunnel's own folder until it was up, then Kiboto removed it; the serve file stays
+    files = _files()
+    assert set(files) == {fed_tunnel.SERVE_FILE} and files[fed_tunnel.SERVE_FILE][1] == 0o640
+    folder = pathlib.Path(fed_tunnel.FILES_DIR)
+    assert (folder.stat().st_mode & 0o777, (folder / "0a0b0c0d").stat().st_mode & 0o777) == (0o700, 0o750)
     # natively the tunnel reaches this box at its network's gateway
     assert json.loads(files[fed_tunnel.SERVE_FILE][0]) == {"TCP": {"8095": {"TCPForward": "172.30.0.1:8095"}}}
-    assert ["rm", "-f", "/var/lib/tailscale/.kiboto-key"] in docker.execs
-    # the key went to Docker inside the archive only: no request, command or environment holds it
+    # the key went to the folder only: no request, command or environment holds it, nothing ran in the container
     assert JOIN_KEY not in json.dumps([c for c in docker.calls]) and JOIN_KEY not in json.dumps(docker.execs)
+    assert [a for a in docker.execs if "status" not in a] == []
     assert fed_tunnel.proxy("0a0b0c0d") == "http://172.30.0.2:1055"
     assert fed_tunnel.is_tunnel_address("172.30.0.2") and not fed_tunnel.is_tunnel_address("172.30.0.9")
     # a tunnel that is up already is kept (the same invite taken again)
-    made = len(docker.archives)
+    made = len(docker.calls)
     fed_tunnel.start("0a0b0c0d", f"https://{SERVER}", JOIN_KEY, sleep=lambda s: None)
-    assert len(docker.archives) == made
+    assert not [c for c in docker.calls[made:] if c[0] != "GET"]
+
+
+def test_the_key_is_in_the_folder_only_until_the_tunnel_is_up(docker, monkeypatch):
+    seen = {}
+
+    def up(short, sleep):
+        seen.update(_files(short))  # what the tunnel reads while it signs in
+        return True
+
+    monkeypatch.setattr(fed_tunnel, "_wait_up", up)
+    fed_tunnel.start("0a0b0c0d", f"https://{SERVER}", JOIN_KEY, sleep=lambda s: None)
+    assert seen[fed_tunnel.KEY_FILE] == (JOIN_KEY.encode(), 0o640)
+    assert fed_tunnel.KEY_FILE not in _files()
 
 
 def test_a_tunnel_that_does_not_sign_in_is_removed_with_its_key(docker):
@@ -584,7 +609,8 @@ def test_a_tunnel_that_does_not_sign_in_is_removed_with_its_key(docker):
         fed_tunnel.start("0a0b0c0d", f"https://{SERVER}", JOIN_KEY, sleep=lambda s: None)
     assert e.value.key == "tunnel"
     assert docker.containers == {} and docker.networks == {}
-    assert ("DELETE", "/volumes/kiboto-fed-0a0b0c0d", None) in docker.calls  # the key file's volume too
+    assert ("DELETE", "/volumes/kiboto-fed-0a0b0c0d", None) in docker.calls
+    assert _files() is None  # the key file's folder too
     docker.image = False
     with pytest.raises(LinkError) as e:
         fed_tunnel.start("0a0b0c0d", f"https://{SERVER}", JOIN_KEY, sleep=lambda s: None)
@@ -613,9 +639,20 @@ def test_in_a_container_kiboto_joins_the_tunnels_network(docker, monkeypatch):
     monkeypatch.setattr(docker_client, "docker_request", request)
     monkeypatch.setattr(runtime, "in_container", lambda: True)
     monkeypatch.setattr(runtime, "own_container_refs", lambda: ("kiboto",))
+    from backend.services import iscsi_target
+
+    asked = []
+    monkeypatch.setattr(iscsi_target, "host_path", lambda me, path: asked.append(path) or "/srv/kb" + path)
     fed_tunnel.start("0a0b0c0d", f"https://{SERVER}", JOIN_KEY, sleep=lambda s: None)
-    serve = json.loads(docker.archives[0][1][fed_tunnel.SERVE_FILE][0])
+    serve = json.loads(_files()[fed_tunnel.SERVE_FILE][0])
     assert serve["TCP"]["8095"]["TCPForward"] == "172.30.0.3:8095"  # Kiboto's own address there
+    # Docker mounts the folder where the machine has it, through Kiboto's own mounts
+    mounts = docker.containers["kiboto-fed-0a0b0c0d"]["body"]["HostConfig"]["Mounts"]
+    assert mounts[1]["Source"] == "/srv/kb" + fed_tunnel.files_folder("0a0b0c0d") and asked
+    monkeypatch.setattr(iscsi_target, "host_path", lambda me, path: "")
+    with pytest.raises(LinkError) as e:
+        fed_tunnel.files_on_host("0a0b0c0d")
+    assert e.value.key == "tunnel"
     fed_tunnel.remove("0a0b0c0d")
     assert ("POST", "/networks/kiboto-fed-0a0b0c0d/disconnect", {"Container": "k1", "Force": True}) in docker.calls
 
@@ -625,8 +662,10 @@ def test_tunnels_follow_the_switch_and_go_when_nothing_holds_them(docker, monkey
     assert fed_tunnel.tidy(now=200.0) == 0  # made a moment ago: an invite may be taken right now
     monkeypatch.setattr(fed_tunnel, "wanted", lambda: {"0a0b0c0d"})
     assert fed_tunnel.follow_switch(False) == 1 and not docker.containers["kiboto-fed-0a0b0c0d"]["running"]
+    pathlib.Path(fed_tunnel.files_folder("0a0b0c0d"), fed_tunnel.SERVE_FILE).write_text("{}")
     assert fed_tunnel.follow_switch(True) == 1 and docker.containers["kiboto-fed-0a0b0c0d"]["running"]
-    assert len(docker.archives) == 2  # the serve file written again with this box's current address
+    # the serve file written again with this box's current address
+    assert json.loads(_files()[fed_tunnel.SERVE_FILE][0])["TCP"]["8095"]["TCPForward"] == "172.30.0.1:8095"
     assert fed_tunnel.tidy(now=10_000.0) == 0  # held
     monkeypatch.setattr(fed_tunnel, "wanted", lambda: set())
     assert fed_tunnel.tidy(now=10_000.0) == 1 and docker.containers == {}
@@ -735,13 +774,70 @@ def test_docker_away_is_said_and_the_reload_only_logged(docker, monkeypatch):
         raise docker_client.DockerUnavailable(503, "no socket")
 
     monkeypatch.setattr(docker_client, "docker_request", away)
-    monkeypatch.setattr(docker_client, "raw_request", away)
     with pytest.raises(LinkError) as e:
         fed_tunnel.start("0a0b0c0d", f"https://{SERVER}", JOIN_KEY, sleep=lambda s: None)
     assert e.value.key == "no_docker"
-    with pytest.raises(LinkError) as e:
-        fed_tunnel._put("0a0b0c0d", {"x": b"y"})
-    assert e.value.key == "tunnel"
     assert fed_tunnel.tidy() == 0 and fed_tunnel.follow_switch(True) == 0  # never raise
     assert not fed_tunnel.is_tunnel_address("172.30.0.2")
     fed_headscale._reload()  # only logged
+
+
+def test_a_folder_that_cannot_be_written_says_so_and_a_link_is_never_followed(docker, tmp_path):
+    root = pathlib.Path(fed_tunnel.FILES_DIR)
+    root.parent.mkdir(parents=True)
+    root.write_text("not a folder")
+    with pytest.raises(LinkError) as e:
+        fed_tunnel._put("0a0b0c0d", {"x": b"y"})
+    assert e.value.key == "tunnel"
+    root.unlink()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    root.mkdir()
+    os.symlink(str(elsewhere), str(root / "0a0b0c0d"))  # the tunnel's folder swapped for a link
+    with pytest.raises(LinkError):
+        fed_tunnel._put("0a0b0c0d", {fed_tunnel.KEY_FILE: JOIN_KEY.encode()})
+    assert list(elsewhere.iterdir()) == []
+    (root / "0a0b0c0d").unlink()
+    (root / "0a0b0c0d").mkdir()
+    os.symlink(str(elsewhere / "key"), str(root / "0a0b0c0d" / fed_tunnel.KEY_FILE))  # a file swapped for a link
+    fed_tunnel._put("0a0b0c0d", {fed_tunnel.KEY_FILE: JOIN_KEY.encode()})
+    assert not (elsewhere / "key").exists() and _files()[fed_tunnel.KEY_FILE] == (JOIN_KEY.encode(), 0o640)
+    fed_tunnel._drop_key("0a0b0c0d")
+    fed_tunnel._drop_key("0a0b0c0d")  # gone already: never raises
+    assert _files() == {}
+
+
+def test_a_tunnel_an_earlier_version_made_is_made_again_with_its_folder(docker, monkeypatch):
+    """Earlier versions kept the key and serve files in the tunnel's volume, written through Docker."""
+    old = fed_tunnel.create_body("0a0b0c0d", f"https://{SERVER}")
+    old["HostConfig"]["Mounts"] = old["HostConfig"]["Mounts"][:1]
+    docker.containers["kiboto-fed-0a0b0c0d"] = {"body": old, "running": True}
+    inner = docker.request
+
+    def request(method, path, body=None, headers=None, **kw):
+        if method == "GET" and path == "/containers/kiboto-fed-0a0b0c0d/json":
+            made = docker.containers["kiboto-fed-0a0b0c0d"]["body"]
+            mounts = [
+                {"Type": m["Type"], "Destination": m["Target"], "Source": m["Source"]}
+                for m in made["HostConfig"]["Mounts"]
+            ]
+            return 200, {"Config": {"Env": made["Env"]}, "Mounts": mounts}
+        return inner(method, path, body, headers)
+
+    from backend import docker_client
+
+    monkeypatch.setattr(docker_client, "docker_request", request)
+    monkeypatch.setattr(fed_tunnel, "wanted", lambda: {"0a0b0c0d"})
+    docker.networks["kiboto-fed-0a0b0c0d"] = {"IPAM": {"Config": [{"Gateway": "172.30.0.1"}]}}
+    assert fed_tunnel.follow_switch(True) == 1
+    made = docker.containers["kiboto-fed-0a0b0c0d"]
+    assert made["running"] and made["body"]["HostConfig"]["Mounts"][1]["Target"] == "/etc/kiboto-fed"
+    assert ("DELETE", "/volumes/kiboto-fed-0a0b0c0d", None) not in docker.calls  # still signed in
+    assert "https://home.example.org" in json.dumps(made["body"]["Env"])
+    # made by this version: left as it is
+    calls = len(docker.calls)
+    assert fed_tunnel.follow_switch(True) == 0
+    assert not [c for c in docker.calls[calls:] if c[0] in ("DELETE", "POST")]
+    # one whose server can't be read from its settings is left too (the hourly tidy and Restart remain)
+    assert fed_tunnel._login_of({"Config": {"Env": ["TS_EXTRA_ARGS=--accept-routes=false"]}}) == ""
+    assert fed_tunnel._login_of({}) == ""

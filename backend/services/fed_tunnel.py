@@ -17,9 +17,14 @@ as they are.
 - Out: its HTTP proxy, which listens only on its address on its own Docker network (never on its
   tailnet address, so the friend's network cannot use it to reach this home). The link's calls to
   that friend go through it (peer_link.SENDERS), and nothing else of this box does.
-- The invite's key is written as a file into the tunnel's own volume through Docker (never in a
-  command line, an environment, a log or an answer); containerboot signs in with `--authkey=file:...`
-  only while signed out (TS_AUTH_ONCE), and the file is removed as soon as the tunnel is up.
+- The invite's key and the serve settings are files in a folder of the tunnel's own in Kiboto's data
+  (`federation/tunnel-files/<8 hex>`), written by Kiboto itself (never through a link, readable by
+  Kiboto's group alone) and mounted read only; never in a command line, an environment, a log or an
+  answer. containerboot signs in with `--authkey=file:...` only while signed out (TS_AUTH_ONCE), and
+  Kiboto removes the key file as soon as the tunnel is up. The tunnel runs as root without any
+  capability, in Kiboto's group, so it reads them on Kiboto OS too, where Kiboto runs without root.
+  Its Docker proxy lets that one mount of Kiboto's data through for exactly this tunnel
+  (docker_proxy._kiboto_fed_tunnel); writing files into a container stays refused there (SEC-25).
 
 A tunnel goes when the friend is unpaired or blocked, and any tunnel nothing holds goes at the hourly
 tidy. Turning Friends' Kiboto off stops the tunnels; turning it on starts them again."""
@@ -27,19 +32,19 @@ tidy. Turning Friends' Kiboto off stops the tunnels; turning it on starts them a
 from __future__ import annotations
 
 import contextlib
-import io
 import ipaddress
 import json
+import os
 import re
-import tarfile
+import secrets
 import time
 import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
-from backend import product, runtime
-from backend.config import logger
-from backend.services import docker_range, fed_pairing, peer_link
+from backend import docker_proxy, product, runtime
+from backend.config import DATA_DIR, logger
+from backend.services import dir_fds, docker_range, fed_pairing, peer_link
 from backend.services.peer_link import LinkError
 
 VERSION = "1.106.6"
@@ -47,16 +52,21 @@ VERSION = "1.106.6"
 # Docker-Content-Digest of the tag v1.106.6, checked on 21 Dec 2026 against the sha256 of the index
 # itself (amd64 manifest sha256:320b8f8a9adcec597b44350b2e7eac78a7d0736b58853c49b9ec1d0da2c4a68b, arm64
 # sha256:2f408510995a9f71d7ba98bd30411a9b2969d8d7126c8d5a7d90821114ab65ab). This pin is the trust.
-DIGEST = "sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45"
-IMAGE = f"tailscale/tailscale@{DIGEST}"
+# The Docker proxy holds the pin (docker_proxy.FED_TUNNEL_IMAGE): it lets this image alone mount a tunnel's folder.
+IMAGE = docker_proxy.FED_TUNNEL_IMAGE
+DIGEST = IMAGE.partition("@")[2]
 PREFIX = "kiboto-fed-"  # the container, its network and its volume
 BRIDGE = "kbfed"  # the network's bridge, kbfed<8 hex> (15 signs at most, as Linux allows)
 PART = "fed-tunnel"
 LABEL = "Kiboto friend tunnel"
 STATE = "/var/lib/tailscale"
 SOCKET = "/tmp/tailscaled.sock"
+FILES = docker_proxy.FED_TUNNEL_MOUNT  # the tunnel's own folder of files, read only, in the container
 KEY_FILE = ".kiboto-key"
 SERVE_FILE = "kiboto-serve.json"
+# one folder per tunnel, <8 hex>
+FILES_DIR = os.path.join(DATA_DIR, docker_proxy.FED_TUNNEL_FILES)
+ELEVATED = {"X-Kiboto-Elevated": "1"}  # its folder is in Kiboto's data: the proxy judges the whole body
 PROXY_PORT = 1055
 MEMORY = 96 * 1024 * 1024
 GRACE_SECS = 900  # a tunnel nothing holds yet (an invite being taken) is kept this long
@@ -79,11 +89,11 @@ def name(short: str) -> str:
     return PREFIX + short
 
 
-def _docker(method: str, path: str, body: Any = None) -> tuple[int, Any]:
+def _docker(method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
     from backend.docker_client import DockerError, docker_request
 
     try:
-        return docker_request(method, path, body=body)
+        return docker_request(method, path, body=body, headers=headers)
     except (DockerError, RuntimeError):  # RuntimeError: the socket is not there
         raise LinkError("no_docker", "Docker can't be reached on this box.") from None
 
@@ -94,21 +104,23 @@ def _inspect(path: str) -> dict[str, Any]:
 
 
 def create_body(short: str, login_url: str) -> dict[str, Any]:
-    """The tunnel's container, exactly as it is asked of Docker: no key in it, only the key file's path."""
+    """The tunnel's container, exactly as it is asked of Docker: no key in it, only the key file's path.
+    Root without capabilities in Kiboto's group: it writes its state volume and reads its own folder."""
     net = name(short)
     return {
         "Image": IMAGE,
         "Cmd": ["/bin/sh", "-c", BOOT],
+        "User": f"0:{os.getegid()}",
         "Env": [
             "TS_USERSPACE=true",
             f"TS_STATE_DIR={STATE}",
             f"TS_SOCKET={SOCKET}",
             "TS_AUTH_ONCE=true",
-            f"TS_AUTHKEY=file:{STATE}/{KEY_FILE}",
+            f"TS_AUTHKEY=file:{FILES}/{KEY_FILE}",
             f"TS_HOSTNAME=kb-friend-{short}",
             "TS_ACCEPT_DNS=false",
             f"TS_EXTRA_ARGS=--login-server={login_url} --accept-routes=false",
-            f"TS_SERVE_CONFIG={STATE}/{SERVE_FILE}",
+            f"TS_SERVE_CONFIG={FILES}/{SERVE_FILE}",
         ],
         "Labels": {**product.managed_labels(), "app.name": LABEL, "kiboto.part": PART, "kiboto.fed.tunnel": short},
         "HostConfig": {
@@ -117,7 +129,10 @@ def create_body(short: str, login_url: str) -> dict[str, Any]:
             "SecurityOpt": ["no-new-privileges:true"],
             "ReadonlyRootfs": True,
             "Tmpfs": {"/tmp": "rw,nosuid,nodev,size=16m"},
-            "Mounts": [{"Type": "volume", "Source": net, "Target": STATE}],
+            "Mounts": [
+                {"Type": "volume", "Source": net, "Target": STATE},
+                {"Type": "bind", "Source": files_on_host(short), "Target": FILES, "ReadOnly": True},
+            ],
             "RestartPolicy": {"Name": "unless-stopped"},
             "Memory": MEMORY,
             "PidsLimit": 128,
@@ -183,27 +198,138 @@ def target(short: str) -> str:
     return found
 
 
-def _put(short: str, files: dict[str, bytes]) -> None:
-    """Files into the tunnel's own volume, through Docker (owner only)."""
-    from backend.docker_client import DockerError, raw_request
+def files_folder(short: str) -> str:
+    """The tunnel's own folder of files in Kiboto's data, as Kiboto sees it."""
+    return os.path.join(FILES_DIR, name(short)[len(PREFIX) :])
 
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w") as tar:
-        for fname, data in files.items():
-            info = tarfile.TarInfo(fname)
-            info.size, info.mode, info.mtime = len(data), 0o600, int(time.time())
-            tar.addfile(info, io.BytesIO(data))
+
+def files_on_host(short: str) -> str:
+    """The same folder as Docker sees it: the same path where Kiboto is the machine's own program;
+    through Kiboto's own mounts where it runs in a container (the Companion app)."""
+    folder = files_folder(short)
+    if not runtime.in_container():
+        return folder
+    from backend.services.iscsi_target import host_path
+
+    found = host_path(_me(), folder)
+    if not found:
+        raise LinkError("tunnel", "Kiboto can't tell where its data folder is on this machine.")
+    return found
+
+
+def _files_fd(short: str) -> int:
+    """The tunnel's folder, opened without following a link on the way (made when missing: the folder
+    of them all for Kiboto alone, the tunnel's own for Kiboto's group to read)."""
+    own = files_folder(short)
+    os.makedirs(os.path.dirname(FILES_DIR), mode=0o700, exist_ok=True)  # data/federation
+    every = dir_fds.open_dir_nofollow(os.path.dirname(FILES_DIR), os.path.basename(FILES_DIR), create=True)
     try:
-        st, _ = raw_request(
-            "PUT",
-            f"/containers/{name(short)}/archive?path={STATE}",
-            buf.getvalue(),
-            headers={"Content-Type": "application/x-tar"},
-        )
-    except DockerError:  # the socket is not there
-        st = 0
-    if st != 200:
-        raise LinkError("tunnel", "The tunnel's settings could not be written.")
+        os.fchmod(every, 0o700)
+        fd = dir_fds.open_dir_nofollow(every, os.path.basename(own), create=True)
+    finally:
+        os.close(every)
+    os.fchmod(fd, 0o750)
+    return fd
+
+
+def _same_at(dfd: int, fname: str, data: bytes) -> bool:
+    try:
+        fd = os.open(fname, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dfd)
+    except OSError:
+        return False
+    try:
+        return os.read(fd, len(data) + 1) == data
+    finally:
+        os.close(fd)
+
+
+def _put(short: str, files: dict[str, bytes]) -> None:
+    """Files into the tunnel's own folder: each written to a new file that is then put in place,
+    never through a link, readable by Kiboto's group alone (0640). A file that is the same stays."""
+    try:
+        dfd = _files_fd(short)
+    except OSError as e:
+        raise LinkError("tunnel", "The tunnel's settings could not be written.") from e
+    try:
+        for fname, data in files.items():
+            if not _same_at(dfd, fname, data):
+                _write_at(dfd, fname, data)
+    finally:
+        os.close(dfd)
+
+
+def _write_at(dfd: int, fname: str, data: bytes) -> None:
+    part = f".{fname.lstrip('.')}.{secrets.token_hex(6)}"
+    try:
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o640, dir_fd=dfd)
+        try:
+            os.fchmod(fd, 0o640)
+            os.write(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(part, fname, src_dir_fd=dfd, dst_dir_fd=dfd)
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            os.unlink(part, dir_fd=dfd)
+        raise LinkError("tunnel", "The tunnel's settings could not be written.") from e
+
+
+def _drop_key(short: str) -> None:
+    """The sign-in key goes from the tunnel's folder (it is up, or it is being removed)."""
+    with contextlib.suppress(OSError):
+        dfd = dir_fds.open_dir_nofollow(FILES_DIR, os.path.basename(files_folder(short)))
+        try:
+            dir_fds.unlink_in_dirfd(dfd, KEY_FILE)
+        finally:
+            os.close(dfd)
+
+
+def _forget_files(short: str) -> None:
+    """The tunnel's folder goes (the tunnel went). Never raises for what is gone."""
+    with contextlib.suppress(OSError):
+        every = dir_fds.open_dir_nofollow(FILES_DIR, "")
+        try:
+            dir_fds.unlink_in_dirfd(every, os.path.basename(files_folder(short)))
+        finally:
+            os.close(every)
+
+
+def _mounted_files(info: dict[str, Any]) -> str:
+    """Where a made tunnel reads its files from ("" for one an earlier version made: in its volume)."""
+    for m in info.get("Mounts") or []:
+        if isinstance(m, dict) and m.get("Destination") == FILES and m.get("Type") == "bind":
+            return str(m.get("Source") or "")
+    return ""
+
+
+def _login_of(info: dict[str, Any]) -> str:
+    """The friend's server a made tunnel signs in to, from its own settings ("" when it says none)."""
+    extra = [str(e) for e in (info.get("Config") or {}).get("Env") or [] if str(e).startswith("TS_EXTRA_ARGS=")]
+    found = re.search(r"--login-server=(https://\S+)", extra[0]) if extra else None
+    return found.group(1) if found else ""
+
+
+def _make(short: str, login_url: str) -> None:
+    """The tunnel's container as create_body says (its folder must be there). LinkError when Docker says no."""
+    st, said = _docker("POST", f"/containers/create?name={name(short)}", create_body(short, login_url), ELEVATED)
+    if st != 201:
+        why = str(said.get("message") if isinstance(said, dict) else said)[:200]
+        raise LinkError("tunnel", f"The tunnel's container could not be made: {why}")
+
+
+def _made_again(short: str) -> bool:
+    """A tunnel an earlier version made (its files in its volume, which Kiboto OS's Docker proxy never
+    let Kiboto write) is made again with its own folder; its volume stays, so it stays signed in."""
+    info = _inspect(f"/containers/{name(short)}/json")
+    if not info or _mounted_files(info):
+        return False
+    login = _login_of(info)
+    if not login:
+        return False
+    _docker("DELETE", f"/containers/{name(short)}?force=true")
+    _make(short, login)
+    return True
 
 
 def _exec(short: str, argv: list[str]) -> tuple[int, str]:
@@ -310,26 +436,23 @@ def start(short: str, login_url: str, key: str, sleep: Callable[[float], None] =
         remove(short)
     _pull()
     _network(short)
-    st, said = _docker("POST", f"/containers/create?name={name(short)}", create_body(short, login_url))
-    if st != 201:
-        why = str(said.get("message") if isinstance(said, dict) else said)[:200]
-        remove(short)
-        raise LinkError("tunnel", f"The tunnel's container could not be made: {why}")
     try:
         _put(short, {KEY_FILE: key.encode(), SERVE_FILE: serve_config(target(short))})
+        _make(short, login_url)
         st, _ = _docker("POST", f"/containers/{name(short)}/start")
         if st not in (204, 304) or not _wait_up(short, sleep):
             raise LinkError("tunnel", "The tunnel did not sign in to the friend's network. Is their server reachable?")
     except LinkError:
-        remove(short)  # the key goes with its volume
+        remove(short)  # the key goes with its folder
         raise
-    _exec(short, ["rm", "-f", f"{STATE}/{KEY_FILE}"])
+    _drop_key(short)
     _addresses["at"] = 0.0
     logger.info("[Federation] a tunnel to a friend's network is up (%s)", name(short))
 
 
 def remove(short: str) -> None:
-    """The tunnel, its volume and its network (Kiboto leaves it first). Never raises for what is gone."""
+    """The tunnel, its volume, its folder and its network (Kiboto leaves it first). Never raises for
+    what is gone."""
     net = name(short)
     with contextlib.suppress(LinkError):  # Docker away: the hourly tidy tries again
         _docker("DELETE", f"/containers/{net}?force=true")
@@ -338,6 +461,7 @@ def remove(short: str) -> None:
         if me.get("Id"):
             _docker("POST", f"/networks/{net}/disconnect", {"Container": me["Id"], "Force": True})
         _docker("DELETE", f"/networks/{net}")
+    _forget_files(short)
     _addresses["at"] = 0.0
 
 
@@ -426,6 +550,8 @@ def follow_switch(on: bool) -> int:
             if on and t["short"] in keep:
                 _network(t["short"])  # Kiboto's container was made again by an update: it joins again
                 _put(t["short"], {SERVE_FILE: serve_config(target(t["short"]))})
+                if _made_again(t["short"]):
+                    t["running"] = False
                 if not t["running"]:
                     _docker("POST", f"/containers/{name(t['short'])}/start")
                     changed += 1

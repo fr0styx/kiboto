@@ -494,6 +494,10 @@ Sign in to apps with Kiboto: when an app asks for a fresh sign-in (prompt=login 
 
 Terminal: on a phone, each session still running in the background keeps its Open button at the right of its row; a long name ends in an ellipsis, and the empty screen no longer draws a second frame inside the first.
 
+Friends' Kiboto: a friend's box on another network now connects through its tunnel on Kiboto OS too; the tunnel's sign-in key is kept in a folder of its own that only Kiboto writes, and removed once the tunnel is up.
+
+Updates: when running light machines hold back an update of the Kiboto container, Settings › Updates names them and offers Stop them and update, and a notification says so once for each such version instead of only a log line.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

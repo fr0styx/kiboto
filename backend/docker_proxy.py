@@ -746,6 +746,58 @@ def _kiboto_fed_backup(path: str, parsed: dict[str, Any], never: list[str]) -> b
     return all(r == f"mount {_risky_host_path(src)}" for r in never)
 
 
+# A friend's tunnel (services/fed_tunnel, ADR 0028 F3): Tailscale's image, pinned by digest in this
+# release, on a network of its own (kiboto-fed-<8 hex>), and the folder in Kiboto's data that holds
+# each tunnel's sign-in key and serve settings (one folder per tunnel, mounted read only); fed_tunnel
+# takes them from here (no upward import)
+FED_TUNNEL_IMAGE = "tailscale/tailscale@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45"
+FED_TUNNEL_FILES = os.path.join("federation", "tunnel-files")
+FED_TUNNEL_MOUNT = "/etc/kiboto-fed"
+_FED_TUNNEL_NET = re.compile(r"^kiboto-fed-([a-f0-9]{8})$")
+
+
+def _fed_tunnel_shape(parsed: dict[str, Any], hc: dict[str, Any]) -> str:
+    """The locked-down tunnel fed_tunnel.create_body makes, and nothing more: its 8 hex ("" if not)."""
+    if parsed.get("Image") != FED_TUNNEL_IMAGE or parsed.get("Entrypoint") is not None:
+        return ""
+    if parsed.get("User") is not None and not _UID_GID.match(str(parsed.get("User"))):
+        return ""
+    if hc.get("CapDrop") != ["ALL"] or hc.get("ReadonlyRootfs") is not True:
+        return ""
+    net = _FED_TUNNEL_NET.match(str(hc.get("NetworkMode") or ""))
+    shut = ("CapAdd", "Privileged", "Devices", "Binds", "VolumesFrom", "PidMode", "IpcMode", "UsernsMode")
+    if not net or any(hc.get(k) for k in (*shut, "UTSMode", "CgroupnsMode", "DeviceCgroupRules")):
+        return ""
+    if not all(str(o).lower() in _TRIVY_SECURITY_OPTS for o in hc.get("SecurityOpt") or []):
+        return ""
+    return net.group(1)
+
+
+def _kiboto_fed_tunnel(path: str, parsed: dict[str, Any], never: list[str]) -> bool:
+    """A friend's tunnel: the pinned image, locked down (_fed_tunnel_shape), its own state volume, and
+    one mount in Kiboto's data: that tunnel's own folder of files, read only, where it reads them."""
+    hc = parsed.get("HostConfig") or {}
+    short = _fed_tunnel_shape(parsed, hc) if path == "/containers/create" and isinstance(hc, dict) else ""
+    mounts = (hc.get("Mounts") or []) if short else []
+    if not short or not isinstance(mounts, list) or not all(isinstance(m, dict) for m in mounts):
+        return False
+    binds = [m for m in mounts if m.get("Type", "bind") != "volume"]
+    volumes = [m for m in mounts if m.get("Type", "bind") == "volume"]
+    if any(m.get("Source") != f"kiboto-fed-{short}" or m.get("VolumeOptions") for m in volumes):
+        return False  # its own state volume and no other
+    if len(binds) != 1 or binds[0].get("Type") != "bind" or binds[0].get("ReadOnly") is not True:
+        return False
+    if binds[0].get("Target") != FED_TUNNEL_MOUNT:
+        return False
+    from backend import config
+
+    src = str(binds[0].get("Source") or "")
+    own = os.path.join(os.path.realpath(str(config.DATA_DIR)), FED_TUNNEL_FILES, short)
+    if not _in_data_folder(src, FED_TUNNEL_FILES) or os.path.realpath(src) != own:
+        return False  # this tunnel's folder, never another's or the folder of them all
+    return all(r == f"mount {_risky_host_path(src)}" for r in never)
+
+
 def os_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
     """elevated_reasons, and on Kiboto OS NET_ADMIN too (decision 16): with it a container changes
     the host's firewall and routes. Elsewhere it is not one (the Companion stays as it was)."""
@@ -767,10 +819,10 @@ def reasons_here(path: str, parsed: dict[str, Any]) -> list[str]:
 def password_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
     """What in a create/exec body is the host's root or its whole network (see _never_with_ticket),
     unless it is Kiboto's own helper: on Kiboto OS such a request is signed only after an admin's
-    password. Kiboto's own helpers: the tier mover, the app image scan's Trivy run and a friend's
-    backup space's server."""
+    password. Kiboto's own helpers: the tier mover, the app image scan's Trivy run, a friend's
+    backup space's server and a friend's tunnel."""
     never = [r for r in os_reasons(path, parsed) if _never_with_ticket(r)]
-    helpers = (_kiboto_helper, _kiboto_trivy, _kiboto_fed_backup)
+    helpers = (_kiboto_helper, _kiboto_trivy, _kiboto_fed_backup, _kiboto_fed_tunnel)
     if not never or any(helper(path, parsed, never) for helper in helpers):
         return []
     return never
