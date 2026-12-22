@@ -68,3 +68,8 @@ body.phone-shell .mus-back { display: inline-flex; align-items: center; gap: 6px
 @media (pointer: coarse) {
   .mus-dialog :is(.vset-btn, .vset-select, .vonl-input, .mus-row-btn) { min-height: 44px; }
 }
+/* the dialog's own header, as its boards draw it: room between the title and the intro, the intro at the body's
+   size and line height (kept here: the sth- header parts are shared with the Settings pages) */
+.mus-head.sth-head-text { gap: 4px; }
+.mus-head .sth-title { line-height: 1.25; }
+.mus-head .sth-line { margin-top: 2px; font-size: var(--kb-fs); line-height: 1.45; color: var(--kb-text); }

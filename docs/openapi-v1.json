@@ -53968,6 +53968,19 @@
     "title": "MusicOwnDoneOut",
     "type": "object"
    },
+   "MusicOwnExtrasIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "MusicOwnExtrasIn",
+    "type": "object"
+   },
    "MusicOwnFolderIn": {
     "properties": {
      "action": {
@@ -54015,6 +54028,58 @@
      "on"
     ],
     "title": "MusicOwnHomeIn",
+    "type": "object"
+   },
+   "MusicOwnImportOut": {
+    "additionalProperties": true,
+    "properties": {
+     "error": {
+      "default": "",
+      "description": "Why the last import stopped, as a code (empty when it did not)",
+      "title": "Error",
+      "type": "string"
+     },
+     "folder": {
+      "default": "",
+      "description": "Navidrome's data folder, when found",
+      "title": "Folder",
+      "type": "string"
+     },
+     "found": {
+      "description": "Whether Navidrome's data was found",
+      "title": "Found",
+      "type": "boolean"
+     },
+     "last": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The last import: at, by, per person (name, stars, plays, ratings, playlists_*, missing), nobody (Navidrome accounts with no person here), matched (path, tags, missing), missing (at most 50 songs)",
+      "title": "Last"
+     },
+     "running": {
+      "default": false,
+      "description": "An import runs now",
+      "title": "Running",
+      "type": "boolean"
+     },
+     "why": {
+      "default": "",
+      "description": "Why it was not found: a code the page words",
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "found"
+    ],
+    "title": "MusicOwnImportOut",
     "type": "object"
    },
    "MusicOwnKeyMadeOut": {
@@ -54078,6 +54143,12 @@
       "title": "Conv Slots",
       "type": "integer"
      },
+     "extras": {
+      "default": false,
+      "description": "The person's own online extras are on (music-8)",
+      "title": "Extras",
+      "type": "boolean"
+     },
      "folders": {
       "default": [],
       "description": "The Music folders (administrators)",
@@ -54128,6 +54199,12 @@
       },
       "title": "Library Folders",
       "type": "array"
+     },
+     "may_extras": {
+      "default": false,
+      "description": "Whether this person may turn online extras on (never a kid)",
+      "title": "May Extras",
+      "type": "boolean"
      },
      "may_use": {
       "description": "Whether this person may make music phone passwords",
@@ -131534,6 +131611,52 @@
     ]
    }
   },
+  "/api/v1/music/own/extras": {
+   "put": {
+    "description": "The person's own online extras: artist and album notes from MusicBrainz, missing album covers from the\nCover Art Archive and lyrics from LRCLIB, for their players. Only artist, album and song names are sent.\nOff until they turn it on; never for kids, guests or helpers.",
+    "operationId": "music_own_extras_api_v1_music_own_extras_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnExtrasIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Extras",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/music/own/folders": {
    "post": {
     "description": "Adds a shared folder, or a folder inside one, to the library (never a private folder, a link, the\nsystem's folders or one already in it), or removes an added one: its songs leave the library.\nEach person hears what their folder rights open there.",
@@ -131667,6 +131790,66 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/import": {
+   "get": {
+    "description": "Where Navidrome's data is (or why it is not there), whether an import runs, and the last result.",
+    "operationId": "music_own_import_state_api_v1_music_own_import_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnImportOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Own Import State",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Brings over what the installed Navidrome kept for each person of the same name: playlists, stars,\nplay counts and ratings, songs matched by path, then by tags. A copy of Navidrome's database is read;\nNavidrome is never changed or stopped. Safe to run again: nothing is brought over twice.",
+    "operationId": "music_own_import_api_v1_music_own_import_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnImportOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Own Import",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

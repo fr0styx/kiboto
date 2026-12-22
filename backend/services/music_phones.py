@@ -150,6 +150,40 @@ def hides_explicit(person: dict[str, Any]) -> bool:
     return str(person.get("role_id") or "") == KID and bool(uid) and uid in hiding_explicit()
 
 
+# --- online extras, per person (music-8) ----------------------------------------------------------
+
+
+def extras_people() -> list[str]:
+    """The account ids of the people who turned online extras on (nobody until they do)."""
+    ids = settings().get("extras")
+    return sorted(str(i) for i in ids) if isinstance(ids, list) else []
+
+
+def set_extras(user_id: str, on: bool) -> bool:
+    def change(data: dict[str, Any]) -> None:
+        ids = {str(i) for i in data.get("extras") or [] if str(i)}
+        if on:
+            ids.add(str(user_id))
+        else:
+            ids.discard(str(user_id))
+        data["extras"] = sorted(ids)
+
+    _update(change)
+    return bool(on)
+
+
+def may_have_extras(role_id: str) -> bool:
+    """Online extras are never for kids, guests or helpers."""
+    return may_use(role_id) and role_id != KID
+
+
+def extras_on(person: dict[str, Any]) -> bool:
+    """Whether this person's players get online extras: they turned them on and are not a kid (a person
+    who becomes a kid loses them at once, whatever the list says)."""
+    uid = str(person.get("user_id") or "")
+    return bool(uid) and may_have_extras(str(person.get("role_id") or "")) and uid in extras_people()
+
+
 # --- phone passwords --------------------------------------------------------------------------------
 
 

@@ -745,9 +745,12 @@ def cover_source(item_id: str, readable: Callable[[str], bool]) -> dict[str, Any
 
 
 class Mine:
-    """What the person keeps: stars, ratings and play counts, read once per answer."""
+    """What the person keeps: stars, ratings and play counts, read once per answer. extras (music-8): the
+    person's online extras are on, so an album with no picture of its own still names a cover (the
+    Cover Art Archive's, fetched when a player asks for it)."""
 
-    def __init__(self, user: str):
+    def __init__(self, user: str, extras: bool = False):
+        self.extras = extras
         self.stars = ml.stars(user)
         self.plays = ml.plays(user)
         self.ratings = ml.ratings(user)
@@ -780,7 +783,7 @@ def song(s: Song, mine: Mine) -> dict[str, Any]:
         "track": s.track,
         "year": s.year,
         "genre": s.genre or None,
-        "coverArt": s.cover_id or None,
+        "coverArt": s.cover_id or (s.album_id if mine.extras else "") or None,
         "size": s.size,
         "contentType": ml.AUDIO.get("." + s.suffix, "application/octet-stream"),
         "suffix": s.suffix,
@@ -836,7 +839,7 @@ def album(view: View, al: Album, mine: Mine) -> dict[str, Any]:
         "name": al.name,
         "artist": al.artist,
         "artistId": al.artist_id,
-        "coverArt": al.cover or None,
+        "coverArt": al.cover or (al.id if mine.extras else None),
         "songCount": len(songs),
         "duration": al.duration if whole else int(sum(s.duration for s in songs)),
         "created": iso(al.added),
@@ -862,7 +865,8 @@ def album(view: View, al: Album, mine: Mine) -> dict[str, Any]:
 def album_dir(al: Album, mine: Mine) -> dict[str, Any]:
     """An album as a folder of getMusicDirectory (and of the v1 lists: getAlbumList, search2, getStarred)."""
     out = {"id": al.id, "parent": al.artist_id, "isDir": True, "title": al.name, "album": al.name}
-    out.update(artist=al.artist, year=al.year or None, genre=al.genre or None, coverArt=al.cover or None)
+    cover = al.cover or (al.id if mine.extras else None)
+    out.update(artist=al.artist, year=al.year or None, genre=al.genre or None, coverArt=cover)
     out.update(created=iso(al.added), **mine.marks(al.id))
     return {k: v for k, v in out.items() if v is not None}
 

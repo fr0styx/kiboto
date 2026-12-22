@@ -134,7 +134,8 @@ def test_the_extensions_list_names_the_index_based_queue_without_a_sign_in(sam):
     assert {"name": "formPost", "versions": [1]} in body["openSubsonicExtensions"]
     root = ET.fromstring(_phone().get("/rest/getOpenSubsonicExtensions").content)
     names = [e.get("name") for e in root.findall("s:openSubsonicExtensions", NS)]
-    assert names == ["formPost", "indexBasedQueue", "transcodeOffset", "apiKeyAuthentication"]  # music-6: apiKey
+    # music-6: apiKey; music-8: lyrics (online extras)
+    assert names == ["formPost", "indexBasedQueue", "transcodeOffset", "apiKeyAuthentication", "songLyrics"]
 
 
 # --- the person -----------------------------------------------------------------------------------

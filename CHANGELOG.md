@@ -262,6 +262,10 @@ Video player: picture subtitle files beside a film (a Blu-ray .sup, a DVD .idx w
 
 Video player: while casting is on, Safari shows Send with AirPlay and Chrome shows Cast from this browser beside the Cast button when a device is near; the browser sends the film, and stopping there plays it here again from the same second.
 
+Music: bring over what Navidrome kept, once or again, in Settings › Apps › Music. An administrator brings over each person's playlists, stars, play counts and ratings from the installed Navidrome app, for everyone whose user name is the same in both; Kiboto reads a copy and never changes Navidrome. The page says what came over and which songs it did not find, and running it again brings nothing over twice.
+
+Music: online extras for your own players, off until you turn them on in Settings › Apps › Music. Players then show artist and album notes from MusicBrainz, a cover for albums without one from the Cover Art Archive, and song lyrics from LRCLIB. Only artist, album and song names are sent, no keys or accounts are needed, and kids never get them.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

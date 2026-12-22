@@ -137,6 +137,8 @@ export const PARTS = {
   musplist: ['src/components/music-share.js'],
   // the video player's picture subtitle files and the browser's own cast pickers (video-1): loaded only when used
   vidpick: ['src/components/player/picture-subs.js', 'src/components/player/cast-pickers.js'],
+  // the import from Navidrome and each person's online extras (music-8)
+  musext: ['src/components/music-extras.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

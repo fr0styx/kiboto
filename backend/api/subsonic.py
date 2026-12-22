@@ -29,6 +29,13 @@ account › Music shares it too, and an administrator can stop sharing it there)
 person what their own players play (each phone password or music key by its name), never anyone else's
 listening (services/music_now.py).
 
+music-8: a person who turned online extras on (never a kid; services/music_extras.py) gets, through the
+calls players already make, artist and album notes from MusicBrainz (getArtistInfo, getArtistInfo2,
+getAlbumInfo, getAlbumInfo2), lyrics from LRCLIB (getLyrics, and OpenSubsonic's songLyrics:
+getLyricsBySongId) and an album's front cover from the Cover Art Archive when it has no picture of its own
+(getCoverArt). With extras off they answer empty, as a server with nothing to say does. Nothing is asked
+about music only in a person's own private Music folder.
+
 stream sends the file, or the song converted (services/music_stream.py). Since music-4 a conversion
 is kept, a busy server makes a player wait a little for a slot, timeOffset (OpenSubsonic
 transcodeOffset) and estimateContentLength are honoured, the person's own format is used when the
@@ -52,8 +59,8 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from backend import __version__, rate_limit
 from backend.config import logger
+from backend.services import music_extras, music_folders, music_now, music_phones, music_stream
 from backend.services import music_library as ml
-from backend.services import music_now, music_phones, music_stream
 from backend.services import subsonic_view as sv
 
 router = APIRouter(include_in_schema=False)
@@ -142,6 +149,14 @@ class Ctx:
         self._lib: sv.View | None = None
         self._mine: sv.Mine | None = None
         self._readable: Callable[[str], bool] | None = None
+        self._extras: bool | None = None
+
+    @property
+    def extras(self) -> bool:
+        """music-8: the person's online extras are on."""
+        if self._extras is None:
+            self._extras = music_phones.extras_on(self.person)
+        return self._extras
 
     def one(self, name: str, default: str | None = None) -> str | None:
         values = self.args.get(name)
@@ -180,7 +195,7 @@ class Ctx:
     @property
     def mine(self) -> sv.Mine:
         if self._mine is None:
-            self._mine = sv.Mine(self.user)
+            self._mine = sv.Mine(self.user, extras=self.extras)
         return self._mine
 
     def folder(self) -> int | None:
@@ -761,6 +776,8 @@ def _cover(c: Ctx) -> Response:
     source = sv.cover_source(c.need("id"), c.readable)
     has = str(c.headers.get("if-none-match") or "")
     got = music_stream.cover(source, c.number("size", 0, 0, 4000) or 0, has) if source else None
+    if not got and source is None and c.extras:
+        got = _online_cover(c, has)
     if not got:
         raise Failed(NOT_FOUND, "Cover art not found")
     data, kind, tag = got
@@ -768,6 +785,117 @@ def _cover(c: Ctx) -> Response:
     if data is None:
         return Response(status_code=304, headers=headers)
     return Response(content=data, media_type=kind, headers=headers)
+
+
+# --- online extras (music-8) -------------------------------------------------------------------------
+
+
+def _public(songs: list[sv.Song]) -> bool:
+    """Whether any of these songs lies outside every person's own private Music folder: nothing is asked
+    online about music that is only in one."""
+    private = music_folders.private()
+    return any(s.root not in private for s in songs)
+
+
+def _online_cover(c: Ctx, has: str) -> tuple[bytes | None, str, str] | None:
+    """An album's front cover from the Cover Art Archive, for an album (or a song of one) with no picture
+    of its own that the person may hear."""
+    item = c.need("id")
+    album_id = item
+    if item.startswith("tr-"):
+        song = sv.one_song(item, c.readable)
+        album_id = song.album_id if song else ""
+    al = c.lib.album(album_id) if album_id.startswith("al-") else None
+    if al is None or not _public(c.lib.songs_of(al)):
+        return None
+    size = c.number("size", 0, 0, 4000) or 0
+    words = al.mbid or f"{al.artist}\0{al.name}"
+    tag = '"' + music_extras.key_of("art", words) + f'-{size}"'
+    if has and tag in has:
+        return None, "", tag
+    data = music_extras.album_art(al.artist, al.name, al.mbid)
+    if not data:
+        return None
+    small, kind = music_stream.resized(data, "image/jpeg", size)
+    return small, kind, tag
+
+
+def _artist_info(key: str) -> Callable[[Ctx], dict]:
+    def run(c: Ctx) -> dict:
+        item = c.need("id")
+        ar = c.lib.artist(item)
+        if ar is None and item.startswith("al-"):  # getArtistInfo (v1) may be given an album folder
+            al = c.lib.album(item)
+            ar = c.lib.artist(al.artist_id) if al else None
+        ar = _found(ar, "Artist")
+        out: dict[str, Any] = {"similarArtist": []}
+        songs = [s for al in c.lib.albums_of(ar) for s in c.lib.songs_of(al)]
+        info = music_extras.artist_info(ar.name, ar.mbid) if c.extras and _public(songs) else None
+        if info:
+            out.update(biography=info["bio"], musicBrainzId=info["mbid"])
+        elif ar.mbid:
+            out["musicBrainzId"] = ar.mbid
+        return {key: out}
+
+    return run
+
+
+def _album_info(c: Ctx) -> dict:
+    item = c.need("id")
+    album_id = item
+    if item.startswith("tr-"):
+        song = c.lib.song(item)
+        album_id = song.album_id if song else ""
+    al = _found(c.lib.album(album_id), "Album")
+    out: dict[str, Any] = {}
+    info = music_extras.album_info(al.artist, al.name, al.mbid) if c.extras and _public(c.lib.songs_of(al)) else None
+    if info:
+        out.update(notes=info["notes"], musicBrainzId=info["mbid"])
+    elif al.mbid:
+        out["musicBrainzId"] = al.mbid
+    return {"albumInfo": out}
+
+
+def _song_lyrics(c: Ctx, s: sv.Song) -> dict[str, Any] | None:
+    if not c.extras or not _public([s]):
+        return None
+    return music_extras.lyrics(s.artist or s.album_artist, s.title, s.album, s.duration)
+
+
+def _lyrics(c: Ctx) -> dict:
+    """Subsonic's getLyrics (artist, title): a song by that title (and artist) the person may hear."""
+    title, artist = sv.fold(c.one("title", "") or ""), sv.fold(c.one("artist", "") or "")
+    if not title:
+        return {"lyrics": {}}
+    _a, _b, found = sv.search(c.lib, c.one("title", "") or "", None)
+    song = next(
+        (
+            s
+            for s in found
+            if sv.fold(s.title) == title and (not artist or artist in sv.fold(f"{s.artist} {s.album_artist}"))
+        ),
+        None,
+    )
+    got = _song_lyrics(c, song) if song is not None else None
+    if not got or got.get("instrumental"):
+        return {"lyrics": {}}
+    return {
+        "lyrics": {"artist": song.artist if song else "", "title": song.title if song else "", "value": got["plain"]}
+    }
+
+
+def _lyrics_by_song(c: Ctx) -> dict:
+    """OpenSubsonic's getLyricsBySongId: timed lyrics when LRCLIB has them, else the words alone."""
+    s = _found(c.lib.song(c.need("id")), "Song")
+    got = _song_lyrics(c, s)
+    if not got or got.get("instrumental"):
+        return {"lyricsList": {"structuredLyrics": []}}
+    who = {"displayArtist": s.artist or s.album_artist, "displayTitle": s.title, "lang": "und", "offset": 0}
+    if got["synced"]:
+        lines = [{"start": ms, "value": words} for ms, words in got["synced"]]
+        return {"lyricsList": {"structuredLyrics": [{**who, "synced": True, "line": lines}]}}
+    lines = [{"value": words} for words in got["plain"].splitlines()]
+    return {"lyricsList": {"structuredLyrics": [{**who, "synced": False, "line": lines}]}}
 
 
 def _file(c: Ctx, song: sv.Song, attachment: bool) -> Response:
@@ -903,6 +1031,13 @@ METHODS: dict[str, Callable[[Ctx], Any]] = {
     "tokenInfo": _token_info,
     # music-7
     "getNowPlaying": _now_playing,
+    # music-8: online extras, for a person who turned them on
+    "getArtistInfo": _artist_info("artistInfo"),
+    "getArtistInfo2": _artist_info("artistInfo2"),
+    "getAlbumInfo": _album_info,
+    "getAlbumInfo2": _album_info,
+    "getLyrics": _lyrics,
+    "getLyricsBySongId": _lyrics_by_song,
     **REFUSED,
 }
 # what getOpenSubsonicExtensions says this server does beyond Subsonic 1.16.1
@@ -911,6 +1046,7 @@ EXTENSIONS = [
     {"name": "indexBasedQueue", "versions": [1]},
     {"name": "transcodeOffset", "versions": [1]},  # music-4: stream's timeOffset
     {"name": "apiKeyAuthentication", "versions": [1]},  # music-6: apiKey=, tokenInfo, errors 42-44
+    {"name": "songLyrics", "versions": [1]},  # music-8: getLyricsBySongId (online extras)
 ]
 # methods that need no sign-in, as the protocol has it
 OPEN = ("getOpenSubsonicExtensions",)

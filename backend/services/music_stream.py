@@ -506,6 +506,12 @@ def _small(data: bytes, mime: str, size: int) -> tuple[bytes, str]:
         return data, mime
 
 
+def resized(data: bytes, mime: str, size: int) -> tuple[bytes, str]:
+    """A picture made `size` pixels at most on its long side (a JPEG), or as it is for 0 (music-8: the
+    online covers)."""
+    return _small(data, mime, size)
+
+
 def picture(song: dict[str, Any], size: int = 0) -> tuple[bytes, str] | None:
     """The song's picture (its own, else its folder's) as (bytes, content type), or None."""
     if song.get("art"):

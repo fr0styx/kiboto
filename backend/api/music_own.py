@@ -16,6 +16,12 @@
     PUT    /music/own/home              the person's own Music folder in the library, or not (music-6)
     PUT    /music/own/playlists/{id}    shares one of the person's playlists with the household, or stops
                                         sharing it; an administrator may stop sharing anyone's (music-7)
+    GET    /music/own/import            where Navidrome's data is, whether an import runs, the last result
+                                        (administrators; music-8)
+    POST   /music/own/import            brings over Navidrome's playlists, stars, play counts and ratings
+                                        (administrators; a copy of its database is read, Navidrome untouched)
+    PUT    /music/own/extras            the person's own online extras (MusicBrainz, Cover Art Archive,
+                                        LRCLIB), off until they turn them on; never for kids (music-8)
 
 Players themselves sign in at /rest/ (backend/api/subsonic.py) with a music phone password or a music
 key, never the account password. Navidrome (navidrome_phone.py) is a separate, optional catalog app.
@@ -35,7 +41,9 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_u
 from backend.config import logger
 from backend.errors import ApiError
 from backend.services import (
+    music_extras,
     music_folders,
+    music_import,
     music_library,
     music_now,
     music_phones,
@@ -88,6 +96,26 @@ class MusicOwnOut(BaseModel):
     shared_playlists: list[dict[str, Any]] = Field(
         [],
         description="Every playlist shared with the household: id, name, owner, changed; never its songs (administrators)",
+    )
+    extras: bool = Field(False, description="The person's own online extras are on (music-8)")
+    may_extras: bool = Field(False, description="Whether this person may turn online extras on (never a kid)")
+
+
+class MusicOwnExtrasIn(BaseModel):
+    on: bool
+
+
+class MusicOwnImportOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    found: bool = Field(description="Whether Navidrome's data was found")
+    folder: str = Field("", description="Navidrome's data folder, when found")
+    why: str = Field("", description="Why it was not found: a code the page words")
+    running: bool = Field(False, description="An import runs now")
+    error: str = Field("", description="Why the last import stopped, as a code (empty when it did not)")
+    last: dict[str, Any] | None = Field(
+        None,
+        description="The last import: at, by, per person (name, stars, plays, ratings, playlists_*, missing), "
+        "nobody (Navidrome accounts with no person here), matched (path, tags, missing), missing (at most 50 songs)",
     )
 
 
@@ -162,7 +190,10 @@ def _state(principal: AuthenticatedPrincipal) -> dict[str, Any]:
         "format": music_phones.preferred_format(principal.user_id),
         "formats": [f for f in music_phones.FORMATS if music_stream.usable(f)],
         "keys": music_phones.keys(principal.user_id) if principal.user_id else [],
+        "may_extras": music_phones.may_have_extras(principal.role_id),
+        "extras": bool(principal.user_id) and principal.user_id in music_phones.extras_people(),
     }
+    out["extras"] = out["extras"] and out["may_extras"]
     counts = music_library.root_counts()
     own = dict(music_folders.homes_of(principal.user_id)) if principal.user_id else {}
     folder = music_folders.home_folder(principal.user_id) if principal.user_id else ""
@@ -245,6 +276,7 @@ async def music_own_switch(body: MusicOwnSwitchIn, principal: AuthenticatedPrinc
         _scan_soon()
     else:  # what it kept of people's music (covers, the library in memory) goes, and the watch stops
         await asyncio.to_thread(music_stream.drop_caches)
+        await asyncio.to_thread(music_extras.drop_cache)  # music-8: kept online answers and covers
         await asyncio.to_thread(music_watch.stop)
         subsonic_view.forget()
         music_now.forget()  # music-7: what people's players were playing
@@ -436,6 +468,54 @@ async def music_own_playlist_share(
         names = await asyncio.to_thread(music_phones.owners, {pl["user"]})
         details["owner"] = names.get(pl["user"], "")
     _log("music.playlist.shared" if body.shared else "music.playlist.unshared", principal, details)
+    return await asyncio.to_thread(_state, principal)
+
+
+# --- a one-time import from Navidrome, online extras (music-8) ----------------------------------------
+
+
+def _import_soon(by: str) -> None:
+    """The import in its own thread (a large library takes a while); the page asks how it went."""
+    threading.Thread(target=music_import.run_quietly, args=(by,), name="music-import", daemon=True).start()
+
+
+@router.get("/import", response_model=MusicOwnImportOut, dependencies=ADMIN)
+async def music_own_import_state(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Where Navidrome's data is (or why it is not there), whether an import runs, and the last result."""
+    refuse_unless_person(principal)
+    return await asyncio.to_thread(music_import.status)
+
+
+@router.post("/import", response_model=MusicOwnImportOut, dependencies=ADMIN)
+async def music_own_import(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Brings over what the installed Navidrome kept for each person of the same name: playlists, stars,
+    play counts and ratings, songs matched by path, then by tags. A copy of Navidrome's database is read;
+    Navidrome is never changed or stopped. Safe to run again: nothing is brought over twice."""
+    refuse_unless_person(principal)
+    if not await asyncio.to_thread(music_phones.is_on):
+        raise ApiError(409, OFF, "music_server_off")
+    if music_import.running():
+        raise ApiError(409, "An import from Navidrome is running already.", "music_import_running")
+    try:
+        await asyncio.to_thread(music_import.find)
+    except music_import.NotFound as e:
+        raise ApiError(409, str(e), e.code) from e
+    _log("music.import.navidrome", principal, {})
+    _import_soon(principal.username)
+    return {**await asyncio.to_thread(music_import.status), "running": True}
+
+
+@router.put("/extras", response_model=MusicOwnOut, dependencies=READ)
+async def music_own_extras(body: MusicOwnExtrasIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's own online extras: artist and album notes from MusicBrainz, missing album covers from the
+    Cover Art Archive and lyrics from LRCLIB, for their players. Only artist, album and song names are sent.
+    Off until they turn it on; never for kids, guests or helpers."""
+    refuse_unless_person(principal)
+    if not music_phones.may_use(principal.role_id):
+        raise ApiError(403, "Guests and helpers don't use the music server.", "music_not_for_you")
+    if body.on and not music_phones.may_have_extras(principal.role_id):
+        raise ApiError(403, "Online extras are not for kids' accounts.", "music_extras_not_for_kids")
+    await asyncio.to_thread(music_phones.set_extras, principal.user_id, body.on)
     return await asyncio.to_thread(_state, principal)
 
 

@@ -46,6 +46,11 @@ If something here is wrong, please open an issue.
 - Where each person stopped in videos and songs (`media_progress.db`, for Continue watching), the
   seek previews and converted copies of videos, and subtitles read from videos: all in Kiboto's
   data folder on the NAS.
+- The music server's one-time import from Navidrome: Kiboto copies the installed Navidrome app's
+  database into its own data folder, reads the copy and deletes it; Navidrome is never changed or
+  stopped. The last import's result (per person, how many playlists, stars, play counts and ratings
+  came over, and up to 50 songs not found, without saying whose) is kept in `music_import.json` and
+  shown to administrators only.
 - Watch together: the names people type, the chat and who is watching are held in memory only
   while the session runs and are gone when it ends (or when Kiboto restarts); none of it is written
   to disk. The security log keeps each start, join (with the address and browser), refusal,
@@ -115,6 +120,7 @@ forgets the random install id); its usage details are off until you turn them on
 | Cinema online details (TMDb, the household key) | api.themoviedb.org, image.tmdb.org | the titles and years Kiboto reads from the names of the films' files and folders, and the show names of TV episodes, with the household's TMDb key; never a path, a file or anything about a person. The site sees your home's internet address | in the background, a few titles at a time, only after an administrator sets the household's TMDb key in Cinema → Settings → Online details and artwork (off until then; a switch stops it). Answers and small pictures are kept on the NAS, so a title is asked about once (again after two months, or a week for one TMDb didn't know) |
 | Cinema episode names (TVmaze) | api.tvmaze.com | the show names of TV episodes in Kib's index; no key | only with the household's TMDb key set and "Episode names from TVmaze" turned on (off by default) |
 | Cinema subtitle search with the household's account (OpenSubtitles) | api.opensubtitles.com and dl.opensubtitles.com | the same as the player's subtitle search, with the household's key and account instead of a person's; while the video's drive sleeps, the words of its file name instead of its hash | when someone searches from a film's page or the player and has no OpenSubtitles account of their own on, only after an administrator sets the household's account (off until then). Found subtitles are kept in Kiboto's data folder, never next to the video |
+| Music online extras (your own players) | MusicBrainz (musicbrainz.org), the Cover Art Archive (coverartarchive.org, which hands its pictures over from archive.org) and LRCLIB (lrclib.net); no keys or accounts | only artist, album and song names, or the MusicBrainz id read from a song's own tags; never a path, a file, a song's length, your name or anything about the household. Kiboto names itself and its project page as the User-Agent. Nothing is asked about songs that are only in someone's own private Music folder. The services see your home's internet address | when one of your players opens an artist, an album with no cover of its own or a song's lyrics, only after you turn on Online extras in Settings › Apps › Music (off by default; never for kids, guests and helpers). MusicBrainz is asked at most once a second. Answers and covers are kept on the NAS (`cache/music-extras`, shared by everyone, since they say nothing about who asked), so each is asked about once, and they are deleted when the music server is turned off |
 
 Your browser also loads Kiboto itself from the NAS; the desktop does not load fonts,
 scripts or images from outside services (app logos come through Kiboto, see above). Links

@@ -1,0 +1,14 @@
+/* music-8 (music-extras.js): Bring over from Navidrome and Online extras in Settings › Apps › Music. The rows
+   reuse the dialog's own classes (music-settings-lazy.css); this sheet colours what needs a look and draws the
+   list of songs not found under its fold. Tokens only. */
+[data-mimport], [data-mextras] { display: contents; }
+.mus-row-n.is-warn { color: var(--kb-text-warn); }
+.mus-row-n.is-err { color: var(--kb-text-crit); }
+.mexi-miss { display: flex; flex-direction: column; gap: 4px; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--kb-fs-xs); line-height: 1.4; color: var(--kb-text); overflow-wrap: anywhere; }
+.mexi-miss b { color: var(--kb-text-strong); }
+/* the fold is a whole-row button: it keeps the line between rows that its border reset takes away */
+.mus-group > * + .mus-row-btn[data-mimport-more] { border-top: 1px solid var(--kb-line-8); }
+/* a finger gets 44px around the switch, drawn at the boards' size */
+@media (pointer: coarse) {
+  .mus-dialog [data-mextras-switch]::before { content: ''; position: absolute; inset: -8px -2px; }
+}

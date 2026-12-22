@@ -129,6 +129,7 @@ READ_LIKE = {
     "/api/v1/music/own/keys/{token_id}": "removes one of their own music keys; no file is touched",
     "/api/v1/music/own/home": "their own Music folder in their own music library, or not (guests and helpers refused); no file is touched",
     "/api/v1/music/own/playlists/{playlist_id}": "shares their own playlist with the household or stops (administrators may only stop another's share); no file is touched",
+    "/api/v1/music/own/extras": "their own online extras for their players (kids, guests and helpers refused); no file is touched",
     "/api/v1/videos/intro": "the household's Skip intro mark for a video they may watch, kept in Kiboto's data; no file is touched",
     "/api/v1/videos/lists": "their own My list; family lists only for adults (role checked); no file is touched",
     "/api/v1/videos/lists/{list_id}": "renames or deletes a family list: adults only (role checked); no file is touched",

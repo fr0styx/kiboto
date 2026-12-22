@@ -1563,3 +1563,53 @@ def search_ids(query: str) -> list[str] | None:
             return [r[0] for r in conn.execute("SELECT song_id FROM fts_songs WHERE fts_songs MATCH ?", (text,))]
         except sqlite3.OperationalError:
             return None
+
+
+# --- a one-time import from Navidrome (music-8) -----------------------------------------------------
+
+
+def import_index() -> list[dict[str, Any]]:
+    """Every song as the import matches it: id, path, root, title, artist, album, album_artist, track, disc,
+    duration, album_id."""
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id, path, root, title, artist, album, album_artist, track, disc, duration, album_id FROM songs"
+        )
+        return [dict(r) for r in rows]
+
+
+def artist_known(artist_id: str) -> bool:
+    with db() as conn:
+        return conn.execute("SELECT 1 FROM song_artists WHERE artist = ? LIMIT 1", (artist_id,)).fetchone() is not None
+
+
+def import_marks(
+    user: str,
+    stars: dict[str, float],
+    plays: dict[str, tuple[int, float]],
+    ratings: dict[str, tuple[int, float]],
+) -> dict[str, int]:
+    """music-8: stars, play counts and ratings brought over for one person, safe to bring over again: a star
+    or a rating the person has here already stays as it is, and a play count becomes the larger of the two
+    (never added up). How many of each were new or raised."""
+    with db(write=True) as conn:
+        before = conn.total_changes
+        conn.executemany(
+            "INSERT OR IGNORE INTO stars (user, item, at) VALUES (?, ?, ?)", [(user, i, at) for i, at in stars.items()]
+        )
+        starred = conn.total_changes - before
+        before = conn.total_changes
+        conn.executemany(
+            """INSERT INTO plays (user, song, count, last) VALUES (?, ?, ?, ?)
+               ON CONFLICT(user, song) DO UPDATE SET count = excluded.count, last = MAX(last, excluded.last)
+               WHERE excluded.count > count""",
+            [(user, s, int(n), at) for s, (n, at) in plays.items() if n > 0],
+        )
+        played = conn.total_changes - before
+        before = conn.total_changes
+        conn.executemany(
+            "INSERT OR IGNORE INTO ratings (user, item, rating, at) VALUES (?, ?, ?, ?)",
+            [(user, i, int(r), at) for i, (r, at) in ratings.items() if 1 <= r <= 5],
+        )
+        rated = conn.total_changes - before
+    return {"stars": starred, "plays": played, "ratings": rated}

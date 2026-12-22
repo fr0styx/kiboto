@@ -10,6 +10,8 @@
 // music keys and the person's own Music folder.
 // music-7 (music-share.js, by fillShare): the settings card's shared playlists (administrators), and My
 // account's own playlists, each shared with the household or not.
+// music-8 (music-extras.js, by fillExtras): the settings card's Bring over from Navidrome (administrators)
+// and the person's own Online extras (never a kid).
 // GET/PUT /api/music/own and its routes (backend/api/music_own.py). Loaded only with those places.
 import { api } from '../api.js';
 import { formatDateTime, formatNumber } from '../format.js';
@@ -77,7 +79,7 @@ export function ownCardHtml(o) {
   return html`<section class="mus-sec" aria-labelledby="mus-own-h">
     <h3 class="mus-sec-h" id="mus-own-h">${label}</h3>
     <div class="mus-group">${rows}</div>
-  </section>${o.on && o.admin ? html`<div class="mus-spot" data-mfold></div><div class="mus-spot" data-mplshared></div>` : ''}`;
+  </section>${o.on && o.admin ? html`<div class="mus-spot" data-mfold></div><div class="mus-spot" data-mplshared></div><div class="mus-spot" data-mimport></div>` : ''}${o.on && o.may_extras ? html`<div class="mus-spot" data-mextras></div>` : ''}`;
 }
 
 /**
@@ -123,6 +125,7 @@ export function fillConv(root, o, http = api, onState = undefined) {
   fillWatch(root, o);
   fillMore(root, o, http, onState);
   fillShare(root, o, http, onState);
+  fillExtras(root, o, http, onState);
   if (!root || !o || !o.on || !root.querySelector('[data-mconv]')) return Promise.resolve(false);
   return import('./music-conv.js')
     .then((m) => {
@@ -173,6 +176,19 @@ export function fillShare(root, o, http = api, onState = undefined) {
       m.fill(root, o, http, onState);
       return true;
     })
+    .catch(() => false);
+}
+
+/**
+ * Draws the music-8 spots inside root (music-extras.js and its words load only when there is one): the
+ * settings card's Bring over from Navidrome (administrators) and the person's Online extras. Resolves to
+ * whether anything was drawn.
+ */
+export function fillExtras(root, o, http = api, onState = undefined) {
+  if (!root || !o || !o.on || !root.querySelector('[data-mimport],[data-mextras]')) return Promise.resolve(false);
+  return import('./music-extras.js')
+    .then((m) => m.fill(root, o, http, onState))
+    .then(() => true)
     .catch(() => false);
 }
 

@@ -1628,6 +1628,29 @@ def _fresh_music_server(monkeypatch, tmp_path_factory):
 
     monkeypatch.setattr(music_now, "_NOW", {})  # music-7: what people's players play now
     monkeypatch.setattr(music_now, "_SAYING", set())
+    _no_music_online(monkeypatch, tmp_path_factory)
+
+
+def _no_music_online(monkeypatch, tmp_path_factory):
+    """music-8: online extras never go online in a test (every request is refused unless a test sets its own
+    transport), keep answers in the test's own folder and wait for nothing of another test; no import from
+    Navidrome runs on a thread or reads another test's database."""
+    import httpx
+
+    from backend.api import music_own
+    from backend.services import music_extras, music_import
+
+    def refused(request):
+        raise httpx.ConnectError("tests never go online", request=request)
+
+    monkeypatch.setattr(music_extras, "TRANSPORT", httpx.MockTransport(refused))
+    monkeypatch.setattr(music_extras, "CACHE_DIR", str(tmp_path_factory.mktemp("music-extras")))
+    monkeypatch.setattr(music_extras, "GAP_S", 0.0)
+    monkeypatch.setattr(music_extras, "_JOBS", {})
+    monkeypatch.setattr(music_extras, "_FAILED", {})
+    monkeypatch.setattr(music_import, "_STATE", {"running": False, "error": ""})
+    monkeypatch.setattr(music_import, "SOURCE", "")
+    monkeypatch.setattr(music_own, "_import_soon", lambda *_a, **_k: None)
 
 
 @pytest.fixture(autouse=True)
