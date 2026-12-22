@@ -1,5 +1,4 @@
-/** The VM page against the VM backend's real answers (3 Dec): the clipboard that cannot be read on
- *  demand, folders shared over virtio 9p, autostart as an object, refusals with text_key at the top of
+/** The VM page against the VM backend's real answers (3 Dec): the clipboard channel, folders shared over virtio 9p, autostart as an object, refusals with text_key at the top of
  *  the error body, and USB sticks the server marks as radios. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../api.js';
@@ -7,7 +6,7 @@ import { showToast } from '../toast.js';
 import { vmState } from '../components/vm/state.js';
 import { openVmCreateWizard } from '../components/vm/create-wizard.js';
 import { createPayload, looksLikeRadioStick } from '../components/vm/create-choices.js';
-import { clipGet, extraItems, mountConsoleExtras } from '../components/vm/console-extras.js';
+import { extraItems, mountConsoleExtras } from '../components/vm/console-extras.js';
 import { editExtraHtml, editExtraPayload } from '../components/vm/edit-extra.js';
 import { autostartOf, clipboardOn, mountCommand, refusalText } from '../components/vm/words.js';
 import { openVmConnectModal } from '../components/vm/connect-modal.js';
@@ -31,47 +30,23 @@ const flush = async (n = 6) => {
 const apiError = (status, body) =>
   Object.assign(new Error(body.detail || 'failed'), { status, error: body.error, body });
 
-const HOW =
-  "The machine's clipboard comes to the console when it changes: copy in the machine, then paste from the console.";
-
-describe('the clipboard the server cannot read on demand', () => {
+describe('the clipboard channel', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('says how to get the text (the 409 text_key) as a hint, and copies nothing', async () => {
-    const write = vi.fn();
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
-    api.get.mockRejectedValue(
-      apiError(409, { error: 'vm_clipboard_read', detail: HOW, text_key: 'srv.vmx_clip_get_console', params: {} })
-    );
-    await clipGet('v1');
-    expect(api.get).toHaveBeenCalledWith('/api/vms/v1/agent/clipboard');
-    expect(write).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledTimes(1);
-    const [text, tone] = showToast.mock.calls[0];
-    expect(tone).toBe('info');
-    expect(text).toContain('copy in the machine');
-    expect(text).not.toContain('was not shared');
-  });
-
-  it('never writes an empty clipboard when the answer has no text', async () => {
-    const write = vi.fn();
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
-    api.get.mockResolvedValue({ supported: false });
-    await clipGet('v1');
-    expect(write).not.toHaveBeenCalled();
-    expect(showToast.mock.calls[0][1]).toBe('info');
-  });
-
-  it('offers the clipboard by the machine’s clipboard channel, the guest tools only on an older server', () => {
+  it('reads the machine’s clipboard channel, the guest tools only on an older server', () => {
     expect(clipboardOn({ clipboard: { channel: true }, agent: { connected: false } })).toBe(true);
     expect(clipboardOn({ clipboard: { channel: false }, agent: { connected: true } })).toBe(false);
     expect(clipboardOn({ agent: { connected: true } })).toBe(true);
+  });
+
+  it('leaves the clipboard out of the console’s More: it is the toolbar’s Clipboard panel (vmclip-1)', () => {
     document.body.innerHTML =
       '<div id="cw"><div class="vm-console-toolbar"><button class="btn-console-act" id="btn-vnc-popout"></button></div></div>';
-    vmState.list = [{ id: 'v1', state: 'running', clipboard: { channel: true }, agent: { connected: false } }];
+    vmState.list = [{ id: 'v1', state: 'running', clipboard: { channel: true }, agent: { connected: true } }];
     mountConsoleExtras(document.getElementById('cw'), 'v1');
-    expect(document.querySelector('[data-cmd="clip-send"]')).not.toBeNull();
-    expect(extraItems(false).map((i) => i.cmd)).not.toContain('clip-get');
+    expect(document.querySelector('[data-cmd="type"]')).not.toBeNull();
+    expect(document.querySelector('[data-cmd^="clip-"]')).toBeNull();
+    expect(extraItems().map((i) => i.cmd)).toEqual(['type', 'scale-actual']);
   });
 
   it('turns the clipboard channel on in the machine’s settings (off by default)', () => {

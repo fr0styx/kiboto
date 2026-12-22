@@ -108,7 +108,21 @@ def _machine_view(vm_id: str, vm: dict[str, Any]) -> dict[str, Any]:
         "fell_back": not bridged and bool(vm.get("network_fell_back")),
         "spice_agent": _spice_agent(vm),
         "screen_layout": _screen_layout(vm),
+        "clipboard": _clipboard(vm_id, vm),
     }
+
+
+def _clipboard(vm_id: str, vm: dict[str, Any]) -> dict[str, bool | None]:
+    """The console's Clipboard panel (vmclip-1): whether the machine has its clipboard channel and
+    whether a guest agent has it open now. A running machine answers for itself (a channel turned on
+    since its start is not there yet); `agent` is None while it is off or QEMU does not answer."""
+    channel = bool(vm.get("clipboard_channel"))
+    if not channel or not _running(vm):
+        return {"channel": channel, "agent": None}
+    from backend.services import vm_clipboard, vm_qemu
+
+    now = vm_clipboard.running_channel(functools.partial(vm_qemu._qmp_command, vm_id))
+    return {"channel": channel if now["channel"] is None else now["channel"], "agent": now["agent"]}
 
 
 def _screen_layout(vm: dict[str, Any]) -> str:
