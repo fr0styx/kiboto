@@ -29,7 +29,7 @@ export function tvHelpHtml(address) {
     ${
       address
         ? html`<p class="jtv-p">${t('jtv.help_server', 'In the app, add this server:')} <code class="jtv-code">${address}</code></p>`
-        : html`<p class="jtv-p">${t('jtv.no_address', 'Jellyfin has no port on this NAS yet, so a TV can’t reach it.')}</p>`
+        : html`<p class="jtv-p">${t('jtv.no_address', 'Jellyfin has no port on this Kiboto yet, so a TV can’t reach it.')}</p>`
     }
     <p class="jtv-p">${t('jtv.help_signin', 'Then sign in with your Kiboto name and the TV password you chose in My account.')}</p>
   </div>`;

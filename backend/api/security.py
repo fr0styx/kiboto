@@ -118,7 +118,7 @@ OWN_ADDRESS_WORDS = {
     "self": "This is your own address: blocking it would shut you out of Kiboto. It can't be blocked here.",
     "proxy": "This is the reverse proxy's address: blocking it would block everyone behind the proxy. "
     "It can't be blocked here.",
-    "nas": "This is the NAS itself: blocking it would cut Kiboto off from its own services. It can't be blocked here.",
+    "nas": "This address is this Kiboto itself: blocking it would cut Kiboto off from its own services. It can't be blocked here.",
 }
 
 

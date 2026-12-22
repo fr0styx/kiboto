@@ -53,7 +53,7 @@ export function renderPowerCheck(mount, s) {
     </div>
     <div class="pwc-item">
       <button type="button" class="btn-pill-toggle" id="pwc-practice"${admin && s.can?.practice ? '' : ' disabled'}>${escapeHtml(t('pwc.practice', 'Practice run'))}</button>
-      <p class="pwc-line">${escapeHtml(t('pwc.practice_what', 'Kiboto acts as if the power went out for 15 seconds and checks who would switch the NAS off. Nothing is switched off.'))}</p>
+      <p class="pwc-line">${escapeHtml(t('pwc.practice_what', 'Kiboto acts as if the power went out for 15 seconds and checks who would switch this Kiboto off. Nothing is switched off.'))}</p>
       <div id="ups-practice-line" class="ups-shutdown-line" hidden></div>
     </div>${admin ? '' : `<p class="pwc-line">${escapeHtml(t('pwc.admins_only', 'Only administrators can run these.'))}</p>`}`;
   mount

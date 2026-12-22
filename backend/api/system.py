@@ -1109,7 +1109,7 @@ async def system_shutdown():
     """Trigger system poweroff (requires system:power scope)."""
     await asyncio.to_thread(_can_or_refuse, "shutdown")
     add_event("warning", "System", "System shutdown sequence initiated by authorized user", event_text("shutdown"))
-    # after a shutdown only "Start with the NAS" brings one back, and a machine saved as it was
+    # after a shutdown only "Start with this Kiboto" brings one back, and a machine saved as it was
     await asyncio.to_thread(machines_first, False, save=True)
     success = await asyncio.to_thread(trigger_power_action, "shutdown")
     if not success:

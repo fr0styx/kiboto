@@ -1,7 +1,7 @@
 """RAW photos developed on this NAS with LibRaw (rawcv-b), when the household turned it on.
 
 Without it Photos shows the JPEG preview the camera stored inside a RAW file (raw_preview.py). With
-"Develop RAW photos on this NAS" on (Photos → Settings → Household; off on new installs, on where
+"Develop RAW photos on this Kiboto" on (Photos → Settings → Household; off on new installs, on where
 "Also read RAW files from other cameras" was on before), the sensor data is developed by LibRaw's
 dcraw_emu (Debian's libraw-bin, in Kiboto's image and in Kiboto OS's package list) with the camera's
 white balance, the camera's colour matrix, sRGB output and highlight recovery (blend):

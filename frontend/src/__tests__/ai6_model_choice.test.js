@@ -40,7 +40,7 @@ describe('Kib answers with (AI 6)', () => {
 
   it('says each choice and how a model runs here in words', () => {
     expect(choiceWords('auto')[0]).toBe('Automatic (recommended)');
-    expect(choiceWords('best')[1]).toBe('The most careful answers this NAS can give, more slowly.');
+    expect(choiceWords('best')[1]).toBe('The most careful answers this Kiboto can give, more slowly.');
     expect(choiceWords('odd')).toEqual(['odd', '']);
     expect([
       fitWords({ tokens_per_s: 20 }),

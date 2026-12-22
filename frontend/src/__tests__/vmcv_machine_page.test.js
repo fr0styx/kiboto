@@ -209,7 +209,7 @@ describe('the Overview (VMDetail)', () => {
       'Memory',
       'Disk',
       'Last backup',
-      'Starts with the NAS',
+      'Starts with this Kiboto',
     ]);
     expect($('#vmpg-body .vmov-facts [data-act="copy-ip"]')).not.toBeNull();
     expect($('#vmpg-body .vmov-facts').textContent).toContain('Installed · copy-paste and resize work');

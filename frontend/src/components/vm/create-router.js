@@ -40,7 +40,7 @@ export const routerTile = () => ({
 
 /** The warning, said wherever the router is chosen. */
 export const routerWarnHtml = () =>
-  html`<p class="vmx-note is-warn" role="note">${t('vmrt.warn', 'When the NAS restarts or is off, your home’s internet goes down.')}</p>`;
+  html`<p class="vmx-note is-warn" role="note">${t('vmrt.warn', 'When this Kiboto restarts or is off, your home’s internet goes down.')}</p>`;
 
 /** What it is, for the about box when the catalog has no OPNsense. */
 export const routerAbout = () =>
@@ -157,7 +157,7 @@ export function routerDetailsHtml(s, nets, isoOptions) {
       <label class="vmx-radio"><input type="radio" name="vmrt-sys" value="opnsense" ${r.system === 'opnsense' ? 'checked' : ''} ${entry ? '' : 'disabled'} />
         <span>${t('vmrt.opn', 'OPNsense: Kiboto downloads and checks it')}${
           entry
-            ? html`<small class="vmx-hint">${entry.downloaded ? t('vmrt.opn_have', '{name} is on the NAS already.', { name: entry.name }) : t('vmrt.opn_dl', '{name} is downloaded first ({size}).', { name: entry.name, size: entry.size_formatted || '' })}</small>`
+            ? html`<small class="vmx-hint">${entry.downloaded ? t('vmrt.opn_have', '{name} is on this Kiboto already.', { name: entry.name }) : t('vmrt.opn_dl', '{name} is downloaded first ({size}).', { name: entry.name, size: entry.size_formatted || '' })}</small>`
             : html`<small class="vmx-hint">${t('vmrt.opn_missing', 'OPNsense is not in this Kiboto’s catalog yet. Update Kiboto, or choose pfSense.')}</small>`
         }</span></label>
       <label class="vmx-radio"><input type="radio" name="vmrt-sys" value="pfsense" ${r.system === 'pfsense' ? 'checked' : ''} />
@@ -168,7 +168,7 @@ export function routerDetailsHtml(s, nets, isoOptions) {
         ? html`<ol class="vmx-guide">
         <li><span class="vmx-guide-text">${t('vmrt.pf_step', 'Download the pfSense CE installer (ISO) from Netgate’s page.')}</span>
           <a class="btn-pill-toggle is-small" href="${PFSENSE_PAGE}" target="_blank" rel="noopener noreferrer">${t('vmrt.pf_open', 'Open the pfSense download page')}</a></li>
-        <li><span class="vmx-guide-text">${t('vmrt.pf_put', 'Put the file in the NAS’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}</span>
+        <li><span class="vmx-guide-text">${t('vmrt.pf_put', 'Put the file in this Kiboto’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}</span>
           <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmrt.look', 'Look again')}</button></li>
         <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmrt.pf_pick', 'Choose the pfSense installer:')}</label>
           <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(isos, s.isoPath, isos.length ? t('vmrt.choose', 'Choose…') : t('vmrt.none_yet', 'Not found yet'))}</select></li>
@@ -193,7 +193,7 @@ export function routerDetailsHtml(s, nets, isoOptions) {
           )
         : t('vmrt.order', 'In the router’s console, LAN is the first adapter (vtnet0) and WAN the second (vtnet1).')
     }</p>
-    <p class="vmx-hint">${t('vmrt.first', 'It starts with the NAS, at once and before every other machine.')}</p>`;
+    <p class="vmx-hint">${t('vmrt.first', 'It starts with this Kiboto, at once and before every other machine.')}</p>`;
 }
 
 /** Reads the router's answers back from the details step. */

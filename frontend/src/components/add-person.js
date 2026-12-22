@@ -144,7 +144,7 @@ export function stepHtml(st, shares) {
 export function inviteMessage(name, link) {
   return t(
     'ap.message',
-    'Hi {name}, here is your invite to our NAS: {link} Open it, choose a name and a password, and you are in.',
+    'Hi {name}, here is your invite to our Kiboto: {link} Open it, choose a name and a password, and you are in.',
     { name, link }
   );
 }

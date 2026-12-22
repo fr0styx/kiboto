@@ -141,7 +141,7 @@ export function forMeCardsHtml(p, sees, chats) {
           ? t('kibc.web_never', 'Kids and guests never use the web.')
           : p.web_new_chats
             ? t('kibs2.web_on', 'On: each new chat may look things up on the web.')
-            : t('kibs2.web_off', 'Off: Kib uses only this NAS until you turn Web on in a chat.'),
+            : t('kibs2.web_off', 'Off: Kib uses only this Kiboto until you turn Web on in a chat.'),
         p.web_new_chats && !noWeb,
         noWeb ? ` disabled title="${esc(t('kibc.web_never', 'Kids and guests never use the web.'))}"` : ''
       )}
@@ -228,7 +228,7 @@ function thinksCard(cfg, bench, status) {
     t('kibs2.thinks', 'How Kib thinks'),
     `<div class="kibs-radios" role="radiogroup" aria-label="${esc(t('kibs2.thinks', 'How Kib thinks'))}">
        ${row('quick', t('kibs2.quick', 'Quick'), t('kibs2.quick_2', 'Short answers in a second or two.'))}
-       ${row('balanced', t('kibs2.balanced', 'Balanced'), t('kibs2.balanced_2', 'Good answers, a few seconds. Best on this NAS.'))}
+       ${row('balanced', t('kibs2.balanced', 'Balanced'), t('kibs2.balanced_2', 'Good answers, a few seconds. Best on this Kiboto.'))}
        ${row('thorough', t('kibs2.thorough', 'Thorough'), t('kibs2.thorough_2', 'The most careful answers. Can take half a minute.'))}
      </div>${manual}
      <div class="kibs-runs"><span class="kibs-runs-on">${esc(t('kibs2.runs_on', 'Runs on'))}</span><b>${esc(run.first)}</b></div>
@@ -270,7 +270,7 @@ function readsCard(cfg, status) {
          ? ` disabled title="${esc(t('kibs2.voice_none', 'Needs a speech to text server, under For experts.'))}"`
          : ''
      )}
-     <p class="kibs-note kibs-moon">${ki('moon', 14)}<span>${esc(t('kibs2.idle', 'Reads when the NAS is idle, and only while a drive is awake.'))}</span></p>`
+     <p class="kibs-note kibs-moon">${ki('moon', 14)}<span>${esc(t('kibs2.idle', 'Reads when this Kiboto is idle, and only while a drive is awake.'))}</span></p>`
   );
 }
 
@@ -282,7 +282,7 @@ function whoCard(access) {
       const role = formatRole(p.role, p.role_name);
       const sub = `${role} · ${p.web ? t('kibs2.with_web', 'with web') : t('kibs2.no_web', 'no web')}`;
       const fixed = p.fixed
-        ? ` disabled title="${esc(t('kibs2.fixed', 'Those who run this NAS always may use Kib.'))}"`
+        ? ` disabled title="${esc(t('kibs2.fixed', 'Those who run this Kiboto always may use Kib.'))}"`
         : '';
       return `<label class="kibs-person" for="kibs-p-${esc(p.id)}"><span class="kibs-face" aria-hidden="true">${esc(
         String(p.name || '?')
@@ -313,7 +313,7 @@ function keptCard(cfg) {
     t('kibs2.kept', 'Kept and forgotten'),
     `<label class="kibs-row" for="kibs-cap"><span class="kibs-row-words"><b>${esc(t('kibs2.cap', 'Keep chats at most'))}</b></span>
        <select id="kibs-cap" class="kibs-select">${options}</select></label>
-     <p class="kibs-note">${esc(t('kibs2.cap_2', 'Each person may choose shorter. Chats are stored locked on this NAS.'))}</p>
+     <p class="kibs-note">${esc(t('kibs2.cap_2', 'Each person may choose shorter. Chats are stored locked on this Kiboto.'))}</p>
      <div class="kibs-row is-stack"><span class="kibs-row-words"><b>${esc(t('kib4.start_over_h', 'Start over'))}</b><span>${esc(t('kibs2.start_over_2', 'Kib forgets what it read and reads the folders again. Files and chats are not touched.'))}</span></span>
        <button type="button" class="kibs-btn is-danger" data-kib-flush>${esc(t('kibs2.forget', 'Forget and read again…'))}</button></div>`
   );

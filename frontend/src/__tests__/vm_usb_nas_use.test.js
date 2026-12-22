@@ -1,19 +1,19 @@
-/** VMs report 26: USB devices the NAS uses are marked, and adding one asks first. */
+/** VMs report 26: USB devices this Kiboto uses are marked, and adding one asks first. */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as toast from '../toast.js';
 import { usbUseNote, confirmUsbUse } from '../components/vm/usb-use.js';
 
-describe('USB devices the NAS uses (VMs report 26)', () => {
+describe('USB devices this Kiboto uses (VMs report 26)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('names what the NAS uses the device for', () => {
-    expect(usbUseNote({ nas_use: 'storage' })).toBe('used by this NAS: a USB drive');
-    expect(usbUseNote({ nas_use: 'ups' })).toBe('used by this NAS: the UPS');
+  it('names what this Kiboto uses the device for', () => {
+    expect(usbUseNote({ nas_use: 'storage' })).toBe('used by this Kiboto: a USB drive');
+    expect(usbUseNote({ nas_use: 'ups' })).toBe('used by this Kiboto: the UPS');
     expect(usbUseNote({ nas_use: '' })).toBe('');
     expect(usbUseNote(null)).toBe('');
   });
 
-  it('adds a free device at once and asks first for one the NAS uses', () => {
+  it('adds a free device at once and asks first for one this Kiboto uses', () => {
     const ask = vi.spyOn(toast, 'showConfirmToast').mockImplementation((msg, ok) => {
       ok();
     });
@@ -27,7 +27,7 @@ describe('USB devices the NAS uses (VMs report 26)', () => {
     expect(add).toHaveBeenCalledTimes(3);
   });
 
-  it('never adds the network adapter the NAS itself runs on (OS10-APPSVM-6)', () => {
+  it('never adds the network adapter this Kiboto itself runs on (OS10-APPSVM-6)', () => {
     const said = vi.spyOn(toast, 'showToast').mockImplementation(() => {});
     const ask = vi.spyOn(toast, 'showConfirmToast').mockImplementation(() => {});
     const add = vi.fn();

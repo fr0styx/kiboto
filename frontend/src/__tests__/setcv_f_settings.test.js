@@ -78,7 +78,7 @@ describe('People, Shared folders and Network as pages (SettingsMap)', () => {
       ['folders/connect', 'Ways to connect'],
       ['folders/mac', 'Backups from a Mac'],
       ['folders/encrypted', 'Encrypted folders'],
-      ['folders/links', 'Links from this NAS'],
+      ['folders/links', 'Links from this Kiboto'],
     ]);
     expect(words('network')).toEqual([
       ['network/home', 'Home network'],

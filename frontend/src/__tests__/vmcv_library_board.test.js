@@ -157,14 +157,14 @@ describe('the library head and the Memory card (VMLibrary)', () => {
     initVmManager();
     await loadVmDashboard();
     await flush();
-    expect($('#vm-total-line').textContent).toBe('32 GB in this NAS');
+    expect($('#vm-total-line').textContent).toBe('32 GB in this Kiboto');
     expect($('#vm-mem-used').textContent).toBe('18 GB');
     expect($('#vm-reserve-ram').textContent).toBe('6 GB');
     expect($('#vm-mem-free').textContent).toBe('8 GB');
     expect($('#vm-seg-running').style.width).toBe('56%');
     expect($('#vm-seg-reserve').style.width).toBe('19%');
     expect($('#vm-memory-segments').getAttribute('aria-label')).toBe(
-      'Used by machines 18 GB, kept for the NAS 6 GB, free for machines 8 GB'
+      'Used by machines 18 GB, kept for this Kiboto 6 GB, free for machines 8 GB'
     );
     expect($('#vm-kvm-words').textContent).toBe('Fast: hardware virtualization is on');
     // Home Assistant is in a plan and Ubuntu has a backup: three have none

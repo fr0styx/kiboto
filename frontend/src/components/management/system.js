@@ -752,7 +752,7 @@ export function openDiagnosticsPreviewModal(data) {
     grid.innerHTML = `
       <div class="syj-box">
         <div class="syj-xs-bold-muted">${t('dgx.host', 'Host & OS')}</div>
-        <div class="syj-xs-bold-strong">${escapeHtml(data.chassis || t('dgx.this_nas', 'This NAS'))}</div>
+        <div class="syj-xs-bold-strong">${escapeHtml(data.chassis || t('dgx.this_nas', 'This Kiboto'))}</div>
         <div class="syj-xs-muted-2">${t('dgx.uptime', 'Uptime: {h}h', { h: data.uptime_hours || 0 })}</div>
       </div>
       <div class="syj-box">

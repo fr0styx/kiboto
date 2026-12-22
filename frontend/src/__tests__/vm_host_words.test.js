@@ -40,7 +40,7 @@ describe('VM host state in words', () => {
     expect(kvmFix(undefined)).toBe('');
     await setLanguage('de');
     expect(kvmFix({ substate: 'bios_disabled' })).toBe(
-      'Starten Sie das NAS neu und schalten Sie Intel VT-x oder AMD SVM im BIOS bzw. UEFI ein.'
+      'Starten Sie dieses Kiboto neu und schalten Sie Intel VT-x oder AMD SVM im BIOS bzw. UEFI ein.'
     );
   });
 });

@@ -16,8 +16,8 @@ export function wiredPorts(topology) {
 
 /** One port's line: whether it can wake the NAS, and its state. */
 export function portState(port) {
-  if (!port.wol_supported) return t('wolc.cannot', 'This network card can’t wake the NAS.');
-  return port.wol_enabled ? t('wolc.on', 'Wakes the NAS on a magic packet.') : t('wolc.off', 'Off');
+  if (!port.wol_supported) return t('wolc.cannot', 'This network card can’t wake this Kiboto.');
+  return port.wol_enabled ? t('wolc.on', 'Wakes this Kiboto on a magic packet.') : t('wolc.off', 'Off');
 }
 
 function row(port, canChange) {
@@ -49,7 +49,7 @@ function html(ports, canChange) {
     <div class="fw-head">
       <div>
         <h3 class="account-h" id="wolc-title">${escapeHtml(t('wolc.title', 'Wake-on-LAN'))}</h3>
-        <p class="fw-status">${escapeHtml(t('wolc.help', 'Switch the NAS on from your phone or computer with a wake app, using the port’s address below. Works from sleep and from off.'))}</p>
+        <p class="fw-status">${escapeHtml(t('wolc.help', 'Switch this Kiboto on from your phone or computer with a wake app, using the port’s address below. Works from sleep and from off.'))}</p>
       </div>
     </div>
     ${host}

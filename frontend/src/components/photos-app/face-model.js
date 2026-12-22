@@ -44,12 +44,14 @@ export function fetchErrorText(/** @type {any} */ err) {
     face_model_platform: () =>
       t(
         'photos.fmodel_err_platform',
-        'The face model runs on Linux on x86-64 or ARM64 with Python 3.13, so it is not offered on this NAS.'
+        'The face model runs on Linux on x86-64 or ARM64 with Python 3.13, so it is not offered on this Kiboto.'
       ),
     face_model_package: () =>
       t('photos.fmodel_err_package', 'A downloaded package could not be unpacked safely, so it was deleted.'),
     face_model_load: () =>
-      t('photos.fmodel_err_load', 'The face model could not start on this NAS ({reason}).', { reason: p.reason || '' }),
+      t('photos.fmodel_err_load', 'The face model could not start on this Kiboto ({reason}).', {
+        reason: p.reason || '',
+      }),
     face_model_disk: () => t('photos.fmodel_err_disk', 'Kiboto could not write the face model to its data folder.'),
   };
   const own = /** @type {Record<string, () => string>} */ (known)[err?.code];
@@ -78,7 +80,7 @@ export function modelHtml(/** @type {any} */ st) {
       ${btn('data-fm-cancel', t('photos.fmodel_cancel', 'Cancel the download'))}`;
   else if (f.state === 'ready')
     body = html`${f.error ? html`<p class="pa-note" role="alert">${fetchErrorText(f.error)}</p>` : ''}
-      <p class="pa-note">${t('photos.fmodel_ready', 'The face model is on this NAS. Turning People off keeps it.')}</p>
+      <p class="pa-note">${t('photos.fmodel_ready', 'The face model is on this Kiboto. Turning People off keeps it.')}</p>
       ${btn('data-fm-delete', t('photos.fmodel_delete', 'Delete the face model files'), 'is-danger')}`;
   else
     body = html`${f.state === 'failed' ? html`<p class="pa-note" role="alert">${fetchErrorText(f.error)}</p>` : ''}
@@ -133,7 +135,7 @@ export function bindModel(/** @type {HTMLElement} */ box, /** @type {() => any} 
       t('photos.fmodel_delete_title', 'Delete the face model?'),
       t(
         'photos.fmodel_delete_text',
-        'The downloaded face model is deleted from this NAS. Faces already found stay until you forget them; reading more needs the download again.'
+        'The downloaded face model is deleted from this Kiboto. Faces already found stay until you forget them; reading more needs the download again.'
       ),
       async () => {
         await photosApi.deleteModel().catch((/** @type {any} */ err) => showToast(errorText(err), 'error'));

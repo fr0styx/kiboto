@@ -1,4 +1,4 @@
-// The Videos app: its home (from the NAS's records only), film windows, and the ways in (dock,
+// The Videos app: its home (from this Kiboto's records only), film windows, and the ways in (dock,
 // File Explorer's sidebar, opening a video from File Explorer).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -135,7 +135,7 @@ describe('the home markup', () => {
     expect(String(home.homeHtml({ indexed: true }))).toContain('No videos found');
     expect(String(home.homeHtml(null))).toContain('once Kib has looked');
     expect(String(home.homeHtml({ why: 'no_folders', can_manage: true }))).toContain('Add the folders');
-    expect(String(home.homeHtml({ why: 'no_folders', can_manage: false }))).toContain('Ask whoever runs this NAS');
+    expect(String(home.homeHtml({ why: 'no_folders', can_manage: false }))).toContain('Ask whoever runs this Kiboto');
     expect(String(home.homeHtml({ why: 'reading' }))).toContain('reading your folders now');
     expect(String(home.homeHtml({ why: 'kib_off', can_manage: true }))).toContain('Kib’s settings'); // the gear (setui-b)
     expect(String(home.homeHtml({ why: 'no_videos' }))).toContain('found no videos');
@@ -177,7 +177,7 @@ describe('the Videos window', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(win.style.display).toBe('flex');
     expect(/** @type {any} */ (window).DockManager.register).toHaveBeenCalledWith('videos', win, '#i-video', 'Cinema');
-    // only the NAS's records: one request, no folder listing
+    // only this Kiboto's records: one request, no folder listing
     expect(calls.map((c) => c[1])).toEqual(['/api/videos/home']);
     const body = bodyOf(win);
     // the banner's Resume and the two tiles play at once
@@ -232,7 +232,7 @@ describe('the Videos window', () => {
     expect(win.querySelector('.vapp-heading')?.textContent).toBe('Cinema');
   });
 
-  it('says so when the NAS does not answer, and the empty home opens File Explorer', async () => {
+  it('says so when this Kiboto does not answer, and the empty home opens File Explorer', async () => {
     answers['/api/videos/home'] = new Error('down');
     const win = app.openVideosApp();
     await vi.waitFor(() => expect(win.querySelector('[role="alert"]')?.textContent).toContain("couldn't be loaded"));

@@ -1093,7 +1093,7 @@ export function updateHardwareTelemetry(s) {
       // an icon and words, not a dot's colour alone (SET-15, Power B10)
       if (upsText) upsText.textContent = charge != null ? `${cut ? '⚡ ' : ''}${charge}%` : t('upx.short', 'UPS');
       const said = cut
-        ? t('upx.say_cut', 'Power cut: the NAS runs on its battery.')
+        ? t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.')
         : t('upx.pill_mains', 'On mains power');
       upsPill.title = charge != null ? `${said} (${charge}%)` : said;
       upsPill.setAttribute('aria-label', upsPill.title);

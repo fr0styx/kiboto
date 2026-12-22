@@ -209,7 +209,7 @@ function pageHtml(/** @type {any} */ res, /** @type {MapScope} */ scope = {}) {
   return html`<div class="pa-head pa-map-head">
       ${backHtml(scope)}
       <h2 class="pa-title">${headHtml(scope)} <span class="pa-al-sum">${t('phmap.sum', '{photos} in {places}', { photos: photos(total), places: placesText(pts.length) })}</span></h2>
-      <span class="pa-map-promise"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-shield" /></svg><span>${t('phmap.promise', 'Drawn on this NAS: no map service is asked')}</span></span>
+      <span class="pa-map-promise"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-shield" /></svg><span>${t('phmap.promise', 'Drawn on this Kiboto: no map service is asked')}</span></span>
       <button type="button" class="pa-icon-btn" data-map-gear data-i18n-title="phs.title" data-i18n-aria-label="phs.title" title="${t('phs.title', 'Photo settings')}" aria-label="${t('phs.title', 'Photo settings')}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg></button>
     </div>
     <div class="pa-map-page" data-pa-map>
@@ -337,7 +337,7 @@ export async function renderMap(ctx, turn = 0, /** @type {MapScope} */ scope = {
     box.innerHTML =
       String(html`<div class="pa-head">${backHtml(scope)}<h2 class="pa-title">${headHtml(scope)}</h2></div>
       ${emptyHtml(none)}
-      <p class="pa-note">${t('photos.map_note', 'The map is drawn on this NAS; no map service is asked.')}</p>`);
+      <p class="pa-note">${t('photos.map_note', 'The map is drawn on this Kiboto; no map service is asked.')}</p>`);
     box.querySelector('[data-map-back]')?.addEventListener('click', () => scope.back?.());
     return points;
   }

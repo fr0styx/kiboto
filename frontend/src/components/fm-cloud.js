@@ -225,7 +225,7 @@ function mineHtml(info) {
   }
   return `
     <h4>${escapeHtml(t('cloudf.mine_title', 'Your own cloud account'))}</h4>
-    <p class="fm-clash-desc">${escapeHtml(t('cloudf.mine_hint', "Only you see it in your Files. Admins don't see it there, but whoever runs the NAS can still reach it on the machine itself."))}</p>
+    <p class="fm-clash-desc">${escapeHtml(t('cloudf.mine_hint', "Only you see it in your Files. Admins don't see it there, but whoever runs this Kiboto can still reach it on the machine itself."))}</p>
     ${row(t('cloudf.provider', 'Service'), `<select data-cloud-type>${SERVICES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
     ${row(t('cloudf.name', 'Name'), '<input type="text" data-cloud-name-input maxlength="64" value="my-cloud" />')}
     <div data-cloud-fields hidden>

@@ -84,7 +84,7 @@ def refusal(app: str, label: str, names: dict[str, dict[str, Any]], nas: list[st
     if not LABEL.match(label) or len(f"{label}-{nas[0]}") > 63:
         return AddressError("bad", "Use 1 to 32 small letters, digits or dashes.")
     if label in RESERVED or label in nas or any(f"{label}-{nas[0]}" == n for n in nas):
-        return AddressError("reserved", "This name is kept for Kiboto or this NAS.")
+        return AddressError("reserved", "This name is kept for this Kiboto.")
     if any(other != app and r["name"] == label for other, r in names.items()):
         return AddressError("taken", "Another app has this name.", 409)
     return None

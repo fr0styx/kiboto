@@ -255,7 +255,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
     if (!Chart || reqId !== _renderRequestId) return;
 
     const colors = chartColors(); // from the theme: fixed light greys could not be read in light mode
-    const labels = data.map((d) => (d.gap ? t('mch.off', 'NAS off') : pointLabel(d.ts, _metricsRange)));
+    const labels = data.map((d) => (d.gap ? t('mch.off', 'Kiboto off') : pointLabel(d.ts, _metricsRange)));
 
     const datasets = [];
     const scales = {

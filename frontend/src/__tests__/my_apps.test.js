@@ -86,7 +86,7 @@ describe('My apps', () => {
     const win = await openMyApps();
     expect(win.querySelector('a')).toBeNull();
     expect(win.textContent).toContain('Not running');
-    expect(win.textContent).toContain('The person who runs this NAS can start it.');
+    expect(win.textContent).toContain('The person who runs this Kiboto can start it.');
     expect(win.textContent).not.toContain('It asks for your Kiboto account first.');
     expect(win.querySelector('.ma-name')?.textContent).toBe('navidrome');
     answers['/api/apps/mine'] = {

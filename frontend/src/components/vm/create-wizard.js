@@ -128,7 +128,7 @@ function entryRadios(list, s, emptyText) {
         <input type="radio" name="vmx-entry" value="${e.id}" ${s.entry?.id === e.id ? 'checked' : ''} />
         <span><strong>${e.name}</strong>
           <span class="vmx-hint">${e.description || ''}</span>
-          <span class="vmx-hint">${e.downloaded ? t('vmx.dl_have', 'Already on the NAS') : t('vmx.dl_size', 'Downloads {size}', { size: e.size_formatted || '' })}</span></span>
+          <span class="vmx-hint">${e.downloaded ? t('vmx.dl_have', 'Already on this Kiboto') : t('vmx.dl_size', 'Downloads {size}', { size: e.size_formatted || '' })}</span></span>
       </label>`
     )}</fieldset>`;
 }
@@ -153,7 +153,7 @@ function detailsWindows(s) {
   return html`<ol class="vmx-guide">
       <li><span class="vmx-guide-text">${t('vmx.win_step_dl', 'Download Windows 11 from Microsoft: choose “Windows 11 disk image (ISO)” and your language.')}</span>
         <a class="btn-pill-toggle is-small" href="${entry?.guided_url || WINDOWS_PAGE}" target="_blank" rel="noopener noreferrer">${t('vmx.win_open', 'Open Microsoft’s download page')}</a></li>
-      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}
+      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in this Kiboto’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}
         <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></span>
         <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button></li>
       <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmx.win_step_pick', 'Choose the Windows installer:')}</label>
@@ -173,7 +173,7 @@ function detailsAndroid(s) {
   if (!s.isoPath) s.isoPath = isos.find((i) => /android|bliss/i.test(i.name))?.path || ''; // one Kiboto found
   return html`<ol class="vmx-guide">
       <li><span class="vmx-guide-text">${t('vmand.step_get', 'Download an Android-x86 or BlissOS disc (ISO) from the project’s own site.')}</span></li>
-      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}
+      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in this Kiboto’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}
         <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></span>
         <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button></li>
       <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmand.step_pick', 'Choose the Android installer:')}</label>
@@ -209,7 +209,7 @@ function detailsHaos(s) {
   return html`<p>${
     entry
       ? entry.downloaded
-        ? t('vmx.haos_have', '{name} is on the NAS already.', { name: entry.name })
+        ? t('vmx.haos_have', '{name} is on this Kiboto already.', { name: entry.name })
         : t('vmx.haos_dl', '{name} is downloaded first ({size}).', {
             name: entry.name,
             size: entry.size_formatted || '',
@@ -260,7 +260,7 @@ function detailsImport(s) {
     <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></p>
     <label class="vmx-label" for="vmx-wiz-import">${t('vmx.imp_pick', 'The file to import')}</label>
     <select id="vmx-wiz-import" class="tz-select vmx-select">${isoOptions(files, s.importPath, files.length ? t('vmx.own_none', 'Choose…') : t('vmx.imp_none', 'No OVA, vmdk, vdi, vhdx or qcow2 file found'))}</select>
-    <label class="vmx-label" for="vmx-wiz-import-path">${t('vmx.imp_path', 'Or its full path on the NAS')}</label>
+    <label class="vmx-label" for="vmx-wiz-import-path">${t('vmx.imp_path', 'Or its full path on this Kiboto')}</label>
     <input id="vmx-wiz-import-path" class="vmx-input" type="text" value="${files.some((f) => f.path === s.importPath) ? '' : s.importPath}" placeholder="/mnt/pool/isos/machine.ova" data-sample />
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button>
     ${nameField(s)}`;
@@ -399,7 +399,7 @@ function moreOptions(s) {
     <label class="vmx-label" for="vmx-wiz-driver">${t('vmd.driver_iso_label', 'Driver disc (optional)')}</label>
     <select id="vmx-wiz-driver" class="tz-select vmx-select">${isoOptions(drivers, s.driverPick, t('vmd.driver_iso_none', 'None'))}</select>
     <label class="vmx-check"><input type="checkbox" id="vmx-wiz-override" ${d.override ? 'checked' : ''} />
-      <span>${t('vmnew.override', 'Allow more memory than the safe limit (the NAS itself may run short)')}</span></label>
+      <span>${t('vmnew.override', 'Allow more memory than the safe limit (this Kiboto itself may run short)')}</span></label>
   </details>`;
 }
 
@@ -442,10 +442,10 @@ function stepSize(s) {
       ${bridgeNoteHtml(nets)}
     </fieldset>`
     }
-    <fieldset class="vmx-choices"><legend>${t('vmx.share_title', 'Share a NAS folder')}</legend>
+    <fieldset class="vmx-choices"><legend>${t('vmx.share_title', 'Share a Kiboto folder')}</legend>
       ${
         win
-          ? html`<p class="vmx-hint">${t('vmx.share_win', 'Windows reaches NAS folders over the network: in File Explorer, open \\\\{host}\\ followed by the folder’s name.', { host: location.hostname })}</p>`
+          ? html`<p class="vmx-hint">${t('vmx.share_win', 'Windows reaches Kiboto folders over the network: in File Explorer, open \\\\{host}\\ followed by the folder’s name.', { host: location.hostname })}</p>`
           : s.data.shares.length
             ? s.data.shares.map(
                 (
@@ -453,11 +453,11 @@ function stepSize(s) {
                 ) => html`<label class="vmx-check"><input type="checkbox" data-share="${sh.name}" ${s.shares.some((x) => x.name === sh.name) ? 'checked' : ''} />
                 <span>${sh.name} <span class="vmx-muted" translate="no">${sh.path}</span></span></label>`
               )
-            : html`<p class="vmx-hint">${t('vmx.share_none', 'No shared folders found on this NAS.')}</p>`
+            : html`<p class="vmx-hint">${t('vmx.share_none', 'No shared folders found on this Kiboto.')}</p>`
       }
       ${win || !s.data.shares.length ? '' : html`<p class="vmx-hint">${t('vmx.share_how', 'Inside Linux: {command}', { command: shareHint(s.data.shares[0]) })}</p>`}
     </fieldset>
-    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-auto" ${s.autostart ? 'checked' : ''} /><span>${t('vmd.autostart', 'Start with the NAS')}</span></label>
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-auto" ${s.autostart ? 'checked' : ''} /><span>${t('vmd.autostart', 'Start with this Kiboto')}</span></label>
     <label class="vmx-check"><input type="checkbox" id="vmx-wiz-start" ${s.startNow ? 'checked' : ''} /><span>${t('vmx.start_now', 'Start it when it is made')}</span></label>
     ${moreOptions(s)}`;
 }
@@ -509,7 +509,7 @@ function stepReview(s) {
             networkChoiceWords(networkChoices().find((n) => n.id === s.network) || { id: s.network }),
           ],
         ]),
-    s.shares.length ? [t('vmx.share_title', 'Share a NAS folder'), s.shares.map((x) => x.name).join(', ')] : null,
+    s.shares.length ? [t('vmx.share_title', 'Share a Kiboto folder'), s.shares.map((x) => x.name).join(', ')] : null,
     s.usb.length
       ? [t('vmx.r_usb', 'USB devices'), s.usb.map((u) => u.description || `${u.vendor_id}:${u.product_id}`).join(', ')]
       : null,

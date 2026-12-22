@@ -15,7 +15,7 @@ export const DRAWN = [
     'actlog.syslog_title',
     'Copy to a syslog server',
     'actlog.syslog_desc',
-    'A copy on another machine (a router, a Raspberry Pi, a log server) that nobody on this NAS can change afterwards. Off by default.',
+    'A copy on another machine (a router, a Raspberry Pi, a log server) that nobody on this Kiboto can change afterwards. Off by default.',
   ],
   [
     'activity-log-mount',
@@ -27,7 +27,7 @@ export const DRAWN = [
   ['cast-card', 'cast.set_title', 'Find TVs and speakers on the home network', '', ''],
   ['dlna-card', 'dlna.title', 'TVs and consoles at home (DLNA)', '', ''],
   ['ddns-card', 'ddns.title', 'A name for your home address (Dynamic DNS)', '', ''],
-  ['tls-card', 'tls.title', 'HTTPS on this NAS', '', ''],
+  ['tls-card', 'tls.title', 'HTTPS on this Kiboto', '', ''],
   ['https-card', 'https.title', 'HTTPS at home', '', ''],
   ['boxes-manage-card', 'boxm.title', 'Manage several boxes', '', ''],
   [
@@ -64,7 +64,7 @@ export const DRAWN = [
   [
     'server-zone-mount',
     'setb.zone_title',
-    'Time zone of the NAS',
+    'Time zone of this Kiboto',
     'setb.zone_desc',
     'Schedules, logs, alerts and the front screen’s clock follow it. Your own clock is under You.',
   ],
@@ -87,7 +87,7 @@ export const DRAWN = [
     'wolc.title',
     'Wake-on-LAN',
     'wolc.help',
-    'Switch the NAS on from your phone or computer with a wake app, using the port’s address below. Works from sleep and from off.',
+    'Switch this Kiboto on from your phone or computer with a wake app, using the port’s address below. Works from sleep and from off.',
   ],
   [
     'lcd-splash-card',
@@ -151,7 +151,7 @@ export const DRAWN = [
     'pcb.title',
     'Computers',
     'pcb.search_desc',
-    'Whole Windows, Mac and Linux computers backed up to this NAS by the UrBackup app.',
+    'Whole Windows, Mac and Linux computers backed up to this Kiboto by the UrBackup app.',
   ],
   ['two-way-sync-mount', 'sync2.title', 'Two-way sync with the cloud', '', ''],
   ['protection-jobs-mount', 'prot.title', 'What protects your data', '', ''],

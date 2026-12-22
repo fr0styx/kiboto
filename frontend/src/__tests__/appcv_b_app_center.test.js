@@ -1,6 +1,6 @@
 /**
  * appcv-b: App Center part 2, the Installed board's side panel and the AppsSettings board's real
- * settings. The panel's switches change Docker's restart policy (Start with the NAS, Restart if it
+ * settings. The panel's switches change Docker's restart policy (Start with this Kiboto, Restart if it
  * stops) and put the app on the desktop; its rows say who can open it, where its data is and its last
  * backup, each with one button; Advanced opens its log, terminal and Compose file and removes it
  * after asking. Settings saves each switch and select of the board to the server.
@@ -101,7 +101,7 @@ const open = (row, ctx) => {
   return w;
 };
 
-describe('the side panel: Start with the NAS and Restart if it stops', () => {
+describe('the side panel: Start with this Kiboto and Restart if it stops', () => {
   it('reads Docker’s restart policy as the two switches, and asks for the policy the two mean', () => {
     const pol = (p) => panel.restartChoice([{ condition: { kind: 'running', restart_policy: p } }]);
     expect(pol('unless-stopped')).toEqual({ start: true, restart: true });
@@ -114,7 +114,7 @@ describe('the side panel: Start with the NAS and Restart if it stops', () => {
     expect(panel.policyFor(false, false)).toBe('no');
   });
 
-  it('turning Start with the NAS off keeps restarting after a crash; Restart comes with Start', async () => {
+  it('turning Start with this Kiboto off keeps restarting after a crash; Restart comes with Start', async () => {
     const ctx = ctxOf();
     const w = open(
       box('jellyfin', 'running', { condition: { kind: 'running', restart_policy: 'unless-stopped' } }),
@@ -122,12 +122,12 @@ describe('the side panel: Start with the NAS and Restart if it stops', () => {
     );
     const sws = /** @type {HTMLInputElement[]} */ ([...w.querySelectorAll('[data-appset-sw]')]);
     expect(sws.map((s) => s.closest('.aps-set-line')?.querySelector('.aps-set-name')?.textContent)).toEqual([
-      'Start with the NAS',
+      'Start with this Kiboto',
       'Restart if it stops',
       'Show on desktop',
     ]);
     expect([sws[0].checked, sws[1].checked, sws[1].disabled]).toEqual([true, true, true]);
-    expect(sws[1].title).toBe('Comes with Start with the NAS.');
+    expect(sws[1].title).toBe('Comes with Start with this Kiboto.');
     // "Update automatically" sits between them, as on the board
     expect(w.querySelector('#aps-appset-auto')?.compareDocumentPosition(sws[2])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     sws[0].checked = false;

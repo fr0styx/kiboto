@@ -509,7 +509,7 @@ export function baysHtml(drives, config, bays, ctx = {}) {
   const cols = sleds.length <= 6 ? sleds.length : Math.ceil(sleds.length / 2);
   const one = c.phone ? miniHtml : sledHtml;
   const usbLabel = c.phone ? 'USB' : t('dhh.usb_plugged', 'Plugged in by USB');
-  const head = front.length ? t('dhh.front', 'Front of the NAS') : t('dhh.your_drives', 'Your drives');
+  const head = front.length ? t('dhh.front', 'Front of this Kiboto') : t('dhh.your_drives', 'Your drives');
   return html`<section class="dh-box dh-home-bays dhf${c.phone ? ' is-phone' : ''}" aria-label="${head}">
     <div class="dh-box-head">
       <h4>${head}</h4>

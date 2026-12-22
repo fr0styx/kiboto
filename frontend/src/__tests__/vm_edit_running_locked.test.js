@@ -47,7 +47,7 @@ describe('VM edit on a running machine (VMs report 25)', () => {
     expect(/** @type {HTMLInputElement} */ (document.getElementById('vm-edit-ram-slider')).disabled).toBe(false);
   });
 
-  it("its USB list leaves out the NAS's root hubs (VMs report 26)", async () => {
+  it("its USB list leaves out this Kiboto's root hubs (VMs report 26)", async () => {
     usbDevs = [
       null,
       { vendor_id: '1d6b', product_id: '0002', description: 'Root Hub (1)', is_root_hub: true },
@@ -71,13 +71,13 @@ describe('VM edit on a running machine (VMs report 25)', () => {
     }
   });
 
-  it('marks a USB drive the NAS uses and asks before adding it (VMs report 26)', async () => {
+  it('marks a USB drive this Kiboto uses and asks before adding it (VMs report 26)', async () => {
     usbDevs = [{ vendor_id: '0781', product_id: '5583', description: 'SanDisk', nas_use: 'storage' }];
     const ask = vi.spyOn(toast, 'showConfirmToast').mockImplementation((msg, ok) => ok());
     await open('stopped');
     const sel = /** @type {HTMLSelectElement} */ (document.querySelector('#vm-edit-host-usb-select'));
     const drive = [...sel.options].find((o) => o.textContent?.includes('SanDisk'));
-    expect(drive?.textContent).toContain('(used by this NAS: a USB drive)');
+    expect(drive?.textContent).toContain('(used by this Kiboto: a USB drive)');
     sel.value = drive?.value || '';
     /** @type {HTMLButtonElement} */ (document.querySelector('#btn-edit-add-usb-device')).click();
     expect(ask.mock.calls.at(-1)?.[0]).toContain('boot drive');

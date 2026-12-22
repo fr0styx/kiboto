@@ -282,7 +282,7 @@ export function markKibAccess(me) {
       note.setAttribute('role', 'status');
       note.textContent = t(
         'kibw.off_for_you',
-        'Kib is turned off for you. The person who runs this NAS can turn it on in Kib’s settings, under Household.'
+        'Kib is turned off for you. The person who runs this Kiboto can turn it on in Kib’s settings, under Household.'
       );
       pane.prepend(note);
     }

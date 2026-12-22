@@ -220,7 +220,7 @@ describe('the grid', () => {
   });
 });
 
-describe('the map, drawn on this NAS', () => {
+describe('the map, drawn on this Kiboto', () => {
   it('projects, decodes the outline file and loads it once from Kiboto itself', async () => {
     const mv = await import('../components/photos-app/map-view.js');
     const [x0, y0] = mv.project(-180, 0);
@@ -351,12 +351,12 @@ describe('people', () => {
 
   it('says whether it is off, waiting for a model or reading', () => {
     expect(people.stateText(null)).toMatch(/off/);
-    expect(people.stateText({ enabled: true, model: null })).toMatch(/face model is not on this NAS/);
+    expect(people.stateText({ enabled: true, model: null })).toMatch(/face model is not on this Kiboto/);
     expect(people.stateText({ enabled: true, model: 'm', running: true })).toMatch(/Reading/);
     expect(people.stateText({ enabled: true, model: 'm', running: false })).toBe('');
     const failed = { enabled: true, model: null, fetch: { state: 'failed' } };
     expect(people.stateText(failed, true)).toMatch(/face model is not working/);
-    expect(people.stateText(failed, false)).toMatch(/face model is not on this NAS/);
+    expect(people.stateText(failed, false)).toMatch(/face model is not on this Kiboto/);
   });
 
   it('ends a name being typed with Escape or Cancel, and keeps focus on the person after Save', async () => {
@@ -472,7 +472,7 @@ describe('people', () => {
     main.querySelector('[data-people-hidden]').click();
     await vi.waitFor(() => expect(main.querySelector('[data-unhide-pid="4"]')).not.toBeNull());
     main.querySelector('[data-unhide-pid="4"]').click();
-    await vi.waitFor(() => expect(toasts.at(-1)).toEqual(['People in photos is off on this NAS.', 'error']));
+    await vi.waitFor(() => expect(toasts.at(-1)).toEqual(['People in photos is off on this Kiboto.', 'error']));
   });
 
   it('draws people and, for administrators, the settings', () => {
@@ -560,7 +560,7 @@ describe('people', () => {
     expect(toasts.some(([m]) => /forgotten/.test(m))).toBe(true);
   });
 
-  it('says the NAS did not answer instead of "off"', async () => {
+  it('says this Kiboto did not answer instead of "off"', async () => {
     answers['/api/photos/faces'] = new Error('Kiboto is not answering');
     const main = document.createElement('div');
     expect(await people.renderPeople(ctxOf(main))).toBeNull();
@@ -612,7 +612,7 @@ describe('people', () => {
     await people.renderPeople(ctxOf(main));
     main.querySelector('[data-faces-on]').dispatchEvent(new Event('change'));
     await flush();
-    expect(toasts.at(-1)).toEqual(['People in photos is off on this NAS.', 'error']);
+    expect(toasts.at(-1)).toEqual(['People in photos is off on this Kiboto.', 'error']);
     await flush();
     main.querySelector('[data-faces-forget]').click();
     await flush();

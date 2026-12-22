@@ -286,13 +286,13 @@ def add(name: str, actor: str = "") -> dict[str, Any]:
     from backend.services import ha_bring, ha_folders
 
     if ha_link.role() != "took_over":
-        raise LinkError("not_taken_over", "Apps of the first NAS are added after this NAS has taken over.")
+        raise LinkError("not_taken_over", "Apps of the first NAS are added after this Kiboto has taken over.")
     app = next((a for a in kept() if a.get("name") == name), None)
     if app is None:
         raise LinkError("no_app", f"The first NAS has no app named {name}.")
     where, why = placed(app, ha_bring.here(), ha_folders.chosen())
     if why:
-        raise LinkError("app_folders", "A folder this app uses is not on this NAS.")
+        raise LinkError("app_folders", "A folder this app uses is not on this Kiboto.")
     compose = repointed(str(app.get("compose") or ""), where)
     with _lock:
         if name in _adding or name in _here_already():

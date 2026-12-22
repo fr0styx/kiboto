@@ -35,7 +35,7 @@ export function backupAdvice(reason) {
       };
     case 'network':
       return {
-        todo: t('bkadv.network', 'The network was down. Run it again once the NAS is online.'),
+        todo: t('bkadv.network', 'The network was down. Run it again once this Kiboto is online.'),
         act: 'retry',
         label: t('bkadv.retry_btn', 'Retry now'),
       };

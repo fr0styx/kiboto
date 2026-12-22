@@ -31,7 +31,7 @@ export function errorText(err) {
     netboot_off: () => t('nbt.e_off', 'Turn on Install on a PC first.'),
     netboot_port: () => t('nbt.e_port', 'That network port is not connected to a home network now.'),
     netboot_known_mac: () => t('nbt.e_known', 'A PC with that network card address is already listed.'),
-    netboot_own_mac: () => t('nbt.e_own', 'That is this NAS’s own network card.'),
+    netboot_own_mac: () => t('nbt.e_own', 'That is this Kiboto’s own network card.'),
     netboot_busy: () => t('nbt.e_busy', 'This PC already has a job. Stop it first.'),
     netboot_too_many: () => t('nbt.e_many', 'Too many PCs. Stop or remove one first.'),
     netboot_not_ready: () => t('nbt.e_not_ready', 'Kiboto’s install files could not be made ready. Try again later.'),
@@ -138,7 +138,7 @@ function offHtml(data) {
             <select data-nbt-port>${ports.map((p) => html`<option value="${p.interface}">${p.interface} · ${p.network}</option>`)}</select>
           </label>
           <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle is-primary" data-nbt-on>${t('nbt.turn_on', 'Turn on')}</button></div>`
-        : html`<p class="nbt-hint">${t('nbt.no_port', 'No network port of this NAS is on a home network now.')}</p>`
+        : html`<p class="nbt-hint">${t('nbt.no_port', 'No network port of this Kiboto is on a home network now.')}</p>`
     }`;
 }
 

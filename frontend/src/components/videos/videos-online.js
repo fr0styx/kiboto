@@ -121,7 +121,7 @@ export function subsHtml(o) {
   const os = o.opensubtitles || {};
   if (!os.key_set)
     return html`<div class="vset-box"><span class="vset-l"><b>${t('vonl.subs_title', 'Subtitles online')}</b></span>
-      <p class="vset-n">${t('vonl.subs_desc', 'One OpenSubtitles account for the household, so everyone can find subtitles from a film’s page or the player. People who set their own account in My account keep using it. Found subtitles are kept on the NAS, never in your video folders.')}</p>
+      <p class="vset-n">${t('vonl.subs_desc', 'One OpenSubtitles account for the household, so everyone can find subtitles from a film’s page or the player. People who set their own account in My account keep using it. Found subtitles are kept on this Kiboto, never in your video folders.')}</p>
       ${subsFields(os)}</div>`;
   const who = os.username
     ? t('vsg.subs_account', 'OpenSubtitles · account {name}', { name: os.username })

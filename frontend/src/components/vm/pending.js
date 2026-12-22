@@ -102,7 +102,7 @@ export function savedNoteHtml(vm, manage = mayManageVms()) {
   const why = words[note.code] || note.why || '';
   const when = note.at ? formatDate(note.at * 1000, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return html`<div class="vmpg-pending is-note" role="status">
-    <p><strong>${t('vmpd.not_saved', 'Not saved when the NAS shut down ({when}):', { when })}</strong> ${why} ${t(
+    <p><strong>${t('vmpd.not_saved', 'Not saved when this Kiboto shut down ({when}):', { when })}</strong> ${why} ${t(
       'vmpd.shut_instead',
       'It was shut down instead.'
     )}</p>

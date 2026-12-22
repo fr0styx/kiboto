@@ -1,6 +1,6 @@
 /** vmnet-2: the router and firewall one-click: OPNsense from the catalog or pfSense from the
  *  person's own disc, a home side (LAN) and an internet side (WAN, a bridge or a network card of
- *  its own), the warning that the home's internet goes down with the NAS, and the create request. */
+ *  its own), the warning that the home's internet goes down with this Kiboto, and the create request. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   PFSENSE_PAGE,
@@ -142,9 +142,9 @@ describe('the router’s details', () => {
   const state = (router) => ({ router, isoPath: '', data: { catalog: [OPN], isos: [], netCards: [] } });
   const opts = () => '';
 
-  it('warns that the home’s internet goes down with the NAS', () => {
+  it('warns that the home’s internet goes down with this Kiboto', () => {
     const out = String(routerDetailsHtml(state(routerDefaults(NETS, [OPN])), NETS, opts));
-    expect(out).toContain('When the NAS restarts or is off, your home’s internet goes down.');
+    expect(out).toContain('When this Kiboto restarts or is off, your home’s internet goes down.');
     expect(out).toContain('role="note"');
   });
 
@@ -157,12 +157,12 @@ describe('the router’s details', () => {
 });
 
 describe('making a router in the wizard', () => {
-  it('sends the router preset with LAN and WAN, a VLAN on the WAN, and starts it with the NAS', async () => {
+  it('sends the router preset with LAN and WAN, a VLAN on the WAN, and starts it with this Kiboto', async () => {
     openVmCreateWizard();
     await flush();
     $('.vmcr-sys[data-choice="router"]').click();
     await flush();
-    expect(wiz().textContent).toContain('When the NAS restarts or is off');
+    expect(wiz().textContent).toContain('When this Kiboto restarts or is off');
     $('[data-wiz="next"]').click();
     await flush();
     expect($('#vmrt-lan').value).toBe('br0');

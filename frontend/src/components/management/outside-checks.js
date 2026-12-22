@@ -13,14 +13,14 @@ export const WORDS = {
     t('sec.oc_weak', 'Warn about apps with a weakness that is being attacked'),
     t(
       'sec.oc_weak_desc',
-      "Once a day Kiboto downloads the public list of weaknesses that attackers are using (from CISA, a US government agency) and compares it here with your apps. Nothing about your NAS is sent; the site sees your home's internet address."
+      "Once a day Kiboto downloads the public list of weaknesses that attackers are using (from CISA, a US government agency) and compares it here with your apps. Nothing about your Kiboto is sent; the site sees your home's internet address."
     ),
   ],
   internet_speed: () => [
     t('sec.oc_inet', 'Test the internet line'),
     t(
       'sec.oc_inet_desc',
-      "Adds a button on the Network page. When you press it, the NAS fetches and sends test data to Cloudflare's speed test, which sees your home's internet address and nothing else. Nothing runs by itself."
+      "Adds a button on the Network page. When you press it, this Kiboto fetches and sends test data to Cloudflare's speed test, which sees your home's internet address and nothing else. Nothing runs by itself."
     ),
   ],
   leaked_passwords: () => [

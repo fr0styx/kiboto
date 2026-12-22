@@ -21,7 +21,7 @@ describe('the status line', () => {
   it('says each state in a word and a sentence', () => {
     expect(powerWord({ state: 'none' })).toBe('No battery backup');
     expect(powerSentence({ state: 'none', switch_off: { by: 'unraid' } })).toBe(
-      'Kiboto has not found a UPS (a battery backup). If Unraid watches a UPS itself, Unraid shuts the NAS down.'
+      'Kiboto has not found a UPS (a battery backup). If Unraid watches a UPS itself, Unraid shuts this Kiboto down.'
     );
     expect(powerSentence({ state: 'none' })).toMatch(/switches off at once/);
     expect(powerWord({ state: 'protected' })).toBe('Protected');
@@ -31,7 +31,7 @@ describe('the status line', () => {
     expect(powerSentence({ state: 'protected', numbers: {} })).toBe('On mains power, and the UPS is ready.');
     expect(powerWord({ state: 'look' })).toBe('Needs a look');
     expect(powerSentence({ state: 'look', reason: 'switch_off' })).toBe(
-      'Nothing can switch this NAS off in a power cut.'
+      'Nothing can switch this Kiboto off in a power cut.'
     );
     expect(
       powerSentence({ state: 'look', reason: 'battery', checks: [{ id: 'battery', ok: false, replace: true }] })
@@ -42,7 +42,7 @@ describe('the status line', () => {
     expect(powerSentence({ state: 'unreadable' })).toBe('A UPS was found, but Kiboto cannot read it.');
     expect(powerWord({ state: 'cut' })).toBe('The power is out');
     expect(powerSentence({ state: 'cut', numbers: { minutes: 26 }, rule: RULE, switch_off: KIBOTO })).toBe(
-      'Your NAS is running on the UPS battery. The UPS estimates about 26 more minutes. Kiboto will shut the NAS down safely when about 5 minutes are left, unless the power comes back first.'
+      'Your Kiboto is running on the UPS battery. The UPS estimates about 26 more minutes. Kiboto will shut down safely when about 5 minutes are left, unless the power comes back first.'
     );
     expect(
       powerSentence({
@@ -53,15 +53,15 @@ describe('the status line', () => {
         switch_off: { by: 'unraid', ok: true },
       })
     ).toMatch(
-      /^Your NAS has been running on the UPS battery since .+ Unraid shuts the NAS down by its own UPS settings/
+      /^Your Kiboto has been running on the UPS battery since .+ Unraid shuts this Kiboto down by its own UPS settings/
     );
     expect(powerSentence({ state: 'cut', drill: true, numbers: {}, rule: RULE, switch_off: KIBOTO })).toMatch(
       /^Practice run/
     );
     expect(powerWord({ state: 'shutting' })).toBe('Shutting down');
-    expect(powerSentence({ state: 'shutting' })).toMatch(/shutting the NAS down now/);
-    expect(powerWord({ state: 'by_hand' })).toBe('Shut the NAS down by hand');
-    expect(powerSentence({ state: 'by_hand' })).toMatch(/cannot switch this NAS off/);
+    expect(powerSentence({ state: 'shutting' })).toMatch(/closing your apps and shutting down now/);
+    expect(powerWord({ state: 'by_hand' })).toBe('Shut this Kiboto down by hand');
+    expect(powerSentence({ state: 'by_hand' })).toMatch(/cannot switch itself off here/);
     expect(powerWord({ state: 'silent' })).toBe('UPS not answering');
     expect(powerSentence({ state: 'silent' })).toBe('Kiboto cannot reach your UPS any more. Check its cable.');
   });
@@ -81,15 +81,15 @@ describe('the status line', () => {
 });
 
 describe('when the power goes out', () => {
-  it('names who switches the NAS off, in red when nothing can', () => {
+  it('names who switches this Kiboto off, in red when nothing can', () => {
     const k = whenPowerGoes({ state: 'protected', switch_off: KIBOTO, rule: RULE, checks: [] });
-    expect(k.line).toBe('Kiboto shuts your NAS down safely when the battery is nearly empty.');
+    expect(k.line).toBe('Kiboto shuts down safely when the battery is nearly empty.');
     expect(k.steps).toHaveLength(4);
     expect(k.steps[1]).toMatch(/about 5 minutes or 20 % left/);
-    expect(k.steps[3]).toBe('Last, Kiboto switches the NAS off.');
+    expect(k.steps[3]).toBe('Last, Kiboto switches itself off.');
     const host = whenPowerGoes({ state: 'protected', switch_off: { by: 'truenas', ok: true }, rule: RULE, checks: [] });
-    expect(host.line).toMatch(/^TrueNAS shuts your NAS down/);
-    expect(host.steps[3]).toBe('Last, TrueNAS switches the NAS off, by its own UPS settings.');
+    expect(host.line).toMatch(/^TrueNAS shuts your Kiboto down/);
+    expect(host.steps[3]).toBe('Last, TrueNAS switches this Kiboto off, by its own UPS settings.');
     const nobody = whenPowerGoes({
       state: 'look',
       switch_off: { by: 'kiboto', ok: false, detail: 'No host shutdown command is mounted.' },
@@ -97,7 +97,7 @@ describe('when the power goes out', () => {
       checks: [],
     });
     expect(nobody.bad).toBe(true);
-    expect(nobody.steps[3]).toBe('Nothing can switch this NAS off: No host shutdown command is mounted.');
+    expect(nobody.steps[3]).toBe('Nothing can switch this Kiboto off: No host shutdown command is mounted.');
     const blind = whenPowerGoes({
       state: 'protected',
       switch_off: KIBOTO,
@@ -106,7 +106,7 @@ describe('when the power goes out', () => {
     });
     expect(blind.steps[1]).toMatch(/^Kiboto keeps everything running for 10 minutes on battery/);
     const none = whenPowerGoes({ state: 'none' });
-    expect(none.line).toBe('Without a battery backup, the NAS switches off at once.');
+    expect(none.line).toBe('Without a battery backup, this Kiboto switches off at once.');
     expect(none.steps).toHaveLength(3);
   });
 });
@@ -145,7 +145,7 @@ describe('the first screen', () => {
     renderPowerTop(box, s);
     expect(box.dataset.state).toBe('cut');
     expect(box.dataset.power).toBe('by_hand');
-    expect(box.querySelector('#ups-status-word')?.textContent).toBe('Shut the NAS down by hand');
+    expect(box.querySelector('#ups-status-word')?.textContent).toBe('Shut this Kiboto down by hand');
     expect(box.querySelectorAll('.pw-number')).toHaveLength(1);
     expect(box.querySelector('.pw-when')?.classList.contains('is-bad')).toBe(true);
     box.querySelector('.pw-when')?.setAttribute('open', '');
@@ -182,9 +182,9 @@ describe('the first screen', () => {
 });
 
 describe('one question after a real power cut', () => {
-  it('asks whether the NAS switched on by itself and passes the answer on', () => {
+  it('asks whether this Kiboto switched on by itself and passes the answer on', () => {
     expect(comesBack({ comes_back: { answer: 'ask', at: 1762900000 } }).line).toMatch(
-      /^After the power cut on .+: did the NAS switch on again by itself\?$/
+      /^After the power cut on .+: did this Kiboto switch on again by itself\?$/
     );
     document.body.innerHTML = '<div id="b"></div>';
     const box = /** @type {HTMLElement} */ (document.getElementById('b'));

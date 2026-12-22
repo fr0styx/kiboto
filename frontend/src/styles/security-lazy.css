@@ -1322,6 +1322,9 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
 /* Phone & narrow viewports (44px targets & overflow bar in mobile-primitives.css) */
 :is(body.mobile-mode, body.phone-shell) .sechub-top-tools { margin-left: 0; }
 :is(body.mobile-mode, body.phone-shell) :is(.sechub-input, .sechub-select) { height: 44px; }
+/* every button, segment, link, fold and tick row is a 44px target: the hub's own 28–34px heights outweighed the
+   shared zero-weight 44px rule */
+:is(body.mobile-mode, body.phone-shell) :is(.sechub-btn, .sechub-seg, .sechub-link, .sechub-details > summary, .sechub-check-row) { min-height: 44px; }
 :is(body.mobile-mode, body.phone-shell) :is(.sechub-overview-grid, .sechub-areas-grid) { grid-template-columns: minmax(0, 1fr); }
 
 @media (max-width: 768px) {
@@ -1333,6 +1336,7 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   .sechub-panel-root { padding: 12px 14px 18px; }
   .sechub-overview-grid, .sechub-areas-grid { grid-template-columns: minmax(0, 1fr); }
   .sechub-input, .sechub-select { height: 44px; }
+  .sechub-btn, .sechub-seg, .sechub-link, .sechub-details > summary, .sechub-check-row { min-height: 44px; }
   .sechub-list-item { flex-wrap: wrap; gap: 8px; }
   .sechub-need-acts, .sechub-verdict-acts { width: 100%; min-width: 0; }
   .sechub-need-acts .sechub-btn, .sechub-verdict-acts .sechub-btn, .sechub-form .sechub-btn { width: 100%; }

@@ -591,7 +591,7 @@ def public_refusal(
         return AccessError("Public links need Tailscale's own servers; Headscale has no Funnel.", "headscale"), ""
     if not ready.get("ready"):
         return AccessError(
-            "Tailscale needs two steps from your tailnet's owner first: HTTPS certificates and Funnel for this NAS.",
+            "Tailscale needs two steps from your tailnet's owner first: HTTPS certificates and Funnel for this Kiboto.",
             "funnel_not_ready",
             dns_url=ready.get("dns_url", ""),
             approve_url=ready.get("approve_url", ""),

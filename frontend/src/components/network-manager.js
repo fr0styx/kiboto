@@ -57,7 +57,7 @@ export function renderListeningPortsTable(ports, filter = '') {
       const stateBadge = `<span class="nport-state">${escapeHtml(isUdp ? t('nmx.open', 'Open') : t('nmx.listening', 'Listening'))}</span>`;
       const containerCol = p.container
         ? `<span class="nport-app"><svg class="ic" aria-hidden="true"><use href="#i-docker"/></svg>${escapeHtml(p.container)}</span>`
-        : `<span class="nport-host">${t('nmx.host', 'This NAS')}</span>`;
+        : `<span class="nport-host">${t('nmx.host', 'This Kiboto')}</span>`;
 
       return `
       <tr data-port="${escapeHtml(String(p.port))}" data-proto="${escapeHtml(String(p.protocol))}">

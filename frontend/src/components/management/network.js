@@ -978,7 +978,7 @@ export async function openNetworkPortModal(ifaceName) {
         ? data.wol_enabled
           ? t('setb.wol_on', 'On for this port. It is changed on the Wake-on-LAN card.')
           : t('setb.wol_off', 'Off for this port. It is changed on the Wake-on-LAN card.')
-        : t('net.no_wol', 'This network card can’t wake the NAS (no Wake-on-LAN).');
+        : t('net.no_wol', 'This network card can’t wake this Kiboto (no Wake-on-LAN).');
     }
 
     if (speedSelect) {

@@ -17,7 +17,7 @@ const badgeWord = (count) =>
 
 function offHtml(st) {
   return html`<p class="nsv-xs-muted">${t('ascan.intro', "Lists the software in each app's image with Trivy and compares it with a public list of known weaknesses. An app gets a badge only when a Critical or High weakness has a fix in a newer image.")}</p>
-    <div class="nsv-xs-muted">${t('ascan.cost', "Downloads Trivy and its weakness database (tens of MB, a few hundred MB on disk), then reads every app's image once, which can take a while. The database is downloaded again once a day; your apps are compared on the NAS, with no network.")}</div>
+    <div class="nsv-xs-muted">${t('ascan.cost', "Downloads Trivy and its weakness database (tens of MB, a few hundred MB on disk), then reads every app's image once, which can take a while. The database is downloaded again once a day; your apps are compared on this Kiboto, with no network.")}</div>
     ${st.pinned ? '' : html`<div class="pa-warn">${t('ascan.no_pin', 'This Kiboto version has no tested Trivy image recorded, so the scan cannot be turned on.')}</div>`}
     <button type="button" class="btn-pill-toggle is-primary is-small" data-ascan="on"${st.pinned ? '' : ' disabled'}>${t('ascan.turn_on', 'Turn on the scan')}</button>`;
 }

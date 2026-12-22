@@ -443,7 +443,7 @@ describe('a stopped app', () => {
     expect(src.openApp(app('gitea', { state: 'exited', ask: ['Alex', 'Kim'] }), ctx())).toBe(false);
     expect(toasts.pop()[0]).toBe('gitea is not running. Ask Alex or Kim to start it.');
     src.openApp(app('gitea', { state: 'exited' }), ctx());
-    expect(toasts.pop()[0]).toBe('gitea is not running. Ask the person who runs this NAS to start it.');
+    expect(toasts.pop()[0]).toBe('gitea is not running. Ask the person who runs this Kiboto to start it.');
     expect(open).not.toHaveBeenCalled();
   });
 });

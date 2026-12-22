@@ -1,4 +1,4 @@
-// vidcv-e: HDR films are converted (tone mapped by the NAS) for screens that don't report HDR, and
+// vidcv-e: HDR films are converted (tone mapped by this Kiboto) for screens that don't report HDR, and
 // Video settings' "Use the graphics chip" (videos-gpu.js): off by default, a test clip before it turns
 // on, a line that says what the chip does or why it stays off.
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -57,7 +57,7 @@ describe('HDR films on screens without HDR', () => {
     expect(plan.kind).not.toBe('direct');
     expect(plan.mode).toBe('full');
     expect(whyLines(plan.reasons)).toEqual([
-      'This is an HDR video. The NAS converts its colours for screens without HDR.',
+      'This is an HDR video. This Kiboto converts its colours for screens without HDR.',
     ]);
     expect(convertedPlan(HDR_FILM, '/a.mp4', SAFARI).mode).toBe('full');
     vi.stubGlobal('matchMedia', screen(true).matchMedia);

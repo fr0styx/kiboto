@@ -313,7 +313,7 @@ async function tick() {
   st.tasks = tasks;
   const done = tasks.filter((x) => before.has(x.task_id) && x.status === 'completed');
   for (const x of done)
-    showToast(t('vmdi.dl_done', '{name} is on this NAS.', { name: x.name || x.catalog_id }), 'success');
+    showToast(t('vmdi.dl_done', '{name} is on this Kiboto.', { name: x.name || x.catalog_id }), 'success');
   if (done.length) {
     await load();
     draw();

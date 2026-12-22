@@ -287,7 +287,7 @@ export function startSession(view, deps = {}) {
     $('wt-who').textContent = noRoom
       ? t(
           'wtg.g_no_room_one',
-          "Your browser can't play this film as it is, and the NAS converts it once per session. Someone else in the session has that now."
+          "Your browser can't play this film as it is, and this Kiboto converts it once per session. Someone else in the session has that now."
         )
       : can
         ? ''
@@ -320,13 +320,13 @@ export function startSession(view, deps = {}) {
     if (over) return;
     let lines;
     if (kind === 'busy')
-      lines = [t('player.busy_retry', 'The NAS is busy with other videos. Trying again in {n} s…', { n: d.inS })];
+      lines = [t('player.busy_retry', 'This Kiboto is busy with other videos. Trying again in {n} s…', { n: d.inS })];
     else if (kind === 'busy_stop')
       lines = [
-        t('player.busy_title', 'The NAS is busy converting other videos'),
+        t('player.busy_title', 'This Kiboto is busy converting other videos'),
         t('player.busy_text', 'This video plays as soon as a conversion slot is free.'),
       ];
-    else lines = [t('wtg.g_cant_convert', "The NAS couldn't convert this film for your browser.")];
+    else lines = [t('wtg.g_cant_convert', "This Kiboto couldn't convert this film for your browser.")];
     passingNote('trouble', lines, t('player.try_again', 'Try again'), () => player.retry?.());
   }
   video.addEventListener('playing', () => {
@@ -363,7 +363,7 @@ export function startSession(view, deps = {}) {
     if (tries >= RECONNECT_TRIES) {
       passingNote(
         'channel',
-        [t('wtg.g_channel_lost', "The NAS doesn't answer this page now.")],
+        [t('wtg.g_channel_lost', "This Kiboto doesn't answer this page now.")],
         t('player.try_again', 'Try again'),
         () => {
           tries = 0;

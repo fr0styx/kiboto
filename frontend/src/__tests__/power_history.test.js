@@ -24,10 +24,10 @@ describe('power history', () => {
       'The power was out for 30 seconds.'
     );
     expect(historySentence({ event_type: 'FAILSAFE_SHUTDOWN', end_battery_pct: 9 })).toBe(
-      'The battery ran low (9 % left), and the NAS was shut down safely.'
+      'The battery ran low (9 % left), and this Kiboto was shut down safely.'
     );
     expect(historySentence({ event_type: 'FAILSAFE_SHUTDOWN' })).toBe(
-      'The battery ran low, and the NAS was shut down safely.'
+      'The battery ran low, and this Kiboto was shut down safely.'
     );
     expect(historySentence({ event_type: 'SELF_TEST' })).toBe('A battery test was sent to the UPS.');
     expect(historySentence({ event_type: 'OUTAGE_SIMULATION' })).toMatch(/^Practice run/);

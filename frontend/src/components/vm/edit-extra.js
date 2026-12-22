@@ -50,7 +50,7 @@ export function bridgeNoteHtml(nets, user = undefined) {
         )
       : t(
           'vmbr.none_ask',
-          'The home network needs a network bridge first: someone who looks after this NAS makes one in Settings.'
+          'The home network needs a network bridge first: someone who looks after this Kiboto makes one in Settings.'
         );
   return html`<p class="vmx-hint vmbr-note">${words}${
     may
@@ -127,9 +127,9 @@ export function editExtraHtml(vm) {
     ${speedSwitchHtml(vm)}
     ${uefi ? '' : html`<p class="vmx-hint" id="vm-edit-secure-hint">${t('vmx.secure_needs_uefi', 'Secure Boot needs UEFI firmware.')}</p>`}
     <fieldset class="vmx-auto">
-      <legend class="vme-xs-bold-muted">${t('vmd.autostart', 'Start with the NAS')}</legend>
+      <legend class="vme-xs-bold-muted">${t('vmd.autostart', 'Start with this Kiboto')}</legend>
       <label class="vmx-check"><input type="checkbox" id="vm-edit-autostart-x" ${auto.on ? 'checked' : ''} />
-        <span>${t('vmx.auto_on', 'Start this machine when the NAS starts')}</span></label>
+        <span>${t('vmx.auto_on', 'Start this machine when this Kiboto starts')}</span></label>
       <div class="vmx-auto-row">
         <label for="vm-edit-auto-order">${t('vmx.auto_order', 'Order')}</label>
         <input id="vm-edit-auto-order" class="vmx-input is-num" type="number" min="0" max="999" value="${auto.order}" />

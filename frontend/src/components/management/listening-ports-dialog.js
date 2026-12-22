@@ -111,7 +111,7 @@ export async function openListeningPortsDialog() {
         ${t('lp.title', 'Open listening ports')}
       </h2>
       <p class="dr-intro">
-        ${t('lp.intro', 'Audit every TCP and UDP port open on this NAS, its bind address, and the process listening on it.')}
+        ${t('lp.intro', 'Audit every TCP and UDP port open on this Kiboto, its bind address, and the process listening on it.')}
       </p>
       ${bodyHtml}
       <p class="fw-error" id="lp-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>

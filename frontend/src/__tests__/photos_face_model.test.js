@@ -89,7 +89,7 @@ describe('the face model part', () => {
     );
     expect(stuck).toMatch(/could not start/);
     const no = String(fm.modelHtml({ fetch: { state: 'unsupported', error: { code: 'face_model_platform' } } }));
-    expect(no).toMatch(/not offered on this NAS/);
+    expect(no).toMatch(/not offered on this Kiboto/);
     expect(no).not.toContain('<button');
   });
 

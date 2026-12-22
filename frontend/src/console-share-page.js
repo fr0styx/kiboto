@@ -25,7 +25,7 @@ export function refusalWords(why) {
     pin_wrong: t('cshare.pin_wrong', "The PIN isn't right."),
     wait: t('cshare.wait', 'Too many tries. Wait a few minutes.'),
     no_cookie: t('cshare.no_cookie', 'Open the link you were given again.'),
-    off: t('cshare.off', 'Console links are turned off on this NAS.'),
+    off: t('cshare.off', 'Console links are turned off on this Kiboto.'),
   };
   return words[why] || t('cshare.failed', "The screen couldn't be opened.");
 }

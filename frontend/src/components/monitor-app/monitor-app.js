@@ -2073,7 +2073,7 @@ function renderStorage() {
                 </div>
                 </div>
               </details>`
-          : html`<p class="mon-muted">${t('mon.zfs_arc_unavailable', 'This NAS keeps no ZFS read cache in memory.')}</p>`
+          : html`<p class="mon-muted">${t('mon.zfs_arc_unavailable', 'This Kiboto keeps no ZFS read cache in memory.')}</p>`
       }
     </section>
   </div>`;

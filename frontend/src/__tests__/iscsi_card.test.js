@@ -54,14 +54,14 @@ describe('disks for other computers', () => {
     expect(iscsiStatus(view({ disks: [] }))).toBe('On. Add a disk to start the service.');
     expect(iscsiStatus(view())).toBe('Answers on port 3260.');
     expect(iscsiStatus(view({ running: false }))).toBe(
-      'Not running. Port 3260 may be in use by another program on this NAS.'
+      'Not running. Port 3260 may be in use by another program on this Kiboto.'
     );
   });
 
   it('says what the feature table says of iSCSI on this edition', async () => {
     vi.spyOn(api, 'get').mockResolvedValue(view({ edition: 'host' }));
     await renderIscsiCard();
-    expect(card().querySelector('#iscsi-edition').textContent).toBe('Your NAS system does this here.');
+    expect(card().querySelector('#iscsi-edition').textContent).toBe('The host system does this here.');
     resetIscsiCardForTesting();
     vi.spyOn(api, 'get').mockResolvedValue(view({ edition: 'yes' }));
     await renderIscsiCard();
@@ -135,7 +135,7 @@ describe('disks for other computers', () => {
     const second = card().querySelector('[data-iscsi-row="d2"]').textContent;
     expect(second).toContain('only from 192.168.1.20');
     expect(second).toContain('Its file is not there: /mnt/user/iscsi/vm-disk.iscsi.img');
-    expect(card().textContent).toContain('connect to this NAS');
+    expect(card().textContent).toContain('connect to this Kiboto');
     expect(card().querySelector('#iscsi-status').textContent).toBe('Answers on port 3260.');
   });
 

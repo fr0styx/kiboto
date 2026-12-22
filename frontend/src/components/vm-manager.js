@@ -242,7 +242,7 @@ function windowHtml() {
                 <p class="vmx-mem-phone" id="vm-mem-line" aria-hidden="true"></p>
                 <div class="vmx-mem-legend">
                   <span><i class="vmx-swatch is-run" aria-hidden="true"></i>${t('vmcv.used', 'Used by machines')} <b id="vm-mem-used">--</b></span>
-                  <span><i class="vmx-swatch is-nas" aria-hidden="true"></i>${t('vmcv.kept', 'Kept for the NAS')} <b id="vm-reserve-ram">--</b></span>
+                  <span><i class="vmx-swatch is-nas" aria-hidden="true"></i>${t('vmcv.kept', 'Kept for this Kiboto')} <b id="vm-reserve-ram">--</b></span>
                   <span id="vm-mem-back-row" hidden>${t('vmgb.bar_back', 'Given back by idle machines')} <b id="vm-mem-back">--</b></span>
                   <span><i class="vmx-swatch is-free" aria-hidden="true"></i>${t('vmx.seg_free', 'Free for machines')} <b id="vm-mem-free">--</b></span>
                 </div>
@@ -616,13 +616,13 @@ export function renderMemory(mem) {
   if (backRow) backRow.hidden = !held.back;
   text('vm-reserve-ram', gb(mem.host_reserve_gb));
   text('vm-mem-free', gb(free));
-  text('vm-total-line', total ? t('vmcv.in_nas', '{gb} GB in this NAS', { gb: total }) : '');
+  text('vm-total-line', total ? t('vmcv.in_nas', '{gb} GB in this Kiboto', { gb: total }) : '');
   // on a phone the card is this one line under the bar (VMPhone board); the legend says it elsewhere
   text(
     'vm-mem-line',
     free === null
       ? ''
-      : t('vmcv.mem_phone', '{free} free for machines · {nas} kept for the NAS', {
+      : t('vmcv.mem_phone', '{free} free for machines · {nas} kept for this Kiboto', {
           free: gb(free),
           nas: gb(mem.host_reserve_gb),
         })
@@ -631,7 +631,7 @@ export function renderMemory(mem) {
   if (bar)
     bar.setAttribute(
       'aria-label',
-      t('vmcv.mem_aria', 'Used by machines {used}, kept for the NAS {nas}, free for machines {free}', {
+      t('vmcv.mem_aria', 'Used by machines {used}, kept for this Kiboto {nas}, free for machines {free}', {
         used: totalUsed,
         nas: gb(mem.host_reserve_gb),
         free: gb(free),

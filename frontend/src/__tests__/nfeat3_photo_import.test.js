@@ -151,7 +151,7 @@ describe('bring photos home (NFEAT-3, filescv-e)', () => {
   it('Files › New and the empty Photos page start at step 1: the source, then the export', async () => {
     serve({ '/api/fs/roots': ROOTS, '/api/media/photo-import/inspect': INFO });
     await pi.openBringHome({ folder: '/mnt/user/homes/sam/Downloads' });
-    expect(text('.phi-sub')).toBe('Copy your photos from Google or Apple onto this NAS');
+    expect(text('.phi-sub')).toBe('Copy your photos from Google or Apple onto this Kiboto');
     expect([...document.querySelectorAll('.phi-src b')].map((b) => b.textContent)).toEqual([
       'A Google Photos export',
       'An iCloud Photos export',
@@ -166,7 +166,7 @@ describe('bring photos home (NFEAT-3, filescv-e)', () => {
     expect(window.openFolderBrowser).toHaveBeenCalledWith('/mnt/user/homes/sam/Downloads', expect.any(Function));
     expect(text('#phi-export')).toBe('takeout');
     expect(text('.phi-group .phi-note')).toBe(
-      'In My files › Downloads. Upload the .zip files to the NAS first, or pick the folder they unpack to.'
+      'In My files › Downloads. Upload the .zip files to this Kiboto first, or pick the folder they unpack to.'
     );
     const direct = q('input[value="direct"]');
     direct.checked = true;

@@ -48,13 +48,13 @@ export function whyText(why, canManage) {
         )
       : t(
           'vlib.why_kib_off_ask',
-          'Kib is turned off, so nothing reads the folders. Ask whoever runs this NAS to turn it on.'
+          'Kib is turned off, so nothing reads the folders. Ask whoever runs this Kiboto to turn it on.'
         ),
     no_folders: canManage
       ? t('vlib.why_no_folders', 'No folder is read yet. Add the folders that hold your films and shows.')
       : t(
           'vlib.why_no_folders_ask',
-          'No folder is read yet. Ask whoever runs this NAS to add the folders with films and shows.'
+          'No folder is read yet. Ask whoever runs this Kiboto to add the folders with films and shows.'
         ),
     reading: t('vlib.why_reading', 'Kib is reading your folders now. Videos appear here as it finds them.'),
     not_read: t('vlib.why_not_read', 'Kib has not read these folders yet. It reads them while their drives are awake.'),
@@ -138,7 +138,7 @@ export function foldersHtml(lib) {
       manage
         ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-vlib-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${t('vlib.add', 'Add a folder…')}</button>
           ${folders.length ? html`<button type="button" class="vset-btn" data-vlib-read-all ${busy ? html`disabled title="${t('vlib.busy_all', 'Kib is reading now. Try again when it has finished.')}" data-i18n-title="vlib.busy_all"` : ''}>${t('vlib.read_all', 'Read all again')}</button>` : ''}</div>`
-        : html`<p class="vset-n" data-vlib-readonly>${t('vlib.read_only', 'Whoever runs this NAS chooses these folders. You see the ones you may open.')}</p>`
+        : html`<p class="vset-n" data-vlib-readonly>${t('vlib.read_only', 'Whoever runs this Kiboto chooses these folders. You see the ones you may open.')}</p>`
     }
     <p class="vset-n vlib-awake">${MOON}${t('vsg.awake', 'Folders are read while their drives are awake.')}</p>
     ${

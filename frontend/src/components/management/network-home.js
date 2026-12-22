@@ -17,12 +17,12 @@ function withValue(key, english, name, value) {
 export function homeHtml(summary = {}) {
   const ip = summary.primary_ip === '?' ? '' : summary.primary_ip; // the host's mark for 'not found'
   if (!ip)
-    return `<p class="net-home-unknown">${escapeHtml(t('net.home_unknown', "Kiboto could not read this NAS's address."))}</p>`;
+    return `<p class="net-home-unknown">${escapeHtml(t('net.home_unknown', 'Kiboto could not read its own address.'))}</p>`;
   const dns = (summary.dns_servers || []).filter(Boolean).join(', ');
   const v6 = (summary.ipv6_addresses || []).filter(Boolean);
-  return `<p class="net-home-line"><span>${withValue('net.home_at', 'At home, this NAS answers at {address}.', 'address', ip)}</span>
+  return `<p class="net-home-line"><span>${withValue('net.home_at', 'At home, this Kiboto answers at {address}.', 'address', ip)}</span>
       <button type="button" class="btn-pill-toggle is-small" data-copy="${escapeHtml(ip)}">${escapeHtml(t('net.home_copy', 'Copy'))}</button></p>
-    <p class="net-home-hint">${escapeHtml(t('net.home_reserve', 'To keep this address, reserve it for the NAS in your router.'))}</p>
+    <p class="net-home-hint">${escapeHtml(t('net.home_reserve', 'To keep this address, reserve it for this Kiboto in your router.'))}</p>
     <details class="net-home-details">
       <summary>${escapeHtml(t('net.details', 'Details'))}</summary>
       <dl class="net-dl">

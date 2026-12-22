@@ -24,7 +24,10 @@ export function stateText(s) {
       "A container named kiboto-ai exists that the AI pack didn't make; it is left alone."
     );
   if (s.state === 'no-docker')
-    return t('aipack.state_no_docker', "Docker isn't reachable on this NAS: the AI pack needs it to install and run.");
+    return t(
+      'aipack.state_no_docker',
+      "Docker isn't reachable on this Kiboto: the AI pack needs it to install and run."
+    );
   return '';
 }
 

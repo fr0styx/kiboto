@@ -24,6 +24,7 @@ describe('Your data', () => {
     await installMyData(document);
     const card = document.getElementById('user-data-card');
     expect(card.textContent).toContain('Download what Kiboto keeps about you');
+    expect(card.querySelector('.kb-title')?.textContent).toContain('Your data');
     card.querySelector('[data-udata="export"]').click();
     await flush();
     expect(api.get).toHaveBeenCalledWith('/api/users/u-me/export');
@@ -39,6 +40,22 @@ describe('Your data', () => {
     await flush();
     expect(api.post).toHaveBeenCalledWith('/api/users/u-lea/erase-data', { parts: ['chats', 'ai_log', 'index'] });
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('erased'), 'success');
+  });
+
+  it("puts someone else's data inside their page's section, under its heading and with no title of its own", () => {
+    document.body.innerHTML =
+      '<section class="pp-section"><h4 class="pp-h" id="pp-data-h">Their data</h4><div data-pp-data-anchor></div></section>';
+    const anchor = document.querySelector('[data-pp-data-anchor]');
+    installUserDataFor(anchor, LEA);
+    const card = anchor.querySelector('#user-data-card-edit');
+    expect(card).toBeTruthy();
+    expect(card.parentElement).toBe(anchor);
+    expect(card.textContent).not.toContain('Your data');
+    expect(card.querySelector('.kb-card')).toBeNull();
+    expect(card.querySelector('p.pp-line').textContent).toContain('Lea');
+    expect(card.querySelectorAll('.pp-actions [data-udata]')).toHaveLength(2);
+    installUserDataFor(anchor, LEA); // drawn again in place, never twice
+    expect(document.querySelectorAll('#user-data-card-edit')).toHaveLength(1);
   });
 
   it('says nothing when the confirmation was cancelled', async () => {

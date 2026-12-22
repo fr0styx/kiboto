@@ -41,11 +41,11 @@ export function askSectionHtml(mine, canInstall = false) {
       canInstall
         ? t(
             'aask.install_note',
-            'Install one from Kiboto’s catalog. Apps that need more are asked for: the people who look after this NAS say yes or no.'
+            'Install one from Kiboto’s catalog. Apps that need more are asked for: the people who look after this Kiboto say yes or no.'
           )
         : t(
             'aask.ask_note',
-            'Ask for one from the catalog. The people who look after this NAS are told and say yes or no.'
+            'Ask for one from the catalog. The people who look after this Kiboto are told and say yes or no.'
           )
     }</p>
     ${mine.length ? html`<ul class="ma-ask-mine">${mine.map(askRowHtml)}</ul>` : ''}

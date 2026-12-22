@@ -27,7 +27,7 @@ export function whyNot(code) {
   if (code === 'host')
     return t(
       'fw.why_host',
-      "Kiboto runs in a container on this NAS, so the NAS's own firewall applies (on Unraid or TrueNAS, set it there). Kiboto manages the firewall on its own system images."
+      "Kiboto runs in a container here, so the host's own firewall applies (on Unraid or TrueNAS, set it there). Kiboto manages the firewall on its own system images."
     );
   if (code === 'no_nft') return t('fw.why_nft', 'The nft tool is missing, so Kiboto cannot load firewall rules here.');
   if (code === 'no_cap')
@@ -40,9 +40,9 @@ export function firewallStatus(st) {
   return st?.enabled
     ? t(
         'fw.on_home',
-        'On: devices at home reach everything on this NAS. From outside your home, only what is ticked below.'
+        'On: devices at home reach everything on this Kiboto. From outside your home, only what is ticked below.'
       )
-    : t('fw.off_all', 'Off: anything that can reach this NAS can reach every service on it.');
+    : t('fw.off_all', 'Off: anything that can reach this Kiboto can reach every service on it.');
 }
 
 let _trialTick = null;
@@ -141,7 +141,7 @@ function html(st) {
     <fieldset class="fw-set"${lock ? ' disabled' : ''}>
       <legend>${escapeHtml(t('fw.outside', 'Reachable from outside your home'))}</legend>${rows}
     </fieldset>
-    <p class="fw-note" id="fw-home-note">${escapeHtml(t('fw.home_note', 'Your home network is: private addresses, Tailscale, and the IPv6 network this NAS is on.'))}</p>
+    <p class="fw-note" id="fw-home-note">${escapeHtml(t('fw.home_note', 'Your home network is: private addresses, Tailscale, and the IPv6 network this Kiboto is on.'))}</p>
     <details class="fw-rules"><summary>${escapeHtml(t('fw.show_rules', 'Show the rules'))}</summary><pre translate="no">${escapeHtml(st.rules || '')}</pre></details>
     <div class="fw-error" id="fw-error" role="alert" hidden></div>`;
 }

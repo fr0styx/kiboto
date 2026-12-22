@@ -305,8 +305,8 @@ export function attentionItems(att, ok = [], { plain = false } = {}) {
         session: plain ? '' : String(d.session || ''),
         title:
           dev.kind === 'phone'
-            ? t('actv.look_phone', "You signed in on a phone this NAS hasn't seen before")
-            : t('actv.look_device', "You signed in on a device this NAS hasn't seen before"),
+            ? t('actv.look_phone', "You signed in on a phone this Kiboto hasn't seen before")
+            : t('actv.look_device', "You signed in on a device this Kiboto hasn't seen before"),
         sub: [plain ? '' : dev.name, plain ? '' : dev.app, whenText(d.ts), place(d)].filter(Boolean).join(' · '),
       });
     }
@@ -341,7 +341,7 @@ export function groupNewDevices(items) {
     icon: devs[0].icon,
     title: t(
       'actv.look_devices',
-      "{n, plural, one {You signed in on # device this NAS hasn't seen before} other {You signed in on # devices this NAS hasn't seen before}}",
+      "{n, plural, one {You signed in on # device this Kiboto hasn't seen before} other {You signed in on # devices this Kiboto hasn't seen before}}",
       { n: devs.length }
     ),
     sub:

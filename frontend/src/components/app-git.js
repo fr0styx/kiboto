@@ -54,7 +54,7 @@ export function changeHtml(found) {
     ${
       found.env_example
         ? html`<details class="ag-diff"><summary>${t('appgit.env_example', 'Settings the repository suggests (.env.example)')}</summary>
-            <p class="ag-help">${t('appgit.env_note', 'Your .env stays on the NAS and is never taken from the repository. Copy what you need into the app’s Environment tab.')}</p>
+            <p class="ag-help">${t('appgit.env_note', 'Your .env stays on this Kiboto and is never taken from the repository. Copy what you need into the app’s Environment tab.')}</p>
             <pre>${found.env_example}</pre></details>`
         : ''
     }
@@ -65,7 +65,7 @@ export function changeHtml(found) {
 export function connectHtml(name, view = null) {
   const v = view || { url: '', ref: '', path: 'compose.yaml', also: [] };
   return html`${gitHead(name)}
-    <p class="ag-help">${t('appgit.intro', 'Kiboto reads the Compose file from the repository, shows what would change, and applies it only when you press Apply. Your .env stays on the NAS.')}</p>
+    <p class="ag-help">${t('appgit.intro', 'Kiboto reads the Compose file from the repository, shows what would change, and applies it only when you press Apply. Your .env stays on this Kiboto.')}</p>
     <label class="ag-field"><span>${t('appgit.url', 'Repository address (https)')}</span>
       <input id="ag-url" type="url" required placeholder="https://github.com/you/apps" autocomplete="off" value="${v.url}" /></label>
     <div class="ag-two">
@@ -182,7 +182,7 @@ export function followHtml(name, view, diff = '') {
       )}
     </fieldset>
     <label class="ag-poll"><span>${t('appgit.poll', 'Look for changes')}</span><select id="ag-poll">${polls}</select></label>
-    <p class="ag-help">${t('appgit.env_stays', 'Your .env stays on the NAS and is never taken from the repository.')}</p>
+    <p class="ag-help">${t('appgit.env_stays', 'Your .env stays on this Kiboto and is never taken from the repository.')}</p>
     <div class="ag-hook-url" id="ag-hook-url" hidden></div>
     <p class="ag-msg" id="ag-msg" role="status"></p>
     <div class="ag-actions kb-sheet-acts">

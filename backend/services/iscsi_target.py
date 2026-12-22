@@ -126,10 +126,10 @@ def _clean_allow(raw: Any) -> str:
 def _clean_folder(raw: Any) -> str:
     real = resolve_within(str(raw or "").strip(), ALLOWED_BROWSE_ROOTS)
     if real is None or not os.path.isdir(real) or any(c in real for c in "\n\r"):
-        raise DiskError("bad_folder", "That folder is not one of the NAS's shared folders.")
+        raise DiskError("bad_folder", "That folder is not one of this Kiboto's shared folders.")
     data = os.path.realpath(DATA_DIR)
     if real == data or real.startswith(data.rstrip(os.sep) + os.sep):
-        raise DiskError("bad_folder", "That folder is not one of the NAS's shared folders.")
+        raise DiskError("bad_folder", "That folder is not one of this Kiboto's shared folders.")
     return real
 
 

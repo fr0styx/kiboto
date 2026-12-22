@@ -135,7 +135,7 @@ export async function renderSsoPanel() {
       t('sso.ask_title', 'Turn on single sign-on?'),
       t(
         'sso.ask_msg',
-        'Anyone your sign-in provider lets in can then sign in to Kiboto, and people in its admin groups become administrators of this NAS.'
+        'Anyone your sign-in provider lets in can then sign in to Kiboto, and people in its admin groups become administrators of this Kiboto.'
       ),
       go
     );
@@ -280,7 +280,7 @@ export async function renderLdapPanel() {
       t('ldap.ask_title', 'Turn on directory sign-in?'),
       t(
         'ldap.ask_msg',
-        'Anyone the directory accepts can then sign in to Kiboto with its password, and members of its admin groups become administrators of this NAS.'
+        'Anyone the directory accepts can then sign in to Kiboto with its password, and members of its admin groups become administrators of this Kiboto.'
       ),
       go
     );

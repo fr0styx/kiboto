@@ -228,6 +228,29 @@
 .pa-map-row-name { font-weight: 800; color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-map-row-when { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-map-row-n { flex: 0 0 auto; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+/* the map in the light theme (ui-photos-map-light): a pale sea, land that stands out from it, and the
+   chips over the map (zoom, edge pills, Show all, place names) light with dark words; the dark see-through
+   chips left dark icons on dark */
+body.theme-light .pa-map-box { background: var(--role-n2); border-color: var(--kb-stroke-2); }
+body.theme-light .pa-map-grid { stroke: var(--kb-stroke-2); }
+body.theme-light .pa-map-land { fill: color-mix(in srgb, var(--role-primary) 26%, var(--role-n0)); stroke: color-mix(in srgb, var(--role-primary) 60%, var(--role-n0)); }
+body.theme-light :is(.pa-map-zoom, .pa-map-edge, .pa-map-all) { background: var(--role-n0); border-color: var(--kb-stroke-3); color: var(--role-n11); box-shadow: var(--kb-elev-1); }
+body.theme-light .pa-map-zbtn { color: var(--role-n11); }
+body.theme-light .pa-map-zbtn + .pa-map-zbtn { border-top-color: var(--kb-stroke-2); }
+body.theme-light :is(.pa-map-zbtn, .pa-map-edge, .pa-map-all):hover { background: var(--role-n3); }
+body.theme-light .pa-map-hint { padding: 4px 8px; border-radius: 8px; background: var(--role-n0); color: var(--role-n10); text-shadow: none; }
+body.theme-light .pa-pin:not(.is-lit) { border-color: var(--role-n0); box-shadow: 0 2px 8px rgba(var(--kb-scrim-rgb), 0.3); }
+body.theme-light .pa-pin:not(.is-lit)::after { border-top-color: var(--role-n0); }
+body.theme-light .pa-pin:not(.is-lit) .pa-pin-n { background: var(--role-n11); color: var(--role-n0); }
+body.theme-light .pa-pin-name { background: var(--role-n0); color: var(--role-n11); box-shadow: var(--kb-elev-1); }
+body.theme-light .pa-pin.is-lit .pa-pin-name { color: var(--role-primary-text); }
+/* the chosen place sits above its neighbours, so its name is never hidden under the next pin */
+.pa-pin-at:has(.pa-pin.is-lit) { z-index: 1; }
+/* on a touch screen the zoom, edge and Show all places buttons are 44px targets */
+@media (pointer: coarse) {
+  .pa-map-zbtn { width: 44px; height: 44px; }
+  .pa-map-edge, .pa-map-all { min-height: 44px; }
+}
 @container (max-width: 760px) {
   .pa-map-page { grid-template-columns: minmax(0, 1fr); }
   .pa-map-left { padding-right: 16px; }

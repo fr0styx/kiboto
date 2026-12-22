@@ -1,4 +1,4 @@
-/** RAW photos developed on the NAS (rawcv-b): the viewer's RAW side of a pair and a RAW zoomed past
+/** RAW photos developed on this Kiboto (rawcv-b): the viewer's RAW side of a pair and a RAW zoomed past
  *  its preview show the developed picture once it loaded, Details' "Download as JPEG", and the
  *  household's switch with how much is kept. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -88,7 +88,7 @@ describe('the addresses and when to swap', () => {
     expect(dev.pastThePreview({ zoom: 3 }, { fit: 0.5, nw: 1600 }, {})).toBe(false); // size unknown
   });
 
-  it('asks again a few times while the NAS develops another photo, then gives up', async () => {
+  it('asks again a few times while this Kiboto develops another photo, then gives up', async () => {
     const waits = [];
     bad = /busy/;
     expect(await dev.loadPicture('/busy', async (ms) => void waits.push(ms))).toBe(false);
@@ -101,7 +101,7 @@ describe('the addresses and when to swap', () => {
 describe('Download as JPEG', () => {
   const res = (status, body = {}) => ({ ok: status === 200, status, json: async () => body, blob: async () => 'B' });
 
-  it('waits while the NAS is busy, then saves name.jpg', async () => {
+  it('waits while this Kiboto is busy, then saves name.jpg', async () => {
     const answers = [res(503), res(200)];
     const asked = [];
     const saved = [];
@@ -147,7 +147,7 @@ describe('the viewer', () => {
   it('shows the RAW of a pair developed once it loaded, and says so', async () => {
     pv.openViewer([jpeg({ raw: { ...RAW } })], 0);
     const rawBtn = /** @type {HTMLElement} */ (vw().querySelector('[data-vw-side="raw"]'));
-    expect(rawBtn.title).toBe('The RAW file, developed on this NAS');
+    expect(rawBtn.title).toBe('The RAW file, developed on this Kiboto');
     rawBtn.click();
     expect(img().getAttribute('src')).toContain('/api/fs/preview/image'); // the preview first
     await vi.waitFor(() => expect(img().getAttribute('src')).toContain('developed=1'));
@@ -209,6 +209,6 @@ describe('the household settings', () => {
     box.innerHTML = String(settings.developHtml({ develop: false, develop_ready: false, develop_cache_mb: 2048 }));
     const sw = /** @type {HTMLInputElement} */ (box.querySelector('[data-house="develop"]'));
     expect(sw.disabled).toBe(true);
-    expect(box.textContent).toContain('LibRaw is not on this NAS');
+    expect(box.textContent).toContain('LibRaw is not on this Kiboto');
   });
 });

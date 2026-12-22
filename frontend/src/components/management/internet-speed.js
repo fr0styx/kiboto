@@ -16,8 +16,8 @@ export function internetResultNodes(last) {
   if (!last) return [];
   const dl = el('dl', 'net-dl');
   const row = (label, value) => dl.append(el('dt', '', label), el('dd', '', value));
-  row(t('net.inet_down', 'From the internet to the NAS'), speedText(last.down_mbit || 0));
-  row(t('net.inet_up', 'From the NAS to the internet'), speedText(last.up_mbit || 0));
+  row(t('net.inet_down', 'From the internet to this Kiboto'), speedText(last.down_mbit || 0));
+  row(t('net.inet_up', 'From this Kiboto to the internet'), speedText(last.up_mbit || 0));
   row(t('net.speed_delay', 'Answer time'), t('net.speed_ms', '{value} ms', { value: Math.round(last.answer_ms || 0) }));
   const when = el(
     'p',

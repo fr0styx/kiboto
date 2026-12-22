@@ -38,7 +38,7 @@ export async function renderLoginChooser() {
     className: 'immich-note',
     textContent: t(
       'lgc.desc',
-      'Each person then picks their name instead of typing it. Anyone who can open the sign-in page sees every name, so leave it off when the NAS can be reached from outside your home.'
+      'Each person then picks their name instead of typing it. Anyone who can open the sign-in page sees every name, so leave it off when this Kiboto can be reached from outside your home.'
     ),
   });
   const words = Object.assign(document.createElement('span'), { className: 'sec-oc-words' });

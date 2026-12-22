@@ -8,7 +8,7 @@ export function kvmWords(kvm) {
     case 'active':
       return t('vmh.kvm_active', 'Fast: hardware virtualization is on');
     case 'container_restricted':
-      return t('vmh.kvm_container', "Slow: the NAS supports it, but Kiboto's container may not use it");
+      return t('vmh.kvm_container', "Slow: the host supports it, but Kiboto's container may not use it");
     case 'module_missing':
       return t('vmh.kvm_module', 'Slow: the virtualization module is not loaded');
     case 'restricted':
@@ -37,7 +37,7 @@ export function kvmFix(kvm) {
     case 'container_restricted':
       return t(
         'vmh.fix_container',
-        "The NAS supports it, but Kiboto's container may not open /dev/kvm. On Unraid, add \u201c--device /dev/kvm\u201d to Extra Parameters in Kiboto's container template; with Docker Compose, add devices: ['/dev/kvm:/dev/kvm'] and device_cgroup_rules: ['c 10:232 rwm']."
+        "The host supports it, but Kiboto's container may not open /dev/kvm. On Unraid, add \u201c--device /dev/kvm\u201d to Extra Parameters in Kiboto's container template; with Docker Compose, add devices: ['/dev/kvm:/dev/kvm'] and device_cgroup_rules: ['c 10:232 rwm']."
       );
     case 'module_missing':
       return t(
@@ -47,7 +47,7 @@ export function kvmFix(kvm) {
     case 'restricted':
       return t('vmh.fix_restricted', 'Make sure /dev/kvm exists on the host and Kiboto may read and write it.');
     case 'bios_disabled':
-      return t('vmh.fix_bios', 'Restart the NAS and switch on Intel VT-x or AMD SVM in its BIOS or UEFI settings.');
+      return t('vmh.fix_bios', 'Restart this Kiboto and switch on Intel VT-x or AMD SVM in its BIOS or UEFI settings.');
     default:
       return kvm?.remediation || '';
   }

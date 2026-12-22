@@ -42,7 +42,7 @@ export function syslogWhy(kind) {
     no_host: t('actlog.syslog_why.no_host', 'no server by that name was found'),
     refused: t('actlog.syslog_why.refused', 'it refused the connection (check the port)'),
     timeout: t('actlog.syslog_why.timeout', "it didn't answer in time"),
-    unreachable: t('actlog.syslog_why.unreachable', "its network can't be reached from this NAS"),
+    unreachable: t('actlog.syslog_why.unreachable', "its network can't be reached from this Kiboto"),
     dropped: t('actlog.syslog_why.dropped', 'it closed the connection'),
   };
   return words[kind] || t('actlog.syslog_why.failed', 'the connection failed');
@@ -51,7 +51,7 @@ export function syslogWhy(kind) {
 /** How sending goes, in one line. */
 export function syslogStatus(st) {
   const s = st?.syslog?.status || {};
-  if (!st?.syslog?.enabled) return { text: t('actlog.syslog_off', 'Off. Nothing leaves this NAS.'), bad: false };
+  if (!st?.syslog?.enabled) return { text: t('actlog.syslog_off', 'Off. Nothing leaves this Kiboto.'), bad: false };
   if (s.last_error)
     return {
       text: t('actlog.syslog_error', "Couldn't reach the server: {error}. Kiboto tries again; waiting to go: {n}.", {

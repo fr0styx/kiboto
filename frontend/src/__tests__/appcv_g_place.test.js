@@ -2,8 +2,8 @@
  * appcv-g: App Center → Settings → Where app data lives. "Change…" picks the pool apps installed from
  * now on keep their data on (administrators); "Offered at install" lists the shared folders an install
  * offers, and its editor changes them; the install dialog lists those folders ticked and sends only
- * the ones left ticked; an app's page says "Works on this NAS" and that the graphics chip speeds it
- * up when the app asks for one and this NAS has one.
+ * the ones left ticked; an app's page says "Works on this Kiboto" and that the graphics chip speeds it
+ * up when the app asks for one and this Kiboto has one.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -228,7 +228,7 @@ describe('the install dialog', () => {
   });
 });
 
-describe('an app’s page: Works on this NAS', () => {
+describe('an app’s page: Works on this Kiboto', () => {
   const JF = {
     id: 'jellyfin',
     name: 'Jellyfin',
@@ -241,12 +241,12 @@ describe('an app’s page: Works on this NAS', () => {
     const div = document.createElement('div');
     div.innerHTML = String(page.appPageHtml(app, state));
     const cell = [...div.querySelectorAll('.aps-strip-cell')].find(
-      (c) => c.querySelector('dt')?.textContent === 'Works on this NAS'
+      (c) => c.querySelector('dt')?.textContent === 'Works on this Kiboto'
     );
     return [cell?.querySelector('.aps-strip-v')?.textContent, cell?.querySelector('.aps-strip-sub')?.textContent];
   };
 
-  it('says the graphics chip speeds it up only when the app asks for one and this NAS has one', () => {
+  it('says the graphics chip speeds it up only when the app asks for one and this Kiboto has one', () => {
     expect(facts(JF, { gpu: true })).toEqual(['Yes', 'Your graphics chip speeds it up']);
     expect(facts(JF, { gpu: false })).toEqual(['Yes', undefined]);
     expect(facts({ ...JF, devices: [] }, { gpu: true })).toEqual(['Yes', undefined]);

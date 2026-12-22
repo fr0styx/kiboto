@@ -18,13 +18,13 @@ describe('switch off when too hot', () => {
     expect(heatStatus(ST)).toBe('Off');
     expect(heatStatus(null)).toBe('Off');
     expect(heatStatus({ ...ST, enabled: true })).toBe(
-      'On: a hard drive at 60 °C or an NVMe drive at 80 °C for 3 minutes switches the NAS off.'
+      'On: a hard drive at 60 °C or an NVMe drive at 80 °C for 3 minutes switches this Kiboto off.'
     );
     expect(heatStatus({ ...ST, enabled: true, can_power_off: false })).toMatch(
       /stops the apps and virtual machines\.$/
     );
     expect(heatStatus({ ...ST, enabled: true, last: { at: 1795000000, outcome: 'off' } })).toMatch(
-      /Last time \(.+\) it switched the NAS off\.$/
+      /Last time \(.+\) it switched this Kiboto off\.$/
     );
     expect(heatStatus({ ...ST, enabled: true, last: { at: 1795000000, outcome: 'by_hand' } })).toMatch(
       /switched off by hand\.$/

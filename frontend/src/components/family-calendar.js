@@ -92,7 +92,7 @@ export function familyCalendarBody(info, onAdd) {
         className: 'invite-meta',
         textContent: t(
           'fc.plain_http',
-          "The office suite answers only over plain HTTP on your home network, so a phone signing in there would send your Kiboto name and password unencrypted. To sync phones safely, connect Tailscale under Use from anywhere, on this NAS and on each phone, and set the office suite's access to Your private network in Apps. This card then shows the encrypted address and the phone set-up."
+          "The office suite answers only over plain HTTP on your home network, so a phone signing in there would send your Kiboto name and password unencrypted. To sync phones safely, connect Tailscale under Use from anywhere, on this Kiboto and on each phone, and set the office suite's access to Your private network in Apps. This card then shows the encrypted address and the phone set-up."
         ),
       }),
       desktopHint()

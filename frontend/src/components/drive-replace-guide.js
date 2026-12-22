@@ -241,7 +241,10 @@ function sizeRulesHtml(guide) {
 export function outWhySaid(why) {
   const said = {
     btrfs: () =>
-      t('rg.out_btrfs', 'A btrfs pool cannot set one drive aside while it runs: shut the NAS down before you pull it.'),
+      t(
+        'rg.out_btrfs',
+        'A btrfs pool cannot set one drive aside while it runs: shut this Kiboto down before you pull it.'
+      ),
     no_copy: () => t('rg.out_no_copy', 'This pool keeps no second copy, so the drive stays in use until it comes out.'),
     degraded: () =>
       t(
@@ -258,7 +261,7 @@ export function outWhySaid(why) {
     ambiguous: () =>
       t(
         'rg.out_ambiguous',
-        'Another drive here reports the same serial number (two drives in one dock often do), so Kiboto cannot tell them apart. Shut the NAS down before you pull it.'
+        'Another drive here reports the same serial number (two drives in one dock often do), so Kiboto cannot tell them apart. Shut this Kiboto down before you pull it.'
       ),
     not_out: () => t('rg.out_not_out', 'That drive is not out of use.'),
     elsewhere: () => t('rg.out_elsewhere', 'Take drives out of use in the host system’s own storage settings.'),
@@ -495,15 +498,18 @@ export function takeOutHtml(guide) {
   const steps =
     how.how === 'hot_swap'
       ? [
-          t('rg.to_hot', 'Pull {place} while the NAS runs: the host says its port can be swapped live.', { place }),
+          t('rg.to_hot', 'Pull {place} while this Kiboto runs: the host says its port can be swapped live.', { place }),
           t('rg.to_in', 'Slide the new drive in.'),
         ]
       : [
           how.host_says === false
-            ? t('rg.to_off_no', 'Shut the NAS down first: the host says its port cannot be swapped while it runs.')
-            : t('rg.to_off', 'Shut the NAS down first: the host does not say its port can be swapped while it runs.'),
+            ? t('rg.to_off_no', 'Shut this Kiboto down first: the host says its port cannot be swapped while it runs.')
+            : t(
+                'rg.to_off',
+                'Shut this Kiboto down first: the host does not say its port can be swapped while it runs.'
+              ),
           t('rg.to_pull', 'Pull {place} and slide the new drive in.', { place }),
-          t('rg.to_start', 'Start the NAS again.'),
+          t('rg.to_start', 'Start this Kiboto again.'),
         ];
   return html`<h4 class="rg-to-h">${t('rg.to_title', 'Taking it out')}</h4>
     <ol class="drive-guide-steps rg-take-out" data-rg-how="${how.how}">
@@ -595,7 +601,7 @@ export function stepLines(guide) {
     bay: placeSaid(guide.bay),
     swap: guide.take_out
       ? guide.take_out.how === 'hot_swap'
-        ? t('rg.rail_hot', 'While the NAS runs')
+        ? t('rg.rail_hot', 'While this Kiboto runs')
         : t('rg.rail_off', 'After a shutdown')
       : '',
     rebuild:

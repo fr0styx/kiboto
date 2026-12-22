@@ -491,7 +491,7 @@ async def photos_face_model_delete():
 
 def _faces_on() -> None:
     if not photo_faces.settings()["enabled"]:
-        raise ApiError(409, "People in photos is off on this NAS.", "faces_off")
+        raise ApiError(409, "People in photos is off on this Kiboto.", "faces_off")
 
 
 @router.get("/photos/people", dependencies=[READ])

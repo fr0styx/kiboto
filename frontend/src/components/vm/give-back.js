@@ -28,9 +28,9 @@ export function giveBackFieldHtml(vm) {
   return html`<div>
     <label class="vmx-check">
       <input type="checkbox" id="vm-edit-give-back" ${givesBack(vm) ? 'checked' : ''} />
-      <span>${t('vmgb.label', 'Give unused memory back to the NAS')}</span>
+      <span>${t('vmgb.label', 'Give unused memory back to this Kiboto')}</span>
     </label>
-    <p class="vmx-hint">${t('vmgb.hint', 'Memory the machine does not use goes to the NAS for its cache, and comes back when the machine needs it. Used from its next start.')}${
+    <p class="vmx-hint">${t('vmgb.hint', 'Memory the machine does not use goes to this Kiboto for its cache, and comes back when the machine needs it. Used from its next start.')}${
       isWindows(vm)
         ? html` ${t('vmgb.windows', 'Windows needs the Balloon driver and service from the guest tools disc (virtio-win).')}`
         : ''

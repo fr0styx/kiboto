@@ -24,7 +24,7 @@ function askSetup(disk, next) {
   const name = disk.name || disk.path;
   showConfirmToast(
     t('usb.setup_title', 'Use this disk for backups?'),
-    t('usb.setup_msg', '{name} has no backups yet. Keep a copy of this NAS on it, brought up to date every night?', {
+    t('usb.setup_msg', '{name} has no backups yet. Keep a copy of this Kiboto on it, brought up to date every night?', {
       name,
     }),
     async () => {
@@ -49,7 +49,7 @@ function ask(disk, kind, rest) {
   const backups = (disk.backups || []).map((b) => escapeHtml(b.name || b.id)).join(', ');
   const title =
     kind === 'backup'
-      ? t('usb.backup_title', 'Back up the NAS to this disk?')
+      ? t('usb.backup_title', 'Back up this Kiboto to this disk?')
       : t('usb.import_title', 'Import photos from this disk?');
   const msg =
     kind === 'backup'

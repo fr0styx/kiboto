@@ -32,7 +32,7 @@ export function previewText(p) {
   if (!p.ok) return t('sync2.preview_failed', 'The preview failed: {why}', { why: p.error || '' });
   const parts = [
     t('sync2.to_cloud', '{n, plural, one {# file} other {# files}} to the cloud', { n: p.to_remote || 0 }),
-    t('sync2.to_here', '{n, plural, one {# file} other {# files}} to this NAS', { n: p.to_local || 0 }),
+    t('sync2.to_here', '{n, plural, one {# file} other {# files}} to this Kiboto', { n: p.to_local || 0 }),
   ];
   const deletes = (p.delete_remote || 0) + (p.delete_local || 0);
   if (deletes) parts.push(t('sync2.deletes', '{n, plural, one {# deletion} other {# deletions}}', { n: deletes }));
@@ -52,7 +52,7 @@ export function previewText(p) {
 export function deletionsList(p) {
   const files = (p && p.files) || {};
   const cloud = (files.delete_remote || []).map((n) => t('sync2.del_cloud', 'In the cloud: {name}', { name: n }));
-  const here = (files.delete_local || []).map((n) => t('sync2.del_here', 'On this NAS: {name}', { name: n }));
+  const here = (files.delete_local || []).map((n) => t('sync2.del_here', 'On this Kiboto: {name}', { name: n }));
   const names = [...cloud, ...here];
   if (!names.length) return null;
   const total = (p.delete_remote || 0) + (p.delete_local || 0);

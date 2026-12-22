@@ -22,7 +22,7 @@ describe('firewall card (audit A13)', () => {
   });
 
   it('says why it cannot be managed here', () => {
-    expect(whyNot('host')).toContain("the NAS's own firewall applies");
+    expect(whyNot('host')).toContain("the host's own firewall applies");
     expect(whyNot('no_nft')).toContain('nft tool is missing');
     expect(whyNot('no_cap')).toContain('NET_ADMIN');
     expect(whyNot('')).toBe('');
@@ -30,10 +30,10 @@ describe('firewall card (audit A13)', () => {
 
   it('says what on and off mean', () => {
     expect(firewallStatus({ enabled: true })).toBe(
-      'On: devices at home reach everything on this NAS. From outside your home, only what is ticked below.'
+      'On: devices at home reach everything on this Kiboto. From outside your home, only what is ticked below.'
     );
     expect(firewallStatus({ enabled: false })).toBe(
-      'Off: anything that can reach this NAS can reach every service on it.'
+      'Off: anything that can reach this Kiboto can reach every service on it.'
     );
     expect(firewallStatus(null)).toContain('Off:');
   });
@@ -50,7 +50,7 @@ describe('firewall card (audit A13)', () => {
     await renderFirewallCard();
     const box = /** @type {HTMLElement} */ (document.getElementById('firewall-card'));
     expect(box.hidden).toBe(false);
-    expect(box.querySelector('#fw-status')?.textContent).toContain('Off: anything that can reach this NAS');
+    expect(box.querySelector('#fw-status')?.textContent).toContain('Off: anything that can reach this Kiboto');
     expect(box.querySelector('#fw-why')?.textContent).toContain('Kiboto runs in a container');
     expect(/** @type {HTMLButtonElement} */ (box.querySelector('#fw-toggle')).disabled).toBe(true);
     expect(box.querySelectorAll('fieldset[disabled]').length).toBe(1);

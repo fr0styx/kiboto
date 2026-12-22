@@ -14,7 +14,7 @@ export function heatStatus(st) {
   const what = st.can_power_off
     ? t(
         'heat.st_on',
-        'On: a hard drive at {hdd} °C or an NVMe drive at {nvme} °C for {min} minutes switches the NAS off.',
+        'On: a hard drive at {hdd} °C or an NVMe drive at {nvme} °C for {min} minutes switches this Kiboto off.',
         { hdd: st.hdd_c, nvme: st.nvme_c, min: st.hold_min }
       )
     : t(
@@ -26,8 +26,8 @@ export function heatStatus(st) {
   if (!last || !last.at) return what;
   const when = formatDateTime(last.at * 1000);
   if (last.outcome === 'off')
-    return `${what} ${t('heat.last_off', 'Last time ({when}) it switched the NAS off.', { when })}`;
-  return `${what} ${t('heat.last_hand', 'Last time ({when}) it stopped the apps; the NAS had to be switched off by hand.', { when })}`;
+    return `${what} ${t('heat.last_off', 'Last time ({when}) it switched this Kiboto off.', { when })}`;
+  return `${what} ${t('heat.last_hand', 'Last time ({when}) it stopped the apps; this Kiboto had to be switched off by hand.', { when })}`;
 }
 
 function html(st) {
@@ -43,11 +43,11 @@ function html(st) {
       st.can_power_off
         ? t(
             'heat.help',
-            'A last line of defence when the fans cannot keep up, say a fan has failed or a vent is blocked. Kiboto warns you first, then stops the virtual machines and apps, saves what is in memory and switches the NAS off. Sleeping drives are never woken for it.'
+            'A last line of defence when the fans cannot keep up, say a fan has failed or a vent is blocked. Kiboto warns you first, then stops the virtual machines and apps, saves what is in memory and switches itself off. Sleeping drives are never woken for it.'
           )
         : t(
             'heat.help_apps',
-            "A last line of defence when the fans cannot keep up. Kiboto can't switch this NAS off by itself, so it warns you, stops the virtual machines and apps to cool it down, and asks you to switch it off by hand. Sleeping drives are never woken for it."
+            "A last line of defence when the fans cannot keep up. Kiboto can't switch itself off here, so it warns you, stops the virtual machines and apps to cool it down, and asks you to switch it off by hand. Sleeping drives are never woken for it."
           )
     )}</p>
     <div class="fw-error" id="heat-error" role="alert" hidden></div>`;

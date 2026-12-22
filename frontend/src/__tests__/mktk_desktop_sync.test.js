@@ -1,6 +1,6 @@
 // mkt-k: Sync with your computer on the catalog's Syncthing app. Not installed: Set it up (administrators) or
 // a note; installed: Connect (administrators), then the person's computers and folders with their state, the
-// steps to add a computer with this NAS's ID as text and QR, and the form that adds it.
+// steps to add a computer with this Kiboto's ID as text and QR, and the form that adds it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api, ApiError } from '../api.js';
 import * as toast from '../toast.js';
@@ -119,7 +119,7 @@ describe('what the card does', () => {
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/desktop-sync/disconnect', {}));
   });
 
-  it('Add a computer shows this NAS’s ID as text and QR, then sends the computer’s ID and ticked folders', async () => {
+  it('Add a computer shows this Kiboto’s ID as text and QR, then sends the computer’s ID and ticked folders', async () => {
     vi.spyOn(api, 'get').mockResolvedValue(BASE);
     const post = vi
       .spyOn(api, 'post')
@@ -170,7 +170,7 @@ describe('what the card does', () => {
     await vi.waitFor(() => expect(mount().textContent).toContain('No computers yet.'));
     expect(del).toHaveBeenCalledWith(`/api/desktop-sync/computers/${LAPTOP}`);
     expect(asked.mock.calls[0][0]).toBe('Stop syncing with Sam <laptop>?');
-    expect(asked.mock.calls[0][1]).toContain('The files stay on this NAS and on the computer.');
+    expect(asked.mock.calls[0][1]).toContain('The files stay on this Kiboto and on the computer.');
     await ds.renderDesktopSync(mount());
     vi.spyOn(api, 'get').mockResolvedValue(BASE);
     mount().innerHTML = String(ds.desktopSyncHtml(BASE));

@@ -30,7 +30,7 @@ export function ipv6Html(st) {
   return `<div class="nsv-xs-muted-2" id="ddns-ipv6">${escapeHtml(
     t(
       'ddns.ipv6_held',
-      "IPv6 is not published: this NAS's own IPv6 address can be reached from the whole internet, and Kiboto's firewall is off. Turn the firewall on to publish it too."
+      "IPv6 is not published: this Kiboto's own IPv6 address can be reached from the whole internet, and Kiboto's firewall is off. Turn the firewall on to publish it too."
     )
   )} <button type="button" class="btn-pill-toggle" id="ddns-firewall">${escapeHtml(
     t('ddns.open_firewall', 'Firewall settings')

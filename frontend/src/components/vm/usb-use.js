@@ -10,9 +10,9 @@ import { showConfirmToast, showToast } from '../../toast.js';
 /** The note shown after the device's name, or "". */
 export function usbUseNote(d) {
   if (d?.nas_use === 'network')
-    return t('vmd.usb_use_network', "this NAS's own network connection: it can't be given to a machine");
-  if (d?.nas_use === 'storage') return t('vmd.usb_use_storage', 'used by this NAS: a USB drive');
-  if (d?.nas_use === 'ups') return t('vmd.usb_use_ups', 'used by this NAS: the UPS');
+    return t('vmd.usb_use_network', "this Kiboto's own network connection: it can't be given to a machine");
+  if (d?.nas_use === 'storage') return t('vmd.usb_use_storage', 'used by this Kiboto: a USB drive');
+  if (d?.nas_use === 'ups') return t('vmd.usb_use_ups', 'used by this Kiboto: the UPS');
   return '';
 }
 
@@ -26,7 +26,7 @@ export function confirmUsbUse(item, add) {
     showToast(
       t(
         'vmd.usb_q_network',
-        "This USB network adapter carries this NAS's own connection. Given to the machine, the NAS would drop off the network, so it can't be added."
+        "This USB network adapter carries this Kiboto's own connection. Given to the machine, this Kiboto would drop off the network, so it can't be added."
       ),
       'error'
     );
@@ -36,11 +36,11 @@ export function confirmUsbUse(item, add) {
     item.nas_use === 'ups'
       ? t(
           'vmd.usb_q_ups',
-          'This is the UPS this NAS watches. Given to the machine, the NAS can no longer shut down safely on a power cut. Add it anyway?'
+          'This is the UPS this Kiboto watches. Given to the machine, this Kiboto can no longer shut down safely on a power cut. Add it anyway?'
         )
       : t(
           'vmd.usb_q_storage',
-          'This USB drive is used by this NAS (it may be the boot drive). Given to the machine, it disappears from the NAS. Add it anyway?'
+          'This USB drive is used by this Kiboto (it may be the boot drive). Given to the machine, it disappears from this Kiboto. Add it anyway?'
         );
   showConfirmToast(what, () => add());
   return true;

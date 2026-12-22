@@ -203,8 +203,8 @@ function advancedHtml(f) {
   return html`<details class="vmx-more-opts vmlx-adv" ${f.nesting ? 'open' : ''}>
     <summary>${t('lxcm.advanced', 'Advanced')}</summary>
     <label class="vmx-check"><input type="checkbox" id="vmlx-nesting" ${chk(f.nesting)} /><span>${t('lxcm.nesting', 'Allow Docker inside')}</span></label>
-    <p class="vmx-hint vmlx-risk">${t('lxcm.nesting_risk', 'Docker needs more rights inside. This weakens the wall between the light machine and the NAS: turn it on only for software you trust.')}</p>
-    <label class="vmx-check"><input type="checkbox" id="vmlx-auto" ${chk(f.autostart)} /><span>${t('lxcm.autostart', 'Start with the NAS')}</span></label>
+    <p class="vmx-hint vmlx-risk">${t('lxcm.nesting_risk', 'Docker needs more rights inside. This weakens the wall between the light machine and this Kiboto: turn it on only for software you trust.')}</p>
+    <label class="vmx-check"><input type="checkbox" id="vmlx-auto" ${chk(f.autostart)} /><span>${t('lxcm.autostart', 'Start with this Kiboto')}</span></label>
   </details>`;
 }
 
@@ -476,7 +476,7 @@ export function openNewChoice(open) {
       <button type="button" class="vm-preset" data-kind="vm"><strong>${t('lxcm.vm_kind', 'Virtual machine')}</strong>
         <span>${t('lxcm.kind_vm', 'A whole computer of its own: Windows, Home Assistant or any Linux. Uses more memory.')}</span></button>
       <button type="button" class="vm-preset" data-kind="light"><strong>${t('lxcm.kind_light_title', 'Light machine (container)')}</strong>
-        <span>${t('lxcm.kind_light', 'A Linux system that shares the NAS’s own core: starts in seconds and needs little memory.')}</span></button>
+        <span>${t('lxcm.kind_light', 'A Linux system that shares this Kiboto’s own core: starts in seconds and needs little memory.')}</span></button>
     </div>`,
   });
   modal.addEventListener('click', (e) => {

@@ -18,7 +18,7 @@ export function zoneHtml(current) {
   const zones = allZones();
   const list = current && !zones.includes(current) ? [current, ...zones] : zones;
   return html`<label class="kb-field" for="server-zone-select">
-      <span class="kb-title">${t('setb.zone_title', 'Time zone of the NAS')}</span>
+      <span class="kb-title">${t('setb.zone_title', 'Time zone of this Kiboto')}</span>
       <span class="kb-muted">${t('setb.zone_desc', 'Schedules, logs, alerts and the front screen’s clock follow it. Your own clock is under You.')}</span>
       <select id="server-zone-select" class="tz-select-input">
         ${list.map((z) => html`<option value="${z}" ${z === current ? 'selected' : ''}>${z === 'UTC' ? 'UTC' : `${cityOf(z)} (${z})`}</option>`)}
@@ -55,7 +55,7 @@ export async function renderServerZone(doc = document) {
     err.hidden = true;
     try {
       saved = await setServerZone(select.value);
-      showToast(t('setb.zone_saved', 'The NAS’s time zone is now {zone}', { zone: saved }), 'success');
+      showToast(t('setb.zone_saved', 'This Kiboto’s time zone is now {zone}', { zone: saved }), 'success');
     } catch (e) {
       select.value = saved;
       err.textContent = t('tz.server_failed', "The server's time zone wasn't changed: {error}", {

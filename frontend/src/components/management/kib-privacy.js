@@ -41,17 +41,17 @@ export function onThisNas(url) {
  */
 /** The "On this NAS" line: are chats and the index encrypted (AI decision 11)? */
 export function atRestLine(state) {
-  if (state === 'encrypted') return t('kibp.enc_on', 'On this NAS: chats and the index are encrypted.');
-  if (state === 'encrypting') return t('kibp.enc_going', 'On this NAS: chats and the index are being encrypted.');
+  if (state === 'encrypted') return t('kibp.enc_on', 'On this Kiboto: chats and the index are encrypted.');
+  if (state === 'encrypting') return t('kibp.enc_going', 'On this Kiboto: chats and the index are being encrypted.');
   if (state === 'locked')
     return t(
       'kibp.enc_locked',
-      'On this NAS: chats and the index are encrypted, but the key is missing or wrong, so Kib cannot open them.'
+      'On this Kiboto: chats and the index are encrypted, but the key is missing or wrong, so Kib cannot open them.'
     );
   if (state === 'off')
     return t(
       'kibp.enc_off',
-      'On this NAS: chats and the index are not encrypted. Set KIBOTO_DATA_KEY in the container settings to encrypt them.'
+      'On this Kiboto: chats and the index are not encrypted. Set KIBOTO_DATA_KEY in the container settings to encrypt them.'
     );
   return '';
 }
@@ -91,13 +91,13 @@ export function renderKibPrivacy(listEl, cfg) {
 export function captionsNote(state) {
   const help = t(
     'ai.transcribe_captions_help',
-    'Captions for films use this server only when it runs on this NAS: an app such as OpenVINO Model Server with a Whisper model, or a faster-whisper server, at its app address (for example http://kiboto-ovms:8000/v3). The app catalog has no speech app yet: install one as your own app.'
+    'Captions for films use this server only when it runs on this Kiboto: an app such as OpenVINO Model Server with a Whisper model, or a faster-whisper server, at its app address (for example http://kiboto-ovms:8000/v3). The app catalog has no speech app yet: install one as your own app.'
   );
   const warn =
     state === 'not_here'
       ? t(
           'ai.transcribe_not_here',
-          'This server is not on this NAS, so films get no captions from it and no sound of a film is sent. Voice memos are still transcribed with it.'
+          'This server is not on this Kiboto, so films get no captions from it and no sound of a film is sent. Voice memos are still transcribed with it.'
         )
       : '';
   return { help, warn };

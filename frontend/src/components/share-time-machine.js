@@ -11,7 +11,7 @@ export function timeMachineHtml(data, host = '') {
   const folders = Array.isArray(data?.folders) ? data.folders : [];
   const steps = `<ol class="tm-steps">
       <li>${escapeHtml(t('tm.step1', 'On the Mac, open System Settings → General → Time Machine.'))}</li>
-      <li>${escapeHtml(t('tm.step2', 'Choose "Add Backup Disk" and pick the folder from this NAS.'))}</li>
+      <li>${escapeHtml(t('tm.step2', 'Choose "Add Backup Disk" and pick the folder from this Kiboto.'))}</li>
       <li>${escapeHtml(t('tm.step3', 'Sign in with your Kiboto name and password when the Mac asks.'))}</li>
     </ol>`;
   let body;

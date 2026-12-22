@@ -33,13 +33,13 @@ const WHY = {
   refused: ['standby.why.refused', 'it refused'],
   bad_message: ['standby.why.bad_message', 'its answer could not be read'],
   clock: ['standby.why.clock', 'the two boxes do not agree on the time'],
-  not_paired: ['standby.why.not_paired', 'it is no longer paired with this NAS'],
+  not_paired: ['standby.why.not_paired', 'it is no longer paired with this Kiboto'],
 };
 
 /** How the last contact with the other NAS went, in a sentence. */
 export function haReach(peer) {
   if (!peer || peer.reachable === null || peer.reachable === undefined)
-    return t('standby.unchecked', 'Not checked since this NAS started.');
+    return t('standby.unchecked', 'Not checked since this Kiboto started.');
   if (peer.reachable)
     return t('standby.reached', 'Reached {when}.', { when: formatDateTime((peer.last_contact || 0) * 1000) });
   const why = WHY[peer.error] || WHY.unreachable;
@@ -61,7 +61,7 @@ export function haCopy(view) {
   const said = view.copy
     ? t(
         'standby.copy_have',
-        'People and settings of {name}: a copy from {when} ({size}). It is applied only when this NAS takes over.',
+        'People and settings of {name}: a copy from {when} ({size}). It is applied only when this Kiboto takes over.',
         {
           name: view.copy.name || '?',
           when: formatDateTime((view.copy.made || 0) * 1000),
@@ -73,8 +73,8 @@ export function haCopy(view) {
 }
 
 const FOLDER_WHY = {
-  full: ['standby.fw_full', 'this NAS is full'],
-  make_folder: ['standby.fw_make', 'make a shared folder of that name on this NAS first'],
+  full: ['standby.fw_full', 'this Kiboto is full'],
+  make_folder: ['standby.fw_make', 'make a shared folder of that name on this Kiboto first'],
   no_folder: ['standby.fw_gone', 'the first NAS no longer has it'],
   unreachable: ['standby.fw_unreachable', 'the first NAS did not answer'],
 };
@@ -108,7 +108,7 @@ export function haFolderLine(name, last) {
     said.push(
       t(
         'standby.f_kept',
-        "{count, plural, one {# file of this NAS's own was left alone} other {# files of this NAS's own were left alone}}.",
+        "{count, plural, one {# file of this Kiboto's own was left alone} other {# files of this Kiboto's own were left alone}}.",
         {
           count: last.kept_yours,
         }
@@ -124,7 +124,7 @@ export function haFolderLine(name, last) {
         }
       )
     );
-  if (last.why === 'full') said.push(t('standby.f_full', 'It stopped because this NAS is full.'));
+  if (last.why === 'full') said.push(t('standby.f_full', 'It stopped because this Kiboto is full.'));
   return said.join(' ');
 }
 
@@ -138,7 +138,7 @@ function foldersPart() {
       className: 'immich-note',
       textContent: t(
         'standby.folders_hint',
-        'The folders you tick are fetched from the first NAS every night into shared folders of the same names on this NAS. A file deleted on the first NAS is kept here for {days, plural, one {# day} other {# days}} in a hidden folder. Fetching wakes the drives of both boxes.',
+        'The folders you tick are fetched from the first NAS every night into shared folders of the same names on this Kiboto. A file deleted on the first NAS is kept here for {days, plural, one {# day} other {# days}} in a hidden folder. Fetching wakes the drives of both boxes.',
         { days: _view.keep_removed_days || 30 }
       ),
     })
@@ -175,7 +175,7 @@ export function haRole(view) {
   const words = { name: peer.name || '?', address: peer.address || '' };
   if (view.role === 'took_over') {
     const took = view.took_over || {};
-    const said = t('standby.took_over', 'This NAS took over from {name} on {when}.', {
+    const said = t('standby.took_over', 'This Kiboto took over from {name} on {when}.', {
       name: took.from || words.name,
       when: formatDateTime((took.at || 0) * 1000),
     });
@@ -207,7 +207,7 @@ function takeoverPart() {
       textContent: _view.copy
         ? t(
             'standby.takeover_note',
-            'When the first NAS is broken or gone, this NAS takes its people and their sign-in, who may open the folders kept here, and its name. It keeps its own network address, apps and backups. It restarts, and you sign in with an account of the first NAS.'
+            'When the first NAS is broken or gone, this Kiboto takes its people and their sign-in, who may open the folders kept here, and its name. It keeps its own network address, apps and backups. It restarts, and you sign in with an account of the first NAS.'
           )
         : t('standby.takeover_no_copy', 'Taking over needs the copy of people and settings. Fetch it first.'),
     })
@@ -278,13 +278,13 @@ function takeoverPart() {
 export function haAppLine(app) {
   if (app.state === 'adding') return t('standby.app_adding', 'Being added…');
   if (app.state === 'added') return t('standby.app_added', 'Added. It is under Apps.');
-  if (app.state === 'here') return t('standby.app_here', 'On this NAS already.');
+  if (app.state === 'here') return t('standby.app_here', 'On this Kiboto already.');
   if (app.why?.why === 'folder_not_kept')
-    return t('standby.app_not_kept', 'Not possible: it keeps files in “{folder}”, which is not kept on this NAS.', {
+    return t('standby.app_not_kept', 'Not possible: it keeps files in “{folder}”, which is not kept on this Kiboto.', {
       folder: app.why.folder || '',
     });
   if (app.why)
-    return t('standby.app_missing', 'Not possible: it uses {path}, which this NAS does not have.', {
+    return t('standby.app_missing', 'Not possible: it uses {path}, which this Kiboto does not have.', {
       path: app.why.path || '',
     });
   if (app.state === 'needs_review')
@@ -305,7 +305,7 @@ function appsPart() {
       className: 'immich-note',
       textContent: t(
         'standby.apps_note',
-        "Add here sets an app up on this NAS with this NAS's copy of its folders, as they were at the last fetch. If a part of it does not come up, everything is taken back."
+        "Add here sets an app up on this Kiboto with this Kiboto's copy of its folders, as they were at the last fetch. If a part of it does not come up, everything is taken back."
       ),
     })
   );
@@ -357,7 +357,7 @@ function heldPart() {
       className: 'immich-note',
       textContent: t(
         'standby.held',
-        'The second NAS took over ({when}). This NAS does not answer to its name until you take the name back here. Files and people changed on the second NAS meanwhile are not copied back by themselves.',
+        'The second NAS took over ({when}). This Kiboto does not answer to its name until you take the name back here. Files and people changed on the second NAS meanwhile are not copied back by themselves.',
         { when: formatDateTime(((_view.stood_down || {}).at || 0) * 1000) }
       ),
     })
@@ -426,7 +426,7 @@ function pairForm() {
       t('standby.code_hint', 'On the first NAS, open this card and choose "This is the first NAS".')
     ),
     field(
-      t('standby.f_mine', "This NAS's own address"),
+      t('standby.f_mine', "This Kiboto's own address"),
       mine,
       t('standby.mine_hint', 'Where the first NAS reaches this one: its number address on your home network.')
     ),
@@ -559,7 +559,7 @@ async function onClick(e) {
         _view.restarting
           ? t(
               'standby.takeover_started',
-              'Taking over. This NAS restarts now; sign in with an account of the first NAS.'
+              'Taking over. This Kiboto restarts now; sign in with an account of the first NAS.'
             )
           : t(
               'standby.takeover_restart',
@@ -570,7 +570,7 @@ async function onClick(e) {
     } else if (action === 'takeback' || action === 'takeback_anyway') {
       _view = await api.post('/api/ha/take-back', { even_if_unreachable: action === 'takeback_anyway' });
       _unreached = false;
-      showToast(t('standby.took_back', 'This NAS answers to its name again.'), 'success');
+      showToast(t('standby.took_back', 'This Kiboto answers to its name again.'), 'success');
     } else if (action === 'app_add') {
       const name = /** @type {HTMLElement} */ (e.target).dataset.haApp || '';
       // the server asks to confirm; the app is set up in the background, so the list is read again

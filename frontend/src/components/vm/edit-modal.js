@@ -290,7 +290,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
         <!-- RAM Allocation & Dynamic Headroom -->
         <div class="vme-box">
           <div class="vme-row-4">
-            <span class="vme-xs-bold-strong">${t('vmd.ram_title', 'Memory (leaves room for the NAS)')}</span>
+            <span class="vme-xs-bold-strong">${t('vmd.ram_title', 'Memory (leaves room for this Kiboto)')}</span>
             <span class="vme-xs-bold-accent" id="vm-edit-ram-display">${targetVm.ram_gb || 4.0} GB</span>
           </div>
           <input type="range" id="vm-edit-ram-slider" min="0.5" max="${Math.max(budget.safe_slider_max_gb, targetVm.ram_gb || 4)}" step="0.5" value="${targetVm.ram_gb || 4.0}"  style="width: 100%; cursor: pointer;"/>
@@ -301,10 +301,10 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           <div class="vme-row-box-3">
             <label class="vme-row-xs-muted-2">
               <input type="checkbox" id="vm-edit-override-toggle" ${targetVm.override_active ? 'checked' : ''} />
-              <span>${t('vmd.override', 'Advanced: ignore the NAS’s reserve')}</span>
+              <span>${t('vmd.override', 'Advanced: ignore this Kiboto’s reserve')}</span>
             </label>
             <span id="vm-edit-override-pill" style="display: ${targetVm.override_active ? 'inline-block' : 'none'}; font-size: var(--kb-fs-xs); padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--kb-text-warn) 20%, transparent); color: var(--kb-text-warn); border: 1px solid color-mix(in srgb, var(--kb-text-warn) 40%, transparent);">
-              ${ico('⚡')} ${t('vmd.bypassed', 'NAS reserve ignored')}
+              ${ico('⚡')} ${t('vmd.bypassed', 'Kiboto reserve ignored')}
             </span>
           </div>
         </div>
@@ -407,8 +407,8 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
         <div class="vm-config-card vme-box-2">
           <div class="vme-row-6">
             <div>
-              <div class="vme-xs-bold-strong" data-i18n="vm.usb_title">USB devices of the NAS (passthrough)</div>
-              <div class="vme-xs-muted-3" data-i18n="vm.usb_desc">${t('vm.usb_desc', 'Give the machine a USB device plugged into the NAS.')}</div>
+              <div class="vme-xs-bold-strong" data-i18n="vm.usb_title">USB devices of this Kiboto (passthrough)</div>
+              <div class="vme-xs-muted-3" data-i18n="vm.usb_desc">${t('vm.usb_desc', 'Give the machine a USB device plugged into this Kiboto.')}</div>
             </div>
             <button type="button" id="btn-edit-toggle-custom-usb" class="btn-pill-toggle vme-x-3" data-i18n="vm.usb_custom_btn">
               ${t('vm.usb_custom_btn', '+ Custom VID:PID')}
@@ -444,7 +444,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
         <div class="vm-config-card vm-pci-card vme-box-2"${currentPciDevices.length ? '' : ' hidden'}>
           <div class="vme-x-2">
             <div class="vme-xs-bold-strong" data-i18n="vm.pci_title">Graphics and other cards (PCI passthrough)</div>
-            <div class="vme-xs-muted-3" data-i18n="vm.pci_desc">${t('vm.pci_desc', 'Give the machine a card of the NAS, such as a graphics card, for its own use.')}</div>
+            <div class="vme-xs-muted-3" data-i18n="vm.pci_desc">${t('vm.pci_desc', 'Give the machine a card of this Kiboto, such as a graphics card, for its own use.')}</div>
           </div>
           <div class="vme-x-5" id="vm-edit-pci-list" style="display: flex;"></div>
           <button type="button" class="btn-pill-toggle is-ghost is-small" id="btn-edit-pci-page">${t('vmpci.open', 'PCI and graphics cards…')}</button>
@@ -456,8 +456,8 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
             <div>
               <span class="vme-xs-bold-strong">${
                 shareDriver === 'virtiofs'
-                  ? t('vmd.folders_title_vfs', 'NAS folders in the machine (virtiofs)')
-                  : t('vmd.folders_title', 'NAS folders in the machine (virtio 9p)')
+                  ? t('vmd.folders_title_vfs', 'Kiboto folders in the machine (virtiofs)')
+                  : t('vmd.folders_title', 'Kiboto folders in the machine (virtio 9p)')
               }</span>
               <div class="vme-xs-muted-3">${t('vmd.folders_desc', 'Show host folders (/mnt/user/appdata, /mnt/storage) inside the VM')}</div>
             </div>

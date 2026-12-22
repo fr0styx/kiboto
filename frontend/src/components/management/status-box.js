@@ -188,7 +188,7 @@ function missedChecks(s) {
   ];
   if (s.missing?.includes('drives')) parts.push(t('overview.no_drives', 'Drive health is unknown.'));
   if (s.missing?.includes('offsite'))
-    parts.push(t('overview.no_offsite', 'Kiboto could not check for copies outside this NAS.'));
+    parts.push(t('overview.no_offsite', 'Kiboto could not check for copies outside this Kiboto.'));
   return parts.join(' ');
 }
 

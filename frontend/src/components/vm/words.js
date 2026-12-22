@@ -239,7 +239,7 @@ export function bootOf(vm) {
 /** A warning when the security chip was asked for but could not start (swtpm missing). */
 export function tpmWarning(vm) {
   return bootOf(vm).tpm === 'missing'
-    ? t('vmx.tpm_missing', 'The security chip (TPM) did not start: swtpm is not installed on the NAS.')
+    ? t('vmx.tpm_missing', 'The security chip (TPM) did not start: swtpm is not installed on this Kiboto.')
     : '';
 }
 

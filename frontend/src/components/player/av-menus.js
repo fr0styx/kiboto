@@ -64,7 +64,7 @@ export function audioMenu(P, btn) {
   const sections = tracks.length ? [{ title: t('player.audio', 'Sound track'), items }] : [];
   if (tracks.some((a) => (a.channels || 0) > 2)) {
     sections.push({
-      title: t('player.surround_title', 'When the NAS converts the sound'),
+      title: t('player.surround_title', 'When this Kiboto converts the sound'),
       items: [
         {
           label: t('player.surround', 'Keep surround sound (5.1)'),

@@ -119,7 +119,7 @@ describe('the systems of the picker', () => {
     ]);
     expect(expressChecks({ entry: CATALOG[1], hw: { ram_gb: 12 } }, vmState.telemetry)).toEqual([
       { tone: 'warn', text: 'Needs 12 GB of memory, 8 GB is free' },
-      { tone: 'ok', text: 'Already on the NAS' },
+      { tone: 'ok', text: 'Already on this Kiboto' },
     ]);
     expect(expressChecks({ hw: { ram_gb: 2 } }, {})).toEqual([]);
   });

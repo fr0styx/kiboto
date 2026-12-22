@@ -1,7 +1,7 @@
 // mkt-i: Jellyfin on the TV. Video settings › Household › TV (adults): install, connect with a Jellyfin
 // administrator's one-time sign-in, sync now, Kiboto's sign-in when the SSO plugin is there, disconnect,
 // the kids' switches; My account › TV: "Use on the TV" (off by default, adults), the TV password, and the
-// TV apps with the NAS address.
+// TV apps with this Kiboto address.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const deploy = vi.fn(async () => {});
@@ -324,7 +324,7 @@ describe('My account › TV', () => {
   it('names every TV app and says when there is no address yet', () => {
     const div = document.createElement('div');
     div.innerHTML = String(help.tvHelpHtml(''));
-    expect(div.textContent).toContain('no port on this NAS');
+    expect(div.textContent).toContain('no port on this Kiboto');
     expect(help.tvApps().map((a) => a[1])).toEqual([
       'Jellyfin for Tizen',
       'Jellyfin for webOS',

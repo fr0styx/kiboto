@@ -108,7 +108,7 @@ export function aboutHtml(im, pool) {
   if (!im) return '';
   return html`<section class="vmcr-about vmlx-about" aria-label="${String(im.label || '')}">
     <div><h3>${String(im.label || systemOf(im.distro).name)}</h3>
-      <p>${t('lxcn.about', 'A light machine shares the NAS’s own core: it starts in seconds and uses only the memory its programs need. Its system is downloaded from the Linux Containers image server.')}</p>
+      <p>${t('lxcn.about', 'A light machine shares this Kiboto’s own core: it starts in seconds and uses only the memory its programs need. Its system is downloaded from the Linux Containers image server.')}</p>
       <span class="vmx-muted">${t('lxcn.made_in', 'Being made takes a minute or two.')}</span></div>
     <div><h3>${t('lxcn.will', 'Kiboto will')}</h3>
       <ol class="vmcr-will">${planSteps(im, pool).map((p) => html`<li>${p}</li>`)}</ol></div>
@@ -363,7 +363,7 @@ export function networksHtml(nets, chosen, note = '') {
  * @param {{ path: string, name: string, on: boolean, target: string, ro: boolean }[]} rows shareRows()
  */
 export function sharesHtml(rows) {
-  return html`<fieldset class="vmlx-sec vmlx-shares"><legend class="vmlx-h">${t('lxcm.share_title', 'Share a NAS folder')}</legend>
+  return html`<fieldset class="vmlx-sec vmlx-shares"><legend class="vmlx-h">${t('lxcm.share_title', 'Share a Kiboto folder')}</legend>
     ${
       rows.length
         ? html`<p class="vmx-hint">${t('lxcn.share_how', 'Switch a folder on to give it to the light machine.')}</p>
@@ -380,7 +380,7 @@ export function sharesHtml(rows) {
         </li>`
       )}</ul>
       <p class="vmx-hint">${t('lxcm.share_note', 'Read-only is safest: programs inside can read the files but not change or delete them.')}</p>`
-        : html`<p class="vmx-hint">${t('lxcm.share_none', 'No shared folders found on this NAS.')}</p>`
+        : html`<p class="vmx-hint">${t('lxcm.share_none', 'No shared folders found on this Kiboto.')}</p>`
     }
   </fieldset>`;
 }

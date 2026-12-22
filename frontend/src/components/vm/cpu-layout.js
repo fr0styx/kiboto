@@ -71,7 +71,7 @@ export function cpuLayoutHtml(vm, hostThreads) {
             (_, i) =>
               html`<label class="vmcpu-core"><input type="checkbox" name="vm-edit-pin" value="${i}" ${pinned.includes(i) ? 'checked' : ''} /><span>${i}</span></label>`
           )}</div>
-          <p class="vmx-hint">${t('vmcpu.pin_hint', 'None ticked: any of the NAS’s {n, plural, one {# core} other {# cores}}, numbered 0 to {last}.', { n, last: n - 1 })}</p>
+          <p class="vmx-hint">${t('vmcpu.pin_hint', 'None ticked: any of this Kiboto’s {n, plural, one {# core} other {# cores}}, numbered 0 to {last}.', { n, last: n - 1 })}</p>
         </fieldset>`
         : ''
     }

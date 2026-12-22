@@ -1230,7 +1230,7 @@ function renderOverviewTab() {
             <div class="sechub-card-head-left">
               <h3 class="sechub-card-title">${t('sechub.areas_heading', 'Protection areas')}</h3>
               <p class="sechub-card-sub">
-                ${t('sechub.areas_sub', 'Open any area to inspect its status or change how it protects your NAS.')}
+                ${t('sechub.areas_sub', 'Open any area to inspect its status or change how it protects your Kiboto.')}
               </p>
             </div>
           </div>

@@ -240,14 +240,15 @@ export function upsState(ups) {
 /** The sentence for a state, in the reader's language (SET-15, Power 2). */
 export function upsSentence(ups) {
   const state = upsState(ups);
-  if (state === 'none') return t('upx.say_none', 'No battery backup. If the power goes out, the NAS goes off at once.');
+  if (state === 'none')
+    return t('upx.say_none', 'No battery backup. If the power goes out, this Kiboto goes off at once.');
   if (state === 'unreadable') return t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.');
   if (state === 'cut') {
     return ups.time_left_min != null
-      ? t('upx.say_cut_min', 'Power cut: the NAS runs on its battery, about {min} min left.', {
+      ? t('upx.say_cut_min', 'Power cut: this Kiboto runs on its battery, about {min} min left.', {
           min: Math.round(ups.time_left_min),
         })
-      : t('upx.say_cut', 'Power cut: the NAS runs on its battery.');
+      : t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.');
   }
   if (state === 'look') {
     const words = String(ups.status || '')
@@ -256,7 +257,7 @@ export function upsSentence(ups) {
     if (words.includes('RB')) return t('upx.say_replace', 'The UPS says its battery needs replacing.');
     return t('upx.say_low', 'The UPS battery is low.');
   }
-  return t('upx.say_mains', 'On mains power. Kiboto shuts your NAS down safely when the battery is nearly empty.');
+  return t('upx.say_mains', 'On mains power. Kiboto shuts down safely when the battery is nearly empty.');
 }
 
 /** The first screen from GET /api/power (SET-31, Power stage 3); a bare reading where the server is older. */
@@ -1039,7 +1040,7 @@ export function initUpsDrawerControls() {
       t('upx.drill_title', 'Start a practice run?'),
       t(
         'upx.drill_msg',
-        'Kiboto acts as if the power went out for 15 seconds and checks who would switch the NAS off. Nothing is switched off and no app is closed.'
+        'Kiboto acts as if the power went out for 15 seconds and checks who would switch this Kiboto off. Nothing is switched off and no app is closed.'
       ),
       async () => {
         try {

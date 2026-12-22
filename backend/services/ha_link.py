@@ -245,7 +245,7 @@ def unseal(key: bytes, sender: str, receiver: str, envelope: dict[str, Any], rep
 def new_code(actor: str = "") -> dict[str, Any]:
     """On the first NAS: a pairing key to type into the second one. It is shown once."""
     if peer() is not None:
-        raise LinkError("paired", "This NAS is paired already. Unpair it first.")
+        raise LinkError("paired", "This Kiboto is paired already. Unpair it first.")
     code = new_code_text()
     kept = {"sealed": secret_box.seal(_norm(code)), "expires": time.time() + CODE_SECONDS, "tries": 0}
     _change(lambda d: d.update(code=kept))
@@ -336,7 +336,7 @@ def pair_with(address: str, code: str, my_address: str, actor: str = "", send: S
     """On the second NAS: pairs with the first one at `address`, using the pairing key shown there.
     `my_address` is where the first NAS reaches this one."""
     if peer() is not None:
-        raise LinkError("paired", "This NAS is paired already. Unpair it first.")
+        raise LinkError("paired", "This Kiboto is paired already. Unpair it first.")
     address, my_address = clean_address(address), clean_address(my_address)
     if len(_norm(code)) != CODE_SIGNS:
         raise LinkError("bad_pairing", "The pairing key is not right.")
@@ -385,7 +385,7 @@ def call(op: str, args: dict[str, Any] | None = None, send: Sender = _post, pati
     background) waits and asks again when the other box says "later"; a person does not wait."""
     found = peer()
     if found is None:
-        raise LinkError("not_paired", "This NAS is not paired with another one.")
+        raise LinkError("not_paired", "This Kiboto is not paired with another one.")
     key, mine = _key_of(found), box_id()
     tries = BUSY_TRIES if patient else 0
     while True:

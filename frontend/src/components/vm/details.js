@@ -100,7 +100,7 @@ export function factsHtml(vm) {
       ? null
       : [t('vmx.f_secure', 'Secure Boot'), boot.secureBoot ? t('vsched.on', 'On') : t('vsched.off', 'Off')],
     [
-      t('vmx.f_auto', 'Starts with the NAS'),
+      t('vmx.f_auto', 'Starts with this Kiboto'),
       auto.on
         ? t('vmx.auto_yes', 'Yes, number {order}, then waits {delay} s', { order: auto.order, delay: auto.delay })
         : t('vmx.auto_no', 'No'),

@@ -124,7 +124,7 @@ describe('Settings of a machine made with virtiofs', () => {
     api.put.mockResolvedValue({ id: 'v1' });
     expect(await openVmEditModal('v1')).not.toBeNull();
     const modal = /** @type {HTMLElement} */ (document.getElementById('modal-vm-edit'));
-    expect(modal.textContent).toContain('NAS folders in the machine (virtiofs)');
+    expect(modal.textContent).toContain('Kiboto folders in the machine (virtiofs)');
     const row = /** @type {HTMLElement} */ (modal.querySelector('#vm-edit-host-shares-list .host-share-row'));
     expect(row.querySelector('.share-driver')?.textContent).toBe('virtiofs');
     /** @type {HTMLButtonElement} */ (modal.querySelector('#vm-edit-submit')).click();

@@ -245,16 +245,16 @@ describe('the replacement guide: taking it out, and the rebuild’s time', () =>
     expect(rg.stepLines({ ...GUIDE, rebuild: null }).rebuild).toBe('');
   });
 
-  it('takes the drive out while the NAS runs only where the host says so', () => {
+  it('takes the drive out while this Kiboto runs only where the host says so', () => {
     const box = document.createElement('div');
     box.innerHTML = String(rg.takeOutHtml(GUIDE));
     expect(box.querySelector('ol').dataset.rgHow).toBe('hot_swap');
     expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      'Pull Bay 2 while the NAS runs: the host says its port can be swapped live.',
+      'Pull Bay 2 while this Kiboto runs: the host says its port can be swapped live.',
       'Slide the new drive in.',
     ]);
     expect(box.textContent).toContain('Don’t pull Bay 1: the pool’s files are kept there.');
-    expect(rg.stepLines(GUIDE).swap).toBe('While the NAS runs');
+    expect(rg.stepLines(GUIDE).swap).toBe('While this Kiboto runs');
     for (const [take, first] of [
       [{ how: 'power_off', host_says: false }, 'the host says its port cannot be swapped while it runs'],
       [{ how: 'power_off', host_says: null }, 'the host does not say its port can be swapped while it runs'],
@@ -263,7 +263,7 @@ describe('the replacement guide: taking it out, and the rebuild’s time', () =>
       box.innerHTML = String(rg.takeOutHtml({ ...GUIDE, take_out: take, others: [] }));
       const steps = [...box.querySelectorAll('li')].map((li) => li.textContent);
       expect(steps[0]).toContain(first);
-      expect(steps.slice(1)).toEqual(['Pull Bay 2 and slide the new drive in.', 'Start the NAS again.']);
+      expect(steps.slice(1)).toEqual(['Pull Bay 2 and slide the new drive in.', 'Start this Kiboto again.']);
       expect(box.textContent).not.toContain('Don’t pull');
     }
     expect(rg.stepLines({ ...GUIDE, take_out: { how: 'power_off' } }).swap).toBe('After a shutdown');

@@ -43,8 +43,8 @@ export function updateText(status) {
     already_updating: t('myapps.upd_busy', 'An update is running already. Try again later.'),
     updated: t('myapps.upd_done', 'Updated.'),
     rolled_back: t('myapps.upd_back', 'The new version did not start well, so it went back to the one before.'),
-    skipped: t('myapps.upd_skipped', 'This update needs an administrator. Ask the person who runs this NAS.'),
-    failed: t('myapps.upd_failed', 'The update did not work. Ask the person who runs this NAS.'),
+    skipped: t('myapps.upd_skipped', 'This update needs an administrator. Ask the person who runs this Kiboto.'),
+    failed: t('myapps.upd_failed', 'The update did not work. Ask the person who runs this Kiboto.'),
   };
   return texts[status] || '';
 }
@@ -63,7 +63,7 @@ function cardHtml(app) {
     `<button type="button" class="btn-pill-toggle" data-ma-act="${act}" data-ma-app="${name}">${escapeHtml(words)}</button>`;
   const why =
     !running && !care
-      ? `<p class="ma-help">${escapeHtml(t('myapps.stopped_help', 'It does not run now. The person who runs this NAS can start it.'))}</p>`
+      ? `<p class="ma-help">${escapeHtml(t('myapps.stopped_help', 'It does not run now. The person who runs this Kiboto can start it.'))}</p>`
       : '';
   return `<li class="ma-card" data-ma-card="${name}">
     <div class="ma-head"><span class="ma-mark" aria-hidden="true">${escapeHtml(shown.slice(0, 1).toUpperCase())}</span>
@@ -85,7 +85,7 @@ function cardHtml(app) {
 export function listHtml(apps) {
   if (!apps.length)
     return `<p class="ma-empty">${escapeHtml(
-      t('myapps.none', 'No apps are shared with you yet. The person who runs this NAS can share them with you.')
+      t('myapps.none', 'No apps are shared with you yet. The person who runs this Kiboto can share them with you.')
     )}</p>`;
   return `<ul class="ma-list" role="list">${apps.map(cardHtml).join('')}</ul>`;
 }

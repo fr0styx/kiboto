@@ -194,7 +194,7 @@ function shell() {
       <div class="os-window-controls">${ctl('min', 'min-btn', t('window.minimize', 'Minimize'))}${ctl('close', 'close-btn', t('window.close', 'Close'))}</div>
     </div>
     <div class="fsapp-top">
-      <span class="fsapp-line">${t('fscr.line', 'The small screen on the front of this NAS: what it shows, and when')}</span>
+      <span class="fsapp-line">${t('fscr.line', 'The small screen on the front of this Kiboto: what it shows, and when')}</span>
       <span class="fsapp-live">${svg(PATHS.check)}${t('fscr.at_once', 'Changes show on the screen at once')}</span>
       <span class="fsapp-pill" data-fsapp-pill></span>
     </div>

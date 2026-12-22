@@ -130,12 +130,13 @@ export function hdrScreen() {
 export function errorText(/** @type {any} */ err) {
   const code = err?.body?.error || err?.error || '';
   const known = {
-    faces_off: () => t('photos.err_faces_off', 'People in photos is off on this NAS.'),
+    faces_off: () => t('photos.err_faces_off', 'People in photos is off on this Kiboto.'),
     album_not_found: () => t('photos.err_album_not_found', 'This album is not there, or you are not invited.'),
     album_not_yours: () => t('photos.err_album_not_yours', 'Only the person who made the album can do that.'),
     album_guest: () => t('photos.err_album_guest', "Guests can't make albums."),
     album_needs_title: () => t('photos.err_album_needs_title', 'Give the album a name.'),
-    album_too_many: () => t('photos.err_album_too_many', 'This NAS has as many albums as it keeps. Delete one first.'),
+    album_too_many: () =>
+      t('photos.err_album_too_many', 'This Kiboto has as many albums as it keeps. Delete one first.'),
     album_link_role: () => t('photos.err_album_link_role', "Kids and guests can't make links for outsiders."),
     album_link_empty: () =>
       t(

@@ -19,7 +19,7 @@ export function fields() {
       kind: 'select',
       label: t('kibx.compute', 'Where Kib runs'),
       options: [
-        ['auto', t('kibx.compute_auto', 'Automatic: the fastest part this NAS has')],
+        ['auto', t('kibx.compute_auto', 'Automatic: the fastest part this Kiboto has')],
         ['npu', t('kibx.compute_npu', 'The AI chip (NPU)')],
         ['gpu', t('kibx.compute_gpu', 'The graphics card')],
         ['cpu_eco', t('kibx.compute_cpu', 'The processor, saving power')],

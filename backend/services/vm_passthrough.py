@@ -262,11 +262,11 @@ _PCI_WHY = {
     "system_disk": ("{slot} is the controller of the system disk.", "vm_pci_system_disk"),
     "pool_disk": ("{slot} is the controller of a storage pool's drives.", "vm_pci_pool_disk"),
     "busy_disk": (
-        "{slot} is the controller of a drive the NAS is using (mounted, swap, or part of an array).",
+        "{slot} is the controller of a drive this Kiboto is using (mounted, swap, or part of an array).",
         "vm_pci_busy_disk",
     ),
-    "network": ("{slot} is the network port this NAS is reached through.", "vm_pci_network"),
-    "console_gpu": ("{slot} is the graphics card the NAS shows its own screen on.", "vm_pci_console_gpu"),
+    "network": ("{slot} is the network port this Kiboto is reached through.", "vm_pci_network"),
+    "console_gpu": ("{slot} is the graphics card this Kiboto shows its own screen on.", "vm_pci_console_gpu"),
     "no_iommu": (
         "{slot} has no IOMMU group: turn on VT-d or AMD-Vi (IOMMU) in the firmware first.",
         "vm_pci_no_iommu",
@@ -434,7 +434,7 @@ def _vm_runtime_user() -> str:
 
 
 UPLINK_SAID = (
-    "{device} carries this NAS's own network connection: given to a machine, the NAS would drop off the network."
+    "{device} carries this Kiboto's own network connection: given to a machine, this Kiboto would drop off the network."
 )
 
 

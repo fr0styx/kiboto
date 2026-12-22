@@ -154,7 +154,7 @@ describe('term-sessions.js words and pieces', () => {
       'machine_restarted',
     ])
       expect(sess.reasonText(reason)).not.toBe(sess.reasonText('something new'));
-    expect(sess.reasonText('machine_restarted')).toBe('The NAS restarted.');
+    expect(sess.reasonText('machine_restarted')).toBe('This Kiboto restarted.');
     expect(sess.reasonText(undefined)).toBe('The session ended.');
     for (const odd of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
       expect(sess.reasonText(odd)).toBe('The session ended.'); // never a built-in of the reasons table
@@ -226,10 +226,10 @@ describe('term-sessions.js words and pieces', () => {
     });
     const metas = [...document.querySelectorAll('.tsess-meta')].map((el) => el.textContent);
     expect(metas).toEqual([
-      'This NAS · In the background, ends in 7 h',
+      'This Kiboto · In the background, ends in 7 h',
       'photos · Open on screens: 2',
-      'This NAS · Busy: rsync',
-      'This NAS · In the background',
+      'This Kiboto · Busy: rsync',
+      'This Kiboto · In the background',
       'x<y> · In the background, ends in 7 h',
     ]);
     expect(document.querySelectorAll('[data-tm-act="sess-open"]').length).toBe(5);
@@ -495,7 +495,7 @@ describe('Sessions list: rename, ended, other administrators, phones (term-2)', 
     await vi.waitFor(() => expect(win.querySelector('#tm-sessions-slot .tsess-list.is-ended')).toBeTruthy());
     const slot = /** @type {HTMLElement} */ (win.querySelector('#tm-sessions-slot'));
     const endedMetas = [...slot.querySelectorAll('.is-ended .tsess-meta')].map((el) => el.textContent || '');
-    expect(endedMetas[0]).toContain('This NAS · Ended after its time in the background.');
+    expect(endedMetas[0]).toContain('This Kiboto · Ended after its time in the background.');
     expect(endedMetas[1]).toBe('photos · Ended by Den.');
     const details = /** @type {HTMLDetailsElement} */ (slot.querySelector('[data-tsess-others]'));
     expect(details.open).toBe(false);

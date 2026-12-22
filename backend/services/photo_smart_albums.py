@@ -417,7 +417,7 @@ def create(
     how, kept = parse(match, rules)
     albums = _load()
     if len(albums) >= MAX_SMART:
-        raise Refused(409, "album_too_many", "This NAS has as many albums as it keeps. Delete one first.")
+        raise Refused(409, "album_too_many", "This Kiboto has as many albums as it keeps. Delete one first.")
     me = _user(principal)
     people, teams = photo_albums._who(users, groups, me)
     album_id = secrets.token_hex(8)

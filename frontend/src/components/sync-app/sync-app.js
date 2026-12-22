@@ -68,7 +68,7 @@ const DIRECTIONS = [
     desc: () =>
       t(
         'sy.sheet_dir_push_note',
-        'Push to cloud: mirrors your NAS folder up to the cloud. Changes on the NAS overwrite the cloud folder.'
+        'Copy to the cloud: mirrors the folder on this Kiboto up to the cloud. Changes here overwrite the cloud folder.'
       ),
   },
   {
@@ -77,7 +77,7 @@ const DIRECTIONS = [
     desc: () =>
       t(
         'sy.sheet_dir_pull_note',
-        'Pull to NAS: mirrors the cloud folder down to your NAS. Changes in the cloud overwrite the NAS folder.'
+        'Copy to Kiboto: mirrors the cloud folder down to this Kiboto. Changes in the cloud overwrite the folder here.'
       ),
   },
 ];
@@ -581,7 +581,7 @@ function renderSampleFiles(files) {
     ['to_remote', `↑ ${t('sy.preview_upload', 'Upload')}`],
     ['to_local', `↓ ${t('sy.preview_download', 'Download')}`],
     ['delete_remote', `✕ ${t('sy.preview_delete_remote', 'Delete on cloud')}`],
-    ['delete_local', `✕ ${t('sy.preview_delete_local', 'Delete on NAS')}`],
+    ['delete_local', `✕ ${t('sy.preview_delete_local', 'Delete on Kiboto')}`],
     ['conflicts', `⚠ ${t('sy.preview_conflicts', 'Conflicts')}`],
   ];
   const populated = buckets
@@ -1544,7 +1544,7 @@ function renderPairSheetContent(s) {
 
   const localField = uiField({
     id: 'sy-f-local',
-    label: t('sy.sheet_local', 'Folder on this NAS'),
+    label: t('sy.sheet_local', 'Folder on this Kiboto'),
     control: html`<input
       id="sy-f-local"
       class="sy-input"
@@ -1620,7 +1620,7 @@ function renderPairSheetContent(s) {
   const policyOpts = [
     ['keep_both', t('sy.policy_keep_both', 'Keep both copies (.path1 / .path2)')],
     ['newer', t('sy.policy_newer', 'Keep newer file')],
-    ['keep_nas', t('sy.policy_keep_nas', 'Always keep NAS version')],
+    ['keep_nas', t('sy.policy_keep_nas', 'Always keep Kiboto’s copy')],
     ['keep_remote', t('sy.policy_keep_remote', 'Always keep cloud version')],
   ];
   const conflictField = uiField({
@@ -1656,7 +1656,7 @@ function renderPairSheetContent(s) {
     <div class="sy-sheet-head">
       <div>
         <h2 id="sy-sheet-title" class="sy-sheet-title">${title}</h2>
-        <p class="sy-muted">${t('sy.sheet_sub', 'Keep a folder on this NAS in sync with a cloud drive. New pairs preview changes first.')}</p>
+        <p class="sy-muted">${t('sy.sheet_sub', 'Keep a folder on this Kiboto in sync with a cloud drive. New pairs preview changes first.')}</p>
       </div>
       <button
         type="button"
@@ -1996,14 +1996,14 @@ function renderDeviceSheetContent(s) {
     : s.loadingFolders
       ? t('sy.loading', 'Loading sync status…')
       : !s.availableFolders.length
-        ? t('sy.pair_device_no_folders', 'No writable NAS folders are available for Syncthing yet.')
+        ? t('sy.pair_device_no_folders', 'No folders on this Kiboto can be written by Syncthing yet.')
         : t('sy.pair_device_submit', 'Pair device');
 
   return html`<div class="sy-sheet" role="dialog" aria-modal="true" aria-labelledby="sy-sheet-title">
     <div class="sy-sheet-head">
       <div>
         <h2 id="sy-sheet-title" class="sy-sheet-title">${t('sy.pair_device_title', 'Pair a computer or device')}</h2>
-        <p class="sy-muted">${t('sy.pair_device_sub', 'Add a device running Syncthing and choose which NAS folders to share with it.')}</p>
+        <p class="sy-muted">${t('sy.pair_device_sub', 'Add a device running Syncthing and choose which folders on this Kiboto to share with it.')}</p>
       </div>
       <button
         type="button"
@@ -2055,7 +2055,7 @@ function renderDeviceSheetContent(s) {
                       </label>`
                     )}
                   </div>`
-                : html`<p class="sy-muted">${t('sy.pair_device_no_folders', 'No writable NAS folders are available for Syncthing yet.')}</p>`
+                : html`<p class="sy-muted">${t('sy.pair_device_no_folders', 'No folders on this Kiboto can be written by Syncthing yet.')}</p>`
           }
         </div>
       </div>
@@ -2407,7 +2407,7 @@ async function submitPairSheet() {
   const maxDelete = Math.max(1, Math.min(100, Number(_sheet.max_delete || 25)));
   const ignoreFilters = parseIgnoreLines(_sheet.ignoreText);
   if (!name || !local || !remote) {
-    _sheet.error = t('sy.sheet_req_fields', 'Enter a name, NAS folder, and cloud folder.');
+    _sheet.error = t('sy.sheet_req_fields', 'Enter a name, a folder on this Kiboto and a cloud folder.');
     renderSheet();
     return;
   }
@@ -2587,7 +2587,7 @@ function confirmForgetPair() {
   const name = _sheet.name || pid;
   showDangerConfirm(
     t('sy.forget_title', 'Forget sync pair?'),
-    t('sy.forget_msg', 'Remove “{name}” from Sync? Your files on both this NAS and the cloud will not be deleted.', {
+    t('sy.forget_msg', 'Remove “{name}” from Sync? Your files on both this Kiboto and the cloud will not be deleted.', {
       name,
     }),
     () => {

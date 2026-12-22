@@ -797,7 +797,7 @@ def test_a_light_machine_that_could_not_be_made_says_why():
         sheet = page.locator("#modal-vm-lxc-why")
         sheet.wait_for(state="visible", timeout=6000)
         text = sheet.inner_text()
-        assert "The NAS is missing a tool that light machines need: xz." in text
+        assert "This Kiboto is missing a tool that light machines need: xz." in text
         assert "Failed to create container from template" in sheet.locator("pre.vmlx-why-pre").inner_text()
         for act in ("copy", "retry", "delete", "close"):
             assert sheet.locator(f'[data-why="{act}"]').is_visible(), act

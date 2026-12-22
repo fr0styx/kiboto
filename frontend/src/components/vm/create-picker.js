@@ -138,7 +138,7 @@ export function expressChecks(s, telemetry, place = null) {
       tone: '',
       text: t('vmcv.dl_first', 'Downloads {size} first, then starts', { size: s.entry.size_formatted || '' }),
     });
-  else if (s.entry) out.push({ tone: 'ok', text: t('vmx.dl_have', 'Already on the NAS') });
+  else if (s.entry) out.push({ tone: 'ok', text: t('vmx.dl_have', 'Already on this Kiboto') });
   return out;
 }
 
@@ -226,7 +226,7 @@ function aboutHtml(s, planned) {
   return html`<section class="vmcr-about" aria-label="${t('vmcv.about', 'About {name}', { name })}">
     <div><h3>${t('vmcv.about', 'About {name}', { name })}</h3>
       ${router ? routerWarnHtml() : ''}
-      <p>${(router && !s.entry ? routerAbout() : '') || s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of the NAS’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || choiceCard('windows').desc}</p>
+      <p>${(router && !s.entry ? routerAbout() : '') || s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || (s.gaming ? t('vmgpu.about', 'Windows 11 with one of this Kiboto’s graphics cards, for games streamed to your computer, TV or phone. You download Windows from Microsoft.') : '') || choiceCard('windows').desc}</p>
       ${rec.length ? html`<span class="vmx-muted">${t('vmcv.rec', 'Recommended: {list}', { list: rec.join(' · ') })}</span>` : ''}</div>
     <div><h3>${t('vmcv.will', 'Kiboto will')}</h3>
       <ol class="vmcr-will">${planned.map((p) => html`<li>${p}</li>`)}</ol></div>

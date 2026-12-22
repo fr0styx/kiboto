@@ -1,4 +1,4 @@
-// Re-audit R2: the speed between this device and the NAS, in words.
+// Re-audit R2: the speed between this device and this Kiboto, in words.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import {
@@ -37,7 +37,7 @@ describe('speed test', () => {
       return v;
     };
     const out = await runSpeedTest(box, { delay: seen(2.4), down: seen(940), up: seen(88) });
-    expect(steps).toEqual(['Timing the answer…', 'Fetching from the NAS…', 'Sending to the NAS…']);
+    expect(steps).toEqual(['Timing the answer…', 'Fetching from this Kiboto…', 'Sending to this Kiboto…']);
     expect(out).toEqual({ down: 940, up: 88, delay: 2.4 });
     expect(box.textContent).toContain('940 Mbit/s');
     expect(box.textContent).toContain('88 Mbit/s');
@@ -68,7 +68,7 @@ describe('speed test', () => {
     expect(get).toHaveBeenCalledTimes(5);
   });
 
-  it('sends pieces until the time is up and counts what the NAS received', async () => {
+  it('sends pieces until the time is up and counts what this Kiboto received', async () => {
     const post = vi
       .spyOn(api, 'postRaw')
       .mockResolvedValue(/** @type {any} */ ({ json: async () => ({ bytes: 2 * 1024 * 1024 }) }));

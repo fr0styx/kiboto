@@ -46,7 +46,7 @@ export function powerWord(s) {
     case 'shutting':
       return t('pwr.w_shutting', 'Shutting down');
     case 'by_hand':
-      return t('pwr.w_by_hand', 'Shut the NAS down by hand');
+      return t('pwr.w_by_hand', 'Shut this Kiboto down by hand');
     case 'silent':
       return t('pwr.w_silent', 'UPS not answering');
     default:
@@ -68,7 +68,8 @@ export function powerSentence(s) {
         );
       return t('pwr.s_protected_plain', 'On mains power, and the UPS is ready.');
     case 'look':
-      if (s.reason === 'switch_off') return t('pwr.s_look_switch', 'Nothing can switch this NAS off in a power cut.');
+      if (s.reason === 'switch_off')
+        return t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.');
       if (s.reason === 'battery') {
         return (s.checks || []).some((c) => c.id === 'battery' && c.replace)
           ? t('pwr.s_look_replace', 'The UPS says its battery needs replacing.')
@@ -87,36 +88,33 @@ export function powerSentence(s) {
       const head = s.drill
         ? t('pwr.s_drill', 'Practice run: Kiboto acts as if the power were out. Nothing is shut down.')
         : since
-          ? t('pwr.s_cut_since', 'Your NAS has been running on the UPS battery since {time}.', { time: since })
-          : t('pwr.s_cut', 'Your NAS is running on the UPS battery.');
+          ? t('pwr.s_cut_since', 'Your Kiboto has been running on the UPS battery since {time}.', { time: since })
+          : t('pwr.s_cut', 'Your Kiboto is running on the UPS battery.');
       const left =
         n.minutes != null
           ? ` ${t('pwr.s_cut_left', 'The UPS estimates about {min} more minutes.', { min: minutes(n.minutes) })}`
           : '';
       const then = host
-        ? ` ${t('pwr.s_cut_host', '{host} shuts the NAS down by its own UPS settings, unless the power comes back first.', { host })}`
-        : ` ${t('pwr.s_cut_rule', 'Kiboto will shut the NAS down safely when about {min} minutes are left, unless the power comes back first.', { min: s.rule?.minutes ?? 5 })}`;
+        ? ` ${t('pwr.s_cut_host', '{host} shuts this Kiboto down by its own UPS settings, unless the power comes back first.', { host })}`
+        : ` ${t('pwr.s_cut_rule', 'Kiboto will shut down safely when about {min} minutes are left, unless the power comes back first.', { min: s.rule?.minutes ?? 5 })}`;
       return `${head}${left}${then}`;
     }
     case 'shutting':
-      return t(
-        'pwr.s_shutting',
-        'The UPS battery is almost empty. Kiboto is closing your apps and shutting the NAS down now.'
-      );
+      return t('pwr.s_shutting', 'The UPS battery is almost empty. Kiboto is closing your apps and shutting down now.');
     case 'by_hand':
-      return t('pwr.s_by_hand', 'The UPS battery is almost empty and Kiboto cannot switch this NAS off by itself.');
+      return t('pwr.s_by_hand', 'The UPS battery is almost empty and Kiboto cannot switch itself off here.');
     case 'silent':
       return t('pwr.s_silent', 'Kiboto cannot reach your UPS any more. Check its cable.');
     default:
       return host
         ? t(
             'pwr.s_none_host',
-            'Kiboto has not found a UPS (a battery backup). If {host} watches a UPS itself, {host} shuts the NAS down.',
+            'Kiboto has not found a UPS (a battery backup). If {host} watches a UPS itself, {host} shuts this Kiboto down.',
             { host }
           )
         : t(
             'pwr.s_none',
-            'Kiboto has not found a UPS (a battery backup). If the power goes out, your NAS switches off at once.'
+            'Kiboto has not found a UPS (a battery backup). If the power goes out, your Kiboto switches off at once.'
           );
   }
 }
@@ -138,9 +136,9 @@ export function whenPowerGoes(s) {
   const host = HOSTS[by];
   if (!s || s.state === 'none') {
     return {
-      line: t('pwr.when_none', 'Without a battery backup, the NAS switches off at once.'),
+      line: t('pwr.when_none', 'Without a battery backup, this Kiboto switches off at once.'),
       steps: [
-        t('pwr.step_none_1', 'Your NAS switches off at once.'),
+        t('pwr.step_none_1', 'Your Kiboto switches off at once.'),
         t('pwr.step_none_2', 'A file that was being saved at that moment can be damaged.'),
         t('pwr.step_none_3', 'When the power is back, see "Will it start again by itself?" below.'),
       ],
@@ -150,24 +148,24 @@ export function whenPowerGoes(s) {
   const blind = (s.checks || []).some((c) => c.id === 'rule' && c.blind);
   const nobody = !s.switch_off?.ok;
   const last = nobody
-    ? t('pwr.step_4_nobody', 'Nothing can switch this NAS off: {why}', {
+    ? t('pwr.step_4_nobody', 'Nothing can switch this Kiboto off: {why}', {
         why: serverSaid(s.switch_off, s.switch_off?.detail || ''),
       })
     : host
-      ? t('pwr.step_4_host', 'Last, {host} switches the NAS off, by its own UPS settings.', { host })
-      : t('pwr.step_4', 'Last, Kiboto switches the NAS off.');
+      ? t('pwr.step_4_host', 'Last, {host} switches this Kiboto off, by its own UPS settings.', { host })
+      : t('pwr.step_4', 'Last, Kiboto switches itself off.');
   return {
     line: nobody
-      ? t('pwr.when_nobody', 'Nothing can switch this NAS off in a power cut.')
+      ? t('pwr.when_nobody', 'Nothing can switch this Kiboto off in a power cut.')
       : host
         ? t(
             'pwr.when_host',
-            '{host} shuts your NAS down when the battery is nearly empty; Kiboto closes its apps first.',
+            '{host} shuts your Kiboto down when the battery is nearly empty; Kiboto closes its apps first.',
             { host }
           )
-        : t('pwr.when_kiboto', 'Kiboto shuts your NAS down safely when the battery is nearly empty.'),
+        : t('pwr.when_kiboto', 'Kiboto shuts down safely when the battery is nearly empty.'),
     steps: [
-      t('pwr.step_1', 'The UPS battery takes over at once. Your NAS keeps running and Kiboto shows an alert.'),
+      t('pwr.step_1', 'The UPS battery takes over at once. Your Kiboto keeps running and shows an alert.'),
       blind
         ? t(
             'pwr.step_2_blind',
@@ -208,11 +206,11 @@ export function comesBack(s) {
     (sockets ? `${sockets} ` : '') +
     t(
       'pwr.back_why',
-      'Whether the NAS switches on again when the power returns depends on its own start-up setting (often called "Restore on AC power loss" in the BIOS) and, with a UPS, on whether the UPS switches its sockets back on.'
+      'Whether this Kiboto switches on again when the power returns depends on its own start-up setting (often called "Restore on AC power loss" in the BIOS) and, with a UPS, on whether the UPS switches its sockets back on.'
     );
   if (c.answer === 'ask')
     return {
-      line: t('pwr.back_ask', 'After the power cut on {date}: did the NAS switch on again by itself?', {
+      line: t('pwr.back_ask', 'After the power cut on {date}: did this Kiboto switch on again by itself?', {
         date: formatDateTime(c.at * 1000),
       }),
       detail: why,
@@ -223,14 +221,14 @@ export function comesBack(s) {
     return { line: t('pwr.back_proven', 'Yes, proven on {date}.', { date: formatDateTime(c.at * 1000) }), detail: why };
   if (c.answer === 'no')
     return {
-      line: t('pwr.back_no', 'No: after the power cut on {date} the NAS did not start again by itself.', {
+      line: t('pwr.back_no', 'No: after the power cut on {date} this Kiboto did not start again by itself.', {
         date: formatDateTime(c.at * 1000),
       }),
       detail: why,
     };
   return {
     line: t('pwr.back_unproven', 'Not proven yet.'),
-    detail: `${t('pwr.back_how', 'Kiboto marks it proven after a real power cut from which the NAS started again by itself.')} ${why}`,
+    detail: `${t('pwr.back_how', 'Kiboto marks it proven after a real power cut from which it started again by itself.')} ${why}`,
   };
 }
 

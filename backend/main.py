@@ -598,7 +598,7 @@ def autostart_vms():
             logger.info('[VM Autostart] No machine starts: "Don\'t start any machines" is on')
             return
         vms = vms_api._load_vms()
-        # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down: the
+        # "Start with this Kiboto" in its order and with its wait, and what Kiboto itself shut down: the
         # routers ("starts first") first, each up before the next, then light machines and the rest
         plan = vm_qemu.autostart_plan(vms, skip=start_order.vm_ids())
         routers = [vm for vm in plan if vm.get("starts_first")]

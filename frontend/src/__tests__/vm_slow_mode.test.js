@@ -17,10 +17,10 @@ describe('slow mode (VMs decision 4 a)', () => {
     expect(slowNoteHtml({ state: 'running', acceleration: 'tcg' })).not.toContain('title=');
     expect(slowNoteHtml({ state: 'running', acceleration: 'kvm' })).toBe('');
     expect(slowStartText({ acceleration: 'tcg' }, 'web', 'Enable VT-x.')).toBe(
-      "web started in slow mode: this NAS can't use hardware virtualization. Enable VT-x."
+      "web started in slow mode: this Kiboto can't use hardware virtualization. Enable VT-x."
     );
     expect(slowStartText({ acceleration: 'tcg' }, 'web')).toBe(
-      "web started in slow mode: this NAS can't use hardware virtualization."
+      "web started in slow mode: this Kiboto can't use hardware virtualization."
     );
     expect(slowStartText({ acceleration: 'kvm' }, 'web')).toBe('');
     expect(slowStartText(null, 'web')).toBe('');

@@ -131,7 +131,7 @@ export function stepsHtml(s, qrSvg = '', pre = 'dsy') {
         </ul>
       </li>
       <li>
-        ${t('dsync.step_nas', 'In Syncthing on the computer, choose Add Remote Device and enter this NAS’s ID:')}
+        ${t('dsync.step_nas', 'In Syncthing on the computer, choose Add Remote Device and enter this Kiboto’s ID:')}
         <code class="dsy-code dsy-id">${s.device_id}</code>
         ${qrSvg ? html`<span class="dsy-qr" aria-hidden="true">${raw(qrSvg)}</span>` : ''}
       </li>
@@ -185,7 +185,7 @@ function listHtml(s, host, pre) {
 /** The card for one answer of GET /api/desktop-sync. */
 export function desktopSyncHtml(s, host = window.location.hostname, pre = 'dsy') {
   const problem = s.problem ? html`<p class="dsy-warn" role="alert">${s.problem}</p>` : '';
-  const intro = html`<p class="bk-desc">${t('dsync.intro', 'Keep folders on this NAS the same on your Windows, Mac or Linux computer with Syncthing, an app from the catalog. Changes on either side reach the other, at home or away.')}</p>`;
+  const intro = html`<p class="bk-desc">${t('dsync.intro', 'Keep folders on this Kiboto the same on your Windows, Mac or Linux computer with Syncthing, an app from the catalog. Changes on either side reach the other, at home or away.')}</p>`;
   if (!s.installed)
     return html`${problem}${intro}${
       s.admin
@@ -317,7 +317,7 @@ function confirmRemove(mount, id) {
     t('dsync.remove_q', 'Stop syncing with {name}?', { name }),
     t(
       'dsync.remove_msg',
-      'Its folders stop syncing. The files stay on this NAS and on the computer. You can add it again later.'
+      'Its folders stop syncing. The files stay on this Kiboto and on the computer. You can add it again later.'
     ),
     () => act(mount, () => api.delete(`/api/desktop-sync/computers/${encodeURIComponent(id)}`)),
     () => {},

@@ -395,7 +395,7 @@ describe('My activity', () => {
     const grouped = groupNewDevices(four);
     expect(grouped.map((i) => i.kind)).toEqual(['device', 'wrong']);
     expect(grouped[0].key).toBe('s:1 s:2 s:3 s:4');
-    expect(grouped[0].title).toBe("You signed in on 4 devices this NAS hasn't seen before");
+    expect(grouped[0].title).toBe("You signed in on 4 devices this Kiboto hasn't seen before");
     expect(grouped[0].sub).toMatch(/, .*, .* and 1 more$/);
 
     /** @type {any} */ (globalThis).kibotoUser = { ...VIEWER, preferences: {} };

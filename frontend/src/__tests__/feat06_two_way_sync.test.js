@@ -20,7 +20,7 @@ describe('two-way sync (FEAT-06)', () => {
     const text = previewText({ ok: true, first_run: true, to_remote: 2, to_local: 1, delete_remote: 1, conflicts: 1 });
     expect(text).toContain('First run');
     expect(text).toContain('2 files to the cloud');
-    expect(text).toContain('1 file to this NAS');
+    expect(text).toContain('1 file to this Kiboto');
     expect(text).toContain('1 deletion');
     expect(text).toContain('kept twice');
   });

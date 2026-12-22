@@ -52,7 +52,7 @@ export function energyNodes(s) {
     el(
       'p',
       'kb-muted',
-      t('pwe.what', 'Everything plugged into the UPS, this NAS included. Only time that was measured is counted.')
+      t('pwe.what', 'Everything plugged into the UPS, this Kiboto included. Only time that was measured is counted.')
     ),
     dl,
   ];

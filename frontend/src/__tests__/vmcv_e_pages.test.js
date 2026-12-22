@@ -173,10 +173,10 @@ describe('Disc images (VMDiscs)', () => {
       'Ready-made disk',
       'Machine copy',
     ]);
-    // the catalog: on this NAS, a download, a guided one
+    // the catalog: on this Kiboto, a download, a guided one
     const gets = $$('.is-catalog [data-entry]');
     expect(gets.map((g) => g.dataset.entry)).toEqual(['debian-13', 'haos', 'win11', 'virtio']);
-    expect(gets[0].textContent).toContain('On this NAS');
+    expect(gets[0].textContent).toContain('On this Kiboto');
     expect(gets[2].querySelector('a').textContent).toContain('From Microsoft');
     expect($('#vm-discs').textContent).not.toMatch(/\bISO\b/); // plain words
     expect($('#vm-discs [style]')).toBeNull();
@@ -224,7 +224,7 @@ describe('Disc images (VMDiscs)', () => {
     box.value = 'virtio';
     box.dispatchEvent(new Event('input', { bubbles: true }));
     expect($$('.is-local [data-disc]').map((r) => r.dataset.disc)).toEqual(['/srv/isos/virtio-win.iso']);
-    // the official downloads have their own search: this one finds files on the NAS
+    // the official downloads have their own search: this one finds files on this Kiboto
     expect($$('.is-catalog [data-entry]')).toHaveLength(4);
   });
 
@@ -372,7 +372,7 @@ describe('Disc images (VMDiscs)', () => {
     expect($('[data-entry="haos"] [data-di="cancel-dl"]').textContent).toContain('40% · Cancel');
     tasks = [{ task_id: 't1', catalog_id: 'haos', name: 'Home Assistant OS', status: 'completed', progress_pct: 100 }];
     await vi.advanceTimersByTimeAsync(1000);
-    expect(showToast).toHaveBeenCalledWith('Home Assistant OS is on this NAS.', 'success');
+    expect(showToast).toHaveBeenCalledWith('Home Assistant OS is on this Kiboto.', 'success');
     vi.useRealTimers();
     tasks = [{ task_id: 't2', catalog_id: 'virtio', status: 'downloading', progress_pct: 10 }];
     api.delete.mockResolvedValue({});

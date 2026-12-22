@@ -250,14 +250,14 @@ export function safetyOf(app, lines = reachLines(app)) {
 /** Its web page in a few words, and whether its port is free on this machine: [value, line under, tone]. */
 export function portFact(app, portUser = '') {
   if (app && (app.host_network || (app.trust?.privileges || []).some((p) => p && p.key === 'host_network')))
-    return [t('acv.port_host', 'The NAS’s own network'), t('acv.port_host_sub', 'Devices at home can find it'), ''];
+    return [t('acv.port_host', 'This Kiboto’s own network'), t('acv.port_host_sub', 'Devices at home can find it'), ''];
   if (!app || app.no_port || !app.default_port)
     return [t('acv.port_none', 'No web page'), t('acv.port_none_sub', 'It works by itself'), ''];
   return [
     t('acv.port_n', 'Port {port}', { port: String(app.default_port) }),
     portUser
       ? t('acv.port_used', 'Used by {name}: Kiboto offers another', { name: portUser })
-      : t('acv.port_free', 'Free on this NAS'),
+      : t('acv.port_free', 'Free on this Kiboto'),
     portUser ? 'care' : 'ok',
   ];
 }
@@ -286,7 +286,7 @@ function factsHtml(app, state) {
     [t('acv.f_safety', 'Safety'), safe, safeSub, safeTone],
     [t('acv.f_version', 'Version'), versionOf(app), t('acv.f_version_sub', 'What Kiboto installs'), ''],
     [t('acv.f_web', 'Web page'), port, portSub, portTone],
-    [t('acv.f_works', 'Works on this NAS'), works, worksSub, worksTone],
+    [t('acv.f_works', 'Works on this Kiboto'), works, worksSub, worksTone],
     [
       t('acv.f_category', 'Category'),
       categoryLabel(categoryOf(app)),

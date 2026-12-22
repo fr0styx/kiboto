@@ -44,7 +44,7 @@ export function lightCard(house, admin, { switchRow, card }) {
       !!house.settings?.containers,
       t(
         'lxcm.set_note',
-        'Linux systems that share the NAS’s own core: they start in seconds and need little memory. Administrators make them under New machine.'
+        'Linux systems that share this Kiboto’s own core: they start in seconds and need little memory. Administrators make them under New machine.'
       ),
       admin
     )}${

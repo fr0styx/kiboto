@@ -281,8 +281,8 @@ describe("an app's page as its board", () => {
     expect(cells).toEqual([
       ['Safety', 'Low risk', 'Only the folders you choose'],
       ['Version', '10.10.3', 'What Kiboto installs'],
-      ['Web page', 'Port 8096', 'Free on this NAS'],
-      ['Works on this NAS', 'Yes', undefined],
+      ['Web page', 'Port 8096', 'Free on this Kiboto'],
+      ['Works on this Kiboto', 'Yes', undefined],
       ['Category', 'Media & streaming', '25 apps in it'],
     ]);
     expect(div.querySelector('.aps-hero-line')?.textContent).toBe('Watch your films');
@@ -312,7 +312,7 @@ describe("an app's page as its board", () => {
     expect(page.safetyOf(tool)).toEqual(['Take care', 'Reaches more than its own folder', 'care']);
     expect(page.safetyOf({ ...tool, trust: { source: 'community' } })[0]).toBe('Not checked');
     expect(page.safetyOf({ id: 'o', volumes: { data: '/data' } })[1]).toBe('Its own folder only');
-    expect(page.portFact({ host_network: true })[0]).toBe('The NAS’s own network');
+    expect(page.portFact({ host_network: true })[0]).toBe('This Kiboto’s own network');
     expect(page.portFact({ no_port: true })[0]).toBe('No web page');
     expect(page.versionLine({ trust: { catalog_version: 'latest' } })).toBe('Always the newest version');
     const stack = draw({ ...tool, stack_services: { db: {}, cache: {} } }, {});
