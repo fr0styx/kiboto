@@ -1150,6 +1150,35 @@ def _restore_all(repo: dict[str, Any], args: list[str], target: str, line: Calla
         raise ResticError((err or out or f"restic exited with {code}").strip().splitlines()[-1][:300])
 
 
+def restore_keeping_owners(
+    repo_id: str, snapshot_id: str, folder: str, target: str, on_line: Callable[[str], Any] | None = None
+) -> None:
+    """What `folder` held in a version, into `target` (restic writes <target><folder>), by the root
+    service keeping each file's owner and mode (offsite.restore); never by Kiboto itself, whose user
+    would then own every file (one app replaced on Kiboto OS, feat-offsite-replace). Checked like
+    any restore. ResticError when the root service did not do it, or restic failed or was stopped."""
+    from backend import door
+    from backend.services import offsite_reader
+
+    repo, args, _restored_to = _restore_plan(repo_id, snapshot_id, folder, target)
+    try:
+        code, out, err = offsite_reader.run(
+            repo,
+            on_line or (lambda text: None),
+            _RUNNING,
+            "offsite.restore",
+            snapshot_id=args[2],
+            path=args[6],
+            target=target,
+        )
+    except offsite_reader.NotHere as e:
+        raise ResticError(f"The root service did not restore it: {e}") from None
+    except (door.DoorError, OSError) as e:
+        raise ResticError(f"The restore could not be started: {e}") from None
+    if code != 0:
+        raise ResticError((err or out or f"restic exited with {code}").strip().splitlines()[-1][:300])
+
+
 def restore_here(repo_id: str, snapshot_id: str, path: str, target: str) -> dict[str, Any]:
     """The root service's operation "offsite.restore": checked like any restore, then restic restore
     keeping owners (offsite_reader)."""

@@ -1,7 +1,9 @@
 """Free N GB on a machine's Disk fact (vm_compact): what the confirm says, the job that makes the
 disk smaller, and removing the disk as it was once the machine has started from the smaller one.
 
-Who may: the people who manage machines (vms:manage), as for a disk's size and a machine's delete.
+Who may: the people who manage machines (vms:manage), as for a disk's size and a machine's delete;
+going back to the kept copy (the smaller disk and what was written to it since are deleted) only an
+administrator (system:config), feat-vm-keptcopy.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from backend.services import vm_compact, vm_qemu
 router = APIRouter(prefix="/vms", tags=["Virtual Machines"])
 VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 MANAGE = [Depends(require_scope("vms:manage", "system:config"))]
+ADMIN = [Depends(require_scope("system:config"))]
 
 vm_qemu.AFTER_STOP.append(vm_compact.look_after_stop)  # "Free N GB" is read while the drive is awake
 
@@ -49,6 +52,10 @@ class FreeSpaceReply(BaseModel):
 
 class KeptRemoved(BaseModel):
     removed: int = Field(0, description="How many files were deleted.")
+
+
+class WentBack(BaseModel):
+    bytes: int = Field(0, description="What the disk file takes on its pool now.")
 
 
 def _find(vm_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -111,3 +118,19 @@ async def remove_kept_copy(vm_id: VmId):
         return len(removed)
 
     return KeptRemoved(removed=await asyncio.to_thread(run))
+
+
+@router.post("/{vm_id}/free-space/kept/go-back", dependencies=ADMIN, response_model=WentBack)
+async def go_back_to_kept_copy(vm_id: VmId):
+    """The disk as it was before it was made smaller becomes the machine's disk again; the smaller
+    disk, and everything the machine wrote to it since, is deleted. Only while the machine is off."""
+
+    def run() -> int:
+        try:
+            return int(vm_compact.go_back(vm_id)["bytes"])
+        except vm_compact.BackRefused as e:
+            raise ApiError(409, str(e), "vm_go_back_refused", extra={"why": e.code}) from None
+        except ValueError as e:
+            raise ApiError(404, str(e), "not_found") from None
+
+    return WentBack(bytes=await asyncio.to_thread(run))

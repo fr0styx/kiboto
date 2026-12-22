@@ -4,8 +4,10 @@ What is read: each pool's last check as pool_alerts keeps it (`zpool status -v` 
 files; nothing more is asked of ZFS), and for btrfs, whose scrub status gives counts only, the
 kernel's own log, where a scrub writes the path of every block it found damaged and whether it
 could repair it (kernel_telemetry, through the host door on Kiboto OS). ext4 and xfs on mdadm name
-no file, and a read the kernel only gives an inode number for would need the disk read to name it:
-those stay the pool alert they are. A file's size, and whether it is still there, are looked at
+no file: those stay the pool alert they are. A btrfs read whose checksum failed on every copy, and a
+check's report the kernel could not name, give only the subvolume and the file's number: btrfs names
+them on an administrator's listing through the host door (storage.btrfs_inode_paths, feat-btrfs-path),
+only on a pool whose drives are awake. A file's size, and whether it is still there, are looked at
 only on a pool whose drives are awake: listing never wakes a drive.
 
 Put back: the newest kept copy that reads back whole. The snapshots (file_versions.copies: ZFS's
@@ -89,6 +91,17 @@ _SCRUB_PATH = re.compile(
     r"length \d+,? links \d+ \(path: (.*)\)\s*$"
 )
 _FIXED = re.compile(r"fixed up error at logical (\d+)")
+# a check's report the kernel could not name (feat-btrfs-path): only the subvolume and the inode number
+_SCRUB_UNNAMED = re.compile(
+    r"error at logical (\d+) on dev (\S+?),? physical \d+,? root (\d+),? inode (\d+),? offset \d+:? "
+    r"path resolving failed"
+)
+# a read outside a check that found a block whose checksum is wrong, on one copy ("mirror") of it
+_CSUM_FAILED = re.compile(r"csum failed root (\d+) ino (\d+) off (\d+)\b.*?\bmirror (\d+)")
+# the copies btrfs keeps of every data block, by the pool's data profile; a read error stays damage
+# only when every copy failed (a RAID1 read that the other copy answered was repaired by the kernel)
+COPIES = {"single": 1, "raid0": 1, "dup": 2, "raid1": 2, "raid10": 2, "raid1c3": 3, "raid1c4": 4}
+LOOKUPS = 50  # names asked of the pool per listing at most
 
 
 def _line_time(line: str) -> float | None:
@@ -133,6 +146,35 @@ def parse_btrfs_kernel(lines: list[str]) -> list[dict[str, Any]]:
             "found_at": _line_time(line),
         }
     return list(found.values())
+
+
+def parse_btrfs_unnamed(lines: list[str]) -> list[dict[str, Any]]:
+    """The damaged files the kernel's log names only by subvolume id and inode number: a check's
+    report whose path it could not resolve (and did not repair), and reads outside a check whose
+    checksum failed. A read error says how many copies failed (`mirrors`, the most of any one place
+    in the file); `scrub` marks a check's report, which is damage that stays."""
+    repaired_at: dict[tuple[str, str], int] = {}
+    scrubs: list[tuple[int, tuple[str, str], dict[str, Any]]] = []
+    reads: dict[tuple[str, int, int], dict[str, Any]] = {}
+    failed: dict[tuple[str, int, int, str], set[str]] = {}
+    for index, line in enumerate(lines or []):
+        dev = _DEVICE.search(line) or re.search(r" on dev (\S+?)(?:,|\s|$)", line)
+        if m := _SCRUB_UNNAMED.search(line):
+            logical, on_dev, root, inode = m.groups()
+            device = dev.group(1) if dev else os.path.basename(on_dev)
+            report = {"device": device, "member": os.path.basename(on_dev), "root": int(root), "inode": int(inode)}
+            scrubs.append((index, (device, logical), {**report, "found_at": _line_time(line), "scrub": True}))
+        elif dev and (m := _FIXED.search(line)):
+            repaired_at[(dev.group(1), m.group(1))] = index
+        elif dev and (m := _CSUM_FAILED.search(line)):
+            root, inode, off, mirror = m.groups()
+            key = (dev.group(1), int(root), int(inode))
+            failed.setdefault((*key, off), set()).add(mirror)
+            row = reads.setdefault(key, {"device": key[0], "member": "", "root": key[1], "inode": key[2]})
+            row.update(found_at=_line_time(line), scrub=False)
+            row["mirrors"] = max(row.get("mirrors", 0), len(failed[(*key, off)]))
+    out = [r for index, block, r in scrubs if repaired_at.get(block, -1) <= index]
+    return out + list(reads.values())
 
 
 def _disk_of(dev: str) -> str:
@@ -192,9 +234,81 @@ def btrfs_entries(
         else:
             entry.update(kind="unreachable", path="")
         entry["inode"] = e["inode"]
+        entry["root"] = e["root"]
         entry["id"] = _id(pool, f"{e['inode']}:{raw}")
         out.append(entry)
     return out
+
+
+def _copies(check: dict[str, Any]) -> int | None:
+    """How many copies of each data block the pool keeps, from its data profile in /sys (no drive
+    is read); None when the profile is not known or keeps parity rather than copies (raid5/6)."""
+    from backend.hardware.pal import base
+
+    devices = [d for d in check.get("devices") or [] if d]
+    profiles = base.btrfs_data_profiles(f"/dev/{devices[0]}") if devices else []
+    counts = [COPIES.get(p) for p in profiles]
+    return max(c for c in counts if c) if counts and all(counts) else None
+
+
+Look = Callable[[dict[str, Any], int, int], list[str]]
+
+
+def btrfs_unnamed_entries(
+    check: dict[str, Any],
+    reports: list[dict[str, Any]],
+    only: bool,
+    *,
+    pools: list[dict[str, Any]] | None = None,
+    look: Look | None = None,
+) -> list[dict[str, Any]]:
+    """One btrfs pool's damaged files the kernel named by number only (parse_btrfs_unnamed): a
+    read error counts once every copy of the block failed. Each is named through `look` (the host
+    door asks btrfs, feat-btrfs-path) when given; else, or when the file is not found, it stays an
+    entry without a path. The id does not change with the name: a mark stays on it."""
+    pool = str(check.get("name") or check.get("id") or "")
+    mine = (
+        reports
+        if only and not check.get("devices")
+        else [e for e in reports if _report_pool(e, pools or [check]) is check]
+    )
+    copies = _copies(check) if any(not e["scrub"] for e in mine) else None
+    out = []
+    for e in mine:
+        if check.get("started_at") and (not e["found_at"] or e["found_at"] < check["started_at"]):
+            continue  # what the last check saw was named by it, or was gone
+        if not e["scrub"] and (copies is None or int(e.get("mirrors") or 0) < copies):
+            continue  # another copy answered, and the kernel put the block right
+        raw = f"root {e['root']} inode {e['inode']}"
+        entry: dict[str, Any] = {"pool": pool, "raw": raw, "found_at": e["found_at"] or check.get("finished_at")}
+        paths = look(check, e["root"], e["inode"]) if look else []
+        entry.update(kind="file", path=paths[0]) if paths else entry.update(kind="unreachable", path="")
+        entry.update(inode=e["inode"], root=e["root"], id=_id(pool, f"{e['inode']}:{raw}"))
+        out.append(entry)
+    return out
+
+
+def _looker(allowed: bool) -> Look | None:
+    """Names files by number through the host door, at most LOOKUPS per listing, and only on a pool
+    whose drives are awake (asking reads the pool's own records): listing never wakes a drive."""
+    if not allowed:
+        return None
+    left = [LOOKUPS]
+
+    def look(check: dict[str, Any], root: int, inode: int) -> list[str]:
+        from backend.hardware.pal import btrfs_subvolumes
+
+        if left[0] <= 0 or _pool_asleep(str(check.get("mountpoint") or "")):
+            return []
+        left[0] -= 1
+        try:
+            got = btrfs_subvolumes.inode_paths(str(check.get("id") or check.get("name") or ""), root, inode)
+        except (OSError, RuntimeError, ValueError, LookupError):
+            logger.info("[Damaged] file %s of %s could not be named", inode, check.get("name"), exc_info=True)
+            return []
+        return [str(p) for p in (got.get("paths") or [])] if isinstance(got, dict) else []
+
+    return look
 
 
 def _kernel_lines() -> list[str]:
@@ -204,22 +318,33 @@ def _kernel_lines() -> list[str]:
     return [str(x) for x in (got.get("recent_lines") or [])] if isinstance(got, dict) else []
 
 
-def entries() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def entries(look_up: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(every damaged thing the pools' last checks name, each pool's last check). Nothing is read
-    when no check found anything: the checks are the ones pool_alerts read anyway."""
+    when no check found anything and no drive of a btrfs pool counts errors: the checks are the
+    ones pool_alerts read anyway. `look_up`: files the kernel named by number only are named
+    through the host door (an administrator's listing, or an action on one)."""
     from backend.services import pool_alerts
 
     checked = pool_alerts.checks()
     out: list[dict[str, Any]] = []
     pools = [c for c in checked if c.get("fs_type") == "btrfs"]
     btrfs = [c for c in pools if int(c.get("errors") or 0) > 0]
+    reads = [c for c in pools if int(c.get("errors") or 0) > 0 or int(c.get("member_errors") or 0) > 0]
     for c in checked:
         if (c.get("damaged") or {}).get("count") or (c.get("damaged") or {}).get("unnamed"):
             out.extend(zfs_entries(c))
+    lines = _kernel_lines() if reads else []
     if btrfs:
-        found = parse_btrfs_kernel(_kernel_lines())
+        found = parse_btrfs_kernel(lines)
         for c in btrfs:
             out.extend(btrfs_entries(c, found, len(pools) == 1, pools=pools))
+    unnamed = parse_btrfs_unnamed(lines) if reads else []
+    if unnamed:
+        named = {(e["pool"], e.get("root"), e.get("inode")) for e in out if e.get("inode")}
+        look = _looker(look_up)
+        for c in reads:
+            more = btrfs_unnamed_entries(c, unnamed, len(pools) == 1, pools=pools, look=look)
+            out.extend(e for e in more if (e["pool"], e["root"], e["inode"]) not in named)
     return out, checked
 
 
@@ -383,8 +508,8 @@ def listing(principal: Any, rights: Rights, include_handled: bool = False) -> di
     put back a copy, may replace), and each pool's last check for the empty state."""
     from backend.services.path_access import files_admin
 
-    found, checked = entries()
     admin = files_admin(principal)
+    found, checked = entries(look_up=admin)
     username = str(getattr(principal, "username", "") or "")
     state = _state()
     marks, put = state.get("handled") or {}, state.get("put_back") or {}
@@ -479,8 +604,10 @@ def _item(
     }
 
 
-def find(entry_id: str) -> dict[str, Any] | None:
-    found, _checked = entries()
+def find(entry_id: str, look_up: bool = False) -> dict[str, Any] | None:
+    """One damaged thing by its id (the same whether its file was named or not). `look_up`: an
+    administrator's action, which names files the kernel gave by number (_looker)."""
+    found, _checked = entries(look_up=look_up)
     return next((e for e in found if e["id"] == entry_id and _same_file(e)), None)
 
 

@@ -533,6 +533,155 @@ def remove_kept(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str]:
     return vm_move.remove_owned(str(vm["id"]), [str(p) for p in note.get("paths") or []], vms)
 
 
+BACK_REASONS = {
+    "running": "Shut it down first: its disk is changed only while the machine is off.",
+    "copying": REASONS["copying"],
+    "moving": REASONS["moving"],
+    "backup": REASONS["backup"],
+    "none": "This machine has no kept copy.",
+    "gone": "The kept copy is not beside its disk any more.",
+    "linked": "Other machines are linked copies of its smaller disk: going back would break them.",
+    "snapshots": "Its smaller disk holds snapshots taken since; going back would lose them. Delete them first.",
+}
+BACK_SAID = "Its disk is being put back as it was; start it when that is done."
+
+
+class BackRefused(ValueError):
+    """The machine can't go back to its kept copy now; code is a key of BACK_REASONS."""
+
+    def __init__(self, code: str):
+        super().__init__(BACK_REASONS[code])
+        self.code = code
+
+
+def back_refusal(
+    vm: dict[str, Any], alive: Callable[[str], bool], vms: list[dict[str, Any]] | None = None
+) -> str | None:
+    """Why the machine can't go back to the disk as it was now, from the records (nothing is read)."""
+    from backend.services import vm_backup, vm_clone, vm_places, vm_qemu
+
+    vm_id = str(vm.get("id") or "")
+    if vm.get("state") in vm_qemu.ALIVE_STATES or alive(vm_id):
+        return "running"
+    if vm_clone.still_copying(vm):
+        return "copying"
+    if vm_places.busy(vm_id):
+        return "moving"
+    if vm_id in vm_backup._RUNNING:
+        return "backup"
+    note = vm.get("compact_kept")
+    if not isinstance(note, dict) or not note.get("paths"):
+        return "none"
+    if any(v.get("cloned_from") == vm_id and (v.get("linked_clone") or v.get("place_link")) for v in vms or []):
+        return "linked"  # made since from the smaller disk
+    return None
+
+
+_DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+BACK_STAGE = ".kiboto-goback-"  # cut off by a restart in the instant it holds the kept copy: left as it is
+
+
+def _kept_file(vm_id: str, disk: str, kept: str) -> tuple[int, os.stat_result]:
+    """The kept copy checked: a plain file beside the disk, in the machine's own folder, never
+    through a link. (the folder held open, what is at the kept copy's name)."""
+    folder, name = os.path.split(kept)
+    if not name or folder != os.path.dirname(disk) or not vm_leftovers.owned(vm_id, kept):
+        raise BackRefused("gone")
+    try:
+        folder_fd = os.open(folder, _DIR_FLAGS)
+    except OSError:
+        raise BackRefused("gone") from None
+    try:
+        st = os.stat(name, dir_fd=folder_fd, follow_symlinks=False)
+    except OSError:
+        st = None
+    if st is None or not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid():  # the file Kiboto kept
+        os.close(folder_fd)
+        raise BackRefused("gone")
+    return folder_fd, st
+
+
+def go_back(vm_id: str, run: Run | None = None) -> dict[str, Any]:
+    """The disk as it was before it was made smaller becomes the machine's disk again (feat-vm-keptcopy):
+    only while the machine is off; the smaller disk, and what the machine wrote to it since, is
+    deleted. The kept copy is first moved into a new folder only Kiboto's user may enter (Stage) and
+    checked to be the very file that was kept there (the machines' user, kiboto-vm, may write the
+    machine's folder and could have put a link or another file in its place); only then does it take
+    the disk's name, in one rename, so the disk's path names a whole disk at every moment. Kiboto's
+    own files: the web process does it (ADR 0006), no root. {"bytes": what the disk takes now}."""
+    from backend.services import vm_places, vm_qemu
+
+    with vm_qemu.VMS_LOCK:
+        vms = vm_qemu._load_vms()
+        vm = next((v for v in vms if v.get("id") == vm_id), None)
+        if vm is None:
+            raise ValueError("The machine is gone.")
+        code = back_refusal(vm, vm_qemu._is_qemu_process_alive, vms)
+        if code:
+            raise BackRefused(code)
+        disk = main_disk(vm)
+        if disk is None:
+            raise BackRefused("gone")
+        path = disk[0]
+        try:
+            snapshots = disk_refusal(_info(path, run or vm_tools.run)) == "snapshots"
+        except Refused:
+            snapshots = False  # reads another disk: the kept copy never did, going back ends that
+        if snapshots:
+            raise BackRefused("snapshots")
+        kept = str((vm.get("compact_kept") or {}).get("paths", [""])[0])
+        if not vm_places.hold(vm_id, BACK_SAID):
+            raise BackRefused("moving")
+        try:
+            size = _put_kept_back(vm_id, path, kept)
+            vm_qemu.save_fields(vm_id, {}, ("compact_kept", "reclaim"))
+        finally:
+            vm_places.release(vm_id)
+    logger.warning("[VMs] %s went back to the disk as it was before it was made smaller", vm.get("name") or vm_id)
+    return {"bytes": size}
+
+
+def _put_kept_back(vm_id: str, path: str, kept: str) -> int:
+    """The kept copy moved into a new folder only Kiboto's user may enter, checked there to be the
+    file that was looked at, then renamed over the disk's name (both through the machine's folder
+    held open). Anything that goes wrong before that rename puts it back under its own name."""
+    folder_fd, st = _kept_file(vm_id, path, kept)
+    name = os.path.basename(kept)
+    stage = BACK_STAGE + secrets.token_hex(6)
+    placed = False
+    try:
+        os.mkdir(stage, 0o700, dir_fd=folder_fd)
+        stage_fd = os.open(stage, _DIR_FLAGS, dir_fd=folder_fd)
+        try:
+            os.fchmod(stage_fd, 0o700)  # an access list handed down keeps no entry: its mask follows
+            os.rename(name, name, src_dir_fd=folder_fd, dst_dir_fd=stage_fd)
+            try:
+                moved = os.stat(name, dir_fd=stage_fd, follow_symlinks=False)
+                if (moved.st_dev, moved.st_ino) != (st.st_dev, st.st_ino) or not stat.S_ISREG(moved.st_mode):
+                    raise BackRefused("gone")  # something else took its name meanwhile: left as it is
+                fd = os.open(name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=stage_fd)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+                os.replace(name, os.path.basename(path), src_dir_fd=stage_fd, dst_dir_fd=folder_fd)
+                placed = True
+            finally:
+                if not placed:  # back under its own name, as it was
+                    os.rename(name, name, src_dir_fd=stage_fd, dst_dir_fd=folder_fd)
+        finally:
+            os.close(stage_fd)
+            try:
+                os.rmdir(stage, dir_fd=folder_fd)
+            except OSError as e:  # only when empty: never a disk left in it
+                logger.error("[VMs] the folder %s beside %s could not be removed: %s", stage, path, e)
+        os.fsync(folder_fd)
+    finally:
+        os.close(folder_fd)
+    vm_store.let_qemu_in(path)
+    return allocated(path)
+
+
 def look_after_stop(vm_id: str, run: Run | None = None) -> None:
     """Right after a machine stopped (its drive is awake): how much its disk would get smaller,
     kept on the machine as "reclaim" for the page's "Free N GB", or taken away when it can't be or

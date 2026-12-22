@@ -74,7 +74,9 @@ def _rights(principal: AuthenticatedPrincipal):
 
 
 def _entry(entry_id: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
-    entry = damaged_files.find(entry_id)
+    from backend.services.path_access import files_admin
+
+    entry = damaged_files.find(entry_id, look_up=files_admin(principal))
     if entry is None or not damaged_files.sees(principal, entry):
         raise HTTPException(status_code=404, detail="That damaged file is not in the list any more.")
     return entry

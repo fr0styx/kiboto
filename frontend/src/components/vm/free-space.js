@@ -4,7 +4,9 @@
  * naming the machine and the space (GET /api/vms/{id}/free-space reads its disk); the work is a
  * Jobs entry (POST). The disk as it was stays beside it until the machine has run from the
  * smaller one for a minute (vm_qemu.RAN_LONG_ENOUGH); then "Kept copy: 41 GB" on the same fact offers to remove it
- * (POST /api/vms/{id}/free-space/kept/remove). backend/services/vm_compact.py has the rules.
+ * (POST /api/vms/{id}/free-space/kept/remove). An administrator may instead go back to the kept copy
+ * while the machine is off (POST /api/vms/{id}/free-space/kept/go-back, feat-vm-keptcopy): the smaller
+ * disk and what the machine wrote to it since are deleted. backend/services/vm_compact.py has the rules.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -16,6 +18,7 @@ import { openVmDialog } from './dialog.js';
 import { followVmJob, progressHtml, showProgress } from './jobs.js';
 import { wholeGb } from './page-overview.js';
 import { isRunning } from './words.js';
+import { userMay } from './rdp-offer.js';
 
 const errText = (err) => err?.message || err?.detail || '';
 
@@ -159,6 +162,8 @@ export function openKeptCopyDialog(vm) {
   const kept = vm.compact_kept || {};
   const size = formatBytes(kept.bytes || 0);
   const may = !!kept.started;
+  const back = userMay('system:config'); // only an administrator, as the server allows
+  const on = isRunning(vm);
   const { modal, close } = openVmDialog({
     id: 'modal-vm-kept',
     title: t('vmfree.kept_title', 'The disk as it was'),
@@ -169,11 +174,35 @@ export function openKeptCopyDialog(vm) {
               name,
             })
           : t('vmfree.kept_wait', 'It stays until {name} has run from its smaller disk for a minute.', { name })
-      }</p>`,
+      }</p>
+      ${back && on ? html`<p class="vmx-muted">${t('vmfree.back_off', 'Shut {name} down first to go back to the kept copy.', { name })}</p>` : ''}`,
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('diagnostics.close_btn', 'Close')}</button>
+      ${back ? html`<button type="button" class="btn-pill-toggle is-small" data-x="back">${t('vmfree.back', 'Go back to the kept copy')}</button>` : ''}
       ${may ? html`<button type="button" class="btn-pill-toggle is-small is-danger" data-x="remove">${t('vmfree.remove', 'Remove the kept copy')}</button>` : ''}`,
   });
   modal.querySelector('[data-x="cancel"]')?.addEventListener('click', close);
+  const backBtn = /** @type {HTMLButtonElement | null} */ (modal.querySelector('[data-x="back"]'));
+  if (backBtn) backBtn.disabled = on; // its disk is changed only while the machine is off
+  backBtn?.addEventListener('click', () => {
+    close();
+    showDangerConfirm(
+      t('vmfree.back', 'Go back to the kept copy'),
+      t(
+        'vmfree.back_q',
+        'Put {name} back on its disk as it was ({size})? The smaller disk, and everything {name} wrote to it since, is deleted. It can’t be brought back.',
+        { name, size }
+      ),
+      async () => {
+        try {
+          await api.post(`/api/vms/${encodeURIComponent(vm.id)}/free-space/kept/go-back`, {});
+          showToast(t('vmfree.back_done', '{name} is back on its disk as it was.', { name }), 'success');
+        } catch (err) {
+          showToast(t('vmset.not_changed', 'Not changed: {error}', { error: errText(err) }), 'error');
+        }
+        vmState.reload?.();
+      }
+    );
+  });
   modal.querySelector('[data-x="remove"]')?.addEventListener('click', () => {
     close();
     showDangerConfirm(

@@ -89466,6 +89466,18 @@
     "title": "WebdavToggleRequest",
     "type": "object"
    },
+   "WentBack": {
+    "properties": {
+     "bytes": {
+      "default": 0,
+      "description": "What the disk file takes on its pool now.",
+      "title": "Bytes",
+      "type": "integer"
+     }
+    },
+    "title": "WentBack",
+    "type": "object"
+   },
    "WhoIn": {
     "description": "Who may open a public app after Kiboto's sign-in; administrators always may.",
     "properties": {
@@ -166006,6 +166018,55 @@
     ],
     "x-required-scopes": [
      "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/free-space/kept/go-back": {
+   "post": {
+    "description": "The disk as it was before it was made smaller becomes the machine's disk again; the smaller\ndisk, and everything the machine wrote to it since, is deleted. Only while the machine is off.",
+    "operationId": "go_back_to_kept_copy_api_v1_vms__vm_id__free_space_kept_go_back_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WentBack"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Go Back To Kept Copy",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
      "system:config"
     ]
    }
