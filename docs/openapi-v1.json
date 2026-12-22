@@ -16805,6 +16805,53 @@
     "title": "FolderSizesRequest",
     "type": "object"
    },
+   "FolderSyncIn": {
+    "properties": {
+     "every_hours": {
+      "default": 6,
+      "description": "How often it runs",
+      "maximum": 168.0,
+      "minimum": 1.0,
+      "title": "Every Hours",
+      "type": "integer"
+     },
+     "limit_mb_s": {
+      "default": 0,
+      "description": "Its own speed limit in MB/s (0: none)",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "title": "Limit Mb S",
+      "type": "number"
+     },
+     "max_delete": {
+      "default": 25,
+      "description": "The most a run may delete, in per cent",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Max Delete",
+      "type": "integer"
+     },
+     "sub": {
+      "default": "",
+      "description": "A folder inside it (made when not there)",
+      "maxLength": 512,
+      "title": "Sub",
+      "type": "string"
+     },
+     "target": {
+      "description": "The shared folder here to keep it in",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Target",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "title": "FolderSyncIn",
+    "type": "object"
+   },
    "FoldersIn": {
     "properties": {
      "names": {
@@ -116930,6 +116977,249 @@
     ],
     "x-required-scopes": [
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/in/{share_id}/sync": {
+   "delete": {
+    "description": "No longer keeps it in step (a run in progress ends); the copy here stays.",
+    "operationId": "friends_folder_keep_stop_api_v1_federation_folders_in__share_id__sync_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folder Keep Stop",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Keeps a friend's folder in step with a folder here (made when not there): two-way when the friend's box\nlets this one change it, else a one-way pull. Nothing runs before its dry run was seen and started.\nThe same folder again changes how; a new place means a new dry run. 422 for a folder here that can't be\nused (private, encrypted, the system's or Kiboto's own, a link), 409 fed_folder_taken when another\nfriend's folder is kept in step there.",
+    "operationId": "friends_folder_keep_api_v1_federation_folders_in__share_id__sync_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FolderSyncIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folder Keep",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/in/{share_id}/sync/preview": {
+   "post": {
+    "description": "The dry run: what the next run would copy each way, delete here and there, and keep twice (each file\nchanged on both boxes, with the name the friend's version will be kept under). 409 when it can't run now\n(stopped, Friends' Kiboto off, the friend's box away, the folder no longer shared like this).",
+    "operationId": "friends_folder_keep_preview_api_v1_federation_folders_in__share_id__sync_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folder Keep Preview",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/in/{share_id}/sync/run": {
+   "post": {
+    "description": "Runs it now, as a job in Jobs (otherwise every few hours).",
+    "operationId": "friends_folder_keep_run_api_v1_federation_folders_in__share_id__sync_run_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folder Keep Run",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/in/{share_id}/sync/start": {
+   "post": {
+    "description": "Starts keeping it in step after its dry run (of the last day) was seen.",
+    "operationId": "friends_folder_keep_start_api_v1_federation_folders_in__share_id__sync_start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folder Keep Start",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

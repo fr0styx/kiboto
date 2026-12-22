@@ -344,6 +344,66 @@ def _exclude_flags(pair: dict[str, Any]) -> list[str]:
     return flags
 
 
+def _friend_flags(pair: dict[str, Any]) -> list[str]:
+    """A friend's folder kept in step here (ADR 0028 F7): its folder server keeps the times rclone sends
+    (X-OC-Mtime, the "rclone" WebDAV vendor), so a change there is seen by its time as well as its size;
+    each request names the sync, so the relay can end it at once when the share stops. Its first run
+    takes a file of the same name and size on both boxes as the same file (the boxes' times differ for
+    copies made apart); a file of the same name and another size was kept twice before it."""
+    if not isinstance(pair.get("friend"), dict):
+        return []
+    flags = ["--webdav-vendor=rclone", f"--header=X-Kiboto-Sync: {pair['id']}"]
+    if str(pair.get("direction") or "two-way") == "two-way" and not pair.get("baseline"):
+        flags.append("--size-only")
+    return flags
+
+
+def pair_flags(pair: dict[str, Any], filters: bool = True) -> list[str]:
+    """The filters and, for a friend's folder, its own flags: for every rclone run of a pair. Without the
+    filters for a copy of one named file (rclone refuses filters there). A friend's folder never carries
+    a Recycle Bin across (one kept in step at a shared folder's top holds that folder's bin)."""
+    if not filters:
+        return _friend_flags(pair)
+    from backend.services.recycle_bin import BIN
+
+    friend = ["--exclude", f"/{BIN}/**"] if isinstance(pair.get("friend"), dict) else []
+    return _exclude_flags(pair) + friend + _friend_flags(pair)
+
+
+def _backup_flag(pair: dict[str, Any], flag: str) -> list[str]:
+    """What a run deletes or replaces here kept in this folder's Recycle Bin (a friend's folder, F7)."""
+    place = str(pair.get("backup_here") or "")
+    return [f"{flag}={place}"] if place else []
+
+
+def _lower_rate(value: str, kb: int) -> str:
+    if value == "off":
+        return f"{kb}k"
+    try:
+        return f"{min(int(value.rstrip('k')), kb)}k"
+    except ValueError:
+        return f"{kb}k"
+
+
+def bwlimit_for(pair: dict[str, Any]) -> str:
+    """The --bwlimit of a pair: Sync Hub's limit, and the pair's own where it has one (the lower wins)."""
+    spec = current_bwlimit_spec()
+    try:
+        own = float(pair.get("limit_mb_s") or 0)
+    except (TypeError, ValueError):
+        own = 0.0
+    if not math.isfinite(own) or own <= 0:
+        return spec
+    kb = max(1, int(round(min(own, 1000.0) * 1024)))
+    if not spec:
+        return f"{kb}k"
+    out = []
+    for part in spec.split(" "):
+        at, sep, value = part.rpartition(",")
+        out.append(f"{at}{sep}{_lower_rate(value, kb)}")
+    return " ".join(out)
+
+
 def command(pair: dict[str, Any], dry_run: bool) -> list[str]:
     direction = str(pair.get("direction") or "two-way")
     if direction not in VALID_DIRECTIONS:
@@ -382,14 +442,19 @@ def command(pair: dict[str, Any], dry_run: bool) -> list[str]:
                 cmd += ["--conflict-resolve", "path2", "--conflict-loser", "delete"]
         if not pair.get("baseline"):
             cmd.append("--resync")  # the first run: _newer_wins has made both sides equal before it
+        cmd += _backup_flag(pair, "--backup-dir1")
     elif direction == "push":
         cmd = [binary, "sync", pair["local"], pair["remote"], "--config", RCLONE_CONFIG_FILE, "-v"]
     else:
         cmd = [binary, "sync", pair["remote"], pair["local"], "--config", RCLONE_CONFIG_FILE, "-v"]
+        cmd += _backup_flag(pair, "--backup-dir")
 
-    cmd += _exclude_flags(pair)
+    cmd += pair_flags(pair)
+    cap = pair.get("delete_cap")
+    if direction != "two-way" and isinstance(cap, int) and not isinstance(cap, bool) and cap >= 0:
+        cmd.append(f"--max-delete={cap}")  # a one-way run of a friend's folder: at most this many deletes
     if not dry_run:
-        bw = current_bwlimit_spec()
+        bw = bwlimit_for(pair)
         if bw:
             cmd.append(f"--bwlimit={bw}")
     if dry_run:
@@ -497,6 +562,16 @@ def parse(text: str, direction: str = "two-way") -> dict[str, Any]:
     return summary
 
 
+def conflicts_in(text: str) -> list[str]:
+    """Every file a bisync run (or dry run) says changed on both sides, by its path in the pair."""
+    out = []
+    for raw in (text or "").splitlines():
+        m = _COUNT["conflicts"].search(_COLOUR.sub("", raw).strip())
+        if m:
+            out.append(m.group(1).strip().removeprefix("{path1/}").removeprefix("{path2/}"))
+    return out
+
+
 def _blocked(pair: dict[str, Any]) -> str | None:
     from backend.services.encrypted_share_state import locked_place
 
@@ -528,11 +603,12 @@ def _newer_wins(pair: dict[str, Any], run: Callable) -> str | None:
     copied to the other, nothing is deleted. bisync --resync then finds them equal, so it can't
     overwrite edits made in the cloud with this NAS's older copy, which it would otherwise do
     (NREL-12). Returns why it failed, or None."""
-    excludes = _exclude_flags(pair)
-    bw = current_bwlimit_spec()
+    excludes = pair_flags(pair)
+    bw = bwlimit_for(pair)
     extra = [*excludes, *([f"--bwlimit={bw}"] if bw else [])]
     for src, dst in ((pair["local"], pair["remote"]), (pair["remote"], pair["local"])):
         cmd = [rclone_bin.path(), "copy", src, dst, "--update", "--config", RCLONE_CONFIG_FILE, "-v", *extra]
+        cmd += _backup_flag(pair, "--backup-dir") if dst == pair["local"] else []
         res = run(cmd, timeout=RUN_TIMEOUT, capture_output=True, text=True, **_as_the_folder(pair))
         if res.returncode != 0:
             text = (res.stdout or "") + (res.stderr or "")
@@ -745,6 +821,45 @@ def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None) -> di
         ]
         summary["error"] = (tail[-1] if tail else f"rclone {subcmd} exited with {res.returncode}")[-300:]
     return summary
+
+
+# --- for a pair kept outside this file (a friend's folder, fed_folders_sync) ---------------------------------
+def blocked(pair: dict[str, Any]) -> str | None:
+    """Why a pair may not run now (a locked folder, writes held, a sleeping disk), or None."""
+    return _blocked(pair)
+
+
+def execute(pair: dict[str, Any], dry_run: bool, run: Callable | None = None) -> dict[str, Any]:
+    """One run (or dry run) of a pair as given; its summary. The caller keeps the pair's record."""
+    return _run(pair, dry_run, run)
+
+
+def record_run(pair: dict[str, Any], kind: str, status: str, started_at: float, summary: dict[str, Any]) -> None:
+    """A run or dry run of a pair in Sync Hub's history."""
+    _record_history(
+        pair,
+        kind=kind,
+        status=status,
+        started_at=started_at,
+        finished_at=time.time(),
+        summary=summary,
+        error=str(summary.get("error") or ""),
+    )
+
+
+def as_the_folder(pair: dict[str, Any]) -> dict[str, Any]:
+    """How rclone is started when it writes into the pair's folder (its group and umask)."""
+    return _as_the_folder(pair)
+
+
+def stopped(pair: dict[str, Any], message: str) -> None:
+    """Tells the administrators a pair stopped (a mass delete held back, a lost listing)."""
+    _notify(pair, message)
+
+
+def finished(pair: dict[str, Any]) -> None:
+    """A finished run in the event log."""
+    _log_finished(pair)
 
 
 def preview(pair_id: str, run: Callable | None = None) -> dict[str, Any]:

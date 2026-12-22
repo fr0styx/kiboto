@@ -704,6 +704,20 @@ body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch:checked::a
 .fedcode-print { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
 /* Shared folders with friends (ADR 0028 F6): an open form or Who can open it, its lines apart */
 .fedfold-panel:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+/* F7: a friend's folder kept in step here, its dry run and the files kept twice */
+.fedsync-box, .fedsync-result { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fedsync-box { padding-top: 8px; border-top: 1px solid var(--kb-line); }
+.fedsync-list { margin: 0; padding-left: 18px; font-size: var(--kb-fs-xs); color: var(--fg); line-height: 1.45; }
+.fedsync-kept { overflow-wrap: anywhere; }
+/* F7 on phones: the friends' folders sit in the Friends' Kiboto card without a frame of their own (as F5's
+   restore card), a folder card's two buttons share one row, each label whole, and buttons other than the
+   main one are outlined */
+@media (max-width: 600px) {
+  #mgmt-sec-away #friends-folders.nsv-col-box { padding: 0; border: 0; background: none; box-shadow: none; }
+  #friends-folders [data-fedfold-in] > .ddns-actions { flex-wrap: nowrap; }
+  #friends-folders [data-fedfold-in] > .ddns-actions > .btn-pill-toggle { flex: 0 1 auto; min-width: 0; padding: 0 10px; white-space: normal; text-align: center; }
+  #friends-folders .ddns-actions > .btn-pill-toggle:not(.is-primary) { background: transparent; }
+}
 /* Firewall card (audit A13) */
 .fw-card { margin-top: 12px; }
 /* Wake-on-LAN on the Power page: one line per wired port, its switch, state and address */

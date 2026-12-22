@@ -268,6 +268,8 @@ Music: online extras for your own players, off until you turn them on in Setting
 
 The drive replacement guide shows the front of this Kiboto with the drive to pull, warns which drive holds the only copy, and shows the next steps as cards.
 
+Friends' Kiboto: keep a friend's shared folder in step in one of your shared folders. A dry run shows what it would do first; a file changed on both boxes is kept twice, the friend's copy named after its box, and a folder shared to read is copied one way. What it deletes or replaces here goes to the shared folder's Recycle Bin. Off until an administrator sets it up.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

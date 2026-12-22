@@ -3,7 +3,8 @@
  * Away from home: the shared folders this box shares with friends' boxes (to read, or to read and change;
  * the last change a friend's box made; stop), and the folders friends' boxes share with this one, with
  * who here may open each (people and groups, the lower of both boxes' levels). A friend's folder then
- * shows in Files under Cloud. Its words are a part of their own (locale-parts.mjs "fedfold").
+ * shows in Files under Cloud, and can be kept in step with a shared folder here (F7, friends-sync.js).
+ * Its words are a part of their own (locale-parts.mjs "fedfold").
  */
 import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
@@ -290,5 +291,7 @@ export async function renderFolders(mount, fail = (_e) => {}) {
       fail(e);
     }
   });
+  if ((st.incoming || []).length || (st.syncs || []).length)
+    await import('./friends-sync.js').then((m) => m.drawSync(box, st, again, fail)).catch(fail); // F7: kept in step
   return st;
 }

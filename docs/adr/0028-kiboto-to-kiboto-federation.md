@@ -8,8 +8,9 @@
   2026): calendars shared with friends' boxes, busy only or full details, to look at or to change
   (see *F8 as built*). F4 built (22 Dec 2026): friend backups with a quota (see *F4 as built*).
   F5 built (22 Dec 2026): the friend backup code and restoring from a friend (see *F5 as built*).
-  F6 built (22 Dec 2026): shared folders, live, to a friend's box (see *F6 as built*). The other
-  batches are listed at the end.
+  F6 built (22 Dec 2026): shared folders, live, to a friend's box (see *F6 as built*). F7 built
+  (22 Dec 2026): a friend's folder kept in step here (see *F7 as built*). The other batches are
+  listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -660,6 +661,78 @@ transport under the same share records (each share records `via`: `kiboto` for n
   once; its folders stay, marked away in the card.
 - Not built in F6: *Keep it in step here* (F7), COPY and locks, folders shared by name with a
   person rather than a box, more than 40 shares.
+
+## F7 as built
+
+- `services/fed_folders_sync.py` (the box a folder is shared with), routes under
+  `/api/federation/folders/in/<id>/sync` (set up or change: PUT; the dry run: POST `/preview`; start:
+  POST `/start`; a run now: POST `/run`, a job; stop: DELETE), all for administrators
+  (`system:config`); a *Keep it in step here…* part inside each friend's folder in the card
+  (`friends-sync.js`, locale part `fedsync`). Off by default: nothing changes on upgrade and nothing
+  runs until an administrator sets it up, sees its dry run and starts it. Record:
+  `data/federation/folders_sync.json` (not in settings backups); the run history is two-way sync's.
+- It reuses the existing two-way sync (`two_way_sync.py`: its command, the dry run, max delete, the
+  ransomware pause, Sync Hub's bandwidth limit, its history and notices) against F6's remote and
+  relay: no second transport, no new process kind, no new port, no new package. A friend's pair is
+  kept in its own record, not in Sync Hub's list, so Sync Hub never edits or runs it.
+- Where: a folder inside one of this box's shared folders (by default named "Holiday 2026 (Den's
+  box)"); never a private, encrypted or system folder, never through a link (held open as
+  below), never inside or around another friend's copy. Everyone who may open that shared folder sees
+  the copy, whoever the friend's box lets open the live folder: the form says so.
+- A folder given to read and change is a two-way sync; one given to read is a one-way pull
+  (`rclone sync` friend → here) that deletes here at most max delete per cent of the files here: the
+  dry run stops above it, and each run carries `--max-delete` with that number.
+- Conflicts keep both, named after the box: before each run, every file changed on both boxes (the
+  dry run's "changed in both paths"; on the first run, the same name with a different size) is kept
+  twice. The friend's version is fetched here as `report (Den's box, 2026-12-20).odt` (`, 2` and on
+  when that name is taken), then this box's version is sent over the friend's, whose old version goes
+  to the Recycle Bin there; the sync then finds both sides the same. Not bisync's own
+  `--conflict-suffix`: rclone 1.76 always puts a dot before the suffix and splits it at commas, so
+  it can't make these names, and renaming after the run counts as deletes against max delete. The
+  first two-way run compares by size only (`--size-only`): a file with the same name and size on both
+  boxes is the same file. bisync's own `.path1`/`.path2` copies stay the fallback for anything left.
+- File times: each rclone run of a friend's pair says `--webdav-vendor=rclone`, so rclone sends
+  `X-OC-Mtime` with each upload; the relay passes it and the folder server sets the file's time
+  (whole seconds) before it puts the file in place, answering `X-OC-Mtime: accepted`. Without it each
+  upload would take the friend's clock and every run would copy back what it just sent.
+- Stopping at once: each run's requests carry `X-Kiboto-Sync: friend-<id>`; the relay refuses those
+  of a stopped sync (409 `sync_stopped`, in memory) and never passes the header on. Stopping the
+  share, making it read only (for a two-way sync), the folder gone, unpairing and blocking stop it at
+  once (`fed_folders_in.CHANGED`, `fed_pairing.ON_UNPAIR`) and the card says why; a stopped one
+  keeps its copy here and is set up again (a new dry run first) or removed. A sync that waits (the
+  switch off, the friend's box away) says so and catches up later. Cancelling its job stops the run
+  the same way. A pull whose box now allows changes says it can be set up again both ways.
+- Jobs: each run (every 1, 6, 24 hours or once a week, or *Run now*) is a `cloud_sync` job of the
+  normal shape ("Keep Holiday 2026 in step with Den's box", `jobs.t.fedsync`), cancellable. Audit:
+  `federation.folder_sync_on`, `_started`, `_off`. The friend's box records each change as
+  "someone at <box>" (no person rides with a sync's requests) in the shared folder's activity record,
+  friend-marked as for F6. Speed: its own limit (MB/s) or Sync Hub's, the lower wins.
+- Hardening (security review, 22 Dec 2026):
+  - The folder here is held, not trusted by its path. Setup makes it one folder at a time from the
+    shared folder without following a link (`dir_fds.open_dir_nofollow`, each new folder like the one
+    it is in). Every dry run and run opens it the same way and checks what it holds: a folder inside
+    a shared folder, at the very path recorded (`/proc/self/fd` says where it is), and the same
+    folder that path reaches now. A folder moved, replaced or made a link since then stops the sync
+    at once (`moved`, said in the card: set it up again) before rclone starts, and a run whose
+    folder was swapped while it ran stops the same way when it ends.
+  - The two copies kept twice go through that held folder, never through a link: this box's version
+    is opened with `O_NOFOLLOW` (a file only) and sent from that open file (`rclone rcat`, its time
+    then set to the one the friend's box gave its copy, so the sync finds them equal); the friend's
+    version is written into a file this process made there (`O_CREAT|O_EXCL|O_NOFOLLOW`, the folder's
+    group and right to write) from `rclone cat`, and removed when the fetch fails. A folder on the
+    way that became a link refuses the file, and the run stops before the sync.
+  - rclone's answers are read as they come, at most 64 MB of output (1 MB of errors) per command: a
+    listing or a dry run past it is ended and says the friend's folder lists more than a run can
+    take; a real run goes on with the rest of its output left unread.
+  - `X-OC-Mtime` is ASCII digits only (a superscript digit is a refused header, not a server error)
+    and never later than a day from now.
+  - What a friend sync deletes or replaces here goes to that shared folder's Recycle Bin: bisync
+    `--backup-dir1` (a pull: `sync --backup-dir`; the first run's catch-up copy too) into a folder of
+    its own there, `<time>_Holiday 2026 (kept in step with Den's box)`, with the bin's note, so the
+    bin lists, restores and empties it like any other item. A friend's pair never carries a
+    `.RecycleBin` across. The card and the form say so in one line.
+- Not built in F7: a sync started from the sharing box, a pair of more than one folder, per-file
+  choices in the dry run, more than 500 files kept twice in one run (the rest wait for the next).
 
 ## Consequences
 

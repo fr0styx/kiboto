@@ -109,6 +109,8 @@ export const PARTS = {
   fedcode: ['src/components/friends-restore.js'],
   // folders shared live with friends' boxes (ADR 0028 F6): shares, friends' folders and who may open them
   fedfold: ['src/components/friends-folders.js'],
+  // keeping a friend's folder in step here (ADR 0028 F7): where, how often, the dry run, files kept twice
+  fedsync: ['src/components/friends-sync.js'],
   // Terminal sessions that keep running after their tab closes (term-1): the Sessions list and its settings
   tsess: ['src/components/terminal-app/term-sessions.js'],
   // the music server's converted songs (music-4): a person's format and the administrators' cap
