@@ -970,8 +970,12 @@ def test_the_inner_server_closes_a_connection_whose_headers_trickle(run_dir, mon
 
         dribble = asyncio.create_task(trickle())
         started = asyncio.get_running_loop().time()
-        try:  # the server ends the connection: the read sees its end
-            rest = await asyncio.wait_for(reader.read(), 10)
+        try:  # the server ends the connection: the read sees its end, or the broken pipe the
+            # trickling writer met first (asyncio hands that to the reader as the way it ended)
+            try:
+                rest = await asyncio.wait_for(reader.read(), 10)
+            except ConnectionError:
+                rest = b""
         finally:
             dribble.cancel()
             with contextlib.suppress(asyncio.CancelledError):
