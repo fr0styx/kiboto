@@ -88,9 +88,9 @@ def spawn_self_updater(
     verified_data: str | None = None,
 ) -> bool:
     """
-    Spawns an ephemeral detached helper container from target_image that will
-    gracefully recreate the main container while preserving all mounts, networks,
-    ports, devices, and runtime configurations.
+    Recreate the main container, preserving its mounts, networks, ports and devices.
+    A revert with light machines uses the running version's helper to protect the
+    disks even when the requested image predates the safeguards.
     """
     try:
         # 1. Clean up any stale updater container
@@ -128,8 +128,17 @@ def spawn_self_updater(
             logger.error("[SelfUpdater] Cannot revert: the data folder mount was not found.")
             return False
 
+        helper_image = target_image
+        if verified_data and restore_snapshot_id:
+            # Only the helper stays current. --image above still selects the requested release.
+            status, info = _docker_request("GET", f"/containers/{container_name}/json")
+            if status != 200 or not isinstance(info, dict) or not info.get("Image"):
+                logger.error("[SelfUpdater] Cannot identify the current image for a protected revert.")
+                return False
+            helper_image = info["Image"]
+
         create_body = {
-            "Image": target_image,
+            "Image": helper_image,
             "Cmd": cmd,
             "HostConfig": {
                 "Binds": binds,
@@ -657,7 +666,7 @@ def apply_update_from_helper(
     ok_dwell: float | None = None,
 ):
     """
-    Executed inside the ephemeral helper container (started from the new image)
+    Executed inside the ephemeral helper container
     to recreate the target container. The old container is kept, renamed, until
     the new one is healthy, and restored if anything fails (OPS-01/02/04).
     """
@@ -676,6 +685,17 @@ def _check_guests(target: str, image: str, data_dir: str | None) -> None:
         write_update_result(
             data_dir, "not_applied", "could not confirm that all light machines are off", to_image=image
         )
+        sys.exit(1)
+
+
+def _stop_for_replacement(target: str, image: str, data_dir: str | None, check_mount: bool) -> None:
+    if check_mount:
+        _check_guests(target, image, data_dir)
+    logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", target)
+    status, _ = _docker_request("POST", f"/containers/{target}/stop?t=15", timeout=30)
+    if status not in (200, 204, 304):  # 304 means Docker already had it stopped.
+        logger.error("[SelfUpdater Helper] Stop was not confirmed (%s). Leaving data alone.", status)
+        write_update_result(data_dir, "not_applied", "could not keep the current version aside", to_image=image)
         sys.exit(1)
 
 
@@ -718,10 +738,7 @@ def _replace(
     _docker_request("POST", f"/containers/{rollback_name}/stop?t=2")
     _docker_request("DELETE", f"/containers/{rollback_name}?force=true")
 
-    if check_mount:
-        _check_guests(target, image, data_dir)
-    logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", target)
-    _docker_request("POST", f"/containers/{target}/stop?t=15")
+    _stop_for_replacement(target, image, data_dir, check_mount)
 
     snapshot = None
     if data_dir and os.path.isdir(data_dir):

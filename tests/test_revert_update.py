@@ -289,3 +289,35 @@ def test_new_helper_protects_first_update_from_an_older_companion(tmp_path, monk
     assert not any(path.startswith("/containers/kiboto-toolkit/stop") for _, path, _ in fake.calls)
     assert not any(path.startswith("/containers/create") for _, path, _ in fake.calls)
     assert (tmp_path / self_updater.RESULT_FILE).is_file()
+
+
+def test_reverting_light_machines_keeps_the_protected_helper_but_installs_the_old_image(monkeypatch):
+    fake = FakeDocker()
+    monkeypatch.setattr(self_updater, "_docker_request", fake)
+    assert self_updater.spawn_self_updater("sha256:old", "kiboto-toolkit", 2.5, "saved", verified_data="/host/data")
+    create = next(body for _, path, body in fake.calls if path == "/containers/create?name=kiboto-self-updater")
+    assert create["Image"] == "sha256:new"
+    assert create["Cmd"][create["Cmd"].index("--image") + 1] == "sha256:old"
+    assert create["Cmd"][-2:] == ["--restore-from", "/kiboto-data/backups/pre-update/saved"]
+    assert "/host/data:/kiboto-data" in create["HostConfig"]["Binds"]
+    fake.calls.clear()
+    assert not self_updater.spawn_self_updater("old", "missing", 2.5, "saved", verified_data="/host/data")
+    assert not any(path.startswith("/containers/create") for _, path, _ in fake.calls)
+
+
+def test_docker_must_confirm_stop_before_snapshot_or_replacing_companion(tmp_path, monkeypatch):
+    fake = FakeDocker()
+
+    def refuse(method, path, body=None, timeout=30.0):
+        if path == "/containers/kiboto-toolkit/stop?t=15":
+            return 500, {}
+        return fake(method, path, body, timeout)
+
+    (tmp_path / "lxc").mkdir()
+    monkeypatch.setattr(self_updater, "_docker_request", refuse)
+    monkeypatch.setattr(self_updater, "_probe_status", lambda target, program: "off")
+    monkeypatch.setattr(data_snapshot, "take_snapshot", lambda *a, **kw: pytest.fail("snapshot before stop"))
+    monkeypatch.setattr(data_snapshot, "restore_snapshot", lambda *a, **kw: pytest.fail("restore before stop"))
+    with pytest.raises(SystemExit):
+        self_updater.apply_update_from_helper("kiboto-toolkit", "old", data_dir=str(tmp_path), restore_from="previous")
+    assert not any("/rename" in path or "/create" in path for _, path, _ in fake.calls)
