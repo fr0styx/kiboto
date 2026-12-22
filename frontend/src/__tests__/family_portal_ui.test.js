@@ -26,15 +26,19 @@ describe('family portal card (ADR 0007)', () => {
 
   it('says it is off, shows the Tailscale step and each person, names escaped', () => {
     const html = card.familyPortalHtml(VIEW);
-    expect(html).toContain('Off. Nothing of it is on the internet.');
+    expect(card.familyPortalLine(VIEW)).toBe('Off. Nothing of it is on the internet.'); // the row's line (lookfix-8)
+    expect(card.familyPortalTone(VIEW)).toBe('off');
     expect(html).toContain('Allow Funnel for this NAS');
     expect(html).toContain('Gran &lt;b&gt;');
     expect(html).toContain('data-fp-join="u1"');
     expect(html).not.toContain('data-fp-join="u2"');
-    expect(card.familyPortalHtml({ ...VIEW, on: true, live: true })).toContain(
+    expect(card.familyPortalLine({ ...VIEW, on: true, live: true })).toBe(
       'On at https://attic.example.ts.net:8443/portal/'
     );
-    expect(card.familyPortalHtml({ ...VIEW, on: true, live: false })).toContain('publishing it right now');
+    expect(card.familyPortalTone({ ...VIEW, on: true, live: true })).toBe('on');
+    expect(card.familyPortalLine({ ...VIEW, on: true, live: false })).toContain('publishing it right now');
+    expect(card.familyPortalTone({ ...VIEW, on: true, live: false })).toBe('warn');
+    expect(card.familyPortalLine({ tailscale: false })).toBe('Needs Tailscale.');
     expect(card.familyPortalHtml({ tailscale: false })).toContain('Connect Tailscale first');
   });
 

@@ -9,6 +9,7 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { html } from '../../html.js';
 import { escapeHtml } from '../../utils.js';
+import { bindMore, morePart, moreButton } from './away-row.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = escapeHtml;
@@ -74,26 +75,38 @@ function stepsHtml(f) {
     .join('')}</ul>`;
 }
 
-/** The card's body from GET /api/network/family-portal. */
+/** The row's status line (lookfix-8, the SettingsAway board). */
+export function familyPortalLine(v) {
+  if (!v.tailscale) return t('pl.no_tailscale', 'Needs Tailscale.');
+  if (v.on && v.live) return t('fp.on_at', 'On at {address}', { address: v.address });
+  if (v.on) return t('fp.on_not_live', "On, but Tailscale isn't publishing it right now.");
+  return t('fp.off', 'Off. Nothing of it is on the internet.');
+}
+
+/** The status line's dot. */
+export function familyPortalTone(v) {
+  if (!v.tailscale || !v.on) return 'off';
+  return v.live ? 'on' : 'warn';
+}
+
+/** The row's switch (the board's): on or off, waiting for Tailscale. */
+function toggleHtml(v) {
+  return `<input type="checkbox" role="switch" class="sth-switch" data-fp="toggle" aria-labelledby="fp-title"${v.on ? ' checked' : ''}${v.tailscale ? '' : ' disabled'}>`;
+}
+
+/** The card's body from GET /api/network/family-portal: the steps, and its people behind People…. */
 export function familyPortalHtml(v) {
   if (!v.tailscale)
-    return `<div class="nsv-xs-muted">${esc(t('fp.needs_tailscale', 'The family portal goes online through Tailscale. Connect Tailscale first.'))}</div>`;
-  let status = t('fp.off', 'Off. Nothing of it is on the internet.');
-  if (v.on && v.live) status = t('fp.on_at', 'On at {address}', { address: v.address });
-  else if (v.on) status = t('fp.on_not_live', "On, but Tailscale isn't publishing it right now.");
-  const toggle = `<button type="button" class="btn-pill-toggle" data-fp="toggle" aria-pressed="${!!v.on}">${esc(
-    v.on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off')
-  )}</button>`;
+    return `<div class="nsv-xs-muted-2">${esc(t('fp.needs_tailscale', 'The family portal goes online through Tailscale. Connect Tailscale first.'))}</div>`;
   const people = (v.people || []).map(personHtml).join('');
-  return `<div class="nsv-row-4"><span class="nsv-xs-muted" aria-live="polite">${esc(status)}</span>${toggle}</div>
-    ${v.on ? '' : stepsHtml(v.funnel)}
-    <ul class="pa-list">${people}</ul>
+  return `${v.on ? '' : stepsHtml(v.funnel)}
+    ${morePart('fp-more')}<ul class="pa-list">${people}</ul>
     <div class="nsv-xs-muted-2">${esc(
       t(
         'fp.help',
         "For family members who can't install Tailscale: their own files and photos in a browser, from anywhere, signed in with a passkey. Nothing else of the NAS is reachable there."
       )
-    )}</div>`;
+    )}</div></div>`;
 }
 
 let last = null;
@@ -102,6 +115,16 @@ function render(v) {
   last = v;
   const body = $('fp-body');
   if (body) body.innerHTML = familyPortalHtml(v);
+  const line = $('fp-line');
+  if (line) {
+    line.textContent = familyPortalLine(v);
+    line.dataset.tone = familyPortalTone(v);
+  }
+  const slot = $('fp-act');
+  if (slot)
+    slot.innerHTML =
+      (v.tailscale && (v.people || []).length ? moreButton('fp-more', t('fp.people_more', 'People…')) : '') +
+      toggleHtml(v);
 }
 
 async function act(fn) {
@@ -120,7 +143,11 @@ async function act(fn) {
 export async function onPortalClick(e) {
   const el = /** @type {Element} */ (e.target);
   const hit = (attr) => el.closest(`[${attr}]`)?.getAttribute(attr);
-  if (hit('data-fp') === 'toggle' && last) await act(() => api.put('/api/network/family-portal', { on: !last.on }));
+  if (hit('data-fp') === 'toggle' && last) {
+    const was = last;
+    const done = await act(() => api.put('/api/network/family-portal', { on: !was.on }));
+    if (!done || !done.people) render(was); // the switch as it was
+  }
   const allow = hit('data-fp-allow');
   if (allow && last) {
     const p = last.people.find((x) => String(x.id) === allow);
@@ -161,9 +188,18 @@ function cardShell() {
   card = document.createElement('div');
   card.className = 'nsv-col-box';
   card.id = 'fp-card';
-  card.innerHTML = String(html`<div class="nsv-row-4"><span class="nsv-fs18" aria-hidden="true">🏡</span>
-    <div class="nsv-fs13-bold-strong">${t('fp.title', 'Family portal')}</div></div>
-    <div id="fp-body">…</div>`);
+  card.innerHTML = String(html`<div class="nsv-row-3">
+      <div class="nsv-row-4">
+        <span class="nsv-fs18" aria-hidden="true">🏡</span>
+        <div>
+          <div class="nsv-fs13-bold-strong" id="fp-title">${t('fp.title', 'Family portal')}</div>
+          <div class="nsv-xs-muted" id="fp-line" aria-live="polite">…</div>
+        </div>
+      </div>
+      <span class="away-act" id="fp-act"></span>
+    </div>
+    <div id="fp-body"></div>`);
+  bindMore(card);
   grid.appendChild(card);
   return card;
 }

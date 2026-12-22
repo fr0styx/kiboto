@@ -26,6 +26,13 @@ export function httpsStatus(st) {
   return t('https.st_none', 'On: press "Get a certificate".');
 }
 
+/** The status line's dot (lookfix-8, the SettingsAway board). */
+export function httpsTone(st) {
+  if (!st || !st.enabled) return 'off';
+  if (st.last_error) return 'warn';
+  return st.has_cert ? 'on' : 'warn';
+}
+
 function html(st) {
   return `
     <div class="nsv-row-3">
@@ -33,10 +40,10 @@ function html(st) {
         <span class="nsv-fs18" aria-hidden="true">🔒</span>
         <div>
           <div class="nsv-fs13-bold-strong" id="https-title">${escapeHtml(t('https.title', 'HTTPS at home'))}</div>
-          <div class="nsv-xs-muted" id="https-status" aria-live="polite">${escapeHtml(httpsStatus(st))}</div>
+          <div class="nsv-xs-muted" id="https-status" aria-live="polite" data-tone="${httpsTone(st)}">${escapeHtml(httpsStatus(st))}</div>
         </div>
       </div>
-      <button type="button" class="btn-pill-toggle" id="https-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="https-title https-toggle"${st.ddns_ready ? '' : ' disabled'}>${escapeHtml(st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
+      <input type="checkbox" role="switch" class="sth-switch" id="https-toggle" aria-labelledby="https-title"${st.enabled ? ' checked' : ''}${st.ddns_ready ? '' : ' disabled'}>
     </div>
     <div class="nsv-xs-muted-2">${escapeHtml(
       st.ddns_ready
@@ -50,7 +57,7 @@ function html(st) {
     ${
       st.enabled
         ? `<div class="ddns-actions">
-      <button type="button" class="btn-pill-toggle is-primary" id="https-get">${escapeHtml(st.has_cert ? t('https.renew', 'Renew now') : t('https.get', 'Get a certificate'))}</button>
+      <button type="button" class="btn-pill-toggle is-small" id="https-get">${escapeHtml(st.has_cert ? t('https.renew', 'Renew now') : t('https.get', 'Get a certificate'))}</button>
     </div>
     <div class="nsv-xs-muted-2">${escapeHtml(t('https.terms', "Getting a certificate accepts the Let's Encrypt Subscriber Agreement:"))} <a href="${escapeHtml(st.terms)}" target="_blank" rel="noopener">letsencrypt.org/repository</a></div>`
         : ''
@@ -107,9 +114,12 @@ export async function renderHttpsCard(mount = document.getElementById('https-car
       fail(e);
     }
   };
-  mount
-    .querySelector('#https-toggle')
-    ?.addEventListener('click', () => (st.enabled ? turn(false) : askTerms(st, () => turn(true))));
+  const toggle = /** @type {HTMLInputElement | null} */ (mount.querySelector('#https-toggle'));
+  toggle?.addEventListener('change', () => {
+    toggle.checked = !!st.enabled; // the switch moves once the answer says so, after the agreement's yes
+    if (st.enabled) turn(false);
+    else askTerms(st, () => turn(true));
+  });
   mount.querySelector('#https-get')?.addEventListener('click', async (e) => {
     const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
     const label = btn.textContent;

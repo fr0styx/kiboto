@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
+import { bindMore, morePart, moreButton } from './management/away-row.js';
 
 /** The status line. */
 export function tlsStatus(b) {
@@ -71,6 +72,13 @@ const STEPS = () => [
   ],
 ];
 
+/** The status line's dot (lookfix-8, the SettingsAway board). */
+export function tlsTone(b) {
+  if (!b || !b.enabled) return 'off';
+  return b.ready && b.serving ? 'on' : 'warn';
+}
+
+/** A row like the board's: the status, and Change… opening the redirect switch and the trust steps under it. */
 function html(b) {
   const on = !!(b && b.enabled && b.ready);
   const names = on ? (b.names || []).join(', ') : '';
@@ -83,27 +91,29 @@ function html(b) {
         <span class="nsv-fs18" aria-hidden="true">🔐</span>
         <div>
           <div class="nsv-fs13-bold-strong" id="tls-title">${escapeHtml(t('tls.title', 'HTTPS on this NAS'))}</div>
-          <div class="nsv-xs-muted" id="tls-status" aria-live="polite">${escapeHtml(tlsStatus(b))}</div>
+          <div class="nsv-xs-muted" id="tls-status" aria-live="polite" data-tone="${tlsTone(b)}">${escapeHtml(tlsStatus(b))}</div>
         </div>
       </div>
-      ${
-        on
-          ? `<button type="button" class="btn-pill-toggle" id="tls-redirect" aria-pressed="${b.redirect ? 'true' : 'false'}" aria-describedby="tls-redirect-help">${escapeHtml(b.redirect ? t('tls.redirect_on', 'http:// goes to https://') : t('tls.redirect_off', 'http:// stays as it is'))}</button>`
-          : ''
-      }
+      ${on ? moreButton('tls-more', t('setcv.change', 'Change…')) : ''}
     </div>
     ${
       on
-        ? `<div class="nsv-xs-muted-2" id="tls-redirect-help">${escapeHtml(t('tls.redirect_help', 'A browser opening http:// from another device is sent on to https:// on the same port. Scripts, apps and the machine’s own front panel stay on http://.'))}</div>
+        ? `${morePart('tls-more')}
+    <label class="away-sw-row">
+      <span class="away-sw-text"><span class="nsv-fs13-bold-strong">${escapeHtml(t('tls.redirect_on', 'http:// goes to https://'))}</span>
+        <span class="nsv-xs-muted-2" id="tls-redirect-help">${escapeHtml(t('tls.redirect_help', 'A browser opening http:// from another device is sent on to https:// on the same port. Scripts, apps and the machine’s own front panel stay on http://.'))}</span></span>
+      <input type="checkbox" role="switch" class="sth-switch" id="tls-redirect" aria-describedby="tls-redirect-help"${b.redirect ? ' checked' : ''}>
+    </label>
     <div class="nsv-xs-muted-2" id="tls-names">${escapeHtml(t('tls.names', 'The certificate covers: {names}', { names }))}</div>
     <div class="nsv-fs13-bold-strong">${escapeHtml(t('tls.trust_title', 'Trust this NAS on your devices'))}</div>
     <div class="nsv-xs-muted-2">${escapeHtml(t('tls.trust_help', 'Until a device trusts this NAS’s certificate authority, its browser warns once that the connection is not private. The authority can vouch only for this NAS’s home-network names and addresses, never for a website on the internet.'))}</div>
     <div class="ddns-actions">
-      <button type="button" class="btn-pill-toggle is-primary" id="tls-ca-pem">${escapeHtml(t('tls.download', 'Download the certificate (.crt)'))}</button>
-      <button type="button" class="btn-pill-toggle" id="tls-ca-der">${escapeHtml(t('tls.download_windows', 'For Windows (.cer)'))}</button>
+      <button type="button" class="btn-pill-toggle is-small" id="tls-ca-pem">${escapeHtml(t('tls.download', 'Download the certificate (.crt)'))}</button>
+      <button type="button" class="btn-pill-toggle is-small" id="tls-ca-der">${escapeHtml(t('tls.download_windows', 'For Windows (.cer)'))}</button>
     </div>
     <div class="nsv-xs-muted-2" id="tls-fingerprint">${escapeHtml(t('tls.fingerprint', '{name}, SHA-256 fingerprint: {fp}', { name: b.ca_name || '', fp: b.ca_fingerprint || '' }))}</div>
-    <details class="nsv-xs-muted-2" id="tls-steps"><summary>${escapeHtml(t('tls.steps', 'How to trust it on each device'))}</summary><ul>${steps}</ul></details>`
+    <details class="nsv-xs-muted-2" id="tls-steps"><summary>${escapeHtml(t('tls.steps', 'How to trust it on each device'))}</summary><ul>${steps}</ul></details>
+    </div>`
         : ''
     }
     <div class="ddns-error" id="tls-error" role="alert" hidden></div>`;
@@ -126,11 +136,13 @@ export async function renderTlsCard(mount = document.getElementById('tls-card'))
     err.textContent = e instanceof Error ? e.message : String(e);
     err.hidden = false;
   };
-  mount.querySelector('#tls-redirect')?.addEventListener('click', async () => {
+  bindMore(mount);
+  mount.querySelector('#tls-redirect')?.addEventListener('change', async () => {
     try {
       await api.put('/api/network/https/builtin', { redirect: !b.redirect });
       await renderTlsCard(mount);
     } catch (e) {
+      /** @type {HTMLInputElement} */ (mount.querySelector('#tls-redirect')).checked = !!b.redirect; // as it was
       fail(e);
     }
   });

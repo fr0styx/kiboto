@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import '../styles/headscale-lazy.css'; // its list and warning line (lookfix-8)
 
 await loadTexts('hsjoin');
 
@@ -50,17 +51,17 @@ export function backWords(back) {
 
 function stopsHtml(stops) {
   if (!stops || !stops.length) return '';
-  return html`<p>${t('hsjn.stops_intro', 'While this NAS is on its own server, these Tailscale services stop:')}</p>
-    <ul class="kb-zvpn-steps" data-hsj-stops>
+  return html`<p class="hs-text">${t('hsjn.stops_intro', 'While this NAS is on its own server, these Tailscale services stop:')}</p>
+    <ul class="hs-stops" data-hsj-stops>
       ${stops.map(
         (s) =>
           html`<li data-hsj-stop="${s.id}">
-            ${stopWords(s.id)}
+            <span>${stopWords(s.id)}</span>
             ${s.in_use ? html`<span class="kb-tag kb-tag--warn">${t('hsjn.in_use', 'In use now')}</span>` : ''}
           </li>`
       )}
     </ul>
-    <p>
+    <p class="hs-text">
       ${t(
         'hsjn.stops_devices',
         'Phones and laptops still on your Tailscale account can’t reach this NAS until they join this server too.'
@@ -99,10 +100,11 @@ export function joinHtml(st) {
         'This NAS joins its own private network as a device of its own, not as anyone’s account. It reaches the server on this machine, whatever your router does.'
       )}
     </p>
-    ${st.tailscale === 'none' ? html`<p>${t('hsjn.install', 'Kiboto puts Tailscale on this NAS first, in a container of its own.')}</p>` : ''}
+    ${st.tailscale === 'none' ? html`<p class="hs-text">${t('hsjn.install', 'Kiboto puts Tailscale on this NAS first, in a container of its own.')}</p>` : ''}
     ${
       otherContainer
-        ? html`<p class="kb-muted">
+        ? html`<p class="hs-warn-line">
+            <span aria-hidden="true">⚠</span>
             ${t(
               'hsjn.other_container',
               'Tailscale’s container here wasn’t made by Kiboto, so this NAS reaches its server through your router: the router must forward to itself (NAT loopback).'
@@ -111,7 +113,10 @@ export function joinHtml(st) {
         : ''
     }
     ${stopsHtml(st.stops)}
-    <p class="kb-muted">${t('hsjn.from_home', 'Do this from home: switching cuts connections that come through a private network.')}</p>
+    <p class="hs-warn-line" data-hsj-home>
+      <span aria-hidden="true">⚠</span>
+      ${t('hsjn.from_home', 'Do this from home: switching cuts connections that come through a private network.')}
+    </p>
     <div class="kb-row remote-actions">
       <button type="button" class="btn-pill-toggle is-small is-primary" data-hsj="join">
         ${t('hsjn.join', 'Put this NAS on its own server')}
@@ -158,11 +163,11 @@ export async function openJoinDialog(after = (_st) => {}) {
   document.getElementById(DLG_ID)?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = DLG_ID;
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide hs-dialog';
   dlg.setAttribute('aria-labelledby', 'hsj-dlg-title');
   const draw = (st) => {
     dlg.innerHTML = html`<h2 id="hsj-dlg-title" class="drive-guide-title">${t('hsjn.title', 'This NAS on its own server')}</h2>
-      <div data-hsj-body>${joinHtml(st)}</div>
+      <div class="hs-body" data-hsj-body>${joinHtml(st)}</div>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-hsj-close>${t('hsjn.close', 'Close')}</button>
       </div>`;

@@ -13,6 +13,7 @@ import { html, raw } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showConfirmToast, showToast } from '../toast.js';
 import { copyText } from '../utils.js';
+import '../styles/headscale-lazy.css'; // its rows and the Add a device window (lookfix-8)
 
 await loadTexts('hsdev');
 
@@ -123,7 +124,12 @@ export function seenWords(d) {
   return t('hsdv.last_seen', 'Last seen {when}', { when: formatDateTime(d.last_seen * 1000) });
 }
 
-/** One device: its name, address, when it was seen, and Remove. */
+/** A phone or a computer, guessed from the device's name (the server keeps no system for it). */
+export function deviceIcon(d) {
+  return /phone|iphone|ipad|pixel|android|galaxy|tablet|mobile/i.test(`${d.name} ${d.hostname}`) ? '📱' : '💻';
+}
+
+/** One device (the PeopleDevicesAway board): an icon, its name and tags, address and when seen, Remove. */
 export function deviceHtml(d) {
   const tags = [
     d.unseen
@@ -131,11 +137,16 @@ export function deviceHtml(d) {
       : '',
     d.expired ? html`<span class="kb-tag kb-tag--warn">${t('hsdv.expired', 'Signed out')}</span>` : '',
   ];
-  const sub = [d.hostname !== d.name ? d.hostname : '', d.ip, seenWords(d)].filter(Boolean).join(' · ');
-  return html`<div class="acc-row" data-hsd-device="${d.id}">
-    <div class="acc-row-text">
-      <div class="acc-row-title">${d.name || d.hostname} ${tags}</div>
-      <div class="acc-row-sub">${sub}</div>
+  const parts = [
+    d.hostname !== d.name ? html`<span>${d.hostname}</span>` : '',
+    d.ip ? html`<code>${d.ip}</code>` : '',
+    html`<span class="${d.online ? 'hsd-online' : ''}">${seenWords(d)}</span>`,
+  ].filter(Boolean);
+  return html`<div class="hsd-row" data-hsd-device="${d.id}">
+    <span class="hsd-ic" aria-hidden="true">${deviceIcon(d)}</span>
+    <div class="hsd-text">
+      <div class="hsd-name"><code>${d.name || d.hostname}</code> ${tags}</div>
+      <div class="hsd-sub">${parts.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</div>
     </div>
     <button type="button" class="btn-pill-toggle is-small" data-hsd-remove="${d.id}" data-hsd-name="${d.name}">
       ${t('hsdv.remove', 'Remove')}
@@ -147,9 +158,9 @@ export function deviceHtml(d) {
 export function devicesHtml(st, who = '') {
   if (!st || !st.on) return '';
   if (!st.running)
-    return html`<p class="acc-row-sub">${t('hsdv.not_running', 'The remote access server is not running right now.')}</p>`;
+    return html`<p class="hsd-hint">${t('hsdv.not_running', 'The remote access server is not running right now.')}</p>`;
   const list = st.devices || [];
-  const empty = html`<p class="acc-row-sub">
+  const empty = html`<p class="hsd-hint">
     ${who ? t('hsdv.none_theirs', 'No devices yet.') : t('hsdv.none', 'None yet. Add your phone or laptop to reach this NAS from anywhere.')}
   </p>`;
   const rules = st.rules_error
@@ -164,11 +175,11 @@ export function devicesHtml(st, who = '') {
       : '';
   let note = '';
   if (!st.group)
-    note = html`<p class="acc-row-sub">${t('hsdv.no_devices', 'Guests have no devices on the private network.')}</p>`;
+    note = html`<p class="hsd-hint">${t('hsdv.no_devices', 'Guests have no devices on the private network.')}</p>`;
   else if (!st.can_add)
-    note = html`<p class="acc-row-sub">${t('hsdv.ask_admin', 'An administrator adds your devices, in People.')}</p>`;
-  return html`${rules}${list.length ? list.map(deviceHtml) : empty}${note}
-    <div class="kb-row remote-actions">${add}${all}</div>`;
+    note = html`<p class="hsd-hint">${t('hsdv.ask_admin', 'An administrator adds your devices, in People.')}</p>`;
+  return html`${rules}${list.length ? html`<div class="hsd-list">${list.map(deviceHtml)}</div>` : empty}${note}
+    ${add || all ? html`<div class="hsd-acts">${add}${all}</div>` : ''}`;
 }
 
 /** The Add a device window's body. v: {os, url, key, until, own, qrUrl, qrKey, added, closed}. */
@@ -179,39 +190,43 @@ export function addHtml(v) {
     return html`<p role="status">${t('hsdv.closed', 'This window has closed and its key no longer works. Open Add a device again.')}</p>`;
   const cmd = commandFor(v.os, v.url, v.key);
   const takesKey = TAKES_KEY.includes(v.os);
-  return html`<label class="pp-field">${t('hsdv.which', 'Which device?')}
+  return html`<label class="hsd-field"
+      ><span>${t('hsdv.which', 'Which device?')}</span>
       <select class="tz-select-input" data-hsd-os>
         ${SYSTEMS.map((os) => html`<option value="${os}" ${os === v.os ? 'selected' : ''}>${systemName(os)}</option>`)}
       </select>
     </label>
-    <div class="kb-row">
-      ${v.qrUrl ? html`<div class="remote-qr" role="img" aria-label="${t('hsdv.qr_url', 'Code with the server’s address')}">${v.qrUrl}</div>` : ''}
-      <div>
-        <p>${t('hsdv.address', 'The server’s address:')}</p>
-        <p><code data-hsd-url>${v.url}</code></p>
+    <div class="hsd-addr">
+      ${v.qrUrl ? html`<div class="remote-qr hs-qr" role="img" aria-label="${t('hsdv.qr_url', 'Code with the server’s address')}">${v.qrUrl}</div>` : ''}
+      <div class="hsd-addr-text">
+        <span class="hsd-label">${t('hsdv.address', 'The server’s address:')}</span>
+        <code class="hsd-url" data-hsd-url>${v.url}</code>
         <button type="button" class="btn-pill-toggle is-small" data-hsd-copy="url">${t('hsdv.copy_address', 'Copy the address')}</button>
       </div>
     </div>
-    <ol class="kb-zvpn-steps">${stepsFor(v.os).map((s) => html`<li>${s}</li>`)}</ol>
+    <ol class="kb-zvpn-steps hsd-steps">${stepsFor(v.os).map((s) => html`<li>${s}</li>`)}</ol>
     ${
       takesKey
-        ? html`<p>${t('hsdv.onetime', 'One-time key (works once, until {time}):', { time: formatTime(v.until * 1000) })}</p>
-          <p><code data-hsd-key>${cmd || v.key}</code></p>
-          <div class="kb-row remote-actions">
-            <button type="button" class="btn-pill-toggle is-small" data-hsd-copy="${cmd ? 'cmd' : 'key'}">
-              ${cmd ? t('hsdv.copy_cmd', 'Copy the command') : t('hsdv.copy_code', 'Copy the one-time code')}
-            </button>
+        ? html`<div class="hsd-field">
+            <span>${t('hsdv.onetime', 'One-time key (works once, until {time}):', { time: formatTime(v.until * 1000) })}</span>
+            <div class="hsd-key">
+              <code data-hsd-key>${cmd || v.key}</code>
+              <button type="button" class="btn-pill-toggle is-small" data-hsd-copy="${cmd ? 'cmd' : 'key'}">
+                ${cmd ? t('hsdv.copy_cmd', 'Copy the command') : t('hsdv.copy_code', 'Copy the one-time code')}
+              </button>
+            </div>
           </div>
-          ${v.own && v.qrKey && v.os === 'android' ? html`<div class="remote-qr" role="img" aria-label="${t('hsdv.qr_onetime', 'QR code of the one-time sign-in')}">${v.qrKey}</div>` : ''}`
-        : html`<p>${t('hsdv.window_until', 'This window stays open until {time}.', { time: formatTime(v.until * 1000) })}</p>`
+          ${v.own && v.qrKey && v.os === 'android' ? html`<div class="remote-qr hs-qr" role="img" aria-label="${t('hsdv.qr_onetime', 'QR code of the one-time sign-in')}">${v.qrKey}</div>` : ''}`
+        : html`<p class="hsd-hint">${t('hsdv.window_until', 'This window stays open until {time}.', { time: formatTime(v.until * 1000) })}</p>`
     }
-    <form data-hsd-paste>
-      <label class="pp-field">${t('hsdv.paste', 'The sign-in link the device showed')}
-        <input type="text" class="tz-text-input" name="code" autocomplete="off" spellcheck="false" maxlength="600" required>
-      </label>
-      <button type="submit" class="btn-pill-toggle is-small">${t('hsdv.paste_add', 'Add this device')}</button>
+    <form class="hsd-field" data-hsd-paste>
+      <label for="hsd-code">${t('hsdv.paste', 'The sign-in link the device showed')}</label>
+      <div class="hsd-key">
+        <input type="text" class="tz-text-input" id="hsd-code" name="code" autocomplete="off" spellcheck="false" maxlength="600" required>
+        <button type="submit" class="btn-pill-toggle is-small">${t('hsdv.paste_add', 'Add this device')}</button>
+      </div>
     </form>
-    <p class="acc-row-sub">${t('hsdv.watching', 'The device shows up here once it has joined.')}</p>`;
+    <p class="hsd-hint">${t('hsdv.watching', 'The device shows up here once it has joined.')}</p>`;
 }
 
 /**
@@ -242,12 +257,12 @@ export async function openAddDevice({ userId = '', name = '', after = () => {}, 
   document.getElementById(DLG_ID)?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = DLG_ID;
-  dlg.className = 'drive-guide';
+  dlg.className = 'drive-guide hs-dialog';
   dlg.setAttribute('aria-labelledby', 'hsd-dlg-title');
   const title = own ? t('hsdv.add_title', 'Add a device') : t('hsdv.add_for', 'Add a device for {name}', { name });
   const draw = () => {
     dlg.innerHTML = html`<h2 id="hsd-dlg-title" class="drive-guide-title">${title}</h2>
-      <div data-hsd-body>${addHtml(v)}</div>
+      <div class="hs-body" data-hsd-body>${addHtml(v)}</div>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-hsd-close>${t('hsdv.close', 'Close')}</button>
       </div>`;

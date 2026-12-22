@@ -1,0 +1,88 @@
+/* Your own remote access server (Headscale): the setup window and its phone sheet (lookfix-8, the
+   AwayOwnServer* boards), and people's devices on its network (PeopleDevicesAway, PeopleAddDevice).
+   Loaded by headscale-setup.js and headscale-devices.js. Tokens only. */
+
+/* the setup window: small step list, 13px words, one primary button at a time; the words scroll between
+   the title and the buttons, which stay in view */
+dialog.drive-guide.hs-dialog:modal { max-height: min(92vh, 780px); padding: 0; overflow: hidden; }
+dialog.hs-dialog[open] { display: flex; flex-direction: column; }
+.hs-dialog > .drive-guide-title { flex: none; margin: 0; padding: 20px 24px 6px; }
+.hs-dialog > .kb-zvpn-steps { flex: none; margin: 0 24px 12px; padding-left: 18px; font-size: var(--kb-fs-xs); gap: 2px; }
+.hs-dialog > .kb-zvpn-steps strong { color: var(--kb-text-strong); }
+.hs-dialog > .hs-body { flex: 1 1 auto; min-height: 0; padding: 0 24px 4px; overflow-y: auto; overscroll-behavior: contain; }
+.hs-dialog > .drive-guide-actions { flex: none; margin: 0; padding: 12px 24px 16px; }
+.hs-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hs-body > p, .hs-body .dr-intro { margin: 0; }
+.hs-body .remote-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hs-text { font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-soft); }
+
+/* what this NAS checked by itself: a fixed-width tag, then its sentence */
+.hs-results { display: flex; flex-direction: column; gap: 10px; }
+.hs-results:empty { display: none; }
+.hs-checks { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hs-checks > li { display: flex; align-items: flex-start; gap: 10px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-soft); }
+.hs-checks > li > .kb-tag { flex: none; justify-content: center; min-width: 84px; box-sizing: border-box; text-align: center; }
+.hs-checks > li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.hs-overall { margin: 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
+
+/* the phone test under a line: its steps at the left, the code at the right */
+.hs-phone { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--kb-line-8); }
+.hs-dialog .hs-phone h3 { margin: 0; }
+.hs-phone-cols { display: flex; align-items: flex-start; gap: 16px; }
+.hs-phone-text { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hs-phone .kb-zvpn-steps { color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
+.remote-qr.hs-qr { width: 112px; height: 112px; }
+.hs-phone-line { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-muted); }
+.hs-phone-line[data-tone="ok"] { color: var(--kb-text-ok); }
+.hs-phone-line[data-tone="warn"] { color: var(--kb-text-warn); }
+.hs-phone-line[data-tone="crit"] { color: var(--kb-text-crit); }
+
+/* the last step: what stops, and the one warning in the warning colour */
+.hs-stops { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hs-stops > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); }
+.hs-warn-line { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn); }
+
+/* a phone: the window is a full-screen sheet; its buttons stay in view at the bottom */
+@media (max-width: 600px) {
+  dialog.drive-guide.hs-dialog:modal { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  .hs-dialog > .drive-guide-title { padding: 16px 16px 6px; font-size: var(--kb-fs-heading); }
+  .hs-dialog > .kb-zvpn-steps { margin: 0 16px 10px; font-size: var(--kb-fs); }
+  .hs-dialog > .hs-body { padding: 4px 16px 16px; }
+  .hs-dialog > .drive-guide-actions { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--kb-line-8); }
+  .hs-dialog .btn-pill-toggle { min-height: 44px; }
+  .hs-checks > li > .kb-tag { min-width: 88px; }
+  .hs-phone-cols { flex-direction: column; }
+}
+
+/* a person's devices (PeopleDevicesAway): one row each, an icon tile, the name in mono, Remove at the right */
+.hsd-list { display: flex; flex-direction: column; }
+.hsd-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--kb-line-8); }
+.hsd-ic { box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--kb-glaze-6); color: var(--kb-text-accent); font-size: var(--kb-fs-title); }
+.hsd-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hsd-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+.hsd-name code { font: inherit; font-family: var(--font-mono); overflow-wrap: anywhere; }
+.hsd-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.hsd-sub code { font-family: var(--font-mono); font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.hsd-online { color: var(--kb-text-ok); }
+.hsd-row > .btn-pill-toggle { flex: none; }
+.hsd-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hsd-hint { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-muted); }
+
+/* Add a device (PeopleAddDevice): a label over each field, the code beside the address, the key beside its copy */
+.hsd-field { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.hsd-field .tz-select-input { width: 100%; min-height: 36px; }
+.hsd-addr { display: flex; align-items: center; gap: 16px; }
+.hsd-addr-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.hsd-label { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.hsd-url { font-family: var(--font-mono); font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.hsd-steps { color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
+.hsd-key { display: flex; align-items: center; gap: 8px; }
+.hsd-key > code { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 8px; background: var(--kb-glaze-6); font-family: var(--font-mono); font-size: var(--kb-fs-xs); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.hsd-key > input { flex: 1; min-width: 0; }
+.hsd-key > .btn-pill-toggle { flex: none; }
+@media (max-width: 600px) {
+  .hsd-addr { flex-direction: column; align-items: flex-start; }
+  .hsd-key { flex-direction: column; align-items: stretch; }
+  .hsd-key > input { min-height: 44px; }
+  .hsd-row .btn-pill-toggle, .hsd-acts .btn-pill-toggle { min-height: 44px; }
+}

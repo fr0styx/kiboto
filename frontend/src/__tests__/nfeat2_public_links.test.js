@@ -19,7 +19,7 @@ const q = (s) => document.querySelector(s);
 describe('share links from anywhere (NFEAT-2)', () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="pl-card"><div id="pl-status"></div>
-      <button id="pl-toggle" aria-pressed="false"></button><a id="pl-approve" hidden></a></div>`;
+      <input type="checkbox" role="switch" id="pl-toggle"><a id="pl-approve" hidden></a></div>`;
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -49,7 +49,8 @@ describe('share links from anywhere (NFEAT-2)', () => {
     expect(q('#pl-approve').getAttribute('href')).toBe('https://login.tailscale.com/f/funnel?x');
     put.mockResolvedValue({ ...BASE, enabled: true, live: true });
     q('#pl-toggle').click();
-    await vi.waitFor(() => expect(q('#pl-toggle').getAttribute('aria-pressed')).toBe('true'));
+    await vi.waitFor(() => expect(q('#pl-toggle').checked).toBe(true));
+    expect(q('#pl-status').dataset.tone).toBe('on');
     put.mockResolvedValue(BASE);
     q('#pl-toggle').click();
     await vi.waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/network/public-links', { enabled: false }));
@@ -64,7 +65,10 @@ describe('share links from anywhere (NFEAT-2)', () => {
     q('#pl-toggle').click();
     await vi.waitFor(() => expect(put).toHaveBeenCalled());
     expect(showToast).not.toHaveBeenCalled();
+    expect(q('#pl-toggle').checked).toBe(false); // the switch goes back to how it was (lookfix-8)
+    expect(q('#pl-toggle').disabled).toBe(true);
     put.mockRejectedValue(new Error('denied'));
+    q('#pl-toggle').disabled = false;
     q('#pl-toggle').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('denied', 'error'));
     vi.spyOn(api, 'get').mockRejectedValue(new Error('Forbidden'));

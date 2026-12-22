@@ -18,6 +18,7 @@ import { showToast } from '../toast.js';
 import { bindJoin, joinHtml, joinStepName } from './headscale-join.js';
 import { cardNote, keepHtml, runUpdate } from './headscale-keep.js';
 import { drawOffer } from './headscale-offer.js';
+import '../styles/headscale-lazy.css'; // the setup window, its phone sheet, and the rows on Away from home
 
 await loadTexts('hsetup');
 
@@ -191,6 +192,19 @@ export function phoneWords(result) {
   );
 }
 
+/** The phone test's colour (lookfix-8, the AwayOwnServerRouter board): both answered, the relay didn't, or nothing. */
+export function phoneTone(result) {
+  if (!result) return 'plain';
+  if (result.https && result.stun) return 'ok';
+  return result.https ? 'warn' : 'crit';
+}
+
+/** The phone test's line: a mark before what is not right, so it never rests on colour alone. */
+export function phoneLine(result) {
+  const tone = phoneTone(result);
+  return html`${tone === 'warn' || tone === 'crit' ? html`<span aria-hidden="true">⚠</span> ` : ''}${phoneWords(result)}`;
+}
+
 /** The page the phone opens: this address, so the phone must be at home. */
 export function phoneUrl(loc = window.location) {
   return `${loc.origin}/port-test/`;
@@ -256,15 +270,15 @@ export function startStep(s) {
 function checksHtml(checks) {
   if (!checks) return '';
   const name = checks.hostname || '';
-  return html`<ul class="kb-zvpn-steps" data-hs-checks>
+  return html`<ul class="hs-checks" data-hs-checks>
       ${checks.rows.map(
         (r) => html`<li data-hs-check="${r.id}">
           <span class="kb-tag kb-tag--${TAG[r.verdict] || 'plain'}">${verdictWords(r.verdict)}</span>
-          ${checkWords(r, name)}
+          <span>${checkWords(r, name)}</span>
         </li>`
       )}
     </ul>
-    <p><strong>${overallWords(checks.verdict)}</strong></p>`;
+    <p class="hs-overall">${overallWords(checks.verdict)}</p>`;
 }
 
 export function routerStep(s, checks, phone, qr = '') {
@@ -279,17 +293,23 @@ export function routerStep(s, checks, phone, qr = '') {
       <button type="button" class="btn-pill-toggle is-small" data-hs="outside" aria-pressed="${s.outside ? 'true' : 'false'}">
         ${s.outside ? t('hsup.outside_stop', 'Stop allowing from the internet') : t('hsup.outside_allow', 'Allow from the internet')}
       </button>
-      <button type="button" class="btn-pill-toggle is-small is-primary" data-hs="check">${t('hsup.check', 'Check')}</button>
+      <button type="button" class="btn-pill-toggle is-small" data-hs="check">${t('hsup.check', 'Check')}</button>
     </div>
-    <div data-hs-results aria-live="polite">${checksHtml(checks)}</div>
-    <h3 class="kb-title">${t('hsup.phone_title', 'Test from your phone')}</h3>
-    <ol class="kb-zvpn-steps">
-      <li>${t('hsup.phone_1', 'At home on Wi-Fi, scan this code with your phone and sign in if asked.')}</li>
-      <li>${t('hsup.phone_2', 'Turn Wi-Fi off on the phone, then tap Run the test.')}</li>
-      <li>${t('hsup.phone_3', 'Turn Wi-Fi back on: the result appears here.')}</li>
-    </ol>
-    <div class="remote-qr" role="img" aria-label="${t('hsup.phone_qr', 'Code for the phone test')}" data-i18n-aria-label="hsup.phone_qr">${qr}</div>
-    <p data-hs-phone aria-live="polite">${phoneWords(phone?.result)}</p>`;
+    <div class="hs-results" data-hs-results aria-live="polite">${checksHtml(checks)}</div>
+    <section class="hs-phone" aria-labelledby="hs-phone-h">
+      <h3 class="kb-title" id="hs-phone-h">${t('hsup.phone_title', 'Test from your phone')}</h3>
+      <div class="hs-phone-cols">
+        <div class="hs-phone-text">
+          <ol class="kb-zvpn-steps">
+            <li>${t('hsup.phone_1', 'At home on Wi-Fi, scan this code with your phone and sign in if asked.')}</li>
+            <li>${t('hsup.phone_2', 'Turn Wi-Fi off on the phone, then tap Run the test.')}</li>
+            <li>${t('hsup.phone_3', 'Turn Wi-Fi back on: the result appears here.')}</li>
+          </ol>
+          <p class="hs-phone-line" data-hs-phone data-tone="${phoneTone(phone?.result)}" aria-live="polite">${phoneLine(phone?.result)}</p>
+        </div>
+        <div class="remote-qr hs-qr" role="img" aria-label="${t('hsup.phone_qr', 'Code for the phone test')}" data-i18n-aria-label="hsup.phone_qr">${qr}</div>
+      </div>
+    </section>`;
 }
 
 /** Opens the setup window. */
@@ -297,7 +317,7 @@ export async function openHeadscaleSetup() {
   document.getElementById(DLG_ID)?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = DLG_ID;
-  dlg.className = 'drive-guide drive-guide--wide';
+  dlg.className = 'drive-guide drive-guide--wide hs-dialog';
   dlg.setAttribute('aria-labelledby', 'hs-dlg-title');
   /** @type {{ step: number, server: any, ddns: any, checks: any, phone: any, qr: any, timer: any, join: any }} */
   const view = { step: 0, server: null, ddns: null, checks: null, phone: null, qr: '', timer: null, join: null };
@@ -330,12 +350,12 @@ export async function openHeadscaleSetup() {
         ${t('hsup.title', 'Your own remote access server')} <span class="kb-tag kb-tag--info">${t('hsup.beta', 'Beta')}</span>
       </h2>
       ${stepNav(view.step)}
-      <div data-hs-body>${body}</div>
+      <div class="hs-body" data-hs-body>${body}</div>
       <div class="drive-guide-actions">
         ${view.step > 0 ? html`<button type="button" class="btn-pill-toggle" data-hs="back">${t('hsup.back', 'Back')}</button>` : ''}
         ${
           view.step < STEPS.length - 1
-            ? html`<button type="button" class="btn-pill-toggle is-primary" data-hs="next" ${ready() ? '' : 'disabled'} title="${ready() ? '' : t('hsup.next_why', 'Finish this step first')}">${t('hsup.next', 'Next')}</button>`
+            ? html`<button type="button" class="btn-pill-toggle${ready() ? ' is-primary' : ''}" data-hs="next" ${ready() ? '' : 'disabled'} title="${ready() ? '' : t('hsup.next_why', 'Finish this step first')}">${t('hsup.next', 'Next')}</button>`
             : ''
         }
         <button type="button" class="btn-pill-toggle" data-hs="close">${t('hsup.close', 'Close')}</button>
@@ -434,35 +454,49 @@ export async function pollPhone(view, dlg) {
   const phone = await api.get('/api/network/headscale/port-test').catch(() => null);
   if (!phone || JSON.stringify(phone.result) === JSON.stringify(view.phone?.result)) return;
   view.phone = phone;
-  const line = dlg.querySelector('[data-hs-phone]');
-  if (line) line.textContent = phoneWords(phone.result);
+  const line = /** @type {HTMLElement | null} */ (dlg.querySelector('[data-hs-phone]'));
+  if (line) {
+    line.dataset.tone = phoneTone(phone.result);
+    line.innerHTML = String(phoneLine(phone.result));
+  }
 }
 
 /** The card's line for the server's state. */
 export function cardHtml(s) {
   const off = !s || s.state === 'off';
-  return html`<div class="nsv-row-4">
-      <span class="nsv-fs18" aria-hidden="true">📡</span>
-      <div class="nsv-fs13-bold-strong">${t('hsup.title', 'Your own remote access server')}</div>
-      <span class="kb-tag kb-tag--info">${t('hsup.beta', 'Beta')}</span>
-    </div>
-    <p>
-      ${
-        off
-          ? t(
-              'hsup.card_off',
-              'Off. Phones and laptops can sign in to this NAS’s own private network instead of Tailscale’s. It needs a Dynamic DNS name and two ports on your router.'
-            )
-          : stateWords(s)
-      }
-    </p>
-    ${cardNote(s) ? html`<p data-hsk-card>${cardNote(s)}</p>` : ''}
-    <div class="kb-row remote-actions">
+  return html`<div class="nsv-row-3">
+      <div class="nsv-row-4">
+        <span class="nsv-fs18" aria-hidden="true">📡</span>
+        <div>
+          <div class="nsv-fs13-bold-strong">
+            ${t('hsup.title', 'Your own remote access server')}
+            <span class="kb-tag kb-tag--info">${t('hsup.beta', 'Beta')}</span>
+          </div>
+          <div class="nsv-xs-muted" data-tone="${cardTone(s)}">
+            ${
+              off
+                ? t(
+                    'hsup.card_off',
+                    'Off. Phones and laptops can sign in to this NAS’s own private network instead of Tailscale’s. It needs a Dynamic DNS name and two ports on your router.'
+                  )
+                : stateWords(s)
+            }
+          </div>
+        </div>
+      </div>
       <button type="button" class="btn-pill-toggle is-small" data-hs-open>
         ${off ? t('hsup.set_up', 'Set up…') : t('hsup.open', 'Open setup')}
       </button>
     </div>
+    ${cardNote(s) ? html`<p class="nsv-xs-muted-2" data-hsk-card>${cardNote(s)}</p>` : ''}
     <div data-hso-mount></div>`;
+}
+
+/** The card's status dot (lookfix-8, the SettingsAway board). */
+export function cardTone(s) {
+  const state = s?.state || 'off';
+  if (state === 'running') return 'on';
+  return state === 'off' ? 'off' : 'warn';
 }
 
 /** The card in Away from home, for someone who may change settings. */

@@ -4,7 +4,8 @@ vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn(
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showDangerConfirm: vi.fn((_t, _m, yes) => yes()) }));
 const { api } = await import('../api.js');
 const toast = await import('../toast.js');
-const { publicAppsHtml, loadPublicAppsCard } = await import('../components/management/public-apps.js');
+const { publicAppsHtml, publicAppsLine, publicAppsTone, publicAppsAction, loadPublicAppsCard } =
+  await import('../components/management/public-apps.js');
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const APPS = [
@@ -20,8 +21,12 @@ describe('apps from anywhere (RES-6)', () => {
   });
 
   it('says what it needs and what is published', () => {
+    expect(publicAppsLine({ ...BASE, tailscale: false })).toBe('Off'); // the row's line (lookfix-8)
+    expect(publicAppsAction({ ...BASE, tailscale: false })).toBe('');
     expect(publicAppsHtml({ ...BASE, tailscale: false })).toContain('Needs Tailscale');
-    expect(publicAppsHtml(BASE)).toContain('No app is on the internet');
+    expect(publicAppsLine(BASE)).toBe('No app is on the internet.');
+    expect(publicAppsTone(BASE)).toBe('off');
+    expect(publicAppsAction(BASE)).toContain('Add an app…');
     expect(publicAppsHtml({ ...BASE, apps: [] })).toContain('No running app');
     const pub = {
       name: 'immich_server',

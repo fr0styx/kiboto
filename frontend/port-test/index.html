@@ -11,14 +11,16 @@
 <!-- The phone test of this NAS's own remote access server: its own small page, not the desktop.
      Opened at home (signed in), it tests the server's two ports from mobile data. -->
 <style>
-  :root { color-scheme: dark; --bg: #0b1214; --panel: #12201f; --line: #24403c; --text: #e7f2ef; --soft: #9fb8b2; --accent: #4fd8c4; --warn: #f2c14e; }
+  /* the AwayPhoneTestPhone board (lookfix-8): the app's own type and colours, one filled button */
+  :root { color-scheme: dark; --bg: #121b1e; --panel: #172326; --line: #1f2e32; --text: #e6efef; --soft: #c6d4d6; --accent: #33cdb8; --warn: #f6b44c; }
   * { box-sizing: border-box; }
-  html, body { min-height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  html, body { min-height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif; }
   main { display: flex; justify-content: center; padding: 24px 16px; }
-  .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-  h1 { font-size: 18px; margin: 0 0 12px; }
-  p { margin: 0 0 12px; }
-  button { min-height: 44px; padding: 9px 20px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+  .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  h1 { font-size: 18px; font-weight: 700; margin: 0 0 10px; }
+  p { margin: 0 0 14px; color: var(--soft); }
+  button { min-height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: var(--accent); color: var(--bg); font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: 0.6; cursor: default; }
   button[hidden] { display: none; }
   button:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
 </style>

@@ -578,6 +578,14 @@ Boxes on a phone: the tabs fill the row, Pair a box and Close stay at the bottom
 
 Away from home: Manage several boxes has a switch like the other settings, and the tailnet devices card shows its icon again.
 
+Away from home: each thing reachable from outside is one short row with an icon, a status line with a dot and one control. Share links, HTTPS at home, the family portal and the http-to-https redirect are switches; Apps from anywhere, Family from anywhere and built-in HTTPS keep their details behind Add an app…, Invite… and Change….
+
+Your own remote access server's setup window: one main button at a time, the checks as a tidy list, the phone test with its code beside the steps and its result in the warning colour when the relay didn't answer, and "Do this from home" as a warning. On a phone the window fills the screen with its buttons always in view.
+
+People › Devices away from home: each device is a row with an icon, its name and address, Online now in green and Remove at the right. Add a device has a label over each field, the code beside the address and the key beside its copy button.
+
+The phone test page uses the app's own type and a filled Run the test button.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

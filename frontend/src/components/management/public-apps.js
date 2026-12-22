@@ -11,6 +11,7 @@ import { t } from '../../i18n.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { funnelStepsHtml, recheckWhileOpen } from './funnel-steps.js';
+import { bindMore, morePart, moreButton } from './away-row.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,17 +33,35 @@ export function publishedHtml(p) {
       ? ` <span class="pa-warn">${escapeHtml(t('pa.controls_short', 'controls the server'))}</span>`
       : ''
   }</span>
-    ${who}<button type="button" class="btn-pill-toggle is-small is-danger" data-pa-stop="${escapeHtml(String(p.funnel_port))}" data-pa-name="${escapeHtml(p.name)}">${escapeHtml(t('pa.stop', 'Take off the internet'))}</button></li>`;
+    <span class="pa-acts">${who}<button type="button" class="btn-pill-toggle is-small is-danger" data-pa-stop="${escapeHtml(String(p.funnel_port))}" data-pa-name="${escapeHtml(p.name)}">${escapeHtml(t('pa.stop', 'Take off the internet'))}</button></span></li>`;
 }
 
-/** The card's body: what is published, and the form to publish another. */
+/** The row's status line (lookfix-8, the SettingsAway board): what is on the internet, in a few words. */
+export function publicAppsLine(st) {
+  if (!st.tailscale) return t('nas_name.btn_off', 'Off'); // the words under it say why, with Connect Tailscale
+  if (!st.published.length) return t('pa.none_published', 'No app is on the internet.');
+  return st.published
+    .map((p) => t('pa.on_port', '{name} on port {port}', { name: p.name, port: p.funnel_port }))
+    .join(' · ');
+}
+
+/** The status line's dot: on once an app is live, amber while one waits for Funnel. */
+export function publicAppsTone(st) {
+  if (!st.tailscale) return 'off';
+  if (st.published.some((p) => p.approval_url || !p.live) || st.pending) return 'warn';
+  return st.published.length ? 'on' : 'off';
+}
+
+/** The row's control: Add an app… opening the form under the row (nothing while Tailscale is missing). */
+export function publicAppsAction(st) {
+  return st.tailscale ? moreButton('pa-more', t('pa.add', 'Add an app…')) : '';
+}
+
+/** The card's body: what is published, and the form to publish another (behind Add an app…). */
 export function publicAppsHtml(st) {
-  if (!st.tailscale) {
-    return (installNeedsTailscale(), needsTailscaleHtml(escapeHtml));
-  }
-  const list = st.published.length
-    ? `<ul class="pa-list">${st.published.map(publishedHtml).join('')}</ul>`
-    : `<div class="nsv-xs-muted">${escapeHtml(t('pa.none_published', 'No app is on the internet.'))}</div>`;
+  if (!st.tailscale) return (installNeedsTailscale(), needsTailscaleHtml(escapeHtml));
+  // the row's line says when none is: the list shows only what is out there
+  const list = st.published.length ? `<ul class="pa-list">${st.published.map(publishedHtml).join('')}</ul>` : '';
   let form;
   if (!st.free_ports.length) {
     form = `<div class="nsv-xs-muted-2">${escapeHtml(t('pa.full', 'Every port Funnel can use for apps is taken; take one off to publish another.'))}</div>`;
@@ -68,7 +87,7 @@ export function publicAppsHtml(st) {
   const waiting = st.pending
     ? t('funnel.waiting_app', 'Kiboto puts {name} on the internet as soon as both are done.', { name: st.pending.name })
     : '';
-  return `${funnelStepsHtml(st.funnel, waiting)}${list}${form}<div class="nsv-xs-muted-2">${escapeHtml(t('pa.help', "Anyone with the address sees Kiboto's sign-in first; only administrators get in until you choose who can open it. Kiboto's own page never goes on the internet."))}</div>`;
+  return `${funnelStepsHtml(st.funnel, waiting)}${list}${morePart('pa-more')}${form}<div class="nsv-xs-muted-2">${escapeHtml(t('pa.help', "Anyone with the address sees Kiboto's sign-in first; only administrators get in until you choose who can open it. Kiboto's own page never goes on the internet."))}</div></div>`;
 }
 
 function cardShell() {
@@ -79,9 +98,11 @@ function cardShell() {
   card = document.createElement('div');
   card.className = 'nsv-col-box';
   card.id = 'pa-card';
-  card.innerHTML = `<div class="nsv-row-4"><span class="nsv-fs18" aria-hidden="true">🚪</span>
-    <div class="nsv-fs13-bold-strong">${escapeHtml(t('pa.title', 'Apps from anywhere'))}</div></div>
-    <div id="pa-body" aria-live="polite">…</div>`;
+  card.innerHTML = `<div class="nsv-row-3"><div class="nsv-row-4"><span class="nsv-fs18" aria-hidden="true">🚪</span>
+    <div><div class="nsv-fs13-bold-strong" id="pa-title">${escapeHtml(t('pa.title', 'Apps from anywhere'))}</div>
+    <div class="nsv-xs-muted" id="pa-line" aria-live="polite">…</div></div></div><span class="away-act" id="pa-act"></span></div>
+    <div id="pa-body"></div>`;
+  bindMore(card);
   const after = $('pl-card');
   if (after && after.parentNode === grid) after.after(card);
   else grid.appendChild(card);
@@ -91,6 +112,13 @@ function cardShell() {
 export function renderPublicApps(st) {
   const body = $('pa-body');
   if (!body || !st) return;
+  const line = $('pa-line');
+  if (line) {
+    line.textContent = publicAppsLine(st);
+    line.dataset.tone = publicAppsTone(st);
+  }
+  const slot = $('pa-act');
+  if (slot) slot.innerHTML = publicAppsAction(st);
   body.innerHTML = publicAppsHtml(st);
   const form = /** @type {HTMLFormElement | null} */ (body.querySelector('[data-pa-form]'));
   const warn = /** @type {HTMLElement | null} */ (body.querySelector('[data-pa-warn]'));
@@ -158,5 +186,7 @@ export async function refreshPublicApps(started = Date.now()) {
   } catch (err) {
     const body = $('pa-body');
     if (body) body.textContent = /** @type {Error} */ (err).message || '';
+    const line = $('pa-line');
+    if (line) line.textContent = '';
   }
 }

@@ -1480,7 +1480,7 @@
                           <div class="nsv-xs-muted" id="pl-status" aria-live="polite">…</div>
                         </div>
                       </div>
-                      <button type="button" class="btn-pill-toggle" id="pl-toggle" aria-pressed="false" aria-labelledby="pl-title pl-toggle" data-i18n="nas_name.btn_off">Off</button>
+                      <input type="checkbox" role="switch" class="sth-switch" id="pl-toggle" aria-labelledby="pl-title" />
                     </div>
                     <div class="nsv-xs-muted-2" data-i18n="pl.help">Only the share links are published, through Tailscale Funnel: the rest of the NAS stays private. No router changes. Big downloads go through Tailscale's relays, so they are slower than at home.</div>
                     <a class="nsv-xs-muted-2" id="pl-approve" href="#" target="_blank" rel="noopener" hidden data-i18n="pl.approve_link">Allow Funnel in Tailscale, then turn it on again</a>

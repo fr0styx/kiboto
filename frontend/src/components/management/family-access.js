@@ -9,6 +9,7 @@ import '../../styles/80-public-apps.css'; // the list and warning styles it shar
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
+import { bindMore, morePart, moreButton } from './away-row.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = escapeHtml;
@@ -75,7 +76,28 @@ function personHtml(user, p, canInvite) {
   return `<li class="pa-item"><span><strong>${name}</strong> · ${state}${who}</span><span>${actions}</span><div class="remote-qr" data-fa-qrbox="${id}" hidden></div></li>`;
 }
 
-/** The card's body from the status and the Kiboto users. */
+/** The row's status line (lookfix-8, the SettingsAway board): who is in, who is invited. */
+export function familyAccessLine(st, users) {
+  if (!st.tailscale) return t('pl.no_tailscale', 'Needs Tailscale.');
+  if (st.own_server || st.headscale) return t('fa.line_other', 'Share invites are a Tailscale service');
+  const names = new Map(users.map((u) => [String(u.id), u.display_name || u.username]));
+  const known = st.people.filter((p) => names.has(String(p.user_id)));
+  if (!known.length) return t('fa.line_none', 'No one invited yet');
+  return known
+    .map((p) =>
+      t('fa.line_person', '{name}: {state}', { name: names.get(String(p.user_id)), state: t(...STATE_TEXT[p.state]) })
+    )
+    .join(' · ');
+}
+
+/** The status line's dot: on once someone joined, amber when the key runs out soon. */
+export function familyAccessTone(st) {
+  if (!st.tailscale || st.own_server || st.headscale) return 'off';
+  if (st.key_expiring) return 'warn';
+  return st.people.some((p) => p.state === 'joined' || p.state === 'online') ? 'on' : 'off';
+}
+
+/** The card's body from the status and the Kiboto users: the key and the people wait behind Invite…. */
 export function familyAccessHtml(st, users) {
   if (!st.tailscale) return (installNeedsTailscale(), needsTailscaleHtml(esc));
   if (st.own_server)
@@ -90,7 +112,14 @@ export function familyAccessHtml(st, users) {
   const pageNote = st.public_page
     ? ''
     : `<div class="nsv-xs-muted-2">${esc(t('fa.no_public', 'Turn on "Share links from anywhere" so the invite page opens from anywhere; until then the message carries Tailscale\'s own link and the steps.'))}</div>`;
-  return `${keyHtml(st)}<ul class="pa-list">${rows}</ul>${pageNote}<div class="nsv-xs-muted-2">${esc(t('fa.help', 'Each person gets their own free Tailscale account and sees only this NAS, nothing else on your network. They still sign in to Kiboto with their own name and password.'))}</div>`;
+  const warn = st.key_expiring ? keyHtml(st) : ''; // a key running out shows without opening
+  return `${warn}${morePart('fa-more')}${st.key_expiring ? '' : keyHtml(st)}<ul class="pa-list">${rows}</ul>${pageNote}<div class="nsv-xs-muted-2">${esc(t('fa.help', 'Each person gets their own free Tailscale account and sees only this NAS, nothing else on your network. They still sign in to Kiboto with their own name and password.'))}</div></div>`;
+}
+
+/** The row's control: Invite… while invites are Tailscale's to make. */
+function familyAccessAction(st) {
+  if (!st.tailscale || st.own_server || st.headscale) return '';
+  return moreButton('fa-more', t('fa.invite_more', 'Invite…'));
 }
 
 let last = { st: null, users: [] };
@@ -99,6 +128,13 @@ function render(st, users = last.users) {
   last = { st, users };
   const body = $('fa-body');
   if (body) body.innerHTML = familyAccessHtml(st, users);
+  const line = $('fa-line');
+  if (line) {
+    line.textContent = familyAccessLine(st, users);
+    line.dataset.tone = familyAccessTone(st);
+  }
+  const slot = $('fa-act');
+  if (slot) slot.innerHTML = familyAccessAction(st);
 }
 
 async function act(fn) {
@@ -165,9 +201,11 @@ function cardShell() {
   card = document.createElement('div');
   card.className = 'nsv-col-box';
   card.id = 'fa-card';
-  card.innerHTML = `<div class="nsv-row-4"><span class="nsv-fs18" aria-hidden="true">👪</span>
-    <div class="nsv-fs13-bold-strong">${esc(t('fa.title', 'Family from anywhere'))}</div></div>
-    <div id="fa-body" aria-live="polite">…</div>`;
+  card.innerHTML = `<div class="nsv-row-3"><div class="nsv-row-4"><span class="nsv-fs18" aria-hidden="true">👪</span>
+    <div><div class="nsv-fs13-bold-strong" id="fa-title">${esc(t('fa.title', 'Family from anywhere'))}</div>
+    <div class="nsv-xs-muted" id="fa-line" aria-live="polite">…</div></div></div><span class="away-act" id="fa-act"></span></div>
+    <div id="fa-body"></div>`;
+  bindMore(card);
   grid.appendChild(card);
   return card;
 }
@@ -191,5 +229,7 @@ export async function loadFamilyAccessCard() {
   } catch (err) {
     const body = $('fa-body');
     if (body) body.textContent = /** @type {Error} */ (err).message || '';
+    const line = $('fa-line');
+    if (line) line.textContent = '';
   }
 }

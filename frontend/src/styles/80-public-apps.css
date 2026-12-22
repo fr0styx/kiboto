@@ -1,5 +1,7 @@
 /* Apps from anywhere (public-apps.js): the published list, the form and the warning */
 #pa-card .pa-list, #fa-card .pa-list, #fleet-card .pa-list { list-style: none; margin: var(--kb-space-2) 0; padding: 0; display: grid; gap: var(--kb-space-2); }
+#pa-card .pa-item, #fa-card .pa-item, #fp-card .pa-item { font-size: var(--kb-fs-xs); }
+.pa-acts { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); }
 #pa-card .pa-item, #fa-card .pa-item { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
 #pa-card .pa-form { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: flex-end; margin: var(--kb-space-2) 0; }
 #pa-card .pa-form label { display: grid; gap: 4px; font-size: var(--kb-fs-xs); }

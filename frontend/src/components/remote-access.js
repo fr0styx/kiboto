@@ -388,6 +388,7 @@ async function connectedView(s, more = null) {
     el(
       'div',
       { class: 'away-how-head' },
+      el('span', { class: 'away-how-ic', 'aria-hidden': 'true', text: '🌐' }), // the SettingsAway board's tile
       el(
         'div',
         { class: 'away-how-text' },

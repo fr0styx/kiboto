@@ -21,14 +21,22 @@ export function publicLinksStatus(st) {
   return t('pl.on', 'On: share links work from anywhere, at {address}.', { address: st.base_url });
 }
 
+/** The status line's dot (lookfix-8, the SettingsAway board): on, off, or something to look at. */
+export function publicLinksTone(st) {
+  if (st.error || st.approval_url || st.pending) return 'warn';
+  return st.enabled && st.live ? 'on' : 'off';
+}
+
+let shown = null; // what the card shows now: a refused change puts the switch back to it
+
 export function renderPublicLinks(st) {
   if (!$('pl-card') || !st) return;
-  const toggle = /** @type {HTMLButtonElement} */ ($('pl-toggle'));
-  toggle.setAttribute('aria-pressed', String(Boolean(st.enabled)));
-  toggle.classList.toggle('active', Boolean(st.enabled));
-  toggle.textContent = st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off');
+  shown = st;
+  const toggle = /** @type {HTMLInputElement} */ ($('pl-toggle'));
+  toggle.checked = Boolean(st.enabled);
   toggle.disabled = !st.tailscale && !st.enabled;
   $('pl-status').textContent = publicLinksStatus(st);
+  $('pl-status').dataset.tone = publicLinksTone(st);
   let steps = $('pl-funnel-steps');
   if (!steps) {
     steps = document.createElement('div');
@@ -84,6 +92,7 @@ async function put(enabled) {
   try {
     renderPublicLinks(await api.put('/api/network/public-links', { enabled }));
   } catch (err) {
+    if (shown) renderPublicLinks(shown); // the switch as it was
     if (/** @type {any} */ (err).status !== 428) showToast(/** @type {Error} */ (err).message, 'error');
   }
 }
@@ -94,7 +103,7 @@ export async function loadPublicLinksCard() {
   if (!card) return;
   if (!card.dataset.bound) {
     card.dataset.bound = '1';
-    $('pl-toggle').addEventListener('click', () => put($('pl-toggle').getAttribute('aria-pressed') !== 'true'));
+    $('pl-toggle').addEventListener('change', () => put(/** @type {HTMLInputElement} */ ($('pl-toggle')).checked));
   }
   await refreshPublicLinks();
 }

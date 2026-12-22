@@ -1741,9 +1741,11 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
 #away-cards-grid > * { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 #away-cards-grid > * + * { border-top: 1px solid var(--kb-line-8); }
 .away-rows > [hidden], .away-rows > [style*="display: none"] { display: none; }
-.away-how { display: flex; flex-direction: column; gap: 12px; }
-.away-how-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.away-how-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.away-how { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.away-how-head { display: flex; align-items: center; gap: 12px; }
+.away-how-ic { box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: var(--kb-glaze-6); color: var(--kb-text-accent); font-size: var(--kb-fs-lg); }
+.away-how-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.away-how-text > strong { font-size: var(--kb-fs-title); }
 .away-change > summary, .away-qr > summary { list-style: none; }
 .away-change > summary::-webkit-details-marker, .away-qr > summary::-webkit-details-marker { display: none; }
 .away-change[open] > .remote-actions { margin-top: 8px; }
@@ -1762,6 +1764,36 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
 @container mgmtpane (max-width: 820px) { .away-cols { grid-template-columns: minmax(0, 1fr); } }
 /* phones and tablets have no mgmtpane container (60-mgmt-window.css): one column there too */
 @media (max-width: 1024px) { .away-cols { grid-template-columns: minmax(0, 1fr); } }
+/* lookfix-8 (the SettingsAway boards): each thing reachable from outside is one compact row: an icon tile,
+   its name and a status line with a dot, one control at the right; the rest under the words, indented */
+#mgmt-pane-network-wireguard #away-cards-grid > .nsv-col-box { gap: 6px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#mgmt-pane-network-wireguard #away-cards-grid > .nsv-col-box + .nsv-col-box { border-top: 1px solid var(--kb-line-8); }
+#away-cards-grid > .nsv-col-box > .nsv-row-3 { align-items: flex-start; gap: 12px; }
+#away-cards-grid > .nsv-col-box > .nsv-row-3 > .nsv-row-4 { flex: 1; align-items: flex-start; gap: 12px; min-width: 0; }
+#away-cards-grid > .nsv-col-box > .nsv-row-3 > .nsv-row-4 > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#away-cards-grid .nsv-row-3 > .nsv-row-4 > .nsv-fs18 { box-sizing: border-box; display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--kb-glaze-6); color: var(--kb-text-accent); font-size: var(--kb-fs-title); }
+#away-cards-grid .nsv-row-3 > .nsv-row-4 .nsv-fs13-bold-strong { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--kb-fs); }
+#away-cards-grid .nsv-row-3 > .nsv-row-4 .nsv-xs-muted { color: var(--kb-text-soft); overflow-wrap: anywhere; }
+#away-cards-grid .nsv-row-3 > :is(.sth-switch, .btn-pill-toggle, .away-act) { flex: none; margin-top: 4px; }
+#away-cards-grid > .nsv-col-box > :not(.nsv-row-3) { margin-inline-start: 44px; }
+.away-act { display: flex; align-items: center; gap: 10px; }
+.away-act:empty { display: none; }
+.away-more { display: flex; flex-direction: column; gap: 8px; }
+.away-more[hidden] { display: none; }
+/* the dot before a status line: on, off, or something to look at (the words say which, never the colour alone) */
+#away-cards-grid [data-tone]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 3px; background: var(--kb-text-muted); vertical-align: 0.08em; }
+#away-cards-grid [data-tone="on"]::before { background: var(--kb-text-ok); }
+#away-cards-grid [data-tone="warn"]::before { background: var(--kb-text-warn); }
+/* a setting inside a row's Change…: its words and its switch */
+.away-sw-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; cursor: pointer; }
+.away-sw-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* on a phone: bigger switches with room around them, and the row's buttons a finger wide */
+body.phone-shell #away-cards-grid input.sth-switch { width: 48px; height: 28px; border-radius: 14px; margin-block: 8px; }
+body.phone-shell #away-cards-grid input.sth-switch::after { width: 22px; height: 22px; border-radius: 11px; }
+body.phone-shell #away-cards-grid input.sth-switch:checked::after { transform: translateX(20px); }
+body.phone-shell #away-cards-grid > .nsv-col-box > :not(.nsv-row-3) { margin-inline-start: 0; }
+body.phone-shell #away-cards-grid .btn-pill-toggle { min-height: 44px; }
+body.phone-shell .away-cols { grid-template-columns: minmax(0, 1fr); }
 /* the own server's card once this NAS is on its network (hs-6, SettingsAwayOwnServer): names, two switches */
 .hso { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
 .hso-names { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 2px 0 0; padding: 0; list-style: none; }
