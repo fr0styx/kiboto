@@ -47,16 +47,17 @@ export function cloudItemHtml(r, here, isAdmin = false) {
   const bits = [stateWord(r.state)];
   if (r.owner) bits.push(t('cloudf.mine', 'Your own account'));
   if (r.crypt) bits.push(t('cloudf.encrypted', 'encrypted'));
-  const title = `${r.name} · ${bits.join(' · ')}${r.error ? ` · ${r.error}` : ''}`;
+  const shown = r.label || r.name; // a friend's shared folder: its name and box (ADR 0028 F6)
+  const title = `${shown} · ${bits.join(' · ')}${r.error ? ` · ${r.error}` : ''}`;
   const share =
     isAdmin && !r.owner && r.kind !== 'mount'
-      ? `<button type="button" class="fm-fav-remove" data-cloud-share="${escapeHtml(r.name)}" title="${escapeHtml(t('cloudf.share', 'Who can open {name}', { name: r.name }))}" aria-label="${escapeHtml(t('cloudf.share', 'Who can open {name}', { name: r.name }))}">👥</button>`
+      ? `<button type="button" class="fm-fav-remove" data-cloud-share="${escapeHtml(r.name)}" title="${escapeHtml(t('cloudf.share', 'Who can open {name}', { name: shown }))}" aria-label="${escapeHtml(t('cloudf.share', 'Who can open {name}', { name: shown }))}">👥</button>`
       : '';
   // the row is not itself a button, so the share button beside the name is not inside one
   return `
     <div class="fm-tree-item fm-tree-sub-item fm-fav-item ${active ? 'active' : ''}${r.state === 'unreachable' ? ' is-missing' : ''}" data-path="${escapeHtml(r.path)}" data-cloud-name="${escapeHtml(r.name)}" data-cloud-owner="${escapeHtml(r.owner || '')}" data-cloud-state="${escapeHtml(r.state || 'connected')}" title="${escapeHtml(title)}">
       <span class="fm-tree-icon" aria-hidden="true">${sideIcon('cloud')}</span>
-      <span class="fm-tree-label" role="button" tabindex="0"${active ? ' aria-current="true"' : ''}>${escapeHtml(r.name)}</span>
+      <span class="fm-tree-label" role="button" tabindex="0"${active ? ' aria-current="true"' : ''}>${escapeHtml(shown)}</span>
       ${share}
     </div>`;
 }

@@ -339,6 +339,26 @@ def level_in(entry: dict[str, Any], username: str, groups: dict[str, list[str]] 
     return access["default"]
 
 
+def friend_of(entry: dict[str, Any]) -> dict[str, Any] | None:
+    """A friend's shared folder (Friends' Kiboto F6, services/fed_folders_in.py): the box it comes from
+    and the level that box gives; None for any other remote."""
+    found = entry.get("friend") if isinstance(entry, dict) else None
+    return found if isinstance(found, dict) and found.get("peer") else None
+
+
+def friend_level(entry: dict[str, Any], level: str, username: str, role_id: str) -> str:
+    """The lower of both boxes' levels for one person (decision 6): the friend's box's (read, or read and
+    change) and this box's; kids read at most; guests only when an admin named them, to read."""
+    friend = friend_of(entry)
+    if friend is None or level == "none":
+        return level
+    if level == "write" and (friend.get("level") != "write" or role_id in ("kid", "guest")):
+        level = "read"
+    if role_id == "guest" and (username or "").lower() not in clean_access(entry.get("access"))["users"]:
+        return "none"
+    return level
+
+
 def person_remotes(owner: str) -> dict[str, str]:
     """{name: type} of a person's own accounts, read from their settings file (no rclone run)."""
     import sqlite3
@@ -393,7 +413,7 @@ def grants(username: str, role_id: str, groups: dict[str, list[str]] | None = No
         for name, entry in data[group].items():
             if name == PEOPLE or not isinstance(entry, dict):
                 continue
-            level = level_in(entry, user, groups)
+            level = friend_level(entry, level_in(entry, user, groups), user, role_id)
             if role_id == "guest" and level == "write":
                 level = "read"
             out.append((os.path.join(root, name), level))

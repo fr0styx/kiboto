@@ -42,7 +42,17 @@ def entry(owner: str, name: str, kind: str, rtype: str, level: str, mounted: set
         "bin": info.get("bin", "none"),
         "provider": info.get("provider", ""),
         "auto_mount": record.get("auto_mount") is not False,
+        **_friend_fields(record),
     }
+
+
+def _friend_fields(record: dict[str, Any]) -> dict[str, Any]:
+    """A friend's shared folder (ADR 0028 F6): shown by its own name and box, and its kind."""
+    friend = remote_meta.friend_of(record)
+    if friend is None:
+        return {}
+    name, box = str(friend.get("name") or ""), str(friend.get("box") or "")
+    return {"kind": "friend", "label": f"{name} ({box})" if box else name, "box": box, "given": friend.get("level")}
 
 
 def visible(username: str, role_id: str, is_admin: bool, mounted: set[str] | None = None) -> list[dict[str, Any]]:
@@ -61,6 +71,7 @@ def visible(username: str, role_id: str, is_admin: bool, mounted: set[str] | Non
             continue
         rec = data["remotes"].get(name) or data["servers"].get(name) or {}
         level = "write" if is_admin else remote_meta.level_in(rec, username, groups) if rec else "none"
+        level = remote_meta.friend_level(rec, level, username, "" if is_admin else role_id)  # F6: both boxes' lower
         if role_id == "guest" and level == "write":
             level = "read"
         if level == "none":

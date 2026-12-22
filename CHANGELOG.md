@@ -254,6 +254,8 @@ Friends' Kiboto: a friend backup code, shown once to print or write down, brings
 
 Several boxes: a guide for owners (docs/BOXES.md) on pairing, what another box may and may never do, Pause and Unpair, and a test where two real Kiboto boxes pair, manage, pause and unpair each other.
 
+Friends' Kiboto: share a shared folder live with a friend's box, to read or to read and change; their administrator picks who there may open it, deletes go to your Recycle Bin and your activity record says who did it. Off until you share a folder.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

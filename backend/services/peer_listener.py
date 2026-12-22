@@ -1,7 +1,8 @@
 """Friends' Kiboto (ADR 0028): the federation listener on port 8095.
 
 A small app of its own, beside the web port, that answers only `/fed/v1/*`: the sealed call
-(`POST /fed/v1/call`, F1) and a friend's box taking an invite (`POST /fed/v1/pair`, F2). The sign-in pages, the API and the desktop are not on it: any
+(`POST /fed/v1/call`, F1), a friend's box taking an invite (`POST /fed/v1/pair`, F2), friends' backups (F4)
+and the WebSocket to a shared folder (`/fed/v1/fold/<ticket>`, F6). The sign-in pages, the API and the desktop are not on it: any
 other path answers 404. It answers only addresses in Tailscale's ranges that came in through the
 mesh VPN's own port (firewall.came_by_mesh, as CalDAV judges them); the firewall opens the port to
 the tailnet only, and only while the switch is on. It runs only while the switch is on."""
@@ -26,6 +27,7 @@ from backend.services import fed_pairing, peer_link
 
 MAX_BODY = 1024 * 1024
 MAX_PAIR_BODY = 16 * 1024  # a pairing request is a few hundred bytes
+CALLS_ROOM = 32  # connections at once for calls, pairing and backups (shared folders have their own room on top)
 TAILNETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 MESH_KEEP_SECS = 30.0  # how long "this address came through the mesh VPN" is kept
 ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
@@ -129,15 +131,17 @@ async def _nothing(_request: Request) -> Response:
 
 
 def app() -> Starlette:
-    """Only POST /fed/v1/call and /fed/v1/pair, and friends' backups (/fed/v1/backup/..., F4);
-    everything else is 404 (or 405 for those paths with another method)."""
-    from backend.services import fed_backup_proxy
+    """Only POST /fed/v1/call and /fed/v1/pair, friends' backups (/fed/v1/backup/..., F4) and shared
+    folders (the WebSocket /fed/v1/fold/<ticket>, F6); everything else is 404 (or 405 for those paths
+    with another method)."""
+    from backend.services import fed_backup_proxy, fed_folders_dav
 
     return Starlette(
         routes=[
             Route(peer_link.CALL_PATH, _call, methods=["POST"]),
             Route(fed_pairing.PAIR_PATH, _pair, methods=["POST"]),
             *fed_backup_proxy.routes(_guarded),
+            *fed_folders_dav.routes(lambda host: from_tailnet(host) or from_tunnel(host)),  # shared folders (F6)
             Route("/{rest:path}", _nothing, methods=ALL_METHODS),
         ]
     )
@@ -175,6 +179,8 @@ def start(port: int = peer_link.PORT) -> bool:
     """Starts the listener (the port is bound here, so a port in use is said at once). True when it runs."""
     import uvicorn
 
+    from backend.services import fed_folders_dav, fed_folders_pipe
+
     with _lock:
         if running():
             return True
@@ -191,8 +197,10 @@ def start(port: int = peer_link.PORT) -> bool:
             access_log=False,
             proxy_headers=False,
             server_header=False,
-            limit_concurrency=32,
+            limit_concurrency=CALLS_ROOM + fed_folders_pipe.MAX_ALL,  # shared folders never take the calls' room
             timeout_keep_alive=5,
+            ws_max_size=fed_folders_dav.WS_MAX,  # a shared folder's connection (F6): its frames stay small
+            ws_per_message_deflate=False,
         )
         server = uvicorn.Server(config)
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True, name="federation")

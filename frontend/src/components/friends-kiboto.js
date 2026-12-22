@@ -120,6 +120,7 @@ export function cardHtml(st) {
     }
     <div id="friends-tunnel" hidden></div>
     <div class="nsv-col-box" id="friends-backup" hidden></div>
+    <div class="nsv-col-box" id="friends-folders" hidden></div>
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle is-primary" id="friends-invite">${t('friends.invite', "Invite a friend's box")}</button>
       <button type="button" class="btn-pill-toggle" id="friends-newkey">${t('friends.new_key', 'Make a new box key')}</button>
@@ -321,6 +322,7 @@ export async function renderFriendsCard(mount = document.getElementById('friends
       () => run(() => api.post(`${BASE}/friends/${b.dataset.friendsBlock}/block`, {}))
     )
   );
+  if (st.enabled) await import('./friends-folders.js').then((m) => m.renderFolders(mount, fail)).catch(fail); // F6
   if (st.enabled) await renderTunnels(mount, fail);
   if (st.enabled) await import('./friends-backup.js').then((m) => m.renderBackups(mount, fail)).catch(fail); // F4
   if (st.enabled)

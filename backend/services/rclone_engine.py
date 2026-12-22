@@ -266,6 +266,9 @@ def check_away_from_here(parameters: dict[str, Any]) -> None:
     firewall and app sign-in that keep such a person out of those services (ssrf_guard.away_from_here)."""
     from backend.services import ssrf_guard
 
+    if any(str(k).strip().lower() == "unix_socket" for k in (parameters or {})):
+        # a socket file is this machine's own (Kiboto's relays to friends' folders, ADR 0028 F6, among them)
+        raise ValueError("A cloud account of your own is reached over the network, not through a file here.")
     ssrf_guard.away_from_here(parameters)
 
 

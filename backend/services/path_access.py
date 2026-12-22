@@ -111,6 +111,16 @@ def check_user_path_access(
     allow_list=True; anything that reads, copies, zips or shares content does not.
     An API token limited to folders (COMP-06) reaches nothing else, even an admin's.
     """
+    _check_user_path_access(req_path, principal, write, allow_list)
+    if write and principal:  # only once allowed: a change in a friend's shared folder names its person (ADR 0028 F6)
+        from backend.services import fed_folders_who
+
+        fed_folders_who.note(str(req_path or ""), principal.username or "")
+
+
+def _check_user_path_access(
+    req_path: str, principal: AuthenticatedPrincipal | None, write: bool, allow_list: bool
+) -> None:
     if not principal:
         raise HTTPException(status_code=401, detail="Authentication required.")
     folders = token_folders(principal)

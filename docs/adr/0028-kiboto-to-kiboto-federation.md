@@ -8,7 +8,8 @@
   2026): calendars shared with friends' boxes, busy only or full details, to look at or to change
   (see *F8 as built*). F4 built (22 Dec 2026): friend backups with a quota (see *F4 as built*).
   F5 built (22 Dec 2026): the friend backup code and restoring from a friend (see *F5 as built*).
-  The other batches are listed at the end.
+  F6 built (22 Dec 2026): shared folders, live, to a friend's box (see *F6 as built*). The other
+  batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -591,6 +592,74 @@ transport under the same share records (each share records `via`: `kiboto` for n
   friend's current sign-in back into the backup's record if the old settings brought back the old.
 - Not built in F5: a setup-wizard entry for restoring from a friend (the card is on Away from home
   once Friends' Kiboto is on), handing the backup over on a disk without a network path.
+
+## F6 as built
+
+- `services/fed_folders.py` (the sharing box: shares, tickets, this run's certificate),
+  `fed_folders_dav.py` (the folder server friends' boxes reach, and the listener's way in),
+  `fed_folders_in.py` (the box a folder is shared with), `fed_folders_relay.py` (that box's relay),
+  `fed_folders_who.py` (who changed what there), `fed_folders_pipe.py` (unix-socket servers and the
+  byte pumps), routes under `/api/federation/folders` (`api/fed_folders.py`), a *Shared folders with
+  friends* section in the Friends' Kiboto card (`friends-folders.js`, locale part `fedfold`). Nothing
+  runs while Friends' Kiboto is off; nothing is shared until an administrator shares a folder, and the
+  friend's box must have the trust *See what is shared with it* (F2). Records:
+  `data/federation/folders.json` and `folders_in.json`, not in settings backups.
+- Differs from the design above: no `rclone serve webdav` per share and peer and no loopback port.
+  The folder server is Kiboto's own (Python, in the web process), on a unix socket in
+  `data/federation/run` (0700): no new process to count, no new port, no new package. It speaks the
+  part of WebDAV rclone's client uses: OPTIONS, PROPFIND depth 0 and 1, GET/HEAD with one range, PUT
+  (to a temporary file, then put in place), MKCOL, DELETE, MOVE inside the same share; COPY,
+  PROPPATCH, LOCK and UNLOCK answer 501. Request bodies are never parsed as XML.
+- Reachability and pinned TLS: the friend's box asks over the sealed link for a ticket (`fold.open`:
+  ticket id, a secret, this run's certificate and the box key's signature over its SHA-256 with the
+  prefix `kiboto-fed-v1|fold-tls|`). It then opens a WebSocket to `/fed/v1/fold/<ticket>` on the 8095
+  listener (the tailnet or a friend's tunnel only, the F1 rule), which carries a TLS 1.3 connection to
+  the folder server; the friend's box trusts that one certificate and nothing else (no names, no
+  public CAs), so a compromised Headscale or tunnel sees only TLS. The certificate (ECDSA P-256) is
+  made when it is first needed after Kiboto starts, and again after a new box key; its key is in a
+  file only for as long as loading it takes. Tickets last 30 minutes and live in memory only, at most
+  48 per friend's box (its own oldest goes first, never another box's); their secrets are kept as
+  hashes, compared in constant time, and never logged or written down.
+- Room: one friend's box carries at most 8 connections at once and all of them together 48; the
+  listener has that much more room than calls, pairing and backups (32), so full folders never take
+  theirs. The folder server closes a connection whose request headers have not all come within 20
+  seconds, and one idle 15 seconds between requests; the relay on the friend's box opens no more than
+  8 at once to one box (more wait).
+- Every request is checked again inside TLS: the switch on, the friend's box linked with *See what is
+  shared with it*, the share there and its folder still the same shared folder, writing only on a
+  share to read and change, not while the ransomware guard holds writes. Paths: every part checked
+  with lstat, none may be a link (files opened with O_NOFOLLOW), no `..`, the Recycle Bin, a pool's
+  snapshot folders (`.zfs`, `.snapshot`, `.snapshots`, in any case: they hold past versions) and
+  anything inside an encrypted folder refused. A save without a length stops before the last 64 MB of
+  the disk, its part removed. Deletes, a file replaced by a save and a file a move
+  replaces go to this box's Recycle Bin with "Jo at Sam's Kiboto" as who deleted them. New files and
+  folders are made like the folder they are in (`owned.like_folder`). Each change goes to the shared
+  folder's activity record (when that is on, as for SMB and WebDAV; protocol `webdav`, the friend's
+  box as the device), always as "<person> at <box>" ("someone at <box>" without a person) and never
+  left out by the folder's list of this box's people; the card shows the last one. The ransomware
+  guard counts the friend's box itself, whatever person name its requests carry.
+- Never shareable: the private folders (homes), an encrypted folder or one holding one, `appdata`,
+  `system`, `domains`, `isos`, `kiboto-*` (a friend's backup space included) and Kiboto's protected
+  folders.
+- Stop sharing, a share made read only, unpairing and blocking (`fed_pairing.ON_UNPAIR`) drop the
+  tickets and close the open connections at once; taking the trust back refuses the next request.
+  The friend's box is nudged (`fold.nudge`, needs only the link) and lets go of a folder no longer
+  shared within a minute; it reads the list (`fold.list`) every 15 minutes otherwise.
+- The box a folder is shared with: each folder is one of its cloud folders (ADR 0021), an rclone
+  WebDAV remote whose only way out is the relay's unix socket (rclone's `unix_socket` option; its
+  password random, obscured in rclone's settings as for every remote, a hash in `folders_in.json`).
+  It shows in Files under Cloud as "Holiday 2026 (Den's box)", not under its own *Friends' folders*
+  heading; deletes say they go to that box's bin. Nobody may open it until an administrator picks
+  people and groups (*Who can open it…* in the card, the cloud folder's access record); not mounted
+  again at start. Each person gets the lower of both boxes' levels (`remote_meta.friend_level`); kids
+  read at most; guests only when named, to read. A folder given to read is mounted read only.
+- The relay asks for tickets as needed (again before one runs out, and after the friend's box
+  restarted), checks the certificate's signature against the box key pinned at pairing, and names
+  the person of this box who changed a path (`path_access` notes it for 10 minutes once a write is
+  allowed) with each change; the sharing box records it, never trusts it. A box that is away answers 502 at
+  once; its folders stay, marked away in the card.
+- Not built in F6: *Keep it in step here* (F7), COPY and locks, folders shared by name with a
+  person rather than a box, more than 40 shares.
 
 ## Consequences
 

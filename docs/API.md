@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1750 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1755 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -594,6 +594,11 @@ request and response schemas.
 | `POST` | `/api/v1/federation/box-key` | `system:config` ⏱ | Makes a new box key (a superadmin's password): every linked box is told, signed by the old key; those away are told when they are back (t… |
 | `POST` | `/api/v1/federation/code` | `system:config` | Makes this box's friend backup code (a superadmin's password), or a new one that replaces it: the code is in this answer only, to print o… |
 | `POST` | `/api/v1/federation/code/written` | `system:config` | The code was written down or printed: no more reminders |
+| `GET` | `/api/v1/federation/folders` | `system:view` | The friends' boxes (and whether this box allows them Sharing), the shared folders that may be shared, how they are shared (with the last… |
+| `POST` | `/api/v1/federation/folders/shares` | `system:config` | Shares a shared folder with a friend's box, to read or to read and change (the same folder and box again changes its level) |
+| `DELETE` | `/api/v1/federation/folders/shares/{share_id}` | `system:config` | Stops sharing a folder: refused from the next request, its connections closed; the friend's box lets go of it |
+| `PATCH` | `/api/v1/federation/folders/shares/{share_id}` | `system:config` | Changes how a folder is shared; to read only closes the friend's open connections at once |
+| `POST` | `/api/v1/federation/folders/sync` | `system:config` | Reads what friends' boxes share with this one again now (otherwise every 15 minutes, and soon after they change it) |
 | `DELETE` | `/api/v1/federation/friends/{peer}` | `system:config` | Unpairs a friend's box; it is told when it can be reached ("told": false when it could not) |
 | `POST` | `/api/v1/federation/friends/{peer}/block` | `system:config` | Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can never pair with this box again |
 | `POST` | `/api/v1/federation/friends/{peer}/renew` | `system:config` | A new link key with that friend's box, over the link it has |
