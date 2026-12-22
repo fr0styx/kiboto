@@ -619,6 +619,8 @@ def test_029_nodes_and_their_names():
         "online": True,
         "last_seen": 1700000000.0,
         "expiry": 0.0,
+        "announced": [],
+        "approved": [],
     }
 
 

@@ -1005,7 +1005,8 @@ def _reapply_tailscale_options() -> None:
 
     from backend.hardware.net import tailscale
 
-    if not {"kept_routes", "kept_exit_node"} & set(tailscale.settings()):
+    kept = tailscale.settings()
+    if not {"kept_routes", "kept_exit_node"} & set(kept) and tailscale.own_server_args(kept) is None:
         return  # nothing to apply: no polling at all
     for _ in range(10):  # up to five minutes for the container to come up
         _time.sleep(30)

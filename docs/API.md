@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1711 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1713 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -999,6 +999,8 @@ request and response schemas.
 | `GET` | `/api/v1/network/headscale/join` | `system:config` | Whether this NAS is on its own server's network, how Tailscale runs here, the Tailscale sign-in it can go back to, and what stops while i… |
 | `POST` | `/api/v1/network/headscale/join` | `system:config` ⏱ | Puts this NAS on its own server's network as a tagged device |
 | `POST` | `/api/v1/network/headscale/off` | `system:config` | Closes the firewall to the server, then stops it; its devices and keys are kept for next time |
+| `GET` | `/api/v1/network/headscale/offer` | `system:config` | The names devices have on the private network (MagicDNS), and the two switches for administrators: the home network through this NAS and… |
+| `POST` | `/api/v1/network/headscale/offer` | `system:config` ⏱ | Turns the home network and/or the home internet on or off, for administrators' devices only |
 | `POST` | `/api/v1/network/headscale/on` | `system:config` | Turns the server on: a certificate for the Dynamic DNS name, then its container |
 | `POST` | `/api/v1/network/headscale/outside` | `system:config` | Lets the internet reach the server's two ports in Kiboto's firewall (or stops it) |
 | `GET` | `/api/v1/network/headscale/port-test` | `system:config` | What the phone test needs (the server's name and ports) and its last result, kept a day |

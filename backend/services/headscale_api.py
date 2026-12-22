@@ -27,6 +27,7 @@ _USER = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
 _TAG = re.compile(r"^tag:[a-z0-9][a-z0-9-]{0,62}$")
 _AUTH_ID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 _POLICY = re.compile(r"^/etc/headscale/[a-z0-9._-]{1,64}\.hujson$")
+MAX_ROUTES = 32  # a home has a few networks; more is not something Kiboto asked for
 MAX_KEY_MINUTES = 24 * 60
 
 Run = Callable[[list[str]], tuple[int, str]]
@@ -96,7 +97,32 @@ def node(raw: dict[str, Any]) -> dict[str, Any]:
         "online": bool(raw.get("online")),
         "last_seen": _ts(raw.get("last_seen") or raw.get("lastSeen")),
         "expiry": max(_ts(raw.get("expiry")), 0.0),  # when its sign-in ends; 0: never
+        # the routes it offers (0.29 snake_case, 0.30 camelCase) and those the server let it serve (H6)
+        "announced": _prefixes(raw.get("available_routes") or raw.get("availableRoutes")),
+        "approved": _prefixes(raw.get("approved_routes") or raw.get("approvedRoutes")),
     }
+
+
+def _prefixes(found: Any) -> list[str]:
+    return sorted({str(r) for r in found if isinstance(r, str)}) if isinstance(found, list) else []
+
+
+def routes(prefixes: Iterable[str]) -> list[str]:
+    """Network prefixes in the form Headscale keeps them (192.0.2.0/24, ::/0); ValueError for anything
+    else, so nothing that looks like an option reaches the command line."""
+    import ipaddress
+
+    out = []
+    for p in prefixes:
+        text = str(p or "").strip()
+        try:
+            net = ipaddress.ip_network(text, strict=True)
+        except ValueError:
+            raise ValueError("Not a valid network.") from None
+        out.append(str(net))
+    if len(out) > MAX_ROUTES:
+        raise ValueError("Too many networks.")
+    return sorted(set(out))
 
 
 def _items(doc: Any, key: str) -> list[dict[str, Any]]:
@@ -203,6 +229,11 @@ class Exec029:
 
     def delete_node(self, node_id: str) -> None:
         self._json("nodes", "delete", "--identifier", _need(_ID, node_id, "device id"), "--force")
+
+    def approve_routes(self, node_id: str, prefixes: Iterable[str]) -> None:
+        """Exactly these routes may the device serve (an empty list takes every approval away)."""
+        wanted = ",".join(routes(prefixes))
+        self._json("nodes", "approve-routes", "--identifier", _need(_ID, node_id, "device id"), f"--routes={wanted}")
 
     def register(self, auth_id: str, user_name: str) -> dict[str, Any]:
         doc = self._json(
@@ -326,6 +357,10 @@ class Socket030:
 
     def delete_node(self, node_id: str) -> None:
         self._do("DELETE", f"/nodes/{_need(_ID, node_id, 'device id')}", ok=(200, 204))
+
+    def approve_routes(self, node_id: str, prefixes: Iterable[str]) -> None:
+        body = {"routes": routes(prefixes)}
+        self._do("POST", f"/nodes/{_need(_ID, node_id, 'device id')}/approve_routes", body, ok=(200, 204))
 
     def register(self, auth_id: str, user_id: str) -> dict[str, Any]:
         doc = self._do(

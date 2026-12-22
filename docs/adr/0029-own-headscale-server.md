@@ -1,6 +1,6 @@
 # ADR 0029: This NAS's own remote access server (Headscale)
 
-- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1 to H5 built (20-21 Dec 2026),
+- **Status:** Accepted (owner's answers of 20 Dec 2026 below). H1 to H6 built (20-21 Dec 2026),
   off by default: see *As built*. The other batches are listed at the end.
 - **Date:** 2026-12-21
 - **Decides:** how Kiboto runs its own Headscale control server with its own relay, how its name,
@@ -149,8 +149,8 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
   | none | guest, helper | no devices |
 
   The NAS (`tag:nas`, owned by the admins' group) reaches nothing. The home network and the exit
-  node stay off; the generator takes them as arguments and grants them to the admins' group only
-  (batch H6 turns them on).
+  node stay off until an administrator turns one on (batch H6); the generator then grants them to the
+  admins' group only, with `autoApprovers` for `tag:nas`.
 - **The rules test themselves.** Each group with a person who has a device gets a `tests` entry
   (once the NAS is on the network): a kid reaches the web page and is refused SMB and SSH, an
   adult reaches SMB and is refused SSH, an admin reaches all three. A refusal is never one the
@@ -239,12 +239,24 @@ uses; recreating it goes through the existing Docker guard and admin-password fl
 - **H5** (21 Dec 2026): backups and upgrades (see *Backups and upgrades*): stop, copy, start; the sealed
   copy in the settings backup and put back after a restore; the pinned upgrade with its checks, the old
   container and copy kept, and going back by itself. Words in a locale part of their own, `hskeep`.
+- **H6** (21 Dec 2026): the home network (subnet router) and the home internet (exit node) for
+  administrators, each off until an administrator turns it on from the server's card in *Away from
+  home* (`POST /api/network/headscale/offer`). The switches are kept beside the server's address in
+  Tailscale's settings (`own_server`), so they count only while Tailscale is signed in to this server:
+  `tailscale set --advertise-routes --advertise-exit-node` on turning and after each restart, and the
+  Tailscale account's own kept routes and exit node are not applied there. The home networks offered
+  are the NAS's own private IPv4 networks (never the tailnet's range). The rules grant them to the
+  admins' group only (adults, kids and guests unchanged) and Kiboto approves exactly what is on with
+  `headscale nodes approve-routes` (an empty list takes them away), again at each device sync; a NAS
+  device of an earlier join loses its approvals. Turning the server off turns both off and withdraws
+  them at once. While the NAS is on its own server, the Tailscale card's own route and exit switches
+  answer 409 (`own_server`). The card also lists the MagicDNS names (`<device>.<nas name>.internal`,
+  the NAS first, eight others at most). Words in a locale part of their own, `hsoffer`.
 
 ## Still to build
 
 | Batch | What |
 | --- | --- |
-| H6 | Subnet router and exit node (admin-only), MagicDNS names on the card |
 | H7 | Federation hooks: built with ADR 0028 F3 (21 Dec 2026) as `tag:kb-fed-<8 hex>`, its two grants on the federation port and single-use keys for it, written by `services/fed_headscale.py` after `headscale policy check` |
 | H8 | The move to 0.30 (its API on the socket, pending sign-ins, certificate reload by SIGHUP) |
 

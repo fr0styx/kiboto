@@ -484,10 +484,12 @@ async def post_headscale_on(
 @router.post("/network/headscale/off", dependencies=[Depends(require_scope("system:config"))])
 async def post_headscale_off():
     """Closes the firewall to the server, then stops it; its devices and keys are kept for next time.
-    A NAS on it goes back to the Tailscale sign-in it kept, if there is one."""
-    from backend.services import headscale_join, headscale_server
+    The home network and home internet it offered administrators turn off with it. A NAS on it goes
+    back to the Tailscale sign-in it kept, if there is one."""
+    from backend.services import headscale_join, headscale_offer, headscale_server
 
     st = await asyncio.to_thread(headscale_server.turn_off)
+    await asyncio.to_thread(headscale_offer.after_server_off)  # the home network and internet off first
     await asyncio.to_thread(headscale_join.after_server_off)
     return st
 
@@ -543,6 +545,20 @@ async def get_mesh_vpn_endpoint(principal: AuthenticatedPrincipal = Depends(get_
     return doc
 
 
+def _not_on_own_server() -> None:
+    """Tailscale's own two switches act on Tailscale's account only: on this NAS's own Headscale they
+    would offer the home network to everyone there."""
+    from backend.hardware.net import tailscale
+    from backend.services import headscale_state
+
+    if headscale_state.is_own(tailscale.login_server()):
+        raise ApiError(
+            409,
+            "This NAS is on its own server: use the switches on that server's card in Away from home.",
+            "own_server",
+        )
+
+
 class TailscaleSetRoutesRequest(BaseModel):
     routes: str = Field(default="", max_length=512)
     enabled: bool = Field(default=True)
@@ -554,16 +570,22 @@ class TailscaleSetExitNodeRequest(BaseModel):
 
 @router.post("/network/mesh-vpn/tailscale/set-routes", dependencies=[Depends(require_scope("system:config"))])
 async def post_tailscale_set_routes(req: TailscaleSetRoutesRequest):
-    """Advertises or withdraws subnet routes on the Tailscale network."""
+    """Advertises or withdraws subnet routes on the Tailscale network. Refused while this NAS is on its
+    own server: that server's card has its own switch, for administrators only."""
     from backend.hardware.network import execute_tailscale_set_routes
+
+    _not_on_own_server()
 
     return await asyncio.to_thread(execute_tailscale_set_routes, routes=req.routes, enabled=req.enabled)
 
 
 @router.post("/network/mesh-vpn/tailscale/set-exit-node", dependencies=[Depends(require_scope("system:config"))])
 async def post_tailscale_set_exit_node(req: TailscaleSetExitNodeRequest):
-    """Enables or disables advertising this NAS as a Tailscale Exit Node."""
+    """Enables or disables advertising this NAS as a Tailscale Exit Node. Refused while this NAS is on
+    its own server (its card has the switch)."""
     from backend.hardware.network import execute_tailscale_set_exit_node
+
+    _not_on_own_server()
 
     return await asyncio.to_thread(execute_tailscale_set_exit_node, enabled=req.enabled)
 

@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 
 from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
-from backend.services import headscale_api, headscale_policy, headscale_server, headscale_state
+from backend.services import headscale_api, headscale_policy, headscale_routes, headscale_server, headscale_state
 
 WINDOW_MINUTES = 15
 UNSEEN_DAYS = 90
@@ -357,8 +357,10 @@ def sync(now: float | None = None, api: Any = None) -> dict[str, Any]:
             has = any(n.get("user") == hs["name"] and not row(n, now)["expired"] for n in nodes)
             if nas and has and g not in tested:
                 tested[g] = hs["name"]
-        doc = headscale_policy.build(members, headscale_policy.ports(), tested)
+        routes, exit_node = headscale_routes.wanted()  # what administrators turned on (H6)
+        doc = headscale_policy.build(members, headscale_policy.ports(), tested, routes=routes, exit_node=exit_node)
         why = headscale_policy.apply(doc, api, now)
+        headscale_routes.reconcile(api, nodes)  # the server lets the NAS serve exactly that
     return {"touched": touched, "rules": why or "ok"}
 
 

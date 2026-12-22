@@ -2,6 +2,7 @@
 
 Part of backend/hardware/network.py, split out by ARC-5."""
 
+import ipaddress
 import os
 import re
 import shutil
@@ -344,11 +345,38 @@ def execute_tailscale_reauth() -> dict[str, Any]:
 run_tailscale_cmd = _run_tailscale_cmd  # shared with public share links (NFEAT-2)
 
 
+def own_server_args(s: dict[str, Any]) -> list[str] | None:
+    """`set` arguments for the two switches of this NAS's own Headscale server (ADR 0029 H6, kept by
+    services/headscale_routes under "own_server" with the server's address) while the NAS signs in to
+    that server; None otherwise. Every value is a checked network prefix."""
+    own = s.get("own_server")
+    if not isinstance(own, dict):
+        return None
+    url = str(own.get("url") or "").rstrip("/").lower()
+    if not url or url != str(s.get("login_server") or "").strip().rstrip("/").lower():
+        return None
+    home = []
+    for r in own.get("home_routes") or []:
+        try:
+            home.append(str(ipaddress.ip_network(str(r), strict=True)))
+        except ValueError:
+            continue
+    exit_node = "true" if own.get("exit_node") is True else "false"
+    return [f"--advertise-routes={','.join(home)}", f"--advertise-exit-node={exit_node}"]
+
+
 def reapply_kept() -> list[str]:
     """Applies the two switches the owner kept (D5) again: "reach other things at home" and "home
     internet when away". Every `tailscale up --reset` (connect, sign in again, the container's start)
     cleared them, so they were off after each restart (network report B7). Returns what it set."""
     s = settings()
+    own = own_server_args(s)
+    if own is not None:  # the NAS signs in to its own Headscale: that server's switches, not these
+        code, out = _run_tailscale_cmd(["set", *own], timeout=8.0)
+        if code != 0:
+            logger.warning("[Tailscale] the own server's options were not applied again: %s", (out or "").strip()[:200])
+            return []
+        return own
     args = []
     if "kept_routes" in s:
         args.append(f"--advertise-routes={s['kept_routes']}")

@@ -5,8 +5,10 @@
  * test) and This NAS (it joins the server's network: headscale-join.js, H3). Nothing reaches the
  * internet until the person allows the two ports in Kiboto's firewall and forwards them on the
  * router. The server step also shows its copy in the settings backup and the pinned update
- * (headscale-keep.js, H5). Administrators who may change settings only. Its words are a
- * part of their own (locale-parts.mjs "hsetup").
+ * (headscale-keep.js, H5). Once this NAS is on the server's network the card shows its names and
+ * the home network and home internet switches for administrators (headscale-offer.js, H6).
+ * Administrators who may change settings only. Its words are a part of their own (locale-parts.mjs
+ * "hsetup").
  */
 import { api } from '../api.js';
 import { formatTime } from '../format.js';
@@ -15,6 +17,7 @@ import { loadTexts, t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { bindJoin, joinHtml, joinStepName } from './headscale-join.js';
 import { cardNote, keepHtml, runUpdate } from './headscale-keep.js';
+import { drawOffer } from './headscale-offer.js';
 
 await loadTexts('hsetup');
 
@@ -458,7 +461,8 @@ export function cardHtml(s) {
       <button type="button" class="btn-pill-toggle is-small" data-hs-open>
         ${off ? t('hsup.set_up', 'Set up…') : t('hsup.open', 'Open setup')}
       </button>
-    </div>`;
+    </div>
+    <div data-hso-mount></div>`;
 }
 
 /** The card in Away from home, for someone who may change settings. */
@@ -477,5 +481,7 @@ export async function loadOwnServerCard(doc = document) {
   }
   const s = await api.get('/api/network/headscale').catch(() => null);
   card.innerHTML = cardHtml(s);
+  const mount = /** @type {HTMLElement | null} */ (card.querySelector('[data-hso-mount]'));
+  if (mount && s?.state === 'running') await drawOffer(mount); // names and the two switches (H6)
   return card;
 }

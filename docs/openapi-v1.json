@@ -42505,6 +42505,34 @@
     "title": "HeadscaleJoinIn",
     "type": "object"
    },
+   "HeadscaleOfferIn": {
+    "properties": {
+     "exit_node": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Exit Node"
+     },
+     "home_network": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Home Network"
+     }
+    },
+    "title": "HeadscaleOfferIn",
+    "type": "object"
+   },
    "HeadscaleOnRequest": {
     "properties": {
      "accept_terms": {
@@ -131838,7 +131866,7 @@
   },
   "/api/v1/network/headscale/off": {
    "post": {
-    "description": "Closes the firewall to the server, then stops it; its devices and keys are kept for next time.\nA NAS on it goes back to the Tailscale sign-in it kept, if there is one.",
+    "description": "Closes the firewall to the server, then stops it; its devices and keys are kept for next time.\nThe home network and home internet it offered administrators turn off with it. A NAS on it goes\nback to the Tailscale sign-in it kept, if there is one.",
     "operationId": "post_headscale_off_api_v1_network_headscale_off_post",
     "responses": {
      "200": {
@@ -131860,6 +131888,90 @@
     "tags": [
      "Network & Switching"
     ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/headscale/offer": {
+   "get": {
+    "description": "The names devices have on the private network (MagicDNS), and the two switches for\nadministrators: the home network through this NAS and its internet connection, each off, waiting\nfor the server, or on.",
+    "operationId": "get_headscale_offer_api_v1_network_headscale_offer_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Headscale Offer Api V1 Network Headscale Offer Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Headscale Offer",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Turns the home network and/or the home internet on or off, for administrators' devices only.\nNeeds the server running and this NAS on its network; turning one off takes the offer and the\nserver's approval away again.",
+    "operationId": "post_headscale_offer_api_v1_network_headscale_offer_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeadscaleOfferIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Headscale Offer Api V1 Network Headscale Offer Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Post Headscale Offer",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-rate-limit": {
+     "requests": 20,
+     "seconds": 60
+    },
     "x-required-scopes": [
      "system:config"
     ]
@@ -132605,7 +132717,7 @@
   },
   "/api/v1/network/mesh-vpn/tailscale/set-exit-node": {
    "post": {
-    "description": "Enables or disables advertising this NAS as a Tailscale Exit Node.",
+    "description": "Enables or disables advertising this NAS as a Tailscale Exit Node. Refused while this NAS is on\nits own server (its card has the switch).",
     "operationId": "post_tailscale_set_exit_node_api_v1_network_mesh_vpn_tailscale_set_exit_node_post",
     "requestBody": {
      "content": {
@@ -132649,7 +132761,7 @@
   },
   "/api/v1/network/mesh-vpn/tailscale/set-routes": {
    "post": {
-    "description": "Advertises or withdraws subnet routes on the Tailscale network.",
+    "description": "Advertises or withdraws subnet routes on the Tailscale network. Refused while this NAS is on its\nown server: that server's card has its own switch, for administrators only.",
     "operationId": "post_tailscale_set_routes_api_v1_network_mesh_vpn_tailscale_set_routes_post",
     "requestBody": {
      "content": {

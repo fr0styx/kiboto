@@ -30,6 +30,11 @@ class HeadscaleJoinIn(BaseModel):
     mfa_code: str | None = Field(default=None, max_length=64)
 
 
+class HeadscaleOfferIn(BaseModel):
+    home_network: bool | None = None  # administrators reach the home network through this NAS (H6)
+    exit_node: bool | None = None  # administrators may use this NAS's internet connection (H6)
+
+
 class HeadscalePhoneTestIn(BaseModel):
     https: bool  # https://<name>/health answered over mobile data
     stun: bool  # the relay's STUN on UDP 3478 told the phone its address
@@ -196,3 +201,32 @@ async def post_headscale_upgrade(
         raise ApiError(409 if e.code in ("headscale_off", "up_to_date", "busy") else 400, str(e), e.code) from None
     elevation_password.used(reauth)
     return done
+
+
+# ------------------------------------------------- the home network and the home internet (H6)
+@router.get("/offer", dependencies=[ADMIN])
+async def get_headscale_offer() -> dict[str, Any]:
+    """The names devices have on the private network (MagicDNS), and the two switches for
+    administrators: the home network through this NAS and its internet connection, each off, waiting
+    for the server, or on."""
+    from backend.services import headscale_offer
+
+    return await asyncio.to_thread(headscale_offer.status)
+
+
+@router.post("/offer", dependencies=[ADMIN, Depends(rate_limit("headscale.offer", 20, 60))])
+async def post_headscale_offer(
+    req: HeadscaleOfferIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Turns the home network and/or the home internet on or off, for administrators' devices only.
+    Needs the server running and this NAS on its network; turning one off takes the offer and the
+    server's approval away again."""
+    from backend.services import headscale_offer
+
+    peer = request.client.host if request.client else ""
+    try:
+        return await asyncio.to_thread(
+            headscale_offer.change, req.home_network, req.exit_node, principal.username, peer
+        )
+    except headscale_offer.OfferError as e:
+        raise ApiError(e.status, str(e), e.code) from None

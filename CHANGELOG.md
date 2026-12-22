@@ -228,6 +228,8 @@ Drive Health: the replacement guide's swap step says about how long from the swa
 
 Screen with sound: copy and paste text both ways with a machine that has the SPICE guest tools: Paste text or Ctrl+V (Cmd+V on a Mac) hands your text to the machine, and what it copies reaches your clipboard while the window has the focus, or with Copy to this computer; up to 256 KB at a time, never in the background, not for those who may only look.
 
+Your own remote access server (Beta): once this NAS is on its own server, its card in Away from home lists the names devices have there and two switches for administrators, both off until an administrator turns one on. Your home network lets administrators' phones and laptops reach the other things at home (the printer, the router's page) through this NAS when away; your home internet lets them send all their traffic through it, for example on hotel Wi-Fi. Adults, kids and guests get neither, and turning a switch or the server off takes it away again.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -357,6 +359,8 @@ Helpers are no longer held at two-step sign-in set-up when a rule asks it of eve
 A helper's desktop, dock, Start and phone tabs no longer show Files, the Bin, Photos, Videos, the Editor, notes, papers, docs, calendars, contacts, Kib or other boxes, which the server refuses helpers.
 
 Files Home: the Photos, Videos and Documents counts no longer stay hidden while a folder Kib reads is empty.
+
+On phones and tablets, Away from home now shows its cards in one column instead of squeezing them into two.
 
 #### Changed
 
