@@ -245,6 +245,7 @@ export async function loadUsersList() {
       import('./kids-rules.js').then((m) =>
         m.renderKidsRules(kids, users, {
           onEdit: (id) => _usersCache[id] && openPerson(_usersCache[id]),
+          avatar: avatarHtml, // a picture where the person has one (kidsrules-1)
         })
       );
     }

@@ -62,7 +62,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/people" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-users" data-route="people"><span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/invites" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-invites" data-route="people"><span class="mgmt-sidebar-text" data-i18n="setcv.page_invites">Invites</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/groups" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-groups" data-route="people"><span class="mgmt-sidebar-text" data-i18n="pgrp.title">Groups</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/kids" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-kids" data-route="people"><span class="mgmt-sidebar-text" data-i18n="kids.title">Kids' rules</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/kids" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-kids" data-route="people"><span class="mgmt-sidebar-text" data-i18n="kids.title">Kids' rules</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/rules" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-rules" data-route="people"><span class="mgmt-sidebar-text" data-i18n="hh.title">Household rules</span></button>
           </div>
           <!-- setcv-a: older Storage pages, out of sight: by address and the page's links -->
@@ -2546,12 +2546,17 @@
           <section class="invite-card" id="add-person-card" hidden></section>
           </div></div>
           <div class="set-part" id="ppl-groups"></div>
+          <!-- kidsrules-1, the SettingsKidsRules boards: the page's own head, then kids-rules.js draws its cards -->
           <div class="set-part" id="ppl-kids">
-          <section class="invite-card" aria-labelledby="kids-title">
-            <h3 id="kids-title" class="invite-title" data-i18n="kids.title">Kids' rules</h3>
-            <p class="invite-meta" data-i18n="kids.desc">When each kid or guest may sign in, whether their devices are filtered, and whether they may use Kib. Each rule can also be changed where it lives.</p>
-            <div id="kids-rules-mount"></div>
-          </section>
+          <header class="sth-head">
+            <div class="sth-head-text">
+              <p class="kids-crumbs"><button type="button" class="sth-crumb" data-kids-open="settings/overview" data-i18n="mgmt.title">Settings</button><span aria-hidden="true">›</span><button type="button" class="sth-crumb" data-kids-open="settings/people/people" data-i18n="mgmt.sidebar_people">People</button></p>
+              <h2 id="kids-title" class="sth-title" data-i18n="kids.title">Kids' rules</h2>
+              <p class="sth-line" data-i18n="kids.desc">When each kid or guest may sign in, whether their devices are filtered, and what they may use.</p>
+            </div>
+            <span class="sth-saves" data-i18n="setc.saves_now">Changes save at once.</span>
+          </header>
+          <div id="kids-rules-mount"></div>
           </div>
           <div class="set-part" id="ppl-rules">
           <section class="invite-card" aria-labelledby="hh-title">
