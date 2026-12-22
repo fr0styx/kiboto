@@ -414,6 +414,8 @@ Fans: an acoustic sweep stopped right after it started now stops at once, instea
 
 Video player: a subtitle file named like Film.en.srt reads "English · file" in the subtitles menu, not "English · en · file".
 
+Sign-in page: on a busy machine, the focus no longer jumps to the name field while you type your password, so the rest of the password no longer lands there in plain sight.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.

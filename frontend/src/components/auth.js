@@ -22,6 +22,9 @@ let _selectedUser = null;
 // raises auth:required; drawing the form again at each one put the chooser back while a person
 // was typing a name or a password.
 let _formDrawn = false;
+// The person picked a way to sign in themselves (another account, the list, Switch) while the list of
+// accounts was being asked for: its late answer leaves the form as they set it.
+let _personPicked = false;
 let _autoLockTimer = null;
 let _isLocked = false;
 let _clockInterval = null;
@@ -132,6 +135,7 @@ export function initAuth() {
   if (btnToggleManual) {
     btnToggleManual.addEventListener('click', (e) => {
       e.preventDefault();
+      _personPicked = true;
       setLoginMode('manual');
       if (loginUser) {
         loginUser.value = '';
@@ -146,6 +150,7 @@ export function initAuth() {
 
   const triggerChangeUser = (e) => {
     if (e) e.preventDefault();
+    _personPicked = true;
     const chooserContainer = document.getElementById('login-users-chooser');
     const cards = chooserContainer ? chooserContainer.querySelectorAll('.login-user-card') : [];
     if (cards.length > 1) {
@@ -182,6 +187,7 @@ export function initAuth() {
   if (btnToggleChooser) {
     btnToggleChooser.addEventListener('click', (e) => {
       e.preventDefault();
+      _personPicked = true;
       setLoginMode('chooser');
     });
   }
@@ -366,13 +372,18 @@ export async function renderLoginChooser(options = {}) {
 
   if (!chooserContainer) return;
 
+  _personPicked = false;
+  // On a busy machine the answer comes after the person has started: it never moves them. The focus
+  // jumped to the name field while a password was typed, which then went on there, in plain sight.
+  const settled = () => _personPicked;
+  const focus = () => !_personPicked && !inSignInForm();
   try {
     const res = await window.fetch('/api/auth/users-list');
     if (!res.ok) throw new Error('Could not fetch user list');
     const users = await res.json();
 
     if (!Array.isArray(users) || users.length === 0) {
-      setLoginMode('manual');
+      if (!settled()) setLoginMode('manual', { focus: focus() });
       return;
     }
 
@@ -402,32 +413,39 @@ export async function renderLoginChooser(options = {}) {
       });
     });
 
+    if (settled()) return;
     if (forceChooser) {
       if (users.length > 1) {
         setLoginMode('chooser');
       } else {
-        setLoginMode('manual');
+        // no name filled in for the next person: only what they typed themselves
         const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
-        if (loginUser) {
-          loginUser.value = '';
-          loginUser.focus();
-        }
+        const typed = loginUser ? loginUser.value : '';
+        setLoginMode('manual', { focus: focus() });
+        if (loginUser) loginUser.value = typed;
       }
     } else {
       // Default to first user or admin if single user
       if (users.length === 1) {
-        selectUserForLogin(users[0].username, users[0].display_name);
+        selectUserForLogin(users[0].username, users[0].display_name, { focus: focus() });
       } else {
         setLoginMode('chooser');
       }
     }
   } catch (err) {
     console.warn('[LOGIN] Fallback to manual login mode:', err);
-    setLoginMode('manual');
+    if (!settled()) setLoginMode('manual', { focus: focus() });
   }
 }
 
-function selectUserForLogin(username, displayName) {
+/** The focus is in the sign-in form: the person is typing there, or about to. */
+function inSignInForm() {
+  const form = document.getElementById('login-step-credentials');
+  const el = document.activeElement;
+  return Boolean(form && el && el !== document.body && form.contains(el));
+}
+
+function selectUserForLogin(username, displayName, { focus = true } = {}) {
   _selectedUser = { username, displayName };
   const chooserContainer = document.getElementById('login-users-chooser');
   const userSelectedCard = document.getElementById('login-user-selected-card');
@@ -449,12 +467,12 @@ function selectUserForLogin(username, displayName) {
   }
 
   if (btnToggleManual) btnToggleManual.style.display = 'block';
-  if (loginPwd) {
+  if (loginPwd && focus) {
     loginPwd.focus();
   }
 }
 
-function setLoginMode(mode) {
+function setLoginMode(mode, { focus = true } = {}) {
   const chooserContainer = document.getElementById('login-users-chooser');
   const manualFields = document.getElementById('login-manual-fields');
   const userSelectedCard = document.getElementById('login-user-selected-card');
@@ -479,7 +497,7 @@ function setLoginMode(mode) {
     if (btnToggleChooser) btnToggleChooser.style.display = 'block';
     if (loginUser) {
       if (!loginUser.value) loginUser.value = 'admin';
-      loginUser.focus();
+      if (focus) loginUser.focus();
     }
   }
 }
