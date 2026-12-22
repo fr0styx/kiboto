@@ -1369,6 +1369,12 @@ def _forwarding(also: tuple[str, ...] = ()) -> None:
     machine_forwarding.keep(also)
 
 
+def _light_terminal(name: str, *, connection: socket.socket) -> None:
+    from backend.services import lxc_terminal
+
+    lxc_terminal.serve_here(name, connection)
+
+
 def _lxc(name: str) -> Callable[..., Any]:
     """Light machines (LXC containers): lxc_host's own root step. lxc_host checks every argument
     again (lxc_rules: names, choices, folders; the config is written only from its own list of
@@ -2317,6 +2323,7 @@ OPERATIONS: dict[str, Operation] = {
     "lxc.start": Operation(_lxc("start_here"), {"name": TEXT}, max_len=64, at_once=4),
     "lxc.stop": Operation(_lxc("stop_here"), {"name": TEXT, "force": ON}, max_len=64, at_once=4),
     "lxc.delete": Operation(_lxc("delete_here"), {"name": TEXT, "keep_disk": ON}, max_len=64, at_once=2),
+    "lxc.terminal": Operation(_light_terminal, {"name": TEXT}, max_len=40, at_once=4),
     "lxc.list": Operation(_lxc("list_here"), {}, at_once=4),
     # install on a PC over the network (ADR 0032; administrators only in the web process, off by default)
     "packages.netboot": Operation(_netboot("packages_here"), {}, at_once=1),
@@ -2349,7 +2356,7 @@ def _checked(request: Any) -> tuple[Operation, dict[str, Any]]:
     return op, args
 
 
-def handle(request: Any, uid: int) -> dict[str, Any]:
+def handle(request: Any, uid: int, *, connection: socket.socket | None = None) -> dict[str, Any]:
     """One request from a caller with this uid, answered as {"ok", "result"} or {"ok", "error"}."""
     name = str(request.get("op"))[:60] if isinstance(request, dict) else "?"
     try:
@@ -2365,7 +2372,14 @@ def handle(request: Any, uid: int) -> dict[str, Any]:
             "kind": "runtime",
         }
     try:
-        result = op.run(**args)
+        if name == "lxc.terminal":
+            # Only a checked local peer can receive the PTY. Never accept a socket or fd from JSON.
+            if connection is None:
+                raise ValueError("Missing terminal connection")
+            op.run(connection=connection, **args)
+            result = None
+        else:
+            result = op.run(**args)
     except (OSError, ValueError, RuntimeError, TypeError, LookupError, PlatformCapabilityError) as e:  # told
         logger.warning("[Door] %s failed: %s", name, e)
         _audit(uid, name, "failed", str(e))
@@ -2487,7 +2501,13 @@ def _serve_one(conn: socket.socket, uids: set[int]) -> None:
             request = json.loads(data) if len(data) <= MAX_REQUEST else None
         except ValueError:
             request = None
-        answer = json.dumps(handle(request, uid), default=str).encode() + b"\n"
+        if isinstance(request, dict) and request.get("op") == "lxc.terminal":
+            reply = handle(request, uid, connection=conn)
+            if reply["ok"]:
+                return  # the sole reply was the descriptor, and the caller has now closed the connection
+        else:
+            reply = handle(request, uid)
+        answer = json.dumps(reply, default=str).encode() + b"\n"
         try:
             conn.sendall(answer)
         except (BrokenPipeError, ConnectionResetError):  # the caller went away (a restart) meanwhile

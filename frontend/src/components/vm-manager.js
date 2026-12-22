@@ -8,6 +8,7 @@
  * under the same names. While the window is open the list refreshes itself (vm/live.js).
  */
 
+import { formatBytes } from '../format.js';
 import { api } from '../api.js';
 import { setStateHooks, applyPendingAppState } from './dock/app-state-registry.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
@@ -245,6 +246,7 @@ function windowHtml() {
                   <span id="vm-mem-back-row" hidden>${t('vmgb.bar_back', 'Given back by idle machines')} <b id="vm-mem-back">--</b></span>
                   <span><i class="vmx-swatch is-free" aria-hidden="true"></i>${t('vmx.seg_free', 'Free for machines')} <b id="vm-mem-free">--</b></span>
                 </div>
+                <span id="vm-mem-split" class="vmx-muted" hidden></span>
               </div>
               <div class="vmx-mem-side">
                 <button type="button" class="vmx-kvm vmx-side-line" id="vm-kvm-badge"><i class="vmx-dot" aria-hidden="true"></i><span id="vm-kvm-words">${escapeHtml(t('vmm.loading_kvm', 'Checking virtualization support…'))}</span></button>
@@ -387,6 +389,7 @@ async function loadLight(lightName) {
     }
     return;
   }
+  syncLightMachines([]);
   if (box) {
     box.hidden = true;
     box.replaceChildren();
@@ -565,8 +568,15 @@ export function renderMemory(mem) {
     if (el) el.style.width = `${p}%`;
   };
   const held = heldMemory(mem); // machines that give memory back count what they really hold
-  const run = pct(held.held);
+  const active = vmState.lightMachines.filter((c) => ['running', 'frozen'].includes(c.state));
+  const complete = active.every((c) => Number.isFinite(c.stats?.memory_bytes));
+  const bytes = active.reduce((sum, c) => sum + (Number(c.stats?.memory_bytes) || 0), 0);
+  const combined = held.held + bytes / 2 ** 30;
+  const run =
+    active.length && combined > 0 && total ? Math.max(0.1, Math.min(100, (100 * combined) / total)) : pct(held.held);
   width('vm-seg-running', run);
+  const segment = document.getElementById('vm-seg-running');
+  if (segment) segment.dataset.active = String(run > 0);
   width('vm-seg-reserve', Math.min(pct(mem.host_reserve_gb), 100 - run));
   const text = (id, s) => {
     const el = document.getElementById(id);
@@ -575,9 +585,32 @@ export function renderMemory(mem) {
   const num = (v) => (typeof v === 'number' ? v : null);
   const gb = (v) => (num(v) === null ? '—' : t('vmcv.gb', '{gb} GB', { gb: v }));
   const safe = num(mem.safe_max_vm_ram_gb);
-  const free = num(mem.safe_headroom_gb);
+  // MemAvailable already reflects LXC. Only cap the static ceiling, never charge the guest twice.
+  const room = num(mem.safe_headroom_gb);
+  const free =
+    room !== null && safe !== null && bytes
+      ? Math.min(
+          room,
+          Math.max(0, Math.round((safe - (Number(mem.allocated_vm_ram_gb) || 0) - bytes / 2 ** 30) * 100) / 100)
+        )
+      : room;
   const used = num(mem.allocated_vm_ram_gb) ?? 0;
-  text('vm-mem-used', gb(held.held));
+  const totalUsed = !complete
+    ? '—'
+    : bytes
+      ? formatBytes(combined * 2 ** 30, { decimals: combined < 1 ? 1 : 2 })
+      : gb(held.held);
+  text('vm-mem-used', totalUsed);
+  const split = document.getElementById('vm-mem-split');
+  if (split) {
+    split.hidden = !active.length;
+    split.textContent = active.length
+      ? t('vmcv.split', 'VMs hold {vm} · Light machines use {light}', {
+          vm: gb(held.held),
+          light: complete ? formatBytes(bytes) : '—',
+        })
+      : '';
+  }
   text('vm-mem-back', gb(held.back));
   const backRow = document.getElementById('vm-mem-back-row');
   if (backRow) backRow.hidden = !held.back;
@@ -599,7 +632,7 @@ export function renderMemory(mem) {
     bar.setAttribute(
       'aria-label',
       t('vmcv.mem_aria', 'Used by machines {used}, kept for the NAS {nas}, free for machines {free}', {
-        used: gb(held.held),
+        used: totalUsed,
         nas: gb(mem.host_reserve_gb),
         free: gb(free),
       })
@@ -662,12 +695,37 @@ function tileKey(vm, index) {
   return `${cardStructKey(vm, index)}|${roomProblem(vm, ctx.mem)}|${ctx.lastBackup}`;
 }
 
+/** Light machines arrive separately, sometimes after an empty VM list or a power action. */
+export function syncLightMachines(list) {
+  vmState.lightMachines = list;
+  const counter = document.getElementById('vm-summary');
+  if (counter) counter.dataset.lights = String(list.length > 0);
+  const vms = vmState.list || [];
+  renderSummary(vms.filter((v) => !v.template));
+  renderMemory(vmState.telemetry?.memory_budget);
+  libraryEmpty(!vms.length && !list.length);
+  applySearch();
+}
+
+function libraryEmpty(empty) {
+  const emptyState = document.getElementById('vm-empty-state');
+  if (emptyState) emptyState.hidden = !empty;
+  const tile = document.getElementById('vm-new-tile');
+  if (tile) tile.hidden = empty || !mayManageVms();
+  const search = document.getElementById('vm-search-box');
+  if (search) search.hidden = empty;
+}
+
 /** The head's counts, each with a coloured dot. */
 function renderSummary(vms) {
   const summary = document.getElementById('vm-summary');
   if (!summary) return;
   const mem = vmState.telemetry?.memory_budget;
-  const parts = vms && vms.length ? summaryParts(vms, (v) => !!roomProblem(v, mem)) : [];
+  const lights = vmState.lightMachines
+    .filter((c) => ['running', 'stopped', 'frozen'].includes(c.state))
+    .map((c) => ({ state: c.state === 'frozen' ? 'paused' : c.state, light: true }));
+  const all = [...(vms || []), ...lights];
+  const parts = all.length ? summaryParts(all, (v) => !v.light && !!roomProblem(v, mem)) : [];
   summary.innerHTML = String(
     html`${parts.map((p) => html`<span class="vmx-count" data-tone="${p.tone}"><i class="vmx-dot" aria-hidden="true"></i>${p.text}</span>`)}`
   );
@@ -688,7 +746,6 @@ export function renderVmGrid(vms) {
   // an open screen's Power menu follows the list (console-extras.js)
   window.dispatchEvent(new CustomEvent('vm-list-updated'));
   const grid = document.getElementById('vm-grid');
-  const emptyState = document.getElementById('vm-empty-state');
   // templates never start: their own section, out of the counts (vm_templates)
   const machines = (vms || []).filter((v) => !v.template);
   renderSummary(machines);
@@ -696,11 +753,8 @@ export function renderVmGrid(vms) {
   if (!grid) return;
   recordHistory(vms);
   refreshPage();
-  const empty = !vms || vms.length === 0;
-  const tile = document.getElementById('vm-new-tile');
-  if (tile) tile.hidden = empty || !mayManageVms();
-  const search = document.getElementById('vm-search-box');
-  if (search) search.hidden = empty;
+  const empty = !vms?.length && !vmState.lightMachines.length;
+  libraryEmpty(empty);
   const templates = (vms || []).filter((v) => v.template);
   const head = document.getElementById('vm-tpl-head');
   if (head) head.hidden = !templates.length;
@@ -708,10 +762,8 @@ export function renderVmGrid(vms) {
   if (tplGrid) drawCards(tplGrid, templates);
   if (empty) {
     grid.innerHTML = '';
-    if (emptyState) emptyState.hidden = false;
     return;
   }
-  if (emptyState) emptyState.hidden = true;
   drawCards(grid, machines);
   applySearch();
   watchThumbs(grid);

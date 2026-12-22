@@ -4,7 +4,11 @@
 .vmlx-card .vmx-card-head .vmlx-badge { flex: none; }
 .vmlx-kinds { display: grid; gap: var(--kb-space-2); }
 .vmlx-form { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+#vm-manager-window .vmx-grid-wrap [data-ct][hidden] { display: none; }
 @media (max-width: 600px) {
+  #vm-manager-window .vmx-top:has([data-lights="true"]) { flex-wrap: wrap; }
+  #vm-manager-window .vmx-top .vmx-summary[data-lights="true"] { display: flex; order: 1; flex-basis: 100%; }
+  #vm-manager-window #vm-mem-split { font-size: var(--kb-fs-sm); }
   #vm-manager-window .vmlx-card .vmx-card-head .vmx-menu-wrap { display: block; }
   #vm-manager-window .vmlx-card .vmx-card-head .vmx-menu-btn.is-icon { width: 44px; min-width: 44px; min-height: 44px; }
   #vm-manager-window .vmlx-card .vmx-card-body > .vmx-problem { display: block; grid-column: 1 / -1; }
@@ -21,6 +25,13 @@
   #vm-manager-window .vmlx-card .vmx-card-head { min-width: 0; gap: 8px; }
   #vm-manager-window .vmlx-card .vmx-card-head .vmx-name { flex: 0 1 auto; }
 }
+#vm-manager-window .vmlx-card:has([data-ct-act="terminal"]) .vmx-screen { cursor: pointer; }
+#vm-manager-window .vmlx-card .vmx-card-body > .vmlx-usage {
+  grid-column: 1 / -1; margin: 0; font: var(--kb-fs-sm)/1.4 var(--font-mono); color: var(--kb-text-strong);
+}
+#vm-manager-window #vm-seg-running[data-active="true"] { min-width: 2px; }
+.vmlx-terminal { height: min(55dvh, 440px); min-height: 140px; min-width: 0; padding: var(--kb-space-2); border-radius: var(--kb-radius); background: var(--kb-shade-30); }
+.vmlx-terminal-note { color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
 .vmlx-checks { margin: 0; padding-left: var(--kb-space-5); color: var(--kb-text-warn); }
 
 /* lxcui-1: the new light machine as the new virtual machine's board (VMCreate): system tiles, option

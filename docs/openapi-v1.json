@@ -161113,6 +161113,64 @@
     ]
    }
   },
+  "/api/v1/terminal/light/{name}/permit": {
+   "post": {
+    "description": "One administrator, one light machine, one connection. Never a host or Docker permit.",
+    "operationId": "post_light_permit_api_v1_terminal_light__name__permit_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HostPermitRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HostPermitResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Light Permit",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/terminal/sessions": {
    "get": {
     "description": "The administrator's kept sessions, what of theirs ended today and why, and other administrators' sessions\n(owner, kind, started, screens only).",

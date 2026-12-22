@@ -361,6 +361,20 @@ async def stream_host_terminal(
         await websocket.close(code=1011, reason="Could not start host shell")
         return time.monotonic() - started
 
+    try:
+        await stream_pty(websocket, master_fd, idle_timeout_seconds)
+    finally:
+        if proc is not None:
+            await asyncio.to_thread(_terminate_proc, proc)
+        with contextlib.suppress(OSError):
+            os.close(master_fd)
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+            await websocket.close(code=1000)
+    return round(time.monotonic() - started, 2)
+
+
+async def stream_pty(websocket: WebSocket, master_fd: int, idle_timeout_seconds: int) -> None:
+    """Relay a PTY with backpressure, resize and idle timeout. The caller owns its lifetime."""
     loop = asyncio.get_running_loop()
     buf: deque[bytes] = deque()
     reader_paused = [False]
@@ -450,28 +464,14 @@ async def stream_host_terminal(
         asyncio.create_task(_idle_watchdog()),
     ]
     try:
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        stop_event.set()
-        data_ready.set()
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*done, *pending, return_exceptions=True)
-    except (WebSocketDisconnect, OSError, RuntimeError):
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    finally:
         stop_event.set()
         data_ready.set()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-    finally:
         with contextlib.suppress(ValueError, OSError):
             loop.remove_reader(master_fd)
         with contextlib.suppress(ValueError, OSError):
             loop.remove_writer(master_fd)
-        if proc is not None:
-            await asyncio.to_thread(_terminate_proc, proc)
-        with contextlib.suppress(OSError):
-            os.close(master_fd)
-        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-            await websocket.close(code=1000)
-
-    return round(time.monotonic() - started, 2)
