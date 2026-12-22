@@ -90,7 +90,7 @@ function markup(st) {
   return html`
     <div class="nsv-row-3">
       <div class="nsv-row-4">
-        <svg class="ic boxm-icon" aria-hidden="true"><use href="#i-server"/></svg>
+        <svg class="zi boxm-icon" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-server"></use></svg>
         <div>
           <div class="nsv-fs13-bold-strong" id="boxm-title">${t('boxm.title', 'Manage several boxes')}</div>
           <div class="nsv-xs-muted" id="boxm-status" aria-live="polite">${boxesStatus(st)}</div>

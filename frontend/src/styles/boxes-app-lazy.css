@@ -2,6 +2,7 @@
    the dialog's own look comes from drive-tools-lazy.css (.dt-dialog). */
 .bxv-dialog { max-width: min(860px, calc(100vw - 32px)); }
 .bxv-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.bxv-tabs .btn-pill-toggle[aria-selected="true"] { background: var(--kb-glaze-10); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .bxv-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .bxv-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-height: 44px; padding: 12px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-2); color: var(--kb-text-strong); text-align: left; font: inherit; cursor: pointer; }
 .bxv-card:hover { background: var(--kb-glaze-5); }
@@ -31,7 +32,13 @@
 /* multi-3: acting on a box (components/boxes/boxes-act.js) */
 .bxa-ops { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .bxa-me { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.bxa-accept { margin: 8px 0; }
+.bxa-accept { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; }
+.bxa-accept p { margin: 0; overflow-wrap: anywhere; }
+.bxa-accept .bxv-page-name { margin: 0; }
+.bxa-q { font-size: var(--kb-fs); line-height: 1.45; color: var(--kb-text-strong); }
+.bxa-note { font-size: var(--kb-fs-sm); line-height: 1.4; color: var(--muted); }
+.bxa-fp { font-family: var(--font-mono, monospace); color: var(--kb-text-strong); }
+.bxa-accept .drive-guide-actions { margin-top: 4px; }
 :root body.phone-shell .bxa-ops { width: 100%; margin-left: 0; }
 :root body.phone-shell .bxa-op, :root body.phone-shell .bxa-me .btn-pill-toggle { min-height: 44px; }
 /* M5: the box itself (components/boxes/boxes-power.js) */

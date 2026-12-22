@@ -203,6 +203,47 @@ describe("the managed box's side", () => {
     expect(dlg.textContent).toContain('Linked: sam on attic now acts here as den.');
   });
 
+  it('draws the request page as its board: the fingerprint in its own type, Close and Link in one last row', async () => {
+    const info = { box: 'attic', person: 'sam', as: 'den', fingerprint: 'kb-AAAA', can_link: true };
+    const page = document.createElement('div');
+    page.innerHTML = String(A.acceptHtml(info));
+    expect(page.querySelector('.bxa-q')?.textContent).toBe('Let sam on attic act here as den, with your rights here?');
+    expect(page.querySelector('.bxa-fp')?.textContent).toBe('kb-AAAA');
+    expect(page.querySelector('.bxa-fp')?.closest('.bxa-note')?.textContent).toBe(
+      'That box’s fingerprint: kb-AAAA. Check it is the one shown on that box.'
+    );
+    const rows = page.querySelectorAll('.drive-guide-actions');
+    expect(rows).toHaveLength(1);
+    expect([...rows[0].querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Close', 'Link']);
+    expect(page.querySelectorAll('p:not([class])')).toHaveLength(0); // no plain paragraphs
+    page.innerHTML = String(A.acceptHtml(info, { error: '', done: 'Linked.' }));
+    expect([...page.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Close']);
+    page.innerHTML = String(A.acceptHtml({ ...info, can_link: false }));
+    expect(page.querySelector('[data-bxa-accept]')).toBeNull();
+    page.innerHTML = String(A.acceptHtml(null));
+    expect(page.querySelector('.bxa-note')?.textContent).toBe('Loading…');
+    // the window around it draws no second row of its own on that page, and the list keeps its row
+    const linkPage = document.createElement('div');
+    linkPage.innerHTML = String(
+      X.bodyHtml(null, { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: true, pair: false })
+    );
+    expect(linkPage.querySelector('.drive-guide-actions')).toBeNull();
+    const list = document.createElement('div');
+    list.innerHTML = String(X.bodyHtml({ enabled: true, can_pair: true, boxes: [] }));
+    expect([...list.querySelectorAll('.drive-guide-actions button')].map((b) => b.textContent)).toEqual([
+      'Pair a box',
+      'Close',
+    ]);
+  });
+
+  it('closes the window from the request page', async () => {
+    api.post.mockResolvedValue({ box: 'attic', person: 'sam', as: 'den', fingerprint: 'kb-AAAA', can_link: true });
+    const dlg = await X.openBoxes({ link: 'abcdefghijklmnopqrstuvwxyz' });
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('.bxa-accept [data-bxv-close]')).click();
+    await flush();
+    expect(dlg.isConnected).toBe(false);
+  });
+
   it('says when a request is used or the account may not be linked', async () => {
     const mount = document.createElement('div');
     api.post.mockRejectedValueOnce(new Error('That link request is used or too old.'));

@@ -203,21 +203,35 @@ export function unlink(boxId) {
   return api.delete(`/api/boxes/${encodeURIComponent(boxId)}/link`);
 }
 
-/** The managed box's question: who asks to act here as the signed-in person. */
+/** The fingerprint inside its sentence, in the box-key type the board shows. */
+function fingerprintLine(fingerprint) {
+  const parts = t('boxa.accept_fp', 'That box’s fingerprint: {fingerprint}. Check it is the one shown on that box.', {
+    fingerprint: '\u0001',
+  }).split('\u0001');
+  return html`${parts[0]}<span class="bxa-fp" translate="no">${fingerprint}</span>${parts.slice(1).join('')}`;
+}
+
+/** The managed box's question: who asks to act here as the signed-in person. Its buttons are the window's
+ * last row: Close, and Link while the question stands. */
 export function acceptHtml(info, ui = { error: '', done: '' }) {
   let main;
-  if (ui.done) main = html`<p role="status">${ui.done}</p>`;
-  else if (!info) main = html`<p class="kb-sub">${t('boxa.loading', 'Loading…')}</p>`;
+  const asks = Boolean(info?.can_link) && !ui.done;
+  if (ui.done) main = html`<p class="bxa-q" role="status">${ui.done}</p>`;
+  else if (!info) main = html`<p class="bxa-note">${t('boxa.loading', 'Loading…')}</p>`;
   else if (!info.can_link)
-    main = html`<p>${t('boxa.not_linkable', 'Kids, guests and helpers can’t be linked to another box.')}</p>`;
+    main = html`<p class="bxa-q">${t('boxa.not_linkable', 'Kids, guests and helpers can’t be linked to another box.')}</p>`;
   else
-    main = html`<p>${t('boxa.accept_q', 'Let {person} on {box} act here as {as}, with your rights here?', { person: info.person || '', box: info.box || '', as: info.as || '' })}</p>
-      <p class="kb-sub">${t('boxa.accept_fp', 'That box’s fingerprint: {fingerprint}. Check it is the one shown on that box.', { fingerprint: info.fingerprint || '' })}</p>
-      <p class="kb-sub">${t('boxa.accept_help', 'Passwords, people, encryption keys and anything that erases storage are only ever done on this box itself. You can unlink it any time in Settings › Away from home.')}</p>
-      <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle is-primary" data-bxa-accept>${t('boxa.accept', 'Link')}</button></div>`;
+    main = html`<p class="bxa-q">${t('boxa.accept_q', 'Let {person} on {box} act here as {as}, with your rights here?', { person: info.person || '', box: info.box || '', as: info.as || '' })}</p>
+      <p class="bxa-note">${fingerprintLine(info.fingerprint || '')}</p>
+      <p class="bxa-note">${t('boxa.accept_help', 'Passwords, people, encryption keys and anything that erases storage are only ever done on this box itself. You can unlink it any time in Settings › Away from home.')}</p>`;
   return html`<h3 class="bxv-page-name">${t('boxa.accept_title', 'Link an account from another box')}</h3>
     ${main}
-    <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>`;
+    <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>
+    <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button>${
+      asks
+        ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxa-accept>${t('boxa.accept', 'Link')}</button>`
+        : ''
+    }</div>`;
 }
 
 /** The link request page inside `mount`: reads who asks, then links with this person's own password. */

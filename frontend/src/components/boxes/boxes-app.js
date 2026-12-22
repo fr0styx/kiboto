@@ -398,11 +398,17 @@ export function bodyHtml(
     ${main}
     <p class="kb-sub" role="status">${ui.note || ''}</p>
     <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>
-    <div class="drive-guide-actions">${
-      data?.enabled && data?.can_pair && !card && !ui.pair && !ui.link
-        ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxv-pair>${t('boxq.pair', 'Pair a box')}</button>`
-        : ''
-    }<button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
+    ${ui.link ? '' : footHtml(data, card, ui)}`;
+}
+
+/** The window's last row: Pair a box (for a SuperAdmin on the list) and Close. A link request's page has
+ * its own (acceptHtml), so Close and Link stand side by side there. */
+function footHtml(data, card, ui) {
+  return html`<div class="drive-guide-actions">${
+    data?.enabled && data?.can_pair && !card && !ui.pair
+      ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxv-pair>${t('boxq.pair', 'Pair a box')}</button>`
+      : ''
+  }<button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
 }
 
 let _dlg = null;

@@ -7,8 +7,9 @@
   M4 built (21 Dec 2026): Open Box B and the top-bar box switcher (see *M4 as built*). M5 built
   (21 Dec 2026): Kiboto's update, Update all boxes, restart, shut down, Wake-on-LAN, backup now, the
   short self-test and the scrub (see *M5 as built*). M6 built (22 Dec 2026): household pairing on
-  the home network or the tailnet with the ADR 0028 ceremony (see *M6 as built*). The other batches
-  are listed under *Delivery*.
+  the home network or the tailnet with the ADR 0028 ceremony (see *M6 as built*). M7 built (22 Dec
+  2026): a test with two real Kiboto processes and the owners' guide `docs/BOXES.md` (see *M7 as
+  built*).
 - **Date:** 2026-12-21
 - **Decides:** how one Kiboto box shows and looks after the household's other Kiboto boxes, who
   may do what on the other box, what can never be done from another box, and the order of work
@@ -503,6 +504,25 @@ network once the friends' pairing ceremony exists.
   home). The start's choice between a household box and a friend's is where it is done: the page says
   that a friend's box is paired in Friends' Kiboto and opens Away from home. Away from home's
   Manage several boxes offers *Unpair this box* on a box paired here as a household box.
+
+## M7 as built
+
+- `tests/test_multi7_two_boxes.py` starts two Kiboto processes (`tests/two_boxes_server.py`: the real
+  app on a port of its own, each run as a pytest session of its own, so each has its own data folder
+  and every guard of `tests/conftest.py`) and drives them over HTTP the way their pages do: sign-in with
+  the page key, the own-password answers and the real confirmations. Den and Loft turn Manage several
+  boxes on, pair on the home network with the invite and the check numbers, Loft gives Den watch and
+  then manage, Den's person links their account on Loft and checks for app updates there, both
+  security records and Loft's *Done here from there* show it with the other box's fingerprint, Pause
+  refuses the next action at once while the health stays visible, and unpairing on Loft ends Den's
+  access at once on both boxes. The same two then pair and unpair as friends' boxes, which never lists
+  a friend's box among the household's or lets it be given watch or manage. Neither the invite nor the
+  link request reaches a log or either box's output.
+- The test's network is the only thing set for it: both boxes are on 127.0.0.1, which stands for the
+  home network and, for the friends' pairing, the tailnet (each box's friend listener on a port of its
+  own); neither box asks the machine's Tailscale.
+- `docs/BOXES.md`: what Manage several boxes does, pairing, the two rights, linked accounts, what is
+  recorded where, Pause, unpairing and a box that is away, linked from the README.
 
 ## Consequences
 

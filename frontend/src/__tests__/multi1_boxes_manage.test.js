@@ -1,5 +1,7 @@
 /** ADR 0030 (multi-1): Manage several boxes on Away from home, the managed box's side. */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 vi.mock('../components/admin-password.js', () => ({ postWithOwnPassword: vi.fn(async () => ({})) }));
 
@@ -72,6 +74,16 @@ describe('Manage several boxes (ADR 0030)', () => {
     toggle.click();
     await waitFor(() => expect(m.querySelector('#boxm-toggle')?.getAttribute('aria-pressed')).toBe('true'));
     expect(postWithOwnPassword).toHaveBeenCalledWith('/api/boxes/switch', { enabled: true });
+  });
+
+  it('shows its icon: the server sign of the icon set, which the sprite draws', async () => {
+    const m = mount();
+    vi.spyOn(api, 'get').mockResolvedValue({ ...OFF });
+    await renderBoxesManageCard(m);
+    const use = m.querySelector('svg.boxm-icon use');
+    expect(use?.getAttribute('href')).toBe('/zi-sprite.svg#zi-server');
+    const sprite = fs.readFileSync(path.resolve(__dirname, '../../public/zi-sprite.svg'), 'utf8');
+    expect(sprite).toContain('id="zi-server"');
   });
 
   it('turns off at once without a password', async () => {

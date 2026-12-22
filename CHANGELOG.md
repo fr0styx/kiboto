@@ -252,6 +252,8 @@ Several boxes: Pair a box. Two boxes of the household pair from the Boxes window
 
 Friends' Kiboto: a friend backup code, shown once to print or write down, brings this box's backups on friends' boxes back on a new box. When a box is lost, the friend makes a restore invite, the new box pairs with it and types the code, the old box is blocked, and the whole box or some folders come back (into a new folder by default, never over a file that is there).
 
+Several boxes: a guide for owners (docs/BOXES.md) on pairing, what another box may and may never do, Pause and Unpair, and a test where two real Kiboto boxes pair, manage, pause and unpair each other.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -389,6 +391,8 @@ My account › Music: the list of music phone passwords is drawn as rows again, 
 Apps: an update cut off by a restart between making the new container and starting it left the app "Not started yet"; Kiboto now starts it when it comes back, if the app was running before. Starting or restarting a stack no longer starts its kept old versions.
 
 Friends' Kiboto: after a restore "back where they were" left some folders out, the Jobs list could not be opened. The left-out folders now show in the job like any other left-out items.
+
+Several boxes: the Manage several boxes card on Away from home shows its icon, the Boxes window marks the selected tab, and the link request page has styled text with Close and Link side by side.
 
 #### Changed
 
