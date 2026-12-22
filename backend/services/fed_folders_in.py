@@ -43,6 +43,32 @@ _TEXT = re.compile(r"[\x00-\x1f\x7f]")
 
 _pulled: dict[str, float] = {}  # friend's box -> when its folders were last read
 _wanted: set[str] = set()  # friend's boxes that said something changed
+_halted: set[str] = set()  # syncs of friends' folders (F7) the relay refuses from now on
+# F7: told when a friend's box stops sharing a folder ("gone") or changes how ("level"), with the folder;
+# fed_folders_sync stops a sync kept in step with it at once (a callback, so this module imports neither)
+CHANGED: list[Any] = []
+
+
+def halt(sync_id: str) -> None:
+    """The relay refuses that sync's requests from now on (stopped, or its job cancelled)."""
+    _halted.add(sync_id)
+
+
+def resume(sync_id: str) -> None:
+    _halted.discard(sync_id)
+
+
+def halted(sync_id: str) -> bool:
+    return sync_id in _halted
+
+
+def _tell(events: list[tuple[dict[str, Any], str]]) -> None:
+    for folder, what in events:
+        for hook in list(CHANGED):
+            try:
+                hook(folder, what)
+            except (OSError, RuntimeError, ValueError, KeyError) as e:
+                logger.warning("[Federation] A friend's folder change was not passed on: %s", e)
 
 
 def _read() -> list[dict[str, Any]]:
@@ -201,6 +227,7 @@ def _away(peer: str) -> None:
 def apply(peer: str, box: str, listed: list[dict[str, Any]]) -> int:
     """Keeps this box's folders from that friend's box as it listed them; how many changed."""
     changed = 0
+    events: list[tuple[dict[str, Any], str]] = []
     with locked_json(FILE):
         have = _read()
         mine = {f["id"]: f for f in have if f.get("peer") == peer}
@@ -224,11 +251,15 @@ def apply(peer: str, box: str, listed: list[dict[str, Any]]) -> int:
             elif any(old.get(k) != fresh.get(k) for k in ("name", "level", "box")):
                 _update(fresh)
                 changed += 1
+                if old.get("level") != fresh.get("level"):
+                    events.append((fresh, "level"))
             keep.append(fresh)
         for gone in mine.values():
             _remove(gone)
             changed += 1
+            events.append((gone, "gone"))
         _write(others + keep)
+    _tell(events)
     return changed
 
 

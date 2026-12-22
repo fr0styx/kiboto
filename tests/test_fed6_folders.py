@@ -853,6 +853,7 @@ def test_routes_share_change_stop_and_sync(client, auth_headers, boxes, caplog):
         "shareable": [],
         "shares": [],
         "incoming": [],
+        "syncs": [],
     }
 
 
@@ -1075,3 +1076,39 @@ def test_the_relay_opens_no_more_than_a_box_lets_it_and_the_rest_wait(monkeypatc
         return at_most, after
 
     assert asyncio.run(go()) == (2, 3)
+
+
+# --- F7: a sync keeping a friend's folder in step -----------------------------------------------------------------
+def test_dav_keeps_the_time_a_sync_sends(dav, boxes):
+    r = dav("PUT", "timed.txt", headers={"X-OC-Mtime": "1700000000"}, content=b"kept")
+    assert r.status_code == 201 and r.headers["x-oc-mtime"] == "accepted"
+    assert int(os.stat(boxes.holiday / "timed.txt").st_mtime) == 1700000000
+    r = dav("PUT", "untimed.txt", headers={"X-OC-Mtime": "soon"}, content=b"x")
+    assert r.status_code == 201 and "x-oc-mtime" not in r.headers
+    assert fed_folders_dav.file_time("-5") is None and fed_folders_dav.file_time("123456789012") is None
+
+
+def test_the_relay_refuses_a_stopped_sync_and_passes_file_times(boxes, run_dir, monkeypatch):
+    sid = _friend_folder(boxes)
+    [f] = fed_folders_in.folders()
+    password = boxes.engine.made[f["remote"]][1]["pass"]
+    sock = fed_folders_relay.ensure()
+
+    def call(headers):
+        async def go():
+            transport = httpx.AsyncHTTPTransport(uds=sock)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://kiboto-friend", auth=("kiboto", password)
+            ) as c:
+                return await c.request("PUT", f"/{sid}/t.txt", headers=headers, content=b"x")
+
+        return asyncio.run(go())
+
+    fed_folders_in.halt(f"friend-{sid}")
+    r = call({"X-Kiboto-Sync": f"friend-{sid}"})
+    assert r.status_code == 409 and r.headers["x-kiboto-refused"] == "sync_stopped"
+    monkeypatch.setattr(fed_folders_relay, "_ticket", lambda folder: (_ for _ in ()).throw(LinkError("away", "x")))
+    r = call({"X-Kiboto-Sync": "friend-another", "X-OC-Mtime": "1700000000"})
+    assert r.status_code == 502  # not stopped: on its way (the friend's box is away here)
+    assert "x-oc-mtime" in fed_folders_relay.PASS_UP and "x-oc-mtime" in fed_folders_relay.PASS_DOWN
+    assert "x-kiboto-sync" not in fed_folders_relay.PASS_UP  # never passed on to the friend's box

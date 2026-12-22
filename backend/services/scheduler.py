@@ -313,6 +313,12 @@ def _run_friends_folders(now: float) -> None:
         fed_folders_in.tick(now)
     except (OSError, ValueError, KeyError, RuntimeError) as e:
         logger.warning("[Scheduler] Friends' folders failed: %s", e)
+    try:
+        from backend.services import fed_folders_sync
+
+        fed_folders_sync.tick(now)  # friends' folders kept in step here (F7), each due run as a job
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Keeping friends' folders in step failed: %s", e)
 
 
 def _run_calendar_links(now: float) -> None:

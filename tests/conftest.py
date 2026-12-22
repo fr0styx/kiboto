@@ -314,6 +314,14 @@ def _no_real_federation_listener(monkeypatch):
 
     monkeypatch.setattr(fed_backup_proxy, "_logged", {})
     monkeypatch.setattr(fed_backup_proxy, "_tunnels", {"at": -1e9, "by": {}})
+    # friends' folders kept in step (F7): the change hooks are a copy, the stopped syncs and runs empty,
+    # and no run starts in a real thread
+    from backend.services import fed_folders_in, fed_folders_sync
+
+    monkeypatch.setattr(fed_folders_in, "CHANGED", list(fed_folders_in.CHANGED))
+    monkeypatch.setattr(fed_folders_in, "_halted", set())
+    monkeypatch.setattr(fed_folders_sync, "_running", set())
+    monkeypatch.setattr(fed_folders_sync, "_spawn", lambda target, name, *args: None)
     yield
 
 

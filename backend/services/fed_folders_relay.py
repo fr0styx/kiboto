@@ -11,7 +11,10 @@ folder only Kiboto opens), with a password of that folder's own. For each reques
   federation listener (`/fed/v1/fold/<ticket>`), through the friend's tunnel when the friend is on another
   network (F3). A local socket per folder (`b-<share>`) turns each TLS connection into one WebSocket;
 - names the person of this box who changed the path (fed_folders_who) with each change: the friend's box
-  records it, never trusts it.
+  records it, never trusts it;
+- refuses at once the requests of a sync keeping the folder in step (F7, fed_folders_sync) once that sync
+  was stopped, by the X-Kiboto-Sync its rclone sends (never passed on), and passes the file times such a
+  sync sends (X-OC-Mtime) both ways.
 
 When the friend's box can't be reached the request fails at once (502), and rclone says so."""
 
@@ -54,7 +57,18 @@ METHODS = [
     "UNLOCK",
 ]
 CHANGES = frozenset({"PUT", "DELETE", "MKCOL", "MOVE"})
-PASS_UP = ("depth", "overwrite", "content-type", "content-length", "range", "accept", "if-match", "if-none-match")
+# x-oc-mtime: a sync keeping a friend's folder in step (F7) sends each file's time with it
+PASS_UP = (
+    "depth",
+    "overwrite",
+    "content-type",
+    "content-length",
+    "range",
+    "accept",
+    "if-match",
+    "if-none-match",
+    "x-oc-mtime",
+)
 PASS_DOWN = (
     "content-type",
     "content-length",
@@ -64,6 +78,7 @@ PASS_DOWN = (
     "last-modified",
     "dav",
     "allow",
+    "x-oc-mtime",
 )
 RENEW_SECS = 300  # a ticket with less than this left is asked for again
 OPEN_SECS = 8.0
@@ -267,6 +282,8 @@ async def handle(request: Request) -> Response:
         return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="kiboto"'})
     if not peer_link.friends_enabled():
         return _refused(503, "off")
+    if fed_folders_in.halted(request.headers.get("x-kiboto-sync", "").strip()):
+        return _refused(409, "sync_stopped")  # a sync of this folder (F7) was stopped: its run ends here
     method = request.method.upper()
     try:
         dest, dest_rel = _destination(request.headers.get("destination", ""), sid)

@@ -8,8 +8,9 @@ Friends' Kiboto on, the friend's box linked with *Sharing*, the share still ther
 share to read and change, and not while the ransomware guard holds writes.
 
 What it answers is the part of WebDAV rclone's WebDAV client uses (the friend's box mounts the folder
-with rclone, ADR 0021): OPTIONS, PROPFIND (depth 0 or 1), GET and HEAD with one range, PUT, MKCOL,
-DELETE and MOVE. COPY, PROPPATCH, LOCK and UNLOCK answer 501. Request bodies are never parsed as XML.
+with rclone, ADR 0021): OPTIONS, PROPFIND (depth 0 or 1), GET and HEAD with one range, PUT (keeping the
+time a sync sends in X-OC-Mtime, F7), MKCOL, DELETE and MOVE. COPY, PROPPATCH, LOCK and UNLOCK answer
+501. Request bodies are never parsed as XML.
 
 Paths: every part is checked, none may be a link (each is looked at with lstat; files are opened with
 O_NOFOLLOW), the Recycle Bin and anything inside an encrypted folder are refused. Deletes, and files
@@ -29,6 +30,7 @@ import re
 import secrets
 import shutil
 import stat
+import time
 import urllib.parse
 from collections.abc import AsyncIterator
 from email.utils import formatdate
@@ -325,7 +327,17 @@ def _move(src: str, dst: str, root: str, overwrite: bool, by: str) -> int:
     return 204 if existed else 201
 
 
-async def _put(request: Request, path: str, root: str, by: str) -> int:
+def file_time(header: str) -> int | None:
+    """The time a sync sends with a file (X-OC-Mtime, seconds since 1970; F7), None when none or not one,
+    or later than a day from now (a friend's copy is never made to look newer than it can be)."""
+    text = str(header or "").strip()
+    if not (text.isascii() and text.isdigit()) or len(text) > 11:
+        return None
+    when = int(text)
+    return when if when <= time.time() + 86400 else None
+
+
+async def _put(request: Request, path: str, root: str, by: str, mtime: int | None = None) -> int:
     _parent_ok(path, root)
     st = _lstat(path)
     if st is not None and not stat.S_ISREG(st.st_mode):
@@ -352,6 +364,8 @@ async def _put(request: Request, path: str, root: str, by: str) -> int:
                     buf.clear()
             if buf:
                 await asyncio.to_thread(f.write, bytes(buf))
+        if mtime is not None:  # kept as sent, so the friend's sync sees the file as it left that box
+            await asyncio.to_thread(os.utime, part, (mtime, mtime), follow_symlinks=False)
         existed = _lstat(path) is not None
         if existed:
             await asyncio.to_thread(_to_bin, path, by)  # a save keeps the version it replaced (REL-14)
@@ -432,11 +446,12 @@ async def _answer(
         return StreamingResponse(_read_out(fd, first, last - first + 1), 206 if span else 200, headers, kind)
     if method == "PUT":
         new = _lstat(path) is None
-        status = await _put(request, path, root, by)
+        mtime = file_time(request.headers.get("x-oc-mtime", ""))
+        status = await _put(request, path, root, by, mtime)
         await asyncio.to_thread(_observe, "write", path, peer)
         _note("create" if new else "write", path, by, box)
         fed_folders.note_change(sid, by, "write")
-        return Response(status_code=status)
+        return Response(status_code=status, headers={"X-OC-Mtime": "accepted"} if mtime is not None else None)
     if method == "MKCOL":
         if int(request.headers.get("content-length") or 0):
             raise Refused(415, "body")

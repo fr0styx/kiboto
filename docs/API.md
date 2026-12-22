@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1760 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1765 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -596,6 +596,11 @@ request and response schemas.
 | `POST` | `/api/v1/federation/code` | `system:config` | Makes this box's friend backup code (a superadmin's password), or a new one that replaces it: the code is in this answer only, to print o… |
 | `POST` | `/api/v1/federation/code/written` | `system:config` | The code was written down or printed: no more reminders |
 | `GET` | `/api/v1/federation/folders` | `system:view` | The friends' boxes (and whether this box allows them Sharing), the shared folders that may be shared, how they are shared (with the last… |
+| `DELETE` | `/api/v1/federation/folders/in/{share_id}/sync` | `system:config` | No longer keeps it in step (a run in progress ends); the copy here stays |
+| `PUT` | `/api/v1/federation/folders/in/{share_id}/sync` | `system:config` | Keeps a friend's folder in step with a folder here (made when not there): two-way when the friend's box lets this one change it, else a o… |
+| `POST` | `/api/v1/federation/folders/in/{share_id}/sync/preview` | `system:config` | The dry run: what the next run would copy each way, delete here and there, and keep twice (each file changed on both boxes, with the name… |
+| `POST` | `/api/v1/federation/folders/in/{share_id}/sync/run` | `system:config` | Runs it now, as a job in Jobs (otherwise every few hours) |
+| `POST` | `/api/v1/federation/folders/in/{share_id}/sync/start` | `system:config` | Starts keeping it in step after its dry run (of the last day) was seen |
 | `POST` | `/api/v1/federation/folders/shares` | `system:config` | Shares a shared folder with a friend's box, to read or to read and change (the same folder and box again changes its level) |
 | `DELETE` | `/api/v1/federation/folders/shares/{share_id}` | `system:config` | Stops sharing a folder: refused from the next request, its connections closed; the friend's box lets go of it |
 | `PATCH` | `/api/v1/federation/folders/shares/{share_id}` | `system:config` | Changes how a folder is shared; to read only closes the friend's open connections at once |

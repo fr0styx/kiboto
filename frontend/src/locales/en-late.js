@@ -901,6 +901,7 @@ export default {
   "jobs.t.fedbk_out": "Copy {box}'s backup to a disk",
   "jobs.t.fedbk_putback": "Put back {box}'s backup",
   "jobs.t.fedbk_seed": "Take in {box}'s first copy",
+  "jobs.t.fedsync": "Keep {folder} in step with {box}",
   "jobs.t.folder_encrypt": "Encrypt the shared folder {name}",
   "jobs.t.iso": "Downloading {name}",
   "jobs.t.kept_copy": "Delete the kept copy {path}",
