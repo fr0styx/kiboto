@@ -272,7 +272,7 @@ describe('live animated wallpapers', () => {
     for (const id of CSS_LIVE_IDS) {
       const el = LIVE.mountLiveWallpaper(wpHost, id);
       expect(el.classList.contains(`kb-live-scene-${id}`)).toBe(true);
-      expect(el.querySelectorAll('.kb-live-layer').length).toBeGreaterThanOrEqual(3);
+      expect(el.querySelectorAll('.kb-live-frame > .kb-live-layer').length).toBeGreaterThanOrEqual(3);
     }
 
     for (const id of CANVAS_LIVE_IDS) {
@@ -280,6 +280,76 @@ describe('live animated wallpapers', () => {
       const el = LIVE.mountLiveWallpaper(wpHost, id);
       expect(el.querySelector('.kb-live-canvas')).not.toBeNull();
       expect(mockCtx.fillRect).toHaveBeenCalled();
+    }
+  });
+
+  it('keeps the time of the desktop when Look returns and changes speed in place', () => {
+    const id = 'live-alabaster-mist';
+    const host = document.getElementById('desktop-wallpaper');
+    const desktop = LIVE.mountLiveWallpaper(host, id);
+    const panel = document.getElementById('mgmt-sec-wallpaper');
+    panel.hidden = true;
+    const preview = LIVE.mountLiveWallpaper(document.getElementById('dt-wallpaper'), id, { preview: true });
+    const active = { currentTime: 4310, updatePlaybackRate: vi.fn() };
+    const mirror = { currentTime: 0, updatePlaybackRate: vi.fn() };
+    desktop.querySelector('.kb-live-frame').getAnimations = () => [active];
+    preview.querySelector('.kb-live-frame').getAnimations = () => [mirror];
+    panel.hidden = false;
+    LIVE.syncLiveWallpaperState();
+    expect(mirror.currentTime).toBe(4310);
+    localStorage.setItem(LIVE.MOTION_KEY, 'lively');
+    LIVE.syncLiveWallpaperState();
+    LIVE.syncLiveWallpaperState();
+    expect(active.updatePlaybackRate).toHaveBeenCalledExactlyOnceWith(1.75);
+    expect(mirror.updatePlaybackRate).toHaveBeenLastCalledWith(1.75);
+    expect(active.currentTime).toBe(4310);
+    localStorage.setItem(LIVE.MOTION_KEY, 'gentle');
+    LIVE.syncLiveWallpaperState();
+    expect(active.updatePlaybackRate).toHaveBeenLastCalledWith(1);
+    expect(active.currentTime).toBe(4310);
+    panel.hidden = true;
+    LIVE.syncLiveWallpaperState();
+    Object.assign(active, { startTime: 224, playbackRate: 1 });
+    panel.hidden = false;
+    LIVE.syncLiveWallpaperState();
+    expect(mirror.startTime).toBe(224);
+    expect(mirror.playbackRate).toBe(1);
+  });
+
+  it('draws 24 frames per second on a 60 Hz display and stops drawing on Still', () => {
+    const host = document.getElementById('desktop-wallpaper');
+    const root = LIVE.mountLiveWallpaper(host, 'live-midnight-rain');
+    mockCtx.clearRect.mockClear();
+    for (let i = 0; i <= 60; i++) {
+      const callbacks = [...rafCallbacks.values()];
+      rafCallbacks.clear();
+      for (const callback of callbacks) callback(1000 + (1000 * i) / 60);
+    }
+    expect(mockCtx.clearRect).toHaveBeenCalledTimes(1 + 24);
+    localStorage.setItem(LIVE.MOTION_KEY, 'still');
+    LIVE.syncLiveWallpaperState();
+    expect(root.classList.contains('is-still')).toBe(true);
+    expect(rafCallbacks.size).toBe(0);
+  });
+
+  it('keeps tide light in the surf and rain rings on the road in both photo sizes', () => {
+    for (const preview of [false, true]) {
+      const host = document.getElementById(preview ? 'dt-wallpaper' : 'desktop-wallpaper');
+      mockCtx.fillRect.mockClear();
+      const tide = LIVE.mountLiveWallpaper(host, 'live-bio-tide', { preview });
+      const { width, height } = tide.querySelector('canvas');
+      expect(mockCtx.fillRect.mock.calls.length).toBeGreaterThan(0);
+      for (const [x, y, w] of mockCtx.fillRect.mock.calls) {
+        expect((x + w) / width).toBeLessThan(0.47);
+        expect(y / height).toBeGreaterThan(0.4);
+      }
+      mockCtx.ellipse.mockClear();
+      LIVE.mountLiveWallpaper(host, 'live-midnight-rain', { preview });
+      expect(mockCtx.ellipse.mock.calls.length).toBeGreaterThan(0);
+      for (const [x, y, rx] of mockCtx.ellipse.mock.calls) {
+        expect((x + rx) / width).toBeLessThan(0.75);
+        expect(y / height).toBeGreaterThan(0.62 + 0.33 * (x / width));
+      }
     }
   });
 
@@ -297,7 +367,7 @@ describe('live animated wallpapers', () => {
     }
     reducedMotion = true;
     LIVE.syncLiveWallpaperState();
-    expect(document.querySelectorAll('.kb-live-wp.is-paused')).toHaveLength(2);
+    expect(document.querySelectorAll('.kb-live-wp.is-paused.is-still')).toHaveLength(2);
     reducedMotion = false;
     P.setWallpaperMotion('still');
     LIVE.syncLiveWallpaperState();

@@ -70,14 +70,14 @@ const CANVAS_FALLBACKS = {
       nebA: [62, 178, 176],
       nebB: [144, 118, 224],
       nebC: [88, 164, 232],
-      star: [74, 108, 158],
+      star: [255, 246, 237],
       rim: [96, 168, 228],
     },
     rain: {
-      bgTop: [230, 238, 246],
+      bgTop: [63, 90, 125],
       bgBot: [214, 226, 238],
       sheen: [255, 255, 255],
-      ring: [78, 128, 168],
+      ring: [177, 219, 249],
     },
   },
 };
@@ -148,35 +148,33 @@ const FOAM = Array.from({ length: 170 }, (_, i) => ({
   size: 0.32 + 0.76 * hash01(i * 3 + 3),
 }));
 
+// The white water curves around the headland. Use local pools of light
+// within the water, never a wash clipped across the middle of the image.
 function drawBioTide(ctx, w, h, t, pal) {
-  const wash = ctx.createLinearGradient(0, 0, 0, h);
-  wash.addColorStop(0, rgbStr(pal.bgTop, 0.29));
-  wash.addColorStop(1, rgbStr(pal.bgBot, 0.62));
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, w, h);
-  // The breaker sweeps from the rocks at the right into the shallows on the left.
   for (let band = 0; band < 3; band++) {
-    const v = (t * 0.125 + band / 3) % 1;
-    const fade = Math.sin(v * Math.PI);
-    const base = 0.58 + 0.32 * v;
-    const glow = ctx.createRadialGradient(
-      w * (0.54 - 0.28 * v),
-      h * base,
-      0,
-      w * (0.54 - 0.28 * v),
-      h * base,
-      w * 0.44
-    );
-    glow.addColorStop(0, rgbStr(pal.waveB, 0.32 * fade));
-    glow.addColorStop(1, rgbStr(pal.waveA, 0));
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, h * 0.42, w, h * 0.58);
-    ctx.fillStyle = rgbStr(pal.mote, 0.8 * fade);
+    const v = (t / 10 + band / 3) % 1;
+    const fade = Math.sin(v * Math.PI) ** 2;
+    const crest = (x) => 0.65 + 0.22 * v - 0.045 * Math.sin(x * 8 + v * 3) + 0.018 * Math.sin(x * 26 - v * 4);
+    // Overlap the light along the foam so it reads as one broken wave.
+    for (let i = 0; i < 16; i++) {
+      const x = 0.04 + 0.024 * i - 0.04 * v;
+      const cx = x * w,
+        cy = crest(x) * h;
+      const r = (0.035 + 0.01 * Math.cos(i * 2.4 + t * 0.45)) * w;
+      const strength = fade * (0.7 + 0.3 * Math.sin(i * 0.8 + t * 1.1)) * (1 - 1.6 * x);
+      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      glow.addColorStop(0, rgbStr(pal.waveA, 0.36 * strength));
+      glow.addColorStop(0.52, rgbStr(pal.waveB, 0.22 * strength));
+      glow.addColorStop(1, rgbStr(pal.waveB, 0));
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx.fillStyle = rgbStr(pal.mote, 0.86 * fade);
     ctx.beginPath();
     for (const p of FOAM) {
-      const x = (p.x + 0.07 * (1 - v)) * 0.89;
-      const y = base - 0.075 * Math.sin(x * 6.1) + 0.027 * Math.cos(17 * x + v * 4) + 0.05 * (p.phase - 0.5);
-      const radius = ((p.size * w) / 740) * (0.68 + 0.32 * Math.cos(t * 4 + p.phase * 33));
+      const x = p.x * 0.42 + 0.045 * (1 - v);
+      const y = crest(x) + 0.072 * (p.phase - 0.5);
+      const radius = ((p.size * w) / 870) * (0.64 + 0.36 * Math.cos(t * 3 + p.phase * 33));
       ctx.moveTo(x * w + radius, y * h);
       ctx.arc(x * w, y * h, radius, 0, Math.PI * 2);
     }
@@ -184,16 +182,18 @@ function drawBioTide(ctx, w, h, t, pal) {
   }
 }
 
-// Positions of the bright stars in the 16:9 Webb crop. Their diffraction spikes stay anchored.
+// Normalized diffraction centres measured on the bundled 16:9 Webb crop.
 const CARINA_STARS = [
-  [0.362, 0.093],
-  [0.406, 0.182],
-  [0.892, 0.159],
-  [0.82, 0.32],
-  [0.346, 0.451],
-  [0.435, 0.38],
-  [0.632, 0.76],
-  [0.926, 0.951],
+  [0.9271, 0.9537],
+  [0.4063, 0.187],
+  [0.3646, 0.0972],
+  [0.8719, 0.2343],
+  [0.2109, 0.8333],
+  [0.7562, 0.3093],
+  [0.4479, 0.3731],
+  [0.6073, 0.4519],
+  [0.2906, 0.562],
+  [0.0922, 0.412],
 ];
 function drawCarinaDrift(ctx, w, h, t, pal) {
   const gas = ctx.createRadialGradient(
@@ -204,7 +204,7 @@ function drawCarinaDrift(ctx, w, h, t, pal) {
     h * 0.38,
     w * 0.58
   );
-  gas.addColorStop(0, rgbStr(pal.nebC, 0.19));
+  gas.addColorStop(0, rgbStr(pal.nebC, 0.13));
   gas.addColorStop(0.58, rgbStr(pal.nebB, 0.055));
   gas.addColorStop(1, rgbStr(pal.nebA, 0));
   ctx.fillStyle = gas;
@@ -213,7 +213,7 @@ function drawCarinaDrift(ctx, w, h, t, pal) {
     const pulse = 0.5 + 0.5 * Math.sin(t * (1.3 + i * 0.031) + i * 3.7);
     const cx = w * x,
       cy = h * y;
-    const r = w * (0.016 + 0.025 * pulse);
+    const r = w * (0.012 + 0.019 * pulse);
     const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
     halo.addColorStop(0, rgbStr(pal.star, 0.78 * pulse));
     halo.addColorStop(0.18, rgbStr(pal.rim, 0.36 * pulse));
@@ -226,7 +226,7 @@ function drawCarinaDrift(ctx, w, h, t, pal) {
     const depth = hash01(i * 11);
     const x = (hash01(i) + t * (0.003 + 0.006 * depth)) % 1;
     const y = (hash01(i * 17) + t * 0.0015) % 1;
-    const intensity = (0.28 + 0.24 * Math.sin(t * 0.85 + i)) * Math.min(1, x * 15, (1 - x) * 15);
+    const intensity = (0.28 + 0.24 * Math.sin(t * 0.85 + i)) * Math.min(1, x * 15, (1 - x) * 15, y * 15, (1 - y) * 15);
     ctx.fillStyle = rgbStr(pal.star, intensity);
     ctx.beginPath();
     ctx.arc(x * w, y * h, ((0.32 + depth * 0.6) * w) / DESKTOP_CANVAS_W, 0, Math.PI * 2);
@@ -234,7 +234,7 @@ function drawCarinaDrift(ctx, w, h, t, pal) {
   }
 }
 
-const RAIN_DROPS = Array.from({ length: 190 }, (_, i) => ({
+const RAIN_DROPS = Array.from({ length: 248 }, (_, i) => ({
   x: hash01(i * 7 + 3),
   y: hash01(i * 7 + 1),
   depth: hash01(i * 7 + 6),
@@ -242,38 +242,38 @@ const RAIN_DROPS = Array.from({ length: 190 }, (_, i) => ({
 
 function drawMidnightRain(ctx, w, h, t, pal) {
   const sheen = ctx.createLinearGradient(0, 0, 0, h);
-  sheen.addColorStop(0, rgbStr(pal.bgTop, 0.32));
-  sheen.addColorStop(1, rgbStr(pal.sheen, 0.06));
+  sheen.addColorStop(0, rgbStr(pal.bgTop, 0.13));
+  sheen.addColorStop(1, rgbStr(pal.sheen, 0.025));
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, w, h);
   // Different fall speeds and shutter streaks give the shower depth.
   for (const drop of RAIN_DROPS) {
     const d = drop.depth;
-    const y = ((drop.y + t * (0.52 + 0.6 * d)) % 1) * 1.08 - 0.04;
+    const y = ((drop.y + t * (0.29 + 0.39 * d)) % 1) * 1.1 - 0.06;
     const x = drop.x * 1.12 - 0.12 * y;
-    const length = (0.014 + d * 0.044) * h;
-    ctx.strokeStyle = rgbStr(pal.ring, 0.11 + 0.29 * d);
+    const length = (0.009 + d * 0.029) * h;
+    ctx.strokeStyle = rgbStr(pal.ring, 0.1 + 0.26 * d);
     ctx.lineWidth = ((0.4 + 0.54 * d) * w) / DESKTOP_CANVAS_W;
     ctx.beginPath();
     ctx.moveTo(x * w, y * h);
     ctx.lineTo(x * w - length * 0.21, y * h + length);
     ctx.stroke();
   }
-  for (let i = 0; i < 16; i++) {
-    const phase = (t * 0.67 + i * 0.318) % 1;
-    const rx = (0.003 + phase * 0.025) * w;
-    ctx.strokeStyle = rgbStr(pal.ring, (1 - phase) * 0.43);
-    ctx.lineWidth = (0.7 * w) / DESKTOP_CANVAS_W;
+  // The kerb slopes down to the right. Keep every ring on wet asphalt
+  // below it, clear of the parked car, with a new impact site each cycle.
+  for (let i = 0; i < 18; i++) {
+    const age = t * (0.65 + hash01(i + 15) * 0.28) + hash01(i + 74);
+    const phase = age % 1;
+    const seed = i * 127 + Math.floor(age) * 313;
+    const x = 0.04 + hash01(seed) * 0.68;
+    const kerb = 0.63 + x * 0.33;
+    const y = kerb + (0.98 - kerb) * hash01(seed + 17);
+    const rx = (0.001 + Math.sqrt(phase) * 0.016) * w;
+    const opacity = Math.min(phase * 10, 1) * (1 - phase) ** 2;
+    ctx.strokeStyle = rgbStr(pal.ring, opacity * 0.5);
+    ctx.lineWidth = (0.62 * w) / DESKTOP_CANVAS_W;
     ctx.beginPath();
-    ctx.ellipse(
-      (0.03 + hash01(i * 7 + 12) * 0.73) * w,
-      (0.735 + hash01(i + 15) * 0.252) * h,
-      rx,
-      rx * 0.23,
-      -0.045,
-      0,
-      Math.PI * 2
-    );
+    ctx.ellipse(x * w, y * h, rx, rx * 0.21, -0.045, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
@@ -396,6 +396,7 @@ export function shouldPauseLiveWallpaper(opts = {}) {
  *   ctx: CanvasRenderingContext2D | null,
  *   rafId: number,
  *   lastTs: number,
+ *   nextTs: number,
  *   simTime: number,
  *   palette: any,
  *   themeMode: 'light' | 'dark',
@@ -416,6 +417,7 @@ function cancelLoop(inst) {
     inst.rafId = 0;
   }
   inst.lastTs = 0;
+  inst.nextTs = 0;
 }
 
 function renderCanvasFrame(inst) {
@@ -447,16 +449,17 @@ function startLoop(inst) {
     }
     if (!inst.lastTs) {
       inst.lastTs = ts;
+      inst.nextTs = ts + FRAME_INTERVAL_MS;
       renderCanvasFrame(inst);
-    } else {
-      const elapsed = ts - inst.lastTs;
-      if (elapsed >= FRAME_INTERVAL_MS) {
-        const dt = Math.min(0.1, elapsed / 1000);
-        const speed = inst.root.classList.contains('is-lively') ? 1.75 : 1;
-        inst.simTime += dt * speed;
-        inst.lastTs = ts;
-        renderCanvasFrame(inst);
-      }
+    } else if (ts + 0.1 >= inst.nextTs) {
+      // Carry fractional frames forward (24 fps otherwise becomes 20 at
+      // 60 Hz). Drop missed frames rather than jumping after a long stall.
+      const dt = Math.min(0.1, (ts - inst.lastTs) / 1000);
+      inst.simTime += dt * (inst.root.classList.contains('is-lively') ? 1.75 : 1);
+      inst.lastTs = ts;
+      inst.nextTs += FRAME_INTERVAL_MS;
+      if (inst.nextTs <= ts) inst.nextTs = ts + FRAME_INTERVAL_MS;
+      renderCanvasFrame(inst);
     }
     inst.rafId = requestAnimationFrame(step);
   };
@@ -481,6 +484,9 @@ function applyInstanceState(inst) {
   inst.root.dataset.liveTheme = mode;
 
   const motion = readWallpaperMotion();
+  const wasRunning = inst.root.classList.contains('is-running');
+  const speedChanged = inst.root.classList.contains('is-lively') !== (motion === 'lively');
+  inst.root.classList.toggle('is-still', motion === 'still' || prefersReducedMotion());
   inst.root.classList.toggle('is-gentle', motion !== 'lively');
   inst.root.classList.toggle('is-lively', motion === 'lively');
 
@@ -489,6 +495,41 @@ function applyInstanceState(inst) {
   inst.root.classList.toggle('is-running', !paused);
 
   revealIfReady(inst);
+
+  if (!paused && (!wasRunning || speedChanged)) {
+    const peer =
+      !wasRunning &&
+      [..._instances.values()].find(
+        (other) => other !== inst && other.sceneId === inst.sceneId && other.root.classList.contains('is-running')
+      );
+    if (inst.canvas) {
+      if (peer) {
+        inst.simTime = peer.simTime;
+        inst.lastTs = peer.lastTs;
+        inst.nextTs = peer.nextTs;
+        if (inst.palette && !themeChanged) renderCanvasFrame(inst);
+      }
+    } else {
+      // Changing CSS animation-duration would re-evaluate the entire
+      // timeline at the new speed. Change playback rate in place instead.
+      const animations = inst.root.querySelector('.kb-live-frame')?.getAnimations?.({ subtree: true }) || [];
+      const playing = peer ? peer.root.querySelector('.kb-live-frame')?.getAnimations?.({ subtree: true }) : null;
+      const rate = motion === 'lively' ? 1.75 : 1;
+      animations.forEach((animation, i) => {
+        const source = playing?.[i];
+        // Join the running timeline. Copying only currentTime leaves the
+        // preview behind by however long it takes to paint the next frame.
+        if (source?.startTime != null && source.playbackRate === rate) {
+          animation.playbackRate = rate;
+          animation.startTime = source.startTime;
+          return;
+        }
+        if (source?.currentTime != null) animation.currentTime = source.currentTime;
+        if (animation.updatePlaybackRate) animation.updatePlaybackRate(rate);
+        else animation.playbackRate = rate;
+      });
+    }
+  }
 
   if (inst.ctx) {
     if (themeChanged || !inst.palette) {
@@ -605,12 +646,15 @@ export function mountLiveWallpaper(host, sceneId, opts = {}) {
   let canvas = null;
   let ctx = null;
   if (def.type === 'css') {
+    const frame = document.createElement('div');
+    frame.className = 'kb-live-frame';
+    root.appendChild(frame);
     const count = def.layers || 3;
     for (let i = 1; i <= count; i++) {
       const layer = document.createElement('div');
       const animated = !((sceneId === 'live-nordic-aurora' || sceneId === 'live-ember-horizon') && i === count);
       layer.className = `kb-live-layer kb-live-l${i}${animated ? ' is-animated' : ''}`;
-      root.appendChild(layer);
+      frame.appendChild(layer);
     }
   } else {
     canvas = document.createElement('canvas');
@@ -638,6 +682,7 @@ export function mountLiveWallpaper(host, sceneId, opts = {}) {
     ctx,
     rafId: 0,
     lastTs: 0,
+    nextTs: 0,
     simTime: 0,
     palette: null,
     themeMode: isLightMode() ? 'light' : 'dark',

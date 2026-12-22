@@ -59,11 +59,11 @@
   --kb-live-mist-bg-1: #0e1820;
   --kb-live-mist-bg-2: #15252e;
   --kb-live-mist-bg-3: #101e26;
-  --kb-live-mist-orb: rgba(203, 232, 238, 0.28);
-  --kb-live-mist-veil-a: rgba(114, 178, 182, 0.26);
-  --kb-live-mist-veil-b: rgba(165, 206, 214, 0.2);
+  --kb-live-mist-orb: rgba(203, 232, 238, 0.34);
+  --kb-live-mist-veil-a: rgba(155, 192, 199, 0.32);
+  --kb-live-mist-veil-b: rgba(165, 206, 214, 0.27);
 
-  /* 8. Midnight Rain (Dark: Reflective midnight pond) — RGB triples for Canvas2D */
+  /* 8. Midnight Rain (Dark: Wet streets) — RGB triples for Canvas2D */
   --kb-live-rain-bg-top: 7, 15, 29;
   --kb-live-rain-bg-bot: 12, 27, 48;
   --kb-live-rain-sheen: 96, 184, 232;
@@ -87,7 +87,7 @@ body.theme-light .kb-live-wp {
   --kb-live-tahoe-a: rgba(96, 154, 246, 0.34);
   --kb-live-tahoe-b: rgba(146, 134, 242, 0.28);
   --kb-live-tahoe-c: rgba(76, 194, 230, 0.3);
-  --kb-live-tahoe-sheen: rgba(255, 255, 255, 0.56);
+  --kb-live-tahoe-sheen: rgba(217, 235, 249, 0.15);
 
   /* 3. Bioluminescent Tide (Light: Sunlit coastal shallows) */
   --kb-live-bio-bg-top: 230, 245, 246;
@@ -103,7 +103,7 @@ body.theme-light .kb-live-wp {
   --kb-live-carina-neb-a: 62, 178, 176;
   --kb-live-carina-neb-b: 144, 118, 224;
   --kb-live-carina-neb-c: 88, 164, 232;
-  --kb-live-carina-star: 74, 108, 158;
+  --kb-live-carina-star: 255, 246, 237;
   --kb-live-carina-rim: 96, 168, 228;
 
   /* 5. Prism Refraction (Light: Frosted alabaster opal glass) */
@@ -128,13 +128,13 @@ body.theme-light .kb-live-wp {
   --kb-live-mist-bg-1: #f6f3ee;
   --kb-live-mist-bg-2: #ecf2f1;
   --kb-live-mist-bg-3: #e3eceb;
-  --kb-live-mist-orb: rgba(255, 249, 239, 0.9);
-  --kb-live-mist-veil-a: rgba(167, 216, 210, 0.46);
-  --kb-live-mist-veil-b: rgba(206, 228, 227, 0.54);
+  --kb-live-mist-orb: rgba(255, 249, 239, 0.38);
+  --kb-live-mist-veil-a: rgba(179, 210, 212, 0.32);
+  --kb-live-mist-veil-b: rgba(206, 228, 227, 0.34);
 
-  /* 8. Midnight Rain (Light: Calm overcast morning pond) */
-  --kb-live-rain-bg-top: 230, 238, 246;
+  /* 8. Midnight Rain (Light: Silver reflections) */
+  --kb-live-rain-bg-top: 63, 90, 125;
   --kb-live-rain-bg-bot: 214, 226, 238;
   --kb-live-rain-sheen: 255, 255, 255;
-  --kb-live-rain-ring: 78, 128, 168;
+  --kb-live-rain-ring: 177, 219, 249;
 }
