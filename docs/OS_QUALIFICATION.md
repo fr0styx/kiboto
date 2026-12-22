@@ -51,7 +51,7 @@ and the OS support scope in sync.
 | Q021 | Watch a film together | Media | Preview | Reconnect a viewer during playback and verify position and access. |
 | Q022 | Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay) | Media | Preview | Cast to two supported receivers and verify that stopping revokes the stream. |
 | Q023 | Media server for TVs and consoles at home (DLNA) | Media | Preview | Confirm a home player lists only media exposed to it after a server restart. |
-| Q024 | Photos: a Library that keeps each photo's shape, Memories, Collections, selection, places, things, a map, look-alikes and search | Photos | Preview | Import a dated album, compare originals and check permissions from a second account. |
+| Q024 | Photos: a Library that keeps each photo's shape, Memories, Collections, selection, places, things, a map, look-alikes and search | Photos | Preview | Import a dated album, compare originals and check permissions from a second account; open a folder's Map as that account and confirm it shows only that folder's places it may open; on an HDR screen, open an iPhone HEIC HDR photo and confirm it shows brighter highlights while the original file stays unchanged. |
 | Q025 | Photo settings: your own and the household's, in one place | Photos | Preview | Change one person's preferences and verify household defaults remain unchanged. |
 | Q026 | RAW photos developed on the NAS (LibRaw), on demand | Photos | Preview | Develop sample RAW formats, reopen results and compare untouched originals. |
 | Q027 | Smart albums: saved searches that fill themselves | Photos | Preview | Change metadata and verify album membership and per-person visibility. |

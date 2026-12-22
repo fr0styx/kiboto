@@ -1,0 +1,9 @@
+/* The people found in a photo (components/photos-app/faces-block.js): Photos' viewer Details and the
+   Files picture viewer's info panel. It loads with that code. */
+.pa-vi-people { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; }
+.pa-vi-person, .pa-vi-name-btn { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pa-vi-name-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.pa-vi-name-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--kb-radius-sm); }
+.pa-vi-face { width: 48px; height: 48px; border-radius: 50%; background-color: var(--kb-glaze-10); background-repeat: no-repeat; }
+.pa-vi-name-btn .pa-vi-face { box-shadow: inset 0 0 0 2px var(--kb-line-18); }
+.pa-vi-pname { max-width: 100%; font-size: var(--kb-fs-xs); text-align: center; overflow-wrap: anywhere; }

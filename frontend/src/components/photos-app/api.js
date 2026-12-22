@@ -32,9 +32,10 @@ export const photosApi = {
   memoryPhotos: (/** @type {string} */ key, offset = 0) =>
     api.get(`/api/photos/memories/photos?${query({ key, offset, limit: PAGE })}`),
   albums: () => api.get('/api/photos/albums'),
-  album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0) =>
-    api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE })}`),
-  map: () => api.get('/api/photos/map'),
+  // `folder`: a map of one folder (its photos and the folders below it)
+  album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0, folder = '') =>
+    api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE, folder })}`),
+  map: (folder = '') => api.get(`/api/photos/map${folder ? `?${query({ folder })}` : ''}`),
   favourites: (offset = 0) => api.get(`/api/photos/favourites?${query({ offset, limit: PAGE })}`),
   search: (/** @type {string} */ q, offset = 0) => api.get(`/api/photos/search?${query({ q, offset, limit: PAGE })}`),
   faces: () => api.get('/api/photos/faces'),
@@ -46,6 +47,8 @@ export const photosApi = {
   deleteModel: () => api.delete('/api/photos/faces/model'),
   // the people found in one photo (the viewer's Details); none while people grouping is off
   photoPeople: (/** @type {number} */ id) => api.get(`/api/photos/photo-people?${query({ file_id: id })}`),
+  // the same for the Files picture viewer, by the photo's path (the answer names its file_id)
+  photoPeopleAt: (/** @type {string} */ path) => api.get(`/api/photos/photo-people?${query({ path })}`),
   people: (hidden = false) => api.get(`/api/photos/people${hidden ? '?hidden=true' : ''}`),
   person: (/** @type {number} */ id, offset = 0) =>
     api.get(`/api/photos/people/${enc(id)}?${query({ offset, limit: PAGE })}`),

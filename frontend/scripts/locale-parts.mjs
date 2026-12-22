@@ -111,6 +111,8 @@ export const PARTS = {
   musset: ['src/components/music-settings.js'],
   // opening another box from this one (ADR 0030, M4): the top bar's box switcher, and this box's side
   boxs: ['src/components/boxes/box-switcher.js', 'src/components/boxes/box-pass.js'],
+  // a map of one folder (photos-3): opened from a folder in Photos' Folders, with words of its own
+  phfmap: ['src/components/photos-app/folder-map-words.js'],
 };
 
 /** Words of one dialog the shell opens, loaded when it opens: the confirmations the server asks for

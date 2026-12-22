@@ -204,6 +204,12 @@ Several boxes: a box opened from another one keeps the session for at most 8 hou
 
 Several boxes: the top bar shows which box this is and the worst light of the other boxes while Manage several boxes is on; on a phone it is a button that opens a sheet with each box.
 
+Photos: on a screen that shows HDR, iPhone photos in HEIC (the iPhone's usual format) now keep their HDR brightness in Photos' small pictures and viewer, as JPEG photos with a gain map already did. The photo itself is never changed.
+
+Photos: a folder in Folders has a Map button that shows only the places of the photos in that folder and the folders below it.
+
+Files: the picture viewer's info panel shows the people Photos found in the photo, with the same privacy rules as Photos.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

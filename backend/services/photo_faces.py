@@ -631,6 +631,26 @@ def in_photo(file_id: int, principal: Any) -> list[dict[str, Any]]:
     return sorted(out.values(), key=lambda p: (not p["name"], p["name"].lower(), p["person_id"]))
 
 
+_FILE_SQL = """
+SELECT f.file_id, f.canonical_path FROM indexed_files f
+WHERE f.canonical_path IN ({marks}) AND f.parse_status = 'ok' AND {{rbac}}
+"""
+
+
+def in_photo_at(path: str, principal: Any) -> tuple[int | None, list[dict[str, Any]]]:
+    """(the index's id of the photo at `path`, in_photo() of it) for the Files picture viewer, found
+    as this person may open it: (None, []) for a photo the index does not know or they may not open."""
+    if not path or not _has_tables():
+        return None, []
+    candidates = list(dict.fromkeys([path, os.path.realpath(path)]))
+    sql = _FILE_SQL.format(marks=",".join("?" for _ in candidates))
+    rows = photo_index._query(sql, candidates, principal)
+    if not rows:
+        return None, []
+    file_id = int(rows[0]["file_id"])
+    return file_id, in_photo(file_id, principal)
+
+
 def files_of(person_id: int, principal: Any) -> set[int]:
     """The photos this person may open that show `person_id`."""
     if not _has_tables():

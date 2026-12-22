@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1707 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1710 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1161,7 +1161,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/fs/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or the index's small one for the page's grid |
-| `GET` | `/api/v1/photos/album` | any of `shares:read`, `storage:read`, `system:view` | The photos of one smart album: kind place, thing, cell (a map square, of the person's level of detail unless `cell` says) or year |
+| `GET` | `/api/v1/photos/album` | any of `shares:read`, `storage:read`, `system:view` | The photos of one smart album: kind place, thing, cell (a map square, of the person's level of detail unless `cell` says) or year; `folde… |
 | `GET` | `/api/v1/photos/albums` | any of `shares:read`, `storage:read`, `system:view` | Smart albums: the places and the things the person's photos show (from Kib's index) |
 | `GET` | `/api/v1/photos/faces` | any of `shares:read`, `storage:read`, `system:view` | Whether people grouping is on and which face model reads faces; for an administrator also the kids allowed and how far it got |
 | `PUT` | `/api/v1/photos/faces` | `system:config` | An administrator turns people grouping on or off and chooses the kids whose photos may be read |
@@ -1174,7 +1174,7 @@ request and response schemas.
 | `GET` | `/api/v1/photos/in-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums that hold one photo (the viewer's Details), of those this person sees in Albums: the ones they made or are invited to |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |
 | `POST` | `/api/v1/photos/look-alikes/hide` | any of `shares:read`, `storage:read`, `system:view` | Not look-alikes: hides one set from this person's Look-alikes for good, or shows it again |
-| `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees (the person's level of detail unless given), for the app's offline map |
+| `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees (the person's level of detail unless given), for the app's offline map; `folder… |
 | `GET` | `/api/v1/photos/memories` | any of `shares:read`, `storage:read`, `system:view` | Memories beside On this day and trips: a month with many photos at one place, a named person's birthday (only when the household set it i… |
 | `GET` | `/api/v1/photos/memories/photos` | any of `shares:read`, `storage:read`, `system:view` | A memory's photos by day (its key from GET /photos/memories), read again as the person |
 | `GET` | `/api/v1/photos/on-this-day` | any of `shares:read`, `storage:read`, `system:view` | Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year; with `year`, only that year, with every photo of th… |
@@ -1182,7 +1182,7 @@ request and response schemas.
 | `GET` | `/api/v1/photos/people` | any of `shares:read`, `storage:read`, `system:view` | The people in photos this person may open (hidden=true: the people someone hid) |
 | `GET` | `/api/v1/photos/people/{person_id}` | any of `shares:read`, `storage:read`, `system:view` | The photos this person may open that show one person, by day |
 | `PUT` | `/api/v1/photos/people/{person_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Names a person for the whole household, or hides them from People |
-| `GET` | `/api/v1/photos/photo-people` | any of `shares:read`, `storage:read`, `system:view` | The people found in one photo this person may open, for the viewer's details: none while people grouping is off, and none of those this p… |
+| `GET` | `/api/v1/photos/photo-people` | any of `shares:read`, `storage:read`, `system:view` | The people found in one photo this person may open, for the viewer's details (Photos' by `file_id`, the Files picture viewer's by `path`)… |
 | `GET` | `/api/v1/photos/search` | any of `shares:read`, `storage:read`, `system:view` | Photos whose caption, tags, place, file name or text read in them hold every word; with the household's Immich switch on, also the person… |
 | `GET` | `/api/v1/photos/settings` | any of `shares:read`, `storage:read`, `system:view` | Photo settings: the person's own ("For me"), and for an administrator the household's |
 | `PUT` | `/api/v1/photos/settings/household` | `system:config` | An administrator changes the household's photo settings: RAW and JPEG XL photos read, RAW photos developed on this NAS and how much of th… |

@@ -233,6 +233,9 @@
   .pa-map-left { padding-right: 16px; }
   .pa-map-list { border-left: 0; padding: 0 16px 24px; overflow: visible; }
   .pa-map-promise span { display: none; }
+  /* a folder's map on a narrow window: Back with the promise and gear on one row, the title on the next */
+  .pa-map-head:has([data-map-back]) .pa-title { order: 1; flex-basis: 100%; }
+  .pa-map-head:has([data-map-back]) .pa-map-promise { margin-left: auto; }
 }
 .pa-main { container-type: inline-size; }
 .pa-people { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
@@ -734,13 +737,6 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-vi-fact .pa-vi-k, .pa-vi-field .pa-vi-k { font-weight: 400; }
 .pa-vi-v { font-size: var(--kb-fs); overflow-wrap: anywhere; }
 .pa-vi-v.is-mono { font-family: var(--font-mono); font-size: var(--kb-fs-sm); }
-.pa-vi-people { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; }
-.pa-vi-person, .pa-vi-name-btn { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.pa-vi-name-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.pa-vi-name-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--kb-radius-sm); }
-.pa-vi-face { width: 48px; height: 48px; border-radius: 50%; background-color: var(--kb-glaze-10); background-repeat: no-repeat; }
-.pa-vi-name-btn .pa-vi-face { box-shadow: inset 0 0 0 2px var(--kb-line-18); }
-.pa-vi-pname { max-width: 100%; font-size: var(--kb-fs-xs); text-align: center; overflow-wrap: anywhere; }
 .pa-vi-name-form { display: flex; flex-wrap: wrap; gap: 6px; }
 .pa-vi-map { height: 96px; border-radius: var(--kb-radius-sm); overflow: hidden; }
 .pa-vi-map svg { display: block; width: 100%; height: 100%; }

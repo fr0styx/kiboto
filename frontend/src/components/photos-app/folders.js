@@ -13,7 +13,8 @@ import { asleepNoteHtml, daysHtml, emptyHtml, flatten, mergeDays, paintTiles } f
 /**
  * @typedef {{main: HTMLElement, overview: any, turn: () => number, isCurrent: (n: number) => boolean,
  *   chosen: () => Set<string>|null, bindTiles: (box: HTMLElement, items: any[]) => void,
- *   remember: (path: string) => void, openSettings: (opts: any) => void}} FoldersCtx
+ *   remember: (path: string) => void, openSettings: (opts: any) => void,
+ *   openMap?: (folder: string, name: string) => any}} FoldersCtx
  */
 
 /** The way back up: All folders, then each folder down to the one shown (not a button). */
@@ -55,6 +56,11 @@ export function stateHtml(/** @type {any} */ res) {
   if (res.state === 'waiting')
     return html`<p class="pa-note" role="status">${t('phs.waits_drive', 'Kib reads this folder again when its drive is awake. You see what it found so far.')}</p>`;
   return '';
+}
+
+/** "Map": where this folder's photos (and those in the folders below it) were taken. */
+function mapButtonHtml() {
+  return html`<button type="button" class="btn-pill-toggle is-small pa-head-tool" data-pa-folder-map><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-map" /></svg><span>${t('photos.nav_map', 'Map')}</span></button>`;
 }
 
 /** The top level with no folder at all: what to do next (administrators can add one). */
@@ -102,9 +108,11 @@ export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '', { 
   const draw = () => {
     const items = flatten(days);
     const empty = !cards.length && !items.length;
+    const name = res.path ? (res.crumbs || []).at(-1)?.name || res.path : '';
     box.innerHTML = html`${res.path ? crumbsHtml(res.crumbs || []) : ''}
-      <div class="pa-head"><h2 class="pa-title">${res.path ? (res.crumbs || []).at(-1)?.name || res.path : t('phs.all_folders', 'All folders')}</h2>
-        ${res.path ? html`<span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: res.total || 0 })}</span>` : ''}</div>
+      <div class="pa-head"><h2 class="pa-title">${res.path ? name : t('phs.all_folders', 'All folders')}</h2>
+        ${res.path ? html`<span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: res.total || 0 })}</span>` : ''}
+        ${res.path && res.found && ctx.openMap ? mapButtonHtml() : ''}</div>
       ${stateHtml(res)}
       ${asleepNoteHtml(items)}
       ${cards.length ? folderCardsHtml(cards) : ''}
@@ -124,6 +132,7 @@ export async function renderFolders(/** @type {FoldersCtx} */ ctx, path = '', { 
       .forEach((el) =>
         el.addEventListener('click', () => renderFolders(ctx, /** @type {HTMLElement} */ (el).dataset.folder || ''))
       );
+    box.querySelector('[data-pa-folder-map]')?.addEventListener('click', () => ctx.openMap?.(res.path, name));
     box
       .querySelector('[data-pa-add-folders]')
       ?.addEventListener('click', () => ctx.openSettings({ tab: 'household', section: 'folders' }));

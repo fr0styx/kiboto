@@ -10,19 +10,9 @@ import { showToast, showDangerConfirm } from '../../toast.js';
 import { coverUrl, photosApi, errorText } from './api.js';
 import { askToDownload, bindModel, followDownload, modelHtml, startDownload } from './face-model.js';
 import { emptyHtml } from './grid.js';
+import { faceFit } from './faces-block.js';
 
-/**
- * How a face fills a round picture: background size and position from its box (fractions).
- * @param {number[]|null|undefined} box left, top, width, height
- */
-export function faceFit(box) {
-  if (!Array.isArray(box) || box.length !== 4) return { size: 'cover', pos: '50% 50%' };
-  const [x, y, w, h] = box.map(Number);
-  const zoom = Math.max(1, Math.min(8, 1 / (Math.max(w, h, 0.01) * 1.6)));
-  const at = (/** @type {number} */ c) =>
-    zoom <= 1 ? 50 : Math.round(Math.min(1, Math.max(0, (c * zoom - 0.5) / (zoom - 1))) * 100);
-  return { size: `${Math.round(zoom * 100)}%`, pos: `${at(x + w / 2)}% ${at(y + h / 2)}%` };
-}
+export { faceFit };
 
 /** The people as cards: a face, the name (or "Name this person"), how many photos. A person this
  *  person hid (hidden_by_me, shown only after "Show hidden people") says so and has "Show again". */

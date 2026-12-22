@@ -138695,7 +138695,7 @@
   },
   "/api/v1/photos/album": {
    "get": {
-    "description": "The photos of one smart album: kind place, thing, cell (a map square, of the person's level\nof detail unless `cell` says) or year.",
+    "description": "The photos of one smart album: kind place, thing, cell (a map square, of the person's level\nof detail unless `cell` says) or year; `folder` (a map of one folder): only those inside it, 404\nnot_a_photo_folder as the Folders view.",
     "operationId": "photos_album_api_v1_photos_album_get",
     "parameters": [
      {
@@ -138750,6 +138750,17 @@
         }
        ],
        "title": "Cell"
+      }
+     },
+     {
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 4096,
+       "title": "Folder",
+       "type": "string"
       }
      }
     ],
@@ -139288,7 +139299,7 @@
   },
   "/api/v1/photos/map": {
    "get": {
-    "description": "Where the photos were taken, in squares of `cell` degrees (the person's level of detail\nunless given), for the app's offline map.",
+    "description": "Where the photos were taken, in squares of `cell` degrees (the person's level of detail\nunless given), for the app's offline map; `folder`: only the photos inside that folder (a\nfolder of the Folders view, 404 not_a_photo_folder otherwise), read with the same rights.",
     "operationId": "photos_map_api_v1_photos_map_get",
     "parameters": [
      {
@@ -139305,6 +139316,17 @@
         }
        ],
        "title": "Cell"
+      }
+     },
+     {
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 4096,
+       "title": "Folder",
+       "type": "string"
       }
      }
     ],
@@ -139764,16 +139786,34 @@
   },
   "/api/v1/photos/photo-people": {
    "get": {
-    "description": "The people found in one photo this person may open, for the viewer's details: none while\npeople grouping is off, and none of those this person hid from their People.",
+    "description": "The people found in one photo this person may open, for the viewer's details (Photos' by\n`file_id`, the Files picture viewer's by `path`): none while people grouping is off, and none\nof those this person hid from their People.",
     "operationId": "photos_photo_people_api_v1_photos_photo_people_get",
     "parameters": [
      {
       "in": "query",
       "name": "file_id",
-      "required": true,
+      "required": false,
       "schema": {
-       "title": "File Id",
-       "type": "integer"
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "File Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "path",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 4096,
+       "title": "Path",
+       "type": "string"
       }
      }
     ],

@@ -5,11 +5,14 @@
 // and split as the map zooms in. The map pans (drag, arrow keys) and zooms (wheel, + and −);
 // places off the screen show as a pill at its edge. On the right, the places as a list (most
 // photos or A to Z, a search, grouped by country from the offline place names); the place picked
-// is lit on both sides and its photos show in a strip under the map with "Show all".
+// is lit on both sides and its photos show in a strip under the map with "Show all". From a folder
+// in Folders, the same map shows only that folder's photos (and those of the folders below it),
+// read with the same rights, with a way back to the folder.
 import { formatDate, formatNumber } from '../../format.js';
 import { html } from '../../html.js';
 import { getLanguage, t } from '../../i18n.js';
 import { coverUrl, errorText, photosApi, thumbUrl } from './api.js';
+import { folderMapNone, folderMapTitle } from './folder-map-words.js';
 import { emptyHtml, flatten, openPhoto } from './grid.js';
 import { label } from './nav.js';
 
@@ -164,15 +167,48 @@ export function groupPlaces(/** @type {any[]} */ points, sort = 'most', q = '') 
   );
 }
 
+/**
+ * What a map is limited to: a folder of the Folders view, its name, and the ways back to the folder
+ * and to this map (from a place's photos). None: the whole library.
+ * @typedef {{folder?: string, name?: string, back?: () => any, again?: () => any}} MapScope
+ */
+
+/** A fresh view state: zoom, centre, choice, list order and search. */
+const freshKeep = () => ({ /** @type {any} */ view: null, /** @type {string[]} */ picked: [], sort: 'most', q: '' });
+
 /** The view kept while the person looks at a place's photos and comes back (zoom, centre, choice). */
-const KEEP = { /** @type {any} */ view: null, /** @type {string[]} */ picked: [], sort: 'most', q: '' };
+const KEEP = freshKeep();
+/** The same for a map of one folder, kept apart (another folder starts afresh). */
+const FOLDER_KEEP = { folder: '', ...freshKeep() };
+
+/** The view state of a map: the library's, or the folder's (made fresh for another folder). */
+function keepFor(/** @type {MapScope} */ scope) {
+  if (!scope.folder) return KEEP;
+  if (FOLDER_KEEP.folder !== scope.folder) Object.assign(FOLDER_KEEP, { folder: scope.folder, ...freshKeep() });
+  return FOLDER_KEEP;
+}
+
+/** The title line: Map (with Back and the folder's name when it is a map of one folder). */
+function headHtml(/** @type {MapScope} */ scope) {
+  if (!scope.folder) return html`${label('map')}`;
+  return html`${folderMapTitle(scope.name || scope.folder)}`;
+}
+
+/** Back to the folder, for a map of one folder. */
+function backHtml(/** @type {MapScope} */ scope) {
+  return scope.folder
+    ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-map-back>${t('photos.back', 'Back')}</button>`
+    : '';
+}
 
 /** The page's markup: toolbar, the map with its controls, the strip, the list. */
-function pageHtml(/** @type {any} */ res) {
+function pageHtml(/** @type {any} */ res, /** @type {MapScope} */ scope = {}) {
   const pts = res.points || [];
   const total = pts.reduce((n, /** @type {any} */ p) => n + p.count, 0);
+  const KEEP = keepFor(scope);
   return html`<div class="pa-head pa-map-head">
-      <h2 class="pa-title">${label('map')} <span class="pa-al-sum">${t('phmap.sum', '{photos} in {places}', { photos: photos(total), places: placesText(pts.length) })}</span></h2>
+      ${backHtml(scope)}
+      <h2 class="pa-title">${headHtml(scope)} <span class="pa-al-sum">${t('phmap.sum', '{photos} in {places}', { photos: photos(total), places: placesText(pts.length) })}</span></h2>
       <span class="pa-map-promise"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-shield" /></svg><span>${t('phmap.promise', 'Drawn on this NAS: no map service is asked')}</span></span>
       <button type="button" class="pa-icon-btn" data-map-gear data-i18n-title="phs.title" data-i18n-aria-label="phs.title" title="${t('phs.title', 'Photo settings')}" aria-label="${t('phs.title', 'Photo settings')}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg></button>
     </div>
@@ -282,14 +318,14 @@ const clampScale = (/** @type {number} */ s, /** @type {number} */ w) =>
  * @param {any} ctx
  * @param {number} [turn] the turn photos-app took before loading this module (0: take one now)
  */
-export async function renderMap(ctx, turn = 0) {
+export async function renderMap(ctx, turn = 0, /** @type {MapScope} */ scope = {}) {
   const my = turn || ctx.turn();
   const box = /** @type {HTMLElement} */ (ctx.main);
   box.innerHTML = String(html`<p class="pa-note" role="status">${t('photos.loading', 'Reading…')}</p>`);
   let res;
   let land;
   try {
-    [res, land] = await Promise.all([photosApi.map(), loadOutline()]);
+    [res, land] = await Promise.all([photosApi.map(scope.folder || ''), loadOutline()]);
   } catch (err) {
     if (ctx.isCurrent(my)) box.innerHTML = String(html`<p class="pa-note" role="alert">${errorText(err)}</p>`);
     return null;
@@ -297,14 +333,17 @@ export async function renderMap(ctx, turn = 0) {
   if (!ctx.isCurrent(my)) return null;
   const points = res?.points || [];
   if (!points.length) {
-    box.innerHTML = String(html`<div class="pa-head"><h2 class="pa-title">${label('map')}</h2></div>
-      ${emptyHtml(t('photos.map_none', 'No photos with a location yet.'))}
+    const none = scope.folder ? folderMapNone() : t('photos.map_none', 'No photos with a location yet.');
+    box.innerHTML =
+      String(html`<div class="pa-head">${backHtml(scope)}<h2 class="pa-title">${headHtml(scope)}</h2></div>
+      ${emptyHtml(none)}
       <p class="pa-note">${t('photos.map_note', 'The map is drawn on this NAS; no map service is asked.')}</p>`);
+    box.querySelector('[data-map-back]')?.addEventListener('click', () => scope.back?.());
     return points;
   }
-  box.innerHTML = String(pageHtml(res));
+  box.innerHTML = String(pageHtml(res, scope));
   /** @type {SVGPathElement} */ (box.querySelector('[data-map-land]')).setAttribute('d', land);
-  startMap(ctx, box, points, my);
+  startMap(ctx, box, points, my, scope);
   return points;
 }
 
@@ -313,8 +352,10 @@ function startMap(
   /** @type {any} */ ctx,
   /** @type {HTMLElement} */ box,
   /** @type {any[]} */ points,
-  /** @type {number} */ my
+  /** @type {number} */ my,
+  /** @type {MapScope} */ scope = {}
 ) {
+  const KEEP = keepFor(scope);
   const mapBox = /** @type {HTMLElement} */ (box.querySelector('[data-map-box]'));
   const g = /** @type {SVGGElement} */ (box.querySelector('[data-map-g]'));
   const pinsEl = /** @type {HTMLElement} */ (box.querySelector('[data-map-pins]'));
@@ -405,7 +446,8 @@ function startMap(
       ctx,
       strip,
       points.filter((p) => lit.has(p.key)),
-      live
+      live,
+      scope
     );
   };
 
@@ -482,6 +524,7 @@ function startMap(
     showRows();
   });
   box.querySelector('[data-map-gear]')?.addEventListener('click', () => ctx.openSettings?.({ section: 'map' }));
+  box.querySelector('[data-map-back]')?.addEventListener('click', () => scope.back?.());
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => later()).observe(mapBox);
   draw();
   // the first time: the pin with the most photos is picked, as on the board, so its photos show
@@ -514,7 +557,8 @@ async function stripFor(
   /** @type {any} */ ctx,
   /** @type {HTMLElement} */ strip,
   /** @type {any[]} */ chosen,
-  /** @type {() => boolean} */ live
+  /** @type {() => boolean} */ live,
+  /** @type {MapScope} */ scope = {}
 ) {
   if (!chosen.length) {
     strip.innerHTML = '';
@@ -538,8 +582,11 @@ async function stripFor(
     : '';
   const list = new Intl.ListFormat(getLanguage(), { type: 'conjunction' }).format(names.slice(0, 3));
   const line = [chosen.length > 1 ? list : '', photos(total), span].filter(Boolean).join(' · ');
+  const folder = scope.folder || '';
   const showAll = () =>
-    ctx.showList(title, (/** @type {number} */ o) => photosApi.album('cell', keys, o), { back: 'map' });
+    ctx.showList(title, (/** @type {number} */ o) => photosApi.album('cell', keys, o, folder), {
+      back: folder ? () => scope.again?.() : 'map',
+    });
   strip.innerHTML = String(html`<div class="pa-map-strip-head">
       <h3 class="pa-map-strip-h">${title}</h3><span class="pa-map-strip-line">${line}</span>
       <button type="button" class="btn-pill-toggle is-small pa-map-strip-all" data-map-show-all>${t('phmap.show_n', 'Show all {n}', { n: formatNumber(total) })}</button>
@@ -547,7 +594,7 @@ async function stripFor(
   strip.querySelector('[data-map-show-all]')?.addEventListener('click', showAll);
   let res;
   try {
-    res = await photosApi.album('cell', keys, 0);
+    res = await photosApi.album('cell', keys, 0, folder);
   } catch {
     return null; // the strip stays without photos; Show all still opens them
   }

@@ -224,16 +224,29 @@ async def photos_album(
     offset: int = 0,
     limit: int = 200,
     cell: float | None = None,
+    folder: str = Query(default="", max_length=4096),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """The photos of one smart album: kind place, thing, cell (a map square, of the person's level
-    of detail unless `cell` says) or year."""
+    of detail unless `cell` says) or year; `folder` (a map of one folder): only those inside it, 404
+    not_a_photo_folder as the Folders view."""
     if cell is None:
         cell = photo_settings.cell(await asyncio.to_thread(photo_settings.prefs, _user(principal)))
+    where = await _map_folder(folder, principal)
     try:
-        return await asyncio.to_thread(photo_library.album, principal, kind, key, offset, limit, cell)
+        return await asyncio.to_thread(photo_library.album, principal, kind, key, offset, limit, cell, where)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+async def _map_folder(folder: str, principal: AuthenticatedPrincipal) -> str:
+    """The folder a map is limited to ("" for none), checked as the Folders view checks it."""
+    if not folder:
+        return ""
+    try:
+        return await asyncio.to_thread(photo_folders.checked, principal, folder)
+    except photo_folders.NotAPhotoFolder as e:
+        raise ApiError(404, str(e), "not_a_photo_folder") from None
 
 
 @router.get("/photos/favourites", dependencies=[READ])
@@ -246,12 +259,18 @@ async def photos_favourites(
 
 
 @router.get("/photos/map", dependencies=[READ])
-async def photos_map(cell: float | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+async def photos_map(
+    cell: float | None = None,
+    folder: str = Query(default="", max_length=4096),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
     """Where the photos were taken, in squares of `cell` degrees (the person's level of detail
-    unless given), for the app's offline map."""
+    unless given), for the app's offline map; `folder`: only the photos inside that folder (a
+    folder of the Folders view, 404 not_a_photo_folder otherwise), read with the same rights."""
     if cell is None:
         cell = photo_settings.cell(await asyncio.to_thread(photo_settings.prefs, _user(principal)))
-    return await asyncio.to_thread(photo_library.map_points, principal, cell)
+    where = await _map_folder(folder, principal)
+    return await asyncio.to_thread(photo_library.map_points, principal, cell, where)
 
 
 @router.get("/photos/search", dependencies=[READ])
@@ -486,14 +505,25 @@ async def photos_people(hidden: bool = False, principal: AuthenticatedPrincipal 
 
 
 @router.get("/photos/photo-people", dependencies=[READ])
-async def photos_photo_people(file_id: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """The people found in one photo this person may open, for the viewer's details: none while
-    people grouping is off, and none of those this person hid from their People."""
+async def photos_photo_people(
+    file_id: int | None = None,
+    path: str = Query(default="", max_length=4096),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """The people found in one photo this person may open, for the viewer's details (Photos' by
+    `file_id`, the Files picture viewer's by `path`): none while people grouping is off, and none
+    of those this person hid from their People."""
+    if file_id is None and not path:
+        raise HTTPException(status_code=422, detail="Name the photo: file_id or path.")
     if not (await asyncio.to_thread(photo_faces.settings))["enabled"]:
         return {"enabled": False, "people": []}
-    found = await asyncio.to_thread(photo_faces.in_photo, file_id, principal)
+    if file_id is None:
+        file_id, found = await asyncio.to_thread(photo_faces.in_photo_at, path, principal)
+    else:
+        found = await asyncio.to_thread(photo_faces.in_photo, file_id, principal)
     mine = set((await asyncio.to_thread(photo_settings.prefs, _user(principal)))["hidden_people"])
-    return {"enabled": True, "people": [p for p in found if p["person_id"] not in mine]}
+    # file_id: the photo's id in the index, for the small picture each face is cut from
+    return {"enabled": True, "file_id": file_id, "people": [p for p in found if p["person_id"] not in mine]}
 
 
 @router.get("/photos/people/{person_id}", dependencies=[READ])

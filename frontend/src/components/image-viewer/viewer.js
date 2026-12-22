@@ -98,6 +98,8 @@ export function createImageViewer(host) {
     /** @type {any} */ meta: null,
     /** @type {any} */ marks: null,
     /** @type {any} */ insights: null,
+    /** the people found in the photo (photos-app/faces-block.js): their markup and how to paint the faces */
+    /** @type {{html: any, paint: (box: HTMLElement) => void}|null} */ people: null,
     /** @type {{w: number, h: number}|null} */ dims: null,
     view: { zoom: 1, panX: 0, panY: 0 },
     rotation: 0,
@@ -503,6 +505,7 @@ export function createImageViewer(host) {
     S.meta = null;
     S.marks = null;
     S.insights = null;
+    S.people = null;
     S.dims = null;
     S.deferred = false;
     S.hdr = false;
@@ -608,6 +611,7 @@ export function createImageViewer(host) {
         if (ins.caption && S.img) S.img.alt = String(ins.caption);
         if (ins.hdr) useHdr();
         renderInfo();
+        loadPeople(item, seq);
       })
       .catch(() => {});
     const folder = dirOf(item.path);
@@ -618,6 +622,18 @@ export function createImageViewer(host) {
         .then((list) => seq === S.seq && applyPairs(list))
         .catch(() => {});
     }
+  }
+
+  /** The people Photos found in a photo Kib's index knows, as Photos' viewer shows them (same rules). */
+  function loadPeople(/** @type {Photo} */ item, /** @type {number} */ seq) {
+    import('../photos-app/faces-block.js')
+      .then(async (m) => {
+        const found = await m.peopleAt(item.path);
+        if (seq !== S.seq || !found.people.length) return;
+        S.people = { html: m.facesHtml(found.people, found.fileId || ''), paint: m.paintFaces };
+        renderInfo();
+      })
+      .catch(() => {});
   }
 
   /** A crop/straighten is saved for the shown photo (the file itself is untouched). */
@@ -672,6 +688,7 @@ export function createImageViewer(host) {
     renderInspector(el, {
       meta: S.meta || { path: item.path, name: item.name, size: item.size },
       insights: S.insights,
+      people: S.people,
       marks: S.marks,
       label: labelOf(item.path),
       canMark: hasFeature('meta') && Boolean(S.marks),

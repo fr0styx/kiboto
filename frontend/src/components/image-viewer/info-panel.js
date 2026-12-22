@@ -250,6 +250,11 @@ function insightsSection(/** @type {any} */ ins) {
   return inspectorSection(t('iv.kib_sees', 'What Kib sees'), body, 'iv-insights');
 }
 
+/** The people found in the photo (Photos' faces block, photos-app/faces-block.js), when there are any. */
+function peopleSection(/** @type {{html: any}|null|undefined} */ people) {
+  return people ? inspectorSection(t('photos.nav_people', 'People'), String(people.html), 'iv-people') : '';
+}
+
 function pairSection(/** @type {any} */ pair) {
   if (!pair || !Array.isArray(pair.members) || pair.members.length < 2) return '';
   const word = pairWord(pair.kind);
@@ -271,6 +276,7 @@ export function pairWord(/** @type {string} */ kind) {
  * Draws the panel.
  * @param {HTMLElement} contentEl
  * @param {{meta: any, insights?: any, marks?: any, label?: string, canMark?: boolean, pair?: any,
+ *   people?: {html: any, paint: (box: HTMLElement) => void}|null,
  *   onMark?: (change: any) => void, onLabel?: (colour: string) => void, onLookalikes?: () => void}} data
  */
 export function renderInspector(contentEl, data) {
@@ -287,6 +293,8 @@ export function renderInspector(contentEl, data) {
     ) + placeSection(exif, data.insights)
   );
   contentEl.innerHTML = inspectorHtml(data, meta, exif, when);
+  const people = /** @type {HTMLElement|null} */ (contentEl.querySelector('.iv-people'));
+  if (people) data.people?.paint(people);
   contentEl.querySelectorAll('[data-swatch]').forEach((el) => {
     /** @type {HTMLElement} */ (el).style.background = /** @type {HTMLElement} */ (el).dataset.swatch || '';
   });
@@ -298,6 +306,7 @@ function inspectorHtml(data, meta, exif, when) {
   return `
     ${marksSection(data.marks, data.label || '', Boolean(data.canMark))}
     ${insightsSection(data.insights)}
+    ${peopleSection(data.people)}
     ${pairSection(data.pair)}
     ${cameraCard(exif)}
     ${exposureSection(exif)}

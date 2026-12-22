@@ -8,8 +8,8 @@ import { t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { showToast } from '../../toast.js';
 import { worldMapSvg } from '../image-viewer/world-map.js';
-import { coverUrl, errorText, photosApi } from './api.js';
-import { faceFit } from './people.js';
+import { errorText, photosApi } from './api.js';
+import { facesHtml, paintFaces } from './faces-block.js';
 import { isRaw } from '../image-viewer/formats.js';
 
 /**
@@ -96,14 +96,8 @@ function captionHtml(/** @type {InfoData} */ d) {
 function peopleHtml(/** @type {InfoData} */ d) {
   const people = d.people || [];
   if (!people.length) return '';
-  const fileId = d.item?.file_id || '';
   return html`<section class="pa-vi-sec"><h3 class="pa-vi-k">${t('photos.nav_people', 'People')}</h3>
-    <ul class="pa-vi-people" role="list">${people.map((p) => {
-      const face = html`<span class="pa-vi-face" data-vi-face="${fileId}" data-box="${(p.box || []).join(',')}" aria-hidden="true"></span>`;
-      return p.name || !d.canName
-        ? html`<li class="pa-vi-person">${face}<span class="pa-vi-pname">${p.name || t('photos.unnamed', 'Unnamed')}</span></li>`
-        : html`<li class="pa-vi-person"><button type="button" class="pa-vi-name-btn" data-vi-name="${p.person_id}">${face}<span class="pa-vi-pname">${t('photos.name_person', 'Add a name')}</span></button></li>`;
-    })}</ul></section>`;
+    ${facesHtml(people, d.item?.file_id || '', Boolean(d.canName))}</section>`;
 }
 
 function placeHtml(/** @type {InfoData} */ d) {
@@ -143,20 +137,6 @@ function factsHtml(/** @type {InfoData} */ d) {
       <button type="button" class="btn-pill-toggle is-small pa-vi-files" data-vi-files>${t('vapp.show_in_files', 'Show in Files')}</button>
     </div>
     ${fact(t('phb.albums', 'Albums'), (d.albums || []).map((a) => a.title).join(', '))}`;
-}
-
-/** Puts the photo's own small picture in each face's circle, zoomed to the face. */
-function paintFaces(/** @type {HTMLElement} */ box) {
-  box.querySelectorAll('[data-vi-face]').forEach((el) => {
-    const e = /** @type {HTMLElement} */ (el);
-    const id = e.dataset.viFace || '';
-    if (!id) return;
-    const parts = (e.dataset.box || '').split(',').filter(Boolean).map(Number);
-    const fit = faceFit(parts.length === 4 ? parts : null);
-    e.style.setProperty('background-image', `url("${coverUrl(id, e.dataset.box || '')}")`);
-    e.style.setProperty('background-size', fit.size);
-    e.style.setProperty('background-position', fit.pos);
-  });
 }
 
 /**

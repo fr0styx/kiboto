@@ -592,18 +592,31 @@ def _filter(kind: str, key: str, cell: float) -> tuple[str, Callable[[Any], bool
     raise ValueError("an album is a place, a thing, a map cell or a year")
 
 
-def album(principal: Any, kind: str, key: str, offset: int = 0, limit: int = 200, cell: float = 2.0) -> dict:
+def in_folder(folder: str, where: str = "1=1") -> tuple[str, list[Any]]:
+    """`where` limited to the photos inside `folder` and the folders below it (no limit for "")."""
+    if not folder:
+        return where, []
+    return f"({where}) AND f.canonical_path LIKE ? ESCAPE '\\'", [_like_prefix(folder)]
+
+
+def album(
+    principal: Any, kind: str, key: str, offset: int = 0, limit: int = 200, cell: float = 2.0, folder: str = ""
+) -> dict:
+    """A smart album's photos; `folder` (a map of one folder): only those inside it."""
     cell = min(max(float(cell), 0.1), 30.0)  # as map_points: a square of 0 degrees is no square
     extra, keep = _filter(kind, key, cell)
-    rows = [r for r in mine(principal, extra=extra) if keep(r)]
+    where, params = in_folder(folder)
+    rows = [r for r in mine(principal, where, params, extra=extra) if keep(r)]
     return {"kind": kind, "key": key, **page(_lights(rows), principal, offset, limit)}
 
 
-def map_points(principal: Any, cell: float = 2.0) -> dict[str, Any]:
-    """Where the photos were taken, grouped in squares of `cell` degrees: count, middle, place, cover."""
+def map_points(principal: Any, cell: float = 2.0, folder: str = "") -> dict[str, Any]:
+    """Where the photos were taken, grouped in squares of `cell` degrees: count, middle, place, cover;
+    `folder`: only the photos inside it (a map of one folder), with the same rights as the whole map."""
     cell = min(max(float(cell), 0.1), 30.0)
     extra = ", p.gps_lat, p.gps_lon, p.location_label, (p.thumb_webp IS NOT NULL) AS has_thumb, p.dominant_hex"
-    rows = mine(principal, "p.gps_lat IS NOT NULL AND p.gps_lon IS NOT NULL", extra=extra)
+    where, params = in_folder(folder, "p.gps_lat IS NOT NULL AND p.gps_lon IS NOT NULL")
+    rows = mine(principal, where, params, extra=extra)
     rows.sort(key=lambda r: -_time(r))
     cells: dict[str, list[Any]] = {}
     for r in rows:
@@ -631,7 +644,7 @@ def map_points(principal: Any, cell: float = 2.0) -> dict[str, Any]:
                 "cover": _cover(next((m for m in members if m["has_thumb"]), members[0])),
             }
         )
-    return {"cell": cell, "total": len(rows), "points": with_edges(points)}
+    return {"cell": cell, "total": len(rows), "points": with_edges(points), **({"folder": folder} if folder else {})}
 
 
 _SEARCHED = ("p.caption_text", "p.auto_tags_text", "p.location_label", "f.file_name", "p.ocr_text", "p.scene_tags_json")

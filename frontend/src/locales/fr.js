@@ -21119,4 +21119,6 @@ export default {
   "ssomv.failed": "Cela n'a pas fonctionné : {error}",
   "ssomv.back_title": "Revenir à Pocket ID ?",
   "ssomv.back_msg": "Le client Kiboto est supprimé et les personnes connectées via Kiboto sont déconnectées. Le client de Pocket ID est toujours là.",
+  "phfmap.title": "Carte de {folder}",
+  "phfmap.none": "Aucune photo de ce dossier n'a encore de lieu.",
 };

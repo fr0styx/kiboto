@@ -21119,4 +21119,6 @@ export default {
   "ssomv.failed": "没有成功：{error}",
   "ssomv.back_title": "移回 Pocket ID？",
   "ssomv.back_msg": "Kiboto 的客户端会被删除，通过 Kiboto 登录的人都会被登出。Pocket ID 的客户端仍然保留。",
+  "phfmap.title": "{folder} 的地图",
+  "phfmap.none": "此文件夹中还没有带位置的照片。",
 };

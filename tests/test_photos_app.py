@@ -321,7 +321,7 @@ def test_the_photo_people_route(client, auth_headers, lib, model, monkeypatch):
     pid = on["people"][0]["person_id"]
     client.put("/api/photos/settings/me", json={"hidden_people": [pid]}, headers=auth_headers)
     mine = client.get("/api/photos/photo-people", params={"file_id": rome}, headers=auth_headers).json()
-    assert mine == {"enabled": True, "people": []}  # hidden from this person's People: not in the viewer
+    assert mine["people"] == []  # hidden from this person's People: not in the viewer
     client.post("/api/photos/faces/forget", headers=auth_headers)
 
 

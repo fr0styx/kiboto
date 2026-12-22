@@ -315,10 +315,11 @@ export function emptyText(/** @type {any} */ ov) {
 
 /**
  * Shows a list of photos by day, a page at a time ("Show more"), with a Back button when `back`
- * names the view to go back to. Tiles open the photo, or tick it while photos are being chosen.
- * `note` is a line under the title (a smart album's rules), `tool` a button beside it.
+ * names the view to go back to (or draws it: a map of one folder). Tiles open the photo, or tick it
+ * while photos are being chosen. `note` is a line under the title (a smart album's rules), `tool` a
+ * button beside it.
  * @param {string} title @param {(offset: number) => Promise<any>} load
- * @param {{back?: string, asleepAll?: boolean, empty?: string, note?: string, tool?: {label: string, run: () => any}|null}} [opts]
+ * @param {{back?: string|(() => any), asleepAll?: boolean, empty?: string, note?: string, tool?: {label: string, run: () => any}|null}} [opts]
  */
 export async function showList(title, load, opts = {}) {
   const my = turn();
@@ -358,7 +359,11 @@ export async function showList(title, load, opts = {}) {
       ${items.length ? daysHtml(days, 0, chosenSet()) : emptyHtml(opts.empty || t('photos.list_empty', 'No photos here.'))}
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
-    box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
+    box
+      .querySelector('[data-pa-back]')
+      ?.addEventListener('click', () =>
+        typeof opts.back === 'function' ? opts.back() : setView(/** @type {string} */ (opts.back))
+      );
     box.querySelector('[data-pa-tool]')?.addEventListener('click', () => opts.tool?.run());
     const moreBtn = /** @type {HTMLButtonElement|null} */ (box.querySelector('[data-pa-more]'));
     moreBtn?.addEventListener('click', async () => {
@@ -742,7 +747,18 @@ const foldersCtx = {
   bindTiles,
   remember: (/** @type {string} */ path) => rememberFolder(path),
   openSettings: (/** @type {any} */ opts) => showSettings(opts),
+  openMap: (/** @type {string} */ folder, /** @type {string} */ name) => showFolderMap(folder, name),
 };
+
+/** Map, limited to one folder of the Folders view (its photos and the folders below it); Back
+ *  returns to the folder. The folder stays the Folders view's own. */
+export function showFolderMap(/** @type {string} */ folder, /** @type {string} */ name) {
+  return setView('folders', () => {
+    const my = ctx.turn();
+    const scope = { folder, name, back: () => setView('folders'), again: () => showFolderMap(folder, name) };
+    return import('./map-view.js').then((m) => (isCurrent(my) ? m.renderMap(ctx, my, scope) : null));
+  });
+}
 
 /** What the Timeline draws with (timeline.js). */
 const timelineCtx = {

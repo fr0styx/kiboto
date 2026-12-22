@@ -100,6 +100,22 @@ def _asleep(path: str) -> bool:
         return False
 
 
+def _placed(principal: Any, path: str, tops: list[str]) -> tuple[str, str]:
+    """(the folder, the photo folder it is in), or NotAPhotoFolder for a folder that is not inside one
+    of Photos' folders `tops` or that the person may not open."""
+    norm = os.path.normpath(path)
+    top = next((t for t in tops if _inside(norm, t)), "")
+    if not top or not photo_index.readable(principal)(norm):
+        raise NotAPhotoFolder("This folder is not one Photos reads.")
+    return norm, top
+
+
+def checked(principal: Any, path: str) -> str:
+    """The folder `path` as the Folders view knows it (a map of one folder takes the same rights),
+    or NotAPhotoFolder."""
+    return _placed(principal, path, roots(principal))[0]
+
+
 def folder(
     principal: Any, path: str = "", offset: int = 0, limit: int = 200, group: str = "day", oldest: bool = False
 ) -> dict[str, Any]:
@@ -113,10 +129,7 @@ def folder(
             cards.append(_card(top, members) if members else _empty_card(top))
         cards = photo_library.with_edges(cards)
         return {"path": "", "crumbs": [], "folders": cards, "state": "ready", "found": 0, **_no_photos()}
-    norm = os.path.normpath(path)
-    top = next((t for t in tops if _inside(norm, t)), "")
-    if not top or not photo_index.readable(principal)(norm):
-        raise NotAPhotoFolder("This folder is not one Photos reads.")
+    norm, top = _placed(principal, path, tops)
     below = [r for r in rows if _inside(r["canonical_path"], norm)]
     children: dict[str, list[Any]] = {}
     here: list[Any] = []
