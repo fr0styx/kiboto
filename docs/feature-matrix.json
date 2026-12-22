@@ -1215,6 +1215,14 @@
           "note": "Sure, the community fork of Maybe, in Apps' catalog: accounts, budgets, transactions and net worth. Its install brings its background worker, a PostgreSQL database and Redis; it waits until the database answers before starting the app. Its secret key, which also protects the data it encrypts, and its database password are made by Kiboto and kept when it is installed again. The first person to sign up becomes its administrator. Its AI features stay off until they are set up in its own settings; signing in with Kiboto is not offered for it yet. Tried in tests and installed once on a real Docker host by the catalog check, not yet on a virtual machine."
         },
         {
+          "id": "ai_agent_apps",
+          "name": "AI agents in the App Center (Hermes Agent, Langflow, LibreChat)",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Three AI agent apps in Apps' catalog, on the AI shelf: Hermes Agent (a personal agent you chat with in its web page or from messaging apps), Langflow (agents and workflows built from blocks, with its own PostgreSQL) and LibreChat (one chat for several AI services, with MongoDB and Meilisearch). None gets the Docker socket, a folder of the machine outside its own app folder, extra powers or the host's network; each says on its page that it acts on whatever accounts and keys it is given. Their passwords, tokens and keys are made by Kiboto and kept when an app is installed again. Keys for AI services are typed in each app after install; none is asked at install. A companion database with a health check is ready before its app starts. Tried in tests and installed once on a real Docker host by the catalog check, not yet on a virtual machine."
+        },
+        {
           "id": "offsite_presets",
           "name": "Off-site backup: ready-made places with a monthly cost estimate",
           "beside": "check",

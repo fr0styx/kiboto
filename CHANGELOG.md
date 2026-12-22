@@ -222,6 +222,8 @@ Apps: the cards are grouped under the same stack headings as the list, with the 
 
 Sure, a personal finance app for accounts, budgets and net worth, is in the App Center; its database is ready before the app starts.
 
+AI agents in the App Center: Hermes Agent, Langflow and LibreChat, each kept to its own app folder, with no control over the machine or its other apps.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

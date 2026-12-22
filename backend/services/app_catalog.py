@@ -1132,10 +1132,13 @@ def _stack_secrets(app_dir: str) -> dict[str, str]:
 
 def new_secret(name: str) -> str:
     """A new secret for {{secret:<name>}}; its kind follows the name's ending, for apps that check
-    the form of their key: _hex is 64 hexadecimal characters (Homarr), _appkey a Laravel key,
-    "base64:" and 32 random bytes (Speedtest Tracker, Monica, Lychee); else 32 URL-safe characters."""
+    the form of their key: _hex is 64 hexadecimal characters (Homarr), _hex16 32 of them (16 bytes:
+    LibreChat's AES IV), _appkey a Laravel key, "base64:" and 32 random bytes (Speedtest Tracker,
+    Monica, Lychee); else 32 URL-safe characters."""
     if name.endswith("_hex"):
         return secrets.token_hex(32)
+    if name.endswith("_hex16"):
+        return secrets.token_hex(16)
     if name.endswith("_appkey"):
         return "base64:" + base64.b64encode(secrets.token_bytes(32)).decode()
     return secrets.token_urlsafe(24)

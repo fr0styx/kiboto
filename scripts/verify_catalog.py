@@ -66,6 +66,9 @@ WAIT_SECONDS = {
     "ghostfolio": 300,
     "wekan": 300,
     "sure": 300,
+    "hermes-agent": 420,
+    "langflow": 420,
+    "librechat": 300,
 }
 
 

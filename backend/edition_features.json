@@ -6,6 +6,11 @@
    "linux": "check",
    "os": "check"
   },
+  "ai_agent_apps": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "ai_pack_multivendor": {
    "beside": "yes",
    "linux": "yes",

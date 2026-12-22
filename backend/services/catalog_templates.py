@@ -18,7 +18,7 @@ Each template is deployed by backend/services/app_catalog.py through the Docker 
   seed_files        {volume: {relative path: content}} written once, before first start
   volume_owner      "uid:gid" the app runs as; its folders are handed to it on install
   credentials       login shown after deploy; "{{secret:name}}" makes and keeps a password
-                    (a name ending in _hex: 64 hex characters; in _appkey: a Laravel base64: key)
+                    (a name ending in _hex: 64 hex characters; _hex16: 32; in _appkey: a Laravel base64: key)
   probe             "tcp" when the app has no web UI (game servers); webui_path is None
   no_port           True: nothing is published (the app connects out, like a tunnel); no web UI
   ask_env           env names the install window asks for (a token): installing without them is refused
@@ -44,6 +44,16 @@ from typing import Any
 GATUS_CONFIG = 'endpoints:\n  - name: Gatus itself\n    url: http://localhost:8080/health\n    interval: 5m\n    conditions:\n      - "[STATUS] == 200"\n'
 
 PUID = {"PUID": "1000", "PGID": "100", "TZ": "UTC"}
+
+# Hermes Agent serves its web app only when its config file asks for it, on every address of the
+# container; its own username and password sign-in (env) then guards it
+HERMES_CONFIG = """\
+# Hermes Agent for Kiboto: the web app on port 9120. Models, keys and chat apps are set up in it.
+webapp:
+  enabled: true
+  host: 0.0.0.0
+  port: 9120
+"""
 
 # Sure's web app and its worker share these settings; its secret key also derives the keys that
 # encrypt its data, so it is made once and kept across reinstalls (like every {{secret:...}})
@@ -1262,6 +1272,131 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "env": {"WEBUI_SECRET_KEY": "{{secret:webui_secret}}"},
         "volumes": {"data": "/app/backend/data"},
         "logo": "open-webui",
+    },
+    # ---- AI agents: they act on what they are given (keys, accounts, files in their own folder); none
+    # gets the Docker socket, a host folder, extra powers or the host's network ----
+    {
+        "id": "hermes-agent",
+        "name": "Hermes Agent",
+        "category": "ai",
+        "description": "Nous Research's self-improving AI agent: it remembers, learns skills and runs tasks "
+        "on a schedule, in its web app or from your messaging apps. It acts on whatever accounts and keys "
+        "you give it and works in its own app folder.",
+        "image": "nousresearch/hermes-agent:stable",
+        "default_port": 9120,
+        "webui_path": "/",
+        "command": ["gateway", "run"],
+        "env": {
+            "HERMES_DASHBOARD_BASIC_AUTH_USERNAME": "admin",
+            "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD": "{{secret:admin_password}}",
+        },
+        "volume_owner": "10000:10000",  # its default HERMES_UID and HERMES_GID
+        "volumes": {"data": "/opt/data"},
+        "seed_files": {"data": {"config.yaml": HERMES_CONFIG}},
+        "credentials": {"user": "admin", "password": "{{secret:admin_password}}"},
+        "tags": ["agent"],
+        "logo": "hermes",
+    },
+    {
+        "id": "langflow",
+        "name": "Langflow",
+        "category": "ai",
+        "description": "Build AI agents and workflows by connecting blocks on a canvas, then run them or "
+        "call them as an API. Its agents act on the tools and keys you connect to them.",
+        "image": "langflowai/langflow:latest",
+        "default_port": 7860,
+        "webui_path": "/",
+        "env": {
+            "LANGFLOW_DATABASE_URL": "postgresql://langflow:{{secret:db_password}}@db:5432/langflow",
+            "LANGFLOW_CONFIG_DIR": "/app/langflow",
+            "LANGFLOW_AUTO_LOGIN": "false",
+            "LANGFLOW_SUPERUSER": "admin",
+            "LANGFLOW_SUPERUSER_PASSWORD": "{{secret:admin_password}}",
+            "DO_NOT_TRACK": "true",
+        },
+        "volume_owner": "1000:0",  # its image's user
+        "volumes": {"data": "/app/langflow"},
+        "stack_services": {
+            "db": {
+                "image": "postgres:16-trixie",
+                "env": {
+                    "POSTGRES_USER": "langflow",
+                    "POSTGRES_PASSWORD": "{{secret:db_password}}",
+                    "POSTGRES_DB": "langflow",
+                },
+                "volumes": {"pgdata": "/var/lib/postgresql/data"},
+                "healthcheck": {
+                    "test": ["CMD-SHELL", "pg_isready -U langflow -d langflow"],
+                    "interval": 5,
+                    "timeout": 5,
+                    "retries": 5,
+                },
+            },
+        },
+        "credentials": {"user": "admin", "password": "{{secret:admin_password}}"},
+        "tags": ["agent", "workflows"],
+        "logo": "langflow",
+    },
+    {
+        "id": "librechat",
+        "name": "LibreChat",
+        "category": "ai",
+        "description": "One chat for OpenAI, Anthropic, Google and other AI services, with agents, files and "
+        "search across your conversations. Each person types their own API keys in it. The first person "
+        "to sign up becomes its administrator.",
+        "image": "ghcr.io/librechat-ai/librechat:latest",
+        "default_port": 3080,
+        "webui_path": "/",
+        "env": {
+            "HOST": "0.0.0.0",
+            "MONGO_URI": "mongodb://mongodb:27017/LibreChat",
+            "MEILI_HOST": "http://meilisearch:7700",
+            "MEILI_MASTER_KEY": "{{secret:meili_key}}",
+            "SEARCH": "true",
+            "CREDS_KEY": "{{secret:creds_key_hex}}",
+            "CREDS_IV": "{{secret:creds_iv_hex16}}",
+            "JWT_SECRET": "{{secret:jwt_secret_hex}}",
+            "JWT_REFRESH_SECRET": "{{secret:jwt_refresh_hex}}",
+            "DOMAIN_CLIENT": "http://{{host}}:{{port}}",
+            "DOMAIN_SERVER": "http://{{host}}:{{port}}",
+            "ALLOW_REGISTRATION": "true",
+            "ALLOW_EMAIL_LOGIN": "true",
+            "ALLOW_SOCIAL_LOGIN": "false",
+            "ALLOW_SOCIAL_REGISTRATION": "false",
+            "OPENAI_API_KEY": "user_provided",
+            "ANTHROPIC_API_KEY": "user_provided",
+            "GOOGLE_KEY": "user_provided",
+            "NO_INDEX": "true",
+        },
+        "volume_owner": "1000:1000",  # its image's node user
+        "volumes": {
+            "uploads": "/app/uploads",
+            "images": "/app/client/public/images",
+            "logs": "/app/api/logs",
+            "data": "/app/data",
+        },
+        "stack_services": {
+            # only reachable from LibreChat on the app's own network
+            "mongodb": {
+                "image": "mongo:8.0",
+                "command": ["mongod", "--noauth"],
+                "volumes": {"db": "/data/db"},
+                "healthcheck": {
+                    "test": ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"],
+                    "interval": 5,
+                    "timeout": 5,
+                    "retries": 10,
+                },
+            },
+            "meilisearch": {
+                "image": "getmeili/meilisearch:v1.35.1",
+                "env": {"MEILI_MASTER_KEY": "{{secret:meili_key}}", "MEILI_NO_ANALYTICS": "true"},
+                "volumes": {"data": "/meili_data"},
+            },
+        },
+        "address_bound": True,
+        "tags": ["agent", "chat"],
+        "logo": "librechat",
     },
     {
         "id": "searxng",
