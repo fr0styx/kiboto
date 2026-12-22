@@ -490,6 +490,8 @@ Widgets: the network dial no longer shows an empty dash chip when the port speed
 
 Machines: closing a light machine's terminal now ends its shell inside the machine and waits for it, so no dead shell is left behind; such a shell kept the machine from stopping and held back Kiboto's update. Stopping a light machine ends its open terminals first.
 
+Sign in to apps with Kiboto: when an app asks for a fresh sign-in (prompt=login or a short max_age), signing in again now carries on to the app instead of asking once more after every sign-in.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -673,6 +675,8 @@ Machines: a click or double-click anywhere on a light machine's tile opens its s
 Updates: the Beta channel is now Preview. Once a day it offers the newest change that passed every check, including the Kiboto OS install, update and Secure Boot tests; Settings shows the change's date and links to what changed since your version. A server set to Beta follows Preview from now on. Stable and Edge stay as they were.
 
 Updates: Kiboto OS installs only released versions, so its Updates page offers Stable only and says why; a Kiboto OS server set to Beta follows Stable.
+
+Sign in to apps with Kiboto: the OpenID Foundation conformance suite's Basic and Config OP plans were run against Kiboto's provider with no failures; the results and an updated recipe for running it are in docs/SSO.md.
 
 #### Changes
 
