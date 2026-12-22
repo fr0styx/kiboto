@@ -186,8 +186,11 @@ RUN if [ "$TARGETARCH" = "amd64" ]; then \
 # Published as the -core tags (latest-core, edge-core, …).
 ARG VARIANT=full
 ENV KIBOTO_IMAGE_VARIANT=${VARIANT}
+# The LCD uses Noto Sans CJK. Skip only the two unused serif collections at unpack
+# time to save about 44 MB on download and keep all wallpapers available offline.
 RUN if [ "$VARIANT" = "full" ]; then \
     apt-get update && apt-get install -y --no-install-recommends \
+        -o 'Dpkg::Options::=--path-exclude=/usr/share/fonts/opentype/noto/NotoSerifCJK-*.ttc' \
         qemu-system-x86 \
         $( [ "$TARGETARCH" = "arm64" ] && echo qemu-system-arm ) \
         qemu-utils \
@@ -223,6 +226,9 @@ RUN if [ "$VARIANT" = "full" ]; then \
         gpgv \
         uidmap \
         xz-utils \
+    && test -s /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc \
+    && test -s /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc \
+    && test -s /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf \
     && rm -rf /var/lib/apt/lists/*; \
     elif [ "$VARIANT" != "core" ]; then echo "VARIANT must be full or core" >&2; exit 1; fi
 
