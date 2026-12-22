@@ -9,8 +9,9 @@
   (see *F8 as built*). F4 built (22 Dec 2026): friend backups with a quota (see *F4 as built*).
   F5 built (22 Dec 2026): the friend backup code and restoring from a friend (see *F5 as built*).
   F6 built (22 Dec 2026): shared folders, live, to a friend's box (see *F6 as built*). F7 built
-  (22 Dec 2026): a friend's folder kept in step here (see *F7 as built*). The other batches are
-  listed at the end.
+  (22 Dec 2026): a friend's folder kept in step here (see *F7 as built*). F9 built (22 Dec 2026):
+  albums shared with friends' boxes, to view or to view and add (see *F9 as built*). The other
+  batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
   encrypted off-site backups, and share folders, calendars and albums; and what is built first
@@ -747,6 +748,62 @@ transport under the same share records (each share records `via`: `kiboto` for n
     `.RecycleBin` across. The card and the form say so in one line.
 - Not built in F7: a sync started from the sharing box, a pair of more than one folder, per-file
   choices in the dry run, more than 500 files kept twice in one run (the rest wait for the next).
+
+## F9 as built
+
+- `services/fed_albums.py` (the sharing box), `services/fed_albums_add.py` (photos a friend's box
+  adds), `services/fed_albums_in.py` (the receiving box), routes under `/api/photos/friends`
+  (`api/fed_albums.py`). Photos: *With a friend's box* on an album's page (its maker), *From friends'
+  boxes* on Albums, a friend's album's page; words in their own locale part (`fedalb`). Nothing runs
+  while Friends' Kiboto is off; a box shares nothing until an album's maker shares it, and a
+  friend's album is seen by nobody until an administrator picks its people.
+- Who shares: only the album's maker (adults and administrators with write rights; kids and guests
+  share nothing, an administrator never shares someone else's album), with one friend's box this
+  box allows *Sharing* (F2), at *view* or *view and add*. With add, the maker picks the folder for
+  added photos (in a shared folder they may change; no links, no private, encrypted or system
+  folders) and the room per share: *small* 100 photos / 500 MB, *medium* (the default) 500 photos /
+  2 GB, *large* 2000 photos / 10 GB. At most 40 shares on a box, 20 albums from one friend's box.
+  Shares in `data/federation/albums.json`, not in settings backups. Security log:
+  `federation.album_shared`, `.album_changed`, `.album_unshared`, `.album_photo_added`,
+  `.album_photo_removed`.
+- What a friend's box sees: the photos the maker could put on a link for outsiders (the ones they
+  added and may still open and change, never from another person's private folder; photo access
+  on the sharing box still follows file permissions) and the photos that box added; at most 2000.
+  Each photo is an opaque id (a salted hash per share): no name, path, date, place or person goes
+  over the link, only "added by <person>" for that box's own adds. Pictures are 320 px thumbnails
+  and screen-size copies (at most 2048 px, 1600 px when over 2 MB), both decoded to pixels and
+  written again as WebP, so no EXIF, GPS, XMP, ICC or face tags leave the box; the receiving box
+  checks each picture (WebP, JPEG or PNG, at most 4096 px) and writes it again the same way before
+  keeping it. *Download original* is not built.
+- The link: `alb.list`, `alb.pull` (the album's items and a digest; "same" when unchanged),
+  `alb.thumbs` (12 at a time), `alb.photo` (one screen copy), `alb.put_start`, `alb.put_part`,
+  `alb.put_end`, `alb.remove` (all need *Sharing*) and `alb.nudge`. The receiving box asks every
+  15 minutes and within a minute after a nudge (a share made, changed or stopped, the album
+  changed); it keeps the thumbnails (240 per look, 256 KB each, 600 MB for all friends' albums) so
+  browsing wakes neither the sharing box's drives nor the link. Screen copies are asked for when a
+  photo is opened and never kept. Away: the album stays with its thumbnails and says since when.
+- The receiving box: an administrator sets who sees each album (people or everyone at home) and
+  whether they may add; each person gets the lower of both boxes' levels; kids only look; guests
+  only when named, and only to look.
+- Adding (view and add): a job on the receiving box (*Send photos to <album> on <box>*, at most 50
+  photos a time) reads each photo the person may open and sends it in 480 KB pieces with its
+  SHA-256 (at most 50 MB a photo, 4 uploads a box, 16 in all, parts kept 10 minutes in
+  `data/federation/album_parts`). The sharing box checks the share, its level, the room and the
+  ransomware guard at the start and again at the end, then opens the file as a picture: JPEG, PNG,
+  WebP or HEIF only, at most 120 megapixels read from its header before anything is decoded (a
+  decompression bomb is refused), and verified. It lands in `<add folder>/From <box>'s box/` under
+  a cleaned name that never replaces a file: the add folder is opened one component at a time
+  without following links and held by descriptor, the box's folder made or opened inside it the
+  same way, the file created there exclusively, so a link swapped in leads nowhere. The album item
+  is recorded friend-marked (`fed:<box>`, "Den on cellar"); the ransomware guard sees the write as
+  the friend's box. A full room refuses the photo and moves the file to the Recycle Bin.
+- Taking out: a friend's box takes out only the photos it added (the sharing box checks each id
+  against that box's own adds); they go to the sharing box's Recycle Bin.
+- Stop sharing, trust taken back, unpairing or blocking: the sharing box refuses the ops at once;
+  the receiving box drops the album and its thumbnails at the next look (unpairing at once on both
+  boxes, `ON_UNPAIR`), and parts not finished are dropped.
+- Not built in F9: *Download original*, albums of the receiving box shared back, moving photos
+  between a friend's album and the box's own, editing a friend's photos.
 
 ## Consequences
 

@@ -16975,6 +16975,186 @@
     "title": "FreeSpaceReply",
     "type": "object"
    },
+   "FriendAlbumItemsIn": {
+    "properties": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "FriendAlbumItemsIn",
+    "type": "object"
+   },
+   "FriendAlbumPathsIn": {
+    "properties": {
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Paths",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths"
+    ],
+    "title": "FriendAlbumPathsIn",
+    "type": "object"
+   },
+   "FriendAlbumPeopleIn": {
+    "properties": {
+     "everyone": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Everyone"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "enum": [
+         "view",
+         "add"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "This box's level for its people",
+      "title": "Level"
+     },
+     "members": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Members"
+     }
+    },
+    "title": "FriendAlbumPeopleIn",
+    "type": "object"
+   },
+   "FriendAlbumShareIn": {
+    "properties": {
+     "album": {
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Album",
+      "type": "string"
+     },
+     "folder": {
+      "default": "",
+      "description": "With view and add: where added photos go",
+      "maxLength": 4096,
+      "title": "Folder",
+      "type": "string"
+     },
+     "level": {
+      "default": "view",
+      "enum": [
+       "view",
+       "add"
+      ],
+      "title": "Level",
+      "type": "string"
+     },
+     "peer": {
+      "description": "The friend's box",
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Peer",
+      "type": "string"
+     },
+     "room": {
+      "default": "medium",
+      "enum": [
+       "small",
+       "medium",
+       "large"
+      ],
+      "title": "Room",
+      "type": "string"
+     }
+    },
+    "required": [
+     "album",
+     "peer"
+    ],
+    "title": "FriendAlbumShareIn",
+    "type": "object"
+   },
+   "FriendAlbumSharePatch": {
+    "properties": {
+     "folder": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder"
+     },
+     "level": {
+      "anyOf": [
+       {
+        "enum": [
+         "view",
+         "add"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Level"
+     },
+     "room": {
+      "anyOf": [
+       {
+        "enum": [
+         "small",
+         "medium",
+         "large"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Room"
+     }
+    },
+    "title": "FriendAlbumSharePatch",
+    "type": "object"
+   },
    "FriendBackupDiskIn": {
     "properties": {
      "path": {
@@ -142407,6 +142587,631 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/friends": {
+   "get": {
+    "description": "Whether Friends' Kiboto is on and whether this person may share albums with a friend's box.",
+    "operationId": "photos_friends_api_v1_photos_friends_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Friends",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/albums": {
+   "get": {
+    "description": "The albums friends' boxes share with this one that this person sees; administrators every one\n(its name and people; its photos only when they are among them).",
+    "operationId": "photos_friends_albums_api_v1_photos_friends_albums_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Friends Albums",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/albums/{album_id}": {
+   "get": {
+    "description": "One friend's album: its photos by opaque id, newest added first, and what this person may do.",
+    "operationId": "photos_friends_album_api_v1_photos_friends_albums__album_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Album",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "patch": {
+    "description": "Who here sees a friend's album (people, or everyone at home; guests only when named) and whether\nthey may add (the lower of both boxes' levels counts).",
+    "operationId": "photos_friends_people_api_v1_photos_friends_albums__album_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendAlbumPeopleIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends People",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/albums/{album_id}/add": {
+   "post": {
+    "description": "Sends photos of this box to a friend's album shared to view and add: a job in Tasks.",
+    "operationId": "photos_friends_add_api_v1_photos_friends_albums__album_id__add_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendAlbumPathsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Add",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/albums/{album_id}/photo/{item}": {
+   "get": {
+    "description": "A screen-size copy without metadata, asked for over the link now.",
+    "operationId": "photos_friends_photo_api_v1_photos_friends_albums__album_id__photo__item__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "item",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{20}$",
+       "title": "Item",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Photo",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/albums/{album_id}/remove": {
+   "post": {
+    "description": "Takes out photos this box added (they go to the friend's box's Recycle Bin).",
+    "operationId": "photos_friends_remove_api_v1_photos_friends_albums__album_id__remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendAlbumItemsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Remove",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/albums/{album_id}/thumb/{item}": {
+   "get": {
+    "description": "A photo's small picture, kept on this box (asks nothing of the friend's box).",
+    "operationId": "photos_friends_thumb_api_v1_photos_friends_albums__album_id__thumb__item__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "item",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{20}$",
+       "title": "Item",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Thumb",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/shares": {
+   "get": {
+    "description": "How one album is shared with friends' boxes, for its maker: the boxes, the shares, the rooms.",
+    "operationId": "photos_friends_shares_api_v1_photos_friends_shares_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "album",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Album",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Shares",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Shares an album with a friend's box: to view, or to view and add (into `folder`, within `room`).\nOnly its maker; the same album and box again changes how it is shared. 409 fed_no_sharing when this\nbox does not allow that box Sharing.",
+    "operationId": "photos_friends_share_api_v1_photos_friends_shares_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendAlbumShareIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Share",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/shares/{share_id}": {
+   "delete": {
+    "description": "Stops sharing an album; the friend's box drops its copy. Photos it added stay here.",
+    "operationId": "photos_friends_stop_api_v1_photos_friends_shares__share_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Stop",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   },
+   "patch": {
+    "description": "Changes how an album is shared; the friend's box takes it at its next look.",
+    "operationId": "photos_friends_change_api_v1_photos_friends_shares__share_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FriendAlbumSharePatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Friends Change",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/friends/sync": {
+   "post": {
+    "description": "Reads the friends' albums again now (otherwise every 15 minutes, and soon after they change).",
+    "operationId": "photos_friends_sync_api_v1_photos_friends_sync_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Friends Sync",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

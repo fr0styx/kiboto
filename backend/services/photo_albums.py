@@ -72,6 +72,48 @@ def _save(albums: dict[str, dict[str, Any]]) -> None:
     atomic_write_json(_file(), {"albums": albums})
 
 
+def albums_file() -> str:
+    """Where the albums are kept (Friends' Kiboto looks whether it changed)."""
+    return _file()
+
+
+def album(album_id: str) -> dict[str, Any] | None:
+    """One album as kept, or None (read only: Friends' Kiboto, fed_albums)."""
+    found = _load().get(album_id)
+    return found if isinstance(found, dict) else None
+
+
+@json_locked(lambda *a, **k: _file())
+def add_friend_photo(album_id: str, item: dict[str, Any], room: tuple[int, int]) -> bool:
+    """A photo a friend's box added (Friends' Kiboto F9), counted under the albums' lock: False when
+    the album is gone or full, or that share's room (photos, bytes) would be passed."""
+    albums = _load()
+    found = albums.get(album_id)
+    if found is None or len(found.get("items", [])) >= MAX_ITEMS:
+        return False
+    theirs = [i for i in found["items"] if i.get("added_by") == item["added_by"] and i.get("share") == item["share"]]
+    if len(theirs) + 1 > room[0] or sum(int(i.get("size") or 0) for i in theirs) + int(item["size"]) > room[1]:
+        return False
+    found["items"].append(item)
+    _save(albums)
+    return True
+
+
+@json_locked(lambda *a, **k: _file())
+def drop_paths(album_id: str, paths: set[str]) -> int:
+    """Takes these photos out of an album (their files are dealt with by the caller); how many."""
+    albums = _load()
+    found = albums.get(album_id)
+    if found is None:
+        return 0
+    kept = [i for i in found.get("items", []) if i.get("path") not in paths]
+    gone = len(found.get("items", [])) - len(kept)
+    if gone:
+        found["items"] = kept
+        _save(albums)
+    return gone
+
+
 def _user(principal: Any) -> str:
     return str(getattr(principal, "username", "") or "").lower()
 

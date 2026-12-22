@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1766 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1779 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1225,6 +1225,19 @@ request and response schemas.
 | `POST` | `/api/v1/photos/faces/model/cancel` | `system:config` | Stops the face model download; the part fetched so far is deleted |
 | `GET` | `/api/v1/photos/favourites` | any of `shares:read`, `storage:read`, `system:view` | The person's favourite photos (the viewer's star), by day, a page at a time: only photos in the index that their library shows, so no dri… |
 | `GET` | `/api/v1/photos/folders` | any of `shares:read`, `storage:read`, `system:view` | The Folders view: the folders Photos reads (no path), or one of them with the folders below it and its own photos, from Kib's index alone… |
+| `GET` | `/api/v1/photos/friends` | any of `shares:read`, `storage:read`, `system:view` | Whether Friends' Kiboto is on and whether this person may share albums with a friend's box |
+| `GET` | `/api/v1/photos/friends/albums` | any of `shares:read`, `storage:read`, `system:view` | The albums friends' boxes share with this one that this person sees; administrators every one (its name and people; its photos only when… |
+| `GET` | `/api/v1/photos/friends/albums/{album_id}` | any of `shares:read`, `storage:read`, `system:view` | One friend's album: its photos by opaque id, newest added first, and what this person may do |
+| `PATCH` | `/api/v1/photos/friends/albums/{album_id}` | `system:config` | Who here sees a friend's album (people, or everyone at home; guests only when named) and whether they may add (the lower of both boxes' l… |
+| `POST` | `/api/v1/photos/friends/albums/{album_id}/add` | any of `shares:user_write`, `files:write`, `storage:admin` | Sends photos of this box to a friend's album shared to view and add: a job in Tasks |
+| `GET` | `/api/v1/photos/friends/albums/{album_id}/photo/{item}` | any of `shares:read`, `storage:read`, `system:view` | A screen-size copy without metadata, asked for over the link now |
+| `POST` | `/api/v1/photos/friends/albums/{album_id}/remove` | any of `shares:user_write`, `files:write`, `storage:admin` | Takes out photos this box added (they go to the friend's box's Recycle Bin) |
+| `GET` | `/api/v1/photos/friends/albums/{album_id}/thumb/{item}` | any of `shares:read`, `storage:read`, `system:view` | A photo's small picture, kept on this box (asks nothing of the friend's box) |
+| `GET` | `/api/v1/photos/friends/shares` | any of `shares:read`, `storage:read`, `system:view` | How one album is shared with friends' boxes, for its maker: the boxes, the shares, the rooms |
+| `POST` | `/api/v1/photos/friends/shares` | any of `shares:user_write`, `files:write`, `storage:admin` | Shares an album with a friend's box: to view, or to view and add (into `folder`, within `room`) |
+| `DELETE` | `/api/v1/photos/friends/shares/{share_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Stops sharing an album; the friend's box drops its copy |
+| `PATCH` | `/api/v1/photos/friends/shares/{share_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Changes how an album is shared; the friend's box takes it at its next look |
+| `POST` | `/api/v1/photos/friends/sync` | `system:config` | Reads the friends' albums again now (otherwise every 15 minutes, and soon after they change) |
 | `GET` | `/api/v1/photos/in-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums that hold one photo (the viewer's Details), of those this person sees in Albums: the ones they made or are invited to |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |
 | `POST` | `/api/v1/photos/look-alikes/hide` | any of `shares:read`, `storage:read`, `system:view` | Not look-alikes: hides one set from this person's Look-alikes for good, or shows it again |

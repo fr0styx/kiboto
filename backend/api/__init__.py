@@ -51,6 +51,7 @@ from backend.api.family_access import router as family_access_router
 from backend.api.family_filter import router as family_filter_router
 from backend.api.family_signin import router as family_signin_router
 from backend.api.fans import router as fans_router
+from backend.api.fed_albums import router as fed_albums_router
 from backend.api.fed_backup import router as fed_backup_router
 from backend.api.fed_calendar import router as fed_calendar_router
 from backend.api.fed_restore import router as fed_restore_router
@@ -231,6 +232,7 @@ api_router.include_router(videos_gpu_router)  # Videos: converting on the graphi
 api_router.include_router(videos_intros_router)  # Videos: Skip intro marks and finding intros
 api_router.include_router(photo_import_router)  # NFEAT-3
 api_router.include_router(photos_app_router)  # the Photos app
+api_router.include_router(fed_albums_router)  # albums shared with friends' boxes (ADR 0028 F9)
 api_router.include_router(nas_name_router)  # NFEAT-8
 api_router.include_router(machine_router)  # a machine of its own: clock and SSH
 api_router.include_router(public_links_router)  # NFEAT-2

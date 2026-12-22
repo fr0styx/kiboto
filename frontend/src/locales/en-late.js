@@ -903,6 +903,7 @@ export default {
   "jobs.t.fedbk_seed": "Take in {box}'s first copy",
   "jobs.t.fedsync": "Keep {folder} in step with {box}",
   "jobs.t.folder_encrypt": "Encrypt the shared folder {name}",
+  "jobs.t.friend_album_add": "Send photos to {album} on {box}",
   "jobs.t.iso": "Downloading {name}",
   "jobs.t.kept_copy": "Delete the kept copy {path}",
   "jobs.t.media_diff": "Looking for changed files in {pool}",

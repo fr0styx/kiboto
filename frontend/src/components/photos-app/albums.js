@@ -288,9 +288,13 @@ export async function renderAlbums(ctx, opts = {}) {
   box.innerHTML =
     String(html`<div class="pa-al-page" data-al-page>${headHtml(label(view), summaryText(list.length, years.length || null), sort, writes)}
     <div data-sa-slot></div>
-    ${empty}${made}${yearPart}</div>`);
+    ${empty}${made}<div data-fa-host></div>${yearPart}</div>`);
   const page = /** @type {HTMLElement} */ (box.querySelector('[data-al-page]'));
   const edit = bindAlbums(ctx, page, { list, years, view, names });
+  // albums friends' boxes share with this one (F9): only while Friends' Kiboto is on, loaded apart
+  const host = /** @type {HTMLElement|null} */ (page.querySelector('[data-fa-host]'));
+  if (ctx.overview?.friends && !shared && host)
+    import('./friend-albums.js').then((m) => (current() ? m.drawSection(ctx, host, view) : null)).catch(() => null);
   const asked = opts.edit ? list.find((a) => a.id === opts.edit && a.smart) : null;
   if (asked) edit(asked);
   return list;

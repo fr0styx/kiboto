@@ -274,6 +274,10 @@ Widgets: each desktop widget has its own size in Settings › Desktop and Start,
 
 Widgets: app widgets now sit in the same list as the built-in ones, so one can stand anywhere on the desktop, moved by dragging its row or by its up and down buttons. The desktop and the keyboard follow that order. Widgets that no order names go last, as before.
 
+Friends' Kiboto (preview, off by default): share an album with a friend's box from its page in Photos (With a friend's box), to look at or to look and add; they see screen-size copies without places, camera details or people's names, never the originals.
+
+Photos: albums from friends' boxes show under Albums to the people an administrator picks; with look and add, photos added there land in their own folder on the sharing box within a set room, and each box can take out only what it added, into the sharing box's Recycle Bin.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

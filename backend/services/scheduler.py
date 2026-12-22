@@ -321,6 +321,31 @@ def _run_friends_folders(now: float) -> None:
         logger.warning("[Scheduler] Keeping friends' folders in step failed: %s", e)
 
 
+_FRIENDS_ALBUMS = {"at": 0.0}
+
+
+def _maybe_friends_albums(now: float) -> None:
+    """Albums shared with friends' boxes (ADR 0028 F9), once a minute in a thread of its own while
+    Friends' Kiboto is on: friends' boxes are told what changed here, and what they share is read when
+    they said it changed, or every 15 minutes (fed_albums_in.tick)."""
+    if now - _FRIENDS_ALBUMS["at"] < 55:
+        return
+    _FRIENDS_ALBUMS["at"] = now
+    from backend.services import peer_link
+
+    if peer_link.friends_enabled():
+        on_its_own("friends' albums", _run_friends_albums, now)
+
+
+def _run_friends_albums(now: float) -> None:
+    try:
+        from backend.services import fed_albums_in
+
+        fed_albums_in.tick(now)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Friends' albums failed: %s", e)
+
+
 def _run_calendar_links(now: float) -> None:
     try:
         from backend.services import calendar_feeds
@@ -1079,6 +1104,7 @@ def _run_scheduled_tasks():
         _maybe_refresh_calendar_links(now)
         _maybe_friends_calendars(now)
         _maybe_friends_folders(now)
+        _maybe_friends_albums(now)
         _run_replication(now)
         _run_vm_plans(now)
         _run_usb_disks()

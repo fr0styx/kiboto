@@ -820,3 +820,13 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-tile-moving { position: absolute; right: 6px; top: 6px; z-index: 2; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--kb-shade-40); color: var(--kb-text-strong); pointer-events: none; }
 .pa-tile-moving .zi { width: 12px; height: 12px; }
 .pa-tile .pa-tile-play, .pa-tile.is-plain .pa-tile-play { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+/* albums shared with friends' boxes (Friends' Kiboto F9): the maker's share panel and a friend's album */
+.pa-fa-share { max-width: 640px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); }
+.pa-fa-share .pa-form { margin: 0; }
+.pa-fa-rows { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pa-fa-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--kb-line-8); }
+.pa-fa-rowt { min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.pa-fa-rowt .pa-note { margin: 0; }
+.pa-fa-vw .pa-vw-stage { cursor: default; }
+.pa-is-tabs :is(.pa-fa-share, [data-fa-people]) .kb-toggle { min-height: 44px; }
+.pa-fa-share .pa-note, .pa-fa-share .pa-actions { margin: 0; }

@@ -199,7 +199,24 @@ function albumActions(/** @type {any} */ a, /** @type {any} */ ctx, /** @type {a
     ${a.can_manage && ctx.overview?.can_link ? btn('link', t('photos.album_link', 'Link for outsiders')) : ''}
     ${a.can_manage ? btn('change', t('photos.album_change', 'Name and people')) : ''}
     ${a.can_manage ? btn('delete', t('photos.album_delete', 'Delete album'), 'is-danger') : ''}
+    <span data-fa-share-host></span>
   </div>`;
+}
+
+const canWrite = (/** @type {any} */ ctx) => ctx.overview?.can_album !== false;
+
+/** Adds *With a friend's box* to the album's buttons when this person may share it (loaded apart). */
+async function friendShare(/** @type {any} */ a, /** @type {HTMLElement} */ box, /** @type {HTMLElement} */ slot) {
+  try {
+    const m = await import('./friend-albums.js');
+    const ok = await m.friendsApi.shares(a.id);
+    const host = box.querySelector('[data-fa-share-host]');
+    if (!ok?.can_share || !host?.isConnected) return;
+    host.outerHTML = String(m.shareButtonHtml());
+    box.querySelector('[data-fa-share]')?.addEventListener('click', () => m.openShare(a, slot));
+  } catch {
+    // Friends' Kiboto unreachable here: the album page stays as it is
+  }
 }
 
 /**
@@ -306,6 +323,8 @@ export async function renderAlbum(ctx, id, opts = {}) {
       acts[act]?.();
     })
   );
+  // the album's maker shares it with a friend's box (F9), while Friends' Kiboto is on
+  if (ctx.overview?.friends && a.owner === ctx.overview?.me && canWrite(ctx)) friendShare(a, box, slot);
   // asked from a card's menu: the page's own button, so the album decides who may (Take photos out
   // only with photos this person may take out)
   if (opts.act) /** @type {HTMLElement|null} */ (box.querySelector(`[data-sa-act="${opts.act}"]`))?.click();

@@ -22,6 +22,7 @@ from backend.passwords import hash_password
 from backend.rate_limit import rate_limit
 from backend.services import (
     face_fetch,
+    peer_link,
     photo_albums,
     photo_faces,
     photo_folders,
@@ -104,6 +105,7 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
         "raw_develop": await asyncio.to_thread(raw_develop.enabled),  # the viewer asks for developed RAW photos
         "me": _user(principal),
         "prefs": await asyncio.to_thread(photo_settings.prefs, _user(principal)),
+        "friends": await asyncio.to_thread(peer_link.friends_enabled),  # albums shared with friends' boxes (F9)
     }
 
 

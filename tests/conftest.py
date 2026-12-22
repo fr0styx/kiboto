@@ -388,6 +388,20 @@ def _no_boxes_power_threads(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_friend_album_add_threads(monkeypatch):
+    """Adding photos to a friend's album (fed-9) sends them in a thread: tests start none, unless they
+    put fed_albums_in._spawn back themselves."""
+    from backend.services import fed_albums_in
+
+    monkeypatch.setattr(fed_albums_in, "_spawn", lambda *_a: None)
+    monkeypatch.setattr(fed_albums_in, "wanted", set())  # boxes that said an album changed
+
+    from backend.services import fed_albums_add
+
+    monkeypatch.setattr(fed_albums_add, "_uploads", {})  # photos whose pieces are still coming
+
+
+@pytest.fixture(autouse=True)
 def _no_folder_encrypt_threads(monkeypatch):
     """Encrypting a shared folder by copying (fconv-1) runs its steps in a thread that copies real
     folders: tests start none, unless they put folder_convert._spawn_thread back themselves."""
