@@ -50,6 +50,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(share_root)])
     monkeypatch.setattr(two_way_sync, "PAIRS_FILE", str(data_dir / "two_way_sync.json"))
     monkeypatch.setattr(two_way_sync, "_RUNNING", set())
+    # the pool is the one shared folder: a pair's folder is held from it at each run (secfix-6)
+    monkeypatch.setattr("backend.services.app_catalog.share_mounts", lambda: {"pool": str(share_root)})
     monkeypatch.setattr(
         cloud_folders,
         "visible",

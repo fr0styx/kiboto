@@ -38,7 +38,7 @@ from backend import owned, rclone_bin
 from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.proc import run_bounded
-from backend.services import dir_fds, fed_folders_in, fed_pairing, peer_link, two_way_sync
+from backend.services import dir_fds, fed_folders_in, fed_pairing, held_folder, peer_link, two_way_sync
 from backend.services.peer_link import LinkError
 
 FILE = os.path.join(DATA_DIR, peer_link.FED_DIR, "folders_sync.json")
@@ -141,43 +141,19 @@ def _sub(raw: str) -> list[str]:
     return parts
 
 
-def _where(fd: int, asked: str) -> str:
-    """Where the folder held by `fd` is now, as the kernel says (Linux); `asked` elsewhere (tests)."""
-    proc = f"/proc/self/fd/{fd}"
-    return os.readlink(proc) if os.path.islink(proc) else asked
-
-
 def _held(target: str, sub: str, create: bool = False) -> tuple[int, str]:
     """The folder here, held open (the caller closes it) with its path: from the shared folder down one
     folder at a time without following a link (what is missing made, when `create`), then checked by
     what is held: a folder inside a shared folder at the very place asked, which that path still
-    reaches. A link or a rename on the way, before or after, never makes it another folder."""
-    from backend.services.shared_folders import in_a_shared_folder
-
-    root = os.path.realpath(_target_path(target))
-    parts = _sub(sub)
-    want = os.path.join(root, *parts)
-    bad = LinkError("folder_bad", "That folder is a link, a file or not there; choose another.")
+    reaches (held_folder.hold). A link or a rename on the way, before or after, never makes it another
+    folder."""
+    root, parts = _target_path(target), _sub(sub)
     try:
-        top = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            fd = dir_fds.open_dir_nofollow(top, "/".join(parts), create=create)
-        finally:
-            os.close(top)
-    except OSError:
-        raise bad from None
-    if not in_a_shared_folder(want):
-        os.close(fd)
-        raise LinkError("folder_refused", "Choose one of the shared folders here.")
-    try:  # last: the path still reaches the very folder held
-        held, now = os.fstat(fd), os.stat(want)
-        same = (held.st_dev, held.st_ino) == (now.st_dev, now.st_ino)
-    except OSError:
-        same = False
-    if not same or _where(fd, want) != want:
-        os.close(fd)
-        raise bad
-    return fd, want
+        return held_folder.hold(root, parts, create=create)
+    except held_folder.NotShared:
+        raise LinkError("folder_refused", "Choose one of the shared folders here.") from None
+    except held_folder.NotHeld:
+        raise LinkError("folder_bad", "That folder is a link, a file or not there; choose another.") from None
 
 
 def _local(target: str, sub: str) -> str:
@@ -695,11 +671,7 @@ def _place(rec: dict[str, Any]) -> int:
 
 def _still(rec: dict[str, Any], fd: int) -> bool:
     """The folder a run held is still the one at its path (else it was swapped while it ran)."""
-    try:
-        a, b = os.fstat(fd), os.lstat(str(rec.get("local") or ""))
-    except OSError:
-        return False
-    return stat.S_ISDIR(b.st_mode) and (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+    return held_folder.still(fd, str(rec.get("local") or ""))
 
 
 def _bin_place(rec: dict[str, Any]) -> str:

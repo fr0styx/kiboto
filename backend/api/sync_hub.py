@@ -92,6 +92,8 @@ class CloudPairOut(BaseModel):
     paused: bool
     running: bool
     last_result: str = ""
+    # why it stopped, for Sync Hub's own words: "folder_moved" (its folder here was moved, replaced or made a link)
+    last_result_code: str = ""
     preview: dict[str, Any] | None = None
     last_summary: dict[str, Any] | None = None
     can_run: bool

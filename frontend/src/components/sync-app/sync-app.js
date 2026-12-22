@@ -253,6 +253,16 @@ function isConfirmModalOpen() {
   return modal.style.display !== 'none' && modal.style.opacity !== '0';
 }
 
+/** Why a pair stopped, in the reader's language where Kiboto knows the reason (its folder moved). */
+function lastResultText(/** @type {any} */ pair) {
+  if (pair.last_result_code === 'folder_moved')
+    return t(
+      'sy.folder_moved',
+      'The folder on this Kiboto was moved, replaced or made a link, so this sync stopped. Put the folder back or choose it again, then preview it again.'
+    );
+  return pair.last_result;
+}
+
 /** @param {string} status */
 function pairStatusLabel(status) {
   if (status === 'syncing') return t('sy.status_syncing', 'Syncing');
@@ -755,7 +765,7 @@ function renderPairRow(pair, showFilters) {
             </div>`
           : ''
       }
-      ${pair.last_result && pair.last_result !== 'ok' ? html`<p class="sy-inline-warn" role="status">${pair.last_result}</p>` : ''}
+      ${pair.last_result && pair.last_result !== 'ok' ? html`<p class="sy-inline-warn" role="status">${lastResultText(pair)}</p>` : ''}
       ${previewOpen ? renderPreviewPanel(pair) : ''}
     </div>
     <div class="sy-pair-acts">

@@ -235,10 +235,14 @@ class SyncPairIn(BaseModel):
 
 
 def _sync_errors(fn, *args, **kwargs):
+    from backend.services import two_way_sync
+
     try:
         return fn(*args, **kwargs)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e).strip("'")) from None
+    except two_way_sync.FolderMoved as e:  # the pair's folder here moved: it stopped, nothing ran
+        raise HTTPException(status_code=409, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
 
@@ -336,6 +340,28 @@ def _local_sides(src: str, dst: str, action: str) -> list[str]:
     return flags
 
 
+def _held_side(raw: str, checked: str, missing_ok: bool = False) -> str:
+    """A side here that is in a shared folder: checked from that shared folder down without following
+    a link (held_folder), and only that path is handed to rclone. Someone who may write in a shared
+    folder could have put a link there pointing at Kiboto's data or a private folder; the job would
+    have sent that to the cloud, or written into it. A side outside the shared folders (a USB disk, a
+    storage administrator's own place) stays as checked."""
+    if not checked.startswith("/"):
+        return checked
+    from backend.services import held_folder
+
+    try:
+        return held_folder.checked_shared(raw.strip(), missing_ok=missing_ok)
+    except held_folder.NotShared:
+        return checked
+    except held_folder.NotHeld:
+        raise HTTPException(
+            status_code=409,
+            detail="That folder is a link, has a link above it in its shared folder, or is not there; "
+            "choose the folder itself.",
+        ) from None
+
+
 @router.post("/remotes/sync", dependencies=[Depends(require_scope("backup:write", "storage:write", "storage:admin"))])
 async def start_remote_sync(req: RemoteSyncRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Triggers an asynchronous cloud sync/copy/move operation."""
@@ -343,8 +369,8 @@ async def start_remote_sync(req: RemoteSyncRequest, principal: AuthenticatedPrin
     # Storage admins may use any local path; everyone else stays inside the storage pool.
     confine = not principal.has_scope("storage:admin")
     try:
-        src = engine.checked_location(req.src, confine_local=confine)
-        dst = engine.checked_location(req.dst, confine_local=confine)
+        src = _held_side(req.src, engine.checked_location(req.src, confine_local=confine))
+        dst = _held_side(req.dst, engine.checked_location(req.dst, confine_local=confine), missing_ok=True)
         flags = await asyncio.to_thread(_local_sides, src, dst, req.action)
         return engine.start_sync_job(
             src=src,

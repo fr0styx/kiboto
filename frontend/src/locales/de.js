@@ -19889,6 +19889,7 @@ export default {
   "sy.preview_no_changes": "Beide Seiten sind bereits synchron.",
   "sy.preview_too_many_del": "Sicherheitsstopp: Mehr als {pct} % der Dateien würden gelöscht werden. Bitte prüfen Sie dies sorgfältig vor der Freigabe.",
   "sy.preview_show": "Vorschau anzeigen",
+  "sy.folder_moved": "Der Ordner auf diesem Kiboto wurde verschoben, ersetzt oder zu einer Verknüpfung gemacht, daher wurde diese Synchronisierung angehalten. Stellen Sie den Ordner wieder her oder wählen Sie ihn erneut aus und erstellen Sie dann erneut eine Vorschau.",
   "sy.preview_hide": "Vorschau ausblenden",
   "sy.preview_more_files": "{n, plural, one {+# weitere Datei} other {+# weitere Dateien}}",
   "sy.approve_enable": "Freigeben & aktivieren",

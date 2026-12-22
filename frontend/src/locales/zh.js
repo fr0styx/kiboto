@@ -19889,6 +19889,7 @@ export default {
   "sy.preview_no_changes": "两侧文件已保持一致。",
   "sy.preview_too_many_del": "安全中止：将删除超过 {pct}% 的文件。批准前请仔细检查。",
   "sy.preview_show": "查看预览",
+  "sy.folder_moved": "这台 Kiboto 上的文件夹已被移动、替换或改成链接，因此该同步已停止。请把文件夹放回原处或重新选择，然后再次预览。",
   "sy.preview_hide": "隐藏预览",
   "sy.preview_more_files": "{n, plural, one {另外 # 个文件} other {另外 # 个文件}}",
   "sy.approve_enable": "批准并启用",

@@ -20,6 +20,8 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(tws, "WORKDIR", str(tmp_path / "work"))
     monkeypatch.setattr(tws, "RCLONE_CONFIG_FILE", str(tmp_path / "rclone.conf"))
     monkeypatch.setattr(tws, "_blocked", lambda pair: None)
+    # the test's folder is a shared folder: a pair's folder is held from it at each run (secfix-6)
+    monkeypatch.setattr("backend.services.app_catalog.share_mounts", lambda: {"t": str(tmp_path)})
     tws._RUNNING.clear()
     return tmp_path
 

@@ -6418,6 +6418,11 @@
       "title": "Last Result",
       "type": "string"
      },
+     "last_result_code": {
+      "default": "",
+      "title": "Last Result Code",
+      "type": "string"
+     },
      "last_summary": {
       "anyOf": [
        {

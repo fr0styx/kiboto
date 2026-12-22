@@ -30,6 +30,7 @@ from backend import owned, rclone_bin
 from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
 from backend.fsutil import atomic_write_json, json_locked, protected_rclone_excludes, read_json, resolve_within
 from backend.proc import run_bounded
+from backend.services import held_folder
 
 PAIRS_FILE = os.path.join(DATA_DIR, "two_way_sync.json")
 WORKDIR = os.path.join(DATA_DIR, "bisync")
@@ -47,6 +48,15 @@ _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _TIME_HHMM = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
+FOLDER_MOVED = "folder_moved"
+MOVED_TEXT = (
+    "The folder on this Kiboto was moved, replaced or made a link, so this sync stopped. "
+    "Put the folder back or choose it again, then preview it again."
+)
+
+
+class FolderMoved(ValueError):
+    """The pair's folder here is not the folder it was set up with (HTTP 409): nothing ran."""
 
 
 def _state_file() -> str:
@@ -317,6 +327,7 @@ def save_pair(
         "last_summary": old.get("last_summary") if same else None,
         "last_run": old.get("last_run") if same else None,
         "last_result": old.get("last_result", "") if same else "",
+        "last_result_code": old.get("last_result_code", "") if same else "",
         "created_at": old.get("created_at") or time.time(),
     }
     _save(pairs)
@@ -791,7 +802,9 @@ def _ingest_conflicts(pair: dict[str, Any], conflicts: list[str]) -> int:
     return recorded
 
 
-def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None) -> dict[str, Any]:
+def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None, held: int | None = None) -> dict[str, Any]:
+    """One rclone run of the pair. `held`: its folder here held open (_hold); a run that finds the
+    folder swapped for another meanwhile hands nothing over afterwards and says so ("moved")."""
     runner = run or run_bounded
     direction = str(pair.get("direction") or "two-way")
     if direction not in VALID_DIRECTIONS:
@@ -807,11 +820,15 @@ def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None) -> di
     res = runner(
         command(pair, dry_run), timeout=RUN_TIMEOUT if not dry_run else 1800, capture_output=True, text=True, **how
     )
-    if not dry_run:
+    moved = held is not None and not held_folder.still(held, str(pair["local"]))
+    if not dry_run and not moved:
         _to_the_folders_people(pair)
     text = (res.stdout or "") + (res.stderr or "")
     summary = parse(text, direction=direction)
     summary["ok"] = res.returncode == 0
+    if moved:
+        summary.update(ok=False, moved=True, error=MOVED_TEXT)
+        return summary
     if res.returncode != 0:
         subcmd = "bisync" if direction == "two-way" else "sync"
         tail = [
@@ -866,9 +883,17 @@ def preview(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     """The dry run: what the next real run would copy, delete and keep twice."""
     pair = get_pair(pair_id)
     started_at = time.time()
-    summary = {**_run(pair, True, run), "at": time.time(), "first_run": not pair.get("baseline")}
+    fd = _hold(pair, "preview")
+    try:
+        summary = {**_run(pair, True, run, held=fd), "at": time.time(), "first_run": not pair.get("baseline")}
+    finally:
+        os.close(fd)
+    if summary.get("moved"):
+        _stop_moved(pair, "preview", started_at)
+        raise FolderMoved(MOVED_TEXT)
     finished_at = time.time()
-    _update(pair_id, preview=summary, state="previewed" if summary["ok"] else "new")
+    again = {"last_result": "", "last_result_code": ""} if pair.get("last_result_code") == FOLDER_MOVED else {}
+    _update(pair_id, preview=summary, state="previewed" if summary["ok"] else "new", **again)
     status = "ok" if summary["ok"] else ("too_many_deletes" if summary.get("too_many_deletes") else "error")
     _record_history(
         pair,
@@ -896,6 +921,8 @@ def approve(pair_id: str) -> dict[str, Any]:
 def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     """One real run of an approved pair."""
     pair = get_pair(pair_id)
+    if pair.get("last_result_code") == FOLDER_MOVED:
+        raise FolderMoved(MOVED_TEXT)
     if pair.get("state") != "active":
         raise ValueError("Preview and approve this sync before it runs.")
     if is_paused(pair_id):
@@ -911,16 +938,22 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
             finished_at=time.time(),
             error=why,
         )
-        return _update(pair_id, last_result=why)
-    with _LOCK:
-        if pair_id in _RUNNING:
-            raise ValueError("This sync is already running.")
-        _RUNNING.add(pair_id)
+        return _update(pair_id, last_result=why, last_result_code="")
+    fd = _hold(pair, "run")
     try:
-        summary = _run(pair, False, run)
-    finally:
         with _LOCK:
-            _RUNNING.discard(pair_id)
+            if pair_id in _RUNNING:
+                raise ValueError("This sync is already running.")
+            _RUNNING.add(pair_id)
+        try:
+            summary = _run(pair, False, run, held=fd)
+        finally:
+            with _LOCK:
+                _RUNNING.discard(pair_id)
+    finally:
+        os.close(fd)
+    if summary.get("moved"):  # swapped while it ran: stopped, said in Sync Hub
+        return _stop_moved(pair, "run", started_at, summary)
     finished_at = time.time()
 
     direction = str(pair.get("direction") or "two-way")
@@ -929,7 +962,7 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     if raw_conflicts and direction == "two-way" and conflict_policy == "keep_both":
         _ingest_conflicts(pair, list(raw_conflicts))
 
-    fields: dict[str, Any] = {"last_run": finished_at, "last_summary": summary}
+    fields: dict[str, Any] = {"last_run": finished_at, "last_summary": summary, "last_result_code": ""}
     hist_status = "ok"
     if summary["ok"]:
         fields.update(baseline=True, last_result="ok")
@@ -961,6 +994,65 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
     )
     logger.info("[Sync] %s: %s", pair["name"], fields.get("last_result"))
     return _update(pair_id, **fields)
+
+
+def _hold(pair: dict[str, Any], kind: str) -> int:
+    """The pair's folder here held open for a run or dry run (the caller closes it): from its shared
+    folder's top down one folder at a time without following a link, at the very path it was set up
+    with, still inside a shared folder (held_folder). One moved, replaced or made a link since, or a
+    folder above it, stops the pair before rclone starts: FolderMoved."""
+    local = str(pair.get("local") or "")
+    try:
+        fd, where = held_folder.hold_shared(local)
+    except held_folder.NotHeld:
+        fd, where = -1, ""
+    if where and where == local:
+        return fd
+    if fd >= 0:
+        os.close(fd)
+    _stop_moved(pair, kind, time.time())
+    raise FolderMoved(MOVED_TEXT)
+
+
+def _stop_moved(
+    pair: dict[str, Any], kind: str, started_at: float, summary: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """A pair whose folder here moved stops: a new dry run and first run (copies only) after the
+    folder is back or chosen again; Sync Hub says why, the administrators are told once."""
+    first = pair.get("last_result_code") != FOLDER_MOVED
+    try:
+        out = _update(
+            str(pair["id"]),
+            state="new",
+            baseline=False,
+            preview=None,
+            last_result=MOVED_TEXT,
+            last_result_code=FOLDER_MOVED,
+        )
+    except KeyError:  # forgotten meanwhile
+        out = {**pair, "last_result": MOVED_TEXT, "last_result_code": FOLDER_MOVED}
+    _record_history(
+        pair,
+        kind=kind,
+        status="error",
+        started_at=started_at,
+        finished_at=time.time(),
+        summary=summary,
+        error=MOVED_TEXT,
+    )
+    logger.warning("[Sync] %s stopped: its folder here was moved, replaced or made a link", pair.get("name"))
+    if first:
+        _notify(pair, MOVED_TEXT)
+    return out
+
+
+def check_folder(pair_id: str) -> None:
+    """Before a run is started in the background: FolderMoved (and the pair stopped) when its folder
+    here is not the one it was set up with."""
+    pair = get_pair(pair_id)
+    if pair.get("last_result_code") == FOLDER_MOVED:
+        raise FolderMoved(MOVED_TEXT)
+    os.close(_hold(pair, "run"))
 
 
 def _log_finished(pair: dict[str, Any]) -> None:

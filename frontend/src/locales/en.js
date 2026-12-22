@@ -19889,6 +19889,7 @@ export default {
   "sy.preview_no_changes": "Both sides are already in sync.",
   "sy.preview_too_many_del": "Safety stop: more than {pct}% of files would be deleted. Review carefully before approving.",
   "sy.preview_show": "Show preview",
+  "sy.folder_moved": "The folder on this Kiboto was moved, replaced or made a link, so this sync stopped. Put the folder back or choose it again, then preview it again.",
   "sy.preview_hide": "Hide preview",
   "sy.preview_more_files": "{n, plural, one {+# more file} other {+# more files}}",
   "sy.approve_enable": "Approve & enable",

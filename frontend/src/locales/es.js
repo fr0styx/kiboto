@@ -19889,6 +19889,7 @@ export default {
   "sy.preview_no_changes": "Ambos lados ya están sincronizados.",
   "sy.preview_too_many_del": "Parada de seguridad: se eliminaría más del {pct}% de los archivos. Revisa con cuidado antes de aprobar.",
   "sy.preview_show": "Ver vista previa",
+  "sy.folder_moved": "La carpeta en este Kiboto se movió, se sustituyó o se convirtió en un enlace, así que esta sincronización se detuvo. Vuelve a poner la carpeta en su sitio o elígela de nuevo y luego genera otra vista previa.",
   "sy.preview_hide": "Ocultar vista previa",
   "sy.preview_more_files": "{n, plural, one {+# archivo más} other {+# archivos más}}",
   "sy.approve_enable": "Aprobar y activar",

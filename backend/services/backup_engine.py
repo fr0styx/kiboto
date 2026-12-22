@@ -1405,6 +1405,36 @@ def _encrypted_source(pal: Any, pool_id: str, subvol: str) -> str:
     return ""
 
 
+SOURCE_MOVED = (
+    "The backup source folder was moved, replaced or made a link (or a folder above it was), so nothing "
+    "was copied. Put the folder back or choose it again."
+)
+
+
+def _held_source(pal: Any, pool_id: str, subvol: str) -> str:
+    """The live folder a backup to the cloud copies or snapshots, checked from the pool's top down one
+    folder at a time without following a link, at its very path (held_folder): someone who may write
+    in a shared folder could have put a link where a folder of the source was, and the backup would
+    have sent Kiboto's data or a private folder to the cloud. "" when it is not there (the run's own
+    checks say so); ValueError(SOURCE_MOVED) for a link on the way."""
+    if not subvol:
+        return ""
+    from backend.services import held_folder
+
+    pool_path = pal.get_pool_path(pool_id)
+    parts = subvol.split("/")
+    for rel in (["@shares", *parts], parts):
+        if not os.path.lexists(os.path.join(pool_path, *rel)):
+            continue
+        try:
+            fd, where = held_folder.hold(pool_path, rel, shared=False)
+        except held_folder.NotHeld:
+            raise ValueError(SOURCE_MOVED) from None
+        os.close(fd)
+        return where
+    return ""
+
+
 def _resolve_backup_source_dir(pal: Any, pool_id: str, subvol: str, snap_result: Any) -> str:
     """Resolve and validate the backup source directory, preferring an atomic read-only snapshot."""
     source_dir = None
@@ -1415,6 +1445,7 @@ def _resolve_backup_source_dir(pal: Any, pool_id: str, subvol: str, snap_result:
         source_dir = os.path.join(pool_path, "@shares", subvol) if subvol else pool_path
         if not os.path.exists(source_dir):
             source_dir = os.path.join(pool_path, subvol) if subvol else pool_path
+        source_dir = _held_source(pal, pool_id, subvol) or source_dir  # the live folder: only the path checked
         from backend.fsutil import resolve_within
 
         if resolve_within(source_dir, [pool_path]) is None:
@@ -1574,6 +1605,8 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
         if job.get("kind") == "config":
             history_record["snapshot_name"] = dest_target = _export_settings(job, retention)
         else:
+            if dest_type == "remote" and remote_name and not encrypted:
+                _held_source(pal, pool_id, subvol)  # before a snapshot or dump: no link on the way
             # Step 0: databases in the source write a dump first, so the snapshot holds one (REL-20)
             history_record["dumps"] = _dump_databases(pal, pool_id, subvol)
             # Step 1: Create atomic local filesystem snapshot

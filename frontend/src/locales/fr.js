@@ -19889,6 +19889,7 @@ export default {
   "sy.preview_no_changes": "Les deux côtés sont déjà synchronisés.",
   "sy.preview_too_many_del": "Arrêt de sécurité : plus de {pct} % des fichiers seraient supprimés. Vérifiez attentivement avant d’approuver.",
   "sy.preview_show": "Afficher l’aperçu",
+  "sy.folder_moved": "Le dossier sur ce Kiboto a été déplacé, remplacé ou transformé en lien, cette synchronisation a donc été arrêtée. Remettez le dossier en place ou choisissez-le à nouveau, puis relancez l’aperçu.",
   "sy.preview_hide": "Masquer l’aperçu",
   "sy.preview_more_files": "{n, plural, one {+# autre fichier} other {+# autres fichiers}}",
   "sy.approve_enable": "Approuver et activer",

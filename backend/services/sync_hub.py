@@ -443,6 +443,7 @@ def get_overview(principal: Any) -> dict[str, Any]:
                 "paused": paused,
                 "running": running,
                 "last_result": last_result,
+                "last_result_code": str(pair.get("last_result_code") or ""),
                 "preview": preview_data,
                 "last_summary": last_summary,
                 "can_run": cloud_manage and pair_state == "active" and not paused and not running,
@@ -777,6 +778,8 @@ def run_pair(pair_id: str, principal: Any) -> dict[str, Any]:
     if not can_manage_cloud(principal):
         raise PermissionError("Running cloud sync pairs requires administrator or storage/backup write permission.")
     pair = _find_pair_or_404(pair_id)
+    if pair.get("last_result_code") == two_way_sync.FOLDER_MOVED:
+        raise SyncConflictError(two_way_sync.MOVED_TEXT)
     state = _load_state()
     if state["paused_pairs"].get(pair_id):
         raise SyncConflictError("This sync pair is paused. Resume it before syncing.")
@@ -788,6 +791,10 @@ def run_pair(pair_id: str, principal: Any) -> dict[str, Any]:
     _record_trigger(pair_id)
     if _in_test_mode():
         return {"status": "queued", "pair_id": pair_id, "simulated": True}
+    try:  # its folder here is the one it was set up with, before the run starts in the background
+        two_way_sync.check_folder(pair_id)
+    except two_way_sync.FolderMoved as exc:
+        raise SyncConflictError(str(exc)) from None
 
     threading.Thread(target=two_way_sync._safe_run, args=(pair_id,), daemon=True, name=f"SyncHub-{pair_id}").start()
     return {"status": "started", "pair_id": pair_id, "simulated": False}
@@ -800,7 +807,10 @@ def preview_pair(pair_id: str, principal: Any) -> dict[str, Any]:
     _find_pair_or_404(pair_id)
     if pair_id in two_way_sync._RUNNING:
         raise SyncConflictError("This sync pair is currently running.")
-    summary = two_way_sync.preview(pair_id)
+    try:
+        summary = two_way_sync.preview(pair_id)
+    except two_way_sync.FolderMoved as exc:
+        raise SyncConflictError(str(exc)) from None
     return {"pair_id": pair_id, **summary}
 
 
