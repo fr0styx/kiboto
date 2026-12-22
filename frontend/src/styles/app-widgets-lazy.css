@@ -10,6 +10,12 @@
   height: 100%;
   border: 0;
   background: transparent;
+  /* the page inside follows the desktop's light or dark (prefers-color-scheme); without this a page
+     that offers both was drawn as an opaque white box on the dark desktop (widgets-1) */
+  color-scheme: dark;
+}
+body.theme-light .app-widget .aw-frame iframe {
+  color-scheme: light;
 }
 
 /* Settings › Desktop and Start › Widgets: "Widgets from apps" */

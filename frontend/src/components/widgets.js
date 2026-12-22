@@ -31,7 +31,13 @@ import { resolveZone, savePersonZone } from '../time-zone-prefs.js';
 
 import { currentLocale, formatDate, formatNumber, setClockPrefs } from '../format.js';
 import { zoneCatalog } from '../time-zones.js';
-import { WIDGET_NAMES, getWidgetKeyFromElement, getWidgetDisplayName } from './widget-names.js';
+import {
+  WIDGET_NAMES,
+  getWidgetKeyFromElement,
+  getWidgetDisplayName,
+  placeWidgets,
+  widgetDomId,
+} from './widget-names.js';
 const STORAGE_KEY = 'kiboto_widgets_config'; // gitleaks:allow (a storage key name)
 const WEATHER_CACHE_KEY = 'kiboto_weather_cache';
 
@@ -79,6 +85,27 @@ const DEFAULT_CONFIG = {
   calendarCountry: 'auto',
   calendarHolidays: true,
 };
+
+/**
+ * The sizes each built-in widget draws well (widgets-1). Medium is the card as it always was and
+ * the size of every widget nobody picked one for; small keeps its main reading, large draws it bigger.
+ * The others have one size. An app's widget has the sizes its app offers.
+ */
+export const WIDGET_SIZES = {
+  clock: ['small', 'medium', 'large'],
+  ai_accelerator: ['small', 'medium'],
+  weather: ['small', 'medium'],
+  calendar: ['medium', 'large'],
+  system: ['small', 'medium'],
+  net_dial: ['small', 'medium'],
+  ups_gauge: ['small', 'medium'],
+};
+
+/** The size a built-in widget is drawn at: the person's pick when the widget has that size, else medium. */
+export function widgetSize(config, id) {
+  const pick = config?.sizes?.[id];
+  return (WIDGET_SIZES[id] || []).includes(pick) ? pick : 'medium';
+}
 
 let _config = null;
 let _clockInterval = null;
@@ -154,7 +181,7 @@ KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
 
 // The names live in their own small file, so the desktop's right-click menu has them before
 // this module loads (it loads after the first paint, PERF-9)
-export { WIDGET_NAMES, getWidgetKeyFromElement, getWidgetDisplayName };
+export { WIDGET_NAMES, getWidgetKeyFromElement, getWidgetDisplayName, placeWidgets };
 window.getWidgetKeyFromElement = getWidgetKeyFromElement;
 window.getWidgetDisplayName = getWidgetDisplayName;
 
@@ -579,21 +606,15 @@ export function applyWidgetConfig() {
     }
   }
 
-  // Reorganize desktop widgets in the EXACT same order on the desktop ONLY if order differs
-  const order = Array.isArray(config.order) && config.order.length ? config.order : DEFAULT_CONFIG.order;
-  const currentChildrenIds = Array.from(container.children).map((el) =>
-    el.id.replace('widget-', '').replace(/-/g, '_')
-  );
-  const needsReorder = order.some((id, idx) => currentChildrenIds[idx] !== id);
-  if (needsReorder) {
-    order.forEach((id) => {
-      const el = document.getElementById(`widget-${id}`) || document.getElementById(`widget-${id.replace(/_/g, '-')}`);
-      if (el && container.contains(el)) {
-        container.appendChild(el);
-      }
-    });
-    container.querySelectorAll('.app-widget').forEach((el) => container.appendChild(el)); // apps' widgets last
+  // the size the person picked for each widget (widgets-1); boot-hints.js puts them on before the first paint
+  for (const id of Object.keys(WIDGET_SIZES)) {
+    const el = document.getElementById(widgetDomId(id));
+    const size = widgetSize(config, id);
+    el?.classList.toggle('wsz-small', size === 'small');
+    el?.classList.toggle('wsz-large', size === 'large');
   }
+  // the person's order, app widgets among the built-in ones; those no order names go last (widgets-1)
+  placeWidgets(container, Array.isArray(config.order) && config.order.length ? config.order : DEFAULT_CONFIG.order);
   // the widgets that apps offer, sandboxed (mkt-o): their own module, only when there are some
   if (config.apps?.length || container.querySelector('.app-widget')) {
     import('./app-widgets.js').then(
@@ -679,22 +700,69 @@ export function syncWidgetSettingsUI() {
   if (calCountrySelect) calCountrySelect.value = config.calendarCountry || 'auto';
   if (calHolidayToggle) calHolidayToggle.checked = config.calendarHolidays !== false;
 
-  // Reorder sortable list items in the Settings UI to match config.order
+  // the rows in the order of the desktop's cards, each with the size picked
   const list = document.getElementById('widget-sortable-list');
-  if (list && config.order) {
-    config.order.forEach((id) => {
-      const item = list.querySelector(`.widget-sortable-item[data-widget-id="${id}"]`);
-      if (item && list.contains(item)) {
-        list.appendChild(item);
-      }
-    });
+  if (!list) return;
+  placeWidgets(list, config.order);
+  list.querySelectorAll('.widget-size-select').forEach((el) => {
+    const select = /** @type {HTMLSelectElement} */ (el);
+    const id = select.dataset.sizeFor || '';
+    const sizes = rowSizes(/** @type {HTMLElement} */ (select.closest('.widget-sortable-item')));
+    select.value = sizes.includes(config.sizes?.[id]) ? config.sizes[id] : rowDefaultSize(id, sizes);
+  });
+  refreshWidgetMoveButtons(list);
+  import('./app-widgets.js').then(
+    (m) => m.renderAppWidgetPicker(document, config, saveWidgetConfig, (l) => addWidgetMoveButtons(l, saveOrder)),
+    () => {}
+  );
+}
+
+const saveOrder = (order) => saveWidgetConfig({ order });
+
+/** The sizes a Settings row's widget offers: a built-in one's from WIDGET_SIZES, an app's from its row. */
+function rowSizes(row) {
+  const id = row?.dataset.widgetId || '';
+  if (id.startsWith('app-')) return (row.dataset.sizes || '').split(',').filter(Boolean);
+  return WIDGET_SIZES[id] || [];
+}
+
+/** The size a widget has when nobody picked one: medium, or an app widget's first (as app-widgets.js draws it). */
+function rowDefaultSize(id, sizes) {
+  if (id.startsWith('app-')) {
+    const pick = ((_config || loadWidgetConfig()).apps || []).find((a) => `app-${a.k}` === id);
+    return sizes.includes(pick?.s) ? pick.s : sizes[0];
   }
-  if (list) refreshWidgetMoveButtons(list);
-  if (list)
-    import('./app-widgets.js').then(
-      (m) => m.renderAppWidgetPicker(document, config, saveWidgetConfig),
-      () => {}
-    );
+  return 'medium';
+}
+
+const SIZE_WORDS = {
+  small: ['mgmt.dock_size_small', 'Small'],
+  medium: ['mgmt.dock_size_medium', 'Medium'],
+  large: ['mgmt.dock_size_large', 'Large'],
+};
+
+/** A size picker for a row whose widget has more than one size; saved at once, for this person. */
+function addSizePicker(row, box) {
+  const id = row.dataset.widgetId || '';
+  const sizes = rowSizes(row);
+  if (sizes.length < 2 || box.querySelector('.widget-size-select')) return;
+  const select = document.createElement('select');
+  select.className = 'tz-select-input widget-size-select';
+  select.dataset.sizeFor = id;
+  for (const size of sizes) {
+    const [key, words] = SIZE_WORDS[size] || [size, size];
+    const option = select.appendChild(document.createElement('option'));
+    option.value = size;
+    option.dataset.i18n = key;
+    option.textContent = t(key, words);
+  }
+  const config = _config || loadWidgetConfig();
+  select.value = sizes.includes(config.sizes?.[id]) ? config.sizes[id] : rowDefaultSize(id, sizes);
+  select.addEventListener('change', () => {
+    const now = _config || loadWidgetConfig();
+    saveWidgetConfig({ sizes: { ...(now.sizes || {}), [id]: select.value } });
+  });
+  box.prepend(select);
 }
 
 /** The widget ids in the order the Settings list shows them. */
@@ -706,6 +774,65 @@ export function widgetOrder(list) {
 
 function _widgetRowName(row) {
   return row.querySelector('.wdg-xs-bold-strong')?.textContent?.trim() || row.dataset.widgetId || '';
+}
+
+/** The row being dragged in Settings (one list, so one at a time). */
+let _dragged = null;
+
+/** Drag and drop on the widget list, for the rows there now and those app-widgets.js adds later. */
+function bindRowDrag(list) {
+  if (list.dataset.dragBound) return;
+  list.dataset.dragBound = '1';
+  const rowOf = (e) =>
+    /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('.widget-sortable-item') : null);
+  const clear = () =>
+    list.querySelectorAll('.drag-over-top, .drag-over-bottom').forEach((i) => {
+      i.classList.remove('drag-over-top', 'drag-over-bottom');
+    });
+  list.addEventListener('mousedown', (e) => {
+    if (e.target instanceof Element && e.target.closest('.widget-ctrls')) e.stopPropagation();
+  });
+  list.addEventListener('dragstart', (e) => {
+    const item = rowOf(e);
+    if (!item) return;
+    _dragged = item;
+    item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', item.dataset.widgetId || '');
+  });
+  list.addEventListener('dragend', () => {
+    _dragged?.classList.remove('dragging');
+    _dragged = null;
+    clear();
+  });
+  list.addEventListener('dragover', (e) => {
+    const item = rowOf(e);
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (!item || !_dragged || _dragged === item) return;
+    const rect = item.getBoundingClientRect();
+    const above = e.clientY < rect.top + rect.height / 2;
+    item.classList.toggle('drag-over-top', above);
+    item.classList.toggle('drag-over-bottom', !above);
+  });
+  list.addEventListener('dragleave', (e) => {
+    const item = rowOf(e);
+    if (!item) return;
+    const rect = item.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom) {
+      item.classList.remove('drag-over-top', 'drag-over-bottom');
+    }
+  });
+  list.addEventListener('drop', (e) => {
+    const item = rowOf(e);
+    e.preventDefault();
+    if (!item || !_dragged || _dragged === item) return;
+    const above = item.classList.contains('drag-over-top');
+    clear();
+    list.insertBefore(_dragged, above ? item : item.nextSibling);
+    refreshWidgetMoveButtons(list);
+    saveOrder(widgetOrder(list));
+  });
 }
 
 /** Names the move buttons in the current language and switches off the ones at the list's ends. */
@@ -723,6 +850,9 @@ export function refreshWidgetMoveButtons(list) {
       btn.setAttribute('aria-label', label);
       btn.title = label;
     });
+    row
+      .querySelector('.widget-size-select')
+      ?.setAttribute('aria-label', t('wdgsz.size_of', 'Size of {name}', { name }));
   });
 }
 
@@ -740,11 +870,17 @@ export function moveWidgetRow(list, row, dir, save) {
   target?.focus();
 }
 
-/** Up and down buttons on each widget row, so the order can be changed without dragging (APP-C). */
+/**
+ * The controls at the end of each widget row: its size (widgets-1), up and down buttons so the order
+ * can be changed without dragging (APP-C), and its switch in a label with a finger-sized area.
+ */
 export function addWidgetMoveButtons(list, save) {
-  list.querySelectorAll('.widget-sortable-item').forEach((row) => {
+  list.querySelectorAll('.widget-sortable-item').forEach((el) => {
+    const row = /** @type {HTMLElement} */ (el);
     if (row.querySelector('.widget-move')) return;
-    const box = document.createElement('div');
+    const ctrls = document.createElement('div');
+    ctrls.className = 'widget-ctrls';
+    const box = ctrls.appendChild(document.createElement('div'));
     box.className = 'widget-move';
     for (const dir of ['up', 'down']) {
       const b = document.createElement('button');
@@ -756,7 +892,14 @@ export function addWidgetMoveButtons(list, save) {
       b.addEventListener('click', () => moveWidgetRow(list, row, dir, save));
       box.appendChild(b);
     }
-    row.insertBefore(box, row.querySelector('input[type="checkbox"]'));
+    const check = row.querySelector('input[type="checkbox"]');
+    if (check) {
+      const show = ctrls.appendChild(document.createElement('label'));
+      show.className = 'widget-show';
+      show.appendChild(check);
+    }
+    row.appendChild(ctrls);
+    addSizePicker(row, ctrls);
   });
   refreshWidgetMoveButtons(list);
 }
@@ -1489,6 +1632,12 @@ let _weatherAsk = null;
 window.addEventListener('kiboto:lang-changed', () => {
   if (_weatherAsk) renderWeatherAsk(_weatherAsk);
   else if (_lastWeather) renderWeatherUI(_lastWeather);
+  // the rows' arrows and size pickers are named with the widget's name: in the new words too, once
+  // the rows have them (the app widgets' rows take theirs in the same event)
+  setTimeout(() => {
+    const list = document.getElementById('widget-sortable-list');
+    if (list) refreshWidgetMoveButtons(list);
+  }, 0);
 });
 
 /** Opens Widget settings at the place field (a click or Enter on the card; its "Choose a place" pill is a
@@ -2074,76 +2223,11 @@ export function setupWidgetSettingsEvents() {
     });
   }
 
-  // Setup drag and drop for Available Widgets list
+  // the widget list: drag and drop, and the controls at the end of each row
   const sortableList = document.getElementById('widget-sortable-list');
   if (sortableList) {
-    let draggedItem = null;
-
-    const items = sortableList.querySelectorAll('.widget-sortable-item');
-    items.forEach((item) => {
-      const chk = item.querySelector('input[type="checkbox"]');
-      if (chk) {
-        chk.addEventListener('mousedown', (e) => e.stopPropagation());
-      }
-
-      item.addEventListener('dragstart', (e) => {
-        draggedItem = item;
-        item.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', item.dataset.widgetId);
-      });
-
-      item.addEventListener('dragend', () => {
-        if (draggedItem) {
-          draggedItem.classList.remove('dragging');
-          draggedItem = null;
-        }
-        sortableList.querySelectorAll('.widget-sortable-item').forEach((i) => {
-          i.classList.remove('drag-over-top', 'drag-over-bottom');
-        });
-      });
-
-      item.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        if (!draggedItem || draggedItem === item) return;
-
-        const rect = item.getBoundingClientRect();
-        const midY = rect.top + rect.height / 2;
-        if (e.clientY < midY) {
-          item.classList.add('drag-over-top');
-          item.classList.remove('drag-over-bottom');
-        } else {
-          item.classList.add('drag-over-bottom');
-          item.classList.remove('drag-over-top');
-        }
-      });
-
-      item.addEventListener('dragleave', (e) => {
-        const rect = item.getBoundingClientRect();
-        if (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom) {
-          item.classList.remove('drag-over-top', 'drag-over-bottom');
-        }
-      });
-
-      item.addEventListener('drop', (e) => {
-        e.preventDefault();
-        if (!draggedItem || draggedItem === item) return;
-
-        const isAbove = item.classList.contains('drag-over-top');
-        item.classList.remove('drag-over-top', 'drag-over-bottom');
-
-        if (isAbove) {
-          sortableList.insertBefore(draggedItem, item);
-        } else {
-          sortableList.insertBefore(draggedItem, item.nextSibling);
-        }
-
-        refreshWidgetMoveButtons(sortableList);
-        saveWidgetConfig({ order: widgetOrder(sortableList) });
-      });
-    });
-    addWidgetMoveButtons(sortableList, (order) => saveWidgetConfig({ order }));
+    bindRowDrag(sortableList);
+    addWidgetMoveButtons(sortableList, saveOrder);
   }
 
   if (resetBtn) {
@@ -2412,12 +2496,13 @@ export function initWidgets() {
       const rxRate = stats.net.rx_rate || 0;
       const txRate = stats.net.tx_rate || 0;
       // the negotiated speed of the ports the traffic is counted on; unknown (a virtual card that
-      // does not say) shows a dash and the dial measures against 1 Gbit/s
+      // does not say) shows no chip (an empty dash said nothing) and the dial measures against 1 Gbit/s
       const knownSpeed = Number(stats.net.link_speed_mbps) || 0;
       const linkSpeedMbps = knownSpeed || 1000;
       if (netDialSpeed) {
+        netDialSpeed.hidden = !knownSpeed;
         netDialSpeed.textContent = !knownSpeed
-          ? '—'
+          ? ''
           : knownSpeed >= 1000
             ? `${formatNumber(knownSpeed / 1000, { maximumFractionDigits: 1 })}G`
             : `${knownSpeed}M`;

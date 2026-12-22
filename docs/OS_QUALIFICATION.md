@@ -56,7 +56,7 @@ and the OS support scope in sync.
 | Q026 | RAW photos developed on the NAS (LibRaw), on demand | Photos | Preview | Develop sample RAW formats, reopen results and compare untouched originals. |
 | Q027 | Smart albums: saved searches that fill themselves | Photos | Preview | Change metadata and verify album membership and per-person visibility. |
 | Q028 | Moving pictures play in their Photos tile | Photos | Preview | Check animation with reduced motion enabled and on a low-memory phone. |
-| Q029 | Desktop widgets from apps | Apps | Preview | Disable an app widget and confirm its content disappears for other users. |
+| Q029 | Desktop widgets: sizes, order and widgets from apps | Apps | Preview | Disable an app widget and confirm its content disappears for other users. Give the clock Large and the weather Small, move an app widget between two built-in ones by dragging and by its arrows, refresh and sign in on a phone: the cards keep their sizes and places from the first frame. Switch to German and confirm the widget names and the size pickers change language. |
 | Q030 | Desktop widget for virtual machines | Virtualization | Preview | Stop a guest from the widget and compare the state on the VM page. |
 | Q031 | App updates: told daily, by themselves if chosen, with a way back | Apps | Required | Update a disposable app, roll back and reopen its saved data. |
 | Q032 | Known weaknesses in app images (Trivy), with a badge only when a fix exists | Apps | Preview | Test scan status when the local image scanner is offline and its data is stale. |

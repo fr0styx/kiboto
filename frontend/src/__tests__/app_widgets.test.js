@@ -158,7 +158,11 @@ describe('Settings › Widgets: widgets from apps', () => {
     await renderAppWidgetPicker(document, { apps: [] }, save);
     const card = document.getElementById('aw-card');
     expect(card.previousElementSibling.querySelector('#widget-sortable-list')).not.toBeNull();
-    const pick = /** @type {HTMLInputElement} */ (card.querySelector(`[data-aw-pick="${K}"]`));
+    // widgets-1: a row of the widget list itself, not of the card under it
+    const pick = /** @type {HTMLInputElement} */ (
+      document.querySelector(`#widget-sortable-list [data-aw-pick="${K}"]`)
+    );
+    expect(card.querySelector('[data-aw-pick]')).toBeNull();
     expect(pick.checked).toBe(false);
     expect(card.querySelector('[data-aw-allow]')).toBeNull(); // not an administrator
     pick.checked = true;

@@ -145,6 +145,66 @@
   }
 }
 
+/* widgets-1: the end of a widget row: its size, its arrows and its switch, side by side */
+.widget-ctrls {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.widget-ctrls .widget-move {
+  margin: 0;
+}
+#mgmt-pane-widgets .widget-size-select {
+  width: auto;
+  min-width: 104px;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--kb-line-12);
+  background-color: var(--kb-shade-30);
+  color: var(--kb-text-strong);
+  border-radius: 6px;
+  font-size: var(--kb-fs-xs);
+}
+.widget-show {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.widget-sortable-item .widget-sortable-left {
+  min-width: 0;
+}
+/* a phone: the name and words on one line, the controls on the next, each a finger wide */
+@media (max-width: 600px) {
+  #mgmt-pane-widgets .widget-sortable-item {
+    flex-wrap: wrap;
+    row-gap: var(--kb-space-2);
+  }
+  #mgmt-pane-widgets .widget-sortable-left {
+    flex: 1 1 100%;
+  }
+  #mgmt-pane-widgets .widget-ctrls {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  #mgmt-pane-widgets .widget-size-select {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+  }
+  .widget-ctrls .widget-move {
+    margin-left: auto;
+  }
+  .widget-show {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* APP-C: Effects as three window looks */
 .effects-styles {
   display: grid;

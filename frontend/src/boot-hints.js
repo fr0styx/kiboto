@@ -106,15 +106,45 @@ export function noteWords(lang, doc = document) {
   write({ words: { lang, t } });
 }
 
+/** The person's widget choices as widgets.js keeps them ({} when none or unreadable). */
+function widgetsConfig() {
+  try {
+    const c = JSON.parse(store()?.getItem('kiboto_widgets_config') || '{}');
+    return c && typeof c === 'object' ? c : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Whether the weather card has a place to show (widgets.js asks for one otherwise). */
 function weatherPlaceSet() {
-  try {
-    const c = JSON.parse(store()?.getItem('kiboto_widgets_config') || '{}') || {};
-    return Boolean(
-      c.weatherAuto || String(c.weatherCity || '').trim() || (c.weatherLat != null && c.weatherLon != null)
-    );
-  } catch {
-    return false;
+  const c = widgetsConfig();
+  return Boolean(c.weatherAuto || String(c.weatherCity || '').trim() || (c.weatherLat != null && c.weatherLon != null));
+}
+
+/**
+ * The widgets in the person's order (app widgets among the built-in ones) and at the sizes picked,
+ * as widgets.js puts them (widget-names.js placeWidgets, the sizes' classes), from the first frame.
+ */
+function placeWidgetsKept(box) {
+  const c = widgetsConfig();
+  const order = Array.isArray(c.order) ? c.order.filter((id) => typeof id === 'string' && ID.test(id)) : [];
+  const idOf = (/** @type {Element} */ el) => {
+    const raw = el.id.replace(/^widget-/, '');
+    return raw.startsWith('app-') ? raw : raw.replace(/-/g, '_');
+  };
+  if (order.length) {
+    [...box.children]
+      .map((el, i) => {
+        const at = order.indexOf(idOf(el));
+        return /** @type {[number, Element]} */ ([at >= 0 ? at : (idOf(el).startsWith('app-') ? 2e6 : 1e6) + i, el]);
+      })
+      .sort((a, b) => a[0] - b[0])
+      .forEach(([, el]) => box.append(el));
+  }
+  for (const [id, size] of Object.entries(c.sizes && typeof c.sizes === 'object' ? c.sizes : {})) {
+    const el = ID.test(id) && !id.startsWith('app-') && box.querySelector(`#widget-${id.replace(/_/g, '-')}`);
+    if (el && (size === 'small' || size === 'large')) el.classList.add(`wsz-${size}`);
   }
 }
 
@@ -162,6 +192,7 @@ export function drawKept(doc = document) {
   // the app widgets drawn last time keep their room from the first frame (app-widgets.js fills them)
   const box = $('desktop-widgets-container');
   for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
+  if (box) placeWidgetsKept(box);
   const phone = isPhone();
   // the icons hidden last time stay out until the account is read (desktop-icons.js takes this away)
   if (!phone) {

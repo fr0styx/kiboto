@@ -550,6 +550,76 @@
   transform: translateX(20px);
 }
 
+/* Each widget's own size (widgets-1, picked in Settings › Desktop and Start). Medium is the card as
+   it always was. Small is a tight card with the main reading on one line; large draws the reading
+   clearly bigger. The classes go on before the first paint (boot-hints.js), so a refresh does not
+   move the desktop. */
+#desktop-widgets-container .desktop-widget.wsz-small {
+  padding: 10px 14px;
+}
+#desktop-widgets-container .desktop-widget.wsz-small .widget-header {
+  margin-bottom: 6px;
+}
+#desktop-widgets-container #widget-clock.wsz-small #w-clock-date,
+#desktop-widgets-container #widget-ai-accelerator.wsz-small .ai-gauge-sub,
+#desktop-widgets-container #widget-ai-accelerator.wsz-small .ai-engine-footer,
+#desktop-widgets-container #widget-weather.wsz-small .dsk-col-3,
+#desktop-widgets-container #widget-system.wsz-small .dsk-box-2,
+#desktop-widgets-container #widget-net-dial.wsz-small .net-dial-svg-wrap,
+#desktop-widgets-container #widget-ups-gauge.wsz-small .dsk-row-xs-2 {
+  display: none;
+}
+/* one line: the weather's temperature and sky, the processor and memory side by side, RX and TX */
+#desktop-widgets-container #widget-weather.wsz-small .dsk-col-2 {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--kb-space-2);
+}
+#desktop-widgets-container #widget-system.wsz-small .dsk-col-4,
+#desktop-widgets-container #widget-net-dial.wsz-small .dsk-col-xs {
+  flex-direction: row;
+  gap: var(--kb-space-4);
+}
+#desktop-widgets-container #widget-system.wsz-small .dsk-col-4 > *,
+#desktop-widgets-container #widget-net-dial.wsz-small .dsk-col-xs > * {
+  flex: 1;
+  margin: 0;
+  gap: var(--kb-space-2);
+}
+#desktop-widgets-container #widget-net-dial.wsz-small .dsk-col-xs {
+  flex: 1;
+}
+#desktop-widgets-container #widget-net-dial.wsz-small .dsk-col-xs > * {
+  justify-content: space-between;
+}
+#desktop-widgets-container #widget-net-dial.wsz-small .dsk-col-xs > * > * {
+  min-width: 0;
+  white-space: nowrap;
+}
+#desktop-widgets-container #widget-clock.wsz-small .dsk-fs24-bold-strong-mono {
+  font-size: 20px;
+}
+#desktop-widgets-container .desktop-widget.wsz-large {
+  padding: 18px 18px 20px;
+}
+#desktop-widgets-container #widget-clock.wsz-large .dsk-fs24-bold-strong-mono {
+  font-size: 56px;
+}
+#desktop-widgets-container #widget-clock.wsz-large .dsk-fs14 {
+  font-size: 26px;
+}
+#desktop-widgets-container #widget-clock.wsz-large #w-clock-date {
+  margin-top: 6px;
+  font-size: var(--kb-fs-title);
+}
+#desktop-widgets-container #widget-calendar.wsz-large .cal-day {
+  padding: 9px 0;
+  font-size: var(--kb-fs-title);
+}
+#desktop-widgets-container #widget-calendar.wsz-large .cal-weekday {
+  padding: 4px 0;
+}
+
 /* Sortable Available Widgets List */
 .widget-sortable-item {
   display: flex;

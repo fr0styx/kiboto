@@ -763,11 +763,11 @@
         },
         {
           "id": "app_widgets",
-          "name": "Desktop widgets from apps",
+          "name": "Desktop widgets: sizes, order and widgets from apps",
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "An app's catalog entry can name small pages it serves as desktop widgets. Nothing shows until an administrator allows the app in Settings › Desktop and Start, under Widgets, and only people who may open the app can add its widgets there. Each widget runs in a sandboxed frame in an origin of its own: it can't read Kiboto's page, storage or cookies, and the person's sign-in is never sent to the app; Kiboto fetches the widget's files from the app under a signed address that reaches only the widget's own folder. A refresh draws each widget's card in its place from the first frame. No catalog app offers a widget yet. Tried in tests."
+          "note": "Each desktop widget has its own size in Settings › Desktop and Start, under Widgets: small, medium or large, offering only the sizes that widget draws well; the choice applies at once and goes with the person's account. The rows move by drag or by their up and down buttons, and the desktop and the keyboard follow that order. Everyone keeps today's sizes and order until they pick. An app's catalog entry can name small pages it serves as desktop widgets. Nothing shows until an administrator allows the app in Settings › Desktop and Start, under Widgets, and only people who may open the app can add its widgets there. Each widget runs in a sandboxed frame in an origin of its own: it can't read Kiboto's page, storage or cookies, and the person's sign-in is never sent to the app; Kiboto fetches the widget's files from the app under a signed address that reaches only the widget's own folder. A refresh draws each widget's card in its place from the first frame. An app widget is a row of the same list, so it can stand anywhere among the built-in ones, at the sizes its app offers; its title follows the person's language when the catalog entry gives it in that language. No catalog app offers a widget yet. Tried in tests."
         },
         {
           "id": "vm_desktop_widget",

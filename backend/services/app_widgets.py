@@ -3,7 +3,10 @@
 An app's catalog entry may name its widgets:
 
     "widgets": [{"id": "status", "title": "Downloads", "path": "/kiboto-widget/index.html",
-                 "sizes": ["small", "medium"]}]
+                 "sizes": ["small", "medium"], "titles": {"de": "Downloads", "zh": "下载"}}]
+
+"titles" is optional: the widget's title in Kiboto's other languages, shown when the person's
+language is one of them; the desktop shows "title" otherwise.
 
 The app serves the page at that path on its own web port; Kiboto reaches it where it reaches the
 other apps it talks to (app_wiring_write.api_base), so it works with Kiboto in a container too. Nothing shows until an administrator
@@ -48,6 +51,7 @@ _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 _PATH = re.compile(r"^/[A-Za-z0-9._~/-]{0,199}$")
 _SUB = re.compile(r"^[A-Za-z0-9._~/-]{0,200}$")
 _LABEL = b"kiboto-app-widget:"
+LANGS = ("en", "de", "es", "fr", "zh")  # the languages Kiboto's pages speak
 _MAC_LEN = 32
 # what the browser gets of the app's answer
 _TYPES = re.compile(r"^[a-z]+/[a-z0-9.+-]+(; *charset=[A-Za-z0-9_-]+)?$")
@@ -80,20 +84,38 @@ def _clean_path(path: Any) -> str:
     return p
 
 
+def _title(value: Any) -> str:
+    return " ".join(str(value or "").split())[:40]
+
+
+def _titles(value: Any) -> dict[str, str]:
+    """A widget's title in Kiboto's languages, from "titles": {"de": ..., "zh-CN": ...}; others left out."""
+    out: dict[str, str] = {}
+    for lang, words in value.items() if isinstance(value, dict) else ():
+        code = str(lang).lower()[:2]
+        text = _title(words) if isinstance(words, str) else ""
+        if code in LANGS and text and code not in out:
+            out[code] = text
+    return out
+
+
 def declared(entry: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The widgets a catalog entry names, checked: an id, a title, a path on the app and the sizes
-    it fits ("small", "medium"; the first is the default). Anything else is left out."""
+    """The widgets a catalog entry names, checked: an id, a title (and its words in Kiboto's other
+    languages, if given), a path on the app and the sizes it fits ("small", "medium"; the first is
+    the default). Anything else is left out."""
     raw = (entry or {}).get("widgets")
     out: list[dict[str, Any]] = []
     for w in raw if isinstance(raw, list) else []:
         if not isinstance(w, dict) or len(out) >= MAX_WIDGETS:
             continue
         wid, path = str(w.get("id") or ""), _clean_path(w.get("path"))
-        title = " ".join(str(w.get("title") or "").split())[:40]
+        title = _title(w.get("title"))
         fits = w.get("sizes", ["small"])
         sizes = [s for s in fits if s in SIZES] if isinstance(fits, list) else []
         if _ID.match(wid) and path and title and sizes and wid not in {o["id"] for o in out}:
             out.append({"id": wid, "title": title, "path": path, "sizes": list(dict.fromkeys(sizes))})
+            if titles := _titles(w.get("titles")):
+                out[-1]["titles"] = titles
     return out
 
 
@@ -149,6 +171,8 @@ def available(user: dict[str, Any], rows: list[dict[str, Any]] | None = None) ->
                     "url": PREFIX + mint(name, w["id"], base + "/", str(user.get("id") or "")) + "/" + page,
                 }
             )
+            if w.get("titles"):
+                out[-1]["titles"] = w["titles"]
     return out
 
 

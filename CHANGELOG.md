@@ -270,6 +270,10 @@ The drive replacement guide shows the front of this Kiboto with the drive to pul
 
 Friends' Kiboto: keep a friend's shared folder in step in one of your shared folders. A dry run shows what it would do first; a file changed on both boxes is kept twice, the friend's copy named after its box, and a folder shared to read is copied one way. What it deletes or replaces here goes to the shared folder's Recycle Bin. Off until an administrator sets it up.
 
+Widgets: each desktop widget has its own size in Settings › Desktop and Start, under Widgets (small, medium or large, offering only the sizes that widget draws well). It applies at once, goes with your account and is in place from the first frame of a refresh. Everyone keeps today's sizes until they pick.
+
+Widgets: app widgets now sit in the same list as the built-in ones, so one can stand anywhere on the desktop, moved by dragging its row or by its up and down buttons. The desktop and the keyboard follow that order. Widgets that no order names go last, as before.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
@@ -462,6 +466,12 @@ Machines: a machine on the private network no longer offers an SSH command, a re
 
 Kiboto OS: the service that answers this Kiboto's name on the home network no longer starts again each time one of Kiboto's own internal networks comes or goes, and no longer answers on them.
 
+Widgets: the network and host widget descriptions in Settings say "this Kiboto" instead of "this NAS".
+
+Widgets: an app widget whose page follows Kiboto's light or dark is drawn on the card's glass in both, and loads again in the new look when the desktop turns light or dark (it kept the first look and showed as an opaque box).
+
+Widgets: the network dial no longer shows an empty dash chip when the port speed is unknown.
+
 #### Changed
 
 Photos: new installs read JPEG XL photos by default; existing installs keep their setting.
@@ -631,6 +641,8 @@ People › Devices away from home: each device is a row with an icon, its name a
 The phone test page uses the app's own type and a filled Run the test button.
 
 Kiboto calls itself Kiboto: about 500 sentences that still said "the NAS" or "this NAS" now say "this Kiboto" in all five languages, including the Sync sheets (Folder on this Kiboto, Copy to Kiboto, Keep Kiboto's copy), the Kib web search switch, power and UPS messages, virtual machines, Photos and Videos. NAS stays where it names a kind of device, such as NAS drives.
+
+Widgets: the built-in widgets' names (in the move buttons and the size pickers) come in every language Kiboto speaks, and an app widget's title follows your language when its catalog entry gives it in that language (an optional "titles" field beside "title").
 
 #### Changes
 

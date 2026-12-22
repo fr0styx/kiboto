@@ -356,10 +356,16 @@ describe('Tier 2: Aero Snap 2.0, Single Desktop Invariant, Spotlight Actions & M
       KibotoEventBus.emit('stats:updated', { net: { rx_rate: 0, tx_rate: 0, link_speed_mbps: 100 } });
       await new Promise((resolve) => requestAnimationFrame(resolve));
       expect(badge.textContent).toBe('100M');
-      // a card that does not say its speed shows a dash, never a made-up 1G
+      expect(badge.hidden).toBe(false);
+      // a card that does not say its speed shows no chip (widgets-1: an empty dash said nothing), never a made-up 1G
       KibotoEventBus.emit('stats:updated', { net: { rx_rate: 0, tx_rate: 0, link_speed_mbps: null } });
       await new Promise((resolve) => requestAnimationFrame(resolve));
-      expect(badge.textContent).toBe('—');
+      expect(badge.textContent).toBe('');
+      expect(badge.hidden).toBe(true);
+      KibotoEventBus.emit('stats:updated', { net: { rx_rate: 0, tx_rate: 0, link_speed_mbps: 2500 } });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(badge.textContent).toBe('2.5G');
+      expect(badge.hidden).toBe(false);
 
       // Check UPS Gauge
       const upsBat = document.getElementById('w-ups-battery');

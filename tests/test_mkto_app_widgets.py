@@ -131,6 +131,27 @@ def test_the_declaration_is_tidied():
     assert app_widgets.declared(None) == [] and app_widgets.declared({"widgets": "x"}) == []
 
 
+def test_a_widget_may_name_its_title_in_kibotos_languages():
+    # widgets-1: the desktop shows these in the person's language, the widget's own title otherwise
+    titles = {"de": "  Warteschlange ", "zh-CN": "队列", "ZH": "second", "nl": "Wachtrij", "fr": "", "es": 7, "x": "y"}
+    (w,) = app_widgets.declared({"widgets": [{**WIDGET, "titles": titles}]})
+    assert w["titles"] == {"de": "Warteschlange", "zh": "队列"}
+    (w,) = app_widgets.declared({"widgets": [{**WIDGET, "titles": {"de": "x" * 60}}]})
+    assert w["titles"] == {"de": "x" * 40}
+    for none in ({"nl": "Wachtrij"}, "Warteschlange", ["de"], None):
+        assert "titles" not in app_widgets.declared({"widgets": [{**WIDGET, "titles": none}]})[0]
+
+
+def test_the_titles_reach_the_person(box, monkeypatch):
+    catalog = [{**CATALOG[0], "widgets": [{**WIDGET, "titles": {"de": "Warteschlange"}}]}]
+    monkeypatch.setattr("backend.services.app_catalog.get_all_catalog_apps", lambda: catalog)
+    app_widgets.set_allowed("queue", True)
+    (w,) = app_widgets.available(ADMIN, box)
+    assert (w["title"], w["titles"]) == ("Queue", {"de": "Warteschlange"})
+    monkeypatch.setattr("backend.services.app_catalog.get_all_catalog_apps", lambda: CATALOG)
+    assert "titles" not in app_widgets.available(ADMIN, box)[0]
+
+
 def test_a_token_opens_only_what_it_names_until_it_runs_out():
     tok = app_widgets.mint("queue", "queue", "/kiboto-widget/", "u-admin", now=1000)
     assert app_widgets.opened(tok, now=1000) == {

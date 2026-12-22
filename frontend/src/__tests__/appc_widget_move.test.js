@@ -31,7 +31,10 @@ describe('widget move buttons', () => {
     expect(l.querySelectorAll('.widget-move-btn').length).toBe(6);
     expect(btn(l, 'system', 'up').getAttribute('aria-label')).toBe('Move system widget up');
     expect(btn(l, 'system', 'up').nextElementSibling.dataset.move).toBe('down');
-    expect(l.querySelector('[data-widget-id="clock"] .widget-move').nextElementSibling.tagName).toBe('INPUT');
+    // widgets-1: then the switch, in a label with a finger-sized area
+    const show = l.querySelector('[data-widget-id="clock"] .widget-move').nextElementSibling;
+    expect(show.className).toBe('widget-show');
+    expect(show.firstElementChild.tagName).toBe('INPUT');
   });
 
   it('switches off up on the first row and down on the last', () => {
