@@ -1,9 +1,9 @@
 {
   "important": 3082,
   "buttonClasses": 58,
-  "inlineStyles": 633,
+  "inlineStyles": 632,
   "emojiIcons": 2,
-  "colours": 1920,
+  "colours": 1919,
   "primitiveUses": 69,
   "importantPerFile": {
     "frontend/index.html": 31,
@@ -87,7 +87,7 @@
     "frontend/src/components/setup-wizard.js": 4,
     "frontend/src/components/stack-modal.js": 17,
     "frontend/src/components/terminal-view.js": 22,
-    "frontend/src/components/users.js": 6,
+    "frontend/src/components/users.js": 5,
     "frontend/src/components/vm/console-ansi.js": 51,
     "frontend/src/components/vm/console.js": 8,
     "frontend/src/components/vm/edit-modal.js": 2,

@@ -286,6 +286,15 @@ export function loadDrawnPages() {
 export function drawPageOf(page, root = document) {
   const win = root.getElementById?.('management-window');
   if (win) win.dataset.settingsAt = page || '';
+  // a page head's "Settings" (My account, Keys, Updates draw theirs in the page): one listener, as
+  // settings-pages.js's, which then finds it there
+  if (win && !win.dataset.pageLinks) {
+    win.dataset.pageLinks = '1';
+    win.addEventListener('click', (e) => {
+      const link = e.target instanceof Element ? e.target.closest('[data-open-page]') : null;
+      if (link) /** @type {any} */ (window).openManagementSection?.(link.getAttribute('data-open-page'));
+    });
+  }
   if (!DRAWN.includes(page || '')) return false;
   if (pagesCode) pagesCode.drawPage(page, root);
   else

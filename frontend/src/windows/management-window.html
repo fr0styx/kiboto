@@ -39,7 +39,7 @@
             <span class="mgmt-sidebar-text" data-i18n="setx.you">You</span>
           </button>
           <div class="mgmt-sidebar-pages" id="mgmt-pages-you" role="group" hidden>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/account" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-account" data-route="account">
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/account" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-account" data-route="account">
               <span class="mgmt-sidebar-text" data-i18n="account.title">My account</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/look" data-own-head data-saves-now data-mgmt-target="mgmt-sec-wallpaper" data-route="appearance">
@@ -137,7 +137,7 @@
               <span class="mgmt-sidebar-text" data-i18n="sec.advisor_title">Security check</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/signin" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="sec-signin" data-route="security"><span class="mgmt-sidebar-text" data-i18n="setcv.page_signin">Sign-in rules</span></button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/keys" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/keys" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys for apps and scripts</span>
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/firewall" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="firewall-card" data-route="security"><span class="mgmt-sidebar-text" data-i18n="fw.title">Firewall</span></button>
@@ -177,7 +177,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-about" data-route="general">
               <span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_about">About and name</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/updates" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="updates-card" data-route="machine" data-admin-only><span class="mgmt-sidebar-text" data-i18n="updates.title">Updates</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/updates" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="updates-card" data-route="machine" data-admin-only><span class="mgmt-sidebar-text" data-i18n="updates.title">Updates</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/time" data-mgmt-target="mgmt-sec-system" data-mgmt-pane="mgmt-pane-sys-time" data-route="machine">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_time">Date and time</span>
             </button>
@@ -2291,10 +2291,14 @@
             <!-- its panes are sidebar pages (setui-a) -->
             <!-- My account (SET-19) -->
             <div id="mgmt-pane-account" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-users"/></svg> <span data-i18n="account.title">My account</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="myac.desc">Your profile and picture, how you sign in, where you are signed in, and your data.</div>
-              </div>
+              <!-- the SettingsAccount board's page head, as Look's -->
+              <header class="sth-head acc-head">
+                <div class="sth-head-text">
+                  <button type="button" class="sth-crumb" data-open-page="settings/overview" data-i18n="mgmt.title">Settings</button>
+                  <h2 class="sth-title" data-i18n="account.title">My account</h2>
+                  <p class="sth-line" data-i18n="myac.desc">Your profile and picture, how you sign in, where you are signed in, and your data.</p>
+                </div>
+              </header>
               <div class="mgmt-detail-body account-body">
                 <section id="acc-profile-card" class="acc-card" aria-labelledby="acc-card-name">
                   <span id="acc-card-avatar" class="acc-card-avatar" aria-hidden="true"></span>
@@ -2383,32 +2387,20 @@
             <div id="users-pane-sessions" class="users-subpane">
               <div class="users-bar">
                 <div>
-                  <div class="users-bar-title" data-i18n="users.sessions_title">Signed-in browsers and devices</div>
+                  <div class="users-bar-title" id="acc-sessions-title" data-i18n="users.sessions_title">Signed-in browsers and devices</div>
                   <div class="users-bar-desc" data-i18n="users.sessions_desc">Sign out anything you don't recognise.</div>
                 </div>
                 <div class="users-bar-actions">
                   <button type="button" id="btn-refresh-sessions" class="btn-pill-toggle" data-i18n="common.refresh">
                     🔄 Refresh
                   </button>
-                  <button type="button" id="btn-revoke-all-sessions" class="suite-toolkit-btn danger users-bar-btn is-xs" data-i18n="users.sign_out_others">
+                  <button type="button" id="btn-revoke-all-sessions" class="btn-pill-toggle" data-i18n="users.sign_out_others">
                     Sign out everywhere else
                   </button>
                 </div>
               </div>
-              <div class="table-container users-table-wrap" tabindex="0">
-                <table class="kb-datatable kb-datatable--roomy users-table users-table--narrow">
-                  <thead>
-                    <tr class="users-thead">
-                      <th data-i18n="users.col_device">Browser or device</th>
-                      <th data-i18n="users.col_ip">IP address</th>
-                      <th data-i18n="users.col_first">Signed in</th>
-                      <th data-i18n="users.col_last">Last active</th>
-                      <th class="is-end" data-i18n="users.col_actions">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="sessions-table-body"></tbody>
-                </table>
-              </div>
+              <!-- one row per browser (the SettingsAccountSignin board): what it is and when, Sign out at the end -->
+              <ul id="sessions-table-body" class="acc-sessions" aria-labelledby="acc-sessions-title"></ul>
             </div>
                 </section>
 
@@ -2748,10 +2740,14 @@
             </div>
             <!-- Connections (SET-23) -->
             <div id="mgmt-pane-connections" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-key"/></svg> <span data-i18n="setb.page_keys">Keys for apps and scripts</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.keys_desc">Tokens that let scripts and other apps use Kiboto, and the sign-in your apps can share.</div>
-              </div>
+              <!-- the SettingsKeysSso board's page head, as Look's -->
+              <header class="sth-head conn-head">
+                <div class="sth-head-text">
+                  <button type="button" class="sth-crumb" data-open-page="settings/overview" data-i18n="mgmt.title">Settings</button>
+                  <h2 class="sth-title" data-i18n="setb.page_keys">Keys for apps and scripts</h2>
+                  <p class="sth-line" data-i18n="setb.keys_desc">Tokens that let scripts and other apps use Kiboto, and the sign-in your apps can share.</p>
+                </div>
+              </header>
               <div class="mgmt-detail-body conn-body">
                 <p class="kb-sub conn-admins" data-i18n="conn.admins_only">Only administrators set up connections.</p>
                 <h3 class="account-h" data-i18n="conn.tokens" data-admin-only>API tokens</h3>
@@ -3073,12 +3069,23 @@
             </div>
 
             <!-- Updates: administrators only -->
-            <div class="drawer-card ab-box-2" id="updates-card" data-admin-only>
+            <div class="drawer-card" id="updates-card" data-admin-only>
+              <!-- the SettingsUpdates board: the page head, then one card (every day, the channel, the state) -->
+              <header class="sth-head upd-head">
+                <div class="sth-head-text">
+                  <button type="button" class="sth-crumb" data-open-page="settings/overview" data-i18n="mgmt.title">Settings</button>
+                  <h2 class="sth-title" data-i18n="updates.title">Updates</h2>
+                  <p class="sth-line" data-i18n="updates.page_line">New versions of Kiboto, from the channel you choose. Nothing installs without your approval.</p>
+                </div>
+              </header>
+              <div class="ab-box-2 upd-box">
               <div class="ab-row-4">
-                <div>
-                  <span class="card-head-title ab-fs14-bold-strong" data-i18n="updates.title">Updates</span>
-                  <label class="update-daily" for="update-daily-toggle"><input type="checkbox" id="update-daily-toggle" checked> <span data-i18n="updates.daily">Check for updates every day</span></label>
-                  <span class="ab-xs-muted" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases in their test week) or Edge (every change, for testers).</span>
+                <div class="upd-daily">
+                  <span class="upd-daily-text">
+                    <label class="upd-daily-name" for="update-daily-toggle" data-i18n="updates.daily">Check for updates every day</label>
+                    <span class="ab-xs-muted" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases in their test week) or Edge (every change, for testers).</span>
+                  </span>
+                  <input type="checkbox" class="sth-switch" role="switch" id="update-daily-toggle" checked>
                 </div>
                 <div class="ab-row-5">
                   <!-- Release Channel Chooser -->
@@ -3151,6 +3158,7 @@
                     <code class="ab-accent-box">docker compose pull && docker compose up -d</code>
                   </div>
                 </div>
+              </div>
               </div>
             </div>
 

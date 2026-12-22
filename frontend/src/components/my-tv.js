@@ -13,7 +13,8 @@ const AC_NEW = ['new', 'password'].join('-');
 
 /** Why it can't be turned on yet ('' when it can, or is on). */
 export function waitText(me) {
-  if (!me.installed) return t('jtv.wait_install', 'Jellyfin is not installed on this NAS.');
+  if (!me.installed)
+    return t('jtv.wait_install', 'Jellyfin is not installed on this NAS. An administrator can install it in Apps.');
   if (!me.connected) return t('jtv.wait_connect', 'An administrator connects Jellyfin in Cinema settings first.');
   if (me.kid_waits) return t('jtv.kid_wait', 'An adult turns this on for you in Cinema settings.');
   return '';
@@ -22,9 +23,11 @@ export function waitText(me) {
 /** The section's body. me = GET /api/videos/tv/me. */
 export function myTvHtml(me) {
   const wait = waitText(me);
-  const sw = me.can_turn_on
-    ? html`<input type="checkbox" role="switch" class="jtv-sw" data-jtv-me aria-label="${t('jtv.use', 'Use on the TV')}" data-i18n-aria-label="jtv.use" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`
-    : '';
+  // a missing app has no switch: the line says how to get it (ui-account-missing-app-switch)
+  const sw =
+    me.can_turn_on && (me.installed || me.on)
+      ? html`<input type="checkbox" role="switch" class="jtv-sw" data-jtv-me aria-label="${t('jtv.use', 'Use on the TV')}" data-i18n-aria-label="jtv.use" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`
+      : '';
   const password = me.linked
     ? html`<form class="jtv-form" data-jtv-pw novalidate>
         <p class="kb-sub">${t('jtv.your_name', 'Your name in Jellyfin: {name}', { name: me.name })}</p>

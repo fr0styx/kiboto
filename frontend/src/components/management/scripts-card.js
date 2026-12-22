@@ -8,8 +8,8 @@
  *
  * Drawn from the Settings boards' parts (SettingsPage): a heading over a card of rows, each with the
  * row icon, the name, the schedule in words and the state line, and the pause switch at the row's
- * end; "New script" under the rows; a script opens in a sheet (sheet-head.js), where it is changed,
- * run or deleted, and what it printed is behind "Last runs".
+ * end; "New script" under the rows; a script opens in a sheet (sheet-head.js) at the window's right side,
+ * where it is changed, run or deleted, and what it printed is behind "Last runs".
  */
 import { api } from '../../api.js';
 import { showToast, showDangerConfirm } from '../../toast.js';
@@ -311,9 +311,7 @@ function form(script, dlg) {
         'A shell script. To use another language, start with a line such as #!/usr/bin/env python3.'
       )
     ),
-    field(t('scripts.f_when', 'When it runs'), kind),
-    minuteField,
-    atField,
+    el('div', { className: 'scx-when' }, field(t('scripts.f_when', 'When it runs'), kind), minuteField, atField),
     daysField,
     field(
       t('scripts.f_scope', 'What it may change'),
@@ -321,7 +319,7 @@ function form(script, dlg) {
       canLimit ? '' : t('scripts.no_limit', 'This system cannot limit a script to a folder.')
     ),
     folderField,
-    field(t('scripts.f_timeout', 'Stop it after (minutes)'), timeout),
+    el('div', { className: 'scx-timeout' }, field(t('scripts.f_timeout', 'Stop it after (minutes)'), timeout)),
     error,
     el('div', { className: 'kb-sheet-acts' }, cancel, save)
   );
@@ -455,6 +453,18 @@ async function loadRuns(dlg, id) {
   if (script && dlg.isConnected && !dlg.querySelector('form')) fillSheet(dlg, script);
 }
 
+/** Beside the list (the SettingsTaskSheet board): the sheet takes the right side of the Settings
+ *  window's body, its full height, with the list still in view. A phone keeps its bottom sheet. */
+function dock(dlg) {
+  const body = document.querySelector('#management-window .management-window-body');
+  const box = body?.getBoundingClientRect();
+  if (!box || box.width < 700 || document.body.classList.contains('phone-shell')) return;
+  dlg.classList.add('is-side');
+  dlg.style.setProperty('--scx-top', `${Math.round(box.top)}px`);
+  dlg.style.setProperty('--scx-right', `${Math.max(0, Math.round(window.innerWidth - box.right))}px`);
+  dlg.style.setProperty('--scx-h', `${Math.round(box.height)}px`);
+}
+
 /** The sheet: a new script's form, or a script with how it stands, its last runs and its actions. */
 function openSheet(script, runs = false) {
   document.getElementById('scripts-sheet')?.remove();
@@ -468,12 +478,16 @@ function openSheet(script, runs = false) {
     if (!dlg.dataset.aside) shut(dlg); // Escape
   });
   dlg.addEventListener('click', onSheetClick);
+  dock(dlg);
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   if (script) {
     _showing = { id: script.id, data: null, runs };
     fillSheet(dlg, script);
     if (runs) loadRuns(dlg, script.id);
+    // the sheet was empty as it opened, so it took the focus itself and showed a ring all round it
+    if (document.activeElement === dlg)
+      /** @type {HTMLElement | null} */ (dlg.querySelector('[data-sheet-x]'))?.focus();
   } else editSheet(dlg, null);
   return dlg;
 }

@@ -456,6 +456,16 @@ Apps: the old version Kiboto keeps after an update ("immich_server.backup.…") 
 
 Start: a Compose stack shows its web apps, each one entry (sonarr, radarr and prowlarr in one stack are three; Immich is one, its server); its database, cache and worker are no longer listed. Docker apps in Start, its search and on the phone are named as the catalog names them ("Immich", "Home Assistant") with the same logo as in Apps, instead of their container's name; other apps use their own name in title case. Pins and hidden apps stay as they were. A person given a stack or any part of it sees all its web apps, and a stack taken out of Start takes all its entries out.
 
+Settings: My account, Keys for apps and scripts and Updates open with the same head as Look, and Updates is one card with the daily check as a switch. On a phone each page's name shows once, at the top, and Look's themes show their whole names.
+
+Sign in to apps with Kiboto: the settings are rows with switches, the signing keys and the apps are tidy lists with their buttons at the end, and Add an app by hand and the values to copy sit in boxes of their own. On a phone an app's buttons no longer overlap.
+
+My account: signed-in browsers are a list of rows instead of a table, the section buttons no longer let headings show above them while you scroll, and TV or Music without its app says how to get it instead of showing a greyed-out switch.
+
+Scheduled tasks: a script opens in a sheet beside the list, with Delete, Edit and Run now at its foot.
+
+Questions that ask you to confirm something no longer show a chat bubble or bin before their title, and the household wallpaper's name shows in full.
+
 #### Changes
 
 Sync with your computer is for adults only on the server too (kids and guests are refused), Stop syncing asks first, and in My account the section appears only once Syncthing is set up; until then administrators see one line to set it up in App Center.

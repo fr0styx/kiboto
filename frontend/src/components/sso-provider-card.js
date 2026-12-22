@@ -9,6 +9,7 @@ import { formatDate } from '../format.js';
 import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showDangerConfirm, showToast } from '../toast.js';
+import '../styles/sso-lazy.css';
 
 await loadTexts('ssop');
 
@@ -41,7 +42,7 @@ function day(ts) {
 function issuerRow(st) {
   const kinds = Object.keys(st.available || {});
   if (!kinds.length)
-    return html`<p class="kb-muted ssop-warn">${t(
+    return html`<p class="sso-note is-warn ssop-warn">${t(
       'ssop.no_issuer',
       'There is no HTTPS address for apps to reach yet. Turn on HTTPS under Network first.'
     )}</p>`;
@@ -49,54 +50,63 @@ function issuerRow(st) {
     (k) =>
       html`<option value="${st.available[k]}" ${st.issuer === st.available[k] ? 'selected' : ''}>${kindName(k)}: ${st.available[k]}</option>`
   );
-  return html`<label class="kb-field"
-    ><span>${t('ssop.issuer', 'Address apps use to reach Kiboto')}</span>
-    <select class="tz-select-input" data-ssop="issuer">
+  return html`<label class="sso-field"
+    ><span class="sso-field-name">${t('ssop.issuer', 'Address apps use to reach Kiboto')}</span>
+    <select class="tz-select-input sso-input" data-ssop="issuer">
       <option value="" ${st.issuer ? '' : 'selected'}>${t('ssop.issuer_auto', 'Automatic: {url}', { url: st.issuer_now || '' })}</option>
       ${opts}
     </select></label
   >`;
 }
 
+/** The signing keys: a head with Rotate now at its end, then a box of rows (the key, how it stands). */
 function keysBlock(st) {
   const rows = (st.keys || []).map(
     (k) =>
-      html`<li><code>${String(k.kid).slice(0, 12)}</code> · ${keyState(k.state)} · ${t('ssop.key_from', 'from {date}', { date: day(k.use_from) })}</li>`
+      html`<li class="sso-key"><code class="sso-mono">${String(k.kid).slice(0, 12)}</code><span class="sso-sub">${keyState(k.state)} · ${t('ssop.key_from', 'from {date}', { date: day(k.use_from) })}</span></li>`
   );
   return html`<div class="ssop-keys">
-    <div class="kb-title kb-title--sub">${t('ssop.signers', 'Signing keys')}</div>
-    <p class="kb-muted">${t('ssop.keys_help', 'A new key is published a week before it is used, every 90 days.')}</p>
-    <ul class="kb-list ssop-list">
+    <div class="sso-row">
+      <span class="sso-row-text"
+        ><span class="sso-row-name">${t('ssop.signers', 'Signing keys')}</span
+        ><span class="sso-sub">${t('ssop.keys_help', 'A new key is published a week before it is used, every 90 days.')}</span></span
+      >
+      <button type="button" class="btn-pill-toggle" data-ssop="rotate">${t('ssop.rotate', 'Rotate now')}</button>
+    </div>
+    <ul class="sso-box ssop-list">
       ${rows}
     </ul>
-    <button type="button" class="btn-pill-toggle is-small" data-ssop="rotate">${t('ssop.rotate', 'Rotate now')}</button>
   </div>`;
 }
 
-/** The card's body for GET /api/sso-provider. */
+/** A setting as a row: its name (and a line under it), its switch at the row's end. */
+function switchRow(key, on, name, sub = '') {
+  return html`<label class="sso-row"
+    ><span class="sso-row-text"><span class="sso-row-name">${name}</span>${sub ? html`<span class="sso-sub">${sub}</span>` : ''}</span
+    ><input type="checkbox" class="sth-switch" role="switch" data-ssop="${key}" ${on ? 'checked' : ''}
+  /></label>`;
+}
+
+/** The card's body for GET /api/sso-provider (the SettingsKeysSso board). */
 export function cardHtml(st) {
-  const intro = html`<div class="kb-title">${t('ssop.title', 'Sign in to apps with Kiboto')}</div>
-    <p class="kb-muted">
-      ${t(
-        'ssop.intro',
-        'Apps that support OpenID Connect sign people in with their Kiboto account. Who may sign in follows each app’s “Who can open it”, and only Kiboto administrators become administrators inside apps.'
-      )}
-    </p>
-    <label class="kb-toggle"
-      ><input type="checkbox" data-ssop="enabled" ${st.enabled ? 'checked' : ''} /><span
-        >${t('ssop.turn_on', 'Turn on sign-in to apps')}</span
-      ></label
-    >`;
+  const intro = html`<div class="sso-head">
+      <div class="kb-title sso-title">${t('ssop.title', 'Sign in to apps with Kiboto')}</div>
+      <p class="sso-sub">
+        ${t(
+          'ssop.intro',
+          'Apps that support OpenID Connect sign people in with their Kiboto account. Who may sign in follows each app’s “Who can open it”, and only Kiboto administrators become administrators inside apps.'
+        )}
+      </p>
+    </div>
+    ${switchRow('enabled', st.enabled, t('ssop.turn_on', 'Turn on sign-in to apps'))}`;
   if (!st.enabled) return intro;
   return html`${intro}
-    <label class="kb-toggle"
-      ><input type="checkbox" data-ssop="skip" ${st.skip_adults ? 'checked' : ''} /><span
-        >${t('ssop.skip', 'Skip “Continue as” for adults')}</span
-      ></label
-    >
-    <p class="kb-muted">
-      ${t('ssop.skip_help', 'Adults go straight into the app. Children and guests always see the page and tap Continue.')}
-    </p>
+    ${switchRow(
+      'skip',
+      st.skip_adults,
+      t('ssop.skip', 'Skip “Continue as” for adults'),
+      t('ssop.skip_help', 'Adults go straight into the app. Children and guests always see the page and tap Continue.')
+    )}
     ${issuerRow(st)} ${keysBlock(st)}
     <div data-ssop-apps></div>`;
 }
@@ -157,7 +167,7 @@ function mountPoint(doc = document) {
   if (!next || !next.parentElement) return null;
   el = doc.createElement('div');
   el.id = MOUNT_ID;
-  el.className = 'kb-card kb-card--divided';
+  el.className = 'kb-card kb-card--divided sso-card';
   next.parentElement.insertBefore(el, next);
   return el;
 }

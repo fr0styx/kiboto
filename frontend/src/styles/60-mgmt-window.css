@@ -437,6 +437,10 @@ body.phone-shell .mgmt-phone-back,
 body.phone-shell .mgmt-phone-name { display: none; }
 body.phone-shell .mgmt-page-head.is-own { margin: 0; }
 body.phone-shell .mgmt-page-head.is-own > :not(.mgmt-phone-bar), body.phone-shell .sth-crumb { display: none; }
+/* the phone's top bar names the page (the SettingsPhonePage board): a page's own head keeps its line
+   and drops its big name, and a pane's first intro drops its title */
+body.phone-shell #management-window .sth-head .sth-title,
+body.phone-shell #management-window .mgmt-tab-pane > .mgmt-card-intro:first-child > .mgmt-card-intro-title { display: none; }
 .mgmt-phone-back { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
 .mgmt-phone-find { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--kb-text-strong); cursor: pointer; }
 .mgmt-phone-bar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

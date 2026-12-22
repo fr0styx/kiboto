@@ -317,6 +317,25 @@ describe('your own scripts', () => {
     expect(card().querySelector('[data-script-row="a1"]')).toBe(null);
   });
 
+  it('opens beside the list, at the right of the window, and puts the X in focus (lookfix-3)', async () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="management-window"><div class="management-window-body"></div></div>'
+    );
+    const body = /** @type {HTMLElement} */ (document.querySelector('.management-window-body'));
+    body.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 52, right: 1000, width: 900, height: 700 });
+    vi.spyOn(api, 'get').mockResolvedValue(view());
+    await renderScriptsCard();
+    await press(card().querySelector('[data-script-open="a1"]'));
+    expect(sheet().classList.contains('is-side')).toBe(true);
+    expect(sheet().style.getPropertyValue('--scx-top')).toBe('52px');
+    expect(sheet().style.getPropertyValue('--scx-h')).toBe('700px');
+    expect(sheet().style.getPropertyValue('--scx-right')).toBe(`${Math.max(0, window.innerWidth - 1000)}px`);
+    await press(sheet().querySelector('[data-script-act="edit"]'));
+    expect(sheet().querySelector('.scx-when select[name="kind"]')).not.toBe(null);
+    expect(sheet().querySelector('.scx-timeout input[name="timeout"]')).not.toBe(null);
+  });
+
   it('a held script cannot be run from its sheet until it is allowed again', async () => {
     vi.spyOn(api, 'get').mockResolvedValue(view({ scripts: [{ ...NIGHT, held: true, enabled: false }] }));
     await renderScriptsCard();

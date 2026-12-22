@@ -141,10 +141,21 @@ function drawIndex(doc) {
       return b;
     })
   );
-  // a group jumped to starts below both strips
-  const gap = (strip?.offsetHeight || 0) + nav.offsetHeight + 8;
-  groups.forEach((g) => /** @type {HTMLElement} */ (g).style.setProperty('--acc-scroll-gap', `${gap}px`));
+  placeIndex(doc, nav, strip);
   return groups;
+}
+
+/** Where the index stays and where a group jumped to starts: below Settings' tab strip (when there is
+ *  one) and the index, measured as they are drawn now (the index wraps to two rows on a phone). With no
+ *  strip the index also covers the pane's top padding, so no text shows above it (ui-account-sticky-pills-cover). */
+function placeIndex(doc, nav, strip = null) {
+  const pane = /** @type {HTMLElement | null} */ (nav.closest('.mgmt-content-pane, #mgmt-content-pane'));
+  const pad = pane && !strip?.offsetHeight ? parseFloat(getComputedStyle(pane).paddingTop) || 0 : 0;
+  nav.style.setProperty('--acc-index-cover', `${pad}px`);
+  const gap = (strip?.offsetHeight || 0) + nav.offsetHeight - pad + 8;
+  doc
+    .querySelectorAll('.acc-group')
+    .forEach((g) => /** @type {HTMLElement} */ (g).style.setProperty('--acc-scroll-gap', `${gap}px`));
 }
 
 /** The index: each link scrolls its group into view; the group in view is marked. */
@@ -162,6 +173,7 @@ function wireIndex(doc) {
     const link = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-acc-go]'));
     if (!link) return;
     const group = doc.getElementById(link.dataset.accGo || '');
+    placeIndex(doc, nav, nav.closest('.mgmt-detail-card')?.querySelector('.mgmt-sticky-subnav'));
     group?.scrollIntoView?.({ block: 'start' });
     /** @type {HTMLElement | null} */ (group?.querySelector('.acc-group-h'))?.focus({ preventScroll: true });
     mark(link.dataset.accGo);

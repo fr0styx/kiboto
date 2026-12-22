@@ -48,7 +48,10 @@
 .avc-zoom input { flex: 1; min-height: 32px; }
 
 /* the four groups, the index that stays in view, and the rows */
-.acc-index { position: sticky; top: var(--acc-index-top, 0); z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--kb-line-8); }
+/* stuck at the pane's top it also covers the pane's padding above it (--acc-index-cover, my-profile.js):
+   text scrolled past showed in that band, over the index (ui-account-sticky-pills-cover); the margin
+   keeps it where it was before it sticks */
+.acc-index { position: sticky; top: calc(var(--acc-index-top, 0px) - var(--acc-index-cover, 0px)); z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: calc(0px - var(--acc-index-cover, 0px)); padding: calc(8px + var(--acc-index-cover, 0px)) 0 8px; border-bottom: 1px solid var(--kb-line-8); }
 /* like Settings' tab strip: the window's own tint only while the page is scrolled (window glass) */
 .subnav-over .acc-index, .subnav-over .acc-index-link { background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88)); }
 /* the text scrolling under it showed through the index's buttons (trial 41): blur what is behind it */
@@ -74,6 +77,13 @@
 .acc-pwd-form[hidden] { display: none; }
 .acc-pwd-mismatch { font-size: var(--kb-fs-xs); font-weight: 600; margin-top: 6px; align-items: center; gap: 4px; color: var(--kb-text-crit); }
 #users-pane-2fa, #users-pane-sessions { display: flex; flex-direction: column; gap: 8px; }
+/* the signed-in browsers (SettingsAccountSignin): a row each, what it is and when, Sign out at the end */
+.acc-sessions { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.acc-session .acc-row-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 700; }
+.acc-session-here { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-ok); background: color-mix(in srgb, var(--kb-text-ok) 14%, transparent); }
+.acc-session-here::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: currentColor; }
+.acc-session-said { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.acc-session-said.is-crit { color: var(--kb-text-crit); }
 
 @media (max-width: 600px) {
   .acc-card { flex-direction: column; text-align: center; }

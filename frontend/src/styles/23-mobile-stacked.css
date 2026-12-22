@@ -317,7 +317,8 @@
     box-sizing: border-box !important;
   }
 
-  .smart-modal-header {
+  /* not Settings' strip: on a phone the top bar names the page, so the strip stays hidden (60-mgmt-window.css) */
+  .smart-modal-header:not(:where(#management-window-header)) {
     flex-shrink: 0 !important;
     height: 42px !important;
     min-height: 42px !important;

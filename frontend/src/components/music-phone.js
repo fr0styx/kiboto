@@ -230,7 +230,8 @@ export function bindMusic(host) {
 
 /** Why it can't be turned on yet ('' when it can, or is on). */
 export function waitText(me) {
-  if (!me.installed) return t('mph.wait_install', 'Navidrome is not installed on this NAS.');
+  if (!me.installed)
+    return t('mph.wait_install', 'Navidrome is not installed on this NAS. An administrator can install it in Apps.');
   if (!me.connected)
     return t('mph.wait_connect', 'An administrator connects Navidrome in Settings › Apps › Music first.');
   return '';
@@ -240,7 +241,11 @@ export function waitText(me) {
 export function myMusicHtml(me) {
   const wait = waitText(me);
   const label = t('mph.title', 'Music on your phone');
-  const sw = html`<input type="checkbox" role="switch" class="jtv-sw" data-mph-me aria-label="${label}" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`;
+  // a missing app has no switch: the line says how to get it (ui-account-missing-app-switch)
+  const sw =
+    me.installed || me.on
+      ? html`<input type="checkbox" role="switch" class="jtv-sw" data-mph-me aria-label="${label}" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`
+      : '';
   let password = html``;
   if (me.linked && me.own_admin)
     password = html`<p class="kb-sub">${t('mph.own_admin', 'Your Navidrome account is an administrator’s: change its password in Navidrome.')}</p>`;

@@ -536,13 +536,39 @@ export async function deletePerson(userId, username, choice, m) {
   }
 }
 
+/** One signed-in browser as a row (the SettingsAccountSignin board): what it is and when, and Sign
+ *  out at the end (the browser in use says "This device" and has no button). */
+export function sessionRowHtml(s) {
+  const here = !!s.is_current;
+  const line = [
+    deviceName(s.user_agent) || t('users.unknown_browser', 'Unknown browser'),
+    s.ip_address || t('users.ip_unknown', 'Unknown'),
+    t('users.sess_signed', 'signed in {when}', { when: formatDateTime(s.created_at) }),
+    here
+      ? t('users.sess_in_use', 'in use')
+      : t('users.sess_active', 'last active {when}', { when: formatDateTime(s.last_active_at) }),
+  ].join(' · ');
+  return html`<li class="acc-row acc-session">
+    <div class="acc-row-text">
+      <div class="acc-row-title">
+        ${here ? t('users.this_browser', 'This browser') : t('users.other_device', 'Another device')}
+        ${here ? html`<span class="acc-session-here">${t('users.this_device', 'This device')}</span>` : ''}
+      </div>
+      <div class="acc-row-sub">${line}</div>
+    </div>
+    ${here ? '' : html`<button type="button" class="btn-pill-toggle btn-revoke-session" data-id="${s.id}">${t('users.sign_out', 'Sign out')}</button>`}
+  </li>`;
+}
+
+/** A line in the list's place: loading, none, or why it failed. */
+function sessionsSaid(text, crit = false) {
+  return html`<li class="acc-row acc-session-said${crit ? ' is-crit' : ''}">${text}</li>`;
+}
+
 export async function loadSessionsList() {
   const container = document.getElementById('sessions-table-body');
   if (!container) return;
-  container.innerHTML =
-    '<tr><td colspan="5" class="kb-datatable-msg">' +
-    escapeHtml(t('users.sessions_loading', 'Loading sign-ins…')) +
-    '</td></tr>';
+  container.innerHTML = sessionsSaid(t('users.sessions_loading', 'Loading sign-ins…'));
 
   try {
     const res = await apiFetch('/api/auth/sessions', { credentials: 'include' });
@@ -551,42 +577,11 @@ export async function loadSessionsList() {
     const sessions = data.sessions || [];
 
     if (sessions.length === 0) {
-      container.innerHTML =
-        '<tr><td colspan="5" class="kb-datatable-msg">' +
-        escapeHtml(t('users.sessions_none', 'No other sign-ins.')) +
-        '</td></tr>';
+      container.innerHTML = sessionsSaid(t('users.sessions_none', 'No other sign-ins.'));
       return;
     }
 
-    container.innerHTML = sessions
-      .map((s) => {
-        const createdStr = formatDateTime(s.created_at);
-        const lastStr = formatDateTime(s.last_active_at);
-        const isCurrent = !!s.is_current;
-
-        return `
-        <tr>
-          <td class="is-bold">
-            <span aria-hidden="true">${isCurrent ? '💻' : '🌐'}</span> ${escapeHtml(isCurrent ? t('users.this_browser', 'This browser') : t('users.other_device', 'Another device'))}
-            ${isCurrent ? '<span style="font-size: var(--kb-fs-xs); background:rgba(51,205,184,0.2); color:var(--ok2); padding:2px 6px; border-radius:4px; margin-left:6px;">' + escapeHtml(t('users.this_device', 'This device')) + '</span>' : ''}
-            <div class="kb-sub is-spaced">${escapeHtml(deviceName(s.user_agent) || t('users.unknown_browser', 'Unknown browser'))}</div>
-          </td>
-          <td class="is-soft is-mono">${escapeHtml(s.ip_address || t('users.ip_unknown', 'Unknown'))}</td>
-          <td class="is-dim">${createdStr}</td>
-          <td class="is-dim">${lastStr}</td>
-          <td class="is-end">
-            ${
-              !isCurrent
-                ? `
-              <button class="suite-toolkit-btn sm danger btn-revoke-session" data-id="${s.id}">${escapeHtml(t('users.sign_out', 'Sign out'))}</button>
-            `
-                : '<span class="kb-sub">' + escapeHtml(t('users.in_use', 'In use')) + '</span>'
-            }
-          </td>
-        </tr>
-      `;
-      })
-      .join('');
+    container.innerHTML = sessions.map(sessionRowHtml).join('');
 
     container.querySelectorAll('.btn-revoke-session').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -600,10 +595,10 @@ export async function loadSessionsList() {
       });
     });
   } catch (err) {
-    container.innerHTML =
-      '<tr><td colspan="5" class="kb-datatable-msg is-crit">' +
-      escapeHtml(t('users.sessions_failed', "The sign-ins couldn't be loaded: {error}", { error: err.message })) +
-      '</td></tr>';
+    container.innerHTML = sessionsSaid(
+      t('users.sessions_failed', "The sign-ins couldn't be loaded: {error}", { error: err.message }),
+      true
+    );
   }
 }
 

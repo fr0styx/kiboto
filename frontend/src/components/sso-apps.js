@@ -12,6 +12,7 @@ import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { showConfirmToast, showDangerConfirm, showToast } from '../toast.js';
 import { copyText } from '../utils.js';
+import '../styles/sso-lazy.css';
 
 await loadTexts('ssoa');
 
@@ -29,105 +30,107 @@ function day(ts) {
 
 function clientRow(c) {
   const kind = c.public ? t('ssoa.kind_public', 'No secret (PKCE)') : t('ssoa.kind_conf', 'With a secret');
-  return html`<li class="ssoa-client acc-row" data-client="${c.client_id}">
-    <div class="acc-row-text">
-      <strong>${c.name}</strong> <span class="kb-muted">· ${c.app} · ${kind}</span>
-      <code class="acc-row-sub">${c.client_id}</code>
+  return html`<li class="ssoa-client sso-app" data-client="${c.client_id}">
+    <div class="sso-row-text">
+      <span><span class="sso-row-name">${c.name}</span> <span class="sso-sub">· ${c.app} · ${kind}</span></span>
+      <code class="sso-mono sso-sub">${c.client_id}</code>
     </div>
-    ${
-      c.public
-        ? ''
-        : html`<button type="button" class="btn-pill-toggle is-small" data-ssoa="rekey">${t('ssoa.rekey', 'New secret')}</button>`
-    }
-    <button type="button" class="btn-pill-toggle is-small" data-ssoa="remove">${t('ssoa.disconnect', 'Disconnect')}</button>
+    <div class="sso-app-acts">
+      ${
+        c.public
+          ? ''
+          : html`<button type="button" class="btn-pill-toggle" data-ssoa="rekey">${t('ssoa.rekey', 'New secret')}</button>`
+      }
+      <button type="button" class="btn-pill-toggle" data-ssoa="remove">${t('ssoa.disconnect', 'Disconnect')}</button>
+    </div>
   </li>`;
 }
 
 function appChoice(names) {
   if (!names.length)
-    return html`<input name="app" class="tz-select-input" autocomplete="off" required maxlength="128" />`;
-  return html`<select name="app" class="tz-select-input" required>
+    return html`<input name="app" class="tz-select-input sso-input" autocomplete="off" required maxlength="128" />`;
+  return html`<select name="app" class="tz-select-input sso-input" required>
     ${names.map((n) => html`<option value="${n}">${n}</option>`)}
   </select>`;
 }
 
-/** The form "Add an app by hand". */
+/** A tick with its words, in the form. */
+function tick(name, words) {
+  return html`<label class="sso-tick"><input type="checkbox" name="${name}" /><span>${words}</span></label>`;
+}
+
+/** The form "Add an app by hand": a box with its title, the fields two to a row, the ticks. */
 export function addFormHtml(names) {
-  return html`<form class="kb-form ssoa-add" data-ssoa="add-form" hidden>
-    <label class="kb-field"
-      ><span>${t('ssoa.f_name', 'App name')}</span
-      ><input name="name" class="tz-select-input" autocomplete="off" required maxlength="80"
-    /></label>
-    <label class="kb-field"
-      ><span>${t('ssoa.f_app', 'Which Kiboto app it is (its sharing decides who may sign in)')}</span
-      >${appChoice(names)}</label
-    >
-    <label class="kb-field"
-      ><span>${t('ssoa.f_redirects', 'Addresses the app sends people back to, one per line (exact)')}</span
-      ><textarea name="redirect_uris" class="tz-select-input" rows="2" required></textarea
-    ></label>
-    <label class="kb-field"
-      ><span>${t('ssoa.f_logout', 'Addresses after signing out (optional)')}</span
-      ><textarea name="post_logout_uris" class="tz-select-input" rows="1"></textarea
-    ></label>
-    <label class="kb-toggle"
-      ><input type="checkbox" name="public" /><span
-        >${t('ssoa.f_public', 'The app runs in the browser or on a phone: no secret, PKCE required')}</span
-      ></label
-    >
-    <label class="kb-toggle"
-      ><input type="checkbox" name="placeholder_email" /><span
-        >${t('ssoa.f_placeholder', 'The app needs an e-mail address: send a stand-in when none is confirmed')}</span
-      ></label
-    >
-    <label class="kb-toggle"
-      ><input type="checkbox" name="refresh" /><span
-        >${t('ssoa.f_refresh', 'Keep people signed in (the app may renew the sign-in)')}</span
-      ></label
-    >
-    <button type="submit" class="btn-pill-toggle">${t('ssoa.add', 'Add the app')}</button>
+  return html`<form class="sso-box sso-form ssoa-add" data-ssoa="add-form" hidden>
+    <p class="sso-row-name">${t('ssoa.add_by_hand', 'Add an app by hand')}</p>
+    <div class="sso-grid">
+      <label class="sso-field"
+        ><span class="sso-field-name">${t('ssoa.f_name', 'App name')}</span
+        ><input name="name" class="tz-select-input sso-input" autocomplete="off" required maxlength="80"
+      /></label>
+      <label class="sso-field"
+        ><span class="sso-field-name">${t('ssoa.f_app', 'Which Kiboto app it is (its sharing decides who may sign in)')}</span
+        >${appChoice(names)}</label
+      >
+      <label class="sso-field"
+        ><span class="sso-field-name">${t('ssoa.f_redirects', 'Addresses the app sends people back to, one per line (exact)')}</span
+        ><textarea name="redirect_uris" class="tz-select-input sso-input sso-mono" rows="2" required></textarea
+      ></label>
+      <label class="sso-field"
+        ><span class="sso-field-name">${t('ssoa.f_logout', 'Addresses after signing out (optional)')}</span
+        ><textarea name="post_logout_uris" class="tz-select-input sso-input sso-mono" rows="2"></textarea
+      ></label>
+    </div>
+    ${tick('public', t('ssoa.f_public', 'The app runs in the browser or on a phone: no secret, PKCE required'))}
+    ${tick('placeholder_email', t('ssoa.f_placeholder', 'The app needs an e-mail address: send a stand-in when none is confirmed'))}
+    ${tick('refresh', t('ssoa.f_refresh', 'Keep people signed in (the app may renew the sign-in)'))}
+    <div><button type="submit" class="btn-pill-toggle">${t('ssoa.add', 'Add the app')}</button></div>
   </form>`;
 }
 
-/** What the administrator copies into the app, the secret once. */
+/** What the administrator copies into the app, the secret once: a box of names and values. */
 export function madeHtml(client, secret) {
-  return html`<div class="ssoa-made" role="status">
-    <p><strong>${t('ssoa.made_title', 'Copy these into {app} now', { app: client.name })}</strong></p>
-    <dl class="ssoa-dl">
+  return html`<div class="sso-box sso-made ssoa-made" role="status">
+    <p class="sso-row-name">${t('ssoa.made_title', 'Copy these into {app} now', { app: client.name })}</p>
+    <dl class="sso-dl">
       <dt>${t('ssoa.issuer', 'Issuer')}</dt>
-      <dd>${client.issuer}</dd>
+      <dd class="sso-mono">${client.issuer}</dd>
       <dt>${t('ssoa.client_id', 'Client ID')}</dt>
-      <dd>${client.client_id}</dd>
+      <dd class="sso-mono">${client.client_id}</dd>
       ${
         secret
           ? html`<dt>${t('ssoa.pass_word', 'Client secret')}</dt>
-            <dd data-ssoa="secret">${secret}</dd>`
+            <dd class="sso-mono" data-ssoa="secret">${secret}</dd>`
           : ''
       }
     </dl>
     ${
       secret
-        ? html`<p class="kb-muted">${t('ssoa.shown_once', 'The secret is shown only now. Kiboto keeps only a fingerprint of it.')}</p>
-          <button type="button" class="btn-pill-toggle is-small" data-ssoa="copy">${t('ssoa.copy', 'Copy the secret')}</button>`
+        ? html`<div class="sso-row">
+            <span class="sso-sub">${t('ssoa.shown_once', 'The secret is shown only now. Kiboto keeps only a fingerprint of it.')}</span>
+            <button type="button" class="btn-pill-toggle" data-ssoa="copy">${t('ssoa.copy', 'Copy the secret')}</button>
+          </div>`
         : ''
     }
   </div>`;
 }
 
 export function clientsHtml(clients, names) {
-  return html`<div class="kb-title kb-title--sub">${t('ssoa.apps', 'Apps that sign in with Kiboto')}</div>
+  return html`<p class="sso-row-name">${t('ssoa.apps', 'Apps that sign in with Kiboto')}</p>
     ${
       clients.length
-        ? html`<ul class="kb-list ssoa-list">
+        ? html`<ul class="sso-box ssoa-list">
           ${clients.map(clientRow)}
         </ul>`
-        : html`<p class="kb-muted">${t('ssoa.none', 'No app signs in with Kiboto yet.')}</p>`
+        : html`<p class="sso-sub">${t('ssoa.none', 'No app signs in with Kiboto yet.')}</p>`
     }
     <div data-ssoa="made"></div>
-    <button type="button" class="btn-pill-toggle" data-ssoa="open-add" aria-expanded="false">
-      ${t('ssoa.add_by_hand', 'Add an app by hand')}
-    </button>
-    ${addFormHtml(names)}`;
+    ${addFormHtml(names)}
+    <div>
+      <button type="button" class="btn-pill-toggle" data-ssoa="open-add" aria-expanded="false">
+        ${t('ssoa.add_by_hand', 'Add an app by hand')}
+      </button>
+    </div>`;
 }
 
 function formBody(form) {
@@ -236,47 +239,51 @@ export async function renderClients(mount) {
 
 function emailHtml(email) {
   if (!email?.address)
-    return html`<p class="kb-muted">${t('ssoa.mail_none', 'Apps are not told an e-mail address: your account has none.')}</p>`;
+    return html`<p class="sso-sub">${t('ssoa.mail_none', 'Apps are not told an e-mail address: your account has none.')}</p>`;
   if (email.told)
-    return html`<p class="kb-muted">${t('ssoa.mail_told', 'Apps may be told {address}.', { address: email.address })}</p>`;
-  const form = email.pending
-    ? html`<form class="ssoa-code" data-ssoa="code-form">
-        <label class="kb-field"
-          ><span>${t('ssoa.code_label', 'Code from the e-mail')}</span
-          ><input name="code" class="tz-select-input" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required
-        /></label>
-        <button type="submit" class="btn-pill-toggle is-small">${t('ssoa.confirm', 'Confirm')}</button>
-      </form>`
-    : '';
+    return html`<p class="sso-sub">${t('ssoa.mail_told', 'Apps may be told {address}.', { address: email.address })}</p>`;
   const send = email.can_send
-    ? html`<button type="button" class="btn-pill-toggle is-small" data-ssoa="send">
+    ? html`<button type="button" class="btn-pill-toggle" data-ssoa="send">
         ${email.pending ? t('ssoa.send_again', 'Send a new code') : t('ssoa.send', 'Send a code')}
       </button>`
-    : html`<p class="kb-muted">${t('ssoa.no_mail', 'E-mail is not set up on this Kiboto yet; an administrator can confirm your address instead.')}</p>`;
-  return html`<p class="kb-muted">
+    : html`<p class="sso-sub">${t('ssoa.no_mail', 'E-mail is not set up on this Kiboto yet; an administrator can confirm your address instead.')}</p>`;
+  // the code and Confirm on one line with "Send a new code" (the SettingsAccountSignin board)
+  const form = email.pending
+    ? html`<form class="sso-code ssoa-code" data-ssoa="code-form">
+        <label class="sso-field"
+          ><span class="sso-field-name">${t('ssoa.code_label', 'Code from the e-mail')}</span
+          ><input name="code" class="tz-select-input sso-input sso-mono" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required
+        /></label>
+        <button type="submit" class="btn-pill-toggle">${t('ssoa.confirm', 'Confirm')}</button>
+        ${email.can_send ? send : ''}
+      </form>`
+    : '';
+  return html`<p class="sso-sub">
       ${t('ssoa.mail_unconfirmed', 'Apps are not told {address} until you confirm it.', { address: email.address })}
     </p>
-    ${send} ${form}`;
+    ${email.pending && email.can_send ? '' : send} ${form}`;
 }
 
 function appRow(a) {
-  return html`<li class="ssoa-client acc-row" data-app="${a.client_id}">
-    <div class="acc-row-text">
-      <strong>${a.name}</strong>
-      <div class="kb-muted">${t('ssoa.last', 'Last signed in {date}', { date: day(a.last_at) })}</div>
+  return html`<li class="ssoa-client sso-app" data-app="${a.client_id}">
+    <div class="sso-row-text">
+      <span class="sso-row-name">${a.name}</span>
+      <span class="sso-sub">${t('ssoa.last', 'Last signed in {date}', { date: day(a.last_at) })}</span>
     </div>
-    <button type="button" class="btn-pill-toggle is-small" data-ssoa="signout">${t('ssoa.sign_out', 'Sign out of this app')}</button>
+    <div class="sso-app-acts">
+      <button type="button" class="btn-pill-toggle" data-ssoa="signout">${t('ssoa.sign_out', 'Sign out of this app')}</button>
+    </div>
   </li>`;
 }
 
 export function myAppsHtml(me) {
-  return html`<div data-ssoa="email">${emailHtml(me.email)}</div>
+  return html`<div class="sso-mail" data-ssoa="email">${emailHtml(me.email)}</div>
     ${
       me.apps.length
-        ? html`<ul class="kb-list ssoa-list">
+        ? html`<ul class="ssoa-list sso-mine-list">
           ${me.apps.map(appRow)}
         </ul>`
-        : html`<p class="kb-muted">${t('ssoa.my_none', 'You have not signed in to an app with Kiboto yet.')}</p>`
+        : html`<p class="sso-sub sso-mine-none">${t('ssoa.my_none', 'You have not signed in to an app with Kiboto yet.')}</p>`
     }`;
 }
 
@@ -285,7 +292,7 @@ function mySection(root) {
   const group = root.getElementById('acc-g-security');
   if (found || !group) return found;
   const section = root.createElement('section');
-  section.className = 'account-section';
+  section.className = 'account-section sso-mine';
   section.setAttribute('aria-labelledby', 'acc-ssoa-title');
   section.innerHTML = html`<h4 id="acc-ssoa-title" class="account-h">${t('ssoa.my_title', 'Apps you sign in to with Kiboto')}</h4>
     <div id="account-ssoa-mount" aria-live="polite"></div>`;

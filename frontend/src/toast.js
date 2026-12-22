@@ -434,8 +434,8 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
   } else {
     const { label, destructive } = confirmButtonFor(title, msg, options);
     card.dataset.destructive = destructive ? 'true' : 'false';
-    const icon = options.icon || (destructive ? '🗑️' : '💬');
-    titleEl.innerHTML = `<span aria-hidden="true">${icon}</span> ${safeTitle}`;
+    // a plain question: the title alone, no chat bubble or bin before it (ui-confirm-dialog-icons)
+    titleEl.innerHTML = options.icon ? `<span aria-hidden="true">${options.icon}</span> ${safeTitle}` : safeTitle;
     okBtn.innerHTML = escapeHtml(label);
     if (destructive) {
       okBtn.style.background = 'var(--kb-confirm-danger)';

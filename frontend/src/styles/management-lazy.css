@@ -556,8 +556,17 @@
 .front-panel-state { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--ok2); min-width: 2.5em; text-align: right; }
 .front-panel-row.is-off .front-panel-state { color: var(--muted); }
 .front-panel-more { align-self: flex-start; }
-/* the daily update check (Settings decision 5) */
-.update-daily { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); font-weight: 600; margin: 4px 0; min-height: 32px; cursor: pointer; }
+/* System › Updates (the SettingsUpdates board): the page head, then one card: the daily check as a row
+   with its switch at the end, the channel with Check now at the row's end, how it stands */
+#updates-card { display: flex; flex-direction: column; gap: 16px; max-width: 880px; padding: 0; border: 0; background: none; }
+#updates-card[hidden] { display: none; }
+#updates-card > .upd-head { margin: 0; }
+#updates-card .ab-row-4 { flex-direction: column; align-items: stretch; gap: 14px; }
+#updates-card .ab-row-5 { justify-content: space-between; }
+.upd-daily { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.upd-daily-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.upd-daily-name { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
+body.phone-shell .upd-daily { min-height: 44px; }
 /* the bay tile's Drive Health verdict (SET-22 Storage 3) */
 .bay-health-tag.is-verdict { font-weight: 700; }
 .bay-health-tag.is-verdict.is-ok { color: var(--ok, #3bf58b); }
@@ -815,6 +824,15 @@
 .scx-sheet .scr-day { min-height: 32px; font-weight: 400; color: var(--kb-text-strong); }
 body.phone-shell .scx-row .sth-switch { margin-inline-start: 6px; }
 body.phone-shell .scx-sheet .kb-sheet-acts .btn-pill-toggle { min-height: 44px; }
+/* the sheet beside the list (SettingsTaskSheet, SettingsTaskEdit): the right side of the window's body,
+   its full height; what it says scrolls, its buttons stay at the foot */
+dialog.scx-sheet.is-side { position: fixed; inset: var(--scx-top) var(--scx-right) auto auto; box-sizing: border-box; width: min(440px, 100vw); max-width: none; height: var(--scx-h); max-height: none; margin: 0; padding: 18px 20px 0; gap: 14px; overflow-y: auto; overscroll-behavior: contain; border-width: 0 0 0 1px; border-radius: 0; box-shadow: -12px 0 32px var(--kb-shade-40); }
+dialog.scx-sheet.is-side > form { flex: 1 0 auto; width: auto; }
+dialog.scx-sheet.is-side .kb-sheet-acts { position: sticky; bottom: 0; margin: auto -20px 0; padding: 14px 20px 18px; border-top: 1px solid var(--kb-line-8); background: var(--card); }
+dialog.scx-sheet.is-side::backdrop { background: var(--kb-shade-40); backdrop-filter: none; }
+.scx-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.scx-when > [hidden] { display: none; }
+.scx-timeout .oa-input { max-width: 140px; }
 
 /* a shared folder whose pool is away: it shows empty, and says why */
 .share-away { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-warn, var(--warn)); background: color-mix(in srgb, var(--warn) 10%, transparent); }
@@ -1550,6 +1568,7 @@ dialog.drive-guide::backdrop {
 #management-window[data-settings-at="system/updates"] #mgmt-pane-about .mgmt-detail-body > :not(#updates-card),
 #management-window[data-settings-at="system/about"] #mgmt-pane-about .mgmt-card-intro { display: none; }
 #mgmt-sec-wallpaper > .look-head { margin-bottom: 16px; }
+.acc-head, .conn-head { margin-bottom: 16px; }
 
 /* Look (SettingsLook): the preview and Windows, Colours, then Wallpaper and the next page */
 .look-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -1711,8 +1730,11 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
   #mgmt-pane-glass.look-card { order: 5; }
   #mgmt-pane-kib-look.look-card { order: 6; }
   .look-grid .look-next { order: 7; }
-  #mgmt-sec-wallpaper .look-themes { display: flex; gap: 4px; }
-  #mgmt-sec-wallpaper .look-themes .theme-preset-card { flex-direction: column; flex: 1 1 0; min-width: 0; padding: 8px 2px; text-align: center; }
+  /* the themes five to a row, each name whole under its dot (ui-phone-theme-names-cut) */
+  #mgmt-sec-wallpaper .look-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 4px; }
+  #mgmt-sec-wallpaper .look-themes .theme-preset-card { flex-direction: column; min-width: 0; padding: 6px 0; gap: 6px; text-align: center; }
+  .look-themes .theme-preset-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; font-size: 13px; font-weight: 700; }
+  .look-themes .theme-preset-info { overflow: visible; }
   .look-themes .theme-preset-desc { display: none; }
   .look-themes .theme-preset-info { align-items: center; max-width: 100%; }
   .look-themes .theme-mini { width: 40px; height: 40px; border-radius: 20px; }
