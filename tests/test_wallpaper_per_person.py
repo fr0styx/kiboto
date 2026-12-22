@@ -482,8 +482,10 @@ def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
     assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.webp"}
 
 
-def test_independent_saves_merge_even_with_the_same_stale_profile(client, auth_headers, monkeypatch):
+def test_independent_saves_merge_even_with_the_same_stale_profile(client, monkeypatch):
     from backend.api import auth
+
+    auth_headers = _sign_in(client, "wallpaper_patch")
 
     # Model two requests authenticated against the same snapshot before either PUT commits.
     original = auth._get_authenticated_user
@@ -511,3 +513,17 @@ def test_independent_saves_merge_even_with_the_same_stale_profile(client, auth_h
     assert prefs["kib"]["buddy"] is False
     assert prefs["desktop"][wallpaper_choice.CHOICE_KEY] == "preset:scenic-collection-iris"
     assert prefs["desktop"]["kiboto_wallpaper_dim"] == "21"
+
+
+def test_changing_kib_outfit_keeps_theme_default_until_a_skin_is_chosen(client):
+    auth_headers = _sign_in(client, "wallpaper_outfit")
+
+    def change(**kib):
+        res = client.put("/api/auth/me/preferences", json={"kib": kib}, headers=auth_headers)
+        assert res.status_code == 200
+        return client.get("/api/auth/me", headers=auth_headers).json()["preferences"]["kib"]
+
+    assert "style" not in change(season="halloween")
+    assert "style" not in change(buddy=False)
+    assert change(style="neo-flat")["style"] == "neo-flat"
+    assert change(buddy=True)["style"] == "neo-flat"

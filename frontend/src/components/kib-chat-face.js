@@ -40,4 +40,5 @@ export function followKibChatFace(root = document) {
   const redraw = () => drawKibChatFace(root);
   KibotoEventBus.on?.('kib:look-changed', redraw);
   KibotoEventBus.on?.('session:user', redraw);
+  KibotoEventBus.on?.('desktop_theme:changed', redraw);
 }

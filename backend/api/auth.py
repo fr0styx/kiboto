@@ -1662,8 +1662,12 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
         if req.kib is not None:
             raw_kib = prefs.get("kib")
             cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
-            merged_kib = {**KibPrefs().model_dump(), **cur_kib, **req.kib.model_dump(exclude_unset=True)}
-            changes["kib"] = KibPrefs.model_validate(merged_kib).model_dump()
+            merged_kib = {**cur_kib, **req.kib.model_dump(exclude_unset=True)}
+            validated = KibPrefs.model_validate(merged_kib).model_dump()
+            # No explicit skin means follow the desktop collection. Preserve an explicit Neo-Flat.
+            if "style" not in merged_kib:
+                validated.pop("style", None)
+            changes["kib"] = validated
         prefs.update(changes)
     if "events_seen" in changes:  # every entry marked read: a warning the front screen held lets go
         from backend.services.front_screen import mark_seen

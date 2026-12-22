@@ -59,6 +59,18 @@ KibotoEventBus.on('desktop-prefs:applied', (d) => {
 
 let _wallpapersInitialized = false;
 let _view = {}; // the last list drawn: shared set, own pictures, household default, rights
+KibotoEventBus.on('desktop-prefs:owner-changed', () => {
+  // Forget even the old list while the next account's request is pending or unavailable.
+  _view = {};
+  _drawn = '';
+  document.getElementById('wallpaper-gallery-grid')?.replaceChildren();
+  document.getElementById('wallpaper-select')?.replaceChildren();
+  const count = document.getElementById('wallpaper-count-badge');
+  if (count) count.textContent = '';
+  const shared = /** @type {HTMLInputElement|null} */ (document.getElementById('wallpaper-upload-shared'));
+  if (shared) shared.checked = false;
+  syncUploadControls({});
+});
 
 /**
  * The person's own wallpaper: '' the household default, 'none' the theme gradient, 'shared:NAME' or

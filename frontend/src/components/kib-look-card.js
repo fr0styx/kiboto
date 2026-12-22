@@ -11,7 +11,6 @@ import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import {
   DEFAULT_KIB_SEASON,
-  DEFAULT_KIB_STYLE,
   KIB_STYLES,
   normalizeKibSeason,
   normalizeKibStyle,
@@ -81,7 +80,6 @@ export async function saveKibLookChange(change) {
   if (change.buddy !== undefined) partial.buddy = Boolean(change.buddy);
 
   const next = {
-    style: DEFAULT_KIB_STYLE,
     season: DEFAULT_KIB_SEASON,
     buddy: true,
     ...before,
@@ -108,13 +106,15 @@ export async function saveKibLookChange(change) {
 
   applyLocal(next);
 
+  const samePerson = () => u?.id === /** @type {any} */ (globalThis).kibotoUser?.id;
   const run = _saveQueue.then(async () => {
+    if (!samePerson()) return;
     try {
       await api.put('/api/auth/me/preferences', { kib: partial });
     } catch (err) {
+      if (!samePerson()) return;
       if (token === _saveSeq) {
         applyLocal({
-          style: DEFAULT_KIB_STYLE,
           season: DEFAULT_KIB_SEASON,
           buddy: true,
           ...before,

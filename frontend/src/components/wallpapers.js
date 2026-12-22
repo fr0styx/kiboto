@@ -145,7 +145,11 @@ export function setWallpaper(picture, filename = null, opts = {}) {
   img.src = url;
   img
     .decode()
-    .then(() => import('./wallpaper-colour.js').then((m) => m.keepColour(img)))
+    .then(() =>
+      import('./wallpaper-colour.js').then((m) => {
+        if (turn === _turn) m.keepColour(img);
+      })
+    )
     .catch(() => {})
     .then(() => turn === _turn && showWallpaper(url, filename));
 }
@@ -210,14 +214,17 @@ function showWallpaper(url, filename) {
 export function loadWallpapers(opts = {}) {
   if (isPhone() && !opts?.force) return Promise.resolve(null);
   if (_loadPromise) return _loadPromise;
+  const owner = _wallpaperOwner;
   _loadPromise = (async () => {
     try {
       const data = (await api.get('/api/wallpapers')) || {};
+      if (owner !== _wallpaperOwner) return;
       _view = data;
       _currentFiles = data.files || [];
       // the gallery and the list are Mission Control's: drawn only once that pane is there (NUX-15)
       if (document.getElementById('wallpaper-gallery-grid') || document.getElementById('wallpaper-select')) {
         const pane = await import('./wallpaper-pane.js');
+        if (owner !== _wallpaperOwner) return;
         pane.showWallpaperList(_currentFiles, data.active, data.version, data);
       }
       applyWallpaperChoice(data, opts);
@@ -225,7 +232,7 @@ export function loadWallpapers(opts = {}) {
       console.warn('Could not load wallpapers', err);
     }
   })().finally(() => {
-    _loadPromise = null;
+    if (owner === _wallpaperOwner) _loadPromise = null;
   });
   return _loadPromise;
 }
@@ -243,6 +250,7 @@ export function restoreSolidLook() {
   } catch {}
   document.documentElement.removeAttribute('data-performance-mode');
   if (eco) document.body.setAttribute('data-performance-mode', 'eco');
+  else document.body.removeAttribute('data-performance-mode');
 }
 
 /** @type {any} wallpaper-pane.js once in: the gallery is drawn with the Look page, not after it */
@@ -403,6 +411,16 @@ export function applySavedLook() {
   _liveMod?.syncLiveWallpaperState();
 }
 
+let _wallpaperOwner = 0;
+KibotoEventBus.on?.('desktop-prefs:owner-changed', () => {
+  // Discard even a pending decode or list from the previous account.
+  _wallpaperOwner++;
+  _loadPromise = null;
+  _view = null;
+  _currentFiles = [];
+  setWallpaper(null, null, { force: true });
+  loadWallpapers({ force: Boolean(document.getElementById('wallpaper-gallery-grid')) });
+});
 const LOOK_KEYS = /^kiboto_(wallpaper_|glass_|window_radius|window_glow|eco_mode)/;
 KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
   const keys = d?.keys || [];

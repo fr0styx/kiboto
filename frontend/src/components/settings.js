@@ -1076,6 +1076,15 @@ function ownAccent() {
 
 let _appearanceUndoSnapshot = null;
 let _appearanceUndoTimer = null;
+let appearanceSession = 0;
+function forgetAppearanceUndo() {
+  appearanceSession++;
+  _appearanceUndoSnapshot = null;
+  const keep = /** @type {HTMLInputElement|null} */ ($('look-keep-picture'));
+  if (keep) keep.checked = false;
+}
+KibotoEventBus.on('auth:logout', forgetAppearanceUndo);
+KibotoEventBus.on('desktop-prefs:owner-changed', forgetAppearanceUndo);
 
 export function exportThemeBundle() {
   let savedBlur = 24,
@@ -1436,6 +1445,7 @@ function showCollections(container) {
 }
 
 function chooseCollection(item, before) {
+  const session = appearanceSession;
   const prev = readChoice();
   const picture = 'preset:' + collectionPicture(item.id);
   const keep = /** @type {HTMLInputElement|null} */ ($('look-keep-picture'))?.checked;
@@ -1447,7 +1457,7 @@ function chooseCollection(item, before) {
     t('look.undo', 'Undo'),
     () => {
       const current = loadLook();
-      if (current.theme !== item.id) return;
+      if (session !== appearanceSession || current.theme !== item.id) return;
       // Only reverse fields that still have the values set by this choice.
       const restore = Object.fromEntries(
         Object.keys(applied)
@@ -1471,13 +1481,14 @@ export function chooseTheme(themeId) {
   }
   updateLook({ theme: themeId, accent: '' });
   if (before.accent) {
+    const session = appearanceSession;
     showActionToast(
       t('look.accent_reset', 'Using {theme}\u2019s own colour', {
         theme: t('look.theme_' + themeId, THEME_NAMES[themeId] || themeId),
       }),
       t('look.undo', 'Undo'),
       () => {
-        updateLook({ accent: before.accent });
+        if (session === appearanceSession) updateLook({ accent: before.accent });
       }
     );
   }

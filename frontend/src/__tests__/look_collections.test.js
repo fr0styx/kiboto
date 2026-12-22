@@ -1,4 +1,6 @@
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { api } from '../api.js';
+import { saveMyKib } from '../components/kib-settings.js';
 import { state } from '../state.js';
 import { loadLook, DEFAULT_LOOK, storeLook, THEMES, _resetForTests } from '../look.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -10,7 +12,7 @@ import { followWallpaper } from '../components/wallpaper-accent.js';
 import { readChoice, storeChoice, applyWallpaperReadability } from '../components/wallpapers.js';
 import { presetWallpaperUrl } from '../components/wallpaper-presets.js';
 import { initKibBuddy } from '../components/kib-buddy.js';
-import { currentKibLookPrefs } from '../components/kib-look-card.js';
+import { currentKibLookPrefs, saveKibLookChange } from '../components/kib-look-card.js';
 import { KIB_STYLES } from '../components/kib-buddy-skins.js';
 
 vi.mock('../api.js', () => ({ api: { put: vi.fn(async () => ({})), get: vi.fn(async () => ({})) } }));
@@ -129,3 +131,55 @@ it('Kib follows a collection until a specific skin is selected, including Neo-Fl
   chooseTheme('fern');
   expect(btn.dataset.kibStyle).toBe('neo-flat');
 });
+
+it('season, visibility and failed changes leave automatic skins automatic', async () => {
+  vi.stubGlobal('kibotoUser', { id: 'sample', preferences: {} });
+  chooseTheme('alloy');
+  const btn = document.createElement('button');
+  btn.id = 'kib-buddy';
+  document.body.append(btn);
+  initKibBuddy();
+  await saveKibLookChange({ season: 'halloween' });
+  await saveMyKib({ buddy: false });
+  expect(btn.dataset.kibStyle).toBe('obsidian-carbon');
+  api.put.mockRejectedValueOnce(new Error('offline'));
+  await expect(saveKibLookChange({ style: 'neo-flat' })).rejects.toThrow('offline');
+  expect(globalThis.kibotoUser.preferences.kib.style).toBeUndefined();
+  expect(btn.dataset.kibStyle).toBe('obsidian-carbon');
+  chooseTheme('fern');
+  expect(btn.dataset.kibStyle).toBe('anodized-glass');
+  await saveKibLookChange({ style: 'neo-flat' });
+  await saveMyKib({ buddy: true });
+  chooseTheme('alloy');
+  expect(btn.dataset.kibStyle).toBe('neo-flat');
+});
+it('an Undo left open at sign-out cannot change the next person’s matching theme', () => {
+  storeChoice('mine:old.jpg');
+  chooseTheme('fern');
+  KibotoEventBus.emit('auth:logout');
+  undo();
+  expect(loadLook().theme).toBe('fern');
+  expect(readChoice()).toBe('preset:scenic-collection-fern');
+});
+
+it.each([saveKibLookChange, saveMyKib])(
+  'a queued Kib save cannot follow someone else into their account',
+  async (save) => {
+    vi.stubGlobal('kibotoUser', { id: 'one', preferences: {} });
+    let reject;
+    api.put.mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        })
+    );
+    const first = save({ buddy: false });
+    await vi.waitFor(() => expect(reject).toBeTypeOf('function'));
+    const next = save({ buddy: true });
+    globalThis.kibotoUser = { id: 'two', preferences: {} };
+    reject(new Error('offline'));
+    await Promise.all([first, next]);
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(globalThis.kibotoUser.preferences).toEqual({});
+  }
+);

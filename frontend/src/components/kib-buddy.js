@@ -304,7 +304,7 @@ export function initKibBuddy(doc = document) {
     if (change.style !== undefined || change.season !== undefined) {
       applyLook(
         {
-          style: change.style ?? (followsTheme ? undefined : btn.dataset.kibStyle),
+          style: 'style' in change ? change.style : followsTheme ? undefined : btn.dataset.kibStyle,
           season: change.season ?? btn.dataset.kibSeason,
         },
         true

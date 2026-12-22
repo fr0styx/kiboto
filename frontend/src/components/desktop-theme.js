@@ -7,6 +7,7 @@ import { state } from '../state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import {
+  DEFAULT_LOOK,
   applyLook,
   fromLegacy,
   loadLook,
@@ -26,8 +27,7 @@ const updateChassisImageForTheme = () =>
   import('./dashboard.js').then((m) => m.updateChassisImageForTheme()).catch(() => {});
 
 /**
- * The desktop's look (APP-B). themeName is one of the five themes (lagoon, fjord, moss, heather,
- * canyon), a name saved before APP-B (cyber, sapphire, light, oled, auto, …: translated, keeping
+ * The desktop's look (APP-B). themeName is a palette, a collection or a name saved before APP-B (cyber, sapphire, light, oled, auto, …: translated, keeping
  * the rest of the look). customAccent: a colour, '' for the theme's
  * own, or null to keep the current one.
  */
@@ -291,6 +291,11 @@ export function adoptAccountLook(user) {
   applyDesktopTheme(look.theme, look.accent);
   return true;
 }
+KibotoEventBus.on?.('desktop-prefs:owner-changed', (user) => {
+  if (lookFromAccount(user)) return;
+  storeLook(DEFAULT_LOOK);
+  applyDesktopTheme(DEFAULT_LOOK.theme, DEFAULT_LOOK.accent);
+});
 KibotoEventBus.on?.('session:user', adoptAccountLook);
 // APP-D: with "Match my wallpaper" the accent follows a new wallpaper (that code loads only then)
 KibotoEventBus.on?.('wallpaper:set', (e) => {
