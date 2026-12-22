@@ -15,8 +15,11 @@ from backend.config import logger
 from backend.services import (
     fed_backup,
     fed_backup_guest,
+    fed_code,
     fed_headscale,
     fed_pairing,
+    fed_restore,
+    fed_restore_host,  # noqa: F401 (registers the friend backup code's operations, F5)
     fed_tunnel,
     peer_link,
     peer_listener,
@@ -79,10 +82,11 @@ def tidy() -> int:
 
 def backups_hourly(now: float) -> int:
     """The hourly look at friends' backups (F4): the space this box gives, then its backups on friends'
-    boxes. Nothing while Friends' Kiboto is off. How many were looked at."""
+    boxes, then the friend backup code set up at them and a restored backup's sign-in (F5). Nothing while Friends' Kiboto is off. How many
+    were looked at."""
     if not peer_link.friends_enabled():
         return 0
-    return fed_backup.hourly(now) + fed_backup_guest.hourly(now)
+    return fed_backup.hourly(now) + fed_backup_guest.hourly(now) + fed_code.hourly(now) + fed_restore.hourly(now)
 
 
 def health() -> dict[str, Any]:

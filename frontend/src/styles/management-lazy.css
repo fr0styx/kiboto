@@ -634,6 +634,21 @@ body.phone-shell .upd-daily { min-height: 44px; }
 .fedbk-check { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--kb-fs-xs); color: var(--fg); }
 .fedbk-check input { margin: 0; }
 @media (pointer: coarse) { .fedbk-check { min-height: 44px; } }
+/* The friend backup code (ADR 0028 F5): shown once, large, in groups that wrap whole; the print frame stays out of sight */
+.fedcode-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--kb-fs-lg); letter-spacing: 0.04em; word-spacing: 0.2em; overflow-wrap: anywhere; color: var(--kb-text-strong); user-select: all; }
+.fedcode-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; min-height: 36px; }
+@media (pointer: coarse) { .fedcode-input { min-height: 44px; } }
+.fedbk-head.fedcode-row { row-gap: 8px; }
+/* F5 sits under the Away columns at full width: two cards side by side while the page has two columns, one column
+   below that, and on a phone no card edges around it (the boxes inside are the cards) */
+#friends-restore:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+#friends-restore.is-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#friends-restore > .fedcode-error { grid-column: 1 / -1; margin: 0; }
+#friends-restore :is(select, .fedcode-input) { max-width: 520px; }
+@container mgmtpane (max-width: 820px) { #friends-restore.is-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1024px) { #friends-restore.is-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { #mgmt-sec-away #friends-restore > .nsv-col-box.fedcode-card { padding: 0; border: 0; background: none; box-shadow: none; } }
+.fedcode-print { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
 /* Firewall card (audit A13) */
 .fw-card { margin-top: 12px; }
 /* Wake-on-LAN on the Power page: one line per wired port, its switch, state and address */

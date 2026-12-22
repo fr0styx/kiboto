@@ -52,6 +52,9 @@ ALERTS = ("no_backup", "away", "check_failed", "rollback", "space", "ended")
 _ID = re.compile(r"^[a-f0-9]{16}$")
 _busy: set[str] = set()
 _lock = threading.Lock()
+# run after this box pruned in a friend's tidy window, with the friend's box id and the window's address
+# (F5: the friend backup code's old keys are removed there, since the server only adds otherwise)
+AFTER_TIDY: list[Any] = []
 
 
 def _spawn(target: Any, name: str, *args: Any) -> None:
@@ -83,6 +86,22 @@ def _put(peer: str, **fields: Any) -> dict[str, Any]:
         return dict(rec)
 
     return _change(put)
+
+
+def record(peer: str) -> dict[str, Any] | None:
+    """This box's record of its backup to that friend's box (a copy), None when there is none."""
+    rec = _load().get(peer)
+    return dict(rec) if rec is not None else None
+
+
+def forget(peer: str) -> None:
+    """Drops the record of a backup to that friend's box (F5: a connect that did not open it)."""
+    _change(lambda data: data.pop(peer, None))
+
+
+def set_fields(peer: str, **fields: Any) -> dict[str, Any]:
+    """Sets fields of the record of a backup to a friend's box (F5: the friend backup code's key)."""
+    return _put(peer, **fields)
 
 
 def repo_id(peer: str) -> str:
@@ -133,6 +152,11 @@ def lower(mine: int, theirs: int) -> int:
 def kib(mbit: int) -> int:
     """Mbit/s as restic's KiB/s."""
     return int(mbit) * 125_000 // 1024
+
+
+def place(link: dict[str, Any], path: str) -> str:
+    """The restic address of an account on a friend's box: its listener and the path it answered."""
+    return _address("", link, path)
 
 
 def _address(peer: str, link: dict[str, Any], path: str) -> str:
@@ -243,6 +267,18 @@ def _terms(said: dict[str, Any]) -> dict[str, Any]:
     return {k: said.get(k) for k in keys}
 
 
+def adopt(peer: str, said: dict[str, Any]) -> dict[str, Any]:
+    """A backup on a friend's box found again with the friend backup code (F5, a new box): kept here
+    like one this box started, its terms as the friend's box answered, without a schedule until its
+    owner sets one (Change)."""
+    link = peer_link.link(peer) or {}
+    rec = _put(peer, name=str(link.get("name") or "")[:64], terms=_terms(said), seen_at=time.time(), seeding=False)
+    if not rec.get("created_at"):
+        rec = _put(peer, created_at=time.time(), alerts={}, ended_until=None)
+    _apply(peer, rec, rec["terms"], link)
+    return shown(peer)
+
+
 def seeded(peer: str, actor: str = "") -> dict[str, Any]:
     """The friend's box took in the first copy: the backup moves to the friend's address."""
     rec = _load().get(peer) or {}
@@ -288,6 +324,8 @@ def tidy(peer: str, now: float | None = None) -> bool:
             raise LinkError("refused", "The friend's box did not open its tidy window.")
         try:
             done = offsite_backup.prune_at(repo_id(peer), _address(peer, link, said["path"]))
+            for hook in list(AFTER_TIDY):
+                hook(peer, _address(peer, link, said["path"]))
         except offsite_backup.ResticError as e:
             raise LinkError("tidy_failed", f"The tidy did not finish: {e}") from None
         finally:

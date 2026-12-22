@@ -135,6 +135,9 @@ def reseal_everything() -> dict[str, int]:
     other += reseal_rest_passwords() + reseal_adguard() + reseal_encrypted() + reseal_family()
     other += reseal_fleet() + reseal_signin() + ha_link.reseal() + ha_state.reseal() + ha_apps.reseal()
     other += peer_link.reseal()  # Friends' Kiboto: the box key and the links (data/federation/)
+    from backend.services import fed_code, fed_restore_host
+
+    other += fed_code.reseal() + fed_restore_host.reseal()  # the friend backup code, the spaces given (F4, F5)
     from backend.services import rclone_conf, sso_keys
 
     other += sso_keys.reseal()  # the signing keys of sign-in for apps

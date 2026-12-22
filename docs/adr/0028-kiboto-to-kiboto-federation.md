@@ -7,6 +7,7 @@
   friends on another network through the host's own Headscale (see *F3 as built*). F8 built (21 Dec
   2026): calendars shared with friends' boxes, busy only or full details, to look at or to change
   (see *F8 as built*). F4 built (22 Dec 2026): friend backups with a quota (see *F4 as built*).
+  F5 built (22 Dec 2026): the friend backup code and restoring from a friend (see *F5 as built*).
   The other batches are listed at the end.
 - **Date:** 2026-12-20
 - **Decides:** how two Kiboto boxes of two households pair, reach each other, keep each other's
@@ -541,6 +542,55 @@ transport under the same share records (each share records `via`: `kiboto` for n
   forgets the backup there; its key stays here and the recovery kit opens it.
 - Not built in F4: restoring on a fresh box from the friend backup code (F5), several accounts per
   friend's box, choosing another pool for a space already given.
+
+## F5 as built
+
+- `services/fed_code.py` (the code, on the box that backs up), `fed_restore_host.py` (the box that
+  keeps a friend's backup), `fed_restore.py` (a new box bringing its backup back), routes under
+  `/api/federation/code` and `/api/federation/restore` (`api/fed_restore.py`), a part of its own on Away
+  from home under the page's two columns, drawn while Friends' Kiboto is on: two cards side by side on a
+  wide page, one column below that (`friends-restore.js`, words in the locale part `fedcode`). No new package,
+  container, door operation or download source: restic and the F2 ceremony do it.
+- The code: 20 random bytes as 8 groups of 4 Crockford base32 signs and a check group (20 bits of a
+  SHA-256 of the bytes), typed with or without dashes, O read as 0, I and L as 1. Made only by a
+  superadmin with their own password, only once this box backs up to a friend's box; the answer that
+  makes it is the only one that carries it. Kept sealed in `data/federation/friend_code.json` (this
+  machine's alone, resealed when the install's key is replaced), never logged, never in a command
+  line or an environment, never sent. A notification (`backup_friend_code_unwritten`) comes weekly
+  until someone presses *I wrote it down*. Printing draws the sheet in a frame of its own: the code,
+  this box and its fingerprint, the friends' boxes and theirs, and what to do.
+- HKDF-SHA256 with the friend's box id in the salt and the labels `restic`, `proof` and `find`: the
+  restic password of a second key (`restic key add --host kiboto-friend-code`, the password from a
+  0600 file), the proof key and a lookup id. Set up at each friend's box in the background and then
+  hourly where it is not yet (once the backup is there and not on a seeding disk): the backup's own
+  random key goes into the backup once as a version of its own (tag `kiboto-friend-key`, left alone
+  by forget, never shown as a version), so the code alone also opens the settings copies sealed with
+  it; then the key is added, and `fbk.code` (needs *Keep backups*) gives the friend's box the lookup
+  id and the proof key, which it keeps sealed beside the space. The friend's box never gets the code
+  and never reads the backup.
+- A new code replaces the old: its key is added and its proof sent; the old key is removed in the
+  next tidy window (`fed_backup_guest.AFTER_TIDY`), since the friend's server only adds outside it.
+  A friend's box that refuses the proof leaves the new key queued for removal the same way.
+- The restore invite: on the friend's box, a superadmin (own password) presses *Make a restore
+  invite* beside a space whose code is set up. It is an F2 invite (works once, 24 hours, tailnet or
+  Headscale) that carries `restore_for` into the pairing, and the pairing keeps the transcript hash.
+  The new box takes it under *Restore from a friend's box* (Friends' Kiboto on), both owners compare
+  the check numbers, then the code is typed. `fbk.claim` (needs only the link) sends the lookup id
+  and an HMAC of `kiboto-fbk-claim-v1|<transcript hash>|<new box id>` keyed by the proof key; within a
+  day of pairing, five wrong tries end the pairing's right to claim. When it fits, the space moves to
+  the new box (the same folder, server and account, a new account password so the lost box no
+  longer signs in, a lock or end lifted), the new box may keep backups there, and the old box key is
+  blocked (unpaired at once when it still was, else by the fingerprint kept with the space).
+- The new box connects the backup as a friend backup of its own (no schedule until its owner sets
+  one), opened with the code's key, then swaps in the backup's own key read from the kept version
+  (only when that opens it). The whole-box restore (`openRestoreBox`) brings back the settings (the
+  restore permit's password on Kiboto OS: unchanged), then the files and apps. *Bring back folders*
+  restores ticked folders of a version into `<a shared folder>/Restored from <box> <date>` by
+  default (never into a folder that is there), or back where they were (`--overwrite never`, only
+  into folders that are there, inside a shared folder) in one job. For 30 days the new box puts the
+  friend's current sign-in back into the backup's record if the old settings brought back the old.
+- Not built in F5: a setup-wizard entry for restoring from a friend (the card is on Away from home
+  once Friends' Kiboto is on), handing the backup over on a disk without a network path.
 
 ## Consequences
 

@@ -92,6 +92,9 @@ ON_INVITE_GONE: list[Callable[[dict[str, Any]], None]] = []
 CAN_HOST: list[Callable[[], bool]] = []
 # link fields a pairing's transport adds and renewing the link keeps
 KEPT_FIELDS = ("both", "transport", "fed_tag", "fed_tunnel")
+# what a pairing for a restore from a friend (F5) keeps until the backup is claimed: on the host the friend
+# whose backup it is (restore_for), on the new box that it restores (restoring); both the transcript's hash
+RESTORE_FIELDS = ("restore_for", "restoring", "pair_said")
 
 
 def _now() -> float:
@@ -295,12 +298,17 @@ def _open_invites(data: dict[str, Any], kind: str) -> int:
 
 
 def make_invite(
-    actor: str = "", how: str = "", kind: str = FRIEND, reach: tuple[str, int] | None = None
+    actor: str = "",
+    how: str = "",
+    kind: str = FRIEND,
+    reach: tuple[str, int] | None = None,
+    keep: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """A new invite for a friend's box: its text (for a message or a QR code), id, expiry and way
     ("tailnet", or "headscale" for a friend on another network; "" picks headscale where this box hosts).
     For a household box (`kind` HOME_BOX): `reach` is this box's (address, web port) as the other box
-    reaches it (boxes_pair.reach_here)."""
+    reaches it (boxes_pair.reach_here). `keep`: what the invite's record carries to the pairing (F5:
+    restore_for, the friend whose backup a new box of theirs may claim)."""
     _need_on(kind)
     _room(kind)
     secret = secrets.token_bytes(16)
@@ -335,6 +343,7 @@ def make_invite(
             "tries": 0,
             "made_at": _now(),
             **kept,
+            **{k: str(v) for k, v in (keep or {}).items() if k in RESTORE_FIELDS},
         }
         _save(data)
     how_ = kept.get("where") if way == HOUSEHOLD else WAYS[way]
@@ -537,6 +546,7 @@ def _shown(peer: str, rec: dict[str, Any]) -> dict[str, Any]:
         "numbers": rec["numbers"],
         "role": rec["role"],
         "expires": rec["expires"],
+        "restore": bool(rec.get("restore_for") or rec.get("restoring")),
     }
 
 
@@ -617,6 +627,8 @@ def _answer_pair(guest: dict[str, str], address: str, kind: str = FRIEND) -> dic
         url, way, extra = _url(ip, int(port)), "tailnet" if _on_tailnet(ip) else "home", {"kind": HOME_BOX}
     else:
         url = _url(address, peer_link.PORT)
+        if inv.get("restore_for"):  # a restore invite (F5): the new box claims that friend's backup once paired
+            extra.update(restore_for=str(inv["restore_for"]), pair_said=said.hex())
     _wait(guest["box_id"], "host", guest, key, url, said, way, **extra)
     _audit(kind, "invite_used", f"{guest['name']} ({peer_link.fingerprint(guest['box_pub'])})", "")
     return {
@@ -634,13 +646,15 @@ def join(
     post: peer_link.Sender | None = None,
     kind: str = FRIEND,
     reach: tuple[str, int] | None = None,
+    restoring: bool = False,
 ) -> dict[str, Any]:
     """The guest's side: takes an invite, asks the host and keeps the pairing waiting for the check
     numbers. What to show: the other box's name, fingerprint and the check numbers. A household box's
     (`kind` HOME_BOX) also says where the host reaches it (`reach`: its address and web port); the
-    host's refusal goes into the security log."""
+    host's refusal goes into the security log. `restoring`: a restore invite (F5): once paired, this box
+    claims its backup there with the friend backup code."""
     try:
-        return _join(text, actor, post, kind, reach)
+        return _join(text, actor, post, kind, reach, restoring)
     except LinkError as e:
         if kind == HOME_BOX:
             _audit(kind, "pair_refused", f"taking an invite: {e.key}", actor)
@@ -665,7 +679,12 @@ def _invite_for(text: str, kind: str) -> dict[str, Any]:
 
 
 def _join(
-    text: str, actor: str, post: peer_link.Sender | None, kind: str, reach_me: tuple[str, int] | None
+    text: str,
+    actor: str,
+    post: peer_link.Sender | None,
+    kind: str,
+    reach_me: tuple[str, int] | None,
+    restoring: bool = False,
 ) -> dict[str, Any]:
     _need_on(kind)
     inv = _invite_for(text, kind)
@@ -703,6 +722,8 @@ def _join(
     way = WAYS.get(inv["t"], "tailnet")
     if kind == HOME_BOX:
         way, extra = "tailnet" if _on_tailnet(inv["ip"]) else "home", {"kind": HOME_BOX}
+    if restoring:
+        extra.update(restoring="1", pair_said=said.hex())
     shown = _wait(host["box_id"], "guest", host, key, base, said, way, **extra)
     _audit(kind, "invite_taken", f"{host['name']} ({shown['fingerprint']})", actor)
     return shown
@@ -743,7 +764,7 @@ def confirm(
         grants=["household"] if home else [],
         origin=HOME_BOX if home else "friend",
     )
-    fields = {k: rec[k] for k in ("fed_tag", "fed_tunnel") if rec.get(k)}
+    fields = {k: rec[k] for k in ("fed_tag", "fed_tunnel", *RESTORE_FIELDS) if rec.get(k)}
     peer_link.update(peer, both=False, transport=rec.get("transport") or "tailnet", **fields)
     _audit(kind, "paired", f"{rec['name']} ({fp})", actor)
     return {"paired": True, "both": tell_paired(peer, send)}

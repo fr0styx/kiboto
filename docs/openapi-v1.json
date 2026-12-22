@@ -4140,6 +4140,45 @@
     "title": "BringBackBootFoldersResponse",
     "type": "object"
    },
+   "BringBackIn": {
+    "properties": {
+     "folders": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Folders",
+      "type": "array"
+     },
+     "into": {
+      "default": "",
+      "description": "For new: the shared folder the new folder goes in",
+      "maxLength": 4096,
+      "title": "Into",
+      "type": "string"
+     },
+     "place": {
+      "default": "new",
+      "description": "new: into a new folder; back: where they were",
+      "pattern": "^(new|back)$",
+      "title": "Place",
+      "type": "string"
+     },
+     "snapshot": {
+      "maxLength": 64,
+      "minLength": 6,
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "snapshot",
+     "folders"
+    ],
+    "title": "BringBackIn",
+    "type": "object"
+   },
    "BringBackRequest": {
     "properties": {
      "current_password": {
@@ -5999,6 +6038,22 @@
      "path"
     ],
     "title": "ChecksumRequest",
+    "type": "object"
+   },
+   "ClaimIn": {
+    "properties": {
+     "code": {
+      "description": "The friend backup code, as printed",
+      "maxLength": 80,
+      "minLength": 36,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "ClaimIn",
     "type": "object"
    },
    "ClearEventsResponse": {
@@ -75497,6 +75552,21 @@
     "title": "RestoreFromBackupPlanResponse",
     "type": "object"
    },
+   "RestoreJoinIn": {
+    "properties": {
+     "invite": {
+      "maxLength": 600,
+      "minLength": 10,
+      "title": "Invite",
+      "type": "string"
+     }
+    },
+    "required": [
+     "invite"
+    ],
+    "title": "RestoreJoinIn",
+    "type": "object"
+   },
    "RestoreResponse": {
     "additionalProperties": true,
     "description": "POST /offsite/repos/{repo_id}/snapshots/{snapshot_id}/restore",
@@ -116562,6 +116632,77 @@
     ]
    }
   },
+  "/api/v1/federation/code": {
+   "post": {
+    "description": "Makes this box's friend backup code (a superadmin's password), or a new one that replaces it: the\ncode is in this answer only, to print or write down. 409 fed_no_backup until this box backs up to a\nfriend's box.",
+    "operationId": "make_code_api_v1_federation_code_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__federation__PasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Make Code",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/code/written": {
+   "post": {
+    "description": "The code was written down or printed: no more reminders.",
+    "operationId": "code_written_api_v1_federation_code_written_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Code Written",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/federation/friends/{peer}": {
    "delete": {
     "description": "Unpairs a friend's box; it is told when it can be reached (\"told\": false when it could not).",
@@ -116955,6 +117096,295 @@
      }
     },
     "summary": "Post Join",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/restore": {
+   "get": {
+    "description": "The friend backup code (made, written down, set up at which friends' boxes: never the code itself),\nwhether each friend's box given space here set its code up, restores waiting for the code, and the\nbackups on friends' boxes that can be brought back.",
+    "operationId": "friends_restore_api_v1_federation_restore_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Friends Restore",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/federation/restore/invites/{peer}": {
+   "post": {
+    "description": "A restore invite for the new box of a friend whose backup is kept here (a superadmin's password):\nlike any invite it works once, for 24 hours. 409 fed_no_code when that box never set its code up here.",
+    "operationId": "restore_invite_api_v1_federation_restore_invites__peer__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__federation__PasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Invite",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/restore/join": {
+   "post": {
+    "description": "Takes a friend's restore invite: the check numbers to read on a call, then the code.",
+    "operationId": "restore_join_api_v1_federation_restore_join_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RestoreJoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Join",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/restore/{peer}": {
+   "get": {
+    "description": "What the backup on that friend's box holds: versions with their folders, and settings copies.",
+    "operationId": "restore_contents_api_v1_federation_restore__peer__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Contents",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/federation/restore/{peer}/claim": {
+   "post": {
+    "description": "Proves the friend backup code to that friend's box and connects the backup it keeps: its versions,\nsettings copies and the shared folders here to restore into. 400 fed_bad_code when it does not fit.",
+    "operationId": "restore_claim_api_v1_federation_restore__peer__claim_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClaimIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Claim",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/restore/{peer}/files": {
+   "post": {
+    "description": "Brings back folders of a version as one job: into a new folder (by default), or back where they were\n(only folders that are there; files already there are kept).",
+    "operationId": "restore_files_api_v1_federation_restore__peer__files_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "peer",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Peer",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BringBackIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Files",
     "tags": [
      "Federation"
     ],

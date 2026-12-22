@@ -60,7 +60,7 @@ def _actor(principal: AuthenticatedPrincipal) -> str:
     return getattr(principal, "username", "") or ""
 
 
-async def _superadmin_password(request: Request, typed: str) -> None:
+async def superadmin_password(request: Request, typed: str) -> None:
     """A superadmin signed in as a person, who typed their own password (wrong ones count toward a
     lock of the account's tries, and are written to the security log)."""
     from backend.api.auth import (
@@ -126,7 +126,7 @@ async def post_invite(
     as a QR code; it works once, for 24 hours. Shown this once: the page never gets it again. `how`:
     tailnet (the same tailnet), headscale (a friend on another network joins this NAS's own server as
     one tagged node), or empty for headscale where this box can host."""
-    await _superadmin_password(request, req.current_password)
+    await superadmin_password(request, req.current_password)
     return await _run(fed_pairing.make_invite, _actor(principal), req.how)
 
 
@@ -190,7 +190,7 @@ async def put_trust(
     """What a friend's box may do here: backups, sharing, household. Giving more needs a
     superadmin's password; giving less is immediate."""
     if await _run(fed_pairing.raises, peer, req.grants):
-        await _superadmin_password(request, req.current_password)
+        await superadmin_password(request, req.current_password)
     return {"grants": await _run(fed_pairing.set_trust, peer, req.grants, _actor(principal))}
 
 
@@ -226,7 +226,7 @@ async def post_box_key(
 ) -> Any:
     """Makes a new box key (a superadmin's password): every linked box is told, signed by the old
     key; those away are told when they are back (the old key signs for them for 30 days)."""
-    await _superadmin_password(request, req.current_password)
+    await superadmin_password(request, req.current_password)
     fp = await _run(peer_link.new_box_key, _actor(principal))
     told = await asyncio.to_thread(peer_link.tell_new_key_due)
     return {"fingerprint": fp, "told": told}

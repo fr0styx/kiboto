@@ -5,7 +5,8 @@
  * owners read to each other on a call, and each friend's box: what it may do here, renew the link,
  * unpair, block. Making an invite, giving more trust and a new box key ask for the superadmin's
  * password. Its words are a part of their own (locale-parts.mjs "friends"). Friends on another network
- * (F3: the invite's way, their nodes and tunnels) are friends-tunnel.js, with words of their own.
+ * (F3: the invite's way, their nodes and tunnels) are friends-tunnel.js, with words of their own; friends'
+ * backups (F4) friends-backup.js, the friend backup code and restoring from a friend (F5) friends-restore.js.
  */
 import { api } from '../api.js';
 import { formatDateTime } from '../format.js';
@@ -217,15 +218,23 @@ export async function scanInvite(shown = null, win = globalThis, tries = 120) {
 }
 
 /** Draws the card into its mount on Away from home, and wires its buttons. */
+/** The F5 part (friends-restore.js) sits under the page's two columns, at full width, not inside this card. */
+function restoreRoot(mount) {
+  return /** @type {HTMLElement} */ (mount.closest('.mgmt-tab-pane') || mount.ownerDocument.body);
+}
+
 export async function renderFriendsCard(mount = document.getElementById('friends-kiboto-mount')) {
   if (!mount) return null;
+  const restore = /** @type {HTMLElement | null} */ (restoreRoot(mount).querySelector('#friends-restore'));
   let st;
   try {
     st = await api.get(BASE);
   } catch {
     mount.hidden = true;
+    if (restore) restore.hidden = true;
     return null;
   }
+  if (restore && !st.enabled) restore.hidden = true;
   mount.innerHTML = html`<div class="nsv-col-box" id="friends-card">${cardHtml(st)}</div>`;
   mount.hidden = false;
   const again = () => renderFriendsCard(mount);
@@ -314,6 +323,10 @@ export async function renderFriendsCard(mount = document.getElementById('friends
   );
   if (st.enabled) await renderTunnels(mount, fail);
   if (st.enabled) await import('./friends-backup.js').then((m) => m.renderBackups(mount, fail)).catch(fail); // F4
+  if (st.enabled)
+    await import('./friends-restore.js') // F5: the friend backup code, restoring from a friend's box
+      .then((m) => m.renderRestore(restoreRoot(mount), { ask: askPassword, redraw: again }))
+      .catch(fail);
   mount.querySelectorAll('[data-friends-grant]').forEach((box) =>
     box.addEventListener('change', async () => {
       const id = /** @type {HTMLElement} */ (box).dataset.friend || '';

@@ -250,6 +250,8 @@ Music: Now playing in a phone player shows what your own phones and players are 
 
 Several boxes: Pair a box. Two boxes of the household pair from the Boxes window on the home network or over Tailscale, with the same invite (text or QR code, works once for 24 hours) and check numbers that friends' boxes use. Each box asks its SuperAdmin's password, and a new pair may do nothing until its SuperAdmin ticks Show its health there or Manage it from there. Unpair this box is on Away from home.
 
+Friends' Kiboto: a friend backup code, shown once to print or write down, brings this box's backups on friends' boxes back on a new box. When a box is lost, the friend makes a restore invite, the new box pairs with it and types the code, the old box is blocked, and the whole box or some folders come back (into a new folder by default, never over a file that is there).
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

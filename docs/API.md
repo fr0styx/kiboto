@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1742 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1750 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -592,6 +592,8 @@ request and response schemas.
 | `POST` | `/api/v1/federation/backups/to/{peer}/seeded` | `system:config` | The friend's box took in the first copy: the backup moves there and sends only changes |
 | `POST` | `/api/v1/federation/backups/to/{peer}/tidy` | `system:config` | Asks the friend's box for its tidy window and drops old versions there by this backup's rules |
 | `POST` | `/api/v1/federation/box-key` | `system:config` ⏱ | Makes a new box key (a superadmin's password): every linked box is told, signed by the old key; those away are told when they are back (t… |
+| `POST` | `/api/v1/federation/code` | `system:config` | Makes this box's friend backup code (a superadmin's password), or a new one that replaces it: the code is in this answer only, to print o… |
+| `POST` | `/api/v1/federation/code/written` | `system:config` | The code was written down or printed: no more reminders |
 | `DELETE` | `/api/v1/federation/friends/{peer}` | `system:config` | Unpairs a friend's box; it is told when it can be reached ("told": false when it could not) |
 | `POST` | `/api/v1/federation/friends/{peer}/block` | `system:config` | Blocks a friend's box (stolen or misbehaving): unpaired at once, not told, and its box key can never pair with this box again |
 | `POST` | `/api/v1/federation/friends/{peer}/renew` | `system:config` | A new link key with that friend's box, over the link it has |
@@ -600,6 +602,12 @@ request and response schemas.
 | `POST` | `/api/v1/federation/invites` | `system:config` ⏱ | A new invite for a friend's box (a superadmin's password): its text, to send privately or show as a QR code; it works once, for 24 hours |
 | `DELETE` | `/api/v1/federation/invites/{invite_id}` | `system:config` | Withdraws an open invite |
 | `POST` | `/api/v1/federation/join` | `system:config` | Takes a friend's invite: asks their box, and answers the check numbers to read on a call |
+| `GET` | `/api/v1/federation/restore` | `system:view` | The friend backup code (made, written down, set up at which friends' boxes: never the code itself), whether each friend's box given space… |
+| `POST` | `/api/v1/federation/restore/invites/{peer}` | `system:config` | A restore invite for the new box of a friend whose backup is kept here (a superadmin's password): like any invite it works once, for 24 h… |
+| `POST` | `/api/v1/federation/restore/join` | `system:config` | Takes a friend's restore invite: the check numbers to read on a call, then the code |
+| `GET` | `/api/v1/federation/restore/{peer}` | `system:view` | What the backup on that friend's box holds: versions with their folders, and settings copies |
+| `POST` | `/api/v1/federation/restore/{peer}/claim` | `system:config` | Proves the friend backup code to that friend's box and connects the backup it keeps: its versions, settings copies and the shared folders… |
+| `POST` | `/api/v1/federation/restore/{peer}/files` | `system:config` | Brings back folders of a version as one job: into a new folder (by default), or back where they were (only folders that are there; files… |
 | `GET` | `/api/v1/federation/tunnels` | `system:view` | Friends on another network: whether this box can host them on its own Headscale (and why not), each friend's node on it, and each tunnel… |
 | `POST` | `/api/v1/federation/waiting/{peer}` | `system:config` | The owner compared the check numbers on a call: they match (the boxes are paired once both owners said so) or they don't (the pairing is… |
 

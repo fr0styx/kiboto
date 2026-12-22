@@ -583,11 +583,16 @@ def is_blocked(box_pub: str) -> bool:
         return False
 
 
-@json_locked(lambda *a, **k: BLOCKED_FILE)
 def block(box_pub: str, name: str) -> str:
     """Blocks that box key for good; its fingerprint."""
+    return block_fingerprint(fingerprint(box_pub), name)
+
+
+@json_locked(lambda *a, **k: BLOCKED_FILE)
+def block_fingerprint(fp: str, name: str) -> str:
+    """Blocks the box key with that fingerprint for good (F5: a box no longer linked whose backup here was
+    restored on its owner's new box, known by the fingerprint kept with the backup)."""
     data = blocked()
-    fp = fingerprint(box_pub)
     data[fp] = {"name": str(name or "Kiboto")[:64], "at": time.time()}
     _made(BLOCKED_FILE)
     atomic_write_json(BLOCKED_FILE, data)

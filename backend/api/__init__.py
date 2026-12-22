@@ -52,6 +52,7 @@ from backend.api.family_signin import router as family_signin_router
 from backend.api.fans import router as fans_router
 from backend.api.fed_backup import router as fed_backup_router
 from backend.api.fed_calendar import router as fed_calendar_router
+from backend.api.fed_restore import router as fed_restore_router
 from backend.api.federation import router as federation_router
 from backend.api.file_versions import router as file_versions_router  # noqa: E402
 from backend.api.files.photos import router as photos_router
@@ -264,6 +265,7 @@ api_router.include_router(calendar_router)
 api_router.include_router(calendar_app_router)  # Calendar's own calendars, events, tasks (calcv-a)
 api_router.include_router(fed_calendar_router)  # calendars shared with friends' boxes (ADR 0028 F8)
 api_router.include_router(fed_backup_router)  # friends' backups: space given, backups on friends' boxes (ADR 0028 F4)
+api_router.include_router(fed_restore_router)  # the friend backup code and restoring from a friend (ADR 0028 F5)
 api_router.include_router(calendar_phones_router)  # phone passwords and the household switch (ADR 0026)
 api_router.include_router(cast_router)  # casting to TVs and speakers on the home network (off by default)
 api_router.include_router(dlna_router)  # the DLNA media server for TVs at home (off by default)

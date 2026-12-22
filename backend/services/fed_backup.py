@@ -117,16 +117,56 @@ def given(peer: str) -> dict[str, Any] | None:
     return _load().get(peer)
 
 
-def short_of(peer: str) -> str:
-    return str(peer or "")[:8]
+def records() -> dict[str, dict[str, Any]]:
+    """Every space given here, by the friend's box id, deleted ones included (as kept)."""
+    return _load()
+
+
+def short_of(peer: str, rec: dict[str, Any] | None = None) -> str:
+    """The account's 8 hex signs (its folder, server and REST user): the first 8 of the friend's box id,
+    or of the box it belonged to before a restore from the friend backup code moved it (F5, `short`)."""
+    found = rec if rec is not None else (_load().get(str(peer or "")) or {})
+    return str(found.get("short") or peer or "")[:8]
 
 
 def by_user(user: str) -> tuple[str, dict[str, Any]]:
     """The friend's box and its record for a REST account (kbf<8 hex>); KeyError for none."""
     for peer, rec in _load().items():
-        if server.user_of(short_of(peer)) == user:
+        if server.user_of(short_of(peer, rec)) == user:
             return peer, rec
     raise KeyError(user)
+
+
+def set_fields(peer: str, **fields: Any) -> dict[str, Any]:
+    """Sets fields of a space given here (F5: the friend backup code's lookup and proof); LinkError
+    "not_given" when there is none."""
+    return _put(peer, **fields)
+
+
+def move(old: str, new: str, name: str, fingerprint: str) -> dict[str, Any]:
+    """A restore from the friend backup code (F5): the space given to `old` now belongs to `new`, the
+    friend's new box. The account keeps its folder and REST user and gets a new password (the lost box's
+    no longer signs in; its server is made anew with it); a lock, an end or a tidy window of the old box's
+    is lifted. The record as kept."""
+
+    def moved(data: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        rec = data.get(old)
+        if rec is None or rec.get("deleted"):
+            raise LinkError("not_given", "No space is given to that box here.")
+        if new in data and not data[new].get("deleted"):
+            raise LinkError("already", "That box has space here already.")
+        data.pop(old)
+        rec.update(short=short_of(old, rec), name=str(name or "")[:64], fingerprint=fingerprint)
+        rec.update(locked=False, ends_at=None, why="", tidy_until=None, restored_at=time.time())
+        rec["password"] = secret_box.seal(secrets.token_urlsafe(32))
+        data[new] = rec
+        return dict(rec)
+
+    rec = _change(moved)
+    server.remove(short_of(new, rec))  # the next server is made with the new password
+    if not rec.get("paused"):
+        server.ensure(short_of(new, rec), rec["folder"], int(rec["quota"]), _password(rec))
+    return rec
 
 
 # --- checking what is asked ----------------------------------------------------------------------------
@@ -239,7 +279,7 @@ def _make(
     peer: str, link: dict[str, Any], quota: int, pool_id: str, hours: dict[str, int] | None, speed: int, untidy: bool
 ) -> dict[str, Any]:
     short = short_of(peer)
-    if any(short_of(p) == short and p != peer for p in _load()):
+    if any(short_of(p, r) == short and p != peer for p, r in _load().items()):
         raise LinkError("too_many", "Another friend's box has space with the same short name here.")
     found = {p["id"]: p for p in pools()}
     if pool_id not in found:

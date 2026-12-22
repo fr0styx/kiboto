@@ -103,6 +103,8 @@ export const PARTS = {
   fedtun: ['src/components/friends-tunnel.js'],
   // friends' backups on Away from home (ADR 0028 F4): space given, backups on friends' boxes
   fedbk: ['src/components/friends-backup.js'],
+  // the friend backup code and restoring from a friend's box (ADR 0028 F5): a part of its own
+  fedcode: ['src/components/friends-restore.js'],
   // Terminal sessions that keep running after their tab closes (term-1): the Sessions list and its settings
   tsess: ['src/components/terminal-app/term-sessions.js'],
   // the music server's converted songs (music-4): a person's format and the administrators' cap

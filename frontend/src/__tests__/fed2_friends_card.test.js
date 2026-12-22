@@ -105,6 +105,23 @@ describe("Friends' Kiboto card", () => {
     expect(await renderFriendsCard(null)).toBeNull();
   });
 
+  it('hides the friend backup code part under the page while off or unanswered (fed-5)', async () => {
+    const pane = document.createElement('div');
+    pane.className = 'mgmt-tab-pane';
+    pane.innerHTML = '<div id="friends-kiboto-mount"></div><div id="friends-restore"></div>';
+    document.body.append(pane);
+    const m = /** @type {HTMLElement} */ (pane.querySelector('#friends-kiboto-mount'));
+    const part = /** @type {HTMLElement} */ (pane.querySelector('#friends-restore'));
+    vi.mocked(api.get).mockResolvedValueOnce({ enabled: false });
+    await renderFriendsCard(m);
+    expect(part.hidden).toBe(true);
+    part.hidden = false;
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('no'));
+    await renderFriendsCard(m);
+    expect(part.hidden).toBe(true);
+    pane.remove();
+  });
+
   it('turns the switch on and off', async () => {
     vi.mocked(api.get).mockResolvedValue({ enabled: false });
     const m = mount();

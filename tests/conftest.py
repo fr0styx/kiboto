@@ -949,6 +949,12 @@ def _no_background_threads_of_their_own(monkeypatch):
 
     monkeypatch.setattr(fed_backup, "_spawn", lambda target, name, *args: None)
     monkeypatch.setattr(fed_backup_guest, "_spawn", lambda target, name, *args: None)
+    # fed-5: the friend backup code set up at friends' boxes and the files brought back never run in a thread
+    from backend.services import fed_code, fed_restore
+
+    monkeypatch.setattr(fed_code, "_spawn", lambda target, name, *args: None)
+    monkeypatch.setattr(fed_restore, "_spawn", lambda target, name, *args: None)
+    monkeypatch.setattr(fed_backup_guest, "AFTER_TIDY", list(fed_backup_guest.AFTER_TIDY))
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so

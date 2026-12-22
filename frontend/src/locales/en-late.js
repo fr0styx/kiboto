@@ -489,6 +489,8 @@ export default {
   "ev.backup_friend_away.title": "A friend's box is away",
   "ev.backup_friend_check_failed.msg": "The weekly check of your backup on {box} failed.",
   "ev.backup_friend_check_failed.title": "A backup on a friend's box failed its check",
+  "ev.backup_friend_code_unwritten.msg": "Nobody said the friend backup code was written down or printed. Without it, a backup on a friend's box can't be brought back on a new box.",
+  "ev.backup_friend_code_unwritten.title": "Write down your friend backup code",
   "ev.backup_friend_ended.msg": "{box} keeps your backup until {until}, then deletes it.",
   "ev.backup_friend_ended.title": "A friend's box no longer keeps your backup",
   "ev.backup_friend_given_full.msg": "{box} uses {pct} % of the space given.",
