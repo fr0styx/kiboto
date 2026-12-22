@@ -46,12 +46,13 @@ import {
   baysHtml,
   ICONS,
   look,
-  miniBaysHtml,
   nextRun,
   poolIndex,
   safeWords,
   checkedWords,
   driveName,
+  freeBay,
+  guideFrontHtml,
   homeHtml,
   householdClass,
   householdSentence,
@@ -839,12 +840,12 @@ function onWindowClick(e) {
   if (open?.dataset.dhOpen === 'bays') win.openManagementSection?.('mgmt-sec-storage');
 }
 
-/** The replacement guide in this window, with the front of the NAS: this drive and the pool's others marked. */
+/** The replacement guide in this window, with the front of this Kiboto (the guide marks this drive and
+ *  the pool's others) and the first free bay. */
 function openGuide(dev) {
-  const marks = new Map([[dev, t('rg.mark_this', 'This one')]]);
-  for (const other of _pools.get(dev)?.others || []) marks.set(other, t('rg.mark_keep', 'Keep in'));
   return /** @type {any} */ (window).openDriveReplace?.(dev, {
-    bays: String(miniBaysHtml(_drives, _bayConfig, _bays, marks)),
+    bays: (marks) => String(guideFrontHtml(_drives, _bayConfig, _bays, marks)),
+    free: freeBay(_bayConfig),
   });
 }
 

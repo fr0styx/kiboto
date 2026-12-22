@@ -134,8 +134,11 @@ describe('Drive Health window, rebuilt', () => {
       'sdb',
       expect.objectContaining({ name: expect.any(String), limits: null })
     );
-    // with the front of the NAS for its bay step
-    expect(window.openDriveReplace).toHaveBeenCalledWith('sdb', { bays: expect.any(String) });
+    // with the front of this Kiboto for its bay step (drawn with the guide's marks) and the free bay
+    expect(window.openDriveReplace).toHaveBeenCalledWith('sdb', {
+      bays: expect.any(Function),
+      free: expect.any(String),
+    });
   });
 
   it('shows the timeline when the server has one, and none on an older server', async () => {

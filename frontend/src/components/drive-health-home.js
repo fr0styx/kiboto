@@ -668,6 +668,47 @@ export function miniBaysHtml(drives, config, bays, marks = new Map()) {
   return cells.length ? html`<ul class="dh-mini" aria-hidden="true">${cells}</ul>` : '';
 }
 
+/**
+ * The front of this Kiboto for the replacement guide's bay step (board DriveReplace): a tile per bay with
+ * its name, its light and two grips, and a word at its foot; `marks` (dev -> {cls, word}, the guide's
+ * frontMarks) picks out the drive to pull and the ones to keep in. An empty bay is drawn dashed with
+ * "Empty"; an M.2 slot only when it holds a drive; a marked drive in no bay gets a tile of its own after
+ * them. A picture: its words are said once, in its label.
+ */
+export function guideFrontHtml(drives, config, bays, marks = new Map()) {
+  const devs = new Map((drives || []).map((d) => [d.dev, d]));
+  const slots = baySlots(config).filter((s) => s.kind === 'bay' || (s.dev && devs.has(s.dev)));
+  const placed = new Set(slots.map((s) => s.dev).filter(Boolean));
+  const tiles = [
+    ...slots.map((s) => [s.label, s.dev && devs.has(s.dev) ? s.dev : '']),
+    ...[...marks.keys()]
+      .filter((dev) => !placed.has(dev))
+      .map((dev) => [driveName(devs.get(dev) || { dev }, bays), dev]),
+  ];
+  if (!tiles.some(([, dev]) => marks.has(dev))) return '';
+  const empty = t('dhp.bay_empty', 'Empty');
+  const said = tiles
+    .map(([label, dev]) => (marks.has(dev) ? `${label}: ${marks.get(dev).word}` : dev ? '' : `${label}: ${empty}`))
+    .filter(Boolean)
+    .join('. ');
+  return html`<ul class="rg-bays-grid" role="img" aria-label="${said}">
+    ${tiles.map(([label, dev]) => {
+      const mark = marks.get(dev);
+      const cls = mark ? mark.cls : dev ? 'is-drive' : 'is-empty';
+      return html`<li class="rg-bay ${cls}">
+        <span class="rg-bay-head"><span>${label}</span><span class="rg-bay-led"></span></span>
+        <span class="rg-bay-grip"></span><span class="rg-bay-grip"></span>
+        <span class="rg-bay-note">${mark ? mark.word : dev ? '' : empty}</span>
+      </li>`;
+    })}
+  </ul>`;
+}
+
+/** The first empty bay's name ('' with none, or with no bay map): where a new drive can go in first. */
+export function freeBay(config) {
+  return baySlots(config).find((s) => s.kind === 'bay' && !s.dev)?.label || '';
+}
+
 /** The lights and their words (the moon and the hollow ring tell Asleep and Can't read by shape), and
  *  that backups still matter. */
 export function legendHtml() {

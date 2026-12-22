@@ -8,8 +8,10 @@
  * (window.openDriveReplace, set in direct-loaders.js).
  *
  * Opened from Drive Health, the guide fills the Drive Health window: the steps down the side with a
- * line each, the step shown beside them with what the pool's copies mean and the size rule, and the
- * front of the NAS on the bay step. Elsewhere it is a dialog.
+ * line each, the step shown with its cards beside it (what the pool's copies mean, a free bay or the
+ * old drive kept, the size rule) and the steps still to come under it, the front of this Kiboto on the
+ * bay step, and on the bay and swap steps the warning when one drive holds the only copy (board
+ * DriveReplace, lookfix-10). Elsewhere it is a dialog, a full sheet on a phone.
  *
  * Taking it out (drivecv-d): while the NAS runs only where the host says the drive's port can be
  * swapped live (the guide's take_out), else after a shutdown; never guessed. The rebuild's time is
@@ -315,22 +317,89 @@ export function outHtml(guide, asking = false) {
     </div>`;
 }
 
-/** Where the drive sits and its light; taking it out of use before the pull. */
-function bayStepHtml(guide, asking = false) {
+/** Where the drive sits and its light; taking it out of use before the pull. In the Drive Health window
+ *  (`view`) the front of this Kiboto is drawn as a card with this drive and the pool's others marked, the
+ *  light and the out-of-use line in its foot (board DriveReplace). */
+function bayStepHtml(guide, asking = false, view = null) {
   const place = placeSaid(guide.bay);
+  const ident = [guide.model, guide.serial].filter(Boolean).join(' · ') || guide.dev;
+  const noBay = place
+    ? ''
+    : html`<p class="dh-hint">${t('rg.no_bay', 'Kiboto does not know its bay. Set it in “Which drive is in which bay”, or match the serial number on its label.')}</p>`;
+  const light = html`<button type="button" class="btn-pill-toggle" data-rg-locate>${t('rg.locate', 'Light its bay')}</button>`;
+  if (view) {
+    const pic = typeof view.bays === 'function' ? view.bays(frontMarks(guide)) : view.bays;
+    const out = Boolean(guide.out?.out && guide.pool && guide.managed);
+    return html`<div class="rg-front">
+        ${pic ? raw(String(pic)) : ''}
+        ${
+          out
+            ? html`<div class="rg-front-foot rg-out is-out" aria-live="polite">${TICK}<span>${outLine(guide)}</span> ${light}</div>`
+            : html`<div class="rg-front-foot"><span class="dh-hint"><span translate="no">${ident}</span>, ${sizeOf(guide.size_bytes)}</span> ${light}</div>`
+        }
+      </div>
+      ${noBay}${out ? '' : outHtml(guide, asking)}`;
+  }
   return html`<p>
-      <span translate="no">${[guide.model, guide.serial].filter(Boolean).join(' · ') || guide.dev}</span>,
+      <span translate="no">${ident}</span>,
       ${sizeOf(guide.size_bytes)}${place ? html`, ${place}` : ''}
     </p>
-    ${
-      place
-        ? ''
-        : html`<p class="dh-hint">${t('rg.no_bay', 'Kiboto does not know its bay. Set it in “Which drive is in which bay”, or match the serial number on its label.')}</p>`
-    }
-    <div class="drive-guide-actions">
-      <button type="button" class="btn-pill-toggle" data-rg-locate>${t('rg.locate', 'Light its bay')}</button>
-    </div>
+    ${noBay}
+    <div class="drive-guide-actions">${light}</div>
     ${outHtml(guide, asking)}`;
+}
+
+/** The marks on the front of this Kiboto: this drive "Pull this one", the pool's others "Keep in" (with
+ *  "only copy" when one other drive holds every file until the rebuild ends). dev -> {cls, word}. */
+export function frontMarks(guide) {
+  const marks = new Map([[guide.dev, { cls: 'is-pull', word: t('rg.mark_pull', 'Pull this one') }]]);
+  const others = guide.others || [];
+  const only = guide.redundancy?.key === 'one_left' && others.length === 1;
+  const keep = only ? t('rg.mark_only', 'Keep in · only copy') : t('rg.mark_keep', 'Keep in');
+  for (const o of others) marks.set(o.dev, { cls: 'is-keep', word: keep });
+  return marks;
+}
+
+/** The warning that one drive (or a few) holds the only copy of the files, on the steps where a drive is
+ *  pulled: {strong, rest}, or null when the pool keeps a copy to spare. */
+export function onlyCopySaid(guide) {
+  const key = guide?.pool ? guide.redundancy?.key : '';
+  const place = placeSaid(guide?.bay) || guide?.dev;
+  const others = (guide?.others || []).map((o) => placeSaid(o.bay) || o.dev);
+  if (key === 'one_left' && others.length) {
+    const places = others.join(', ');
+    return {
+      strong:
+        others.length === 1
+          ? t('rg.only_one', 'Until the rebuild finishes, {place} is the only copy.', { place: places })
+          : t('rg.only_many', 'Until the rebuild finishes, {places} hold the only copy.', { places }),
+      rest: t('rg.only_rest', 'Don’t pull {places}, don’t erase or format any drive, and keep this Kiboto on power.', {
+        places,
+      }),
+    };
+  }
+  if (key === 'no_copy')
+    return {
+      strong: t('rg.only_this', '{place} holds the only copy of its files.', { place }),
+      rest: t('rg.only_this_rest', 'Copy them to another drive or check your backup before you pull it.'),
+    };
+  if (key === 'none_left')
+    return {
+      strong: t('rg.only_none', 'This pool has no copy to spare right now.'),
+      rest: t('rg.only_none_rest', 'Pulling any of its drives loses files. Make sure your backup is current first.'),
+    };
+  return null;
+}
+
+const WARN_IC = raw(
+  '<svg class="rg-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17v.5"/></svg>'
+);
+
+/** The only-copy warning as the board draws it: across the step, in the error colour. */
+function onlyCopyHtml(guide) {
+  const w = onlyCopySaid(guide);
+  if (!w) return '';
+  return html`<p class="rg-only" role="note" data-rg-only>${WARN_IC}<span><strong>${w.strong}</strong> ${w.rest}</span></p>`;
 }
 
 /** "about 7–12 h", "about 40–60 min", "about 3–4 days": a time range from seconds, always two ends. */
@@ -443,21 +512,43 @@ export function takeOutHtml(guide) {
     ${keep ? html`<p class="dh-hint">${t('rg.to_keep', 'Don’t pull {places}: the pool’s files are kept there.', { places: keep })}</p>` : ''}`;
 }
 
-/** Putting the new drive in: next to the old one where there is room, else in its place. */
-function swapHtml(guide) {
+/** Putting the new drive in: next to the old one where there is room, else in its place. In the Drive
+ *  Health window the taking out and the swap time sit in one card (board DriveReplaceSwap), and the first
+ *  sentence is the step's lead (swapLead). */
+function swapHtml(guide, view = null) {
   if (!guide.pool) return takeOutHtml(guide);
   if (!guide.replaceable) return html`${stepsHtml(guide)}${swapTimeHtml(guide)}`;
-  return html`${copyHtml(guide)}<p>
-      ${t(
-        'rg.swap_first',
-        'Put the new drive in a free bay and keep the old one in until the rebuild has finished. With no free bay, take the old one out first.'
-      )}
-    </p>
+  if (view)
+    return html`${copyHtml(guide)}<div class="rg-front rg-panel">${takeOutHtml(guide)}${swapTimeHtml(guide)}</div>`;
+  return html`${copyHtml(guide)}<p>${swapLead(guide)}</p>
     ${takeOutHtml(guide)}${swapTimeHtml(guide)}`;
 }
 
-/** The steps, in order: [key, title, body]. */
-const STEPS = (guide, arrived, asking = false) => [
+/** The swap step's first sentence: where the new drive goes ('' where Kiboto does not replace it). */
+function swapLead(guide) {
+  return guide.pool && guide.replaceable
+    ? t(
+        'rg.swap_first',
+        'Put the new drive in a free bay and keep the old one in until the rebuild has finished. With no free bay, take the old one out first.'
+      )
+    : '';
+}
+
+/** The bay step's first sentence in the Drive Health window. */
+function bayLead(guide) {
+  const place = placeSaid(guide.bay) || guide.dev;
+  return guide.out?.out && guide.pool && guide.managed
+    ? t(
+        'rg.bay_lead_out',
+        'Kiboto has stopped using {place}, so it is safe to take out. Light its bay so you pull the right drive.',
+        { place }
+      )
+    : t('rg.bay_lead', 'Light its bay so you pull the right drive.');
+}
+
+/** The steps, in order: [key, title, body, lead]. `view`: drawn in the Drive Health window, where the
+ *  bay step shows the front of this Kiboto and the bay and swap steps open with a lead. */
+const STEPS = (guide, arrived, asking = false, view = null) => [
   [
     'backup',
     t('rg.s_backup', 'Back up'),
@@ -467,8 +558,8 @@ const STEPS = (guide, arrived, asking = false) => [
   ],
   ['others', t('rg.s_others', 'Check the others'), othersHtml(guide)],
   ['size', t('rg.s_size', 'Size rules'), sizeRulesHtml(guide)],
-  ['bay', t('rg.s_bay', 'Light up the bay'), bayStepHtml(guide, asking)],
-  ['swap', t('rg.s_swap', 'Swap'), swapHtml(guide)],
+  ['bay', t('rg.s_bay', 'Light up the bay'), bayStepHtml(guide, asking, view), view ? bayLead(guide) : ''],
+  ['swap', t('rg.s_swap', 'Swap'), swapHtml(guide, view), view ? swapLead(guide) : ''],
   [
     'pick',
     t('rg.s_pick', 'Pick the new drive'),
@@ -530,45 +621,176 @@ function railHtml(steps, at, lines) {
   </ol>`;
 }
 
+const SIDE_IC = {
+  ok: '<path d="M5 12l5 5 9-10"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17v.5"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/>',
+};
+
+/** A card beside the step: its icon, a short title and a line (board DriveReplace). */
+function tipHtml(kind, tone, title, line) {
+  return html`<div class="rg-card rg-tip ${tone}">
+    ${raw(`<svg class="rg-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${SIDE_IC[kind]}</svg>`)}
+    <span class="rg-tip-text">${title ? html`<strong>${title}</strong> ` : ''}<span>${line}</span></span>
+  </div>`;
+}
+
+/** What the pool's copies mean for the files now, as the first card: its title and line. */
+function filesTip(guide) {
+  const key = guide.redundancy?.key || 'no_pool';
+  const keep = (guide.others || []).map((o) => placeSaid(o.bay) || o.dev).join(', ');
+  if (key === 'no_copy' || key === 'none_left')
+    return tipHtml(
+      'warn',
+      'is-warn',
+      key === 'no_copy' ? t('rg.c_no_copy', 'No second copy') : t('rg.c_none_left', 'No copy to spare'),
+      redundancySaid(guide)
+    );
+  if (key === 'no_pool') return tipHtml('info', '', t('rg.c_no_pool', 'In no pool'), redundancySaid(guide));
+  const line =
+    key === 'one_left' && keep
+      ? t('rg.c_usable_from', 'From {places} while {place} is out and during the rebuild, a little slower.', {
+          places: keep,
+          place: placeSaid(guide.bay) || guide.dev,
+        })
+      : redundancySaid(guide);
+  return tipHtml('ok', 'is-ok', t('rg.c_usable', 'Your files stay usable'), line);
+}
+
 /** Beside the step: the drive out of use (on the other steps; the bay step says it in place), what the
- *  pool's copies mean for the files now, and the size rule. */
-function sideHtml(guide, onBay = false) {
-  const risky = ['no_copy', 'none_left', 'one_left'].includes(guide.redundancy?.key);
+ *  pool's copies mean for the files now, the old drive kept (on the swap step) or a free bay to put the
+ *  new one in first (`free`: its name, from the Drive Health window), and that a bigger drive is fine. */
+function sideHtml(guide, key = '', free = '') {
+  const middle =
+    key === 'swap' && guide.pool
+      ? tipHtml(
+          'box',
+          'is-accent',
+          t('rg.c_keep_old', 'Keep the old drive'),
+          t('rg.c_keep_old_line', 'Don’t erase it until the rebuild is done.')
+        )
+      : free && guide.pool && guide.replaceable && key !== 'rebuild'
+        ? tipHtml(
+            'box',
+            'is-accent',
+            t('rg.c_free', 'Got a new drive already in {bay}?', { bay: free }),
+            t(
+              'rg.c_free_line',
+              'Then skip the swap: Kiboto can copy straight onto it and keep {place} in until the end.',
+              {
+                place: placeSaid(guide.bay) || guide.dev,
+              }
+            )
+          )
+        : '';
   return html`<aside class="rg-side">
-    ${guide.out?.out && !onBay ? html`<p class="rg-card is-warn">${outLine(guide)}</p>` : ''}
-    <p class="rg-card ${risky ? 'is-warn' : 'is-ok'}">${redundancySaid(guide)}</p>
-    <p class="rg-card">${t('rg.size_bigger', 'A bigger drive works; the extra room is used only once every drive of the pool is that big.')}</p>
+    ${guide.out?.out && key !== 'bay' ? tipHtml('warn', 'is-warn', '', outLine(guide)) : ''}
+    ${filesTip(guide)}${middle}
+    ${tipHtml('info', '', t('rg.c_bigger', 'Bigger is fine'), t('rg.size_bigger', 'A bigger drive works; the extra room is used only once every drive of the pool is that big.'))}
   </aside>`;
+}
+
+/** What each step does, in a line, for the cards of the steps still to come. */
+function nextLine(key, guide) {
+  const size = sizeOf(guide.size_bytes);
+  const place = placeSaid(guide.bay);
+  switch (key) {
+    case 'others':
+      return t('rg.n_others', 'See whether the pool’s other drives show warning signs.');
+    case 'size':
+      return t('rg.n_size', '{size} or bigger, a drive made for a NAS.', { size });
+    case 'bay':
+      return place
+        ? t('rg.n_bay', 'Light up {place} so you pull the right drive.', { place })
+        : t('rg.n_bay_label', 'Match the serial number on its label.');
+    case 'swap':
+      return t('rg.n_swap', 'Keep the old drive. Don’t erase it until the rebuild is done.');
+    case 'pick':
+      return t('rg.n_pick', 'Only empty drives of {size} or more are offered.', { size });
+    case 'rebuild':
+      return guide.pool && guide.managed
+        ? t('rg.n_rebuild', 'You get a notice when {pool} has every copy again.', { pool: guide.pool.name })
+        : t('rg.n_rebuild_new', 'Kiboto notices the new drive and reads its health once.');
+    default:
+      return '';
+  }
+}
+
+/** The steps still to come (up to three) as cards under the step, each with what it does (board
+ *  DriveReplace "What comes next"); the swap and rebuild say how and how long in their title. */
+function nextHtml(steps, at, guide) {
+  const rest = steps.map(([key, title], i) => [key, title, i]).slice(at + 1, at + 4);
+  if (!rest.length) return '';
+  const r = guide.rebuild;
+  const named = {
+    swap: guide.take_out
+      ? guide.take_out.how === 'hot_swap'
+        ? t('rg.next_swap_hot', 'Swap (while this Kiboto runs)')
+        : t('rg.next_swap_off', 'Swap (after a shutdown)')
+      : '',
+    rebuild:
+      r && r.high_s != null && !progressText(guide.progress)
+        ? t('rg.next_rebuild', 'Rebuild ({about})', { about: aboutRange(r.low_s, r.high_s) })
+        : '',
+  };
+  const label = t('rg.next_label', 'What comes next');
+  return html`<section class="rg-next" aria-label="${label}">
+    <ul class="rg-next-list">
+      ${rest.map(
+        ([key, title, i]) => html`<li>
+          <span class="rg-next-n">${i + 1}</span>
+          <span class="rg-tip-text"><strong>${named[key] || title}</strong> <span>${nextLine(key, guide)}</span></span>
+        </li>`
+      )}
+    </ul>
+  </section>`;
 }
 
 /**
  * The guide's body for an answer of GET /api/drives/{dev}/replace-guide, as a stepper: the steps
  * named in a row, one step shown, Back and Next. `arrived`: the new drives found since it opened
  * (GET /api/drives/arrivals); `step`: the step shown (0-6). `view` (in the Drive Health window):
- * {bays}, the front of the NAS for the bay step; the steps then run down the side with a line each.
+ * {bays, free}, the front of this Kiboto for the bay step (a string, or a function of the marks from
+ * frontMarks) and the name of a free bay; the steps then run down the side with a line each, the step
+ * shows its cards beside it, and the steps still to come as cards under it. On the bay and swap steps
+ * a warning says which drive holds the only copy, when one does.
  */
 export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = null, asking = false) {
   const urgent = urgencySaid(guide.verdict);
-  const steps = STEPS(guide, arrived, asking);
+  const steps = STEPS(guide, arrived, asking, view);
   const at = Math.max(0, Math.min(steps.length - 1, step));
-  const sections = steps.map(
-    ([key, title, body], i) =>
-      html`<section class="rg-step" data-rg-key="${key}" aria-labelledby="rg-h-${key}" ${i === at ? '' : 'hidden'}>
+  const pulling = ['bay', 'swap'].includes(steps[at][0]);
+  const sections = steps.map(([key, title, body, lead], i) => {
+    const here = i === at;
+    return html`<section class="rg-step" data-rg-key="${key}" aria-labelledby="rg-h-${key}" ${here ? '' : 'hidden'}>
         ${
           view
             ? html`<p class="rg-eyebrow">${t('rg.step_count', 'Step {n} of {all}', { n: i + 1, all: steps.length })}</p>
                 <h3 id="rg-h-${key}" tabindex="-1">${title}</h3>
-                ${key === 'bay' && view.bays ? html`<div class="rg-bays">${raw(view.bays)}</div>` : ''}`
+                ${lead ? html`<p class="rg-lead">${lead}</p>` : ''}
+                <div class="rg-step-cols">
+                  <div class="rg-step-body">${body}</div>
+                  ${here ? sideHtml(guide, key, view.free || '') : ''}
+                </div>
+                ${here && pulling ? onlyCopyHtml(guide) : ''}
+                ${here ? nextHtml(steps, at, guide) : ''}`
             : html`<h3 id="rg-h-${key}" tabindex="-1">
-                ${t('rg.step_of', 'Step {n} of {all}: {title}', { n: i + 1, all: steps.length, title })}
-              </h3>`
+                  ${t('rg.step_of', 'Step {n} of {all}: {title}', { n: i + 1, all: steps.length, title })}
+                </h3>
+                ${here && pulling ? onlyCopyHtml(guide) : ''}
+                ${body}`
         }
-        ${body}
-      </section>`
-  );
+      </section>`;
+  });
   // out of use on its bay step: Back puts it into use again, Next is "I've pulled it"
   const pulled = steps[at][0] === 'bay' && guide.out?.out;
   const backIn = pulled && guide.out.may;
+  const nextWord = pulled
+    ? t('rg.out_pulled', 'I’ve pulled it · next')
+    : steps[at][0] === 'swap' && guide.pool && guide.replaceable
+      ? t('rg.swap_next', 'The new drive is in · next')
+      : t('rg.next', 'Next');
   const nav = html`<div class="drive-guide-actions rg-nav">
       <button
         type="button"
@@ -590,17 +812,14 @@ export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = 
         data-i18n-title="rg.next_hint"
         ${at === steps.length - 1 ? 'disabled' : ''}
       >
-        ${pulled ? t('rg.out_pulled', 'I’ve pulled it · next') : t('rg.next', 'Next')}
+        ${nextWord}
       </button>
     </div>`;
   if (view)
     return html`<div class="rg-grid">
       ${railHtml(steps, at, stepLines(guide))}
       <div class="rg-main">
-        <div class="rg-main-cols">
-          <div class="rg-main-step">${sections}</div>
-          ${sideHtml(guide, steps[at][0] === 'bay')}
-        </div>
+        <div class="rg-main-step">${sections}</div>
         ${nav}
       </div>
     </div>`;
@@ -632,7 +851,8 @@ async function locate(dev, button) {
 
 /**
  * Opens the replacement guide for a drive: in the Drive Health window when it is open (`opts.bays`:
- * the front of the NAS with this drive marked, for the bay step), else as a dialog. Returns its root.
+ * the front of this Kiboto, a function of the marks (frontMarks) that draws it, for the bay step;
+ * `opts.free`: the name of a free bay), else as a dialog (a full sheet on a phone). Returns its root.
  */
 export async function openReplaceGuide(dev, opts = {}) {
   if (!dev) {
@@ -646,7 +866,7 @@ export async function openReplaceGuide(dev, opts = {}) {
   const win = healthWindow();
   const dlg = /** @type {HTMLDialogElement} */ (document.createElement(win ? 'section' : 'dialog')); // a section has no showModal/close: checked below
   dlg.id = 'drive-replace-guide-dialog';
-  dlg.className = win ? 'rg-view' : 'drive-guide dt-dialog';
+  dlg.className = win ? 'rg-view rg-replace' : 'drive-guide dt-dialog rg-replace';
   dlg.setAttribute('aria-labelledby', 'rg-title');
   let timer = null;
   let watch = null;
@@ -684,7 +904,7 @@ export async function openReplaceGuide(dev, opts = {}) {
     error = said;
     dlg.innerHTML = win
       ? html`${viewHead()}
-          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '' }, asking) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
+          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '', free: opts.free || '' }, asking) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
           <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
       : html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
       ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), null, asking) : ''}
@@ -774,7 +994,8 @@ export async function openReplaceGuide(dev, opts = {}) {
       return undefined;
     }
     const button = /** @type {HTMLElement | null} */ (target.closest('button'));
-    if (target.closest('[data-rg-locate]')) return locate(dev, button);
+    // the bay's light: the pulled bay in the picture blinks with it while it is lit
+    if (target.closest('[data-rg-locate]')) return locate(dev, dlg.querySelector('.rg-bay.is-pull') || button);
     const spare = target.closest('[data-rg-check]')?.getAttribute('data-rg-check');
     if (spare) {
       close();

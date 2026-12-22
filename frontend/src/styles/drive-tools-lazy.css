@@ -57,8 +57,6 @@
 .rg-main-cols { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: var(--kb-space-3); align-items: start; }
 .rg-view .rg-step h3 { margin: 0 0 8px; font-size: var(--kb-fs-heading); }
 .rg-eyebrow { margin: 0 0 4px; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--kb-text-accent); }
-.rg-bays { margin: 8px 0 12px; padding: 12px; border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card); }
-.rg-bays .dh-mini { margin: 0; }
 .rg-side { display: flex; flex-direction: column; gap: var(--kb-space-2); }
 .rg-card { margin: 0; padding: 12px 14px; border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card); font-size: var(--kb-fs-sm); line-height: 1.45; }
 .rg-card.is-ok { border-left: 3px solid var(--ok2); }
@@ -86,6 +84,73 @@
 @container (max-width: 600px) {
   .rg-nav-hint { flex-basis: 100%; order: -1; margin: 0; }
 }
+/* The guide built to its board (DriveReplace, lookfix-10): a lead under the step's name, the step with its
+   cards beside it, the front of this Kiboto as a card of bay tiles, the only-copy warning and the steps
+   still to come as dashed cards; on a narrow window the steps' names fold into numbered buttons */
+.rg-view.rg-replace .rg-main { font-size: var(--kb-fs); }
+.rg-step .rg-lead { margin: 0 0 var(--kb-space-3); max-width: 72ch; color: var(--kb-text-soft, var(--muted)); line-height: 1.45; }
+.rg-step-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: var(--kb-space-3) var(--kb-space-4); align-items: start; }
+.rg-front { padding: 16px; border-radius: 16px; border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card); }
+.rg-bays-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; }
+.rg-bay {
+  position: relative; display: flex; flex-direction: column; gap: 4px; min-height: 150px; box-sizing: border-box; padding: 8px;
+  border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--kb-glaze-6); color: var(--kb-text-soft, var(--muted));
+}
+.rg-bay-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 6px; font-size: var(--kb-fs-xs); font-weight: 700; }
+.rg-bay-led { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--kb-line-strong, var(--track)); }
+.rg-bay-grip { height: 3px; border-radius: 2px; background: var(--kb-line-10); }
+.rg-bay-note { margin-top: auto; font-size: var(--kb-fs-xs); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.rg-bay.is-pull { border: 2px solid var(--kb-text-accent); background: color-mix(in srgb, var(--kb-text-accent) 10%, var(--card)); color: var(--kb-text-accent); }
+.rg-bay.is-pull .rg-bay-led { background: var(--kb-text-accent); box-shadow: 0 0 10px var(--kb-text-accent); }
+.rg-bay.is-keep { border: 2px solid var(--ok); color: var(--kb-text-strong, var(--kb-text)); }
+.rg-bay.is-keep .rg-bay-led { background: var(--ok); box-shadow: 0 0 4px var(--ok); }
+.rg-bay.is-empty { border: 2px dashed var(--kb-line-strong, var(--track)); background: none; }
+.rg-bay.is-empty .rg-bay-led { visibility: hidden; }
+/* while the bay's own light is lit (Light its bay), its light in the picture blinks too */
+.rg-bay.strobe-active .rg-bay-led { animation: rg-blink 1s infinite; }
+@keyframes rg-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .rg-bay.strobe-active .rg-bay-led { animation: none; } }
+.rg-front-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 0; font-size: var(--kb-fs-sm); }
+.rg-front .rg-front-foot.rg-out { padding: 0; border: 0; background: none; }
+.rg-front .rg-out-ic { stroke: var(--ok); }
+.rg-front-foot > span { flex: 1 1 12em; min-width: 0; text-wrap: pretty; }
+.rg-front-foot > span { flex: 1; min-width: 12em; }
+.rg-front-foot > .btn-pill-toggle { flex-shrink: 0; min-width: 24px; }
+.rg-panel .rg-to-h { margin-top: 0; }
+.rg-panel .rg-take-out { list-style: none; padding: 0; counter-reset: rg-to; gap: 10px; }
+.rg-panel .rg-take-out li { counter-increment: rg-to; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
+.rg-panel .rg-take-out li::before { content: counter(rg-to); color: var(--kb-text-accent); font-weight: 700; text-align: center; }
+.rg-panel .rg-swap-time { background: var(--kb-glaze-6); }
+.rg-ic { flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: var(--kb-text-soft, var(--muted)); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.rg-tip { display: flex; align-items: flex-start; gap: 10px; }
+.rg-replace .rg-card.is-ok { border-left: 1px solid var(--kb-line-strong, var(--track)); }
+.rg-tip.is-ok .rg-ic { stroke: var(--ok); }
+.rg-tip.is-accent .rg-ic { stroke: var(--kb-text-accent); }
+.rg-tip.is-warn .rg-ic { stroke: var(--kb-text-crit, var(--crit)); }
+.rg-tip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rg-tip-text > span { color: var(--kb-text-soft, var(--muted)); }
+.rg-tip-text > strong { color: var(--kb-text-strong, var(--kb-text)); }
+.rg-step .rg-only {
+  display: flex; align-items: flex-start; gap: 10px; margin: var(--kb-space-3) 0 0; padding: 12px 14px; border-radius: var(--kb-radius);
+  border: 1px solid color-mix(in srgb, var(--crit) 35%, transparent); background: color-mix(in srgb, var(--crit) 8%, var(--card));
+  color: var(--kb-text-crit, var(--crit)); font-size: var(--kb-fs-sm); line-height: 1.45;
+}
+.rg-only strong { color: var(--kb-text-strong, var(--kb-text)); }
+.rg-only .rg-ic { stroke: var(--kb-text-crit, var(--crit)); }
+.rg-next { margin: var(--kb-space-3) 0 0; }
+.rg-next-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.rg-next-list li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--kb-radius); border: 1px dashed var(--kb-line-strong, var(--track)); font-size: var(--kb-fs-sm); line-height: 1.4; }
+.rg-next-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--kb-glaze-6); color: var(--kb-text-soft, var(--muted)); font-weight: 700; }
+.rg-next .rg-tip-text > strong { color: var(--kb-text); }
+@container (max-width: 760px) {
+  .rg-step-cols { grid-template-columns: minmax(0, 1fr); }
+  .rg-bay { min-height: 112px; }
+  .rg-replace .rg-rail { flex-direction: row; justify-content: space-between; gap: 0; margin-bottom: var(--kb-space-2); }
+  .rg-replace .rg-rail .rg-stepper-btn { grid-template-columns: 30px; justify-items: center; width: 44px; padding: 6px 0; }
+  .rg-replace .rg-rail-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* outside Drive Health the guide is a dialog, a full sheet on a phone */
+:root body.phone-shell .drive-guide.dt-dialog.rg-replace { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
 /* Drive Health settings: the monthly report's example, the spare's state */
 .dh-report-text { margin: 0; padding: 12px 14px; border-radius: var(--kb-radius); background: var(--kb-glaze-6); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--kb-fs-sm); line-height: 1.5; }
 .dh-spare-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border-radius: var(--kb-radius); background: var(--kb-glaze-6); }

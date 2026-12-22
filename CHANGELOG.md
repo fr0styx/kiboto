@@ -266,6 +266,8 @@ Music: bring over what Navidrome kept, once or again, in Settings › Apps › M
 
 Music: online extras for your own players, off until you turn them on in Settings › Apps › Music. Players then show artist and album notes from MusicBrainz, a cover for albums without one from the Cover Art Archive, and song lyrics from LRCLIB. Only artist, album and song names are sent, no keys or accounts are needed, and kids never get them.
 
+The drive replacement guide shows the front of this Kiboto with the drive to pull, warns which drive holds the only copy, and shows the next steps as cards.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.
