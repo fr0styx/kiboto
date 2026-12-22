@@ -128,6 +128,9 @@ def describe(path: str) -> dict[str, Any] | None:
         }
     settings = settings_of(owner, name)
     bin_kind, provider = _bin(owner, settings)
+    friend = None if owner else remote_meta.friend_of(remote_meta.record(name))
+    if friend is not None:  # a friend's shared folder (ADR 0028 F6): deletes go to that box's Recycle Bin
+        bin_kind, provider = "provider", str(friend.get("box") or "")
     return {
         "name": name,
         "owner": owner,

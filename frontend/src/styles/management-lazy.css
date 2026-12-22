@@ -702,6 +702,8 @@ body.phone-shell #network-services-grid .nsv-row-3 > input.sth-switch:checked::a
 @media (max-width: 1024px) { #friends-restore.is-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { #mgmt-sec-away #friends-restore > .nsv-col-box.fedcode-card { padding: 0; border: 0; background: none; box-shadow: none; } }
 .fedcode-print { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+/* Shared folders with friends (ADR 0028 F6): an open form or Who can open it, its lines apart */
+.fedfold-panel:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
 /* Firewall card (audit A13) */
 .fw-card { margin-top: 12px; }
 /* Wake-on-LAN on the Power page: one line per wired port, its switch, state and address */

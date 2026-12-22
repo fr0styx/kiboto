@@ -80,9 +80,13 @@ def _mount(owner: str, name: str) -> dict[str, Any]:
 
         return nfs_client.mount(name, server.get("server", ""), server.get("export", ""), bool(server.get("read_only")))
     entry = {} if owner else remote_meta.record(name)
-    return engine_for(owner).mount_remote(
-        name, str(entry.get("remote_path") or ""), "writes", read_only=bool(entry.get("read_only"))
-    )
+    friend = remote_meta.friend_of(entry)
+    if friend is not None:  # a friend's shared folder (ADR 0028 F6): its relay first; read only when given so
+        from backend.services import fed_folders_relay
+
+        fed_folders_relay.ensure()
+    read_only = bool(entry.get("read_only")) or bool(friend and friend.get("level") != "write")
+    return engine_for(owner).mount_remote(name, str(entry.get("remote_path") or ""), "writes", read_only=read_only)
 
 
 def _unmount(owner: str, name: str) -> dict[str, Any]:

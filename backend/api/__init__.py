@@ -5,6 +5,7 @@ Aggregates all modular sub-routers into api_router.
 
 from fastapi import APIRouter
 
+from backend.api import fed_folders as fed_folders_api  # shared folders with friends' boxes (ADR 0028 F6)
 from backend.api.activity import router as activity_router
 from backend.api.ai_apps import router as ai_apps_router
 from backend.api.ai_conversations import router as ai_conversations_router
@@ -237,6 +238,7 @@ api_router.include_router(portal_admin_router)  # the family portal, owner side 
 api_router.include_router(family_access_router)  # NFEAT-1
 api_router.include_router(fleet_router)  # RES-9
 api_router.include_router(federation_router)  # Friends' Kiboto (ADR 0028)
+api_router.include_router(fed_folders_api.router)  # Friends' Kiboto: shared folders (F6)
 api_router.include_router(boxes_router)  # Manage several boxes (ADR 0030)
 api_router.include_router(ha_router)  # high availability: the link between two boxes
 api_router.include_router(family_signin_router)  # NFEAT-6

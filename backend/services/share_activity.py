@@ -211,10 +211,14 @@ def note(
     detail: str = "",
     items: int | None = None,
     ts: float | None = None,
+    who: str = "",
+    friend: bool = False,
 ) -> bool:
     """One change over a file-sharing protocol; queued when its shared folder is recorded and the
     change may be (not private, not a person left out, not a read unless reads are ticked, not
-    within the minute of the same one). Returns whether it was queued. Never raises."""
+    within the minute of the same one). Returns whether it was queued. Never raises. `who`: the name
+    as it is shown when it is not an account of this box ("Jo at Sam's Kiboto", ADR 0028 F6); `friend`:
+    a change from a friend's box, never left out by the folder's list of this box's people."""
     try:
         from backend.services.file_activity import ACTIONS, in_private
 
@@ -232,14 +236,17 @@ def note(
             found = on_for_path(target)
         rule = found[1] if found else None
         name = (user or "").strip().lower()
-        if not rule or name in rule["ignore"] or (action == "read" and not rule["reads"]):
+        if friend:
+            name = "friend:" + name  # its own throttle key: never the same as an account of this box
+        if not rule or (not friend and name in rule["ignore"]) or (action == "read" and not rule["reads"]):
             return False
         if noise(path) or (target and noise(target)):
             return False
         now = ts if ts is not None else time.time()
         if action in ("read", "write", "permissions", "create") and _throttled(name, path, action, now):
             return False
-        row = {"ts": now, "username": name, "ip": ip, "action": action, "path": path, "target": target}
+        shown = " ".join(str(who).split())[:160] if who else name
+        row = {"ts": now, "username": shown, "ip": ip, "action": action, "path": path, "target": target}
         row.update(detail=detail, protocol=protocol, device=device, items=items)
         with _lock:
             if len(_queue) == _queue.maxlen:

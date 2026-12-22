@@ -1715,6 +1715,26 @@ def _fresh_friends_calendars(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_friends_folders(monkeypatch):
+    """Folders shared with friends' boxes (ADR 0028 F6): tickets, this run's certificate, the last
+    changes, who is to be told or read, the relay's tickets and clients, the writers noted and the
+    carried connections start empty in each test (services/fed_folders*.py)."""
+    from backend.services import fed_folders, fed_folders_in, fed_folders_pipe, fed_folders_relay, fed_folders_who
+
+    for name, empty in (("_tickets", {}), ("_tls", {}), ("_last", {}), ("_to_tell", set())):
+        monkeypatch.setattr(fed_folders, name, empty)
+    monkeypatch.setattr(fed_folders_in, "_pulled", {})
+    monkeypatch.setattr(fed_folders_in, "_wanted", set())
+    for name in ("_tickets", "_clients", "_bridges", "_slots"):
+        monkeypatch.setattr(fed_folders_relay, name, {})
+    monkeypatch.setattr(fed_folders_who, "_notes", {})
+    monkeypatch.setattr(fed_folders_pipe, "_carried", {})
+    monkeypatch.setattr(fed_folders_pipe, "_servers", {})
+    monkeypatch.setattr(fed_folders_pipe, "_held", {})
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_boxes_window(monkeypatch):
     """The Boxes window (ADR 0030 M2): each test counts another box's asks from zero, reads this
     box's own overview anew and holds none of another test's per-box locks."""

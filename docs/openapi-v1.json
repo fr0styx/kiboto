@@ -16614,6 +16614,23 @@
     "title": "FolderKindIn",
     "type": "object"
    },
+   "FolderLevelIn": {
+    "properties": {
+     "level": {
+      "enum": [
+       "read",
+       "write"
+      ],
+      "title": "Level",
+      "type": "string"
+     }
+    },
+    "required": [
+     "level"
+    ],
+    "title": "FolderLevelIn",
+    "type": "object"
+   },
    "FolderProgressResponse": {
     "additionalProperties": true,
     "description": "GET /media/progress/folder",
@@ -16692,6 +16709,39 @@
      }
     },
     "title": "FolderProgressResponseItemsItem",
+    "type": "object"
+   },
+   "FolderShareIn": {
+    "properties": {
+     "folder": {
+      "description": "One of this box's shared folders",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Folder",
+      "type": "string"
+     },
+     "level": {
+      "default": "read",
+      "description": "To read, or to read and change",
+      "enum": [
+       "read",
+       "write"
+      ],
+      "title": "Level",
+      "type": "string"
+     },
+     "peer": {
+      "description": "The friend's box",
+      "pattern": "^[a-f0-9]{16}$",
+      "title": "Peer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "folder",
+     "peer"
+    ],
+    "title": "FolderShareIn",
     "type": "object"
    },
    "FolderSizeRequest": {
@@ -116695,6 +116745,208 @@
      }
     },
     "summary": "Code Written",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/folders": {
+   "get": {
+    "description": "The friends' boxes (and whether this box allows them Sharing), the shared folders that may be\nshared, how they are shared (with the last change a friend's box made), and the folders friends'\nboxes share with this one with who here may open them.",
+    "operationId": "friends_folders_api_v1_federation_folders_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Friends Folders",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/shares": {
+   "post": {
+    "description": "Shares a shared folder with a friend's box, to read or to read and change (the same folder and box\nagain changes its level). 409 fed_no_sharing when this box does not allow that box Sharing; 422 for\na folder that is never shared (private, encrypted, the system's or Kiboto's own).",
+    "operationId": "friends_folders_share_api_v1_federation_folders_shares_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FolderShareIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folders Share",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/shares/{share_id}": {
+   "delete": {
+    "description": "Stops sharing a folder: refused from the next request, its connections closed; the friend's box\nlets go of it.",
+    "operationId": "friends_folders_stop_api_v1_federation_folders_shares__share_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folders Stop",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "patch": {
+    "description": "Changes how a folder is shared; to read only closes the friend's open connections at once.",
+    "operationId": "friends_folders_change_api_v1_federation_folders_shares__share_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FolderLevelIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Friends Folders Change",
+    "tags": [
+     "Federation"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/federation/folders/sync": {
+   "post": {
+    "description": "Reads what friends' boxes share with this one again now (otherwise every 15 minutes, and soon after\nthey change it).",
+    "operationId": "friends_folders_sync_api_v1_federation_folders_sync_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Friends Folders Sync",
     "tags": [
      "Federation"
     ],
