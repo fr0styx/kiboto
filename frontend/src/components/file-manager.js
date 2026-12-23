@@ -5003,7 +5003,7 @@ window.navigateToPath = (path = null) => {
 
 window.openRecycleBin = () => {
   const target = `${fmHome()}/.RecycleBin`; // the bin of the server's main pool (Files finding 28)
-  KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: target });
+  return openFileManager(target);
 };
 
 /**

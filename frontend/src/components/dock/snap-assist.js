@@ -121,10 +121,25 @@ export function initSnapAssistFlyout({ applyWindowSnap, keyboardFocused, resolve
 
   attachToMaxButtons();
 
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && flyout.classList.contains('visible')) {
+  const hideNow = () => {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    if (flyout.classList.contains('visible')) {
       flyout.classList.remove('visible');
       flyout.setAttribute('aria-hidden', 'true');
     }
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideNow();
   });
+  document.addEventListener('contextmenu', hideNow, true);
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!flyout.contains(/** @type {Node | null} */ (e.target))) hideNow();
+    },
+    true
+  );
+  window.addEventListener('blur', hideNow);
 }
