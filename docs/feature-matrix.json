@@ -474,6 +474,14 @@
           "note": "Unified zero-wake Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and conflict resolution: in-app Dry-Run Preview/Approve/Forget, automatic bisync conflict ingestion, --exclude patterns with quick presets, honest two-way/push/pull directions & conflict policies, --bwlimit speed caps with quiet-hours schedules, Pause/Resume All, 150-run transfer history with Retry Failed, pre-save Test Connection, and in-app Syncthing pairing."
         },
         {
+          "id": "sync_speed_graphs",
+          "name": "Sync speed graphs for cloud pairs",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "A running cloud pair shows a small graph of its speed so far with Now, Average and Peak, brought up to date every 5 seconds while the Sync window shows; History has each run's Average, a run's Details show its speed from start to end with Average, Peak and how long it took, and a pair's own History shows its runs' speed over the last 24 hours with how many ran, what they moved and the peak. The numbers are rclone's own stats, written every 5 seconds into a log of the run's own on the system disk (only Kiboto can read it, removed when the run ends; nothing wakes a drive) and kept with the run in History, at most 60 points per run. Dry runs and friends' folders run as before; runs from before have no speed. Hand-drawn graphs, no chart library. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "docs_app",
           "name": "Docs office suite (documents, spreadsheets & presentations)",
           "beside": "yes",
@@ -496,6 +504,14 @@
           "linux": "check",
           "os": "check",
           "note": "Off until an administrator turns on \"Keep sessions running after I close the tab\" in the Terminal's settings (with their password). Then a new host shell or app shell keeps running when its tab or browser closes: \"Still running. Find it under Sessions.\" with End it. Sessions lists the administrator's own sessions with Open, Rename and End, what ended in the last day and why, and other administrators' sessions folded away with End only (on a phone it is a sheet from the bottom); the Terminal's empty screen offers the sessions in the background first, a kept tab has End session, and a reload of the page reopens the same sessions. Reopening one from another tab or device asks for the password again, while the same tab reconnects by itself for 2 minutes after a dropped connection and redraws the last 1 MiB of output. Up to 4 screens can show one session; each says when others show it too, and one whose window is narrower than the screen that typed last makes its text smaller to fit (8 px at least) until it types itself. A session waiting at its prompt in the background ends after 8 hours unless chosen (1 hour, 24 hours or 3 days); one running a command keeps going, and every session ends after 7 days with a warning 10 minutes before. Closing a screen for no typing leaves the session running. Other administrators may end someone's session but never open it. Turning keeping or the host shell off, an account losing its administrator role and Sign out everywhere end the sessions. Only names and times are kept on disk, never output. On Kiboto OS a kept host shell lives in a tmux service of its own, as Kiboto's own user with Kiboto's protections (tmux comes with the install and with updates), so it runs on through a restart or an update of Kiboto and opens again with what it printed; app shells, and every shell on Companion, end with a restart of Kiboto and say so, and every session ends when the machine restarts. Starts, opens, closes and ends are in the security log. Tried in tests, not yet on a real machine."
+        },
+        {
+          "id": "terminal_split_panes",
+          "name": "Terminal tabs split into panes",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "A Terminal tab splits right or down from the Split button in the toolbar (Split right, Split down, Next pane, Close this pane) or with Ctrl+Shift+D and Ctrl+Shift+E (Ctrl+Shift+arrow moves between panes; Ctrl+D without Shift still reaches the shell), up to 4 panes in a tab. A new pane lists what it can open (the host shell, running apps and light machines, the one it was split from first) and each pane is its own session, opened like a new tab with the same permits and passwords; a kept session closed in its pane keeps running as when its tab closes. Dividers drag with the mouse or move with the arrow keys (15% to 85%); a click gives a pane the focus; each pane has a close button, and closing the tab closes all its panes. On a phone there is no splitting: a split tab shows one pane at a time with a pane switcher above it. Each tab's layout is kept with the window and comes back after a reload. Nothing changes until a tab is split. Tried in tests, not yet on a real machine."
         },
         {
           "id": "fm_big_folders",

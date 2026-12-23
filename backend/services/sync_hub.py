@@ -38,7 +38,7 @@ from backend import owned
 from backend.auth import has_scope
 from backend.fsutil import atomic_write_json, json_locked, read_json, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import cloud_folders, desktop_sync, path_access, remote_guard, two_way_sync
+from backend.services import cloud_folders, desktop_sync, path_access, remote_guard, sync_speed, two_way_sync
 
 PROVIDER_LABELS: dict[str, str] = {
     "drive": "Google Drive",
@@ -447,6 +447,8 @@ def get_overview(principal: Any) -> dict[str, Any]:
                 "preview": preview_data,
                 "last_summary": last_summary,
                 "can_run": cloud_manage and pair_state == "active" and not paused and not running,
+                # while it runs: how fast so far, from the stats rclone writes every few seconds
+                "speed": sync_speed.live(pid) if running else None,
             }
         )
     cloud_pairs.sort(key=lambda item: item["name"].lower())

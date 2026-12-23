@@ -20,6 +20,7 @@ import { canOpen, currentUser } from '../../route-access.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
 import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import * as sess from './term-sessions.js';
+import * as panes from './term-panes.js';
 import '../../styles/terminal-lazy.css';
 import { attachMobileOverflowBar } from '../../ui/mobile-primitives.js';
 import { uiField } from '../../ui/primitives.js';
@@ -150,6 +151,8 @@ const TOUCH_KEYS = [
  *   ws: WebSocket | null,
  *   view: any,
  *   paneEl: HTMLElement | null,
+ *   boxEl?: HTMLElement | null,
+ *   groupId?: string,
  *   keep?: boolean,
  *   sid?: string,
  *   resume?: string,
@@ -325,7 +328,51 @@ let _othersOpen = false;
 let _sheetUndo = null;
 const SID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
+// ---- Split panes (later-terminal): a tab of the strip holds up to four panes, each its own session ----
+/** Each tab of the strip, in order: its panes' layout and the pane with the focus. @type {Map<string, {tree: any, focus: string}>} */
+let _groups = new Map();
+/** New panes still choosing what to open: their tab, and the target of the pane they were split from. */
+const _pickers = new Map();
+let _splitMenuOpen = false;
+let _lastDividerKey = '';
+let _lastSwitchKey = '';
+let _drag = null;
+
+function isPhone() {
+  return document.body.classList.contains('mobile-mode') || document.body.classList.contains('phone-shell');
+}
+
+/** The strip tab a pane (a session or a new pane) is in. */
+function groupOfLeaf(id) {
+  const tab = _tabs.find((x) => x.id === id);
+  return tab ? tab.groupId || '' : _pickers.get(id)?.gid || '';
+}
+
+function activeGroupId() {
+  return groupOfLeaf(_activeId);
+}
+
+/** @param {string} gid */
+function groupLeaves(gid) {
+  return panes.leafIds(_groups.get(gid)?.tree || null);
+}
+
+/** The session a strip tab is named after: the pane with the focus, else its first session. */
+function groupTab(gid) {
+  const g = _groups.get(gid);
+  if (!g) return null;
+  return _tabs.find((x) => x.id === g.focus) || _tabs.find((x) => x.groupId === gid) || null;
+}
+
+/** "host", "app:<id>" or "light:<name>": what a pane opened, to offer it first in a new pane beside it. */
+function targetKey(tab) {
+  if (!tab) return '';
+  if (tab.kind === 'host') return 'host';
+  return tab.kind === 'light' ? `light:${tab.containerId}` : `app:${tab.containerId}`;
+}
+
 function activeTab() {
+  if (_pickers.has(_activeId)) return null; // a new pane still choosing: no session has the focus
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
 }
 
@@ -530,6 +577,8 @@ function disposeTab(tab) {
   tab.view = null;
   tab.paneEl?.remove();
   tab.paneEl = null;
+  tab.boxEl?.remove();
+  tab.boxEl = null;
 }
 
 export function closeTerminalApp() {
@@ -537,6 +586,12 @@ export function closeTerminalApp() {
   for (const tab of _tabs) disposeTab(tab);
   _tabs = [];
   _activeId = '';
+  _groups = new Map();
+  _pickers.clear();
+  _splitMenuOpen = false;
+  _lastDividerKey = '';
+  _lastSwitchKey = '';
+  _drag = null;
   _launcherOpen = false;
   _settingsOpen = false;
   _quickOpen = false;
@@ -642,6 +697,7 @@ function ensureWindow() {
                   <button type="button" class="tm-icon-btn" data-tm-act="close-search" title="${t('term.close_panel', 'Close')}" aria-label="${t('term.close_panel', 'Close')}">×</button>
                 </div>
                 <div id="tm-paste-guard-slot"></div>
+                <div class="tm-pane-switch" id="tm-pane-switch" role="tablist" aria-label="${panes.switcherLabel()}" hidden></div>
                 <div class="tm-stage" id="tm-stage"></div>
                 <div class="tm-touch-keys" id="tm-touch-keys" role="toolbar" aria-label="${t('term.touch_keys_nav', 'Touch terminal keys')}" data-side-scroll></div>
                 <div class="tm-statusbar" id="tm-statusbar"></div>
@@ -692,6 +748,7 @@ function setPhoneView(view) {
   if (win) win.dataset.phoneView = _phoneView;
 }
 
+/** A pane (a session, or a new pane choosing what to open) takes the focus; its strip tab shows. */
 function setActiveTab(tabId) {
   if (!tabId) return;
   const prev = activeTab();
@@ -701,10 +758,13 @@ function setActiveTab(tabId) {
   _activeId = tabId;
   _stickyCtrl = false;
   _searchIndex = -1;
-  const tab = activeTab();
-  if (tab) {
-    tab.hasActivity = false;
-    tab.hasBell = false;
+  const gid = groupOfLeaf(tabId);
+  const group = _groups.get(gid);
+  if (group) group.focus = tabId;
+  for (const member of _tabs) {
+    if (member.groupId !== gid) continue;
+    member.hasActivity = false;
+    member.hasBell = false;
   }
   if (_pendingPaste && _pendingPaste.tabId !== _activeId) {
     _pendingPaste = null;
@@ -717,6 +777,12 @@ function setActiveTab(tabId) {
       renderSearchBar();
     }
   }
+}
+
+/** A tab of the strip is chosen: the pane in it that had the focus takes it again. */
+function selectStripTab(gid) {
+  const group = _groups.get(gid);
+  setActiveTab(group ? group.focus : gid);
 }
 
 async function fetchTargets() {
@@ -1042,7 +1108,7 @@ function handleSelectionChange(tab, sel) {
 }
 
 function handleTabBell(tab) {
-  if (tab.id === _activeId) return;
+  if (tab.groupId === activeGroupId()) return;
   if (!tab.hasBell) {
     tab.hasBell = true;
     renderTabs();
@@ -1130,7 +1196,7 @@ async function connectTab(tab) {
         return;
       }
       tab.view?.write?.(ev.data);
-      if (tab.id !== _activeId) {
+      if (tab.groupId !== activeGroupId()) {
         let changed = false;
         if (!tab.hasActivity) {
           tab.hasActivity = true;
@@ -1214,6 +1280,8 @@ function keptReconnect(tab, ev, usedResume) {
   return true;
 }
 
+/** Opens a session in a new tab of the strip, or in a new pane still choosing what to open (`opts.leaf`, or the
+ *  focused new pane when one has the focus): the same checks either way. */
 export async function openSessionTab(spec, opts = {}) {
   const maxTabs = Number(_targets?.max_tabs || 8);
   if (_tabs.length >= maxTabs) {
@@ -1222,6 +1290,8 @@ export async function openSessionTab(spec, opts = {}) {
   }
   const stage = document.getElementById('tm-stage');
   if (!stage) return null;
+  const leafWanted = opts?.leaf ? String(opts.leaf) : '';
+  const into = _pickers.has(leafWanted) ? leafWanted : !leafWanted && _pickers.has(_activeId) ? _activeId : '';
   const isHost = spec.kind === 'host';
   const isLight = spec.kind === 'light';
   const rawUser = isHost || isLight ? '' : String(spec.user ?? _userChoice ?? '').trim();
@@ -1239,10 +1309,17 @@ export async function openSessionTab(spec, opts = {}) {
     : isHost
       ? t('term.host_shell', 'Host shell')
       : spec.name || spec.containerId;
+  const box = document.createElement('div');
+  box.className = 'tm-pane-box';
+  box.dataset.tmBox = id;
+  const head = document.createElement('div');
+  head.className = 'tm-pane-head';
+  head.hidden = true;
   const pane = document.createElement('div');
   pane.className = 'tm-pane';
   pane.dataset.tmPane = id;
-  stage.appendChild(pane);
+  box.append(head, pane);
+  stage.appendChild(box);
 
   /** @type {TermTab} */
   const tab = {
@@ -1263,6 +1340,8 @@ export async function openSessionTab(spec, opts = {}) {
     ws: null,
     view: null,
     paneEl: pane,
+    boxEl: box,
+    groupId: id,
     keep: Boolean(spec.sid),
     sid: String(spec.sid || ''),
   };
@@ -1281,6 +1360,19 @@ export async function openSessionTab(spec, opts = {}) {
     tab.rows = Number(initSz.rows) || 0;
   }
   _tabs.push(tab);
+  if (into) {
+    // the new pane is this session's place now
+    const gid = _pickers.get(into).gid;
+    _pickers.delete(into);
+    stage.querySelector(`[data-tm-box="${into}"]`)?.remove();
+    const group = _groups.get(gid);
+    if (group) {
+      group.tree = panes.renamePane(group.tree, into, id);
+      group.focus = id;
+      tab.groupId = gid;
+    }
+  }
+  if (tab.groupId === id) _groups.set(id, { tree: panes.paneLeaf(id), focus: id });
   _activeId = id;
   _launcherOpen = false;
   setPhoneView('main');
@@ -1297,26 +1389,66 @@ export async function openSessionTab(spec, opts = {}) {
   return tab;
 }
 
-function closeSessionTab(tabId) {
-  const idx = _tabs.findIndex((x) => x.id === tabId);
-  if (idx === -1) return;
-  const [tab] = _tabs.splice(idx, 1);
-  disposeTab(tab);
-  if (tab.keep && tab.sid && !tab.ended) {
-    // the shell runs on: say where it is, and offer to end it
-    const sid = tab.sid;
-    sess.stillRunningToast(() => endKeptSession(sid));
-    if (_targets?.keep_sessions) refreshSessions();
+/** Closes a tab of the strip with every pane in it (`id` a strip tab), or one pane (`id` a pane). */
+function closeSessionTab(id) {
+  if (_groups.has(id) && groupLeaves(id).length > 1) {
+    for (const leaf of groupLeaves(id).reverse()) closePane(leaf);
+    return;
   }
-  _stickyCtrl = false;
-  if (_renamingTabId === tabId) _renamingTabId = '';
-  if (_pendingPaste?.tabId === tabId) _pendingPaste = null;
-  if (_activeId === tabId) {
-    const next = _tabs[Math.min(idx, _tabs.length - 1)];
-    _activeId = next ? next.id : '';
-    if (next) {
-      next.hasActivity = false;
-      next.hasBell = false;
+  closePane(_groups.has(id) ? groupLeaves(id)[0] || id : id);
+}
+
+/** Takes a pane out of its tab's layout; a tab left with no session goes, with any new pane still in it. */
+function dropLeaf(gid, leafId) {
+  const group = _groups.get(gid);
+  if (!group) return;
+  group.tree = panes.removePane(group.tree, leafId);
+  const left = panes.leafIds(group.tree);
+  if (!left.some((leaf) => _tabs.some((x) => x.id === leaf))) {
+    for (const leaf of left) {
+      _pickers.delete(leaf);
+      document.querySelector(`#${WIN_ID} [data-tm-box="${leaf}"]`)?.remove();
+    }
+    _groups.delete(gid);
+    return;
+  }
+  if (!left.includes(group.focus)) group.focus = left[0];
+}
+
+/** Closes one pane: a new pane still choosing, or a session (a kept one runs on, as when its tab closes). */
+function closePane(leafId) {
+  const gid = groupOfLeaf(leafId);
+  const order = [..._groups.keys()];
+  const gIdx = Math.max(0, order.indexOf(gid));
+  const picker = _pickers.has(leafId);
+  if (picker) {
+    _pickers.delete(leafId);
+    document.querySelector(`#${WIN_ID} [data-tm-box="${leafId}"]`)?.remove();
+  } else {
+    const idx = _tabs.findIndex((x) => x.id === leafId);
+    if (idx === -1) return;
+    const [tab] = _tabs.splice(idx, 1);
+    disposeTab(tab);
+    if (tab.keep && tab.sid && !tab.ended) {
+      // the shell runs on: say where it is, and offer to end it
+      const sid = tab.sid;
+      sess.stillRunningToast(() => endKeptSession(sid));
+      if (_targets?.keep_sessions) refreshSessions();
+    }
+    _stickyCtrl = false;
+    if (_pendingPaste?.tabId === leafId) _pendingPaste = null;
+  }
+  dropLeaf(gid, leafId);
+  if (_renamingTabId && !_groups.has(_renamingTabId)) _renamingTabId = '';
+  if (_activeId === leafId || !groupOfLeaf(_activeId)) {
+    const group = _groups.get(gid);
+    const rest = [..._groups.keys()];
+    const nextGid = group ? gid : rest[Math.min(gIdx, rest.length - 1)];
+    _activeId = nextGid ? _groups.get(nextGid)?.focus || '' : '';
+    for (const member of _tabs) {
+      if (member.groupId !== nextGid) continue;
+      member.hasActivity = false;
+      member.hasBell = false;
     }
   }
   if (!_tabs.length) {
@@ -1335,6 +1467,70 @@ function closeSessionTab(tabId) {
       renderSearchBar();
     }
   }
+}
+
+/** Splits the focused pane: a new pane to its right or below it, choosing what to open (desktop only). */
+function splitActive(how) {
+  if (isPhone()) return;
+  const gid = activeGroupId();
+  const group = _groups.get(gid);
+  if (!group) return;
+  _splitMenuOpen = false;
+  if (panes.leafIds(group.tree).length >= panes.MAX_PANES) {
+    showToast(panes.fullText(), 'warning');
+    renderToolbar();
+    return;
+  }
+  const pick = `tm-pick-${_nextSeq++}`;
+  const prefer = targetKey(activeTab()) || _pickers.get(_activeId)?.prefer || '';
+  group.tree = panes.splitPane(group.tree, _activeId, pick, how);
+  _pickers.set(pick, { gid, prefer });
+  const stage = document.getElementById('tm-stage');
+  if (stage) {
+    const box = document.createElement('div');
+    box.className = 'tm-pane-box is-picker';
+    box.dataset.tmBox = pick;
+    box.innerHTML = '<div class="tm-pane-head"></div><div class="tm-pick-slot"></div>';
+    stage.appendChild(box);
+  }
+  setActiveTab(pick);
+  const box = document.querySelector(`[data-tm-box="${pick}"]`);
+  const first = /** @type {HTMLElement | null} */ (
+    box?.querySelector('.tm-pick-row.is-preferred') || box?.querySelector('.tm-pick-row')
+  );
+  first?.focus();
+}
+
+/** The next (or previous) pane of the focused tab takes the focus. */
+function movePane(step) {
+  const leaves = groupLeaves(activeGroupId());
+  if (leaves.length < 2) return;
+  const at = leaves.indexOf(_activeId);
+  setActiveTab(leaves[(at + step + leaves.length) % leaves.length]);
+  if (_pickers.has(_activeId)) {
+    /** @type {HTMLElement | null} */ (document.querySelector(`[data-tm-box="${_activeId}"] .tm-pick-row`))?.focus();
+  }
+}
+
+/** Opens what a new pane's row names, in that pane. */
+async function openPicked(row) {
+  const pick = row.getAttribute('data-tm-pick') || '';
+  const kind = row.getAttribute('data-tm-pick-kind') || '';
+  const id = row.getAttribute('data-tm-pick-id') || '';
+  if (!_pickers.has(pick)) return;
+  if (kind === 'host') await openSessionTab({ kind: 'host' }, { leaf: pick });
+  else if (kind === 'light') await openSessionTab({ kind: 'light', containerId: id, name: id }, { leaf: pick });
+  else if (kind === 'container')
+    await openSessionTab(
+      {
+        kind: 'container',
+        containerId: id,
+        name: row.getAttribute('data-tm-pick-name') || id,
+        shell: _shellChoice,
+        user: _userChoice,
+      },
+      { leaf: pick }
+    );
 }
 
 // ---- Scrollback Search ----
@@ -1744,63 +1940,256 @@ function syncStageVisibility() {
     empty.remove();
     _lastEmptyKey = '';
   }
+  applyPaneLayout();
   for (const tab of _tabs) {
-    if (!tab.paneEl) continue;
-    const isActive = tab.id === _activeId;
-    tab.paneEl.hidden = !isActive;
-    if (isActive && !_searchOpen && !_renamingTabId && !_pendingPaste) {
-      tab.view?.refit?.();
+    if (!tab.paneEl || tab.boxEl?.hidden) continue;
+    tab.view?.refit?.();
+    if (tab.id === _activeId && !_searchOpen && !_renamingTabId && !_pendingPaste && !_splitMenuOpen) {
       tab.view?.focus?.();
-    } else if (isActive) {
-      tab.view?.refit?.();
     }
   }
+}
+
+/** "Debian 13" for a new pane's list. */
+function lightOs(m) {
+  return [DISTRO_NAMES[m.distro] || m.distro || '', m.release].filter(Boolean).join(' ');
+}
+
+/** Shows the focused tab's panes where its layout puts them (one at a time on a phone), their heads, the
+ *  dividers between them, the new panes' lists and the phone's pane switcher. */
+function applyPaneLayout() {
+  const stage = document.getElementById('tm-stage');
+  if (!stage) return;
+  const gid = activeGroupId();
+  const group = _groups.get(gid);
+  const leaves = group ? panes.leafIds(group.tree) : [];
+  const phone = isPhone();
+  const split = !phone && leaves.length > 1;
+  stage.classList.toggle('is-split', split);
+  const places = split && group ? panes.layoutBoxes(group.tree) : null;
+  const shownOnPhone = leaves.includes(_activeId) ? _activeId : leaves[0] || '';
+  for (const box of /** @type {NodeListOf<HTMLElement>} */ (stage.querySelectorAll('[data-tm-box]'))) {
+    const id = box.dataset.tmBox || '';
+    const shown = leaves.includes(id) && (split || leaves.length === 1 || id === shownOnPhone);
+    box.hidden = !shown;
+    box.classList.toggle('is-focused', split && id === _activeId);
+    const place = places?.panes[id];
+    if (place) {
+      box.style.setProperty('--tm-pane-x', `${place.x}%`);
+      box.style.setProperty('--tm-pane-y', `${place.y}%`);
+      box.style.setProperty('--tm-pane-w', `${place.w}%`);
+      box.style.setProperty('--tm-pane-h', `${place.h}%`);
+    }
+    const head = /** @type {HTMLElement | null} */ (box.querySelector('.tm-pane-head'));
+    const picker = _pickers.get(id);
+    if (head) {
+      head.hidden = !split;
+      const tab = picker ? null : _tabs.find((x) => x.id === id);
+      const words = String(
+        panes.paneHeadHtml({ id, label: tab?.label || '', status: tab?.status || '', picker: Boolean(picker) })
+      );
+      if (split && head.dataset.key !== words) {
+        head.dataset.key = words;
+        head.innerHTML = words;
+      }
+    }
+    const slot = picker ? box.querySelector('.tm-pick-slot') : null;
+    if (slot && shown) {
+      const list = String(
+        panes.pickerHtml({
+          pick: id,
+          hostOn: Boolean(_targets?.host_shell_enabled),
+          apps: Array.isArray(_targets?.containers) ? _targets.containers : [],
+          lights: lightMachines(),
+          prefer: picker.prefer,
+          lightLine: lightOs,
+        })
+      );
+      if (/** @type {HTMLElement} */ (slot).dataset.key !== list) {
+        /** @type {HTMLElement} */ (slot).dataset.key = list;
+        slot.innerHTML = list;
+      }
+    }
+  }
+  renderDividers(stage, split && places ? places.dividers : []);
+  renderPaneSwitch(phone && leaves.length > 1 ? leaves : [], shownOnPhone);
+}
+
+/** The dividers between the focused tab's panes: dragged, or moved with the arrow keys. */
+function renderDividers(stage, dividers) {
+  const key = dividers.map((d) => `${d.path}:${d.dir}`).join(',');
+  if (key !== _lastDividerKey || stage.querySelectorAll('.tm-divider').length !== dividers.length) {
+    _lastDividerKey = key;
+    for (const old of stage.querySelectorAll('.tm-divider')) old.remove();
+    for (const d of dividers) {
+      const el = document.createElement('div');
+      el.className = `tm-divider is-${d.dir}`;
+      el.setAttribute('role', 'separator');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-orientation', d.dir === 'row' ? 'vertical' : 'horizontal');
+      el.setAttribute('aria-label', panes.dividerLabel());
+      el.setAttribute('aria-valuemin', '15');
+      el.setAttribute('aria-valuemax', '85');
+      el.dataset.tmDivider = d.path;
+      stage.appendChild(el);
+    }
+  }
+  for (const d of dividers) {
+    const el = /** @type {HTMLElement | null} */ (stage.querySelector(`.tm-divider[data-tm-divider="${d.path}"]`));
+    if (!el) continue;
+    el.setAttribute('aria-valuenow', String(Math.round(d.ratio * 100)));
+    el.style.setProperty('--tm-div-x', `${d.x}%`);
+    el.style.setProperty('--tm-div-y', `${d.y}%`);
+    el.style.setProperty('--tm-div-w', `${d.w}%`);
+    el.style.setProperty('--tm-div-h', `${d.h}%`);
+  }
+}
+
+/** On a phone a split tab shows one pane at a time: these buttons choose which. */
+function renderPaneSwitch(leaves, current) {
+  const el = document.getElementById('tm-pane-switch');
+  if (!el) return;
+  const list = leaves.map((id) => {
+    const tab = _tabs.find((x) => x.id === id);
+    return { id, label: tab?.label || '', status: tab?.status || '', picker: _pickers.has(id) };
+  });
+  const key = list.length ? `${current}|${JSON.stringify(list)}` : '';
+  el.hidden = !list.length;
+  if (key === _lastSwitchKey) return;
+  _lastSwitchKey = key;
+  el.innerHTML = list.length ? String(panes.switcherHtml(list, current)) : '';
+}
+
+/** A divider moved to `ratio` of its split: the panes follow at once. */
+function moveDivider(path, ratio) {
+  const group = _groups.get(activeGroupId());
+  if (!group) return;
+  group.tree = panes.setRatio(group.tree, path, ratio);
+  applyPaneLayout();
+  for (const tab of _tabs) if (tab.groupId === activeGroupId() && !tab.boxEl?.hidden) tab.view?.refit?.();
+}
+
+/** Dragging a divider: where the pointer is, as a share of the split the divider belongs to. */
+function wireDividerDrag(stage) {
+  stage.addEventListener('pointerdown', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    const div = /** @type {HTMLElement | null} */ (target?.closest?.('.tm-divider'));
+    if (div) {
+      const group = _groups.get(activeGroupId());
+      const place = group ? panes.layoutBoxes(group.tree).dividers.find((d) => d.path === div.dataset.tmDivider) : null;
+      if (!place) return;
+      e.preventDefault();
+      _drag = { path: place.path, dir: place.dir, area: place.area, el: div };
+      div.setPointerCapture?.(e.pointerId);
+      div.classList.add('is-dragging');
+      return;
+    }
+    const box = /** @type {HTMLElement | null} */ (target?.closest?.('[data-tm-box]'));
+    const leaf = box?.dataset.tmBox || '';
+    if (leaf && leaf !== _activeId && !target?.closest?.('[data-tm-pane-close]')) setActiveTab(leaf);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!_drag) return;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const a = _drag.area;
+    const ratio =
+      _drag.dir === 'row'
+        ? ((e.clientX - rect.left) / rect.width - a.x / 100) / (a.w / 100)
+        : ((e.clientY - rect.top) / rect.height - a.y / 100) / (a.h / 100);
+    moveDivider(_drag.path, ratio);
+  });
+  const stop = (e) => {
+    if (!_drag) return;
+    _drag.el.classList.remove('is-dragging');
+    _drag.el.releasePointerCapture?.(e.pointerId);
+    _drag = null;
+  };
+  stage.addEventListener('pointerup', stop);
+  stage.addEventListener('pointercancel', stop);
+  stage.addEventListener('keydown', (e) => {
+    const div = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement | null} */ (e.target)?.closest?.('.tm-divider')
+    );
+    if (!div) return;
+    const group = _groups.get(activeGroupId());
+    const split = group ? panes.splitAt(group.tree, div.dataset.tmDivider || '') : null;
+    if (!split) return;
+    const back = split.dir === 'row' ? 'ArrowLeft' : 'ArrowUp';
+    const fwd = split.dir === 'row' ? 'ArrowRight' : 'ArrowDown';
+    if (e.key !== back && e.key !== fwd) return;
+    e.preventDefault();
+    moveDivider(div.dataset.tmDivider || '', split.ratio + (e.key === fwd ? panes.RATIO_STEP : -panes.RATIO_STEP));
+    /** @type {HTMLElement | null} */ (
+      stage.querySelector(`.tm-divider[data-tm-divider="${div.dataset.tmDivider}"]`)
+    )?.focus();
+  });
+  stage.addEventListener('focusin', (e) => {
+    const box = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement | null} */ (e.target)?.closest?.('[data-tm-box]')
+    );
+    const leaf = box?.dataset.tmBox || '';
+    if (leaf && leaf !== _activeId && _groups.has(groupOfLeaf(leaf))) setActiveTab(leaf);
+  });
 }
 
 function renderTabs() {
   const el = document.getElementById('tm-tabs');
   if (!el) return;
+  const activeGid = activeGroupId();
+  const flags = (gid) => {
+    const members = _tabs.filter((x) => x.groupId === gid);
+    const selected = gid === activeGid;
+    return {
+      selected,
+      bell: !selected && members.some((x) => x.hasBell),
+      activity: !selected && members.some((x) => x.hasActivity),
+    };
+  };
   const activeRename = _renamingTabId
     ? el.querySelector(`[data-tm-tab-editing="${_renamingTabId}"] #tm-tab-rename-input`)
     : null;
   if (activeRename) {
-    for (const tab of _tabs) {
-      if (tab.id === _renamingTabId) continue;
-      const btn = el.querySelector(`[data-tm-tab="${tab.id}"]`);
+    for (const gid of _groups.keys()) {
+      if (gid === _renamingTabId) continue;
+      const btn = el.querySelector(`[data-tm-tab="${gid}"]`);
       if (!btn) continue;
-      const selected = tab.id === _activeId;
-      btn.classList.toggle('has-bell', Boolean(!selected && tab.hasBell));
-      btn.classList.toggle('has-activity', Boolean(!selected && tab.hasActivity));
+      const f = flags(gid);
+      btn.classList.toggle('has-bell', f.bell);
+      btn.classList.toggle('has-activity', f.activity);
     }
     return;
   }
-  el.innerHTML = _tabs
-    .map((tab) => {
-      const selected = tab.id === _activeId;
-      const dotCls = tab.status === 'open' ? ' is-ok' : tab.status === 'connecting' ? ' is-warn' : ' is-muted';
-      if (_renamingTabId === tab.id) {
-        return html`<div class="tm-tab is-active is-renaming" role="presentation" data-tm-tab-editing="${tab.id}">
+  el.innerHTML = [..._groups.entries()]
+    .map(([gid, group]) => {
+      const tab = groupTab(gid);
+      const label = tab?.label || panes.newPaneText();
+      const status = tab?.status || 'closed';
+      const { selected, bell, activity } = flags(gid);
+      const count = panes.leafIds(group.tree).length;
+      const dotCls = status === 'open' ? ' is-ok' : status === 'connecting' ? ' is-warn' : ' is-muted';
+      if (_renamingTabId === gid) {
+        return html`<div class="tm-tab is-active is-renaming" role="presentation" data-tm-tab-editing="${gid}">
           <span class="tm-status-dot${dotCls}" aria-hidden="true"></span>
-          <input type="text" class="tm-tab-rename-input" id="tm-tab-rename-input" maxlength="${MAX_TAB_LABEL_LEN}" value="${tab.label}" aria-label="${t('term.tab_rename_label', 'Rename session tab')}" />
+          <input type="text" class="tm-tab-rename-input" id="tm-tab-rename-input" maxlength="${MAX_TAB_LABEL_LEN}" value="${label}" aria-label="${t('term.tab_rename_label', 'Rename session tab')}" />
         </div>`;
       }
-      const badge =
-        !selected && tab.hasBell
-          ? html`<svg class="ic tm-ic-xs tm-tab-bell" aria-hidden="true"><use href="#i-bell"/></svg>`
-          : !selected && tab.hasActivity
-            ? html`<span class="tm-tab-activity" aria-hidden="true"></span>`
-            : raw('');
-      const tip =
-        !selected && tab.hasBell
-          ? t('term.tab_bell_tip', 'Bell alert in {name}', { name: tab.label })
-          : !selected && tab.hasActivity
-            ? t('term.tab_activity_tip', 'New output in {name}', { name: tab.label })
-            : `${tab.label} — ${t('term.tab_rename_hint', 'Double-click to rename')}`;
-      return html`<button type="button" class="tm-tab${selected ? ' is-active' : ''}${!selected && tab.hasBell ? ' has-bell' : ''}${!selected && tab.hasActivity ? ' has-activity' : ''}" role="tab" aria-selected="${selected ? 'true' : 'false'}" aria-current="${selected ? 'page' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-tm-tab="${tab.id}" title="${tip}">
+      const badge = bell
+        ? html`<svg class="ic tm-ic-xs tm-tab-bell" aria-hidden="true"><use href="#i-bell"/></svg>`
+        : activity
+          ? html`<span class="tm-tab-activity" aria-hidden="true"></span>`
+          : raw('');
+      const tip = bell
+        ? t('term.tab_bell_tip', 'Bell alert in {name}', { name: label })
+        : activity
+          ? t('term.tab_activity_tip', 'New output in {name}', { name: label })
+          : `${label} — ${t('term.tab_rename_hint', 'Double-click to rename')}`;
+      return html`<button type="button" class="tm-tab${selected ? ' is-active' : ''}${bell ? ' has-bell' : ''}${activity ? ' has-activity' : ''}" role="tab" aria-selected="${selected ? 'true' : 'false'}" aria-current="${selected ? 'page' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-tm-tab="${gid}" title="${tip}">
         <span class="tm-status-dot${dotCls}" aria-hidden="true"></span>
-        <span class="tm-tab-name">${tab.label}</span>
+        <span class="tm-tab-name">${label}</span>
+        ${panes.countBadgeHtml(count)}
         ${badge}
-        <span class="tm-tab-close" data-tm-close="${tab.id}" title="${t('term.close_tab', 'Close {name}', { name: tab.label })}" aria-hidden="true">×</span>
+        <span class="tm-tab-close" data-tm-close="${gid}" title="${t('term.close_tab', 'Close {name}', { name: label })}" aria-hidden="true">×</span>
       </button>`;
     })
     .join('');
@@ -1820,7 +2209,7 @@ function commitTabRename(save) {
   _renamingTabId = '';
   if (save && input) {
     const nextLabel = input.value.trim().slice(0, MAX_TAB_LABEL_LEN);
-    const tab = _tabs.find((x) => x.id === tabId);
+    const tab = groupTab(tabId) || _tabs.find((x) => x.id === tabId);
     if (tab && nextLabel) {
       tab.label = nextLabel;
       if (tab.keep && tab.sid && !tab.ended) renameKeptSession(tab.sid, nextLabel);
@@ -1873,6 +2262,7 @@ function renderToolbar() {
         <svg class="ic tm-ic-sm" aria-hidden="true"><use href="#i-save"/></svg>
         <span>${t('term.export_log', 'Export log')}</span>
       </button>
+      ${splitControl()}
       <div class="tm-font-group" role="group" aria-label="${t('term.font_size', 'Text size')}">
         <button type="button" class="tm-btn is-ghost tm-font-btn" data-tm-act="font-down" data-mobile-overflow="1" title="${t('term.font_smaller', 'Smaller text')}" ${_prefs.fontSize <= MIN_FONT ? raw('disabled') : raw('')}>${t('term.font_down', 'A-')}</button>
         <span class="tm-font-val" aria-hidden="true">${_prefs.fontSize}</span>
@@ -1886,6 +2276,17 @@ function renderToolbar() {
     ${primaryAct}
   `;
   _overflowBar?.sync();
+}
+
+/** The Split button and, while it is open, its menu (not on phones: a split tab shows one pane there). */
+function splitControl() {
+  if (isPhone()) return raw('');
+  const gid = activeGroupId();
+  const open = _splitMenuOpen && Boolean(gid);
+  return html`<span class="tm-split-wrap">
+    ${panes.splitButtonHtml({ open, disabled: !gid })}
+    ${open ? panes.splitMenuHtml({ count: groupLeaves(gid).length }) : raw('')}
+  </span>`;
 }
 
 function renderTouchKeys() {
@@ -1909,13 +2310,17 @@ function renderStatusBar() {
   if (!el) return;
   const tab = activeTab();
   const idleMin = Math.max(1, Math.round(Number(_targets?.idle_timeout_seconds || 900) / 60));
-  const targetLabel = !tab
-    ? t('term.idle', 'No session')
-    : tab.kind === 'host'
-      ? tab.label || t('term.host_shell', 'Host shell')
-      : tab.kind === 'light'
-        ? t('term.lt_status', 'Light machine · {name}', { name: tab.containerId })
-        : `${tab.label} · ${tab.shell || '/bin/sh'}${tab.user ? ` · ${tab.user}` : ''}`;
+  const leaves = groupLeaves(activeGroupId());
+  const paneOf = leaves.length > 1 ? panes.paneOfText(leaves.indexOf(_activeId) + 1, leaves.length) : '';
+  const targetLabel = _pickers.has(_activeId)
+    ? panes.newPaneText()
+    : !tab
+      ? t('term.idle', 'No session')
+      : tab.kind === 'host'
+        ? tab.label || t('term.host_shell', 'Host shell')
+        : tab.kind === 'light'
+          ? t('term.lt_status', 'Light machine · {name}', { name: tab.containerId })
+          : `${tab.label} · ${tab.shell || '/bin/sh'}${tab.user ? ` · ${tab.user}` : ''}`;
   const dims = tab && tab.cols > 0 && tab.rows > 0 ? `${tab.cols} × ${tab.rows}` : '';
   const screens = tab?.keep && tab.status === 'open' ? sess.screensText(tab.viewers) : '';
   el.innerHTML = html`
@@ -1923,6 +2328,7 @@ function renderStatusBar() {
       <span class="tm-status-target">${targetLabel}</span>
       ${dims ? html`<span class="tm-status-sep" aria-hidden="true">·</span><span class="tm-status-dims">${dims}</span>` : raw('')}
       ${screens ? html`<span class="tm-status-sep" aria-hidden="true">·</span><span class="tsess-screens" role="status">${screens}</span>` : raw('')}
+      ${paneOf ? html`<span class="tm-status-sep" aria-hidden="true">·</span><span class="tm-status-pane">${paneOf}</span>` : raw('')}
     </div>
     <div class="tm-status-right">
       <span class="tm-status-idle">${t('term.idle_status', 'Idle timeout: {min}m', { min: idleMin })}</span>
@@ -2332,6 +2738,25 @@ function updateFontSize(delta) {
   renderToolbar();
 }
 
+/** Ctrl+Shift+D splits right, Ctrl+Shift+E splits down, Ctrl+Shift+→/← moves between panes (also with ⌘). The shell
+ *  never sees these; Ctrl+D without Shift still reaches it. True when the key was one of them. */
+function splitShortcut(e) {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return false;
+  const key = String(e.key || '').toLowerCase();
+  const gid = activeGroupId();
+  if (!gid || isPhone()) return false;
+  if (key === 'd' || key === 'e') {
+    splitActive(key === 'd' ? 'right' : 'down');
+    return true;
+  }
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return false;
+  const el = /** @type {HTMLElement | null} */ (e.target);
+  const typing = el?.matches?.('input, select, textarea:not(.xterm-helper-textarea)');
+  if (typing || groupLeaves(gid).length < 2) return false;
+  movePane(e.key === 'ArrowRight' ? 1 : -1);
+  return true;
+}
+
 function wireEvents(win) {
   // Capture-phase Ctrl/Cmd+Shift+F binding so it works even when xterm has focus
   win.addEventListener(
@@ -2342,6 +2767,29 @@ function wireEvents(win) {
         e.preventDefault();
         e.stopPropagation();
         openSearchBar();
+        return;
+      }
+      if (splitShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'Escape' && _splitMenuOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        _splitMenuOpen = false;
+        renderToolbar();
+        /** @type {HTMLElement | null} */ (win.querySelector('.tm-split-btn'))?.focus();
+        return;
+      }
+      if (
+        e.key === 'Escape' &&
+        _pickers.has(_activeId) &&
+        /** @type {HTMLElement} */ (e.target)?.closest?.('.tm-pick')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        closePane(_activeId);
         return;
       }
       if (e.key === 'Escape' && _pendingPaste) {
@@ -2355,6 +2803,7 @@ function wireEvents(win) {
 
   // Capture-phase paste guard on #tm-stage
   const stage = win.querySelector('#tm-stage');
+  if (stage) wireDividerDrag(/** @type {HTMLElement} */ (stage));
   stage?.addEventListener(
     'paste',
     (e) => {
@@ -2395,6 +2844,26 @@ function wireEvents(win) {
   win.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
     if (!target) return;
+    if (_splitMenuOpen && !target.closest('.tm-split-wrap')) {
+      _splitMenuOpen = false;
+      renderToolbar();
+    }
+    const paneClose = target.closest('[data-tm-pane-close]');
+    if (paneClose) {
+      e.stopPropagation();
+      closePane(paneClose.getAttribute('data-tm-pane-close') || '');
+      return;
+    }
+    const pickRow = target.closest('[data-tm-pick]');
+    if (pickRow) {
+      await openPicked(pickRow);
+      return;
+    }
+    const paneGo = target.closest('[data-tm-pane-go]');
+    if (paneGo) {
+      setActiveTab(paneGo.getAttribute('data-tm-pane-go') || '');
+      return;
+    }
     const winBtn = target.closest('[data-tmw]');
     if (winBtn) {
       const act = winBtn.getAttribute('data-tmw');
@@ -2414,7 +2883,7 @@ function wireEvents(win) {
     const tabEl = target.closest('[data-tm-tab]');
     if (tabEl) {
       setPhoneView('main');
-      setActiveTab(tabEl.getAttribute('data-tm-tab') || '');
+      selectStripTab(tabEl.getAttribute('data-tm-tab') || '');
       return;
     }
     const drawerTabEl = target.closest('[data-tm-drawer-tab]');
@@ -2505,7 +2974,20 @@ function wireEvents(win) {
     if (!actEl) return;
     const act = actEl.getAttribute('data-tm-act');
     const tab = activeTab();
-    if (act === 'toggle-launcher') {
+    if (act === 'toggle-split-menu') {
+      _splitMenuOpen = !_splitMenuOpen;
+      renderToolbar();
+      if (_splitMenuOpen)
+        /** @type {HTMLElement | null} */ (win.querySelector('.tm-split-item:not([disabled])'))?.focus();
+    } else if (act === 'split-right' || act === 'split-down') {
+      splitActive(act === 'split-right' ? 'right' : 'down');
+    } else if (act === 'next-pane') {
+      _splitMenuOpen = false;
+      movePane(1);
+    } else if (act === 'close-pane') {
+      _splitMenuOpen = false;
+      closePane(_activeId);
+    } else if (act === 'toggle-launcher') {
       _launcherOpen = !_launcherOpen;
       if (_launcherOpen) _settingsOpen = false;
       renderChrome();
@@ -2752,12 +3234,42 @@ function wireEvents(win) {
     e.preventDefault();
     const targetBtn = /** @type {HTMLElement} */ (btns[next]);
     const nextId = targetBtn.getAttribute('data-tm-tab') || '';
-    setActiveTab(nextId);
-    /** @type {HTMLElement | null} */ (win.querySelector(`[data-tm-tab="${_activeId}"]`))?.focus();
+    selectStripTab(nextId);
+    /** @type {HTMLElement | null} */ (win.querySelector(`[data-tm-tab="${nextId}"]`))?.focus();
   });
 }
 
 const LIGHT_NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+
+/** After a reload: the reopened sessions go back into the tabs and panes they had (each session once; one that could
+ *  not be reopened leaves its room to its neighbour). Sessions in no saved layout keep a tab of their own. */
+function regroupRestored(saved, byPlace, created) {
+  const used = new Set();
+  const reopened = new Set(created.map((tab) => tab.id));
+  /** @type {Map<string, {tree: any, focus: string}>} tabs that were open before stay as they are */
+  const next = new Map([..._groups].filter(([gid]) => !reopened.has(gid)));
+  for (const raw of saved.slice(0, 8)) {
+    const tree = panes.loadLayout(raw, (place) => {
+      const tab = byPlace.get(place);
+      if (!tab || used.has(tab.id)) return null;
+      used.add(tab.id);
+      return tab.id;
+    });
+    const ids = panes.leafIds(tree);
+    if (!tree || !ids.length) continue;
+    next.set(ids[0], { tree, focus: ids[0] });
+    for (const id of ids) {
+      const tab = created.find((x) => x.id === id);
+      if (tab) tab.groupId = ids[0];
+    }
+  }
+  for (const tab of created) {
+    if (used.has(tab.id)) continue;
+    next.set(tab.id, { tree: panes.paneLeaf(tab.id), focus: tab.id });
+    tab.groupId = tab.id;
+  }
+  _groups = next;
+}
 
 export async function openTerminalApp(opts = {}) {
   const user = currentUser();
@@ -2785,7 +3297,14 @@ export default { openTerminalApp, closeTerminalApp, openSessionTab };
 
 setStateHooks(DOCK_ID, {
   serializeState: () => {
-    const tabs = _tabs.slice(0, 8).map((tb) => ({
+    // the sessions tab by tab, each tab's panes in layout order; `panes` keeps each tab's layout by their places
+    const ordered = [..._groups.values()]
+      .flatMap((g) => panes.leafIds(g.tree))
+      .map((id) => _tabs.find((x) => x.id === id))
+      .filter(Boolean)
+      .slice(0, 8);
+    for (const tb of _tabs) if (ordered.length < 8 && !ordered.includes(tb)) ordered.push(tb);
+    const tabs = ordered.map((tb) => ({
       kind: tb.kind === 'container' || tb.kind === 'light' ? tb.kind : 'host',
       cid: tb.kind === 'container' || tb.kind === 'light' ? String(tb.containerId || '') : '',
       name: String(tb.label || '').slice(0, 80),
@@ -2794,17 +3313,25 @@ setStateHooks(DOCK_ID, {
       user: tb.kind === 'container' ? String(tb.user || '') : '',
       ...(tb.keep && tb.sid && !tb.ended ? { sid: String(tb.sid) } : {}),
     }));
+    const focusId = _tabs.some((tb) => tb.id === _activeId) ? _activeId : groupTab(activeGroupId())?.id || '';
     const activeIdx = Math.max(
       0,
-      _tabs.findIndex((tb) => tb.id === _activeId)
+      ordered.findIndex((tb) => tb.id === focusId)
     );
-    return { v: 1, tabs, activeIdx };
+    const saved = [..._groups.values()]
+      .map((g) => panes.saveLayout(g.tree, (id) => ordered.findIndex((tb) => tb.id === id)))
+      .filter((x) => x !== null);
+    return saved.some((x) => typeof x === 'object')
+      ? { v: 1, tabs, activeIdx, panes: saved }
+      : { v: 1, tabs, activeIdx };
   },
   restoreState: async (snap) => {
     if (!snap || typeof snap !== 'object' || !Array.isArray(snap.tabs) || !snap.tabs.length) return;
     showWindow();
     const created = [];
-    for (const desc of snap.tabs.slice(0, 8)) {
+    /** @type {Map<number, TermTab>} */
+    const byPlace = new Map();
+    for (const [place, desc] of snap.tabs.slice(0, 8).entries()) {
       if (!desc || typeof desc !== 'object') continue;
       const isLight = desc.kind === 'light';
       const isHost = desc.kind !== 'container' && !isLight;
@@ -2835,12 +3362,16 @@ setStateHooks(DOCK_ID, {
       if (tab) {
         if (desc.label) tab.label = String(desc.label).slice(0, MAX_TAB_LABEL_LEN);
         created.push(tab);
+        byPlace.set(place, tab);
       }
     }
+    if (Array.isArray(snap.panes)) regroupRestored(snap.panes, byPlace, created);
     if (created.length) {
       const idx =
         Number.isInteger(snap.activeIdx) && snap.activeIdx >= 0 && snap.activeIdx < created.length ? snap.activeIdx : 0;
       _activeId = created[idx].id;
+      const group = _groups.get(created[idx].groupId || '');
+      if (group) group.focus = _activeId;
       renderChrome();
     }
   },

@@ -6508,6 +6508,16 @@
       "title": "Running",
       "type": "boolean"
      },
+     "speed": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SyncSpeedOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "state": {
       "title": "State",
       "type": "string"
@@ -82116,6 +82126,16 @@
       "title": "Remote Path",
       "type": "string"
      },
+     "speed": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SyncSpeedOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "started_at": {
       "title": "Started At",
       "type": "number"
@@ -82144,6 +82164,64 @@
      "finished_at"
     ],
     "title": "SyncRunHistoryItemOut",
+    "type": "object"
+   },
+   "SyncSpeedOut": {
+    "description": "How fast a cloud sync run goes or went: its graph as [seconds since the start, bytes per second].",
+    "properties": {
+     "average": {
+      "default": 0,
+      "title": "Average",
+      "type": "integer"
+     },
+     "bytes": {
+      "default": 0,
+      "title": "Bytes",
+      "type": "integer"
+     },
+     "every": {
+      "default": 5,
+      "title": "Every",
+      "type": "integer"
+     },
+     "now": {
+      "default": 0,
+      "title": "Now",
+      "type": "integer"
+     },
+     "peak": {
+      "default": 0,
+      "title": "Peak",
+      "type": "integer"
+     },
+     "samples": {
+      "items": {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      "title": "Samples",
+      "type": "array"
+     },
+     "seconds": {
+      "default": 0.0,
+      "title": "Seconds",
+      "type": "number"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     }
+    },
+    "title": "SyncSpeedOut",
     "type": "object"
    },
    "SyncthingComputerOut": {

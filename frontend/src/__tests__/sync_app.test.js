@@ -572,12 +572,12 @@ describe('sync-app', () => {
     const remote = win.querySelector('.sy-main .sy-list .sy-row-main[title="gdrive"]');
     expect(remote?.querySelector('.sy-row-title')?.textContent).toContain('Google Drive');
 
-    // runs: Pair, Result, Changes, Moved, When; changes in words
+    // runs: Pair, Result, Changes, Average (speed), Moved, When; changes in words
     await vi.waitFor(() => {
       expect(win.querySelector('#sy-history-section table.kb-datatable')).toBeTruthy();
     });
     const heads = [...win.querySelectorAll('#sy-history-section th')].map((th) => th.textContent?.trim());
-    expect(heads).toEqual(['Pair', 'Result', 'Changes', 'Moved', 'When']);
+    expect(heads).toEqual(['Pair', 'Result', 'Changes', 'Average', 'Moved', 'When']);
     const row = win.querySelector('#sy-history-section tbody tr');
     expect(row?.textContent).toContain('3 up · 1 down');
     expect(row?.textContent).toContain('Preview');

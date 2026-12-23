@@ -298,6 +298,10 @@ Light machines: a process limit (4096 by default, changeable under Size) for eve
 
 Light machines: Shared folders says who owns the files a machine makes there.
 
+Terminal: split a tab into up to 4 panes with the new Split button or Ctrl+Shift+D (right) and Ctrl+Shift+E (down). Each pane is its own session and asks for a password like a new tab; drag the divider to resize, click a pane to use it, and Ctrl+Shift+arrow moves between panes. On a phone a split tab shows one pane at a time with a switcher. Nothing changes until you split a tab.
+
+Sync: a running cloud sync shows a small speed graph with its current, average and peak speed. Recent runs have an Average column, a run's Details show its speed from start to end, and a pair's own history shows its speed over the last 24 hours.
+
 #### Fixed
 
 Notes: the window's minimise, maximise and close buttons now have the same colours and hover symbols as every other app, instead of plain grey dots.

@@ -122,6 +122,10 @@ export const PARTS = {
   fedsync: ['src/components/friends-sync.js'],
   // Terminal sessions that keep running after their tab closes (term-1): the Sessions list and its settings
   tsess: ['src/components/terminal-app/term-sessions.js'],
+  // a Terminal tab split into panes (term-5): the Split menu, a new pane's list, the phone's pane switcher
+  tpanes: ['src/components/terminal-app/term-panes.js'],
+  // how fast a cloud sync goes (later-sync): a running pair's graph, a run's speed, a pair's last 24 hours
+  syspeed: ['src/components/sync-app/sync-speed.js'],
   // the music server's converted songs (music-4): a person's format and the administrators' cap
   musconv: ['src/components/music-conv.js'],
   // the Boxes window (ADR 0030, multi-2): the household's other boxes at a glance, opened from Start

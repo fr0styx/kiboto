@@ -1034,6 +1034,7 @@ _PROCESS_STORES = (
     ("share_activity", "_seen"),
     ("smb_audit", "_version"),
     ("smb_audit", "_folders"),
+    ("sync_speed", "_LIVE"),
     ("video_compat", "_encoder_choice"),
     ("webdav_activity", "_roots"),
 )

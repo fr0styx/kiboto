@@ -19,6 +19,7 @@ import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from 
 import { updateSyncTopbar } from '../sync-topbar.js';
 import '../../styles/sync-lazy.css';
 import { attachFilterChipBar, attachMobileCardTables } from '../../ui/mobile-primitives.js';
+import * as syspeed from './sync-speed.js';
 
 await loadTexts('sync');
 
@@ -126,6 +127,8 @@ let _historyLoaded = false;
 let _historyLoading = false;
 let _historySeq = 0;
 let _historyPairFilter = '';
+// while a pair runs: the overview again every few seconds, for its speed (later-sync)
+let _speedTimer = 0;
 let _deviceSheetSeq = 0;
 let _testRemoteSeq = 0;
 /** @type {(() => void) | null} */
@@ -730,6 +733,7 @@ function renderPairRow(pair, showFilters) {
             : html`<div class="sy-progress-indet" role="progressbar" aria-label="${pair.name}"><span></span></div>`
           : ''
       }
+      ${isRunning ? html`<div class="syspeed-slot" data-sy-speed="${id}">${syspeed.liveHtml(pair.speed)}</div>` : ''}
       <div class="sy-status-line ${sTone}">
         <span class="sy-status-dot" aria-hidden="true"></span>
         <span class="sy-status-words">${pairStatusLabel(pair.status)}</span>
@@ -915,6 +919,11 @@ function renderHistoryCard() {
       }
     </div>
     ${
+      filterPair && runs.length
+        ? syspeed.dayHtml(runs, { nowS: Date.now() / 1000, since: shortWhen(Date.now() / 1000 - 86400) })
+        : ''
+    }
+    ${
       _historyLoading && !runs.length
         ? html`<p class="sy-muted sy-card-pad">${t('sy.history_loading', 'Loading run history…')}</p>`
         : !runs.length
@@ -926,6 +935,7 @@ function renderHistoryCard() {
                     <th>${t('sy.history_col_pair', 'Pair')}</th>
                     <th>${t('sy.history_col_result', 'Result')}</th>
                     <th>${t('sy.history_col_changes', 'Changes')}</th>
+                    <th class="is-end">${syspeed.averageHead()}</th>
                     <th class="is-end">${t('sy.history_col_moved', 'Moved')}</th>
                     <th class="is-end">${t('sy.history_col_when', 'When')}</th>
                   </tr>
@@ -934,7 +944,7 @@ function renderHistoryCard() {
                   ${runs.map((/** @type {any} */ r) => {
                     const rid = String(r.id || '');
                     const hasFiles = r.files && typeof r.files === 'object' && Object.keys(r.files).length > 0;
-                    const hasDetail = Boolean(r.error || hasFiles);
+                    const hasDetail = Boolean(r.error || hasFiles || syspeed.hasSpeed(r.speed));
                     const isExpanded = hasDetail && _expandedRuns.has(rid);
                     return html`<tr>
                         <td class="is-strong">
@@ -960,15 +970,17 @@ function renderHistoryCard() {
                           }
                         </td>
                         <td class="is-mono">${changeWords(r)}</td>
+                        <td class="is-mono is-end">${syspeed.averageCell(r)}</td>
                         <td class="is-mono is-end">${formatBytes(Number(r.bytes_transferred || 0))}</td>
                         <td class="is-dim is-end">${shortWhen(r.finished_at || r.started_at)}</td>
                       </tr>
                       ${
                         isExpanded
                           ? html`<tr class="sy-hist-detail-row">
-                              <td colspan="5">
+                              <td colspan="6">
                                 <div class="sy-hist-detail">
                                   ${r.error ? html`<p class="sy-inline-warn">${r.error}</p>` : ''}
+                                  ${syspeed.runDetailHtml(r)}
                                   ${hasFiles ? renderSampleFiles(r.files) : ''}
                                 </div>
                               </td>
@@ -2683,10 +2695,59 @@ async function loadOverview() {
         if (_activeTab === 'cloud') {
           void loadHistory(_historyPairFilter);
         }
+        scheduleSpeedPoll();
       }
     }
   }
 }
+
+/** The pairs running now, by id. @param {any} overview */
+function runningIds(overview) {
+  const pairs = Array.isArray(overview?.cloud_pairs) ? overview.cloud_pairs : [];
+  return pairs
+    .filter((/** @type {any} */ p) => p && (p.running || p.status === 'syncing'))
+    .map((/** @type {any} */ p) => String(p.id))
+    .sort()
+    .join(',');
+}
+
+/** While a pair runs and the window shows: the overview again in a few seconds, for its speed. */
+function scheduleSpeedPoll() {
+  if (_speedTimer || !isOpen() || document.hidden || !syspeed.anyRunning(_overview)) return;
+  _speedTimer = window.setTimeout(() => void pollSpeed(), syspeed.POLL_MS);
+}
+
+/** A running pair's speed brought up to date in place; when a run starts or ends, the whole window and History. */
+async function pollSpeed() {
+  _speedTimer = 0;
+  if (!isOpen() || document.hidden) return;
+  const seq = _overviewSeq;
+  const before = runningIds(_overview);
+  let res;
+  try {
+    res = await api.get('/api/sync-hub/overview');
+  } catch {
+    scheduleSpeedPoll();
+    return;
+  }
+  if (seq !== _overviewSeq || !isOpen()) return;
+  _overview = res;
+  updateSyncTopbar(res);
+  if (runningIds(res) !== before) {
+    renderAll();
+    if (_activeTab === 'cloud') void loadHistory(_historyPairFilter);
+  } else {
+    for (const pair of Array.isArray(res?.cloud_pairs) ? res.cloud_pairs : []) {
+      const slot = document.querySelector(`#${WIN_ID} [data-sy-speed="${CSS.escape(String(pair.id))}"]`);
+      if (slot) slot.innerHTML = String(syspeed.liveHtml(pair.speed));
+    }
+  }
+  scheduleSpeedPoll();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) scheduleSpeedPoll();
+});
 
 /** @param {string} pairId */
 async function triggerPreview(pairId) {
@@ -2984,6 +3045,8 @@ export function closeSyncApp() {
   _historyLoaded = false;
   _historyLoading = false;
   _historyPairFilter = '';
+  window.clearTimeout(_speedTimer);
+  _speedTimer = 0;
   _sheet = null;
   _sheetOpener = null;
   _sheetOpenerSel = '';

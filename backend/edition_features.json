@@ -726,6 +726,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "sync_speed_graphs": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "system_monitor": {
    "beside": "yes",
    "linux": "yes",
@@ -737,6 +742,11 @@
    "os": "yes"
   },
   "terminal_kept_sessions": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
+  "terminal_split_panes": {
    "beside": "check",
    "linux": "check",
    "os": "check"

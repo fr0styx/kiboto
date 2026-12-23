@@ -30,7 +30,7 @@ from backend import owned, rclone_bin
 from backend.config import DATA_DIR, RCLONE_CONFIG_FILE, logger
 from backend.fsutil import atomic_write_json, json_locked, protected_rclone_excludes, read_json, resolve_within
 from backend.proc import run_bounded
-from backend.services import held_folder
+from backend.services import held_folder, sync_speed
 
 PAIRS_FILE = os.path.join(DATA_DIR, "two_way_sync.json")
 WORKDIR = os.path.join(DATA_DIR, "bisync")
@@ -211,6 +211,7 @@ def _record_history(
     finished_at: float,
     summary: dict[str, Any] | None = None,
     error: str = "",
+    speed: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     s = summary or {}
     files_val = s.get("files")
@@ -237,6 +238,8 @@ def _record_history(
         "error": str(error or s.get("error") or "")[:300],
         "files": clean_files,
     }
+    if speed:
+        entry["speed"] = speed  # how fast it went (later-sync): at most sync_speed.MAX_POINTS samples
     return append_history(entry)
 
 
@@ -802,9 +805,57 @@ def _ingest_conflicts(pair: dict[str, Any], conflicts: list[str]) -> int:
     return recorded
 
 
-def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None, held: int | None = None) -> dict[str, Any]:
+def _run(
+    pair: dict[str, Any], dry_run: bool, run: Callable | None = None, held: int | None = None, speed: bool = False
+) -> dict[str, Any]:
     """One rclone run of the pair. `held`: its folder here held open (_hold); a run that finds the
-    folder swapped for another meanwhile hands nothing over afterwards and says so ("moved")."""
+    folder swapped for another meanwhile hands nothing over afterwards and says so ("moved").
+    `speed`: rclone's log with its stats goes to a file of its own while it runs, so Sync can show how
+    fast it goes (sync_speed); the summary gets the run's "speed"."""
+    if speed and not dry_run:
+        log = sync_speed.start(str(pair["id"]), os.path.dirname(PAIRS_FILE))
+        try:
+            summary = _run_rclone(pair, dry_run, run, held, sync_speed.rclone_flags(log))
+        finally:
+            logged, measured = sync_speed.finish(str(pair["id"]))
+        printed = str(summary.pop("_text", ""))
+        code = int(summary.pop("_code", 0))
+        if logged:
+            summary = _with_log(summary, printed, code, logged, pair)
+        summary["speed"] = measured
+        return summary
+    return _run_rclone(pair, dry_run, run, held, [])
+
+
+def _with_log(summary: dict[str, Any], printed: str, code: int, logged: str, pair: dict[str, Any]) -> dict[str, Any]:
+    """The run's summary read again with rclone's log, which went to its file and not to its output."""
+    direction = str(pair.get("direction") or "two-way")
+    if direction not in VALID_DIRECTIONS:
+        direction = "two-way"
+    text = f"{printed}\n{logged}" if printed else logged
+    again = parse(text, direction=direction)
+    again["ok"] = summary["ok"]
+    for key in ("moved", "error"):
+        if key in summary:
+            again[key] = summary[key]
+    if not summary["ok"] and not summary.get("moved"):
+        again["error"] = _error_line(code, direction, text)
+    return again
+
+
+def _error_line(code: int, direction: str, text: str) -> str:
+    subcmd = "bisync" if direction == "two-way" else "sync"
+    tail = [
+        line
+        for line in text.splitlines()
+        if "ERROR" in line or "Bisync critical error" in line or "aborted" in line.lower()
+    ]
+    return (tail[-1] if tail else f"rclone {subcmd} exited with {code}")[-300:]
+
+
+def _run_rclone(
+    pair: dict[str, Any], dry_run: bool, run: Callable | None, held: int | None, extra: list[str]
+) -> dict[str, Any]:
     runner = run or run_bounded
     direction = str(pair.get("direction") or "two-way")
     if direction not in VALID_DIRECTIONS:
@@ -818,7 +869,11 @@ def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None, held:
                 return {**parse("", direction=direction), "ok": False, "error": failed}
     how = {} if dry_run else _as_the_folder(pair)
     res = runner(
-        command(pair, dry_run), timeout=RUN_TIMEOUT if not dry_run else 1800, capture_output=True, text=True, **how
+        command(pair, dry_run) + extra,
+        timeout=RUN_TIMEOUT if not dry_run else 1800,
+        capture_output=True,
+        text=True,
+        **how,
     )
     moved = held is not None and not held_folder.still(held, str(pair["local"]))
     if not dry_run and not moved:
@@ -830,13 +885,10 @@ def _run(pair: dict[str, Any], dry_run: bool, run: Callable | None = None, held:
         summary.update(ok=False, moved=True, error=MOVED_TEXT)
         return summary
     if res.returncode != 0:
-        subcmd = "bisync" if direction == "two-way" else "sync"
-        tail = [
-            line
-            for line in text.splitlines()
-            if "ERROR" in line or "Bisync critical error" in line or "aborted" in line.lower()
-        ]
-        summary["error"] = (tail[-1] if tail else f"rclone {subcmd} exited with {res.returncode}")[-300:]
+        summary["error"] = _error_line(res.returncode, direction, text)
+    if extra:  # read again with rclone's log (_with_log); kept off the pair's record
+        summary["_text"] = text
+        summary["_code"] = res.returncode
     return summary
 
 
@@ -946,12 +998,13 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
                 raise ValueError("This sync is already running.")
             _RUNNING.add(pair_id)
         try:
-            summary = _run(pair, False, run, held=fd)
+            summary = _run(pair, False, run, held=fd, speed=True)
         finally:
             with _LOCK:
                 _RUNNING.discard(pair_id)
     finally:
         os.close(fd)
+    speed = summary.pop("speed", None)  # in the run's history, not in the pair's record
     if summary.get("moved"):  # swapped while it ran: stopped, said in Sync Hub
         return _stop_moved(pair, "run", started_at, summary)
     finished_at = time.time()
@@ -991,6 +1044,7 @@ def run_now(pair_id: str, run: Callable | None = None) -> dict[str, Any]:
         finished_at=finished_at,
         summary=summary,
         error="" if hist_status == "ok" else str(fields.get("last_result") or ""),
+        speed=speed,
     )
     logger.info("[Sync] %s: %s", pair["name"], fields.get("last_result"))
     return _update(pair_id, **fields)

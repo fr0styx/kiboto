@@ -1491,3 +1491,176 @@ body.theme-light .sy-more-pop {
     min-height: 44px;
   }
 }
+
+/* ---- How fast a cloud sync goes (later-sync): hand-drawn SVG graphs, as in Monitor ---- */
+.syspeed-slot {
+  margin-top: 6px;
+}
+.syspeed-live {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+}
+.syspeed-wait {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-soft);
+}
+.syspeed-spark {
+  flex-shrink: 0;
+  display: block;
+  width: 150px;
+  height: 28px;
+}
+.syspeed-fill {
+  fill: var(--brand);
+  stroke: none;
+  opacity: 0.16;
+}
+.syspeed-line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.syspeed-dot {
+  fill: var(--brand);
+}
+.syspeed-stats {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.syspeed-stat {
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-soft);
+  white-space: nowrap;
+}
+.syspeed-stat b {
+  color: var(--kb-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.syspeed-sep {
+  color: var(--kb-text-muted);
+}
+.syspeed-none {
+  color: var(--kb-text-muted);
+}
+.syspeed-run,
+.syspeed-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.syspeed-day {
+  margin: 0 var(--kb-space-3) var(--kb-space-3);
+  padding: 10px 12px;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 12px;
+  background: var(--kb-glaze-4);
+}
+.syspeed-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.syspeed-title {
+  flex: 1 1 auto;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-strong);
+}
+.syspeed-note {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-soft);
+}
+/* the plot: speed labels on the left, times under it */
+.syspeed-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 32px 32px 32px auto;
+  column-gap: 8px;
+}
+.syspeed-plot.is-tall {
+  grid-template-rows: 50px 50px 50px auto;
+}
+.syspeed-chart {
+  grid-column: 2 / 4;
+  grid-row: 1 / 4;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.syspeed-grid {
+  stroke: var(--kb-line-10);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.syspeed-axis {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-soft);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.syspeed-y-top,
+.syspeed-y-mid,
+.syspeed-y-0 {
+  grid-column: 1;
+  justify-self: end;
+}
+.syspeed-y-top {
+  grid-row: 1;
+  align-self: start;
+}
+.syspeed-y-mid {
+  grid-row: 2;
+  align-self: center;
+}
+.syspeed-y-0 {
+  grid-row: 3;
+  align-self: end;
+}
+.syspeed-x-left {
+  grid-column: 2;
+  grid-row: 4;
+  justify-self: start;
+}
+.syspeed-x-right {
+  grid-column: 3;
+  grid-row: 4;
+  justify-self: end;
+}
+body.theme-light .syspeed-day {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+}
+:is(body.mobile-mode, body.phone-shell) .syspeed-live {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-4);
+}
+:is(body.mobile-mode, body.phone-shell) .syspeed-live {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+:is(body.mobile-mode, body.phone-shell) .syspeed-spark {
+  width: 120px;
+}
+/* a phone: Now, Average and Peak one under the other beside the graph */
+:is(body.mobile-mode, body.phone-shell) .syspeed-live .syspeed-stats {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+:is(body.mobile-mode, body.phone-shell) .syspeed-live .syspeed-sep {
+  display: none;
+}
+:is(body.mobile-mode, body.phone-shell) .syspeed-day {
+  margin: 0 0 var(--kb-space-3);
+}

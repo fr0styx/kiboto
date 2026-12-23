@@ -74,6 +74,19 @@ class BandwidthUpdateOut(BaseModel):
     spec: str = ""
 
 
+class SyncSpeedOut(BaseModel):
+    """How fast a cloud sync run goes or went: its graph as [seconds since the start, bytes per second]."""
+
+    samples: list[list[float]] = Field(default_factory=list)
+    now: int = 0
+    average: int = 0
+    peak: int = 0
+    bytes: int = 0
+    seconds: float = 0.0
+    every: int = 5
+    started_at: float | None = None
+
+
 class CloudPairOut(BaseModel):
     id: str
     name: str
@@ -97,6 +110,8 @@ class CloudPairOut(BaseModel):
     preview: dict[str, Any] | None = None
     last_summary: dict[str, Any] | None = None
     can_run: bool
+    # while it runs: how fast it goes so far (later-sync)
+    speed: SyncSpeedOut | None = None
 
 
 class ConfiguredRemoteOut(BaseModel):
@@ -264,6 +279,8 @@ class SyncRunHistoryItemOut(BaseModel):
     bytes_transferred: int = 0
     error: str = ""
     files: dict[str, list[str]] = Field(default_factory=dict)
+    # how fast the run went (later-sync); runs from before it have none
+    speed: SyncSpeedOut | None = None
 
 
 class SyncHistoryOut(BaseModel):
